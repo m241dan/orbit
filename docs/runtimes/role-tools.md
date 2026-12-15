@@ -19,14 +19,17 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   [Roles](../configuration/roles.md)); left out of a role of your own, `get_task`,
   `complete_task`, `report_progress` and `give_up`. Every role also has `read_skill`, which it
   mustn't list. The coder's `needs_habitat` is granted only while habitats are enabled; with
-  them off, no role has it (see [Habitat needs](../habitats/needs.md)).
+  them off, no role has it (see [Habitat needs](../habitats/needs.md)). `fetch_page` comes with
+  `web`: while habitats are enabled, every role with web access is granted it, in place of its
+  runtime's own page fetching, and with them off no role has it (see
+  [Fetching pages](../habitats/network.md#fetching-pages)); a role mustn't list it either.
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
   `experimenter`, the `overview-writer` and the `habitat-builder` have `shell`, every other
   built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
-  built-in role.
+  built-in role. While habitats are enabled, they fetch pages with orbit's `fetch_page` alone.
 - `mcp`: the external MCP servers its agents may use, none by default, each declared in an
   `[mcp.<name>]` table (see [MCP servers](mcp-servers.md)): a server's name for all its tools, or
   `{ server = "github", tools = ["get_issue", "list_issues"] }` for the tools it lists.

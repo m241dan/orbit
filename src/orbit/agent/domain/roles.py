@@ -44,6 +44,7 @@ from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     CONSULT,
     DRAFT_TOOLS,
+    FETCH_PAGE,
     GET_TASK,
     GIVE_UP,
     ORBIT_TOOLS,
@@ -124,13 +125,26 @@ def _can_merge(fields: dict[str, Any]) -> bool:
     return verify and fields["workspace"] == "worktree"
 
 
+_GRANTED_APART = {
+    READ_SKILL: f"{READ_SKILL} comes with every role; leave it out of tools.",
+    CONSULT: f"{CONSULT} comes with consults, not tools",
+    FETCH_PAGE: f"{FETCH_PAGE} comes with web; leave it out of tools.",
+}
+"""Why a role's tools may not name each tool orbit grants apart from them, by the tool."""
+
+
+def _find_granted_apart(tools: tuple[str, ...]) -> str | None:
+    """Why ``tools`` may not name the first tool orbit grants apart from them, if they name
+    one."""
+    return next((why for tool, why in _GRANTED_APART.items() if tool in tools), None)
+
+
 def _refuse_granted(tools: tuple[str, ...]) -> None:
     """Raises ``ValueError`` if ``tools`` names a tool orbit grants every role, or grants through
     another one."""
-    if READ_SKILL in tools:
-        raise ValueError(f"{READ_SKILL} comes with every role; leave it out of tools.")
-    if CONSULT in tools:
-        raise ValueError(f"{CONSULT} comes with consults, not tools")
+    granted = _find_granted_apart(tools)
+    if granted is not None:
+        raise ValueError(granted)
     drafts = [tool for tool in tools if tool in DRAFT_TOOLS]
     if drafts:
         raise ValueError(f"{drafts[0]} comes with {PROPOSE_TASK}; list that instead.")
@@ -335,10 +349,12 @@ class Role(_Config):
     @property
     def granted_tools(self) -> tuple[str, ...]:
         """The orbit tools its agents may call: its tools, the draft tools when it proposes
-        tasks, ``consult`` when it consults anyone, and ``read_skill``, which every role has."""
+        tasks, ``consult`` when it consults anyone, ``fetch_page`` when it has the web, and
+        ``read_skill``, which every role has."""
         drafts = DRAFT_TOOLS if PROPOSE_TASK in self.tools.orbit else ()
         consult = (CONSULT,) if self.consults else ()
-        return (*self.tools.orbit, *drafts, *consult, READ_SKILL)
+        fetch = (FETCH_PAGE,) if self.web else ()
+        return (*self.tools.orbit, *drafts, *consult, *fetch, READ_SKILL)
 
     @property
     def runs_checks(self) -> bool:

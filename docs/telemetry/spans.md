@@ -127,6 +127,11 @@ span: it goes to log records tied to spans by trace and span id (see
   as a step's or a proof's name no task, and all three left out for an address orbit didn't
   start; the host (`orbit.egress.host`) and the address (`orbit.egress.client_address`) always
   (see [The gateway](../habitats/gateway.md#refusal-reports)).
+- With habitats enabled, each `fetch_page` call adds an `orbit.fetch_page` event to its call's
+  span: the agent's task (`orbit.task.id`), the URL asked for (`orbit.fetch.url`), whether the
+  page was `fetched` or `refused` (`orbit.fetch.outcome`) and the bytes of it read
+  (`orbit.fetch.bytes`, 0 when refused) (see
+  [Fetching pages](../habitats/network.md#fetching-pages)).
 - Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
   trace, from when it's accepted until it's closed: where it connected from, the client and
   protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it

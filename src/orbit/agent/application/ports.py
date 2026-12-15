@@ -24,6 +24,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
@@ -771,6 +772,18 @@ class PdfReader(Protocol):
     async def extract_text(self, data: bytes) -> str:
         """The text of the PDF ``data``, page by page."""
         ...
+
+
+class PageRefused(Exception):
+    """A page wasn't fetched: its URL, a redirect, the address its host resolves to or the page
+    itself was refused, or fetching it failed, as the message says, to the agent."""
+
+
+PageFetcher = Callable[[str, Collection[str]], Awaitable[FetchedPage]]
+"""The page at a URL, fetched over HTTPS from a public address alone, following redirects, the
+owner's blocked hosts, the second argument, refused wherever the fetch goes, as
+:mod:`orbit.agent.domain.page_fetching` says.
+Raises :class:`PageRefused` when it's refused or fails."""
 
 
 class Copies(Protocol):

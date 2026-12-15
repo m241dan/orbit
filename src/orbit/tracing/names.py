@@ -63,6 +63,7 @@ class SpanEventName:
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"
     HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
     EGRESS_REFUSED: Final = "orbit.egress.refused"
+    FETCH_PAGE: Final = "orbit.fetch_page"
 
 
 class AttributeKey:
@@ -134,6 +135,11 @@ class AttributeKey:
     # The gateway's proxy's refusals.
     EGRESS_HOST: Final = "orbit.egress.host"
     EGRESS_CLIENT: Final = "orbit.egress.client_address"
+
+    # fetch_page's calls.
+    FETCH_URL: Final = "orbit.fetch.url"
+    FETCH_OUTCOME: Final = "orbit.fetch.outcome"
+    FETCH_BYTES: Final = "orbit.fetch.bytes"
 
     # Agents, their turns, tool calls and requests.
     AGENT_SKILLS: Final = "orbit.agent.skills"

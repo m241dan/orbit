@@ -46,7 +46,7 @@ from orbit.agent.domain.runtimes import (
     describe_missing_executable,
     starting_with,
 )
-from orbit.agent.domain.tools import name_orbit_tools, orbit_tool_grant
+from orbit.agent.domain.tools import FETCH_PAGE, name_orbit_tools, orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
     OTLP_HEADER_VARIABLES,
@@ -92,7 +92,9 @@ class ToolRules:
 READ_TOOLS = ("Read", "Glob", "Grep")
 """What an agent at the workspace level ``read`` may use besides orbit's tools: reading and
 searching its tree, never running code or writing files."""
-WEB_TOOLS = ("WebSearch", "WebFetch")
+WEB_FETCH = "WebFetch"
+"""The tool that fetches pages, which ``fetch_page`` replaces while habitats are enabled."""
+WEB_TOOLS = ("WebSearch", WEB_FETCH)
 """The tools that reach the web, which an agent without web access is denied at every level."""
 WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
 """The tools that write files: denied at the workspace level ``read``, allowed at ``write``."""
@@ -192,24 +194,41 @@ AGENT_RULES = (
 )
 
 
+def replace_web_tools(tools: Sequence[str]) -> tuple[str, ...]:
+    """The web tools an agent granted orbit's ``tools`` goes without, as orbit's replace them:
+    ``WebFetch`` when it's granted ``fetch_page``, as it is while habitats are enabled."""
+    return (WEB_FETCH,) if FETCH_PAGE in tools else ()
+
+
+def list_web_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
+    """The web tools an agent with ``settings``, granted orbit's ``tools``, is allowed by name,
+    as its workspace level says, and denied: with web access, those orbit's replace, and
+    without it, every one."""
+    if not settings.web:
+        return ToolRules((), WEB_TOOLS)
+    replaced = replace_web_tools(tools)
+    allowed = WEB_ALLOWED[settings.workspace_level]
+    return ToolRules(tuple(tool for tool in allowed if tool not in replaced), replaced)
+
+
 def tool_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
     """The tools an agent with ``settings`` may use: orbit's ``tools``, those its workspace
-    level allows, and the web's it's allowed by name if it has web access; and those it's
-    denied: orbit's others, those its workspace level denies, and the web's without web
-    access."""
+    level allows, and the web's it's allowed by name; and those it's denied: orbit's others,
+    those its workspace level denies, and the web's it's denied, as :func:`list_web_rules`
+    says."""
     grant = orbit_tool_grant(tools)
     level = LEVEL_TOOLS[settings.workspace_level]
-    web = WEB_ALLOWED[settings.workspace_level] if settings.web else ()
-    allowed = (*(orbit_tool_name(tool) for tool in grant.granted), *level.allowed, *web)
-    denied = (*(orbit_tool_name(tool) for tool in grant.withheld), *level.denied)
-    return ToolRules(allowed, denied if settings.web else (*denied, *WEB_TOOLS))
+    web = list_web_rules(settings, tools)
+    allowed = (*(orbit_tool_name(tool) for tool in grant.granted), *level.allowed, *web.allowed)
+    denied = (*(orbit_tool_name(tool) for tool in grant.withheld), *level.denied, *web.denied)
+    return ToolRules(allowed, denied)
 
 
-def level_args(settings: Settings) -> tuple[str, ...]:
-    """The flags giving an agent with ``settings`` its workspace level: at ``none``, only the
-    web's tools if it has web access, and no tools otherwise."""
+def level_args(settings: Settings, tools: Sequence[str]) -> tuple[str, ...]:
+    """The flags giving an agent with ``settings``, granted orbit's ``tools``, its workspace
+    level: at ``none``, only the web's tools it's allowed, as :func:`list_web_rules` says."""
     if settings.workspace_level == "none":
-        return ("--tools", ",".join(WEB_TOOLS) if settings.web else "")
+        return ("--tools", ",".join(list_web_rules(settings, tools).allowed))
     return LEVEL_ARGS[settings.workspace_level]
 
 
@@ -234,8 +253,8 @@ def agent_args(launch: AgentLaunch) -> list[str]:
         # --restricted skips CLAUDE.md discovery; naming the tree (with the variable agent_env
         # adds to the agent's environment) brings the project's CLAUDE.md back.
         args += ["--restricted", "--add-dir", os.path.abspath(launch.workdir)]
-    if tools.denied:
-        args += ["--disallowedTools", ",".join(tools.denied)]
+    # Never empty: a grant of every orbit tool includes fetch_page, which replaces WebFetch.
+    args += ["--disallowedTools", ",".join(tools.denied)]
     return [*args, "--allowedTools", ",".join(tools.allowed), "--append-system-prompt", rules]
 
 
@@ -532,7 +551,7 @@ class ClaudeCliRunner(Conversations):
             args += ["--model", launch.settings.model]
         if launch.settings.effort:
             args += ["--effort", launch.settings.effort]
-        args += level_args(launch.settings)
+        args += level_args(launch.settings, launch.tools)
         if resume:
             args += ["--resume", resume]
         args += agent_args(launch)

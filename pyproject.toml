@@ -11,6 +11,7 @@ dependencies = [
     "cronsim>=2.7",
     "cryptography>=50.0.2",
     "httpx>=0.28.1",
+    "markdownify>=1.2.4",
     "mcp>=2.3.0",
     "pydantic>=2.14.0",
     "pypdf>=7.3.1",
@@ -508,6 +509,24 @@ source_modules = [
     "orbit.execution",
 ]
 forbidden_modules = ["pypdf"]
+allow_indirect_imports = true
+
+# Fetched pages' HTML becomes Markdown in one adapter, so its libraries stay at the edge.
+[[tool.importlinter.contracts]]
+name = "Only external adapters turn HTML into Markdown"
+type = "forbidden"
+source_modules = [
+    "orbit.agent.application",
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.client",
+    "orbit.cli",
+    "orbit.web",
+    "orbit.execution",
+]
+forbidden_modules = ["markdownify", "bs4"]
 allow_indirect_imports = true
 
 # Only orbit serve's adapters, orbit runner and the gateway reach the runner's and the gateway's

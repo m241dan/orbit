@@ -52,6 +52,7 @@ from tests.agent_fakes import (
     session_for,
     steps_chat,
     with_orbit_tools,
+    without_habitat_tools,
 )
 from tests.loop_quiet import quiet_within
 from tests.session_builders import on_claude, opened, saved, store_with, switching
@@ -165,7 +166,10 @@ async def test_an_invalid_config_keeps_the_planners_role_but_still_resets() -> N
     assert ErrorOccurred(code=INVALID, message=message) in events
     await plan(session, "Plan again.")
     fresh = launcher.launches[-1]
-    assert (fresh.agent.id, fresh.tools) == ("agent-2", ROLES["planner"].granted_tools)
+    assert (fresh.agent.id, fresh.tools) == (
+        "agent-2",
+        without_habitat_tools(ROLES["planner"].granted_tools),
+    )
     await session.close()
 
 

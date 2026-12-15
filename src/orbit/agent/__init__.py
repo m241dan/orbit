@@ -36,6 +36,7 @@ from orbit.agent.application.egress_refusals import (
 )
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.ports import (
     AgentLauncher,
     CertificateError,
@@ -196,6 +197,7 @@ from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
 from orbit.agent.external.meminfo import read_available_memory
+from orbit.agent.external.page_fetcher import HttpxPageFetcher
 from orbit.agent.external.processes import HostSpawner, list_tagged_processes
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.repository import (
@@ -308,6 +310,7 @@ __all__ = [
     "HostPlace",
     "HostSpawner",
     "HttpConnector",
+    "HttpxPageFetcher",
     "IdentityHomes",
     "ImportBlocked",
     "InitRequest",
@@ -333,6 +336,7 @@ __all__ = [
     "OpenedWorkspace",
     "Opening",
     "OrbitConfig",
+    "PageFetching",
     "PathFacts",
     "PathKind",
     "Place",

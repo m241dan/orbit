@@ -36,6 +36,7 @@ from orbit.agent import (
     HostParts,
     HostSpawner,
     HttpConnector,
+    HttpxPageFetcher,
     IdentityHomes,
     LayeredCredentials,
     LocalZone,
@@ -45,6 +46,7 @@ from orbit.agent import (
     OpenedWorkspace,
     Opening,
     OrbitConfig,
+    PageFetching,
     PlaneParts,
     PypdfReader,
     RefusalReports,
@@ -495,7 +497,8 @@ def _agents(
     ``user`` config, with its runtime, telling them this machine's size, and listing the live
     processes each agent's tag marks, their processes starting through ``spawner``; with its
     habitats enabled, orbit's MCP host also listens where they say, for the runner's gateway,
-    and takes the refusals it reports as ``reports`` say.
+    and takes the refusals it reports as ``reports`` say, and ``fetch_page`` fetches pages as
+    they say.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -529,6 +532,7 @@ def _agents(
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
         runtime_names=list_runtime_names(),
         live_processes=list_tagged_processes,
+        pages=PageFetching(HttpxPageFetcher().fetch, habitats) if habitats.enabled else None,
     )
 
 

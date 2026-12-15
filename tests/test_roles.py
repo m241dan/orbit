@@ -226,6 +226,7 @@ def test_the_habitat_builder_proposes_from_a_copy_in_its_own_lane() -> None:
         "propose_habitat",
         "report_progress",
         "give_up",
+        "fetch_page",
         "read_skill",
     )
 
@@ -403,13 +404,14 @@ def test_a_role_that_consults_and_proposes_is_granted_draft_tools_consult_and_re
         "move_draft",
         "finish_goal",
         "consult",
+        "fetch_page",
         "read_skill",
     )
 
 
 def test_a_role_without_propose_task_is_granted_no_draft_tools() -> None:
     reviewer = BUILT_IN_ROLES["reviewer"]
-    assert reviewer.granted_tools == (*reviewer.tools.orbit, "read_skill")
+    assert reviewer.granted_tools == (*reviewer.tools.orbit, "fetch_page", "read_skill")
 
 
 @pytest.mark.parametrize("name", BUILT_IN_ROLE_NAMES)
@@ -420,7 +422,7 @@ def test_every_role_is_granted_read_skill_once(name: str) -> None:
 def test_a_role_with_no_tools_is_granted_read_skill_alone() -> None:
     role = Role(
         instructions="Plan.",
-        tools=RoleTools(orbit=()),
+        tools=RoleTools(orbit=(), web=False),
         conversation=True,
         verify=False,
         workspace="none",
@@ -448,7 +450,24 @@ def test_finish_goal_among_a_roles_tools_is_refused_as_draft_tools_are() -> None
 
 def test_a_role_that_consults_no_one_is_granted_its_tools_and_read_skill() -> None:
     experimenter = BUILT_IN_ROLES["experimenter"]
-    assert experimenter.granted_tools == (*experimenter.tools.orbit, "read_skill")
+    assert experimenter.granted_tools == (*experimenter.tools.orbit, "fetch_page", "read_skill")
+
+
+def test_a_role_with_the_web_is_granted_fetch_page() -> None:
+    role = Role(instructions="Read.", tools=RoleTools(orbit=("get_task",)))
+    assert role.granted_tools == ("get_task", "fetch_page", "read_skill")
+
+
+def test_a_role_without_the_web_is_not_granted_fetch_page() -> None:
+    role = Role(instructions="Read.", tools=RoleTools(orbit=("get_task",), web=False))
+    assert role.granted_tools == ("get_task", "read_skill")
+
+
+def test_fetch_page_among_a_roles_tools_is_refused() -> None:
+    with pytest.raises(
+        ValidationError, match=r"fetch_page comes with web; leave it out of tools\."
+    ):
+        RoleTools(orbit=("get_task", "fetch_page"))
 
 
 def test_consult_among_a_roles_tools_is_refused() -> None:

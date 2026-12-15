@@ -11,13 +11,14 @@ fresh into its ``~/.kiro/agents`` each turn.
 import contextlib
 import json
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from orbit.agent.application.ports import AgentLaunch
-from orbit.agent.domain.tools import orbit_tool_grant
+from orbit.agent.domain.tools import FETCH_PAGE, orbit_tool_grant
 from orbit.agent.external.whole_files import write_private
 from orbit.protocol import Settings, WorkspaceLevel
 
@@ -62,7 +63,10 @@ FS_WRITE = "fs_write"
 """The capability of creating and editing files."""
 BUILTIN_CAPABILITY = "builtin"
 """The capability of every built-in tool."""
-WEB_CAPABILITIES = ("web_fetch", "web_search")
+WEB_FETCH = "web_fetch"
+"""The capability of fetching from the web, which ``fetch_page`` replaces while habitats are
+enabled."""
+WEB_CAPABILITIES = (WEB_FETCH, "web_search")
 """The capabilities of fetching from the web and searching it, which Kiro treats apart."""
 
 
@@ -85,20 +89,31 @@ LEVEL_ACP_ACCESS: dict[WorkspaceLevel, AcpAccess] = {
 """The access a V3 agent at each workspace level is given, with web access."""
 
 
-def grant_acp_access(settings: Settings) -> AcpAccess:
-    """The access a V3 agent with ``settings`` is given: its workspace level's, with the web's
-    selector and capabilities added if it has web access; at ``shell``, every built-in, with the
-    web's denied unless it has web access."""
+def grant_acp_access(settings: Settings, tools: Sequence[str]) -> AcpAccess:
+    """The access a V3 agent with ``settings``, granted orbit's ``tools``, is given: its
+    workspace level's, with the web's selector and capabilities added if it has web access; at
+    ``shell``, every built-in, with the web's denied unless it has web access. Fetching from the
+    web is never allowed, and denied, when it's granted ``fetch_page``, which replaces it, as it
+    is while habitats are enabled."""
     level = LEVEL_ACP_ACCESS[settings.workspace_level]
+    allowed, replaced = split_web_capabilities(tools)
     if settings.workspace_level == "shell":
-        return level if settings.web else replace(level, denied=WEB_CAPABILITIES)
+        return replace(level, denied=replaced if settings.web else WEB_CAPABILITIES)
     if not settings.web:
         return level
     return replace(
         level,
         selectors=(*level.selectors, WEB_SELECTOR),
-        allowed=(*level.allowed, *WEB_CAPABILITIES),
+        allowed=(*level.allowed, *allowed),
+        denied=replaced,
     )
+
+
+def split_web_capabilities(tools: Sequence[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The web's capabilities an agent with web access, granted orbit's ``tools``, is allowed,
+    and those orbit's replace, which it's denied: fetching, when it's granted ``fetch_page``."""
+    replaced = (WEB_FETCH,) if FETCH_PAGE in tools else ()
+    return tuple(each for each in WEB_CAPABILITIES if each not in replaced), replaced
 
 
 def list_permission_rules(access: AcpAccess) -> list[dict[str, str]]:
@@ -115,7 +130,7 @@ def build_kiro_acp_agent_config(rules: str, launch: AgentLaunch) -> dict[str, An
     to no other, on the launch's model if it names one, given and allowed the orbit tools its
     role is granted and the access its workspace level and web access give."""
     granted = orbit_tool_grant(launch.tools).granted
-    access = grant_acp_access(launch.settings)
+    access = grant_acp_access(launch.settings, launch.tools)
     matches = [f"{SERVER}/{tool}" for tool in granted]
     orbit_rules = [{"capability": MCP_CAPABILITY, "match": matches, "effect": "allow"}]
     headers = {"Authorization": f"Bearer {launch.agent.token}"}

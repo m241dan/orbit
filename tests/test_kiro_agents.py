@@ -213,6 +213,26 @@ def test_a_v3_config_adds_the_selectors_and_rules_its_level_and_web_access_give(
     assert given["permissions"] == {"rules": [ORBIT_RULE, *rules]}
 
 
+@pytest.mark.parametrize(
+    ("level", "web", "selectors", "rules"),
+    [
+        ("none", True, ["web"], [allow("web_search"), deny("web_fetch")]),
+        ("read", True, ["read", "web"], [allow("fs_read"), allow("web_search"), deny("web_fetch")]),
+        ("read", False, ["read"], [allow("fs_read")]),
+        ("shell", True, ["@builtin"], [allow("builtin"), deny("web_fetch")]),
+        ("shell", False, ["@builtin"], [allow("builtin"), deny("web_fetch"), deny("web_search")]),
+    ],
+)
+def test_a_v3_config_granted_fetch_page_never_allows_web_fetch(
+    level: WorkspaceLevel, web: bool, selectors: list[str], rules: list[dict[str, str]]
+) -> None:
+    given = acp_config(level, web, tools=("get_task", "fetch_page"))
+    fetch_rule = {"capability": "mcp", "match": ["orbit/get_task", "orbit/fetch_page"]}
+    assert given["tools"] == ["@orbit/get_task", "@orbit/fetch_page", *selectors]
+    assert given["permissions"] == {"rules": [{**fetch_rule, "effect": "allow"}, *rules]}
+    assert allow("web_fetch") not in given["permissions"]["rules"]
+
+
 def test_a_v3_config_without_granted_orbit_tools_has_no_mcp_rule() -> None:
     given = acp_config("read", tools=())
     assert given["tools"] == ["read"]

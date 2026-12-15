@@ -29,8 +29,13 @@ does:
 - `shell`: also run commands. Every tool call is auto-approved (`--permission-mode
   bypassPermissions`), so Claude can edit files and run commands without asking.
 
-Without web access, `WebSearch` and `WebFetch` are disallowed at every level. Older frontends
-and saved sessions speak of **tool access** instead, which orbit maps both ways: `off` is `none`
+Without web access, `WebSearch` and `WebFetch` are disallowed at every level. While habitats are
+enabled, an agent with web access is granted orbit's `fetch_page` in its place, so `WebFetch` is
+disallowed at every level too, and at `none` it gets `--tools "WebSearch"` alone; `WebSearch`,
+which runs inside the model's call, is unchanged (see
+[Fetching pages](../habitats/network.md#fetching-pages)). With habitats off, nothing changes.
+
+Older frontends and saved sessions speak of **tool access** instead, which orbit maps both ways: `off` is `none`
 without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
 `full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
 [What a role's agents may use](role-tools.md)); every shipped role has web, and

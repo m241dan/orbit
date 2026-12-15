@@ -44,6 +44,8 @@ get it, with where new ports, adapters, messages and tests go.
   rich, typer). The domain does no I/O.
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx, and the
   only place that reads PDFs, with pypdf, through `pypdf_reader`.
+- `orbit.agent.external` is the only place that turns HTML into Markdown, with markdownify and
+  BeautifulSoup (`bs4`), through `page_fetcher`.
 - Only `orbit.agent.external` and `orbit.cli` import the runner's modules (`runner_wire`,
   `runner_server`, `runner_client`, `podman_runner`); the rest reach it through `HabitatRuntime`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which

@@ -128,6 +128,7 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
         assert tools["read_skill"].input_schema["required"] == ["skill", "file"]
         assert tools["propose_habitat"].input_schema["required"] == ["dockerfile_path"]
         assert tools["needs_habitat"].input_schema["required"] == ["needs", "reason"]
+        assert tools["fetch_page"].input_schema["required"] == ["url"]
         assert all(tool.description for tool in tools.values())
 
 
@@ -300,6 +301,13 @@ async def test_a_habitat_need_passes_its_needs_and_reason() -> None:
     assert handler.calls == [
         ("tok-1", "needs_habitat", {"needs": ["protoc"], "reason": "It compiles."})
     ]
+
+
+async def test_a_page_fetch_passes_its_url() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("fetch_page", {"url": "https://example.com/"})
+    assert handler.calls == [("tok-1", "fetch_page", {"url": "https://example.com/"})]
 
 
 async def test_error_replies_become_tool_errors() -> None:

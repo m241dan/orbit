@@ -14,7 +14,7 @@ from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
-from orbit.agent.domain.tools import ORBIT_TOOLS, name_orbit_tools
+from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
@@ -794,7 +794,10 @@ def init(status: str | None) -> dict[str, Any]:
 
 
 async def run_agent(
-    runner: ClaudeCliRunner, settings: Settings | None = None, cwd: str = "."
+    runner: ClaudeCliRunner,
+    settings: Settings | None = None,
+    cwd: str = ".",
+    tools: tuple[str, ...] = TOOLS,
 ) -> list[Event]:
     launch = AgentLaunch(
         AGENT,
@@ -803,7 +806,7 @@ async def run_agent(
         settings or Settings(),
         cwd,
         "Write code.",
-        TOOLS,
+        tools,
         WORKSPACE_ID,
         process_tag=make_process_tag(),
     )
@@ -930,6 +933,7 @@ ORBIT_DENIED = (
     "mcp__orbit__read_skill",
     "mcp__orbit__propose_habitat",
     "mcp__orbit__needs_habitat",
+    "mcp__orbit__fetch_page",
 )
 """Orbit's other tools, which that agent is denied."""
 
@@ -960,9 +964,50 @@ def test_tool_rules_allow_and_deny_what_each_level_and_web_access_say(
     assert rules.denied == (*ORBIT_DENIED, *denied)
 
 
-def test_tool_rules_for_every_orbit_tool_deny_only_what_the_level_denies() -> None:
-    assert tool_rules(Settings(workspace_level="shell"), ORBIT_TOOLS).denied == ()
-    assert tool_rules(Settings(workspace_level="read"), ORBIT_TOOLS).denied == WRITING
+def test_tool_rules_for_every_orbit_tool_deny_only_what_the_level_denies_and_web_fetch() -> None:
+    every = ORBIT_TOOLS
+    assert tool_rules(Settings(workspace_level="shell"), every).denied == ("WebFetch",)
+    assert tool_rules(Settings(workspace_level="read"), every).denied == (*WRITING, "WebFetch")
+
+
+@pytest.mark.parametrize(
+    ("level", "web", "allowed", "denied"),
+    [
+        ("none", True, ("WebSearch",), ("WebFetch",)),
+        ("none", False, (), WEB),
+        ("read", True, (*READING, "WebSearch"), (*WRITING, "WebFetch")),
+        ("read", False, READING, (*WRITING, *WEB)),
+        ("write", True, (*READING, *WRITING, "WebSearch"), (*RUNNING, "WebFetch")),
+        ("shell", True, (), ("WebFetch",)),
+        ("shell", False, (), WEB),
+    ],
+)
+def test_tool_rules_with_fetch_page_granted_deny_web_fetch_at_every_level(
+    level: WorkspaceLevel, web: bool, allowed: tuple[str, ...], denied: tuple[str, ...]
+) -> None:
+    tools = ("get_task", "complete_task", FETCH_PAGE)
+    rules = tool_rules(Settings(workspace_level=level, web=web), tools)
+    assert rules.allowed == (*ORBIT_ALLOWED, "mcp__orbit__fetch_page", *allowed)
+    assert rules.denied == (*ORBIT_DENIED[:-1], *denied)
+
+
+async def test_a_launch_granted_fetch_page_denies_web_fetch_and_allows_fetch_page(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner, Settings(workspace_level="shell"), tools=(*TOOLS, FETCH_PAGE))
+    argv = calls(scenario)[0]["argv"]
+    assert "mcp__orbit__fetch_page" in argv[argv.index("--allowedTools") + 1].split(",")
+    assert argv[argv.index("--disallowedTools") + 1].split(",")[-1] == "WebFetch"
+
+
+async def test_a_launch_at_no_level_granted_fetch_page_is_given_only_web_search(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner, Settings(workspace_level="none"), tools=(*TOOLS, FETCH_PAGE))
+    argv = calls(scenario)[0]["argv"]
+    assert argv[argv.index("--tools") + 1] == "WebSearch"
 
 
 @pytest.mark.parametrize("level", ["none", "read", "write", "shell"])
@@ -994,7 +1039,7 @@ async def test_orbit_tools_the_role_lacks_are_hidden_from_the_agent(tmp_path: Pa
     assert not set(hidden) & set(argv[argv.index("--allowedTools") + 1].split(","))
 
 
-async def test_an_agent_with_every_orbit_tool_has_none_hidden(tmp_path: Path) -> None:
+async def test_an_agent_with_every_orbit_tool_has_only_web_fetch_hidden(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
     settings = Settings(tool_access="full")
     launch = AgentLaunch(
@@ -1010,7 +1055,8 @@ async def test_an_agent_with_every_orbit_tool_has_none_hidden(tmp_path: Path) ->
     )
     async for _ in runner.run_agent(launch):
         pass
-    assert "--disallowedTools" not in calls(scenario)[0]["argv"]
+    argv = calls(scenario)[0]["argv"]
+    assert argv[argv.index("--disallowedTools") + 1] == "WebFetch"
 
 
 async def test_agents_keep_tool_access_flags_and_orbit_tools(tmp_path: Path) -> None:

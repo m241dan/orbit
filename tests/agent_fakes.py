@@ -106,7 +106,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import TaskRows
-from orbit.agent.domain.tools import name_orbit_tools
+from orbit.agent.domain.tools import HABITAT_TOOLS, name_orbit_tools
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
@@ -199,6 +199,11 @@ ROLES = built_in_roles(
     read_built_in_roles(), {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 )
 """The built-in roles, with stand-in instructions."""
+
+
+def without_habitat_tools(tools: tuple[str, ...]) -> tuple[str, ...]:
+    """``tools`` as an agent is granted them with habitats off: without the habitat's tools."""
+    return tuple(tool for tool in tools if tool not in HABITAT_TOOLS)
 
 
 def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Role:

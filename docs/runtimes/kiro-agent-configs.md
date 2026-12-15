@@ -37,7 +37,11 @@ give, so they're trusted up front:
   `builtin` allow rule; without web access, deny rules for `web_fetch` and `web_search` too.
 
 With web access, the `web` selector and allow rules for `web_fetch` and `web_search`, which Kiro
-treats apart, are added at `none`, `read` and `write`. A permission Kiro asks for anyway, for a
+treats apart, are added at `none`, `read` and `write`. While habitats are enabled, a role with web
+access is granted orbit's `fetch_page` in place of Kiro's own fetching, so `web_fetch` is never
+allowed: its config gets a deny rule for it instead, at every level, and `web_search`, which runs
+in AWS rather than from the client, is allowed as before (see
+[Fetching pages](../habitats/network.md#fetching-pages)). A permission Kiro asks for anyway, for a
 tool the config didn't allow, is rejected (see [Running agents on Kiro](kiro.md)). The levels
 themselves are in [Workspace levels and web access](workspace-levels.md).
 

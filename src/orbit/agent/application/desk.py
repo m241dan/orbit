@@ -21,6 +21,7 @@ from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
 from orbit.agent.application.limit_pause import LimitPause
+from orbit.agent.application.page_fetching import PageFetching, build_fetch_page
 from orbit.agent.application.ports import (
     AgentHost,
     AgentLaunch,
@@ -64,7 +65,7 @@ from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
-from orbit.agent.domain.tools import ORBIT_TOOLS, READ_SKILL
+from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, READ_SKILL
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
 from orbit.protocol import (
@@ -212,7 +213,8 @@ class Agents:
     ``gateway`` is how contained runs reach orbit, through the runner's gateway, while habitats
     are enabled; without it, there are no contained runs to reach it. ``containers`` run each
     agent turn in a fresh container of its own while habitats are enabled; without them, turns
-    run on the host.
+    run on the host. ``pages`` fetch the pages agents ask for with ``fetch_page`` while habitats
+    are enabled; without them, no agent is answered it.
     """
 
     host: AgentHost
@@ -248,6 +250,7 @@ class Agents:
     mounts: RunMounts | None = field(default=None, kw_only=True)
     gateway: GatewayLink | None = field(default=None, kw_only=True)
     containers: TurnContainers | None = field(default=None, kw_only=True)
+    pages: PageFetching | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -549,9 +552,24 @@ class AgentDesk:
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         """The tools the desk answers for an agent in the role named ``role``, agent ``agent_id``
         once it's opened: ``read_skill``, as its skills' delivery answers it, in the role it has
-        at each call, the report tools and the tools that read the session's task list."""
+        at each call, the report tools, the tools that read the session's task list and
+        ``fetch_page``, while there are pages to fetch."""
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)
-        return {READ_SKILL: read_skill, **self.report_tools(role), **self.task_list_tools}
+        return {
+            READ_SKILL: read_skill,
+            **self.report_tools(role),
+            **self.task_list_tools,
+            **self._fetch_tools(agent_id),
+        }
+
+    def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
+        """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's
+        running, while there are pages to fetch; none without them."""
+        pages = self.agents.pages
+        if pages is None:
+            return {}
+        agent = None if agent_id is None else self.find(agent_id)
+        return {FETCH_PAGE: build_fetch_page(pages, None if agent is None else agent.task_id)}
 
     def use_role(self, name: str, role: Role) -> None:
         """Have ``role`` as the role ``name`` from now on."""

@@ -50,6 +50,8 @@
 - [Network modes and allowed hosts](network.md): `[habitats] network`, `open`, `allow-list` or
   `mirrors-only`, and the rules choosing the hosts each workspace's runs may reach: the
   runtimes' exact hosts, the registries, the habitat's hosts or the mirrors, the `https` origin's
-  host, `open_network`, and the `fetch_blocked` hosts; the gateway's proxy applies them, as
-  runs, checks, proofs and builds go through it with each runtime kept quiet, the mirrors named
-  in `mirrors-only`, where a proposal naming a public host is refused.
+  host and `open_network`; the gateway's proxy applies them, as runs, checks, proofs and builds
+  go through it with each runtime kept quiet, the mirrors named in `mirrors-only`, where a
+  proposal naming a public host is refused; and `fetch_page`, fetching pages in `orbit serve` for
+  roles with web access in place of the runtimes' own fetching, its limits and refusals, the
+  `fetch_blocked` hosts among them.

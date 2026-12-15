@@ -49,8 +49,9 @@ STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
 
 
 def role(orbit: tuple[str, ...], *mcp: object) -> Role:
-    """A task role granted the ``orbit`` tools, whose agents may use the MCP servers ``mcp``."""
-    tools = RoleTools.model_validate({"orbit": orbit, "mcp": mcp})
+    """A task role granted the ``orbit`` tools, whose agents may use the MCP servers ``mcp``,
+    and not the web."""
+    tools = RoleTools.model_validate({"orbit": orbit, "mcp": mcp, "web": False})
     return Role(instructions="Work.", tools=tools)
 
 

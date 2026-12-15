@@ -1029,6 +1029,26 @@ def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
 
 
 @pytest.mark.parametrize("enabled", ["true", "false"])
+def test_chat_fetches_pages_for_fetch_page_only_when_habitats_are_enabled(
+    launched: list[WorkspaceHost],
+    config_dir: Path,
+    enabled: str,
+) -> None:
+    config_dir.mkdir()
+    blocked = 'fetch_blocked = ["example.com"]'
+    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {enabled}\n{blocked}\n")
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    pages = session.agents.pages
+    if enabled == "true":
+        assert pages is not None and pages.settings.fetch_blocked == ("example.com",)
+    else:
+        assert pages is None
+
+
+@pytest.mark.parametrize("enabled", ["true", "false"])
 def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
