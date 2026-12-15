@@ -1,6 +1,7 @@
 """Each agent turn in a fresh container of its own while habitats are enabled: started from the
 image its role's run starts from, as the mapped user, with its place's binds, its runtime's state
-and its home files, on the workspace's run network, reaching orbit through the gateway; removed
+and its home files, on the workspace's run network, reaching orbit through the gateway and every
+other host through its proxy, its runtime kept quiet; removed
 once the turn ends, however it ends, so nothing it started outlives it."""
 
 import asyncio
@@ -11,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import clean_up
 from orbit.agent.application.container_memory import HoldMemory, hold_nothing
+from orbit.agent.application.gateway_link import GatewayRoute
 from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -25,6 +27,7 @@ from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
 from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
+from orbit.agent.domain.run_proxy import build_turn_env
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.execution.cancelling import shielded
 from orbit.protocol import AgentContainer
@@ -70,13 +73,13 @@ class ContainedTurn:
 @dataclass(frozen=True)
 class TurnSite:
     """Where turns' containers come from: ``containers``, the ``launcher`` of the turn's
-    runtime, which says its home files, ``find_gateway``, which gives the URL contained runs
-    reach orbit at, and ``hold_memory``, which holds each container's memory limit from before
-    it starts until it's removed, holding nothing by default."""
+    runtime, which says its home files, ``find_gateway``, which gives the route contained runs
+    reach orbit and every other host by, and ``hold_memory``, which holds each container's
+    memory limit from before it starts until it's removed, holding nothing by default."""
 
     containers: TurnContainers
     launcher: AgentLauncher
-    find_gateway: Callable[[], Awaitable[str]]
+    find_gateway: Callable[[], Awaitable[GatewayRoute]]
     hold_memory: HoldMemory = hold_nothing
 
 
@@ -88,10 +91,12 @@ async def enter_turn_container(
     removed on the way out, however the body ends, a failure to remove it recorded on the span
     current: from the image its role's run starts from, mounting its place's binds and its
     runtime's state for :data:`AGENT_IDENTITY`, its home files those its launcher gives, its
-    launch reaching orbit at the gateway's URL, in its place's workdir; its image held from its
-    choice until the container is removed, as it's chosen before the awaits that start it;
-    its memory limited as ``site``'s containers say, that limit held at ``site``'s gate, waiting
-    for it first, from before the container starts until it's removed.
+    launch reaching orbit at the gateway's URL, in its place's workdir, its variables the
+    gateway route's and those keeping its runtime quiet, as :func:`build_turn_env` says; its
+    image held from its choice until the container is removed, as it's chosen before the awaits
+    that start it; its memory limited as ``site``'s containers say, that limit held at
+    ``site``'s gate, waiting for it first, from before the container starts until it's
+    removed.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that
     needs one; as the bootstrap slice's build, the identity's state, the gateway or the
@@ -101,14 +106,16 @@ async def enter_turn_container(
     image = await _choose_image(turn, containers)
     with containers.held.hold(image):
         root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
-        launch = replace(turn.launch, url=await site.find_gateway())
+        route = await site.find_gateway()
+        launch = replace(turn.launch, url=route.url)
         binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
         agent = launch.agent
         facts = TurnFacts(
             launch.workspace_id, agent.task_id, agent.role, turn.turn_id, containers.orbit_id
         )
         home_files = site.launcher.build_home_files(launch)
-        parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb)
+        env = build_turn_env(route.env, turn.runtime)
+        parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb, env)
         spec = build_turn_spec(parts)
         runtime = containers.runtime
         async with site.hold_memory(containers.memory_mb):

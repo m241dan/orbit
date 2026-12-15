@@ -99,9 +99,11 @@ class ContainerSpec:
 class BuildSpec:
     """An image built from the directory ``context`` with the Dockerfile at ``dockerfile``,
     relative to it, up to the stage ``target`` when given, carrying ``labels`` beside the
-    runner's own."""
+    runner's own, its steps run on ``network`` with the build arguments ``build_args``."""
 
     context: str
     dockerfile: str
     target: str | None
     labels: Mapping[str, str]
+    network: Network = "open"
+    build_args: Mapping[str, str] = field(default_factory=dict)

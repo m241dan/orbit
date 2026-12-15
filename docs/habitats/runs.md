@@ -39,7 +39,8 @@ With habitats off, agents run on the host exactly as before.
    place of the host's URL.
 4. **Home files.** The launcher of the role's runtime gives the files written fresh into the
    container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
-   agent's Kiro config, which then holds the gateway's URL.
+   agent's Kiro config, which then holds the gateway's URL, and Kiro's `settings/cli.json`
+   turning off its telemetry and updates.
 5. **The memory gate.** With a `[habitats] memory_mb` limit, the turn first holds it at the
    control plane's gate on containers' limits, `ContainerMemory` (in
    `orbit.agent.application.container_memory`), through the `hold_memory` its `TurnSite` is
@@ -50,7 +51,9 @@ With habitats off, agents run on the host exactly as before.
    [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
 6. **The container.** `HabitatRuntime.start` starts it from `build_turn_spec`'s spec (in
    `orbit.agent.domain.turn_specs`): the image, `identity = "mapped"`, the binds, `HOME` set to
-   the container's home, the workspace's run network alone, the memory limit `memory_mb` sets,
+   the container's home, the variables sending its traffic through the gateway's proxy and
+   keeping its runtime quiet (`build_turn_env`; see
+   [Network modes](network.md#through-the-proxy)), the workspace's run network alone, the memory limit `memory_mb` sets,
    the home files, and the labels `orbit.workspace`, `orbit.task`, `orbit.role` and
    `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own), beside
    `orbit.started-by`, its orbit's id (see

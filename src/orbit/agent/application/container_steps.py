@@ -1,10 +1,11 @@
 """Running a verification step in a fresh container of its own, stopped once it ends, however it
 ends: the habitat builder's proof steps, and, while habitats are on, every verification step
 and agent's ``run_check``, from the slice digest their run uses, or refused while there's
-none; a run that sets its checkout up from a digest, as a named set's does, in a checkout made
-from the mirror for it."""
+none, on the workspace's run network, their traffic sent through the gateway's proxy; a run
+that sets its checkout up from a digest, as a named set's does, in a checkout made from the
+mirror for it."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import assert_never
@@ -21,7 +22,7 @@ from orbit.agent.application.ports import (
     StepRunner,
 )
 from orbit.agent.domain.containers import UNNAMED_ORBIT, ContainerSpec, MountMode
-from orbit.agent.domain.habitat_proofs import ProofMounts
+from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.step_images import (
@@ -59,6 +60,11 @@ async def run_step_in_container(
         await clean_up(runtime.stop(container_id))
 
 
+async def find_no_env() -> Mapping[str, str]:
+    """No variables, for containers no gateway's proxy serves."""
+    return {}
+
+
 @dataclass(frozen=True)
 class ContainerSite:
     """Where the workspace ``workspace_id``'s verification steps run while habitats are on:
@@ -66,7 +72,9 @@ class ContainerSite:
     from the slice of the habitat whose ``record`` its detection holds now; a run that needs a
     checkout of its own has ``checkouts`` make it from that mirror, each run's digest is
     ``held`` while the run lasts, and each container has at most ``memory_mb`` MB of memory
-    when set, and is labelled as a run of the orbit ``orbit_id``."""
+    when set, is labelled as a run of the orbit ``orbit_id``, and gets the variables
+    ``find_env`` gives as it starts, those sending its traffic through the gateway's proxy,
+    none by default."""
 
     runtime: HabitatRuntime
     workspace_id: str
@@ -76,6 +84,7 @@ class ContainerSite:
     held: HeldImages = field(default_factory=HeldImages)
     memory_mb: int | None = DEFAULT_MEMORY_MB
     orbit_id: str = UNNAMED_ORBIT
+    find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
 class StepImages:
@@ -156,13 +165,17 @@ def _run_from_digest(
     site: ContainerSite, digest: str, mode: MountMode, run_step: StepRunner
 ) -> StepRunner:
     """``run_step``, running each step in a fresh container at ``site`` from ``digest``,
-    mounting its checkout, the root it's given, as ``mode`` says; a container that can't start
-    fails the step with the runtime's message."""
+    mounting its checkout, the root it's given, as ``mode`` says, with the variables the site
+    finds as it starts; a container that can't start, or whose variables can't be found, fails
+    the step with the runtime's message."""
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
-        spec = build_step_spec(site.workspace_id, digest, mounts, site.memory_mb, site.orbit_id)
         try:
+            step_run = StepRun(
+                site.workspace_id, site.orbit_id, site.memory_mb, await site.find_env()
+            )
+            spec = build_step_spec(step_run, digest, mounts)
             container = StepContainer(site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)
         except RuntimeFailed as error:

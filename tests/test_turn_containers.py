@@ -236,6 +236,27 @@ async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container
     assert contained.runtime.gateways == [GatewayTarget("orbit", 8123, WORKSPACE)]
 
 
+async def test_a_claude_turns_container_goes_through_the_proxy_kept_quiet() -> None:
+    contained = make_contained(claims_done)
+    tasks, task_id = queue(contained)
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+    [spec] = contained.specs
+    proxy = "http://orbit-gateway-fake:3128"
+    assert dict(spec.env) == {
+        "HTTPS_PROXY": proxy,
+        "HTTP_PROXY": proxy,
+        "NO_PROXY": "orbit-gateway-fake",
+        "https_proxy": proxy,
+        "http_proxy": proxy,
+        "no_proxy": "orbit-gateway-fake",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "DISABLE_AUTOUPDATER": "1",
+        "DISABLE_TELEMETRY": "1",
+        "HOME": AGENT_HOME,
+    }
+    assert spec.network == RunNetwork(WORKSPACE)
+
+
 async def test_a_coder_turns_container_is_removed_once_it_ends() -> None:
     contained = make_contained(claims_done)
     tasks, task_id = queue(contained)

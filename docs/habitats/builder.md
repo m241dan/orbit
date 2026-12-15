@@ -104,7 +104,12 @@ your turn now.`) and is never taken, as a second `give_up` is.
 ## How a proposal is taken
 
 `HabitatProposals` (`orbit.agent.application.habitat_proposals`), one per workspace, takes each
-proposal through the agent desk's `take_proposal`:
+proposal through the agent desk's `take_proposal`. While `[habitats] network` is
+`mirrors-only`, a proposal whose `allowed_hosts` names a host outside `mirror_hosts` is refused
+first (`check_mirror_hosts`), naming each such host, rather than held for the owner, and goes
+back to the builder as its next turn, counting as an attempt: `Orbit refused your proposal: Only
+mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
+[Network modes and allowed hosts](network.md#through-the-proxy)). Any other is taken in turn:
 
 1. **Its files.** Orbit reads the files the builder's copy changed since the commit it shares
    with the base, committed or not, untracked ones included, and that commit, its start
@@ -185,7 +190,8 @@ The owner confirms it with `ConfirmHabitat`, naming exactly the verify steps and
 (`check_confirmation`: the steps in order, the hosts in any; none for none). Then
 (`HabitatProposals.confirm`) the proposal stops waiting, its new hosts join the record's
 `allowed_hosts` and its verify steps, if it names any, become the record's `verify`
-(`confirm_record`), saved and published (published unsaved when the store fails), and the
+(`confirm_record`), saved and published (published unsaved when the store fails), the gateway
+is told the workspace's new list, and the
 proposal is built in the background from the files held, then proven and landed as any other
 (steps 3 and 4 above). Since the owner usually confirms after other work has landed, the files
 held are first carried from the base they were read at onto the base's latest commit

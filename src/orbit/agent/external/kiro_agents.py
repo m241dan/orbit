@@ -24,6 +24,11 @@ from orbit.protocol import Settings, WorkspaceLevel
 AGENTS_HOME_DIR = ".kiro/agents"
 """Where in a home Kiro finds its agents' configs."""
 AGENTS_DIR = Path("~") / AGENTS_HOME_DIR
+CLI_SETTINGS_FILE = ".kiro/settings/cli.json"
+"""Where in a home Kiro reads its own settings from."""
+QUIET_SETTINGS: dict[str, Any] = {"telemetry.enabled": False, "app.disableAutoupdates": True}
+"""The settings keeping Kiro in a container from sending telemetry or updating itself, so it
+asks no host beyond those it needs."""
 PREFIX = "orbit-"
 """What the names of orbit's agents, and their config files, start with."""
 SERVER = "orbit"
@@ -146,8 +151,12 @@ def render_agent_config(name: str, config: dict[str, Any]) -> str:
 
 def build_kiro_home_files(name: str, config: dict[str, Any]) -> dict[str, str]:
     """The home files giving a container the agent named ``name`` with ``config``: its config
-    file under ``~/.kiro/agents``, as :class:`KiroAgentFiles` writes it on the host."""
-    return {f"{AGENTS_HOME_DIR}/{name}.json": render_agent_config(name, config)}
+    file under ``~/.kiro/agents``, as :class:`KiroAgentFiles` writes it on the host, and Kiro's
+    own settings, written fresh, holding :data:`QUIET_SETTINGS`."""
+    return {
+        f"{AGENTS_HOME_DIR}/{name}.json": render_agent_config(name, config),
+        CLI_SETTINGS_FILE: json.dumps(QUIET_SETTINGS, indent=2) + "\n",
+    }
 
 
 class KiroAgentFiles:

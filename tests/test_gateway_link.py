@@ -1,5 +1,6 @@
-"""How contained runs reach orbit: the gateway's URL, asked of the runtime before every
-contained run, through the desk."""
+"""How contained runs reach orbit and every other host: the gateway's URL, asked of the runtime
+before every contained run, through the desk, and the variables sending their traffic through
+its proxy, the mirrors' among them in ``mirrors-only``."""
 
 from collections.abc import Mapping
 
@@ -20,6 +21,16 @@ from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import Event
 from tests.agent_fakes import FakeHost, FakeTempDirs
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime
+
+PROXY_ENV = {
+    "HTTPS_PROXY": "http://orbit-gateway-fake:3128",
+    "HTTP_PROXY": "http://orbit-gateway-fake:3128",
+    "NO_PROXY": "orbit-gateway-fake",
+    "https_proxy": "http://orbit-gateway-fake:3128",
+    "http_proxy": "http://orbit-gateway-fake:3128",
+    "no_proxy": "orbit-gateway-fake",
+}
+"""The variables sending runs' traffic through the fake gateway's proxy."""
 
 HOST_URL = "http://127.0.0.1:18779/mcp"
 
@@ -62,7 +73,7 @@ async def test_the_gateway_is_asked_for_the_hosts_port_and_the_workspace() -> No
     runtime = FakeBuildRuntime()
     link = GatewayLink(runtime, "orbit", "w1")
 
-    assert await link.find_url(HOST_URL) == GATEWAY_URL
+    assert (await link.find_route(HOST_URL)).url == GATEWAY_URL
     assert runtime.gateways == [GatewayTarget("orbit", 18779, "w1")]
 
 
@@ -70,9 +81,9 @@ async def test_the_gateway_is_asked_for_again_each_time_and_its_new_url_is_retur
     runtime = FakeBuildRuntime()
     link = GatewayLink(runtime, "orbit", "w1")
 
-    first = await link.find_url(HOST_URL)
+    first = (await link.find_route(HOST_URL)).url
     runtime.gateway_url = "http://orbit-gateway-restarted:8080/mcp"
-    second = await link.find_url(HOST_URL)
+    second = (await link.find_route(HOST_URL)).url
 
     assert (first, second) == (GATEWAY_URL, "http://orbit-gateway-restarted:8080/mcp")
     assert runtime.gateways == [GatewayTarget("orbit", 18779, "w1")] * 2
@@ -84,10 +95,10 @@ async def test_a_gateway_the_runtime_refuses_is_asked_for_again_next_time() -> N
     link = GatewayLink(runtime, "orbit", "w1")
 
     with pytest.raises(RuntimeFailed, match="no --gateway-image"):
-        await link.find_url(HOST_URL)
+        await link.find_route(HOST_URL)
     runtime.gateway_failure = None
 
-    assert await link.find_url(HOST_URL) == GATEWAY_URL
+    assert (await link.find_route(HOST_URL)).url == GATEWAY_URL
     assert len(runtime.gateways) == 2
 
 
@@ -103,7 +114,7 @@ async def test_a_policy_tells_the_gateway_the_workspaces_list_and_the_report_tok
     policy = GatewayPolicy(ALLOW_LIST, "git.example", "tok")
     link = GatewayLink(runtime, "orbit", "w1", policy)
 
-    await link.find_url(HOST_URL, RECORD, {"claude"})
+    await link.find_route(HOST_URL, RECORD, {"claude"})
 
     hosts = {"api.anthropic.com", "platform.claude.com", "pypi.org", "git.example", "db.example"}
     assert runtime.gateways == [
@@ -115,7 +126,7 @@ async def test_a_policy_without_a_habitat_record_lists_no_habitat_host() -> None
     runtime = FakeBuildRuntime()
     link = GatewayLink(runtime, "orbit", "w1", GatewayPolicy(ALLOW_LIST, None, "tok"))
 
-    await link.find_url(HOST_URL)
+    await link.find_route(HOST_URL)
 
     [target] = runtime.gateways
     assert target.egress == EgressList(frozenset({"pypi.org"}))
@@ -128,7 +139,7 @@ async def test_the_desk_tells_the_gateway_its_habitat_and_its_roles_runtimes() -
     desk = make_desk(GatewayLink(runtime, "orbit", "w1", policy), PortedHost(), roles)
     desk.habitat_record = lambda: RECORD
 
-    await desk.find_gateway_url()
+    await desk.find_gateway_route()
 
     [target] = runtime.gateways
     assert target.egress == EgressList(
@@ -141,7 +152,7 @@ async def test_the_desk_starts_its_host_then_asks_for_the_gateway_relaying_to_it
     host = PortedHost()
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), host)
 
-    assert await desk.find_gateway_url() == GATEWAY_URL
+    assert (await desk.find_gateway_route()).url == GATEWAY_URL
     assert host.starts == 1
     assert runtime.gateways == [GatewayTarget("orbit", 18779, "w1")]
 
@@ -151,7 +162,55 @@ async def test_a_desk_without_a_gateway_has_no_url_for_contained_runs() -> None:
     desk = make_desk(None, host)
 
     with pytest.raises(RuntimeFailed) as raised:
-        await desk.find_gateway_url()
+        await desk.find_gateway_route()
 
     assert str(raised.value) == NO_GATEWAY
     assert host.starts == 0
+
+
+async def test_a_route_sends_runs_through_the_gateways_proxy_but_for_orbit_itself() -> None:
+    link = GatewayLink(FakeBuildRuntime(), "orbit", "w1", GatewayPolicy(ALLOW_LIST, None, "tok"))
+
+    route = await link.find_route(HOST_URL)
+
+    assert route.env == PROXY_ENV
+
+
+async def test_a_route_without_a_policy_still_sends_runs_through_the_proxy() -> None:
+    route = await GatewayLink(FakeBuildRuntime(), "orbit", "w1").find_route(HOST_URL)
+
+    assert route.env == PROXY_ENV
+
+
+MIRRORS_ONLY = HabitatSettings(
+    network="mirrors-only",
+    mirror_hosts=("pypi.example.com",),
+    mirror_env={"PIP_INDEX_URL": "https://pypi.example.com/simple"},
+)
+"""Habitats reaching only a mirror of PyPI, named to pip by ``PIP_INDEX_URL``."""
+
+
+async def test_a_mirrors_only_route_names_the_mirrors_beside_the_proxy() -> None:
+    link = GatewayLink(FakeBuildRuntime(), "orbit", "w1", GatewayPolicy(MIRRORS_ONLY, None, "t"))
+
+    route = await link.find_route(HOST_URL)
+
+    assert route.env == {**PROXY_ENV, "PIP_INDEX_URL": "https://pypi.example.com/simple"}
+
+
+async def test_the_mirrors_are_named_only_in_mirrors_only() -> None:
+    settings = MIRRORS_ONLY.model_copy(update={"network": "allow-list"})
+    link = GatewayLink(FakeBuildRuntime(), "orbit", "w1", GatewayPolicy(settings, None, "t"))
+
+    route = await link.find_route(HOST_URL)
+
+    assert route.env == PROXY_ENV
+
+
+async def test_a_desks_run_env_readies_the_gateway_and_none_without_one() -> None:
+    runtime = FakeBuildRuntime()
+    desk = make_desk(GatewayLink(runtime, "orbit", "w1"), PortedHost())
+
+    assert await desk.find_run_env() == PROXY_ENV
+    assert runtime.gateways == [GatewayTarget("orbit", 18779, "w1")]
+    assert await make_desk(None, PortedHost()).find_run_env() == {}

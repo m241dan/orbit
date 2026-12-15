@@ -19,7 +19,7 @@ from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
-from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import (
     AgentHost,
@@ -409,12 +409,12 @@ class AgentDesk:
         # Shielded: one caller giving up doesn't cancel the start the others wait on.
         return await asyncio.shield(self._starting)
 
-    async def find_gateway_url(self) -> str:
-        """Where contained runs reach orbit: through the runner's gateway, relaying to the host,
-        which starts first if it hasn't; asked of the runtime before every contained run, so a
-        gateway that went away is started or reconnected, and a ready one costs one check, and
-        told what runs may reach with the habitat as it stands and the runtimes the roles run
-        on.
+    async def find_gateway_route(self) -> GatewayRoute:
+        """How contained runs reach orbit, through the runner's gateway, relaying to the host,
+        which starts first if it hasn't, and every other host, through its proxy: asked of the
+        runtime before every contained run and build, so a gateway that went away is started or
+        reconnected, and a ready one costs one check, and told what runs may reach with the
+        habitat as it stands and the runtimes the roles run on.
 
         Raises :class:`RuntimeFailed` when the runtime refuses or fails it, or there's no
         gateway, as habitats are off.
@@ -423,7 +423,17 @@ class AgentDesk:
         if gateway is None:
             raise RuntimeFailed(NO_GATEWAY)
         runtimes = {role.runtime for role in self.agents.roles.values()}
-        return await gateway.find_url(await self.url(), self.habitat_record(), runtimes)
+        return await gateway.find_route(await self.url(), self.habitat_record(), runtimes)
+
+    async def find_run_env(self) -> Mapping[str, str]:
+        """The variables a contained step or build gets, sending its traffic through the
+        gateway's proxy, as :meth:`find_gateway_route` readies it; none without a gateway.
+
+        Raises :class:`RuntimeFailed` when the runtime refuses or fails it.
+        """
+        if self.agents.gateway is None:
+            return {}
+        return (await self.find_gateway_route()).env
 
     def _started(self, starting: asyncio.Task[str]) -> None:
         """Forget ``starting`` if it failed, so the next call starts the host again."""
@@ -506,7 +516,7 @@ class AgentDesk:
         runtime = self.agents.roles[agent.role].runtime
         memory = self.container_memory()
         hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
-        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_url, hold)
+        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_route, hold)
         turn = ContainedTurn(launch, contained_place, turn_id, runtime, self.habitat_record())
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained

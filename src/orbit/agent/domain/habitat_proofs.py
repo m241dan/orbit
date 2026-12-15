@@ -1,7 +1,7 @@
 """Habitat proofs: the steps that prove a habitat, their containers, and each run's record."""
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -11,6 +11,7 @@ from orbit.agent.domain.containers import (
     BindMount,
     ContainerSpec,
     MountMode,
+    RunNetwork,
     label_run,
 )
 from orbit.agent.domain.habitats import cut_failure
@@ -76,13 +77,23 @@ class ProofMounts:
     mode: MountMode
 
 
-def build_proof_spec(
-    workspace_id: str, image: str, mounts: ProofMounts, memory_mb: int | None, orbit_id: str
-) -> ContainerSpec:
-    """The container a step proving the workspace ``workspace_id``'s slice ``image`` runs in:
-    as :data:`PROOF_USER`, with ``mounts``, on the open network, with only the image's own
-    environment, at most ``memory_mb`` MB of memory when set, labelled as a run of the orbit
-    ``orbit_id``, as :func:`label_run` says, and with the workspace."""
+@dataclass(frozen=True)
+class StepRun:
+    """Whose a step's container is: the workspace ``workspace_id``'s, labelled as a run of the
+    orbit ``orbit_id``, with at most ``memory_mb`` MB of memory when set, and the variables
+    ``env``, those sending its traffic through the gateway's proxy."""
+
+    workspace_id: str
+    orbit_id: str
+    memory_mb: int | None
+    env: Mapping[str, str] = field(default_factory=dict)
+
+
+def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> ContainerSpec:
+    """The container a step proving ``run``'s workspace's slice ``image`` runs in: as
+    :data:`PROOF_USER`, with ``mounts``, on the workspace's run network alone, with the image's
+    own environment and ``run``'s variables, at most its memory when set, labelled as a run of
+    its orbit, as :func:`label_run` says, and with the workspace."""
     return ContainerSpec(
         image=image,
         user=PROOF_USER,
@@ -90,11 +101,11 @@ def build_proof_spec(
             BindMount(mounts.checkout, mounts.checkout, mounts.mode),
             BindMount(mounts.mirror, mounts.mirror, "read-only"),
         ),
-        env={},
-        network="open",
-        memory_mb=memory_mb,
+        env=dict(run.env),
+        network=RunNetwork(run.workspace_id),
+        memory_mb=run.memory_mb,
         cpus=None,
-        labels={WORKSPACE_LABEL: workspace_id, **label_run(orbit_id)},
+        labels={WORKSPACE_LABEL: run.workspace_id, **label_run(run.orbit_id)},
     )
 
 

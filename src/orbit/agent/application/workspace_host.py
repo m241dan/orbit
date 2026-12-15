@@ -71,6 +71,7 @@ from orbit.agent.application.ports import (
     Fallback,
     HabitatRuntime,
     RepositoryLock,
+    RuntimeFailed,
     SessionStore,
     UsageLedger,
 )
@@ -151,6 +152,7 @@ from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.run_images import check_habitat_ready
+from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import HABITAT_TOOLS
@@ -192,18 +194,22 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
-from orbit.tracing import NoTelemetry, Telemetry
+from orbit.tracing import NoTelemetry, Telemetry, current_span
 
 
 def _choose_step_images(
-    parts: HostParts, detection: HabitatDetection | None, held: HeldImages
+    parts: HostParts,
+    detection: HabitatDetection | None,
+    held: HeldImages,
+    find_env: Callable[[], Awaitable[Mapping[str, str]]],
 ) -> StepImages:
     """Where verification steps run: in containers from the slice of the habitat ``detection``
     holds, as it holds it when each run starts, ``held`` while the run lasts, through the
     ``parts``' runtime, mounting their mirror, if habitats are enabled and there's a runtime and
     checkouts to build it with, each container's memory limited as the ``parts``' habitats
-    settings say and labelled with their orbit's id; on the host otherwise. The host builds it
-    once, and its verifications and named sets share it."""
+    settings say, labelled with their orbit's id and given the variables ``find_env`` gives;
+    on the host otherwise. The host builds it once, and its verifications and named sets share
+    it."""
     runtime, made = parts.habitat_runtime, parts.habitat_checkouts
     if detection is None or runtime is None or made is None:
         return StepImages()
@@ -216,6 +222,7 @@ def _choose_step_images(
         held,
         find_memory_limit(parts.habitats),
         parts.orbit_id,
+        find_env,
     )
     return StepImages(site)
 
@@ -489,7 +496,7 @@ class WorkspaceHost:
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._desk = self._agent_desk(parts.agents, parts)
         self._habitat = self._make_habitat_detection(parts)
-        self._images = _choose_step_images(parts, self._habitat, self._find_held_images())
+        self._images = self._make_step_images(parts)
         self._verifier = self._make_verifier(parts)
         self._reports = self._kept_reports(parts.store, parts.clock)
         self._workspace = parts.workspace
@@ -580,6 +587,13 @@ class WorkspaceHost:
             self._desk.habitat_record = lambda: made.record
         return made
 
+    def _make_step_images(self, parts: HostParts) -> StepImages:
+        """Where the host's verification steps run, as :func:`_choose_step_images` says, with
+        the habitat it detects, the digests its runs hold and the variables
+        :meth:`_find_run_env` finds."""
+        held = self._find_held_images()
+        return _choose_step_images(parts, self._habitat, held, self._find_run_env)
+
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
         checkouts, if habitats are enabled and the agents work in a tree; none otherwise."""
@@ -641,6 +655,7 @@ class WorkspaceHost:
             lambda: self._verifier.task_checks,
             parts.clock,
             self._events.put,
+            parts.habitats,
         )
         queue = BuilderQueue(
             self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)
@@ -712,7 +727,26 @@ class WorkspaceHost:
             self._make_background_seat(),
             find_memory_limit(parts.habitats),
             parts.orbit_id,
+            self._find_run_env,
         )
+
+    async def _find_run_env(self) -> Mapping[str, str]:
+        """The variables a contained step or build gets, sending its traffic through the
+        gateway's proxy, as the desk finds them, which tells the gateway what runs may reach;
+        none without a desk.
+
+        Raises :class:`RuntimeFailed` when the runtime refuses or fails the gateway.
+        """
+        return {} if self._desk is None else await self._desk.find_run_env()
+
+    async def _tell_gateway(self) -> None:
+        """Tell the gateway what the workspace's runs may reach, with the habitat as it stands,
+        if there's one, a failure recorded on the span current, as the next contained run or
+        build tells it again."""
+        try:
+            await self._find_run_env()
+        except RuntimeFailed as error:
+            current_span().error(word_gateway_failure(str(error)), error)
 
     def _connections_changed(self) -> None:
         """Publish the sessions' states, and tell the seats and the agents' calls held for
@@ -1515,9 +1549,9 @@ class WorkspaceHost:
 
     async def confirm_habitat(self, command: ConfirmHabitat) -> None:
         """Confirm the habitat proposal awaiting the owner, as ``command`` names its verify
-        steps and new hosts, starting its build, as :meth:`HabitatProposals.confirm` does;
-        refused once closing, when habitats are off, and when no proposal awaits, there being
-        no builder to propose one."""
+        steps and new hosts, starting its build, as :meth:`HabitatProposals.confirm` does, and
+        telling the gateway what runs may reach now; refused once closing, when habitats are
+        off, and when no proposal awaits, there being no builder to propose one."""
         if self._closing:
             raise Refused(INVALID, STOPPING)
         if self._habitat is None:
@@ -1525,6 +1559,7 @@ class WorkspaceHost:
         if self._proposals is None:
             raise refuse_confirmation(NOTHING_AWAITING)
         await self._proposals.confirm(command.verify, command.allowed_hosts)
+        await self._tell_gateway()
 
     def _find_habitat_mode(self) -> HabitatMode:
         """Whether the workspace's habitat can be built: habitats off, no builder, or a builder
@@ -1904,11 +1939,13 @@ class WorkspaceHost:
 
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         """Open the habitat ``detection`` owns, through its proposals, which build it, if
-        there's a builder, else through the detection alone, then hold the wait for it the
+        there's a builder, else through the detection alone, and tell the gateway what runs may
+        reach as it stands, then hold the wait for it the
         session open saved, if any, against it as it stands, once no switch is under way: a
         habitat stored proven anew while orbit was stopped publishes no change."""
         proposals = self._proposals
         await (detection.detect() if proposals is None else proposals.open())
+        await self._tell_gateway()
         work = self._work
         if work is not None:
             await self._switcher.between_switches(work.recheck_habitat)

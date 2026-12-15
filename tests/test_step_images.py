@@ -4,8 +4,13 @@ and the container a step runs in."""
 from dataclasses import replace
 
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
-from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, BindMount
-from orbit.agent.domain.habitat_proofs import ProofMounts
+from orbit.agent.domain.containers import (
+    STARTED_BY_LABEL,
+    WORKSPACE_LABEL,
+    BindMount,
+    RunNetwork,
+)
+from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
@@ -52,15 +57,17 @@ def test_each_image_has_its_own_environment() -> None:
 
 def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirror() -> None:
     mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
-    spec = build_step_spec("w1", "sha256:a", mounts, 4096, "chat-0123456789abcdef")
+    proxied = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
+    run = StepRun("w1", "chat-0123456789abcdef", 4096, proxied)
+    spec = build_step_spec(run, "sha256:a", mounts)
 
-    assert (spec.image, spec.identity, spec.network) == ("sha256:a", "mapped", "open")
+    assert (spec.image, spec.identity, spec.network) == ("sha256:a", "mapped", RunNetwork("w1"))
     assert spec.binds == (
         BindMount("/c/coder", "/c/coder", "overlay"),
         BindMount("/m/w1.git", "/m/w1.git", "read-only"),
     )
     assert (dict(spec.env), dict(spec.labels)) == (
-        {},
+        proxied,
         {WORKSPACE_LABEL: "w1", STARTED_BY_LABEL: "chat-0123456789abcdef"},
     )
     assert spec.memory_mb == 4096

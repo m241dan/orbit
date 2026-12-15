@@ -1,6 +1,7 @@
 """The habitat builder's proposals: what a ``propose_habitat`` call's arguments must hold, read
 into a proposal orbit can build, prove and land, or refused naming the argument at fault; which
-files a proposal may change, whether it waits for the owner's confirmation, how it ends, and the
+files a proposal may change, which hosts it may name in ``mirrors-only``, whether it waits for
+the owner's confirmation, how it ends, and the
 prompts of the builder's tasks."""
 
 from collections.abc import Collection, Mapping, Sequence
@@ -12,9 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from orbit.agent.domain.checks import CONFIG_PATH, check_relative_paths, check_steps
 from orbit.agent.domain.config_errors import dotted, validation_problems
+from orbit.agent.domain.egress import is_allowed, list_egress
 from orbit.agent.domain.habitat_settings import (
     ConfigNotToml,
     HabitatConfig,
+    HabitatSettings,
     HabitatTable,
     check_host_names,
     read_habitat_table,
@@ -452,6 +455,25 @@ def _carry_key(document: tomlkit.TOMLDocument, path: _KeyPath, source: Mapping[s
         container[name] = found[name]
     else:
         container.pop(name, None)
+
+
+def check_mirror_hosts(
+    proposal: HabitatProposal, settings: HabitatSettings
+) -> ProposalRefused | None:
+    """Why ``proposal`` is refused as the habitat ``settings`` say: in ``mirrors-only``, it
+    names hosts beyond their ``mirror_hosts``, matched as the gateway's proxy matches hosts,
+    each listed; none in any other mode, or when it names none beyond them."""
+    if settings.network != "mirrors-only":
+        return None
+    mirrors = list_egress(settings.mirror_hosts)
+    outside = [host for host in proposal.allowed_hosts if not is_allowed(mirrors, host)]
+    if not outside:
+        return None
+    return ProposalRefused(
+        "allowed_hosts",
+        "Only mirror hosts can be allowed while the network is mirrors-only:"
+        f" {', '.join(outside)}.",
+    )
 
 
 Confirmation = Literal["confirm", "build"]

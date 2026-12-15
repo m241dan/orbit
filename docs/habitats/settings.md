@@ -79,12 +79,12 @@ work needs; `mirrors-only`, the mirrors and the hosts orbit itself needs. `publi
 the package registries runs may reach in `allow-list`, by default PyPI, npm, crates.io, the Go
 proxy, Debian's and Wolfi's; `mirror_hosts` the mirrors they may reach in `mirrors-only`, by
 default none; and `mirror_env` the environment variables naming those mirrors, such as
-`PIP_INDEX_URL`, which builds get in `mirrors-only`. `open_network` lists workspaces, by id, kept
+`PIP_INDEX_URL`, which every run, check, proof and build gets in `mirrors-only`. `open_network` lists workspaces, by id, kept
 open in `allow-list`, and `fetch_blocked` hosts `fetch_page` refuses, each with every host under
 it. [Network modes and allowed hosts](network.md) says how each workspace's hosts are chosen;
-the gateway's proxy applies them to whatever reaches it (see
-[The gateway](gateway.md#the-proxy)), but runs aren't sent through it yet, so for now every mode
-behaves as `open` for them.
+the gateway's proxy applies them, as every contained run, check, proof and build goes through it
+(see [The gateway](gateway.md#the-proxy) and
+[Through the proxy](network.md#through-the-proxy)).
 
 `orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,

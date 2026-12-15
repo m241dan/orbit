@@ -102,7 +102,16 @@ def test_a_containers_home_file_holds_the_config_written_on_the_host(tmp_path: P
 
     home_files = build_kiro_home_files(name, acp_config())
 
-    assert home_files == {f".kiro/agents/{name}.json": (tmp_path / f"{name}.json").read_text()}
+    assert home_files[f".kiro/agents/{name}.json"] == (tmp_path / f"{name}.json").read_text()
+
+
+def test_a_containers_home_files_turn_off_kiros_telemetry_and_updates() -> None:
+    home_files = build_kiro_home_files("orbit-agent-7", acp_config())
+
+    assert json.loads(home_files[".kiro/settings/cli.json"]) == {
+        "telemetry.enabled": False,
+        "app.disableAutoupdates": True,
+    }
 
 
 def test_writing_makes_the_agents_directory_owner_only(tmp_path: Path) -> None:

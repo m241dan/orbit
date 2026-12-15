@@ -1053,7 +1053,7 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
         assert host.listen == "127.0.0.2"
         gateway = session.agents.gateway
         assert isinstance(gateway, GatewayLink)
-        assert asyncio.run(gateway.find_url("http://127.0.0.1:1/mcp")) == GATEWAY_URL
+        assert asyncio.run(gateway.find_route("http://127.0.0.1:1/mcp")).url == GATEWAY_URL
         [target] = runtime.gateways
         assert (target.upstream_host, target.upstream_port, target.workspace_id) == (
             "o",

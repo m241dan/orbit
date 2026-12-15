@@ -169,6 +169,8 @@ class RunnerClient:
             dockerfile=spec.dockerfile,
             target=spec.target,
             labels=dict(spec.labels),
+            network=_build_wire_network(spec.network),
+            build_args=dict(spec.build_args),
         )
         return await self._ask_built(request, on_line)
 
@@ -561,7 +563,7 @@ def _build_start_request(spec: ContainerSpec) -> StartRequest:
 
 
 def _build_wire_network(network: Network) -> NetworkPolicy | WireRunNetwork:
-    """``network`` as a ``start`` request names it."""
+    """``network`` as a ``start`` or ``build`` request names it."""
     if isinstance(network, RunNetwork):
         return WireRunNetwork(workspace_id=network.workspace_id)
     return network

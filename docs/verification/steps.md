@@ -115,7 +115,10 @@ task's verification and its agent's `run_check`s then run every step in a fresh 
 own from that digest, through `StepImages` and `run_step_in_container` (in
 `orbit.agent.application.container_steps`), the helper the habitat proof uses too: as the mapped
 user, with the run's checkout as an overlay at its own path, so no step sees another's writes,
-the workspace's mirror read-only at its own path, on the open network, working in the checkout.
+the workspace's mirror read-only at its own path, on the workspace's run network with the
+variables sending its traffic through the gateway's proxy (see
+[Network modes](../habitats/network.md#through-the-proxy)), working in the checkout; a step
+whose gateway the runtime refuses or fails fails with the runtime's message.
 Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
 the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A container
 that can't start fails its step with the runtime's message.

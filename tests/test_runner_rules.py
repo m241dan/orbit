@@ -984,6 +984,7 @@ def check_own_build(
         roots,
         spec.context,
         real_dockerfile or posixpath.normpath(f"{spec.context}/{spec.dockerfile}"),
+        "r1",
     )
 
 
@@ -993,6 +994,7 @@ def check_own_build(
         BUILD,
         replace(BUILD, dockerfile="Dockerfile", target="toolchain", labels={"orbit.test": "x"}),
         replace(BUILD, dockerfile="./deploy/Containerfile"),
+        replace(BUILD, network=RunNetwork("w1"), build_args={"HTTPS_PROXY": "http://g:3128"}),
     ],
 )
 def test_check_image_build_accepts_a_context_and_dockerfile_inside_the_roots(
@@ -1015,6 +1017,9 @@ def test_check_image_build_accepts_a_context_and_dockerfile_inside_the_roots(
         (replace(BUILD, target=""), "the target ''"),
         (replace(BUILD, labels={RUNNER_LABEL: "other"}), "the runner's own"),
         (replace(BUILD, labels={"a=b": "c"}), "'a=b'"),
+        (replace(BUILD, network=RunNetwork("-x")), "the run network's workspace id '-x'"),
+        (replace(BUILD, build_args={"--network": "host"}), "build argument name '--network'"),
+        (replace(BUILD, build_args={"A=B": "c"}), "build argument name 'A=B'"),
     ],
 )
 def test_check_image_build_refuses_a_bad_context_dockerfile_target_or_label_naming_it(
@@ -1027,7 +1032,7 @@ def test_check_image_build_refuses_a_bad_context_dockerfile_target_or_label_nami
 
 
 def test_check_image_build_refuses_a_context_whose_real_path_leaves_the_roots() -> None:
-    refusal = check_image_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile")
+    refusal = check_image_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile", "r1")
 
     assert refusal == ImageBuildRefused(
         "the build context '/scratch/checkouts/repo', really '/elsewhere/repo', is outside the"
@@ -1073,6 +1078,23 @@ def test_build_build_arguments_gives_every_part_of_the_build() -> None:
         "/tmp/b/image-id",
         "/real/repo",
     )
+
+
+def test_build_build_arguments_runs_the_build_on_its_run_network_with_its_build_args() -> None:
+    spec = replace(
+        BUILD,
+        network=RunNetwork("w1"),
+        build_args={"HTTPS_PROXY": "http://g:3128", "PIP_INDEX_URL": "https://pypi.example.com"},
+    )
+
+    arguments = build_build_arguments(spec, "local", "/real/repo", "/real/repo/D", "/tmp/id")
+
+    assert arguments[arguments.index("--network") + 1] == "orbit-run-local-w1"
+    assert [arguments[i + 1] for i, a in enumerate(arguments) if a == "--build-arg"] == [
+        "HTTPS_PROXY=http://g:3128",
+        "PIP_INDEX_URL=https://pypi.example.com",
+    ]
+    assert arguments[-1] == "/real/repo"
 
 
 def test_build_build_arguments_gives_no_target_argument_without_a_target() -> None:

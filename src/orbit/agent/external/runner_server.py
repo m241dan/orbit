@@ -354,7 +354,14 @@ async def _run_build(
     """
     match request:
         case BuildRequest():
-            spec = BuildSpec(request.context, request.dockerfile, request.target, request.labels)
+            spec = BuildSpec(
+                request.context,
+                request.dockerfile,
+                request.target,
+                request.labels,
+                _read_network(request.network),
+                request.build_args,
+            )
             image_id = await podman_runner.build(spec, connection.send_output)
         case AddSliceRequest():
             image_id = await podman_runner.add_slice(
@@ -426,7 +433,7 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
 
 
 def _read_network(network: Network | WireRunNetwork) -> Network:
-    """The network a ``start`` names as ``network``."""
+    """The network a ``start`` or ``build`` names as ``network``."""
     if isinstance(network, WireRunNetwork):
         return RunNetwork(network.workspace_id)
     return network

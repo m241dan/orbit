@@ -958,19 +958,35 @@ ImageBuildCheck = ImageBuildAccepted | ImageBuildRefused
 
 
 def check_image_build(
-    spec: BuildSpec, roots: Sequence[str], real_context: str, real_dockerfile: str
+    spec: BuildSpec,
+    roots: Sequence[str],
+    real_context: str,
+    real_dockerfile: str,
+    runner_id: str,
 ) -> ImageBuildCheck:
-    """Whether the runner, with the resolved root directories ``roots``, accepts building
-    ``spec``, its context resolved to the real path ``real_context`` and its Dockerfile to
-    ``real_dockerfile``, which is what :func:`build_build_arguments` builds from; refused, the
-    reason names the first offender."""
+    """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts
+    building ``spec``, its context resolved to the real path ``real_context`` and its
+    Dockerfile to ``real_dockerfile``, which is what :func:`build_build_arguments` builds from;
+    refused, the reason names the first offender."""
     reasons = (
         *_check_context(spec.context, roots, real_context),
         *_check_dockerfile(spec.dockerfile, real_context, real_dockerfile),
         *_check_build_target(spec.target),
         *_check_labels(spec.labels),
+        *_check_network(spec.network, runner_id),
+        *_check_build_arg_names(spec.build_args),
     )
     return ImageBuildRefused(reasons[0]) if reasons else ImageBuildAccepted()
+
+
+def _check_build_arg_names(build_args: Mapping[str, str]) -> tuple[str, ...]:
+    """Why the names of ``build_args`` are refused, if they are: each must be an environment
+    variable's name, which no option can be read from."""
+    return tuple(
+        f"the build argument name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
+        for name in build_args
+        if not _ENV_NAME.fullmatch(name)
+    )
 
 
 def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> ImageBuildCheck:
@@ -1037,7 +1053,8 @@ def build_build_arguments(
 ) -> tuple[str, ...]:
     """The arguments after the Podman program that build ``spec``, accepted by
     :func:`check_image_build`, from the real paths ``real_context`` and ``real_dockerfile``
-    that were checked, labelled as runner ``runner_id``'s, writing the image's id to
+    that were checked, labelled as runner ``runner_id``'s, its steps run on its network, runner
+    ``runner_id``'s when a run network, with its build arguments, writing the image's id to
     ``image_id_file``."""
     return (
         "build",
@@ -1047,6 +1064,12 @@ def build_build_arguments(
         "--label",
         f"{RUNNER_LABEL}={runner_id}",
         *_build_label_arguments(spec.labels),
+        *_build_network_arguments(spec.network, runner_id),
+        *(
+            argument
+            for name, value in spec.build_args.items()
+            for argument in ("--build-arg", f"{name}={value}")
+        ),
         "--iidfile",
         image_id_file,
         real_context,

@@ -1,6 +1,7 @@
 """The habitat builder's proposals and tasks, one owner per workspace.
 
-A proposal is checked against the files the builder's copy changed since the base: only its
+A proposal naming hosts beyond the mirrors while the network is ``mirrors-only`` is refused.
+Any other is checked against the files the builder's copy changed since the base: only its
 Dockerfile, ``.dockerignore`` and ``[habitat]``'s ``dockerfile``, ``target`` and ``inputs`` in
 the project's config may change. One that needs the owner's confirmation, for new hosts or
 verify steps, is held as the workspace's awaiting proposal, with its files as read then, and the
@@ -19,7 +20,7 @@ queued or running; a need added meanwhile joins that task's prompt.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from orbit.agent.application.habitat_builder import (
@@ -53,6 +54,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalVerdict,
     add_need,
     check_confirmation,
+    check_mirror_hosts,
     check_proposal_files,
     choose_confirmation,
     confirm_record,
@@ -66,7 +68,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_refusal,
     word_unsaved,
 )
-from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     ProvenBuild,
@@ -98,7 +100,8 @@ class ProposalParts:
     the habitat's record, the ``builder`` that builds them, the ``tree`` whose base they're
     checked against and landed on, the ``checkouts`` they're built in, the project's
     ``[habitat]`` table, ``config``, the ``task_checks`` there are now, the ``clock`` a
-    proof is timed by, and what ``publish``\es the crash of a confirmed proposal's build."""
+    proof is timed by, what ``publish``\es the crash of a confirmed proposal's build, and the
+    machine's ``habitats`` settings, whose network mode says which hosts a proposal may name."""
 
     workspace_id: str
     detection: HabitatDetection
@@ -109,6 +112,7 @@ class ProposalParts:
     task_checks: Callable[[], Sequence[VerificationStep]]
     clock: Callable[[], datetime]
     publish: Publish
+    habitats: HabitatSettings = field(default_factory=HabitatSettings)
 
 
 @dataclass(frozen=True)
@@ -257,8 +261,12 @@ class HabitatProposals:
 
     async def take(self, taken: ProposalTaken) -> ProposalVerdict:
         """How ``taken``'s proposal went: refused or failed, which breaks the habitat on the
-        last attempt; held for the owner's confirmation; blocked from landing; or landed, its
-        record saved or not. Raises :class:`StoreFailed` when a proof can't be stored."""
+        last attempt, as one naming hosts beyond the mirrors in ``mirrors-only`` is before it's
+        read; held for the owner's confirmation; blocked from landing; or landed, its record
+        saved or not. Raises :class:`StoreFailed` when a proof can't be stored."""
+        outside = check_mirror_hosts(taken.proposal, self._parts.habitats)
+        if outside is not None:
+            return await self._fail(taken.last, word_refusal(outside))
         try:
             read = await self._read(taken)
         except TreeFailed as exc:

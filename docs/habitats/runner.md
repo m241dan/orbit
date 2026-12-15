@@ -121,10 +121,16 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 - `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
   `{"frame": "done"}`.
 - `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
-  `null`) and `labels`. The runner runs `podman build --file <context>/<dockerfile> [--target
-  <target>] --label orbit.runner=<id> --label … --iidfile <file> <context>`, from the real paths
-  it checked, its id file in a temporary directory of its own; never `--privileged`,
-  `--security-opt`, `--network`, `--volume` or `--secret`, so builds use the open network. The
+  `null`), `labels`, `network` (`"open"`, the default, `"none"` or `{"workspace_id": …}`, a
+  workspace's run network, as `start` takes it) and `build_args` (variables by name). The runner
+  runs `podman build --file <context>/<dockerfile> [--target <target>] --label orbit.runner=<id>
+  --label … [--network orbit-run-<id>-<workspace>] [--build-arg NAME=value …] --iidfile <file>
+  <context>`, from the real paths it checked, its id file in a temporary directory of its own,
+  refusing a build argument whose name isn't an environment variable's
+  (`[A-Za-z_][A-Za-z0-9_]*`) or a run network whose workspace id names none; never
+  `--privileged`, `--security-opt`, `--volume` or `--secret`. Orbit builds a habitat on its
+  workspace's run network with the proxy's variables, and the mirrors' in `mirrors-only`, as
+  build arguments (see [Network modes](network.md#through-the-proxy)). The
   build's output comes as `stdout` and `stderr` frames as Podman prints it, then `{"frame":
   "built", "image_id": …}`, the bare id without `sha256:`.
 - `add_slice`: `habitat_image`, `tools_image` and `labels`. The runner writes the agent slice's

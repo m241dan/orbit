@@ -17,6 +17,7 @@ from orbit.agent.domain.habitat_proposals import (
     _read_habitat_table,
     add_need,
     check_confirmation,
+    check_mirror_hosts,
     check_proposal_files,
     choose_confirmation,
     confirm_record,
@@ -30,6 +31,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_invalid_proposal,
     word_landing,
 )
+from orbit.agent.domain.habitat_settings import HabitatSettings, NetworkMode
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatAwaiting, HabitatStep
@@ -516,3 +518,30 @@ def test_a_merge_of_a_config_that_isnt_toml_is_refused() -> None:
     merged = merge_config(None, "a = [", None)
     assert isinstance(merged, ProposalRefused)
     assert merged.reason.startswith(".orbit/config.toml isn't valid TOML:")
+
+
+MIRRORS = HabitatSettings(network="mirrors-only", mirror_hosts=("pypi.example.com",))
+"""Habitats reaching only a mirror of PyPI."""
+
+
+def test_a_mirrors_only_proposal_naming_public_hosts_is_refused_naming_each() -> None:
+    proposal = replace(PROPOSED, allowed_hosts=("pypi.org", "PyPI.example.com.", "npmjs.org"))
+
+    assert check_mirror_hosts(proposal, MIRRORS) == ProposalRefused(
+        "allowed_hosts",
+        "Only mirror hosts can be allowed while the network is mirrors-only: pypi.org, npmjs.org.",
+    )
+
+
+def test_a_mirrors_only_proposal_naming_only_mirrors_is_not_refused() -> None:
+    proposal = replace(PROPOSED, allowed_hosts=("PyPI.example.com.",))
+
+    assert check_mirror_hosts(proposal, MIRRORS) is None
+
+
+@pytest.mark.parametrize("network", ["open", "allow-list"])
+def test_a_proposal_may_name_any_host_outside_mirrors_only(network: NetworkMode) -> None:
+    proposal = replace(PROPOSED, allowed_hosts=("pypi.org",))
+    settings = MIRRORS.model_copy(update={"network": network})
+
+    assert check_mirror_hosts(proposal, settings) is None

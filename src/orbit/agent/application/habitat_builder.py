@@ -16,7 +16,7 @@ removed.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -24,7 +24,11 @@ from typing import Final
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.cleanups import clean_up
-from orbit.agent.application.container_steps import StepContainer, run_step_in_container
+from orbit.agent.application.container_steps import (
+    StepContainer,
+    find_no_env,
+    run_step_in_container,
+)
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
 from orbit.agent.application.lanes import Background
@@ -46,12 +50,19 @@ from orbit.agent.domain.build_progress import (
     flush_held,
     pass_line,
 )
-from orbit.agent.domain.containers import UNNAMED_ORBIT, WORKSPACE_LABEL, BuildSpec, MountMode
+from orbit.agent.domain.containers import (
+    UNNAMED_ORBIT,
+    WORKSPACE_LABEL,
+    BuildSpec,
+    MountMode,
+    RunNetwork,
+)
 from orbit.agent.domain.habitat_proofs import (
     NoProofSteps,
     ProofMounts,
     ProofStart,
     ProofSteps,
+    StepRun,
     build_proof_spec,
     choose_checkout_modes,
     choose_proof_steps,
@@ -117,7 +128,10 @@ class BuilderSite:
     ``tools_image``, in checkouts ``checkouts`` makes from the workspace's mirror at
     ``mirror``, reading the base commit and the inputs from ``tree``, each proof step run by
     ``run_step``, holding a check slot at ``seat``, in a container with at most ``memory_mb``
-    MB of memory when set, labelled as a run of the orbit ``orbit_id``."""
+    MB of memory when set, labelled as a run of the orbit ``orbit_id``; each build and proof
+    step on the workspace's run network, with the variables ``find_env`` gives as it starts,
+    those sending its traffic through the gateway's proxy, as build arguments for a build,
+    none by default."""
 
     runtime: HabitatRuntime
     tools_image: str
@@ -128,6 +142,7 @@ class BuilderSite:
     seat: CheckSeat
     memory_mb: int | None = DEFAULT_MEMORY_MB
     orbit_id: str = UNNAMED_ORBIT
+    find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
 @dataclass(frozen=True)
@@ -460,10 +475,20 @@ class HabitatBuilder:
             return await self._build_in(checkout, record)
 
     async def _build_in(self, checkout: str, record: HabitatRecord) -> str:
-        """The id of the image built from ``record``'s Dockerfile in ``checkout``."""
+        """The id of the image built from ``record``'s Dockerfile in ``checkout``, on the
+        workspace's run network, with the site's variables as build arguments, found first,
+        which readies the gateway and what its proxy allows."""
         assert record.dockerfile_path is not None  # Only a habitat with one is built.
-        spec = BuildSpec(checkout, record.dockerfile_path, record.target, self._make_labels())
-        return await self._site.runtime.build(spec, self._make_sender("build"))
+        site = self._site
+        spec = BuildSpec(
+            checkout,
+            record.dockerfile_path,
+            record.target,
+            self._make_labels(),
+            RunNetwork(self._parts.workspace_id),
+            await site.find_env(),
+        )
+        return await site.runtime.build(spec, self._make_sender("build"))
 
     async def _prove_images(
         self, record: HabitatRecord, images: _Images, base: str, span: Span
@@ -522,13 +547,15 @@ class HabitatBuilder:
     async def _run_proof_step(
         self, image: str, step: VerificationStep, mounts: ProofMounts
     ) -> None:
-        """Run ``step`` in a fresh container of ``image`` with ``mounts``, stopped once it
-        ends, sending its output as progress. Raises :class:`_PhaseFailed` when it fails."""
+        """Run ``step`` in a fresh container of ``image`` with ``mounts`` and the site's
+        variables, stopped once it ends, sending its output as progress. Raises
+        :class:`_PhaseFailed` when it fails."""
         self._lines.send("prove", f"Running {step.name}")
         site = self._site
-        spec = build_proof_spec(
-            self._parts.workspace_id, image, mounts, site.memory_mb, site.orbit_id
+        run = StepRun(
+            self._parts.workspace_id, site.orbit_id, site.memory_mb, await site.find_env()
         )
+        spec = build_proof_spec(run, image, mounts)
         container = StepContainer(site.runtime, spec, mounts.checkout)
         outcome = await run_step_in_container(container, step, site.run_step)
         for line in outcome.output.splitlines():

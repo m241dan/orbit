@@ -1,12 +1,14 @@
 """Running verification steps where the habitat says: on the host while habitats are off, else
-each in a fresh container from the proven slice's digest, stopped once it ends, or refused while
-the habitat was never proven."""
+each in a fresh container from the proven slice's digest, on the workspace's run network with
+the variables sending its traffic through the gateway's proxy, stopped once it ends, or refused
+while the habitat was never proven."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.ports import ContainerPlace, HostPlace
-from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
+from orbit.agent.application.ports import ContainerPlace, HostPlace, RuntimeFailed
+from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
@@ -137,3 +139,38 @@ async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
 
     assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed(NOT_READY_MESSAGE)
     assert (steps.runs, runtime.started) == ([], [])
+
+
+PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
+"""Variables sending a step's traffic through a gateway's proxy."""
+
+
+async def find_proxied_env() -> Mapping[str, str]:
+    """:data:`PROXIED`, as a site finds them."""
+    return PROXIED
+
+
+async def test_a_step_container_runs_on_the_run_network_with_the_sites_proxy_variables() -> None:
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    proxied = replace(site, find_env=find_proxied_env)
+    run = StepImages(proxied).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT, HostPlace())
+
+    [(_, spec)] = runtime.started
+    assert (spec.network, dict(spec.env)) == (RunNetwork("w1"), PROXIED)
+
+
+async def test_a_step_whose_gateway_fails_fails_with_the_runtimes_message() -> None:
+    async def refuse_gateway() -> Mapping[str, str]:
+        raise RuntimeFailed("no --gateway-image")
+
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    run = StepImages(replace(site, find_env=refuse_gateway)).make_runner(
+        PlacedSteps(), DigestSteps("sha256:a")
+    )
+
+    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed("no --gateway-image")
+    assert runtime.started == []

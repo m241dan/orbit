@@ -141,13 +141,16 @@ class PruneRequest(_Closed):
 class BuildRequest(_Closed):
     """Build an image from the directory ``context`` with the Dockerfile at ``dockerfile``,
     relative to it, up to the stage ``target`` when given, with ``labels`` beside the runner's
-    own, streaming the build's output."""
+    own, its steps run on ``network``, Podman's default one, none, or a workspace's run network,
+    with the build arguments ``build_args``, streaming the build's output."""
 
     request: Literal["build"]
     context: str
     dockerfile: str
     target: str | None = None
     labels: dict[str, str] = Field(default_factory=dict)
+    network: NetworkPolicy | WireRunNetwork = "open"
+    build_args: dict[str, str] = Field(default_factory=dict)
 
 
 class AddSliceRequest(_Closed):

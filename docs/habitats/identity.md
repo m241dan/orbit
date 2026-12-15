@@ -112,7 +112,9 @@ each container as its [home files](runner.md#home-files):
   container, and writes no settings file on the host.
 - Kiro: `.kiro/agents/<name>.json`, the agent's config (`build_kiro_home_files` in
   `orbit.agent.external.kiro_agents`), the same text `KiroAgentFiles` writes under your own
-  `~/.kiro/agents` with habitats off.
+  `~/.kiro/agents` with habitats off; and `.kiro/settings/cli.json`, holding only
+  `"telemetry.enabled": false` and `"app.disableAutoupdates": true`, so your own Kiro settings
+  don't come along and Kiro asks no host beyond those it needs.
 
 The state binds land in directories the image usually lacks, `~/.claude`, `~/.kiro` and
 `~/.local/share/kiro-cli`, which the OCI runtime makes owned by the container's root. The runner

@@ -7,7 +7,7 @@ from typing import assert_never
 
 from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
 from orbit.agent.domain.containers import ContainerSpec
-from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
+from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.protocol import habitats
 
@@ -66,13 +66,11 @@ def find_environment(image: StepImage) -> str:
             assert_never(unexpected)
 
 
-def build_step_spec(
-    workspace_id: str, digest: str, mounts: ProofMounts, memory_mb: int | None, orbit_id: str
-) -> ContainerSpec:
-    """The container a verification step of the workspace ``workspace_id`` runs in: from the
-    slice ``digest``, as the mapped user, with ``mounts``' checkout mounted as they say, as an
+def build_step_spec(run: StepRun, digest: str, mounts: ProofMounts) -> ContainerSpec:
+    """The container a verification step of ``run``'s workspace runs in: from the slice
+    ``digest``, as the mapped user, with ``mounts``' checkout mounted as they say, as an
     overlay but for a set-up step, and their mirror read-only, each at its own path, on the
-    open network, with at most ``memory_mb`` MB of memory when set, labelled as a run of the
-    orbit ``orbit_id`` and with the workspace."""
-    spec = build_proof_spec(workspace_id, digest, mounts, memory_mb, orbit_id)
+    workspace's run network alone, with ``run``'s variables and at most its memory when set,
+    labelled as a run of its orbit and with the workspace."""
+    spec = build_proof_spec(run, digest, mounts)
     return replace(spec, identity="mapped")

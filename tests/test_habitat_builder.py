@@ -24,7 +24,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
-from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec
+from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec, RunNetwork
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatRecord
@@ -198,14 +198,14 @@ async def test_proof_containers_are_labelled_as_runs_of_the_hosts_orbit() -> Non
     await session.close()
 
 
-async def test_proof_containers_run_the_slice_as_root_on_the_open_network_without_env() -> None:
+async def test_proof_containers_run_the_slice_as_root_on_the_run_network() -> None:
     runtime = FakeBuildRuntime()
     session, _, _ = opening(runtime, PlacedSteps())
 
     await built(session)
 
     specs = {(spec.image, spec.user, spec.network, len(spec.env)) for _, spec in runtime.started}
-    assert specs == {(SLICE_ID, "0:0", "open", 0)}
+    assert specs == {(SLICE_ID, "0:0", RunNetwork("w1"), 0)}
     await session.close()
 
 

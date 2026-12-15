@@ -244,14 +244,16 @@ network it shares with the runner; `0.0.0.0` belongs only inside the compose con
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
-`McpHost` chose. Before every contained run the backend asks the runtime for the gateway
+`McpHost` chose. Before every contained run, step and build, as the workspace opens and once
+the owner confirms new hosts, the backend asks the runtime for the gateway
 (`HabitatRuntime.ensure_gateway(target)`, a `GatewayTarget` naming the upstream host and port,
-the workspace, what its runs may reach and the report token, through `Desk.find_gateway_url` and
-the workspace's `GatewayLink` and its `GatewayPolicy`) and uses the URL it answers, keeping
+the workspace, what its runs may reach and the report token, through `Desk.find_gateway_route`
+and the workspace's `GatewayLink` and its `GatewayPolicy`) and uses the URL it answers, and the
+proxy variables made of it (see [Through the proxy](network.md#through-the-proxy)), keeping
 none: a gateway gone since, removed by a runner restarted under the same id or a container that
 died, is started or reconnected then, and asking for a ready one costs a single check. A refusal
 or failure fails that run, and the next asks again. With habitats off, there's no gateway, and
-`Desk.find_gateway_url` raises.
+`Desk.find_gateway_route` raises.
 
 ## Settings
 

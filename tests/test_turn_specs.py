@@ -1,6 +1,6 @@
 """The container an agent's turn runs in: from its image, as the mapped user with the
-container's home, with its binds and home files, on its workspace's run network alone, labelled
-with its workspace, task, role and turn."""
+container's home and its variables, with its binds and home files, on its workspace's run network
+alone, labelled with its workspace, task, role and turn."""
 
 from dataclasses import replace
 
@@ -29,6 +29,14 @@ def test_a_turns_container_runs_its_image_as_the_mapped_user_on_its_run_network(
     )
     assert (spec.binds, spec.env) == ((BIND,), {"HOME": AGENT_HOME})
     assert (spec.memory_mb, spec.cpus) == (4096, None)
+
+
+def test_a_turns_container_gets_its_variables_beside_its_home() -> None:
+    env = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "HOME": "/elsewhere"}
+
+    spec = build_turn_spec(replace(PARTS, env=env))
+
+    assert spec.env == {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "HOME": AGENT_HOME}
 
 
 def test_a_turns_container_without_a_memory_limit_has_none() -> None:

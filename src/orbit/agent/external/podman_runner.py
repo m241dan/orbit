@@ -440,7 +440,7 @@ class PodmanRunner:
         """
         real_context = os.path.realpath(spec.context)
         real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
-        check = check_image_build(spec, self._roots, real_context, real_dockerfile)
+        check = check_image_build(spec, self._roots, real_context, real_dockerfile, self._runner_id)
         if isinstance(check, ImageBuildRefused):
             raise ContainerRefused(check.reason)
         return await self._build_image(spec, real_context, real_dockerfile, on_output)

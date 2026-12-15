@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from orbit.agent.domain.checks import CONFIG_PATH, Setup
-from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
 from orbit.agent.domain.habitat_inputs import (
     InputBaseline,
     can_change_habitat_inputs,
@@ -20,6 +20,7 @@ from orbit.agent.domain.habitat_proofs import (
     ProofMounts,
     ProofStart,
     ProofSteps,
+    StepRun,
     build_proof_spec,
     choose_checkout_modes,
     choose_proof_steps,
@@ -814,17 +815,21 @@ def test_without_setup_every_check_mounts_the_proof_checkout_as_an_overlay() -> 
     assert choose_checkout_modes(proof, None) == ("overlay", "overlay")
 
 
-def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read_only() -> None:
+PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
+
+
+def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_only() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
-    assert build_proof_spec("w1", "sha256:slice", mounts, 4096, "serve-1") == ContainerSpec(
+    run = StepRun("w1", "serve-1", 4096, PROXIED)
+    assert build_proof_spec(run, "sha256:slice", mounts) == ContainerSpec(
         image="sha256:slice",
         user="0:0",
         binds=(
             BindMount("/state/checkouts/w1/proof-1", "/state/checkouts/w1/proof-1", "overlay"),
             BindMount("/state/mirrors/w1.git", "/state/mirrors/w1.git", "read-only"),
         ),
-        env={},
-        network="open",
+        env=PROXIED,
+        network=RunNetwork("w1"),
         memory_mb=4096,
         cpus=None,
         labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
@@ -833,7 +838,8 @@ def test_a_proof_container_runs_as_root_on_the_open_network_with_the_mirror_read
 
 def test_a_proof_container_without_a_memory_limit_has_none() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
-    assert build_proof_spec("w1", "sha256:slice", mounts, None, "serve-1").memory_mb is None
+    run = StepRun("w1", "serve-1", None)
+    assert build_proof_spec(run, "sha256:slice", mounts).memory_mb is None
 
 
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:

@@ -128,8 +128,11 @@ each in a fresh container of its own:
 
 Every container mounts the checkout and the mirror, read-only, each at its own path, as the
 checkout's alternates need the mirror; runs as the image's root user (`0:0`) for now, so files
-setup writes stay orbit's until user namespaces map another user; joins the open network; and
-gets only the image's own environment and `NO_COLOR=1`, never orbit's. Each step runs through
+setup writes stay orbit's until user namespaces map another user; joins the workspace's run
+network; and gets only the image's own environment, `NO_COLOR=1` and the variables sending its
+traffic through the gateway's proxy, never orbit's (see
+[Network modes](network.md#through-the-proxy)). The build itself runs on the run network too,
+with those variables as build arguments. Each step runs through
 the step runner in a `ContainerPlace`, in the checkout, through `run_step_in_container` (in
 `orbit.agent.application.container_steps`), the helper verification's steps share while habitats
 are enabled (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's

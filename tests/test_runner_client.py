@@ -30,7 +30,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.egress import EgressList, GatewayAllowances, NetworkEgress
-from orbit.agent.domain.habitat_proofs import ProofMounts, build_proof_spec
+from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
@@ -233,7 +233,8 @@ async def test_a_step_container_runs_with_the_habitats_memory_limit(
     socket_path = tmp_path / "r.sock"
     settings = HabitatSettings(memory_mb=memory_mb)
     mounts = ProofMounts(str(root), str(root), "overlay")
-    spec = build_proof_spec("w1", "debian", mounts, find_memory_limit(settings), "serve-1")
+    step_run = StepRun("w1", "serve-1", find_memory_limit(settings))
+    spec = build_proof_spec(step_run, "debian", mounts)
 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).start(spec)
@@ -984,6 +985,47 @@ async def test_build_returns_the_image_id_handing_on_each_line_of_output(tmp_pat
     [build] = [a for a in calls(scenario) if a[0] == "build"]
     assert build[3:5] == ["--target", "toolchain"]
     assert "orbit.test=x" in build
+
+
+async def test_a_build_runs_on_its_run_network_with_the_proxy_and_mirror_build_args(
+    tmp_path: Path,
+) -> None:
+    root = make_build_root(tmp_path)
+    runner, scenario = make_runner(tmp_path, {"build": {"iid": "abc123"}}, (root,))
+    socket_path = tmp_path / "r.sock"
+    build_args = {
+        "HTTPS_PROXY": "http://orbit-gateway-testrunner:3128",
+        "NO_PROXY": "orbit-gateway-testrunner",
+        "PIP_INDEX_URL": "https://pypi.example.com/simple",
+    }
+    spec = replace(
+        BuildSpec(str(root / "repo"), "Dockerfile", None, {}),
+        network=RunNetwork("w1"),
+        build_args=build_args,
+    )
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).build(spec, print)
+
+    [build] = [a for a in calls(scenario) if a[0] == "build"]
+    assert build[build.index("--network") + 1] == f"orbit-run-{RUNNER_ID}-w1"
+    assert [build[i + 1] for i, a in enumerate(build) if a == "--build-arg"] == [
+        f"{name}={value}" for name, value in build_args.items()
+    ]
+
+
+async def test_a_build_arg_that_isnt_a_variable_name_is_refused(tmp_path: Path) -> None:
+    root = make_build_root(tmp_path)
+    runner, scenario = make_runner(tmp_path, {}, (root,))
+    socket_path = tmp_path / "r.sock"
+    spec = replace(
+        BuildSpec(str(root / "repo"), "Dockerfile", None, {}), build_args={"--network": "host"}
+    )
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="build argument name '--network'"):
+            await RunnerClient(socket_path).build(spec, print)
+    assert [a for a in calls(scenario) if a[0] == "build"] == []
 
 
 async def test_a_build_the_runner_refuses_fails_with_its_reason(tmp_path: Path) -> None:
