@@ -5,7 +5,7 @@ container's memory limit held at the gate on containers' limits; refused while t
 never proven; and on the host, as before, with habitats off."""
 
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -13,7 +13,7 @@ from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
-from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.container_steps import ContainerSite, StepImages, find_no_env
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ContainerPlace, HostPlace, Reply
 from orbit.agent.application.set_runs import SetRuns, SetSite
@@ -41,6 +41,7 @@ CHECKOUT = "/state/checkouts/w1/coder"
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 TESTS = VerificationStep(name="Tests", command=("pytest",))
 CHECKS = (LINT, TESTS)
+PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
 FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 """A habitat never built."""
 
@@ -281,12 +282,14 @@ SET_CHECKOUT = "/state/checkouts/w1/set-slow"
 class SetRun:
     """A run of the set ``slow``, with ``CHECKS``, set up with ``uv sync``, started through
     ``runtime`` from ``sha256:a``, its steps run by ``steps``, in checkouts ``checkouts`` makes
-    from the mirror, as the base ``tree`` names, the ``events`` it publishes recorded."""
+    from the mirror, as the base ``tree`` names, its containers given the variables
+    ``find_env`` gives, the ``events`` it publishes recorded."""
 
     runtime: FakeBuildRuntime = field(default_factory=FakeBuildRuntime)
     steps: PlacedSteps = field(default_factory=PlacedSteps)
     checkouts: FakeCheckouts = field(default_factory=FakeCheckouts)
     tree: FakeTree = field(default_factory=FakeTree)
+    find_env: Callable[[], Coroutine[Any, Any, Mapping[str, str]]] = find_no_env
     events: list[Event] = field(default_factory=list)
 
     async def publish(self, event: Event) -> None:
@@ -296,7 +299,9 @@ class SetRun:
         """The set's runs, its run started."""
         self.tree.setup = Setup(command=("uv", "sync"))
         record = proven_on("sha256:a")
-        site = ContainerSite(self.runtime, "w1", MIRROR, lambda: record, self.checkouts)
+        site = ContainerSite(
+            self.runtime, "w1", MIRROR, lambda: record, self.checkouts, find_env=self.find_env
+        )
         set_site = SetSite(
             self.tree, self.steps, self.publish, lambda: False, images=StepImages(site)
         )
@@ -320,6 +325,42 @@ async def test_a_named_set_runs_from_the_digest_in_a_mirror_checkout_of_the_base
         ("sha256:a", (BindMount(SET_CHECKOUT, SET_CHECKOUT, mode), mirror_bind()))
         for mode in ("writable", "overlay", "overlay")
     ]
+
+
+@dataclass
+class CountedEnv:
+    """Finds ``PROXIED`` as a run's variables, counting each time it's ``asked``."""
+
+    asked: int = 0
+
+    async def find(self) -> Mapping[str, str]:
+        self.asked += 1
+        return PROXIED
+
+
+async def test_a_named_sets_setup_and_checks_share_the_variables_found_once_for_the_run() -> None:
+    env = CountedEnv()
+    run = SetRun(find_env=env.find)
+    runs = run.start()
+    await eventually(lambda: run.checkouts.dropped)
+    await runs.close()
+
+    assert [step.name for step in run.steps.runs] == ["setup", "Lint", "Tests"]
+    assert env.asked == 1
+    assert [dict(spec.env) for _, spec in run.runtime.started] == [PROXIED] * 3
+
+
+async def test_each_run_of_a_named_set_finds_its_variables_afresh() -> None:
+    env = CountedEnv()
+    run = SetRun(find_env=env.find)
+    runs = run.start()
+    await eventually(lambda: run.checkouts.dropped)
+    runs.run("slow", "slow")
+    await eventually(lambda: len(run.checkouts.dropped) == 2)
+    await runs.close()
+
+    assert env.asked == 2
+    assert [dict(spec.env) for _, spec in run.runtime.started] == [PROXIED] * 6
 
 
 async def test_a_named_sets_mirror_checkout_left_from_earlier_is_dropped_first() -> None:
