@@ -47,6 +47,9 @@ from tests.waiting import eventually
 PUBLIC = "93.184.216.34"
 """An address the proxy takes for public, which the stand-in connects to the echo server."""
 
+PRIVATE = "10.1.2.3"
+"""A private address a mirror may be at, which the stand-in connects to the echo server too."""
+
 ALLOWED = "api.anthropic.com"
 TOKEN = "report-token"
 LOOPBACK_NETWORK = IPv4Network("127.0.0.0/8")
@@ -166,8 +169,8 @@ DEFAULT_TIMEOUTS = Timeouts()
 def make_net(
     echo_port: int, names: Mapping[str, list[str]], timeouts: Timeouts = DEFAULT_TIMEOUTS
 ) -> ProxyNet:
-    """A proxy net resolving ``names`` as given, connecting every public address to the echo
-    server at ``echo_port``, and refusing to connect to any other."""
+    """A proxy net resolving ``names`` as given, connecting :data:`PUBLIC` and :data:`PRIVATE`
+    to the echo server at ``echo_port``, and refusing to connect to any other."""
 
     async def resolve(host: str) -> list[str]:
         if host not in names:
@@ -176,7 +179,7 @@ def make_net(
 
     async def connect(address: str, port: int) -> Streams:
         assert port == 443
-        if address != PUBLIC:
+        if address not in (PUBLIC, PRIVATE):
             raise OSError(f"unreachable {address}")
         return await asyncio.open_connection("127.0.0.1", echo_port)
 
@@ -308,6 +311,26 @@ async def test_a_name_resolving_to_loopback_is_refused_and_reported(tmp_path: Pa
 
     assert status == b"HTTP/1.1 403 Forbidden"
     assert [body["host"] for _, body in proxy.reports.posted] == [ALLOWED]
+
+
+async def test_a_mirror_resolving_to_a_private_address_is_piped_to(tmp_path: Path) -> None:
+    async with proxying(tmp_path, {"mirror.lan": [PRIVATE]}) as proxy:
+        mirrored = EgressList(frozenset({"mirror.lan"}), frozenset({"mirror.lan"}))
+        write_allowances(proxy.allow_file, mirrored)
+        status, streams = await ask(proxy.port, connect_to("mirror.lan"))
+        await closed(streams)
+
+    assert status == b"HTTP/1.1 200 Connection Established"
+
+
+async def test_a_mirror_resolving_to_loopback_is_refused(tmp_path: Path) -> None:
+    async with proxying(tmp_path, {"mirror.lan": ["127.0.0.1"]}) as proxy:
+        mirrored = EgressList(frozenset({"mirror.lan"}), frozenset({"mirror.lan"}))
+        write_allowances(proxy.allow_file, mirrored)
+        status, streams = await ask(proxy.port, connect_to("mirror.lan"))
+        await closed(streams)
+
+    assert status == b"HTTP/1.1 403 Forbidden"
 
 
 async def test_a_name_resolving_to_nothing_is_refused(tmp_path: Path) -> None:

@@ -8,6 +8,7 @@ import ipaddress
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from enum import Enum
 from urllib.parse import SplitResult, urlsplit
 
 from orbit.agent.domain.habitat_settings import HabitatSettings, is_host_name
@@ -205,9 +206,11 @@ class EgressOpen:
 @dataclass(frozen=True)
 class EgressList:
     """A workspace's runs may reach only ``hosts``, lowercase host names without a trailing dot,
-    as :func:`list_egress` builds it."""
+    as :func:`list_egress` builds it; the ``mirrors`` among them, the owner's, at a private
+    address as well as a public one."""
 
     hosts: frozenset[str]
+    mirrors: frozenset[str] = frozenset()
 
 
 type Egress = EgressOpen | EgressList
@@ -248,13 +251,17 @@ def choose_egress(
         *remote_hosts,
         *_list_mode_hosts(settings, record_hosts),
     )
-    return list_egress(hosts)
+    mirrors = settings.mirror_hosts if settings.network == "mirrors-only" else ()
+    return list_egress(hosts, mirrors)
 
 
-def list_egress(hosts: Iterable[str]) -> EgressList:
-    """The list letting runs reach only ``hosts``, each folded as :func:`is_allowed` compares
-    hosts: lowercase, without a trailing dot."""
-    return EgressList(frozenset(_fold_host(host) for host in hosts))
+def list_egress(hosts: Iterable[str], mirrors: Iterable[str] = ()) -> EgressList:
+    """The list letting runs reach only ``hosts``, ``mirrors`` among them at a private address
+    too, each folded as :func:`is_allowed` compares hosts: lowercase, without a trailing dot."""
+    return EgressList(
+        frozenset(_fold_host(host) for host in hosts),
+        frozenset(_fold_host(mirror) for mirror in mirrors),
+    )
 
 
 def _list_runtime_hosts(runtimes: Iterable[str]) -> tuple[str, ...]:
@@ -327,12 +334,21 @@ class GatewayAllowances:
     networks: tuple[NetworkEgress, ...]
 
 
+class AddressReach(Enum):
+    """Which addresses the proxy may connect a host at: public ones alone, or, for a mirror the
+    owner named, private ones too."""
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
 @dataclass(frozen=True)
 class ConnectAllowed:
     """A ``CONNECT`` the proxy carries on: to ``host`` on :data:`HTTPS_PORT`, once it resolves
-    only to public addresses."""
+    only to addresses ``reach`` allows."""
 
     host: str
+    reach: AddressReach = AddressReach.PUBLIC
 
 
 @dataclass(frozen=True)
@@ -353,15 +369,22 @@ def check_connect(
     """Whether the proxy carries on the request whose first line is ``request_line``, from
     ``client_address``, as ``allowances``, none before the runner wrote any, say: only a
     ``CONNECT`` naming a host and :data:`HTTPS_PORT`, from an address on a run network whose
-    list allows that host; a host refused by its list, or from an address on no run network, is
-    reported."""
+    list allows that host, at a private address too when the list names it a mirror; a host
+    refused by its list, or from an address on no run network, is reported."""
     host = _read_connect_host(request_line)
     if host is None:
         return ConnectRefused(None)
     network = find_client_network(allowances, client_address)
     if network is None or not is_allowed(network.egress, host):
         return ConnectRefused(host)
-    return ConnectAllowed(host)
+    return ConnectAllowed(host, _choose_reach(network.egress, host))
+
+
+def _choose_reach(egress: Egress, host: str) -> AddressReach:
+    """Which addresses ``host``, allowed by ``egress``, may be reached at: private ones too for
+    a mirror it lists."""
+    mirrored = isinstance(egress, EgressList) and host in egress.mirrors
+    return AddressReach.PRIVATE if mirrored else AddressReach.PUBLIC
 
 
 def _read_connect_host(request_line: str) -> str | None:
@@ -420,3 +443,30 @@ def is_public_address(address: str) -> bool:
     mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
     judged = mapped or parsed
     return judged.is_global and not judged.is_multicast
+
+
+def is_reachable_address(address: str, reach: AddressReach) -> bool:
+    """Whether the proxy may connect to ``address`` as ``reach`` says: a public address, and for
+    :attr:`AddressReach.PRIVATE` a private one too, but never a loopback, link-local,
+    multicast or unspecified one, an IPv4-mapped one judged as the IPv4 address it carries."""
+    if is_public_address(address):
+        return True
+    return reach is AddressReach.PRIVATE and _is_private_unicast(address)
+
+
+def _is_private_unicast(address: str) -> bool:
+    """Whether ``address`` is a private one a host on the owner's network may have: not
+    loopback, link-local, multicast or unspecified; anything that isn't an address is not."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
+    judged = mapped or parsed
+    excluded = (
+        judged.is_loopback,
+        judged.is_link_local,
+        judged.is_multicast,
+        judged.is_unspecified,
+    )
+    return judged.is_private and not any(excluded)

@@ -414,6 +414,7 @@ async def test_the_allow_file_carries_each_run_networks_list_and_the_token(
                     "subnet": "10.213.1.0/24",
                     "workspace_id": "w1",
                     "allowed": ["api.anthropic.com", "pypi.org"],
+                    "mirrors": [],
                 }
             ],
         }

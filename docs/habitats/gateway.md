@@ -84,7 +84,11 @@ For each connection the proxy reads the request's head, waiting 10 seconds for i
   resolves to is public (`is_public_address`: globally reachable, not private, loopback,
   link-local, shared, reserved or multicast, an IPv4-mapped address judged as the IPv4 one it
   carries); a host resolving to none, or to `127.0.0.1`, a `10.x` address or the like, is
-  answered 403 and reported. It connects to the first address that takes the connection within 10
+  answered 403 and reported. A mirror its list names, one of `mirror_hosts` in `mirrors-only`,
+  may resolve to private addresses too, such as `10.x` or `fd00::…`, but never to loopback,
+  link-local, multicast or unspecified ones (`check_connect` answers its `AddressReach`, and
+  `is_reachable_address` judges each address by it), so a mirror on the owner's own network is
+  reached. It connects to the first address that takes the connection within 10
   seconds, and answers `502 Bad Gateway` when the host can't be resolved or reached.
 - Connected, it answers `200 Connection Established` and pipes bytes both ways until either side
   closes, or neither sends anything for 31 minutes (`IDLE_TIMEOUT`), then closes both.
@@ -101,8 +105,13 @@ its command line. It's a closed JSON model, `WireAllowances` in
 ```json
 {"report_token": "…", "networks": [
   {"subnet": "10.213.1.0/24", "workspace_id": "w1", "allowed": ["api.anthropic.com", "pypi.org"]},
-  {"subnet": "10.213.2.0/24", "workspace_id": "w2", "allowed": "open"}]}
+  {"subnet": "10.213.2.0/24", "workspace_id": "w2", "allowed": "open"},
+  {"subnet": "10.213.3.0/24", "workspace_id": "w3", "allowed": ["mirror.lan"],
+   "mirrors": ["mirror.lan"]}]}
 ```
+
+`mirrors`, none when left out, names the listed hosts that are mirrors, which the proxy may reach
+at a private address too.
 
 Each listed host is folded as `is_allowed` compares hosts, by `list_egress`, lowercase and
 without a trailing dot, before it's checked to be a host name, so a list naming `PyPI.org.` allows
@@ -114,8 +123,8 @@ one it refuses everything, reporting nothing. The runner writes it whole, throug
 --interactive orbit-gateway-<runner id> sh -c 'cat > "$1.new" && mv "$1.new" "$1"' sh
 /tmp/orbit-gateway-allow.json`, so the proxy never reads half of it.
 
-Every `gateway` request carries the workspace's list, `allowed` (`"open"` or its hosts), and
-the report token (see [The runner](runner.md#the-wire)). The runner keeps every run network's
+Every `gateway` request carries the workspace's list, `allowed` (`"open"` or its hosts), its
+`mirrors`, and the report token (see [The runner](runner.md#the-wire)). The runner keeps every run network's
 list it was told, by workspace, with its subnet, as it created or listed it, the latest token,
 and what it last wrote; after readying the gateway it writes the file when that changed, or when
 the gateway started afresh, which holds none. So a list that changes reaches the running gateway

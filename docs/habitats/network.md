@@ -144,7 +144,8 @@ Each runtime is also kept quiet, so it asks no host beyond those it needs:
 
 A habitat's build runs the same way: the builder asks for the gateway first, so the workspace's
 list is set, then has the runner build on the workspace's run network with those variables as
-build arguments (see [The runner](runner.md#the-wire)). Proxy variables are predefined build
+build arguments (see [The runner](runner.md#the-wire)), the gateway's name resolved for its
+steps by an `--add-host` the runner adds. Proxy variables are predefined build
 arguments, so every `RUN` step sees them; a `mirror_env` variable reaches a step only where the
 Dockerfile declares it with `ARG`, as `ARG PIP_INDEX_URL`. The agent slice, orbit's own
 Dockerfile, isn't built this way. A gateway the runtime refuses or fails fails the run, step or

@@ -38,6 +38,7 @@ from orbit.agent.domain.egress import (
     IDLE_TIMEOUT,
     PROXY_CONNECT_TIMEOUT,
     REFUSED_PATH,
+    AddressReach,
     ConnectRefused,
     GatewayAllowances,
     Listen,
@@ -46,7 +47,7 @@ from orbit.agent.domain.egress import (
     build_http_url,
     build_upstream_headers,
     check_connect,
-    is_public_address,
+    is_reachable_address,
 )
 from orbit.agent.external.gateway_wire import RefusalReport, parse_allowances
 from orbit.execution.cancelling import stop_all
@@ -283,7 +284,8 @@ class _Proxy:
 
 
 class _NotPublic(Exception):
-    """The host a ``CONNECT`` names resolves to an address that isn't public."""
+    """The host a ``CONNECT`` names resolves to an address that isn't public, nor, for a
+    mirror, private."""
 
 
 async def serve_proxy(
@@ -337,8 +339,9 @@ async def _answer_client(
     reader: asyncio.StreamReader, writer: asyncio.StreamWriter, proxy: _Proxy
 ) -> None:
     """Carry on the client's ``CONNECT`` if its run network's list allows it and it resolves
-    to public addresses alone, piping it until either side closes; else refuse it with 403,
-    reporting the host, or answer 502 when it can't be resolved or reached.
+    to public addresses alone, or private ones too for a mirror, piping it until either side
+    closes; else refuse it with 403, reporting the host, or answer 502 when it can't be resolved
+    or reached.
 
     Raises ``OSError`` when the client's connection breaks.
     """
@@ -353,7 +356,7 @@ async def _answer_client(
             proxy.reporter.report(token, client_address, check.host)
         return
     try:
-        upstream = await _open_upstream(proxy.net, check.host)
+        upstream = await _open_upstream(proxy.net, check.host, check.reach)
     except _NotPublic:
         await _answer(writer, FORBIDDEN)
         proxy.reporter.report(token, client_address, check.host)
@@ -382,17 +385,17 @@ async def _answer(writer: asyncio.StreamWriter, answer: bytes) -> None:
     await writer.drain()
 
 
-async def _open_upstream(net: ProxyNet, host: str) -> Streams:
+async def _open_upstream(net: ProxyNet, host: str, reach: AddressReach) -> Streams:
     """A connection to ``host`` on ``net``'s port, through ``net``, to the first of its
     addresses that takes it, within ``net``'s timeout for each step.
 
-    Raises ``_NotPublic`` when any address it resolves to isn't public, and ``OSError`` or
-    ``TimeoutError`` when it can't be resolved or reached.
+    Raises ``_NotPublic`` when any address it resolves to isn't one ``reach`` allows, and
+    ``OSError`` or ``TimeoutError`` when it can't be resolved or reached.
     """
     timeout = net.connect_timeout.total_seconds()
     async with asyncio.timeout(timeout):
         addresses = await net.resolve(host)
-    if not addresses or not all(is_public_address(address) for address in addresses):
+    if not addresses or not all(is_reachable_address(address, reach) for address in addresses):
         raise _NotPublic(host)
     return await _connect_first(net, addresses)
 

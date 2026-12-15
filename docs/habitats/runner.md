@@ -125,7 +125,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   workspace's run network, as `start` takes it) and `build_args` (variables by name). The runner
   runs `podman build --file <context>/<dockerfile> [--target <target>] --label orbit.runner=<id>
   --label … [--network orbit-run-<id>-<workspace>] [--build-arg NAME=value …] --iidfile <file>
-  <context>`, from the real paths it checked, its id file in a temporary directory of its own,
+  <context>`, from the real paths it checked, its id file in a temporary directory of its own;
+  on a run network it first asks Podman for its gateway's address there and adds `--add-host
+  orbit-gateway-<id>:<address>` after `build`, as the network's DNS doesn't answer a build's
+  steps, so they reach the proxy by the name its variables give (none when the gateway isn't
+  there);
   refusing a build argument whose name isn't an environment variable's
   (`[A-Za-z_][A-Za-z0-9_]*`) or a run network whose workspace id names none; never
   `--privileged`, `--security-opt`, `--volume` or `--secret`. Orbit builds a habitat on its
@@ -163,7 +167,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `{"frame": "done"}`.
 - `gateway`: `upstream_host`, `upstream_port` (1 to 65535), `workspace_id`, `allowed`, what
   that workspace's runs may reach through the gateway's proxy (`"open"` or a list of host
-  names), and `report_token`, the token the proxy reports refusals with (empty for none). The
+  names), `mirrors`, those of its hosts the proxy may reach at a private address too (none when
+  left out), and `report_token`, the token the proxy reports refusals with (empty for none). The
   runner lists every network (`podman network ls --format json`), creates its egress network and
   the workspace's run network if they're missing, on subnets from its pool, and starts its
   gateway, connects it to the run network, or restarts it when it's stopped or relays elsewhere,

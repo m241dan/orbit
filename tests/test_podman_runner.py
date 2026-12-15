@@ -19,6 +19,7 @@ from orbit.agent.domain.containers import (
     BindMount,
     BuildSpec,
     ContainerSpec,
+    RunNetwork,
 )
 from orbit.agent.domain.runner_rules import (
     FAILURE_LINES,
@@ -684,6 +685,39 @@ async def test_build_runs_podman_with_the_builds_arguments_and_returns_the_writt
     )
     assert (image_id, call["argv"]) == ("abc123", list(expected))
     assert not Path(option_value(call["argv"], "--iidfile")).parent.exists()
+
+
+async def test_a_build_on_a_run_network_resolves_the_gateway_at_its_address_there(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    scenario = {"build": {"iid": "sha256:abc123\n"}, "inspect": {"stdout": "10.213.1.2\n"}}
+    runner, scenario_path = make_runner(tmp_path, scenario, (tmp_path / "root",))
+    spec = BuildSpec(str(context), "Dockerfile", None, {}, RunNetwork("w1"))
+
+    await runner.build(spec, Output().take)
+
+    [inspect, build] = calls(scenario_path)
+    template = f'{{{{(index .NetworkSettings.Networks "orbit-run-{RUNNER_ID}-w1").IPAddress}}}}'
+    assert inspect["argv"] == ["inspect", "--format", template, f"orbit-gateway-{RUNNER_ID}"]
+    assert option_value(build["argv"], "--add-host") == f"orbit-gateway-{RUNNER_ID}:10.213.1.2"
+
+
+async def test_a_build_on_a_run_network_without_its_gateway_resolves_none(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    scenario = {
+        "build": {"iid": "sha256:abc123\n"},
+        "inspect": {"stderr": "no such container", "exit": 125},
+    }
+    runner, scenario_path = make_runner(tmp_path, scenario, (tmp_path / "root",))
+    spec = BuildSpec(str(context), "Dockerfile", None, {}, RunNetwork("w1"))
+
+    assert await runner.build(spec, Output().take) == "abc123"
+
+    [_, build] = calls(scenario_path)
+    assert "--add-host" not in build["argv"]
 
 
 async def test_build_hands_podmans_output_to_the_sink_in_order(tmp_path: Path) -> None:

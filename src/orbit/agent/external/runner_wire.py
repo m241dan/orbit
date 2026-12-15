@@ -183,14 +183,16 @@ class RemoveNetworkRequest(_Closed):
 class GatewayRequest(_Closed):
     """Have the runner's gateway relay to ``orbit serve`` at ``upstream_host`` on
     ``upstream_port`` from the run network of the workspace ``workspace_id``, its proxy letting
-    that network's runs reach what ``allowed`` says and reporting refusals with
-    ``report_token``, none when empty, and answer the MCP URL runs reach it at."""
+    that network's runs reach what ``allowed`` says, the ``mirrors`` among them at a private
+    address too, and reporting refusals with ``report_token``, none when empty, and answer the
+    MCP URL runs reach it at."""
 
     request: Literal["gateway"]
     upstream_host: str
     upstream_port: Annotated[int, Field(ge=1, le=65535)]
     workspace_id: str
     allowed: WireEgress
+    mirrors: tuple[str, ...] = ()
     report_token: str
 
 

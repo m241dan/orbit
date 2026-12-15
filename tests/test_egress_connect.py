@@ -1,11 +1,13 @@
 """The gateway's proxy's rules: which ``CONNECT`` it carries on, for which run network, to which
 addresses; and the runner's rules for what it writes into the gateway."""
 
+from dataclasses import replace
 from ipaddress import IPv4Network
 
 import pytest
 
 from orbit.agent.domain.egress import (
+    AddressReach,
     ConnectAllowed,
     ConnectRefused,
     EgressList,
@@ -15,11 +17,13 @@ from orbit.agent.domain.egress import (
     check_connect,
     find_client_network,
     is_public_address,
+    is_reachable_address,
 )
 from orbit.agent.domain.runner_networks import (
     ListedNetwork,
     NetworkCreation,
     NetworkKind,
+    add_gateway_host,
     build_address_arguments,
     build_allow_write_arguments,
     drop_allowance,
@@ -37,6 +41,18 @@ def test_a_connect_to_a_listed_host_from_its_run_network_is_allowed() -> None:
     check = check_connect(ALLOWANCES, "10.213.1.5", "CONNECT API.anthropic.com.:443 HTTP/1.1")
 
     assert check == ConnectAllowed("api.anthropic.com")
+
+
+def test_a_connect_to_a_mirror_may_reach_it_at_a_private_address() -> None:
+    mirrored = EgressList(frozenset({"mirror.lan", "pypi.org"}), frozenset({"mirror.lan"}))
+    allowances = GatewayAllowances("tok", (replace(W1, egress=mirrored),))
+
+    assert check_connect(allowances, "10.213.1.5", "CONNECT mirror.lan:443 HTTP/1.1") == (
+        ConnectAllowed("mirror.lan", AddressReach.PRIVATE)
+    )
+    assert check_connect(allowances, "10.213.1.5", "CONNECT pypi.org:443 HTTP/1.1") == (
+        ConnectAllowed("pypi.org", AddressReach.PUBLIC)
+    )
 
 
 def test_a_connect_to_a_host_off_the_list_is_refused_and_reported() -> None:
@@ -113,6 +129,34 @@ def test_only_globally_reachable_addresses_are_public(address: str, public: bool
     assert is_public_address(address) is public
 
 
+@pytest.mark.parametrize(
+    ("address", "reachable"),
+    [
+        ("93.184.216.34", True),
+        ("10.1.2.3", True),
+        ("192.168.0.1", True),
+        ("fd00::1", True),
+        ("::ffff:10.1.2.3", True),
+        ("127.0.0.1", False),
+        ("::1", False),
+        ("169.254.169.254", False),
+        ("fe80::1", False),
+        ("0.0.0.0", False),
+        ("224.0.0.1", False),
+        ("not an address", False),
+    ],
+)
+def test_a_mirror_is_reachable_at_a_public_or_private_address_alone(
+    address: str, reachable: bool
+) -> None:
+    assert is_reachable_address(address, AddressReach.PRIVATE) is reachable
+
+
+def test_any_other_host_is_reachable_at_a_public_address_alone() -> None:
+    assert is_reachable_address("93.184.216.34", AddressReach.PUBLIC)
+    assert not is_reachable_address("10.1.2.3", AddressReach.PUBLIC)
+
+
 def test_the_run_subnet_is_the_created_one_or_the_listed_one() -> None:
     created = NetworkCreation("orbit-run-r1-w1", NetworkKind.RUN, {}, IPv4Network("10.213.3.0/24"))
     listed = ListedNetwork("orbit-run-r1-w1", {}, ("fd00::/64", "10.213.4.0/24"))
@@ -160,3 +204,22 @@ def test_a_containers_address_is_read_from_its_run_network() -> None:
     assert read_address("10.213.1.5\n") == "10.213.1.5"
     assert read_address("\n") is None
     assert read_address("<no value>") is None
+
+
+def test_a_build_resolves_the_gateways_name_to_its_address_on_the_run_network() -> None:
+    arguments = ("build", "--file", "/r/Dockerfile", "/r")
+
+    assert add_gateway_host(arguments, "r1", "10.213.1.2") == (
+        "build",
+        "--add-host",
+        "orbit-gateway-r1:10.213.1.2",
+        "--file",
+        "/r/Dockerfile",
+        "/r",
+    )
+
+
+def test_a_build_without_a_gateway_address_is_left_as_it_is() -> None:
+    arguments = ("build", "--file", "/r/Dockerfile", "/r")
+
+    assert add_gateway_host(arguments, "r1", None) == arguments

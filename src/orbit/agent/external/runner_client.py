@@ -25,7 +25,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
-from orbit.agent.external.gateway_wire import encode_egress
+from orbit.agent.external.gateway_wire import encode_egress, encode_mirrors
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
@@ -234,6 +234,7 @@ class RunnerClient:
             upstream_port=target.upstream_port,
             workspace_id=target.workspace_id,
             allowed=encode_egress(target.egress),
+            mirrors=encode_mirrors(target.egress),
             report_token=target.report_token,
         )
         answer = await self._ask(request, GatewayFrame)

@@ -313,7 +313,7 @@ async def _answer_gateway(request: GatewayRequest, podman_runner: PodmanRunner) 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
     """
     try:
-        egress = decode_egress(request.allowed)
+        egress = decode_egress(request.allowed, request.mirrors)
     except ValueError as error:
         return RefusedFrame(reason=f"allowed: {error}")
     target = GatewayTarget(

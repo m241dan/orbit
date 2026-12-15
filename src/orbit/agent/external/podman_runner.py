@@ -34,7 +34,7 @@ from typing import Literal, assert_never
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer
-from orbit.agent.domain.containers import BuildSpec, ContainerSpec, RunNetwork
+from orbit.agent.domain.containers import BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.egress import GatewayAllowances, NetworkEgress
 from orbit.agent.domain.inherited_env import (
     PODMAN_DROPPED_VARIABLES,
@@ -56,6 +56,7 @@ from orbit.agent.domain.runner_networks import (
     NetworkRemoval,
     NetworkUser,
     SubnetsExhausted,
+    add_gateway_host,
     build_address_arguments,
     build_allow_write_arguments,
     build_gateway_list_arguments,
@@ -74,6 +75,7 @@ from orbit.agent.domain.runner_networks import (
     choose_network_detach,
     drop_allowance,
     find_run_subnet,
+    name_gateway,
     name_run_network,
     put_allowance,
     read_address,
@@ -477,19 +479,34 @@ class PodmanRunner:
         self, spec: BuildSpec, real_context: str, real_dockerfile: str, on_output: OutputSink
     ) -> str:
         """Build ``spec``, from ``real_context`` and ``real_dockerfile``, handing its output to
-        ``on_output``, and return the id Podman writes to a file of the runner's own.
+        ``on_output``, and return the id Podman writes to a file of the runner's own; a build on
+        a run network resolves the gateway's name to its address there.
 
         Raises ``PodmanFailed`` when Podman fails or writes no id.
         """
+        gateway_address = await self._find_gateway_address(spec.network)
         with tempfile.TemporaryDirectory(prefix="orbit-build-") as scratch:
             image_id_file = os.path.join(scratch, "image-id")
+            arguments = build_build_arguments(
+                spec, self._runner_id, real_context, real_dockerfile, image_id_file
+            )
             await self._stream(
-                build_build_arguments(
-                    spec, self._runner_id, real_context, real_dockerfile, image_id_file
-                ),
-                on_output,
+                add_gateway_host(arguments, self._runner_id, gateway_address), on_output
             )
             return _read_image_id(Path(image_id_file))
+
+    async def _find_gateway_address(self, network: Network) -> str | None:
+        """The address the runner's gateway has on ``network``, when it's a run network; none
+        on any other network, or when the gateway isn't there.
+
+        Raises ``PodmanFailed`` when Podman can't start.
+        """
+        if not isinstance(network, RunNetwork):
+            return None
+        run_network = name_run_network(self._runner_id, network.workspace_id)
+        arguments = build_address_arguments(name_gateway(self._runner_id), run_network)
+        status, printed, _ = await self._run_with_status(arguments)
+        return read_address(printed.decode(errors="replace")) if status == 0 else None
 
     async def _stream(self, arguments: Sequence[str], on_output: OutputSink) -> None:
         """Run Podman with ``arguments`` and no input, handing what it prints to

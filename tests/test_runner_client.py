@@ -162,7 +162,7 @@ async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_ga
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
     runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
     socket_path = tmp_path / "r.sock"
-    allowed = EgressList(frozenset({"api.anthropic.com"}))
+    allowed = EgressList(frozenset({"api.anthropic.com", "mirror.lan"}), frozenset({"mirror.lan"}))
 
     async with served(socket_path, runner):
         await RunnerClient(socket_path).ensure_gateway(

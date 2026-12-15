@@ -98,6 +98,17 @@ ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2
 
 CI runs them in a `podman` job of their own, against a rootless Podman service it starts.
 
+Among them, `tests/test_egress_real.py` proves the network allow-list: a runner of its own on the
+test Podman, with a gateway image the test builds (`tests/gateway_images.py`, the relay and proxy
+modules of this checkout), its proxy told each workspace's list as Orbit tells it. In `open`, a
+run on the workspace's run network with the proxy's variables reaches `https://pypi.org/` and
+`https://example.org/` with `curl`, from an image the test builds with Debian's `curl`. In
+`mirrors-only`, a habitat build on the run network installs a one-file package with `pip install
+--index-url "$PIP_INDEX_URL"` from a stand-in mirror, an HTTPS server in a container on the egress
+network with a certificate `openssl` makes, its name in `mirror_hosts` and its index in
+`mirror_env`, and fails with the proxy's 403 when `PIP_INDEX_URL` names `pypi.org`. A case
+needing a public host the test Podman can't reach is skipped, saying which.
+
 Those that start user-namespaced containers, such as the runner's mapped containers
 (`tests/test_podman_userns_real.py`), carry the `podman_userns` marker as well and skip unless
 `ORBIT_PODMAN_USERNS_TESTS=1` is set too. Set it once `podman-test` has the options in
@@ -119,4 +130,8 @@ without one answers its planner and refuses a coder's task with `habitat-not-rea
 variables above, it needs the test Podman's containers to reach the test's process by the name
 `orbit`, as the stack's `podman-test` does, sharing the `edge` network with the `orbit` service; its
 MCP host listens on every address of the test's machine while it runs, refusing requests without a
-token Orbit issued.
+token Orbit issued. `tests/test_egress_real.py`'s `allow-list` case runs among them too, as it
+needs the same name: a run reaches `https://pypi.org/`, a public registry, and is refused
+`https://example.org/` with the proxy's 403, reaches nothing with `--noproxy '*'`, and the refusal
+reaches Orbit's `/egress/refused`, recorded as an `orbit.egress.refused` event with the task id
+of the run's container's labels.

@@ -33,11 +33,12 @@ class _Closed(BaseModel):
 
 class WireAllowance(_Closed):
     """The runs on the workspace ``workspace_id``'s run network, ``subnet``, may reach
-    ``allowed``."""
+    ``allowed``, the ``mirrors`` among them at a private address too."""
 
     subnet: str
     workspace_id: str
     allowed: WireEgress
+    mirrors: tuple[str, ...] = ()
 
 
 class WireAllowances(_Closed):
@@ -62,16 +63,22 @@ def encode_egress(egress: Egress) -> WireEgress:
     return tuple(sorted(egress.hosts))
 
 
-def decode_egress(allowed: WireEgress) -> Egress:
-    """What ``allowed``, as the wire carries it, lets runs reach.
+def encode_mirrors(egress: Egress) -> tuple[str, ...]:
+    """The mirrors ``egress`` lists, as the wire carries them, sorted; none when it's open."""
+    return () if isinstance(egress, EgressOpen) else tuple(sorted(egress.mirrors))
 
-    Raises ``ValueError`` naming a listed host that, folded as hosts are compared, isn't a host
-    name.
+
+def decode_egress(allowed: WireEgress, mirrors: tuple[str, ...] = ()) -> Egress:
+    """What ``allowed``, as the wire carries it, lets runs reach, with ``mirrors`` among its
+    hosts at a private address too; an open one ignores them.
+
+    Raises ``ValueError`` naming a listed host or mirror that, folded as hosts are compared,
+    isn't a host name.
     """
     if allowed == "open":
         return EgressOpen()
-    egress = list_egress(allowed)
-    for host in sorted(egress.hosts):
+    egress = list_egress(allowed, mirrors)
+    for host in sorted(egress.hosts | egress.mirrors):
         if not is_host_name(host):
             raise ValueError(f"{host!r} isn't a host name")
     return egress
@@ -86,6 +93,7 @@ def encode_allowances(allowances: GatewayAllowances) -> bytes:
                 subnet=str(network.subnet),
                 workspace_id=network.workspace_id,
                 allowed=encode_egress(network.egress),
+                mirrors=encode_mirrors(network.egress),
             )
             for network in allowances.networks
         ),
@@ -105,7 +113,11 @@ def parse_allowances(text: bytes) -> GatewayAllowances:
     return GatewayAllowances(
         wired.report_token,
         tuple(
-            NetworkEgress(IPv4Network(each.subnet), each.workspace_id, decode_egress(each.allowed))
+            NetworkEgress(
+                IPv4Network(each.subnet),
+                each.workspace_id,
+                decode_egress(each.allowed, each.mirrors),
+            )
             for each in wired.networks
         ),
     )

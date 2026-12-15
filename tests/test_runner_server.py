@@ -196,6 +196,18 @@ async def test_a_gateway_allowing_what_isnt_a_host_name_is_refused(tmp_path: Pat
     assert calls(scenario) == before
 
 
+async def test_a_gateway_naming_a_mirror_that_isnt_a_host_name_is_refused(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        [frame] = await ask(socket_path, encode({**GATEWAY, "mirrors": ["https://evil/"]}))
+
+    assert frame == {"frame": "refused", "reason": "allowed: 'https://evil/' isn't a host name"}
+
+
 @pytest.mark.parametrize("port", [0, 65536, "18779"])
 async def test_a_gateway_with_a_port_the_wire_doesnt_allow_is_refused(
     tmp_path: Path, port: object

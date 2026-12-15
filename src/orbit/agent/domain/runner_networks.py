@@ -613,6 +613,18 @@ def read_address(output: str) -> str | None:
         return None
 
 
+def add_gateway_host(
+    arguments: tuple[str, ...], runner_id: str, address: str | None
+) -> tuple[str, ...]:
+    """``arguments``, a ``podman build``'s after the Podman program, resolving runner
+    ``runner_id``'s gateway's name to ``address``, its address on the build's run network, as
+    that network's DNS doesn't answer a build's steps; as they are without one."""
+    if address is None:
+        return arguments
+    command, *rest = arguments
+    return (command, "--add-host", f"{name_gateway(runner_id)}:{address}", *rest)
+
+
 def build_network_connect_arguments(network: str, container_id: str) -> tuple[str, ...]:
     """The arguments after the Podman program that connect the container ``container_id`` to
     ``network``."""

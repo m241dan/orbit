@@ -75,7 +75,15 @@ def test_mirrors_only_holds_the_mirrors_remote_and_runtime_hosts_alone() -> None
         network="mirrors-only", public_registries=REGISTRIES, mirror_hosts=("mirror.lan",)
     )
     egress = choose_egress(settings, WORKSPACE, ("cdn.example.com",), "github.com", (CLAUDE,))
-    assert egress == EgressList(frozenset({"mirror.lan", "github.com", *CLAUDE_HOSTS}))
+    assert egress == EgressList(
+        frozenset({"mirror.lan", "github.com", *CLAUDE_HOSTS}), frozenset({"mirror.lan"})
+    )
+
+
+def test_a_mirror_is_listed_as_one_folded_as_hosts_are_compared() -> None:
+    assert list_egress(("Mirror.LAN.",), ("Mirror.LAN.",)) == EgressList(
+        frozenset({"mirror.lan"}), frozenset({"mirror.lan"})
+    )
 
 
 def test_every_runtime_the_workspace_uses_brings_its_hosts() -> None:

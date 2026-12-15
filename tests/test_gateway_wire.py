@@ -18,6 +18,7 @@ from orbit.agent.external.gateway_wire import (
     decode_egress,
     encode_allowances,
     encode_egress,
+    encode_mirrors,
     parse_allowances,
     parse_report,
 )
@@ -29,6 +30,20 @@ def test_an_open_egress_and_a_list_survive_the_wire() -> None:
     assert encode_egress(listed) == ("api.anthropic.com", "pypi.org")
     assert decode_egress(encode_egress(listed)) == listed
     assert decode_egress(encode_egress(EgressOpen())) == EgressOpen()
+
+
+def test_a_lists_mirrors_survive_the_wire() -> None:
+    listed = EgressList(frozenset({"pypi.org", "mirror.lan"}), frozenset({"mirror.lan"}))
+
+    assert encode_mirrors(listed) == ("mirror.lan",)
+    assert encode_mirrors(EgressOpen()) == ()
+    assert decode_egress(encode_egress(listed), encode_mirrors(listed)) == listed
+    assert decode_egress("open", ("mirror.lan",)) == EgressOpen()
+
+
+def test_a_mirror_that_isnt_a_host_name_is_refused() -> None:
+    with pytest.raises(ValueError, match="isn't a host name"):
+        decode_egress(("pypi.org",), ("https://evil/",))
 
 
 def test_a_listed_host_that_isnt_a_host_name_is_refused() -> None:
@@ -47,6 +62,11 @@ def test_allowances_survive_the_allow_file() -> None:
         "tok",
         (
             NetworkEgress(IPv4Network("10.213.1.0/24"), "w1", EgressList(frozenset({"a.dev"}))),
+            NetworkEgress(
+                IPv4Network("10.213.3.0/24"),
+                "w3",
+                EgressList(frozenset({"a.dev", "m.lan"}), frozenset({"m.lan"})),
+            ),
             NetworkEgress(IPv4Network("10.213.2.0/24"), "w2", EgressOpen()),
         ),
     )
