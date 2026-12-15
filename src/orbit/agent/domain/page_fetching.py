@@ -210,6 +210,11 @@ def word_fetch_failure(url: str, error: str) -> str:
     return f"Couldn't fetch {url}: {error}"
 
 
+def word_unconvertible(url: str) -> str:
+    """Why the page at ``url`` is refused: its HTML couldn't be turned into Markdown."""
+    return f"Couldn't read the page at {url}: its HTML couldn't be turned into Markdown."
+
+
 def wrap_page(page: FetchedPage) -> str:
     """The reply giving ``page`` to the agent: marked as untrusted page text from its URL, to
     treat as data, then its text, and a note when it was cut."""

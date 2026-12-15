@@ -20,6 +20,7 @@ from orbit.agent.domain.page_fetching import (
     word_fetch_failure,
     word_status,
     word_timeout,
+    word_unconvertible,
     word_unresolved,
     word_unsupported,
     wrap_page,
@@ -209,6 +210,9 @@ def test_failures_are_worded_naming_the_url_or_host() -> None:
     )
     assert word_fetch_failure("https://a.example/", "reset") == (
         "Couldn't fetch https://a.example/: reset"
+    )
+    assert word_unconvertible("https://a.example/") == (
+        "Couldn't read the page at https://a.example/: its HTML couldn't be turned into Markdown."
     )
 
 

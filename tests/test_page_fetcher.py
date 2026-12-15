@@ -115,6 +115,13 @@ async def test_a_body_past_2_mb_is_cut_there() -> None:
     assert (page.size, len(page.text), page.cut) == (MAX_PAGE_BYTES, MAX_PAGE_BYTES, True)
 
 
+async def test_html_that_cant_be_turned_into_markdown_is_refused() -> None:
+    nested = "<div>" * 5000 + "x" + "</div>" * 5000
+    assert await refusal(Site({"example.com/": html(nested)}), "https://example.com/") == (
+        "Couldn't read the page at https://example.com/: its HTML couldn't be turned into Markdown."
+    )
+
+
 async def test_a_page_of_another_type_is_refused_naming_it() -> None:
     answer = httpx.Response(200, headers={"content-type": "application/octet-stream"}, content=b"x")
     assert await refusal(Site({"example.com/f": answer}), "https://example.com/f") == (

@@ -34,6 +34,7 @@ from orbit.agent.domain.page_fetching import (
     word_fetch_failure,
     word_status,
     word_timeout,
+    word_unconvertible,
     word_unresolved,
     word_unsupported,
 )
@@ -136,8 +137,8 @@ async def _read_page(url: str, response: httpx.Response) -> FetchedPage:
     """The page at ``url`` that ``response`` holds: its text, Markdown for HTML, at most
     :data:`MAX_PAGE_BYTES` of it.
 
-    Raises :class:`PageRefused` for an answer that isn't a success, or a page neither HTML nor
-    text.
+    Raises :class:`PageRefused` for an answer that isn't a success, a page neither HTML nor
+    text, or HTML that can't be turned into Markdown.
     """
     if not response.is_success:
         raise PageRefused(word_status(url, response.status_code))
@@ -147,8 +148,21 @@ async def _read_page(url: str, response: httpx.Response) -> FetchedPage:
         raise PageRefused(word_unsupported(url, content_type))
     body, cut = await _read_capped(response)
     text = _decode(body, response.charset_encoding)
-    shown = await asyncio.to_thread(markdownify, text) if kind == "html" else text
+    shown = await _convert(url, text) if kind == "html" else text
     return FetchedPage(url, shown, len(body), cut)
+
+
+async def _convert(url: str, html: str) -> str:
+    """The page at ``url``, whose text is ``html``, as Markdown, turned off the event loop.
+
+    Raises :class:`PageRefused` when it can't be turned, as deeply nested HTML can't.
+    """
+    try:
+        return await asyncio.to_thread(markdownify, html)
+    # The page is untrusted, and markdownify and bs4 can fail on it in ways of their own, such as
+    # a RecursionError walking deeply nested tags.
+    except Exception:
+        raise PageRefused(word_unconvertible(url)) from None
 
 
 async def _read_capped(response: httpx.Response) -> tuple[bytes, bool]:
