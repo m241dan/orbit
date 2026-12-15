@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-15
+
+- `tests/test_podman_gateway.py` now proves that an allow file Podman fails to write into the gateway is written again at the next `gateway` request for the same list, so a fresh gateway isn't left refusing everything until the list changes, with the suite green ([The gateway](habitats/gateway.md#the-allow-file)). Behaviour is unchanged.
+
 ## 2026-12-14
 
 - `tests/test_egress_connect_proxy.py` now proves that the gateway's `CONNECT` proxy keeps a pipe open past its idle time while bytes pass either way, the host's alone included, and refuses with 403 a client that doesn't finish its head within the connect timeout or sends one longer than `MAX_HEAD`, with the suite green ([The gateway](habitats/gateway.md)). Behaviour is unchanged.

@@ -439,6 +439,26 @@ async def test_a_changed_list_reaches_the_running_gateway_without_restarting_it(
     assert not [argv for argv in argvs(scenario) if argv[0] in ("run", "rm")]
 
 
+async def test_an_allow_file_podman_failed_to_write_is_written_at_the_next_request(
+    tmp_path: Path,
+) -> None:
+    listed = gateway(networks=("orbit-egress-r1", "orbit-run-r1-w1"))
+    scenario = {"network ls": answer([EGRESS, RUN_W1]), "ps": answer([listed])}
+    runner, scenario_path = make_runner(
+        tmp_path, {**scenario, "exec": {"stderr": "no such container", "exit": 125}}
+    )
+
+    with pytest.raises(PodmanFailed, match="no such container"):
+        await runner.ensure_gateway(LISTED)
+    scenario_path.write_text(json.dumps(scenario))
+    await runner.ensure_gateway(LISTED)
+
+    assert [file["networks"][0]["allowed"] for file in allow_files(scenario_path)] == [
+        ["api.anthropic.com", "pypi.org"],
+        ["api.anthropic.com", "pypi.org"],
+    ]
+
+
 async def test_a_restarted_gateway_is_given_every_run_networks_list_again(
     tmp_path: Path,
 ) -> None:
