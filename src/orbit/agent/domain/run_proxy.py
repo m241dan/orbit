@@ -56,3 +56,8 @@ def build_turn_env(run_env: Mapping[str, str], runtime: str) -> dict[str, str]:
 def word_gateway_failure(error: str) -> str:
     """Why the gateway wasn't told what runs may reach, as the runtime's ``error`` says."""
     return f"Orbit couldn't tell the gateway what runs may reach: {error}"
+
+
+def word_host_failure(error: str) -> str:
+    """Why contained runs can't reach orbit, its MCP server not starting as ``error`` says."""
+    return f"Contained runs can't reach orbit, as its MCP server didn't start: {error}"

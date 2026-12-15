@@ -30,6 +30,7 @@ from orbit.agent.application.ports import (
     ContainerScanner,
     Copies,
     FileNames,
+    HostFailed,
     LiveProcesses,
     PdfReader,
     PlannerRoleReader,
@@ -63,6 +64,7 @@ from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, READ_SKILL
@@ -419,14 +421,27 @@ class AgentDesk:
         reconnected, and a ready one costs one check, and told what runs may reach with the
         habitat as it stands and the runtimes the roles run on.
 
-        Raises :class:`RuntimeFailed` when the runtime refuses or fails it, or there's no
-        gateway, as habitats are off.
+        Raises :class:`RuntimeFailed` when the runtime refuses or fails it, the host doesn't
+        start, or there's no gateway, as habitats are off.
         """
         gateway = self.agents.gateway
         if gateway is None:
             raise RuntimeFailed(NO_GATEWAY)
         runtimes = {role.runtime for role in self.agents.roles.values()}
-        return await gateway.find_route(await self.url(), self.habitat_record(), runtimes)
+        return await gateway.find_route(
+            await self._find_host_url(), self.habitat_record(), runtimes
+        )
+
+    async def _find_host_url(self) -> str:
+        """Where the gateway relays to orbit, as :meth:`url` starts the host.
+
+        Raises :class:`RuntimeFailed` when the host doesn't start, its sockets not binding or
+        its server failing.
+        """
+        try:
+            return await self.url()
+        except (HostFailed, OSError) as error:
+            raise RuntimeFailed(word_host_failure(str(error))) from error
 
     async def find_run_env(self) -> Mapping[str, str]:
         """The variables a contained step or build gets, sending its traffic through the

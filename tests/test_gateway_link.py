@@ -1,26 +1,38 @@
 """How contained runs reach orbit and every other host: the gateway's URL, asked of the runtime
 before every contained run, through the desk, and the variables sending their traffic through
-its proxy, the mirrors' among them in ``mirrors-only``."""
+its proxy, the mirrors' among them in ``mirrors-only``; a host that can't start fails them as
+the runtime's failures do."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pytest
 
+from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import NO_GATEWAY, AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
-from orbit.agent.application.ports import CallHandler, RuntimeFailed, TokenCheck, ToolLister
+from orbit.agent.application.ports import (
+    CallHandler,
+    HostPlace,
+    RuntimeFailed,
+    TokenCheck,
+    ToolLister,
+)
 from orbit.agent.domain.egress import RUNTIME_HOSTS, EgressList
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.step_images import DigestSteps
+from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import Event
-from tests.agent_fakes import FakeHost, FakeTempDirs
-from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime
+from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, FakeTempDirs, UnboundHost
+from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 
 PROXY_ENV = {
     "HTTPS_PROXY": "http://orbit-gateway-fake:3128",
@@ -214,3 +226,43 @@ async def test_a_desks_run_env_readies_the_gateway_and_none_without_one() -> Non
     assert await desk.find_run_env() == PROXY_ENV
     assert runtime.gateways == [GatewayTarget("orbit", 18779, "w1")]
     assert await make_desk(None, PortedHost()).find_run_env() == {}
+
+
+async def test_a_host_that_cannot_bind_fails_the_route_as_the_runtime_would() -> None:
+    runtime = FakeBuildRuntime()
+    desk = make_desk(GatewayLink(runtime, "orbit", "w1"), UnboundHost())
+
+    with pytest.raises(RuntimeFailed) as raised:
+        await desk.find_run_env()
+
+    assert str(raised.value) == word_host_failure(UNBOUND)
+    assert runtime.gateways == []
+
+
+async def test_a_host_whose_server_fails_fails_the_route_with_its_failure() -> None:
+    desk = make_desk(GatewayLink(FakeBuildRuntime(), "orbit", "w1"), FailingHost())
+
+    with pytest.raises(RuntimeFailed) as raised:
+        await desk.find_gateway_route()
+
+    assert str(raised.value) == word_host_failure("Orbit's MCP server failed to start.")
+
+
+async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> None:
+    runtime = FakeBuildRuntime()
+    desk = make_desk(GatewayLink(runtime, "orbit", "w1"), UnboundHost())
+    record = replace(RECORD, state="proven", slice_digest="sha256:a")
+    site = ContainerSite(
+        runtime,
+        "w1",
+        "/state/mirrors/w1.git",
+        lambda: record,
+        FakeCheckouts(),
+        find_env=desk.find_run_env,
+    )
+    run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    outcome = await run(VerificationStep(name="Lint", command=("ruff", "check")), "/c", HostPlace())
+
+    assert outcome == StepFailed(word_host_failure(UNBOUND))
+    assert runtime.started == []

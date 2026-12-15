@@ -146,8 +146,12 @@ build arguments (see [The runner](runner.md#the-wire)). Proxy variables are pred
 arguments, so every `RUN` step sees them; a `mirror_env` variable reaches a step only where the
 Dockerfile declares it with `ARG`, as `ARG PIP_INDEX_URL`. The agent slice, orbit's own
 Dockerfile, isn't built this way. A gateway the runtime refuses or fails fails the run, step or
-build that asked for it; one that fails as the workspace opens or the owner confirms is recorded
-on the span current, and the next run tells the gateway again.
+build that asked for it, as does orbit's MCP host not starting, as when `mcp_listen` names an
+address that isn't on the machine or is taken (`Contained runs can't reach orbit, as its MCP
+server didn't start: …`): a step fails with that message, and a build breaks the habitat. One
+that fails as the workspace opens is recorded on an `orbit.habitat.gateway` span, and one that
+fails as the owner confirms on the command's span; either way the workspace goes on, and the
+next run tells the gateway again.
 
 In `mirrors-only`, a habitat proposal whose `allowed_hosts` names a host outside `mirror_hosts`,
 matched as the proxy matches hosts, is refused rather than held for the owner's confirmation:

@@ -194,7 +194,7 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
-from orbit.tracing import NoTelemetry, Telemetry, current_span
+from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry, current_span
 
 
 def _choose_step_images(
@@ -1940,12 +1940,15 @@ class WorkspaceHost:
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         """Open the habitat ``detection`` owns, through its proposals, which build it, if
         there's a builder, else through the detection alone, and tell the gateway what runs may
-        reach as it stands, then hold the wait for it the
+        reach as it stands, in an ``orbit.habitat.gateway`` span, then hold the wait for it the
         session open saved, if any, against it as it stands, once no switch is under way: a
         habitat stored proven anew while orbit was stopped publishes no change."""
         proposals = self._proposals
         await (detection.detect() if proposals is None else proposals.open())
-        await self._tell_gateway()
+        attributes = {AttributeKey.WORKSPACE_ID: self._workspace_id}
+        # A span of its own: opening runs with none current, so a failure would go unrecorded.
+        with self.telemetry.span(SpanName.HABITAT_GATEWAY, attributes):
+            await self._tell_gateway()
         work = self._work
         if work is not None:
             await self._switcher.between_switches(work.recheck_habitat)

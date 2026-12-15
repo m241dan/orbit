@@ -33,6 +33,7 @@ class SpanName:
     HABITAT_DETECTION: Final = "orbit.habitat.detection"
     HABITAT_BUILD: Final = "orbit.habitat.build"
     HABITAT_PRUNE: Final = "orbit.habitat.prune"
+    HABITAT_GATEWAY: Final = "orbit.habitat.gateway"
     BATCH_STAGE: Final = "orbit.batch.stage"
     MCP_CALL: Final = "orbit.mcp.call"
     EGRESS_REFUSAL: Final = "orbit.egress.refusal"

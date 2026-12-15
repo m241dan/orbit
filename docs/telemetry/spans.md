@@ -112,6 +112,11 @@ span: it goes to log records tied to spans by trace and span id (see
   under the span current as it starts rather than starting its own trace; it records the
   workspace, each phase's outcome and the state the build reached (`orbit.habitat.state`:
   `proven` or `broken`), not the image's or the slice's digests.
+- Telling a workspace's gateway what its runs may reach as the workspace opens with habitats
+  on is one span, `orbit.habitat.gateway`, starting its own trace, with the workspace; a gateway
+  the runtime refuses or fails, or orbit's MCP host not starting, marks it failed, `Orbit
+  couldn't tell the gateway what runs may reach: …`, and opening goes on (see
+  [Network modes and allowed hosts](../habitats/network.md#through-the-proxy)).
 - When `orbit serve` starts with habitats enabled, removing the run containers its own previous
   run left is one span, `orbit.habitat.prune`, starting its own trace; a prune the runner fails or
   doesn't answer marks it failed, with the runtime's error, and start-up goes on (see

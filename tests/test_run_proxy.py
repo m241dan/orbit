@@ -10,6 +10,7 @@ from orbit.agent.domain.run_proxy import (
     build_turn_env,
     choose_mirror_env,
     word_gateway_failure,
+    word_host_failure,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
@@ -75,4 +76,11 @@ def test_a_turn_on_another_runtime_gets_only_its_run_variables(runtime: str) -> 
 def test_a_gateway_failure_says_runs_reach_was_not_told() -> None:
     assert word_gateway_failure("no --gateway-image") == (
         "Orbit couldn't tell the gateway what runs may reach: no --gateway-image"
+    )
+
+
+def test_a_host_failure_says_runs_cannot_reach_orbit() -> None:
+    assert word_host_failure("[Errno 98] Address already in use") == (
+        "Contained runs can't reach orbit, as its MCP server didn't start:"
+        " [Errno 98] Address already in use"
     )

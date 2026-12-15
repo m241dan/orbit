@@ -371,6 +371,24 @@ class FailingHost(FakeHost):
         return await super().start(handler, lister, is_issued)
 
 
+UNBOUND = "[Errno 99] Cannot assign requested address"
+"""Why :class:`UnboundHost` can't start."""
+
+
+class UnboundHost(FakeHost):
+    """A host that never starts, as one whose listen address isn't on the machine can't bind
+    its sockets."""
+
+    async def start(
+        self,
+        handler: CallHandler,
+        lister: ToolLister = list_every_tool,
+        is_issued: TokenCheck = is_never_issued,
+    ) -> str:
+        self.starts += 1
+        raise OSError(99, "Cannot assign requested address")
+
+
 EVERYTHING = Capabilities(
     resume=True,
     usage=True,
