@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -54,12 +55,14 @@ from orbit.agent import (
 from orbit.agent.application.ports import (
     AgentLauncher,
     HostPlace,
+    Reply,
     Spawner,
     StepRunner,
     UsageSource,
 )
 from orbit.agent.application.run_mounts import RunSite
 from orbit.agent.domain.containers import BindMount, name_orbit
+from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
@@ -112,6 +115,7 @@ from tests.agent_fakes import (
 )
 from tests.cli_fakes import LocalApp
 from tests.conftest import OFFLINE
+from tests.git_repo import git, init_repo
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, is_gating
 from tests.store_views import (
     SAVED,
@@ -1033,9 +1037,10 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text(
-        f'[habitats]\nenabled = {enabled}\nmcp_listen = "10.89.0.3"\nmcp_upstream_host = "o"\n'
+        f'[habitats]\nenabled = {enabled}\nmcp_listen = "127.0.0.2"\nmcp_upstream_host = "o"\n'
+        'network = "allow-list"\n'
     )
-    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    git(init_repo(Path.cwd()), "remote", "add", "origin", "https://git.example/x.git")
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     result = runner.invoke(app, ["chat"])
@@ -1045,7 +1050,7 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
     host = session.agents.host
     assert isinstance(host, McpHost)
     if enabled == "true":
-        assert host.listen == "10.89.0.3"
+        assert host.listen == "127.0.0.2"
         gateway = session.agents.gateway
         assert isinstance(gateway, GatewayLink)
         assert asyncio.run(gateway.find_url("http://127.0.0.1:1/mcp")) == GATEWAY_URL
@@ -1056,9 +1061,32 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
             store_in(session).workspace_id,
         )
         assert target.report_token
+        assert asyncio.run(report_refusal(host, target.report_token)) == 204
+        assert isinstance(target.egress, EgressList)
+        assert "git.example" in target.egress.hosts
     else:
         assert host.listen is None
         assert session.agents.gateway is None
+
+
+async def answer_nothing(token: str, tool: str, arguments: dict[str, Any]) -> Reply:
+    return Reply("")
+
+
+async def report_refusal(host: McpHost, token: str) -> int:
+    """The status ``host``, started, answers a refusal the gateway's proxy reports with
+    ``token``."""
+    url = await host.start(answer_nothing)
+    try:
+        async with httpx2.AsyncClient() as http:
+            answer = await http.post(
+                url.replace(MCP_PATH, REFUSED_PATH),
+                json={"client_address": "10.213.1.2", "host": "evil.example"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    finally:
+        await host.stop()
+    return answer.status_code
 
 
 def test_chat_with_habitats_enabled_and_no_mcp_listen_serves_on_loopback_alone(

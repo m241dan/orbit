@@ -1,15 +1,19 @@
 """How contained runs reach orbit: the gateway's URL, asked of the runtime before every
 contained run, through the desk."""
 
+from collections.abc import Mapping
+
 import pytest
 
 from orbit.agent.application.desk import NO_GATEWAY, AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.ports import CallHandler, RuntimeFailed, TokenCheck, ToolLister
-from orbit.agent.domain.egress import EgressList
+from orbit.agent.domain.egress import RUNTIME_HOSTS, EgressList
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
+from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
@@ -37,12 +41,14 @@ async def ignore(event: Event) -> None:
     """Publish nothing."""
 
 
-def make_desk(gateway: GatewayLink | None, host: FakeHost) -> AgentDesk:
+def make_desk(
+    gateway: GatewayLink | None, host: FakeHost, roles: Mapping[str, Role] | None = None
+) -> AgentDesk:
     agents = Agents(
         host,
         {},
         lambda: "token",
-        {},
+        dict(roles or {}),
         root="/work/root",
         temp_dirs=FakeTempDirs(),
         uploads=FileUploads("/work/root"),
@@ -118,13 +124,16 @@ async def test_a_policy_without_a_habitat_record_lists_no_habitat_host() -> None
 async def test_the_desk_tells_the_gateway_its_habitat_and_its_roles_runtimes() -> None:
     runtime = FakeBuildRuntime()
     policy = GatewayPolicy(ALLOW_LIST, None, "tok")
-    desk = make_desk(GatewayLink(runtime, "orbit", "w1", policy), PortedHost())
+    roles = {"coder": Role(instructions="Write the code.", runtime=CLAUDE)}
+    desk = make_desk(GatewayLink(runtime, "orbit", "w1", policy), PortedHost(), roles)
     desk.habitat_record = lambda: RECORD
 
     await desk.find_gateway_url()
 
     [target] = runtime.gateways
-    assert target.egress == EgressList(frozenset({"pypi.org", "db.example"}))
+    assert target.egress == EgressList(
+        frozenset({"pypi.org", "db.example", *RUNTIME_HOSTS[CLAUDE]})
+    )
 
 
 async def test_the_desk_starts_its_host_then_asks_for_the_gateway_relaying_to_it() -> None:
