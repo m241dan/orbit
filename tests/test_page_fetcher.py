@@ -86,6 +86,17 @@ async def test_the_request_goes_to_the_address_checked_naming_the_host_and_nothi
     assert request.headers["host"] == "example.com"
 
 
+async def test_a_host_at_an_ipv6_address_is_reached_at_the_address_in_brackets() -> None:
+    site = Site({"example.com/a": html("ok")})
+    resolver = Resolver({"example.com": ["2606:2800:21f:cb07::1"]})
+    page = await fetcher(site, resolver).fetch("https://example.com/a", ())
+    [request] = site.requests
+    assert page.text.strip() == "ok"
+    assert str(request.url) == "https://[2606:2800:21f:cb07::1]/a"
+    assert request.headers["host"] == "example.com"
+    assert request.extensions["sni_hostname"] == "example.com"
+
+
 async def test_text_and_json_come_back_as_they_are() -> None:
     body = '{"a": "<b>"}'
     answer = httpx.Response(200, headers={"content-type": "application/json"}, text=body)
