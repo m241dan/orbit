@@ -4,12 +4,13 @@ named by the gateway's MCP URL, ``NO_PROXY`` its MCP host, and in ``mirrors-only
 beyond those it needs."""
 
 from collections.abc import Mapping
+from types import MappingProxyType
 from urllib.parse import urlsplit
 
 from orbit.agent.domain.egress import build_http_url
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.runner_networks import PROXY_PORT
-from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 QUIET_ENV: Mapping[str, Mapping[str, str]] = {
     CLAUDE: {
@@ -20,6 +21,13 @@ QUIET_ENV: Mapping[str, Mapping[str, str]] = {
 }
 """The variables keeping each runtime, by its name, from asking hosts it doesn't need: none for
 a runtime its config file keeps quiet, as Kiro's is."""
+
+QUIET_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType(
+    {KIRO: MappingProxyType({"telemetry.enabled": False, "app.disableAutoupdates": True})}
+)
+"""The settings keeping each runtime, by its name, from asking hosts it doesn't need, for a
+runtime whose own settings file keeps it quiet: Kiro's turn its telemetry and auto-updates
+off."""
 
 
 def build_proxy_env(gateway_url: str) -> dict[str, str]:

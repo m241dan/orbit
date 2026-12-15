@@ -137,8 +137,8 @@ Each runtime is also kept quiet, so it asks no host beyond those it needs:
 - Claude Code turns get `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1` and
   `DISABLE_TELEMETRY=1` (`QUIET_ENV`);
 - Kiro turns' `~/.kiro/settings/cli.json`, written fresh as a home file, holds
-  `"telemetry.enabled": false` and `"app.disableAutoupdates": true` (`build_kiro_home_files`, in
-  `orbit.agent.external.kiro_agents`).
+  `"telemetry.enabled": false` and `"app.disableAutoupdates": true` (`QUIET_SETTINGS`, written
+  by `build_kiro_home_files` in `orbit.agent.external.kiro_agents`).
 
 A habitat's build runs the same way: the builder asks for the gateway first, so the workspace's
 list is set, then has the runner build on the workspace's run network with those variables as

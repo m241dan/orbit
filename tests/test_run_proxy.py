@@ -5,6 +5,7 @@ import pytest
 
 from orbit.agent.domain.habitat_settings import HabitatSettings, NetworkMode
 from orbit.agent.domain.run_proxy import (
+    QUIET_SETTINGS,
     build_proxy_env,
     build_run_env,
     build_turn_env,
@@ -71,6 +72,10 @@ def test_a_claude_turn_is_kept_quiet_beside_its_run_variables() -> None:
 @pytest.mark.parametrize("runtime", [KIRO, "unknown"])
 def test_a_turn_on_another_runtime_gets_only_its_run_variables(runtime: str) -> None:
     assert build_turn_env({"HTTPS_PROXY": PROXY}, runtime) == {"HTTPS_PROXY": PROXY}
+
+
+def test_kiros_quiet_settings_turn_telemetry_and_auto_updates_off() -> None:
+    assert QUIET_SETTINGS[KIRO] == {"telemetry.enabled": False, "app.disableAutoupdates": True}
 
 
 def test_a_gateway_failure_says_runs_reach_was_not_told() -> None:
