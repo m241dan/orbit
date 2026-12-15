@@ -435,12 +435,12 @@ class AgentDesk:
     async def _find_host_url(self) -> str:
         """Where the gateway relays to orbit, as :meth:`url` starts the host.
 
-        Raises :class:`RuntimeFailed` when the host doesn't start, its sockets not binding or
-        its server failing.
+        Raises :class:`RuntimeFailed` when the host doesn't start, as its :class:`HostFailed`
+        says.
         """
         try:
             return await self.url()
-        except (HostFailed, OSError) as error:
+        except HostFailed as error:
             raise RuntimeFailed(word_host_failure(str(error))) from error
 
     async def find_run_env(self) -> Mapping[str, str]:

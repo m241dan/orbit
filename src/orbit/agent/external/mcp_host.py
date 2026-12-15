@@ -33,6 +33,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from orbit.agent.application.ports import (
     CallHandler,
+    HostFailed,
     RefusalReports,
     Reply,
     TokenCheck,
@@ -427,7 +428,19 @@ class McpHost:
         lister: ToolLister = list_every_tool,
         is_issued: TokenCheck = is_never_issued,
     ) -> str:
-        sockets = _bind_sockets(self.listen)
+        """Start serving calls to ``handler``, listing each agent's tools as ``lister`` says and
+        taking requests from beyond loopback only with a token ``is_issued`` accepts; returns the
+        URL agents connect to.
+
+        Raises :class:`HostFailed` when its sockets can't be bound, naming the address and why,
+        or its server fails to start.
+        """
+        try:
+            sockets = _bind_sockets(self.listen)
+        except OSError as error:
+            raise HostFailed(
+                f"Orbit's MCP server couldn't listen on {self.listen or MCP_LOOPBACK}: {error}"
+            ) from error
         try:
             port = sockets[0].getsockname()[1]
             app = build_server(handler, lister).streamable_http_app(

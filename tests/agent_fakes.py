@@ -371,7 +371,9 @@ class FailingHost(FakeHost):
         return await super().start(handler, lister, is_issued)
 
 
-UNBOUND = "[Errno 99] Cannot assign requested address"
+UNBOUND = (
+    "Orbit's MCP server couldn't listen on 192.0.2.1: [Errno 99] Cannot assign requested address"
+)
 """Why :class:`UnboundHost` can't start."""
 
 
@@ -386,7 +388,7 @@ class UnboundHost(FakeHost):
         is_issued: TokenCheck = is_never_issued,
     ) -> str:
         self.starts += 1
-        raise OSError(99, "Cannot assign requested address")
+        raise HostFailed(UNBOUND)
 
 
 EVERYTHING = Capabilities(

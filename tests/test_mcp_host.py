@@ -1,6 +1,8 @@
 """The MCP host over real HTTP on localhost, called the way an agent's CLI calls it."""
 
 import asyncio
+import errno
+import os
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -627,6 +629,16 @@ async def test_a_listen_address_that_cant_be_bound_closes_the_loopback_socket(
 ) -> None:
     sockets = Sockets()
     monkeypatch.setattr(mcp_host, "socket", sockets)
-    with pytest.raises(OSError):
+    with pytest.raises(HostFailed):
         await McpHost("192.0.2.1").start(RecordingHandler())
     assert [made.fileno() for made in sockets.made] == [-1, -1]
+
+
+async def test_a_listen_address_that_cant_be_bound_fails_the_host_naming_it_and_why() -> None:
+    with pytest.raises(HostFailed) as raised:
+        await McpHost("192.0.2.1").start(RecordingHandler())
+    assert isinstance(raised.value.__cause__, OSError)
+    assert str(raised.value) == (
+        f"Orbit's MCP server couldn't listen on 192.0.2.1: {raised.value.__cause__}"
+    )
+    assert os.strerror(errno.EADDRNOTAVAIL) in str(raised.value)

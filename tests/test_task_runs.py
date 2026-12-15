@@ -77,6 +77,7 @@ from tests.agent_fakes import (
     STEP,
     TRIGGERS,
     Call,
+    FailingHost,
     FakeStore,
     FakeTree,
     FakeWorkspace,
@@ -849,6 +850,16 @@ async def test_a_task_whose_tree_cant_be_readied_ends_in_error_saying_why() -> N
         "Error: git worktree add failed",
         message,
     )
+
+
+async def test_a_task_whose_host_wont_start_ends_in_error_as_its_agent_failing() -> None:
+    session, _, launcher = session_for(claims_done, host=FailingHost())
+    events = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
+    message = "Orbit's MCP server failed to start."
+    assert launcher.launches == []
+    assert ErrorOccurred(code=AGENT_FAILED, message=message) in events
+    [task] = board(events)
+    assert (task.status, task.reason_detail) == ("error", message)
 
 
 async def test_a_task_cancelled_as_the_session_closes_is_just_cancelled() -> None:

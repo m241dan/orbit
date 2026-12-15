@@ -240,7 +240,10 @@ calling, as for any agent (see [How agents reach
 orbit](../runtimes/reaching-orbit.md)). With habitats off, or `mcp_listen` unset, it binds
 `127.0.0.1` alone, and then the gateway can't reach it. Set `mcp_listen` to Orbit's address on the
 network it shares with the runner; `0.0.0.0` belongs only inside the compose container, whose
-`deploy/config.example.toml` sets it.
+`deploy/config.example.toml` sets it. When a socket can't be bound, as with an `mcp_listen`
+address that isn't on the machine or is taken, `start` closes any it bound and raises
+`HostFailed`, `Orbit's MCP server couldn't listen on <address>: <the OS's reason>`: a turn then
+ends in error with `AGENT_FAILED`, and a contained run fails as a gateway failure does.
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
