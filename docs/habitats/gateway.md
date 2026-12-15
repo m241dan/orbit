@@ -244,8 +244,9 @@ network it shares with the runner; `0.0.0.0` belongs only inside the compose con
 
 The gateway reaches `orbit serve` by `[habitats] mcp_upstream_host`, by default `orbit`, the
 compose service name, which the runner's Podman resolves through the stack's DNS, on the port
-`McpHost` chose. Before every contained run, step and build, as the workspace opens and once
-the owner confirms new hosts, the backend asks the runtime for the gateway
+`McpHost` chose. Before every contained turn and build, once per verification, check run and
+proof (as its first step starts, for all its steps), as the workspace opens and once the owner
+confirms new hosts, the backend asks the runtime for the gateway
 (`HabitatRuntime.ensure_gateway(target)`, a `GatewayTarget` naming the upstream host and port,
 the workspace, what its runs may reach and the report token, through `Desk.find_gateway_route`
 and the workspace's `GatewayLink` and its `GatewayPolicy`) and uses the URL it answers, and the

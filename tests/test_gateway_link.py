@@ -26,7 +26,7 @@ from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
-from orbit.agent.domain.verification import StepFailed, VerificationStep
+from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
@@ -266,3 +266,55 @@ async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> 
 
     assert outcome == StepFailed(word_host_failure(UNBOUND))
     assert runtime.started == []
+
+
+THREE_STEPS = tuple(
+    VerificationStep(name=name, command=(name,)) for name in ("Lint", "Types", "Tests")
+)
+"""A verification of three steps."""
+
+
+def gated_images(runtime: FakeBuildRuntime) -> StepImages:
+    """Step images for ``w1``'s proven habitat, starting containers through ``runtime`` with
+    the variables a desk finds through ``runtime``'s gateway."""
+    desk = make_desk(GatewayLink(runtime, "orbit", "w1"), PortedHost())
+    record = replace(RECORD, state="proven", slice_digest="sha256:a")
+    site = ContainerSite(
+        runtime, "w1", "/m.git", lambda: record, FakeCheckouts(), find_env=desk.find_run_env
+    )
+    return StepImages(site)
+
+
+async def run_verification(images: StepImages) -> list[StepOutcome]:
+    """How each of :data:`THREE_STEPS` came out, run as one run by ``images``."""
+    run = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+    return [await run(step, "/c", HostPlace()) for step in THREE_STEPS]
+
+
+async def test_a_verification_asks_the_gateway_once_and_every_step_gets_its_proxy() -> None:
+    runtime = FakeBuildRuntime()
+
+    await run_verification(gated_images(runtime))
+
+    assert len(runtime.gateways) == 1
+    assert [dict(spec.env) for _, spec in runtime.started] == [PROXY_ENV] * 3
+
+
+async def test_each_new_verification_asks_the_gateway_afresh() -> None:
+    runtime = FakeBuildRuntime()
+    images = gated_images(runtime)
+
+    await run_verification(images)
+    await run_verification(images)
+
+    assert len(runtime.gateways) == 2
+
+
+async def test_a_gateway_that_fails_fails_the_verification_with_its_message_asked_once() -> None:
+    runtime = FakeBuildRuntime()
+    runtime.gateway_failure = "The runner refused: no --gateway-image"
+
+    outcomes = await run_verification(gated_images(runtime))
+
+    assert outcomes == [StepFailed("The runner refused: no --gateway-image")] * 3
+    assert (len(runtime.gateways), runtime.started) == (1, [])

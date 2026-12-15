@@ -174,3 +174,28 @@ async def test_a_step_whose_gateway_fails_fails_with_the_runtimes_message() -> N
 
     assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed("no --gateway-image")
     assert runtime.started == []
+
+
+async def test_runners_sharing_a_run_env_find_its_variables_once() -> None:
+    asked: list[str] = []
+
+    async def find_counted_env() -> Mapping[str, str]:
+        asked.append("env")
+        return PROXIED
+
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    images = StepImages(replace(site, find_env=find_counted_env))
+    env = images.make_run_env()
+    set_up = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable", env)
+    check = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), env=env)
+
+    await set_up(LINT, CHECKOUT, HostPlace())
+    await check(TESTS, CHECKOUT, HostPlace())
+
+    assert asked == ["env"]
+    assert [dict(spec.env) for _, spec in runtime.started] == [PROXIED] * 2
+
+
+async def test_a_run_on_the_host_has_no_variables() -> None:
+    assert await StepImages().make_run_env().find() == {}

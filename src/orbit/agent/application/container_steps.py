@@ -1,10 +1,11 @@
 """Running a verification step in a fresh container of its own, stopped once it ends, however it
 ends: the habitat builder's proof steps, and, while habitats are on, every verification step
 and agent's ``run_check``, from the slice digest their run uses, or refused while there's
-none, on the workspace's run network, their traffic sent through the gateway's proxy; a run
-that sets its checkout up from a digest, as a named set's does, in a checkout made from the
-mirror for it."""
+none, on the workspace's run network, their traffic sent through the gateway's proxy, its
+variables found once per run; a run that sets its checkout up from a digest, as a named set's
+does, in a checkout made from the mirror for it."""
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
@@ -87,6 +88,37 @@ class ContainerSite:
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
+class RunEnv:
+    """The variables a run's step containers get, as ``find_env`` gives them: found as its
+    first step asks, and given to every later one, or the :class:`RuntimeFailed` that finding
+    them raised raised again, so a run asks the gateway once however many steps it has."""
+
+    def __init__(self, find_env: Callable[[], Awaitable[Mapping[str, str]]]) -> None:
+        self._find_env = find_env
+        self._finding = asyncio.Lock()
+        self._found: Mapping[str, str] | RuntimeFailed | None = None
+
+    async def find(self) -> Mapping[str, str]:
+        """The run's variables, found on the first call. Raises :class:`RuntimeFailed` when
+        they can't be found, on that call and every later one."""
+        async with self._finding:
+            if self._found is None:
+                self._found = await _try_finding(self._find_env)
+        if isinstance(self._found, RuntimeFailed):
+            raise self._found
+        return self._found
+
+
+async def _try_finding(
+    find_env: Callable[[], Awaitable[Mapping[str, str]]],
+) -> Mapping[str, str] | RuntimeFailed:
+    """The variables ``find_env`` gives, or the :class:`RuntimeFailed` it raises."""
+    try:
+        return await find_env()
+    except RuntimeFailed as error:
+        return error
+
+
 class StepImages:
     """Says where verification steps run now, and runs them there: on the host without a
     ``site``, as habitats are off; else in containers at ``site`` from the slice digest its
@@ -121,13 +153,23 @@ class StepImages:
         assert self._site is not None  # Only a site's images have digests.
         return self._site.held.hold(image.digest)
 
+    def make_run_env(self) -> RunEnv:
+        """The variables of one run's step containers, found once at the site as the run's
+        first step starts; none on the host."""
+        return RunEnv(find_no_env if self._site is None else self._site.find_env)
+
     def make_runner(
-        self, run_step: StepRunner, image: StepImage, mode: MountMode = "overlay"
+        self,
+        run_step: StepRunner,
+        image: StepImage,
+        mode: MountMode = "overlay",
+        env: RunEnv | None = None,
     ) -> StepRunner:
         """``run_step``, running each step as ``image`` says: in the place it's given on the
         host; each in a fresh container from its digest, mounting its checkout as ``mode``
-        says, a container that can't start failing the step with the runtime's message; or
-        failing every step with the refusal's message."""
+        says, with the variables ``env`` finds, by default found once for this runner, a
+        container that can't start or whose variables can't be found failing the step with the
+        runtime's message; or failing every step with the refusal's message."""
         match image:
             case HostSteps():
                 return run_step
@@ -135,7 +177,8 @@ class StepImages:
                 return _refuse_steps(message)
             case DigestSteps(digest=digest):
                 assert self._site is not None  # Only a site's images have digests.
-                return _run_from_digest(self._site, digest, mode, run_step)
+                run_env = self.make_run_env() if env is None else env
+                return _run_from_digest(self._site, digest, mode, run_env, run_step)
             case unexpected:
                 assert_never(unexpected)
 
@@ -162,19 +205,17 @@ def _refuse_steps(message: str) -> StepRunner:
 
 
 def _run_from_digest(
-    site: ContainerSite, digest: str, mode: MountMode, run_step: StepRunner
+    site: ContainerSite, digest: str, mode: MountMode, env: RunEnv, run_step: StepRunner
 ) -> StepRunner:
     """``run_step``, running each step in a fresh container at ``site`` from ``digest``,
-    mounting its checkout, the root it's given, as ``mode`` says, with the variables the site
-    finds as it starts; a container that can't start, or whose variables can't be found, fails
-    the step with the runtime's message."""
+    mounting its checkout, the root it's given, as ``mode`` says, with the variables ``env``
+    finds, once for the run; a container that can't start, or whose variables can't be found,
+    fails the step with the runtime's message."""
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
         try:
-            step_run = StepRun(
-                site.workspace_id, site.orbit_id, site.memory_mb, await site.find_env()
-            )
+            step_run = StepRun(site.workspace_id, site.orbit_id, site.memory_mb, await env.find())
             spec = build_step_spec(step_run, digest, mounts)
             container = StepContainer(site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)

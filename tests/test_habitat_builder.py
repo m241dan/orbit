@@ -76,6 +76,7 @@ from tests.habitat_hosts import (
     LINT,
     MIRROR,
     ON,
+    TESTS,
     TRACKED,
     built,
     opening,
@@ -979,6 +980,28 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
     await build_quietly(HabitatBuilder(parts))
 
     assert detected(parts).state == "proven"
+
+
+async def test_a_proof_of_several_steps_finds_its_variables_once_after_the_builds() -> None:
+    asked: list[str] = []
+
+    async def find_counted_env() -> Mapping[str, str]:
+        asked.append("env")
+        return {"HTTPS_PROXY": "http://orbit-gateway-fake:3128"}
+
+    runtime = FakeBuildRuntime()
+    clock = Clock()
+    parts = await parts_of(runtime, PlacedSteps(), [], clock, sleep_forever)
+    site = replace(parts.site, find_env=find_counted_env)
+    proving = replace(parts, site=site, task_checks=lambda: (LINT, TESTS))
+
+    await build_quietly(HabitatBuilder(proving))
+
+    assert detected(proving).state == "proven"
+    assert (asked, len(runtime.started)) == (["env", "env"], 3)
+    assert {spec.env["HTTPS_PROXY"] for _, spec in runtime.started} == {
+        "http://orbit-gateway-fake:3128"
+    }
 
 
 @dataclass(frozen=True)

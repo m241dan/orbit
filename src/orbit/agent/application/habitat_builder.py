@@ -537,24 +537,26 @@ class HabitatBuilder:
         self, image: str, base: str, proof: ProofSteps, modes: tuple[MountMode, ...]
     ) -> None:
         """Run ``proof``'s steps in order, each in a container of the slice ``image`` mounting
-        a checkout at ``base`` as ``modes`` say, dropped once they end. Raises
-        :class:`_PhaseFailed` for the first that fails."""
-        async with self._site.checkouts.enter(base, "proof") as checkout:
-            for step, mode in zip(proof.steps, modes, strict=True):
-                mounts = ProofMounts(checkout, self._site.mirror, mode)
-                await self._run_proof_step(image, step, mounts)
-
-    async def _run_proof_step(
-        self, image: str, step: VerificationStep, mounts: ProofMounts
-    ) -> None:
-        """Run ``step`` in a fresh container of ``image`` with ``mounts`` and the site's
-        variables, stopped once it ends, sending its output as progress. Raises
-        :class:`_PhaseFailed` when it fails."""
-        self._lines.send("prove", f"Running {step.name}")
+        a checkout at ``base`` as ``modes`` say, dropped once they end, all with the site's
+        variables, found once first. Raises :class:`_PhaseFailed` for the first that fails, and
+        :class:`RuntimeFailed` when the variables can't be found."""
         site = self._site
         run = StepRun(
             self._parts.workspace_id, site.orbit_id, site.memory_mb, await site.find_env()
         )
+        async with site.checkouts.enter(base, "proof") as checkout:
+            for step, mode in zip(proof.steps, modes, strict=True):
+                mounts = ProofMounts(checkout, site.mirror, mode)
+                await self._run_proof_step(run, image, step, mounts)
+
+    async def _run_proof_step(
+        self, run: StepRun, image: str, step: VerificationStep, mounts: ProofMounts
+    ) -> None:
+        """Run ``step`` as ``run`` says in a fresh container of ``image`` with ``mounts``,
+        stopped once it ends, sending its output as progress. Raises :class:`_PhaseFailed` when
+        it fails."""
+        self._lines.send("prove", f"Running {step.name}")
+        site = self._site
         spec = build_proof_spec(run, image, mounts)
         container = StepContainer(site.runtime, spec, mounts.checkout)
         outcome = await run_step_in_container(container, step, site.run_step)

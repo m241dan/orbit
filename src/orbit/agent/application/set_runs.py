@@ -251,16 +251,17 @@ class SetRun:
     def _new_run(self, check_set: CheckSet) -> CheckRun:
         """A run of ``check_set``'s steps, where the site's images said as it started, each
         timed as a child of the run's span, the current one, its setup mounting its checkout
-        writable."""
+        writable, its setup and checks sharing the variables found for the run."""
         images = self._site.images
         image = self._image
         run_step = self._site.run_step
+        env = images.make_run_env()
 
         def run_checks() -> StepRunner:
-            return self._tracing.steps(images.make_runner(run_step, image))
+            return self._tracing.steps(images.make_runner(run_step, image, env=env))
 
         def set_up() -> StepRunner:
-            return self._tracing.steps(images.make_runner(run_step, image, "writable"))
+            return self._tracing.steps(images.make_runner(run_step, image, "writable", env))
 
         site = CheckRunSite(run_checks, self._site.publish, self._site.seat, set_up)
         return CheckRun(self.agent_id, check_set.steps, site, self._show)
