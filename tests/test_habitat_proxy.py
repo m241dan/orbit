@@ -4,6 +4,7 @@ naming a public host refused in ``mirrors-only`` rather than held for the owner;
 told what runs may reach as the workspace opens and once the owner confirms new hosts, a failure
 to tell it, or to start the host it relays to, recorded on the span and carried past."""
 
+from dataclasses import replace
 from typing import Any
 
 from orbit.agent import PlaneParts, WorkspaceHost
@@ -39,7 +40,7 @@ from tests.agent_fakes import (
     until_marked,
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
-from tests.habitat_hosts import ON, builder_tasks, built, opening, tree_tracking
+from tests.habitat_hosts import ON, builder_tasks, built, opening, proven_store, tree_tracking
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -123,6 +124,21 @@ async def test_the_gateway_is_told_the_workspaces_list_before_it_builds_and_at_s
     assert runtime.gateways
     assert {target.workspace_id for target in runtime.gateways} == {"w1"}
     await session.close()
+
+
+async def test_opening_a_habitat_already_proven_tells_the_gateway_its_hosts() -> None:
+    runtime, store = FakeBuildRuntime(), proven_store()
+    assert store.habitat_kept is not None
+    store.habitat_kept = replace(store.habitat_kept, allowed_hosts=("example.org",))
+    session = gated(runtime, ALLOW_LIST, store=store)
+
+    await built(session)
+    await session.close()
+
+    assert runtime.builds == []
+    [*_, told] = runtime.gateways
+    assert isinstance(told.egress, EgressList)
+    assert "example.org" in told.egress.hosts
 
 
 async def test_a_gateway_that_fails_breaks_the_build_before_it_runs() -> None:
@@ -241,6 +257,24 @@ async def test_confirming_a_host_tells_the_gateway_the_workspaces_new_list() -> 
     assert isinstance(egress, EgressList)
     assert "pypi.org" in egress.hosts
     await session.close()
+
+
+async def test_confirming_a_host_tells_the_gateway_before_its_build_runs() -> None:
+    runtime, replies = FakeBuildRuntime(), list[str]()
+    session = await proposing(runtime, ALLOW_LIST, replies)
+    builder = session._builder
+    assert builder is not None
+    await until_marked(session)  # Past the answers to the commands sent so far.
+    told = len(runtime.gateways)
+
+    async with builder._turn:  # Holds the confirmed proposal's build until it's released.
+        await send(session, ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",)))
+        await events_until(session, Stop("answered", is_answer))
+        [*_, latest] = runtime.gateways[told:]
+    await session.close()
+
+    assert isinstance(latest.egress, EgressList)
+    assert "pypi.org" in latest.egress.hosts
 
 
 async def test_confirming_while_the_gateway_fails_is_accepted_and_records_the_failure() -> None:
