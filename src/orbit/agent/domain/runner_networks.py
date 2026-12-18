@@ -590,6 +590,27 @@ def put_allowance(
     return GatewayAllowances(report_token, (*kept, *added))
 
 
+def find_allowed_subnet(allowances: GatewayAllowances, workspace_id: str) -> IPv4Network | None:
+    """The subnet ``allowances`` hold for the workspace ``workspace_id``'s run network; none when
+    they hold none for it, as before the runner first readied the gateway for it."""
+    return next(
+        (each.subnet for each in allowances.networks if each.workspace_id == workspace_id), None
+    )
+
+
+def allow_known_network(
+    allowances: GatewayAllowances, request: GatewayTarget
+) -> GatewayAllowances | None:
+    """``allowances`` reporting with ``request``'s token and letting its workspace's run network
+    reach its egress, on the subnet they already hold for that network; none when they hold
+    none for it, so its subnet must be listed."""
+    subnet = find_allowed_subnet(allowances, request.workspace_id)
+    if subnet is None:
+        return None
+    network = NetworkEgress(subnet, request.workspace_id, request.egress)
+    return put_allowance(allowances, request.report_token, network)
+
+
 def drop_allowance(allowances: GatewayAllowances, workspace_id: str) -> GatewayAllowances:
     """``allowances`` without the workspace ``workspace_id``'s run network."""
     kept = tuple(each for each in allowances.networks if each.workspace_id != workspace_id)

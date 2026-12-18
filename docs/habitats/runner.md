@@ -169,11 +169,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   that workspace's runs may reach through the gateway's proxy (`"open"` or a list of host
   names), `mirrors`, those of its hosts the proxy may reach at a private address too (none when
   left out), and `report_token`, the token the proxy reports refusals with (empty for none). The
-  runner lists every network (`podman network ls --format json`), creates its egress network and
-  the workspace's run network if they're missing, on subnets from its pool, and starts its
-  gateway, connects it to the run network, or restarts it when it's stopped or relays elsewhere,
-  then writes the gateway's allow file when what it holds changed or the gateway started, one
-  request at a time (see [The gateway](gateway.md#the-allow-file)). Answered `{"frame":
+  runner lists its gateway (`podman ps --all`, filtered to its gateway's labels), and when that
+  runs relaying to the upstream on the workspace's run network, its allow file already holding
+  the request's list, answers straight away, waiting on no other request. Otherwise, one request
+  at a time and having listed the gateway again, it lists every network (`podman network ls
+  --format json`), creates its egress network and the workspace's run network if they're
+  missing, on subnets from its pool, and starts its gateway, connects it to the run network, or
+  restarts it when it's stopped or relays elsewhere, then writes the gateway's allow file when
+  what it holds changed or the gateway started (see [The gateway](gateway.md#the-allow-file)). Answered `{"frame":
   "gateway", "url": "http://orbit-gateway-<id>:8080/mcp"}`.
 - `capacity`, with no fields: the memory, in MB, the runner can give containers, `--memory-mb`
   when given, else what its cgroup or the machine says (see [Options](#options)), read off the

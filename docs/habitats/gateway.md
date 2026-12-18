@@ -212,7 +212,7 @@ its /24 for good, and after about 255 of them the default pool refused every new
 gateway. A network already gone counts as removed, as Podman's `network not found` (exiting 1)
 says; one that a run container, another runner's gateway or any container but the runner's own
 gateway is on is kept, the gateway still on it, and so is one Podman says is in use (exiting 2).
-It holds the same lock as readying the gateway, one request at a time. The egress network and
+It holds the same lock as the requests that change the gateway, one at a time. The egress network and
 every other run network are left alone, and the gateway stays on the run networks it was on.
 The request is refused, touching nothing, for a workspace id that names no run network, as a
 `gateway` request is.
@@ -264,9 +264,15 @@ the workspace, what its runs may reach and the report token, through `Desk.find_
 and the workspace's `GatewayLink` and its `GatewayPolicy`) and uses the URL it answers, and the
 proxy variables made of it (see [Through the proxy](network.md#through-the-proxy)), keeping
 none: a gateway gone since, removed by a runner restarted under the same id or a container that
-died, is started or reconnected then, and asking for a ready one costs a single check. A refusal
-or failure fails that run, and the next asks again. With habitats off, there's no gateway, and
-`Desk.find_gateway_route` raises.
+died, is started or reconnected then. Asking for a ready one, on the workspace's run network
+with its allow file already holding the list asked for, costs the Podman runner one command,
+listing the gateway, and takes no lock, so it waits on no other workspace's request. Any other
+request, one that must create a network, start, restart or connect the gateway, or write its
+allow file, or one whose run network's subnet the runner doesn't know yet, as after it
+restarts, takes the runner-wide lock and lists the gateway again under it, so what another
+request did meanwhile isn't done twice; it lists the networks only when the gateway isn't ready
+or that subnet isn't known. A refusal or failure fails that run, and the next asks again. With
+habitats off, there's no gateway, and `Desk.find_gateway_route` raises.
 
 ## Settings
 

@@ -418,8 +418,9 @@ class AgentDesk:
         """How contained runs reach orbit, through the runner's gateway, relaying to the host,
         which starts first if it hasn't, and every other host, through its proxy: asked of the
         runtime before every contained run and build, so a gateway that went away is started or
-        reconnected, and a ready one costs one check, and told what runs may reach with the
-        habitat as it stands and the runtimes the roles run on.
+        reconnected, while a ready one, already told what the workspace's runs may reach, costs
+        the runtime one look at it, waiting on no other workspace's, and told what runs may
+        reach with the habitat as it stands and the runtimes the roles run on.
 
         Raises :class:`RuntimeFailed` when the runtime refuses or fails it, the host doesn't
         start, or there's no gateway, as habitats are off.

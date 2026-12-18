@@ -20,13 +20,16 @@ from orbit.agent.domain.egress import (
     is_reachable_address,
 )
 from orbit.agent.domain.runner_networks import (
+    GatewayTarget,
     ListedNetwork,
     NetworkCreation,
     NetworkKind,
     add_gateway_host,
+    allow_known_network,
     build_address_arguments,
     build_allow_write_arguments,
     drop_allowance,
+    find_allowed_subnet,
     find_run_subnet,
     put_allowance,
     read_address,
@@ -177,6 +180,22 @@ def test_putting_an_allowance_replaces_its_workspace_and_its_subnet() -> None:
 
 def test_dropping_an_allowance_keeps_the_others_and_the_token() -> None:
     assert drop_allowance(ALLOWANCES, "w1") == GatewayAllowances("tok", (W2,))
+
+
+def test_the_allowed_subnet_is_the_one_held_for_the_workspace_if_any() -> None:
+    assert find_allowed_subnet(ALLOWANCES, "w2") == IPv4Network("10.213.2.0/24")
+    assert find_allowed_subnet(ALLOWANCES, "w3") is None
+
+
+def test_a_known_network_is_allowed_its_egress_on_its_held_subnet() -> None:
+    request = GatewayTarget("orbit", 18779, "w1", EgressOpen(), "new")
+    renewed = NetworkEgress(IPv4Network("10.213.1.0/24"), "w1", EgressOpen())
+
+    assert allow_known_network(ALLOWANCES, request) == GatewayAllowances("new", (W2, renewed))
+
+
+def test_a_network_held_for_no_workspace_isnt_known() -> None:
+    assert allow_known_network(ALLOWANCES, GatewayTarget("orbit", 18779, "w3")) is None
 
 
 def test_the_allow_file_is_written_whole_into_the_gateway() -> None:

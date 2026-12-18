@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- The Podman runner's `gateway` request now lists the gateway first and, when it runs relaying to the upstream on the workspace's run network with its allow file already holding the list asked for, answers after that one command, without `podman network ls` and without the runner-wide gateway lock, where every contained turn had listed every network and the gateway under that lock, queueing behind every other workspace's turn start. A request that must create a network, start, restart or connect the gateway, or write its allow file takes the lock and lists the gateway again under it, so what another request did meanwhile isn't done again; removing a run network still holds the lock. The gateway is still asked for before every contained run ([The gateway](habitats/gateway.md#reaching-orbit-serve), [The runner](habitats/runner.md#the-wire), [How a turn runs in a container](habitats/runs.md)).
 - A verification step, check set step, agent's `run_check` or habitat proof step cancelled while its container starts (a task cancelled, a set dropped, orbit shutting down) now waits for the start and stops the container started, then is still cancelled, where the container's id had been lost and it stayed up until the next start-up prune. Turns and steps now share one `enter_container` in `orbit.agent.application.cleanups`, which starts shielded and stops as a cleanup ([Verification steps](verification/steps.md#in-the-habitat), [Building and proving habitats](habitats/building.md)).
 
 ## 2026-12-15

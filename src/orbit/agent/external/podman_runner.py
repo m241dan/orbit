@@ -48,6 +48,7 @@ from orbit.agent.domain.runner_networks import (
     GatewayRefused,
     GatewaySettings,
     GatewayStart,
+    GatewayStep,
     GatewayTarget,
     ListedGateway,
     ListedNetwork,
@@ -57,6 +58,7 @@ from orbit.agent.domain.runner_networks import (
     NetworkUser,
     SubnetsExhausted,
     add_gateway_host,
+    allow_known_network,
     build_address_arguments,
     build_allow_write_arguments,
     build_gateway_list_arguments,
@@ -74,6 +76,7 @@ from orbit.agent.domain.runner_networks import (
     choose_network_creations,
     choose_network_detach,
     drop_allowance,
+    find_allowed_subnet,
     find_run_subnet,
     name_gateway,
     name_run_network,
@@ -273,7 +276,7 @@ class PodmanRunner:
         self._roots = tuple(os.path.realpath(root) for root in roots)
         self._owner_id = owner_id
         self._gateway = gateway
-        self._gateway_lock = asyncio.Lock()  # One request at a time sets the gateway up.
+        self._gateway_lock = asyncio.Lock()  # One request at a time changes the gateway.
         # What the gateway's proxy allows each run network, and what was last written into the
         # gateway, none since it last started; both held under the gateway lock.
         self._allowances = GatewayAllowances("", ())
@@ -581,11 +584,13 @@ class PodmanRunner:
 
     async def ensure_gateway(self, request: GatewayTarget) -> str:
         """The MCP URL runs on the workspace's run network reach orbit at, through the runner's
-        gateway relaying to ``request``'s upstream, having created the egress network and the
-        workspace's run network if they're missing, and started the gateway, connected it to
-        that network, or restarted it relaying elsewhere, as it needed, and written into it
-        what its proxy allows each run network, ``request``'s egress for its own, whenever that
-        changed or the gateway started; one request at a time.
+        gateway relaying to ``request``'s upstream. A gateway that runs relaying there on that
+        network, its proxy holding ``request``'s egress for it, costs one listing of the
+        gateway, and waits on no other request. Otherwise, one request at a time and having
+        looked again, it creates the egress network and the workspace's run network if they're
+        missing, starts the gateway, connects it to that network, or restarts it relaying
+        elsewhere, as it needs, and writes into it what its proxy allows each run network,
+        ``request``'s egress for its own, whenever that changed or the gateway started.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``request``, such as when
         it was given no gateway image, or its pool has no subnet left, and ``PodmanFailed``
@@ -596,18 +601,47 @@ class PodmanRunner:
         if isinstance(check, GatewayRefused):
             raise ContainerRefused(check.reason)
         assert image is not None  # The check refuses a request without one.
-        async with self._gateway_lock:
-            subnet = await self._make_networks(request.workspace_id)
-            if await self._ensure_gateway_running(request, image):
-                self._written = None
-            network = (
-                None
-                if subnet is None
-                else NetworkEgress(subnet, request.workspace_id, request.egress)
-            )
-            self._allowances = put_allowance(self._allowances, request.report_token, network)
-            await self._write_allowances()
+        if not await self._is_gateway_ready(request):
+            async with self._gateway_lock:
+                await self._prepare_gateway(request, image)
         return build_gateway_url(self._runner_id)
+
+    async def _is_gateway_ready(self, request: GatewayTarget) -> bool:
+        """Whether the runner's gateway runs relaying to ``request``'s upstream on its
+        workspace's run network, its proxy holding ``request``'s egress for it, so nothing needs
+        doing.
+
+        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
+        """
+        step = await self._find_gateway_step(request)
+        allowances = allow_known_network(self._allowances, request)
+        return (
+            isinstance(step, GatewayReady)
+            and allowances is not None
+            and allowances == self._written
+        )
+
+    async def _prepare_gateway(self, request: GatewayTarget, image: str) -> None:
+        """Have the runner's gateway ready for ``request``, from ``image``, as
+        :meth:`ensure_gateway` says, looking at it again first, so what another request did
+        meanwhile isn't done twice; held under the gateway lock.
+
+        Raises ``ContainerRefused`` and ``PodmanFailed`` as :meth:`ensure_gateway` does.
+        """
+        step = await self._find_gateway_step(request)
+        known = (
+            find_allowed_subnet(self._allowances, request.workspace_id)
+            if isinstance(step, GatewayReady)
+            else None
+        )
+        subnet = known if known is not None else await self._make_networks(request.workspace_id)
+        if await self._carry_out_gateway_step(step, request, image):
+            self._written = None
+        network = (
+            None if subnet is None else NetworkEgress(subnet, request.workspace_id, request.egress)
+        )
+        self._allowances = put_allowance(self._allowances, request.report_token, network)
+        await self._write_allowances()
 
     async def _write_allowances(self) -> None:
         """Write what the gateway's proxy allows into the gateway, unless it holds that already.
@@ -638,14 +672,22 @@ class PodmanRunner:
             await self._run(build_network_create_arguments(creation))
         return find_run_subnet(networks, plan, self._runner_id, workspace_id)
 
-    async def _ensure_gateway_running(self, request: GatewayTarget, image: str) -> bool:
-        """Whether the runner's gateway was started afresh, from ``image``, having it relay to
-        ``request``'s upstream from its workspace's run network.
+    async def _find_gateway_step(self, request: GatewayTarget) -> GatewayStep:
+        """What the runner does to have its gateway ready for ``request``, as Podman lists it.
 
         Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
         """
         listed = await self._run(build_gateway_list_arguments(self._runner_id))
-        step = choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
+        return choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
+
+    async def _carry_out_gateway_step(
+        self, step: GatewayStep, request: GatewayTarget, image: str
+    ) -> bool:
+        """Whether the runner's gateway was started afresh, from ``image``, taking ``step`` to
+        have it relay to ``request``'s upstream from its workspace's run network.
+
+        Raises ``PodmanFailed`` when Podman fails.
+        """
         match step:
             case GatewayReady():
                 return False
@@ -667,7 +709,7 @@ class PodmanRunner:
         """What became of the workspace ``workspace_id``'s run network: removed, having
         disconnected the runner's gateway from it, or gone already; or left in place, the
         gateway still on it, as one a container other than the gateway is on. One request at a
-        time, with those readying the gateway.
+        time, with those changing the gateway.
 
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace's id, and
         ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list.

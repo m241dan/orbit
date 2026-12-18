@@ -37,6 +37,9 @@ new 64-digit hexadecimal id. ``network rm NAME`` removes that network, exits 1 s
 found when there's none, or exits 2 as Podman does when a stored container is on it;
 ``network connect NAME ID`` and ``network disconnect NAME ID`` add the network to the
 container's ``Networks`` and take it away.
+The scenario's ``"gates"`` maps a subcommand, named as above, to a path: the first run of it to
+claim the gate, by creating that path with ``.claimed`` added, works out its answer, then gives
+it only once the path exists, for ``GATE_TIMEOUT`` seconds at most; later runs answer at once.
 Each run appends ``{"argv": [...], "env": {...}, "group": int, "live_groups": [...]}`` to
 ``SCENARIO.json.calls``, ``env`` holding the variables in ``RECORDED_ENV`` that are set,
 ``group`` this run's process group and ``live_groups`` the groups of earlier runs that still
@@ -61,6 +64,12 @@ RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST")
 DELAYED = 'sleep "$0"; exec "$@"'
 
 EXEC_OPTIONS_WITH_VALUES = ("--workdir", "--env")
+
+GATE_TIMEOUT = 30.0
+"""How long, in seconds, a run held at a gate waits for it to open."""
+
+GATE_POLL = 0.01
+"""How often, in seconds, a run held at a gate looks whether it's open."""
 
 
 def is_group_live(group: int) -> bool:
@@ -307,7 +316,7 @@ def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     scenario = json.loads(scenario_path.read_text())
     if subcommand in ("images", "rmi") and subcommand not in scenario:
         return answer_images(scenario_path)
-    named = f"network {sys.argv[3]}" if subcommand == "network" else subcommand
+    named = name_subcommand(subcommand)
     store_path = find_store(scenario_path, named)
     if named not in scenario and store_path is not None:
         return answer_store(store_path, named)
@@ -396,6 +405,28 @@ def find_store(scenario_path: Path, named: str) -> Path | None:
     return store_path if store_path is not None and store_path.exists() else None
 
 
+def name_subcommand(subcommand: str) -> str:
+    """The name the scenario gives this run's ``subcommand``: with its own subcommand after it
+    for ``network``."""
+    return f"network {sys.argv[3]}" if subcommand == "network" else subcommand
+
+
+def hold_at_gate(scenario_path: Path, named: str) -> None:
+    """Wait until the scenario's gate for ``named`` opens, if it has one and this run is the
+    first to claim it."""
+    gates = json.loads(scenario_path.read_text()).get("gates", {})
+    if named not in gates:
+        return
+    gate = Path(gates[named])
+    try:
+        Path(f"{gate}.claimed").touch(exist_ok=False)
+    except FileExistsError:
+        return
+    deadline = time.monotonic() + GATE_TIMEOUT
+    while not gate.exists() and time.monotonic() < deadline:
+        time.sleep(GATE_POLL)
+
+
 def main() -> int:
     scenario_path = Path(sys.argv[1])
     subcommand = sys.argv[2]
@@ -406,6 +437,7 @@ def main() -> int:
         answer_build(scenario_path, answer)
     else:
         record_call(scenario_path)
+    hold_at_gate(scenario_path, name_subcommand(subcommand))
     if subcommand == "exec":
         answer_exec(scenario_path, answer)
     else:
