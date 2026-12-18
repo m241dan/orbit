@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- `tests/test_egress_real.py`'s mirrors-only tests now wait, for `WAIT` seconds at most, until the stand-in mirror listens on its port before building, probing it with `podman exec` as they wait for the gateway's proxy, where a build whose `pip install --retries 0` outran the mirror's start-up had failed. Tests only.
 - A mirror (`mirror_hosts`, in `mirrors-only`) may now resolve to a shared address in `100.64.0.0/10` (RFC 6598: carrier-grade NAT, and every Tailscale node), also IPv4-mapped, as `is_reachable_address` judges `AddressReach.PRIVATE`, where the proxy had refused a mirror on the owner's tailnet with 403, as Python's `ipaddress` counts such addresses neither private nor global. Hosts that aren't mirrors still reach public addresses alone ([The gateway](habitats/gateway.md#the-proxy)).
 - [Orbit on your own image](serving/own-image.md#building-on-your-own-image) now says the base must provide `groupadd` and `useradd` (from shadow-utils or passwd), which orbit's layer runs to make or reuse its `orbit` user, and quotes the build's message when they're missing, `orbit's layer needs groupadd and useradd in the base image (shadow-utils or passwd)`. Docs only.
 - [Triggers](triggers/triggers.md#what-fires-them) now says the lens reviews start on `task_landed`, `super-review` on `commits` and `merge-pass` and `super-merge-pass` on `reviews_finished`, as [The built-in triggers](triggers/built-in.md) has them, where it had said a task finishing, `task_finished`, started them; no built-in trigger uses `task_finished`. Docs only.

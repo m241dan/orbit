@@ -115,6 +115,9 @@ server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 """
 
+# Connects to the stand-in mirror from inside it, failing until it listens.
+MIRROR_PROBE = f"import socket; socket.create_connection(('127.0.0.1', {MIRROR_PORT})).close()"
+
 PACKAGE = "tiny"
 
 WHEEL = f"{PACKAGE}-0.1-py3-none-any.whl"
@@ -461,6 +464,22 @@ def start_mirror(rig: Rig, directory: Path, name: str) -> None:
     assert started.returncode == 0, started.stderr.decode()
 
 
+async def is_serving(rig: Rig, name: str) -> bool:
+    """Whether the stand-in mirror ``name`` listens: ``podman run --detach`` returns before it
+    does."""
+    listening = await asyncio.to_thread(podman, rig.run, "exec", name, "python", "-c", MIRROR_PROBE)
+    return listening.returncode == 0
+
+
+async def await_mirror(rig: Rig, name: str) -> None:
+    """Return once the stand-in mirror ``name`` listens; fails the test if it doesn't within
+    :data:`WAIT` seconds."""
+    try:
+        await eventually_awaited(lambda: is_serving(rig, name), timeout=WAIT, poll=0.5)
+    except TimeoutError:
+        pytest.fail(f"The stand-in mirror {name} didn't listen on {MIRROR_PORT} within {WAIT} s")
+
+
 async def build_habitat(rig: Rig, context: Path, workspace_id: str, args: dict[str, str]) -> str:
     """The id of the habitat built from :data:`PIP_DOCKERFILE` in ``context`` on
     ``workspace_id``'s run network with ``args``, as Orbit builds one; its output kept in the
@@ -507,6 +526,7 @@ async def mirrored(
         workspace_id, route = await find_route(rig, settings)
         try:
             start_mirror(rig, site, mirror)
+            await await_mirror(rig, mirror)
             yield rig, context, workspace_id, route
         finally:
             podman(run, "rm", "--force", mirror)
