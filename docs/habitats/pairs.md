@@ -215,7 +215,9 @@ side.
   start was kept.` for a cut one. A blank text is refused (`send_to_peer needs a text to send.`),
   as is mail once the pair no longer works (`Your task's pair no longer works, so the message
   wasn't sent.`); neither is kept or counted. Messages are counted one at a time, so two sides
-  sending at once both count.
+  sending at once both count, and each is kept with its count in one store write
+  (`add_counted_message`): when the store fails, neither the message nor its count is kept,
+  nothing is told, and the coder's call fails, so sending again leaves no second copy.
 - `check_peer` returns the messages waiting for its task, oldest first, each headed with its
   side and when it was sent (`From the provider side, at 2026-12-18 09:30:05 UTC:`), and marks
   them read; `No peer messages.` when none wait.
@@ -306,7 +308,8 @@ JSON; and `peer_messages`, one row per message in the order sent, with a `read` 
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
 a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved, and
 the pair a task is a side of, the first created if there are more (saving a pair again updates
-its row in place, so it keeps its place), saves and loads a contract's version and loads its latest, and adds messages, lists a task's unread ones in the
+its row in place, so it keeps its place), saves and loads a contract's version and loads its latest, and adds messages, alone or with
+the pair counting them in one transaction, lists a task's unread ones in the
 order sent and marks them read. A row that isn't a valid record fails to read with
 `ReadFailed`, naming it.
 

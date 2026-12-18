@@ -76,21 +76,7 @@ def save_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
     """Save ``pair`` in ``connection``, in place of the pair of its id, if there is one, which
     keeps its place in the order first saved."""
     with transaction(connection):
-        connection.execute(
-            f"INSERT INTO task_pairs ({', '.join(_PAIR_COLUMNS)})"
-            f" VALUES ({', '.join('?' for _ in _PAIR_COLUMNS)})"
-            f" ON CONFLICT(id) DO UPDATE SET {_UPDATE_PAIR}",
-            (
-                pair.id,
-                pair.owner_workspace_id,
-                *_write_side(pair.provider),
-                *_write_side(pair.consumer),
-                pair.contract_id,
-                pair.state,
-                pair.messages_used,
-                pair.revisions_used,
-            ),
-        )
+        _write_pair(connection, pair)
 
 
 def load_pair(connection: sqlite3.Connection, pair_id: str) -> TaskPair | None:
@@ -171,19 +157,17 @@ def load_latest_contract(connection: sqlite3.Connection, contract_id: str) -> Co
 def add_message(connection: sqlite3.Connection, message: PeerMessage) -> None:
     """Add ``message`` to ``connection``, unread, after those already sent."""
     with transaction(connection):
-        connection.execute(
-            f"INSERT INTO peer_messages ({', '.join(_MESSAGE_COLUMNS)})"
-            f" VALUES ({', '.join('?' for _ in _MESSAGE_COLUMNS)})",
-            (
-                message.id,
-                message.pair_id,
-                *_write_side(message.from_task),
-                *_write_side(message.to_task),
-                message.kind,
-                message.text,
-                message.sent_at.isoformat(),
-            ),
-        )
+        _write_message(connection, message)
+
+
+def add_counted_message(
+    connection: sqlite3.Connection, message: PeerMessage, pair: TaskPair
+) -> None:
+    """Add ``message`` to ``connection``, unread, and save ``pair``, the pair counting it, in
+    one transaction, so neither is kept without the other."""
+    with transaction(connection):
+        _write_message(connection, message)
+        _write_pair(connection, pair)
 
 
 def list_unread(connection: sqlite3.Connection, task: TaskRef) -> list[PeerMessage]:
@@ -214,6 +198,42 @@ def delete_of_workspace(connection: sqlite3.Connection, workspace_id: str) -> No
     for table in ("contracts", "peer_messages"):
         connection.execute(f"DELETE FROM {table} WHERE pair_id IN ({_OF_WORKSPACE})", parameters)
     connection.execute(f"DELETE FROM task_pairs WHERE id IN ({_OF_WORKSPACE})", parameters)
+
+
+def _write_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
+    """Save ``pair`` in ``connection``, in the transaction under way."""
+    connection.execute(
+        f"INSERT INTO task_pairs ({', '.join(_PAIR_COLUMNS)})"
+        f" VALUES ({', '.join('?' for _ in _PAIR_COLUMNS)})"
+        f" ON CONFLICT(id) DO UPDATE SET {_UPDATE_PAIR}",
+        (
+            pair.id,
+            pair.owner_workspace_id,
+            *_write_side(pair.provider),
+            *_write_side(pair.consumer),
+            pair.contract_id,
+            pair.state,
+            pair.messages_used,
+            pair.revisions_used,
+        ),
+    )
+
+
+def _write_message(connection: sqlite3.Connection, message: PeerMessage) -> None:
+    """Add ``message`` to ``connection``, unread, in the transaction under way."""
+    connection.execute(
+        f"INSERT INTO peer_messages ({', '.join(_MESSAGE_COLUMNS)})"
+        f" VALUES ({', '.join('?' for _ in _MESSAGE_COLUMNS)})",
+        (
+            message.id,
+            message.pair_id,
+            *_write_side(message.from_task),
+            *_write_side(message.to_task),
+            message.kind,
+            message.text,
+            message.sent_at.isoformat(),
+        ),
+    )
 
 
 def _select_pairs(where: str) -> str:

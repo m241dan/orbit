@@ -527,6 +527,11 @@ class SqliteStore:
         failure = f"Couldn't save the peer message {message.id} to"
         await self._or_raise(failure, self._log(sqlite_pairs.add_message), message, write=True)
 
+    async def add_counted_message(self, message: PeerMessage, pair: TaskPair) -> None:
+        failure = f"Couldn't save the peer message {message.id} and its pair {pair.id} to"
+        function = self._log(sqlite_pairs.add_counted_message)
+        await self._or_raise(failure, function, message, pair, write=True)
+
     async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
         message = f"Couldn't read the peer messages to the task {task.task_id} from"
         return await self._or_raise(message, self._log(sqlite_pairs.list_unread), task)

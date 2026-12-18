@@ -387,9 +387,10 @@ class TaskPairs:
         return find_pairing(pair, task, contract)
 
     async def send_mail(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
-        """Send ``text`` from ``pairing``'s task to its pair's other side, cut to 8 KB, counting
-        it on the pair and telling both sides with ``PeerMessageSent`` and ``PairChanged``;
-        returns the reply saying so, or why it's refused: the pair no longer works."""
+        """Send ``text`` from ``pairing``'s task to its pair's other side, cut to 8 KB, kept with
+        its count on the pair in one write and then told to both sides with ``PeerMessageSent``
+        and ``PairChanged``; returns the reply saying so, or why it's refused: the pair no
+        longer works. A store that fails keeps neither, and nothing is told."""
         async with self._counting:
             pair = await self._store.load_pair(pairing.pair.id)
             if pair is None or pair.state != "working":
@@ -398,8 +399,7 @@ class TaskPairs:
             message, counted = write_mail(
                 replace(pairing, pair=pair), text, self._new_id(), sent_at
             )
-            await self._store.add_peer_message(message)
-            await self._store.save_pair(counted)
+            await self._store.add_counted_message(message, counted)
         await self._publish(counted, describe_message(message))
         await self._tell(counted, await self._find_version(counted))
         return word_sent(message, text)

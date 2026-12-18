@@ -311,3 +311,21 @@ async def test_a_pair_saved_once_the_store_is_closed_fails_as_storage(
         await store.save_pair(make_pair("p1", PROVIDER, CONSUMER))
     with pytest.raises(ReadFailed, match="Couldn't find the pairs of the workspace api in"):
         await store.find_pairs_of_workspace("api")
+
+
+async def test_mail_whose_pair_fails_to_save_is_not_kept_and_fails_as_storage(
+    store: SqliteStore, state: Path
+) -> None:
+    pair = make_pair("p1", PROVIDER, CONSUMER)
+    await store.save_pair(pair)
+    with database(state) as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON task_pairs BEGIN SELECT RAISE(ABORT, 'no'); END"
+        )
+    counted = replace(pair, messages_used=3)
+
+    with pytest.raises(StorageFailed, match="Couldn't save the peer message m1 and its pair p1"):
+        await store.add_counted_message(make_message("m1", "p1", CONSUMER), counted)
+
+    assert await store.list_unread_messages(CONSUMER) == []
+    assert await store.load_pair("p1") == pair

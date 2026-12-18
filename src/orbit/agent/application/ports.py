@@ -1383,6 +1383,11 @@ class PairStore(Protocol):
         """Keep ``message``, unread, after those already sent."""
         ...
 
+    async def add_counted_message(self, message: PeerMessage, pair: TaskPair) -> None:
+        """Keep ``message``, unread, after those already sent, and ``pair``, the pair counting
+        it, in place of the pair of its id, together: either both are kept or neither is."""
+        ...
+
     async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
         """The messages to ``task`` it hasn't read, in the order they were sent."""
         ...

@@ -44,8 +44,9 @@ from tests.waiting import eventually
 class FakePairStore:
     """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
     set, every save of a contract raises it, while ``read_failure`` is, every search for a
-    workspace's pairs, while ``pair_failure`` is, every search for a task's pair, and while
-    ``mail_failure`` is, every listing of a task's unread mail."""
+    workspace's pairs, while ``pair_failure`` is, every search for a task's pair, while
+    ``mail_failure`` is, every listing of a task's unread mail, and while ``counted_failure``
+    is, every mail kept with its count, keeping neither."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -55,6 +56,7 @@ class FakePairStore:
         self.read_failure: ReadFailed | None = None
         self.mail_failure: ReadFailed | None = None
         self.pair_failure: ReadFailed | None = None
+        self.counted_failure: StorageFailed | None = None
 
     async def save_pair(self, pair: TaskPair) -> None:
         self.pairs[pair.id] = pair
@@ -94,6 +96,12 @@ class FakePairStore:
     async def add_peer_message(self, message: PeerMessage) -> None:
         self.messages.append((message, False))
 
+    async def add_counted_message(self, message: PeerMessage, pair: TaskPair) -> None:
+        if self.counted_failure is not None:
+            raise self.counted_failure
+        self.messages.append((message, False))
+        self.pairs[pair.id] = pair
+
     async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
         if self.mail_failure is not None:
             raise self.mail_failure
@@ -117,6 +125,23 @@ class HeldPairStore(FakePairStore):
         if self.meanwhile is not None:
             self.meanwhile()
         return await super().find_pair_of_task(task)
+
+
+class GatedPairStore(FakePairStore):
+    """Pairs kept in memory, where loading a pair reads it and then waits, counted in
+    ``waiting``, until ``gate`` opens before returning it, as a read still in flight would, so
+    two callers can be held at the same point."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+        self.waiting = 0
+
+    async def load_pair(self, pair_id: str) -> TaskPair | None:
+        loaded = await super().load_pair(pair_id)
+        self.waiting += 1
+        await self.gate.wait()
+        return loaded
 
 
 def failing_storage() -> StorageFailed:
