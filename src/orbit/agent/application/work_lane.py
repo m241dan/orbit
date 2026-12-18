@@ -58,7 +58,7 @@ from orbit.agent.domain.checks import (
     word_unreadable,
 )
 from orbit.agent.domain.commits import commit_message, has_commit_of_any
-from orbit.agent.domain.contract_changes import word_fix_withheld
+from orbit.agent.domain.contract_changes import ESCALATED_REASON, word_fix_withheld
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
     WORK_GONE,
@@ -669,6 +669,9 @@ class WorkLane:
         """Run task ``task_id``, its workspace readied at ``place``, its root on the host, through
         a new agent and land its work, as :meth:`_run_agent` does."""
         root = place.root
+        withheld = await self._end_withheld_fix(task_id)
+        if withheld is not None:
+            return withheld
         if not await self._holds_fixed_work(task_id):
             return ended("gave_up", gave_up(WORK_GONE))
         await self._move_records(task_id, root)
@@ -1006,6 +1009,19 @@ class WorkLane:
         took, when there are record moves."""
         if self._records is not None:
             await self._records.move(task_id, root)
+
+    async def _end_withheld_fix(self, task_id: str) -> Outcome | None:
+        """How task ``task_id`` ends before its agent starts, given up with a notice, if it's a
+        fix whose chain of fixes started at a side of an escalated pair, where it would run
+        unpaired; none otherwise. The pair may have escalated after :meth:`_queue_fix` asked."""
+        fixes = self._board.get(task_id).fixes
+        if fixes is None:
+            return None
+        escalated = await self._desk.peer_mail.find_escalated(task_id)
+        if escalated is None:
+            return None
+        await self._publish(Notice(message=word_fix_withheld(fixes, escalated)))
+        return ended("gave_up", gave_up(ESCALATED_REASON))
 
     async def _holds_fixed_work(self, task_id: str) -> bool:
         """Whether the coder's tree, if there is one, still holds the work task ``task_id``

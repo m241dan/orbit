@@ -138,6 +138,25 @@ class HeldPairStore(FakePairStore):
         return await super().find_pair_of_task(task)
 
 
+class PausedPairStore(FakePairStore):
+    """Pairs kept in memory, where the first search for a task's pair once ``gate`` is set finds
+    the pair as it is then, sets ``held``, and answers only once the gate opens, as though the
+    search's answer were in flight while the pair changed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate: asyncio.Event | None = None
+        self.held = asyncio.Event()
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        found = await super().find_pair_of_task(task)
+        gate, self.gate = self.gate, None
+        if gate is not None:
+            self.held.set()
+            await gate.wait()
+        return found
+
+
 class GatedPairStore(FakePairStore):
     """Pairs kept in memory, where loading a pair reads it and then waits, counted in
     ``waiting``, until ``gate`` opens before returning it, as a read still in flight would, so

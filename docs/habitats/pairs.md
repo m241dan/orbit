@@ -291,7 +291,9 @@ any later one in a chain of fixes that started at a side of an escalated pair (`
 `PeerMail.find_escalated`), the lane queues no fix, as one would run unpaired, and the workspace
 gets a `Notice` instead (`word_fix_withheld`): `Task 3 failed its verification, but no fix of it
 is queued: pair <id> is escalated, so a fix would run without its contract. Decide how to go
-on.`
+on.` The lane asks again as it starts a fix, before its agent launches, as the pair may have
+escalated while the fix was being queued: a fix of such a chain then ends `gave_up` with the
+escalation's reason, and the workspace gets the same notice, naming the task it fixes.
 
 How each side ended (`SideEnd`, `find_side_end`, from the task's chain of fixes on the board and
 whether giving it up `stopped` a run or a waiting task, `SideStop`) is `given_up`; `verifying`,
