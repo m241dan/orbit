@@ -271,6 +271,36 @@ async def test_removing_the_proposers_draft_removes_both_and_gives_the_pair_up()
     await paired.close()
 
 
+def removes_its_draft(host_side: Side, replies: list[Reply]) -> Script:
+    """A planner's turn removing its one draft on ``host_side``'s board, its reply going to
+    ``replies``."""
+
+    async def turn(call: Call) -> Any:
+        [mine] = board_of(host_side.host).tasks
+        replies.append(await call("remove_draft", task_id=mine.id))
+        return "completed"
+
+    return turn
+
+
+async def test_the_planner_removing_its_paired_draft_removes_both_and_gives_the_pair_up() -> None:
+    replies: list[Reply] = []
+    api = side("api")
+    api.launcher.planner_turns = [proposes(replies), removes_its_draft(api, replies)]
+    paired = await pairing(api=api)
+
+    await say(paired.api_connection, "drop", SendMessage(agent=PLANNER, text="Drop it."))
+    await until(paired.api_connection, _finished)
+
+    assert not replies[-1].is_error
+    assert board_of(paired.api.host).tasks == ()
+    await eventually(lambda: board_of(paired.client.host).tasks == (), poll=0)
+    assert paired.pair.state == "given_up"
+    told = await until(paired.client_connection, lambda event: isinstance(event, PairChanged))
+    assert pairs_changed(told)[-1].state == "given_up"
+    await paired.close()
+
+
 async def a_new_session_with_a_draft(host_side: Side, connection: SessionConnection) -> str:
     """The id of a draft of orbit's own added to a new session ``connection`` opens in
     ``host_side``'s workspace."""
@@ -422,6 +452,17 @@ async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
     assert paired.replies == [
         Reply(word_proposal_refusal(HABITAT_UNPROVEN, "client"), is_error=True)
     ]
+    assert board_of(paired.client.host).tasks == ()
+    await paired.close()
+
+
+async def test_a_proposer_whose_own_habitat_isnt_proven_is_refused() -> None:
+    unproven = side("api", habitat=habitat_of("api", proven=False))
+
+    paired = await pairing(api=unproven)
+
+    assert paired.replies == [Reply(word_proposal_refusal(HABITAT_UNPROVEN, "api"), is_error=True)]
+    assert board_of(paired.api.host).tasks == ()
     assert board_of(paired.client.host).tasks == ()
     await paired.close()
 
