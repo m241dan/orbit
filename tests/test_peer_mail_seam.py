@@ -4,12 +4,11 @@ and nothing found, sent, read or counted once there are no pairs."""
 
 from orbit.agent.application.task_pairs import (
     NO_PEER_MAIL,
-    PAIR_GONE,
     PeerMail,
     TaskPairs,
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
-from orbit.agent.domain.peer_mail import NO_MAIL, Pairing
+from orbit.agent.domain.peer_mail import NO_MAIL, PAIR_GONE, Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
 from tests.pair_fakes import FakePairStore
 

@@ -67,6 +67,7 @@ from orbit.agent.domain.pairs import (
     read_contract,
 )
 from orbit.agent.domain.peer_mail import (
+    PAIR_GONE,
     Pairing,
     describe_message,
     find_first_fixed,
@@ -158,9 +159,6 @@ def _read_clock() -> datetime:
     """The time now, in UTC."""
     return datetime.now(UTC)
 
-
-PAIR_GONE = "Your task's pair no longer works, so the message wasn't sent."
-"""The refusal of mail sent once the sender's pair stopped working."""
 
 REQUEST_GONE = "Your task's pair no longer works, so the request wasn't sent."
 """The refusal of a contract change asked for once the asker's pair stopped working."""
@@ -393,12 +391,10 @@ class TaskPairs:
         longer works. A store that fails keeps neither, and nothing is told."""
         async with self._counting:
             pair = await self._store.load_pair(pairing.pair.id)
-            if pair is None or pair.state != "working":
-                return ArgumentsRefused(PAIR_GONE)
-            sent_at = self._now()
-            message, counted = write_mail(
-                replace(pairing, pair=pair), text, self._new_id(), sent_at
-            )
+            written = write_mail(pairing, pair, text, self._new_id(), self._now())
+            if isinstance(written, ArgumentsRefused):
+                return written
+            message, counted = written
             await self._store.add_counted_message(message, counted)
         await self._publish(counted, describe_message(message))
         await self._tell(counted, await self._find_version(counted))

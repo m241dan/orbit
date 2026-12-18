@@ -11,6 +11,7 @@ from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import (
     NO_MAIL,
     NO_TEXT,
+    PAIR_GONE,
     Pairing,
     PairSideName,
     add_mail_waiting,
@@ -120,17 +121,47 @@ def test_mail_goes_to_the_other_side_and_is_counted(sender: TaskRef, other: Task
     side: PairSideName = "provider" if sender == PROVIDER else "consumer"
     pairing = Pairing(pair, sender, side, CONTRACT)
 
-    message, counted = write_mail(pairing, "Does it page?", "m1", SENT_AT)
+    written = write_mail(pairing, pair, "Does it page?", "m1", SENT_AT)
 
+    assert not isinstance(written, ArgumentsRefused)
+    message, counted = written
     assert message == make_message(sender, other, "Does it page?")
     assert counted == replace(pair, messages_used=2)
+
+
+def test_mail_counts_on_the_pair_as_just_loaded() -> None:
+    pairing = Pairing(make_pair(), PROVIDER, "provider", CONTRACT)
+    loaded = replace(make_pair(), messages_used=5)
+
+    written = write_mail(pairing, loaded, "Does it page?", "m1", SENT_AT)
+
+    assert not isinstance(written, ArgumentsRefused)
+    assert written[1] == replace(loaded, messages_used=6)
+
+
+@pytest.mark.parametrize("state", ["draft", "integrating", "given_up", "escalated"])
+def test_mail_to_a_pair_that_no_longer_works_is_refused(state: PairState) -> None:
+    pairing = Pairing(make_pair(), PROVIDER, "provider", CONTRACT)
+
+    refused = write_mail(pairing, make_pair(state), "Does it page?", "m1", SENT_AT)
+
+    assert refused == ArgumentsRefused(PAIR_GONE)
+
+
+def test_mail_to_a_pair_no_longer_kept_is_refused() -> None:
+    pairing = Pairing(make_pair(), PROVIDER, "provider", CONTRACT)
+
+    assert write_mail(pairing, None, "Does it page?", "m1", SENT_AT) == ArgumentsRefused(PAIR_GONE)
 
 
 def test_mail_over_8_kb_is_cut_and_its_sender_told() -> None:
     pairing = Pairing(make_pair(), PROVIDER, "provider", CONTRACT)
     text = "é" * 5000
 
-    message, _ = write_mail(pairing, text, "m1", SENT_AT)
+    written = write_mail(pairing, make_pair(), text, "m1", SENT_AT)
+
+    assert not isinstance(written, ArgumentsRefused)
+    message, _ = written
 
     assert len(message.text.encode()) == 8 * 1024
     assert message.text.endswith("[… cut]")

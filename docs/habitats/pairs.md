@@ -213,8 +213,9 @@ side.
   connections with `PeerMessageSent` and `PairChanged`, each logged in both sessions. It
   replies `Sent; the other side reads it with check_peer.`, adding `It was over 8 KB, so only its
   start was kept.` for a cut one. A blank text is refused (`send_to_peer needs a text to send.`),
-  as is mail once the pair no longer works (`Your task's pair no longer works, so the message
-  wasn't sent.`); neither is kept or counted. Messages are counted one at a time, so two sides
+  as is mail once the pair, as loaded at sending, no longer works (`Your task's pair no longer
+  works, so the message wasn't sent.`, decided by `write_mail` with the same working check as
+  `find_pairing`); neither is kept or counted. Messages are counted one at a time, so two sides
   sending at once both count, and each is kept with its count in one store write
   (`add_counted_message`): when the store fails, neither the message nor its count is kept,
   nothing is told, and the coder's call fails, so sending again leaves no second copy.

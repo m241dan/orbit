@@ -11,12 +11,12 @@ from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ReadFailed, Reply
 from orbit.agent.application.run_mounts import RunMounts
-from orbit.agent.application.task_pairs import PAIR_GONE, PairSide
+from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import Contract, TaskPair
-from orbit.agent.domain.peer_mail import NO_MAIL, NO_TEXT
+from orbit.agent.domain.peer_mail import NO_MAIL, NO_TEXT, PAIR_GONE
 from orbit.agent.domain.tools import CHECK_PEER, PEER_TOOLS, SEND_TO_PEER
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.protocol import (

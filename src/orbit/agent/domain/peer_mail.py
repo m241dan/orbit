@@ -4,7 +4,7 @@ sends the other side and reads, and the line telling it mail waits."""
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypeIs
 
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import (
@@ -30,6 +30,9 @@ NO_MAIL = "No peer messages."
 NO_TEXT = "send_to_peer needs a text to send."
 """The refusal of a ``send_to_peer`` call with no text."""
 
+PAIR_GONE = "Your task's pair no longer works, so the message wasn't sent."
+"""The refusal of mail sent once the sender's pair stopped working."""
+
 
 @dataclass(frozen=True)
 class Pairing:
@@ -45,10 +48,15 @@ class Pairing:
 def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pairing | None:
     """``task``'s place in ``pair``, bound by ``contract``, while the pair works; none for no
     pair or one that doesn't work."""
-    if pair is None or pair.state != "working":
+    if not _is_working(pair):
         return None
     side: PairSideName = "provider" if task == pair.provider else "consumer"
     return Pairing(pair, task, side, contract)
+
+
+def _is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
+    """Whether there's ``pair`` and it works, so its sides may mail each other."""
+    return pair is not None and pair.state == "working"
 
 
 def find_first_fixed(
@@ -88,11 +96,14 @@ def read_peer_text(arguments: Mapping[str, Any]) -> str | ArgumentsRefused:
 
 
 def write_mail(
-    pairing: Pairing, text: str, message_id: str, sent_at: datetime
-) -> tuple[PeerMessage, TaskPair]:
+    pairing: Pairing, pair: TaskPair | None, text: str, message_id: str, sent_at: datetime
+) -> tuple[PeerMessage, TaskPair] | ArgumentsRefused:
     """The mail ``message_id`` saying ``text``, cut as :func:`cut_message` cuts it, from
-    ``pairing``'s task to its pair's other side at ``sent_at``, and the pair counting it."""
-    pair = pairing.pair
+    ``pairing``'s task to the other side of ``pair``, its pair as just loaded, at ``sent_at``,
+    and the pair counting it; or :data:`PAIR_GONE` when there's no pair or it no longer
+    works."""
+    if not _is_working(pair):
+        return ArgumentsRefused(PAIR_GONE)
     other = pair.consumer if pairing.side == "provider" else pair.provider
     message = PeerMessage(
         message_id, pair.id, pairing.task, other, "mail", cut_message(text), sent_at
