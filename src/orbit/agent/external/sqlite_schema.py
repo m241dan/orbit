@@ -263,6 +263,17 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
         "CREATE INDEX peer_messages_to ON peer_messages (to_workspace_id, to_task_id, read)",
     ),
+    (
+        # A task's id is its session's own, so each side of a pair and of a peer message names
+        # its session too. Rows saved before name none, and so match no session's task.
+        "ALTER TABLE task_pairs ADD COLUMN provider_session_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE task_pairs ADD COLUMN consumer_session_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE peer_messages ADD COLUMN from_session_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE peer_messages ADD COLUMN to_session_id TEXT NOT NULL DEFAULT ''",
+        "DROP INDEX peer_messages_to",
+        """CREATE INDEX peer_messages_to
+            ON peer_messages (to_workspace_id, to_session_id, to_task_id, read)""",
+    ),
 )
 
 

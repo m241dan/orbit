@@ -63,6 +63,12 @@ Removing either side's draft, with `RemoveTask` or the planner's `remove_draft`,
 other's, if it's still a draft, and the pair becomes `given_up`. Both sides' open sessions get
 `PairChanged` each time. A pair that isn't a draft any more is left as it is.
 
+A task's id is its session's own, and a fresh session numbers its tasks from 1 again, so each
+side of a pair names the session its draft was added in. Only a task of that session is the
+pair's side, and the other side's draft is accepted or removed only while its workspace still
+has that session open; once it has opened another, its board is left alone, and the pair still
+works or is given up.
+
 While the pair is a draft, `EditContract` (see [Pairs on the wire](../protocol/pairs.md))
 replaces its contract with a new version, checked as a proposal's is; it's refused once the pair
 is working.
@@ -72,7 +78,8 @@ is working.
 A pair (`TaskPair`, in `orbit.agent.domain.pairs`) holds:
 
 - `id`, and `owner_workspace_id`: the workspace whose planner proposed it and decides on it.
-- `provider` and `consumer`: its two tasks, each a `TaskRef` (`workspace_id`, `task_id`). The
+- `provider` and `consumer`: its two tasks, each a `TaskRef` (`workspace_id`, `session_id`,
+  `task_id`). The
   provider lands first, then the consumer (`choose_landing_order`).
 - `contract_id`: its contract.
 - `state`: `draft`, `working`, `integrating`, `ready`, `landing`, `landed`, `escalated` or
@@ -128,7 +135,8 @@ it's marked read.
 
 ## Storage
 
-Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migration 22 adds:
+Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migration 22 adds,
+and migration 23 gives each side's session, of a pair and of a message, a column of its own:
 `task_pairs`, one row per pair, each side's workspace and task in columns of their own;
 `contracts`, one row per version, keyed by `(id, version)`, its files, services and steps as
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The

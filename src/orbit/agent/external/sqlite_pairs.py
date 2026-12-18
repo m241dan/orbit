@@ -2,10 +2,10 @@
 of tasks, each version of their contracts and the messages their sides send, saved, read and
 found, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
-A pair is one row, keyed by its id, each side's workspace and task in columns of their own; a
-contract one row per version, its files, services and steps as JSON; a message one row, kept in
-the order it was sent, with a ``read`` flag set once its task has read it. None belongs to a
-single workspace, so :func:`delete_of_workspace` deletes those with a side in one by name."""
+A pair is one row, keyed by its id, each side's workspace, session and task in columns of their
+own; a contract one row per version, its files, services and steps as JSON; a message one row,
+kept in the order it was sent, with a ``read`` flag set once its task has read it. None belongs
+to a single workspace, so :func:`delete_of_workspace` deletes those with a side in one by name."""
 
 import json
 import sqlite3
@@ -27,8 +27,10 @@ _PAIR_COLUMNS = (
     "id",
     "owner_workspace_id",
     "provider_workspace_id",
+    "provider_session_id",
     "provider_task_id",
     "consumer_workspace_id",
+    "consumer_session_id",
     "consumer_task_id",
     "contract_id",
     "state",
@@ -42,8 +44,10 @@ _MESSAGE_COLUMNS = (
     "id",
     "pair_id",
     "from_workspace_id",
+    "from_session_id",
     "from_task_id",
     "to_workspace_id",
+    "to_session_id",
     "to_task_id",
     "kind",
     "text",
@@ -77,10 +81,8 @@ def save_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
             (
                 pair.id,
                 pair.owner_workspace_id,
-                pair.provider.workspace_id,
-                pair.provider.task_id,
-                pair.consumer.workspace_id,
-                pair.consumer.task_id,
+                *_write_side(pair.provider),
+                *_write_side(pair.consumer),
                 pair.contract_id,
                 pair.state,
                 pair.messages_used,
@@ -111,11 +113,13 @@ def find_pair_of_task(connection: sqlite3.Connection, task: TaskRef) -> TaskPair
     if there are more. Raises :class:`UndecodablePair` if its row isn't a valid pair."""
     row = connection.execute(
         _select_pairs(
-            "(provider_workspace_id = :workspace AND provider_task_id = :task)"
-            " OR (consumer_workspace_id = :workspace AND consumer_task_id = :task)"
+            "(provider_workspace_id = :workspace AND provider_session_id = :session"
+            " AND provider_task_id = :task)"
+            " OR (consumer_workspace_id = :workspace AND consumer_session_id = :session"
+            " AND consumer_task_id = :task)"
         )
         + " ORDER BY rowid",
-        {"workspace": task.workspace_id, "task": task.task_id},
+        {"workspace": task.workspace_id, "session": task.session_id, "task": task.task_id},
     ).fetchone()
     return None if row is None else _decode_pair(row)
 
@@ -171,10 +175,8 @@ def add_message(connection: sqlite3.Connection, message: PeerMessage) -> None:
             (
                 message.id,
                 message.pair_id,
-                message.from_task.workspace_id,
-                message.from_task.task_id,
-                message.to_task.workspace_id,
-                message.to_task.task_id,
+                *_write_side(message.from_task),
+                *_write_side(message.to_task),
                 message.kind,
                 message.text,
             ),
@@ -186,8 +188,9 @@ def list_unread(connection: sqlite3.Connection, task: TaskRef) -> list[PeerMessa
     Raises :class:`UndecodablePair` if a row isn't a valid message."""
     rows = connection.execute(
         f"SELECT {', '.join(_MESSAGE_COLUMNS)} FROM peer_messages"
-        " WHERE to_workspace_id = ? AND to_task_id = ? AND read = 0 ORDER BY rowid",
-        (task.workspace_id, task.task_id),
+        " WHERE to_workspace_id = ? AND to_session_id = ? AND to_task_id = ? AND read = 0"
+        " ORDER BY rowid",
+        _write_side(task),
     ).fetchall()
     return [_decode_message(row) for row in rows]
 
@@ -266,8 +269,14 @@ def _read_side(values: dict[str, Any], prefix: str) -> dict[str, Any]:
     fields."""
     return {
         "workspace_id": values[f"{prefix}_workspace_id"],
+        "session_id": values[f"{prefix}_session_id"],
         "task_id": values[f"{prefix}_task_id"],
     }
+
+
+def _write_side(task: TaskRef) -> tuple[str, str, str]:
+    """The columns of ``task``, its workspace, session and task, in that order."""
+    return (task.workspace_id, task.session_id, task.task_id)
 
 
 def _validate[T](adapter: TypeAdapter[T], fields: dict[str, Any], what: str) -> T:

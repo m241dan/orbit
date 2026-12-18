@@ -26,8 +26,8 @@ from orbit.agent.domain.tool_arguments import read_object
 from orbit.protocol import PairChanged
 from tests.pair_fakes import habitat_of
 
-API = TaskRef("api", "3")
-CLIENT = TaskRef("client", "1")
+API = TaskRef("api", "s1", "3")
+CLIENT = TaskRef("client", "s1", "1")
 ARGUMENTS: dict[str, Any] = {
     "other_workspace": " client ",
     "contract": {"text": "GET /items."},

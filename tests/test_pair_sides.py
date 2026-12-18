@@ -36,6 +36,7 @@ class HandSide:
     kicked."""
 
     workspace_id: str
+    session_id: str = "s1"
     board: TaskBoard = field(default_factory=TaskBoard)
     events: list[Event] = field(default_factory=list)
     kicked: list[str] = field(default_factory=list)
@@ -48,6 +49,7 @@ class HandSide:
         tasks = Tasks(self.board, self.publish)
         return PairSide(
             self.workspace_id,
+            self.session_id,
             None,
             "proven",
             tasks,
@@ -102,7 +104,7 @@ async def test_a_side_without_a_coder_is_refused() -> None:
 async def test_accepting_kicks_the_other_sides_coder_lane() -> None:
     pairs, store, served, made = await proposed()
 
-    await pairs.note_accepted(TaskRef("api", made.this_task))
+    await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
 
     assert served.sides["client"].board.get(made.other_task).status == "pending"
     assert served.sides["client"].kicked == [CODER]
@@ -113,7 +115,7 @@ async def test_accepting_once_the_other_sides_draft_is_gone_still_works_the_pair
     pairs, store, served, made = await proposed()
     served.sides["client"].board.remove(made.other_task)
 
-    await pairs.note_accepted(TaskRef("api", made.this_task))
+    await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
 
     assert store.pairs["p1"].state == "working"
     assert served.sides["client"].kicked == []
@@ -124,7 +126,7 @@ async def test_a_side_no_longer_served_is_left_and_told_nothing() -> None:
     client = served.sides.pop("client")
     told = len(client.events)
 
-    await pairs.note_removed(TaskRef("api", made.this_task))
+    await pairs.note_removed(TaskRef("api", "s1", made.this_task))
 
     assert store.pairs["p1"].state == "given_up"
     assert len(client.events) == told
@@ -135,7 +137,7 @@ async def test_removing_once_the_other_side_was_accepted_leaves_it() -> None:
     pairs, store, served, made = await proposed()
     served.sides["client"].board.accept(made.other_task)
 
-    await pairs.note_removed(TaskRef("api", made.this_task))
+    await pairs.note_removed(TaskRef("api", "s1", made.this_task))
 
     assert served.sides["client"].board.get(made.other_task).status == "pending"
     assert store.pairs["p1"].state == "given_up"
@@ -143,11 +145,11 @@ async def test_removing_once_the_other_side_was_accepted_leaves_it() -> None:
 
 async def test_a_pair_no_longer_a_draft_is_left_as_it_is() -> None:
     pairs, store, served, made = await proposed()
-    await pairs.note_accepted(TaskRef("api", made.this_task))
+    await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
     told = len(served.sides["api"].events)
 
-    await pairs.note_removed(TaskRef("client", made.other_task))
-    await pairs.note_accepted(TaskRef("client", made.other_task))
+    await pairs.note_removed(TaskRef("client", "s1", made.other_task))
+    await pairs.note_accepted(TaskRef("client", "s1", made.other_task))
 
     assert store.pairs["p1"].state == "working"
     assert len(served.sides["api"].events) == told
@@ -156,8 +158,8 @@ async def test_a_pair_no_longer_a_draft_is_left_as_it_is() -> None:
 async def test_a_task_of_no_pair_changes_nothing() -> None:
     pairs, store, _, _ = await proposed()
 
-    await pairs.note_accepted(TaskRef("api", "99"))
-    await pairs.note_removed(TaskRef("api", "99"))
+    await pairs.note_accepted(TaskRef("api", "s1", "99"))
+    await pairs.note_removed(TaskRef("api", "s1", "99"))
 
     assert store.pairs["p1"].state == "draft"
 
@@ -174,6 +176,6 @@ async def test_accepting_with_the_other_side_no_longer_served_still_works_the_pa
     pairs, store, served, made = await proposed()
     del served.sides["client"]
 
-    await pairs.note_accepted(TaskRef("api", made.this_task))
+    await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
 
     assert store.pairs["p1"].state == "working"

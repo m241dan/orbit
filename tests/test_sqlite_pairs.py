@@ -20,8 +20,8 @@ from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from tests.store_views import database
 
-PROVIDER = TaskRef("api", "t1")
-CONSUMER = TaskRef("client", "t7")
+PROVIDER = TaskRef("api", "s1", "t1")
+CONSUMER = TaskRef("client", "s1", "t7")
 
 
 def make_pair(
@@ -87,7 +87,7 @@ async def test_pairs_are_found_by_either_sides_workspace_in_the_order_saved(
     store: SqliteStore,
 ) -> None:
     first = make_pair("p1", PROVIDER, CONSUMER)
-    second = make_pair("p2", TaskRef("client", "t8"), TaskRef("web", "t2"))
+    second = make_pair("p2", TaskRef("client", "s1", "t8"), TaskRef("web", "s1", "t2"))
     await store.save_pair(first)
     await store.save_pair(second)
     assert await store.find_pairs_of_workspace("api") == [first]
@@ -100,7 +100,7 @@ async def test_a_pair_saved_again_keeps_its_place_in_the_order_first_saved(
     store: SqliteStore,
 ) -> None:
     first = make_pair("p1", PROVIDER, CONSUMER)
-    second = make_pair("p2", TaskRef("api", "t2"), TaskRef("web", "t2"))
+    second = make_pair("p2", TaskRef("api", "s1", "t2"), TaskRef("web", "s1", "t2"))
     await store.save_pair(first)
     await store.save_pair(second)
     resaved = replace(first, state="landing", messages_used=5)
@@ -112,7 +112,9 @@ async def test_pairs_are_found_by_the_workspace_that_owns_them_though_neither_si
     store: SqliteStore,
 ) -> None:
     owned = make_pair("p1", PROVIDER, CONSUMER, owner="planning")
-    by_consumer = make_pair("p2", TaskRef("api", "t2"), TaskRef("web", "t2"), owner="web")
+    by_consumer = make_pair(
+        "p2", TaskRef("api", "s1", "t2"), TaskRef("web", "s1", "t2"), owner="web"
+    )
     await store.save_pair(owned)
     await store.save_pair(by_consumer)
     assert await store.find_pairs_of_workspace("planning") == [owned]
@@ -123,7 +125,7 @@ async def test_a_task_in_two_pairs_finds_the_first_created_however_they_are_save
     store: SqliteStore,
 ) -> None:
     first = make_pair("p1", PROVIDER, CONSUMER)
-    second = make_pair("p2", PROVIDER, TaskRef("web", "t2"))
+    second = make_pair("p2", PROVIDER, TaskRef("web", "s1", "t2"))
     await store.save_pair(first)
     await store.save_pair(second)
     first_resaved = replace(first, state="landing")
@@ -138,7 +140,13 @@ async def test_a_pair_is_found_by_either_of_its_tasks(store: SqliteStore) -> Non
     await store.save_pair(pair)
     assert await store.find_pair_of_task(PROVIDER) == pair
     assert await store.find_pair_of_task(CONSUMER) == pair
-    assert await store.find_pair_of_task(TaskRef("api", "t7")) is None
+    assert await store.find_pair_of_task(TaskRef("api", "s1", "t7")) is None
+
+
+async def test_a_task_of_another_session_with_a_sides_id_finds_no_pair(store: SqliteStore) -> None:
+    await store.save_pair(make_pair("p1", PROVIDER, CONSUMER))
+    assert await store.find_pair_of_task(replace(PROVIDER, session_id="s2")) is None
+    assert await store.find_pair_of_task(replace(CONSUMER, session_id="s2")) is None
 
 
 async def test_each_version_of_a_contract_is_kept_apart(store: SqliteStore) -> None:
@@ -170,6 +178,7 @@ async def test_unread_messages_list_in_order_until_marked_read(store: SqliteStor
     await store.mark_messages_read(["m1", "gone"])
     assert await store.list_unread_messages(CONSUMER) == [make_message("m3", "p1", CONSUMER)]
     assert await store.list_unread_messages(PROVIDER) == [make_message("m2", "p1", PROVIDER)]
+    assert await store.list_unread_messages(replace(PROVIDER, session_id="s2")) == []
 
 
 async def test_purging_one_sides_workspace_deletes_its_pairs_and_leaves_another(
@@ -180,8 +189,8 @@ async def test_purging_one_sides_workspace_deletes_its_pairs_and_leaves_another(
     for name in ("api", "client", "web", "admin"):
         (tmp_path / name).mkdir()
         ids[name] = (await registry.find_or_register(str(tmp_path / name))).workspace_id
-    purged = make_pair("p1", TaskRef(ids["api"], "t1"), TaskRef(ids["client"], "t7"))
-    kept = make_pair("p2", TaskRef(ids["web"], "t2"), TaskRef(ids["admin"], "t3"))
+    purged = make_pair("p1", TaskRef(ids["api"], "s1", "t1"), TaskRef(ids["client"], "s1", "t7"))
+    kept = make_pair("p2", TaskRef(ids["web"], "s1", "t2"), TaskRef(ids["admin"], "s1", "t3"))
     for pair in (purged, kept):
         await store.save_pair(pair)
         await store.save_contract(make_contract(pair.id, 1))
@@ -208,10 +217,16 @@ async def test_purging_a_workspace_deletes_the_pairs_it_owns_or_provides_for_ano
         (tmp_path / name).mkdir()
         ids[name] = (await registry.find_or_register(str(tmp_path / name))).workspace_id
     by_consumer = make_pair(
-        "p1", TaskRef(ids["api"], "t1"), TaskRef(ids["client"], "t7"), owner=ids["client"]
+        "p1",
+        TaskRef(ids["api"], "s1", "t1"),
+        TaskRef(ids["client"], "s1", "t7"),
+        owner=ids["client"],
     )
     by_third = make_pair(
-        "p2", TaskRef(ids["web"], "t2"), TaskRef(ids["client"], "t8"), owner=ids["planning"]
+        "p2",
+        TaskRef(ids["web"], "s1", "t2"),
+        TaskRef(ids["client"], "s1", "t8"),
+        owner=ids["planning"],
     )
     for pair in (by_consumer, by_third):
         await store.save_pair(pair)

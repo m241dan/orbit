@@ -39,8 +39,8 @@ VALID: dict[str, Any] = {
     "steps": [STEP],
 }
 
-PROVIDER = TaskRef("api", "t1")
-CONSUMER = TaskRef("client", "t7")
+PROVIDER = TaskRef("api", "s1", "t1")
+CONSUMER = TaskRef("client", "s1", "t7")
 
 
 def make_pair(revisions_used: int) -> TaskPair:

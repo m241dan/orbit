@@ -62,12 +62,13 @@ from orbit.protocol.pairs import (
 
 @dataclass(frozen=True)
 class PairSide:
-    """A workspace served, as a pair's side: its ``workspace_id`` and ``path``, if it's given
-    one, where its ``habitat`` stands, the ``tasks`` of its open session, which its drafts go
-    on, what ``publish``\\es into that session, its agents' ``roles``, and what has the lane of
-    a role, by name, ``kick`` off the tasks waiting in it."""
+    """A workspace served, as a pair's side: its ``workspace_id``, the ``session_id`` of its
+    open session, its ``path``, if it's given one, where its ``habitat`` stands, the ``tasks``
+    of that session, which its drafts go on, what ``publish``\\es into it, its agents'
+    ``roles``, and what has the lane of a role, by name, ``kick`` off the tasks waiting in it."""
 
     workspace_id: str
+    session_id: str
     path: str | None
     habitat: SideHabitat
     tasks: Tasks
@@ -100,9 +101,10 @@ class TaskPairs:
     A planner proposes a pair with :meth:`propose`: a draft on each side's board, its own from
     the planner and the other's ``paired``, the pair a draft, its contract at version 1, and
     ``PairChanged`` published into both sides' open sessions. Accepting either draft accepts the
-    other and has the pair work (:meth:`note_accepted`); removing either removes the other and gives
-    the pair up (:meth:`note_removed`). While a pair is a draft, ``EditContract`` makes a new
-    version of its contract (:meth:`edit_contract`)."""
+    other and has the pair work (:meth:`note_accepted`); removing either removes the other and
+    gives the pair up (:meth:`note_removed`); the other is left alone once its workspace has
+    opened another session than the one its draft was added in. While a pair is a draft,
+    ``EditContract`` makes a new version of its contract (:meth:`edit_contract`)."""
 
     def __init__(
         self, store: PairStore, find_side: FindSide, new_id: Callable[[], str] = _make_id
@@ -183,8 +185,8 @@ class TaskPairs:
         )
         pair = start_pair(
             (self._new_id(), self._new_id()),
-            TaskRef(owner.workspace_id, this_id),
-            TaskRef(other.workspace_id, other_id),
+            TaskRef(owner.workspace_id, owner.session_id, this_id),
+            TaskRef(other.workspace_id, other.session_id, other_id),
             proposal.provider,
         )
         try:
@@ -199,31 +201,40 @@ class TaskPairs:
 
     async def note_accepted(self, task: TaskRef) -> None:
         """Have the pair whose draft ``task`` was just accepted work, accepting its other side's
-        draft too, and tell both sides; nothing unless ``task`` is a side of a draft pair."""
+        draft too if that side's session is still open, and tell both sides; nothing unless
+        ``task`` is a side of a draft pair."""
         pair = await self._store.find_pair_of_task(task)
         if pair is None or pair.state != "draft":
             return
         working = replace(pair, state="working")
         await self._store.save_pair(working)
         other = find_other_side(pair, task)
-        side = self._find_side(other.workspace_id)
-        if isinstance(side, PairSide):
+        side = self._find_open_side(other)
+        if side is not None:
             await _accept_draft(side, other.task_id)
         await self._tell(working, await self._find_version(pair))
 
     async def note_removed(self, task: TaskRef) -> None:
         """Give up the pair whose draft ``task`` was just removed, removing its other side's
-        draft too, and tell both sides; nothing unless ``task`` is a side of a draft pair."""
+        draft too if that side's session is still open, and tell both sides; nothing unless
+        ``task`` is a side of a draft pair."""
         pair = await self._store.find_pair_of_task(task)
         if pair is None or pair.state != "draft":
             return
         given_up = replace(pair, state="given_up")
         await self._store.save_pair(given_up)
         other = find_other_side(pair, task)
-        side = self._find_side(other.workspace_id)
-        if isinstance(side, PairSide):
+        side = self._find_open_side(other)
+        if side is not None:
             await _remove_draft(side, other.task_id)
         await self._tell(given_up, await self._find_version(pair))
+
+    def _find_open_side(self, task: TaskRef) -> PairSide | None:
+        """The side ``task`` is in, if its workspace is served with ``task``'s session open."""
+        side = self._find_side(task.workspace_id)
+        if isinstance(side, PairSide) and side.session_id == task.session_id:
+            return side
+        return None
 
     async def edit_contract(self, command: EditContract) -> None:
         """Make the contract ``command`` gives the next version of its pair's, telling both
@@ -357,11 +368,18 @@ async def _remove_draft(side: PairSide, task_id: str) -> None:
 
 
 class PairDrafts:
-    """The drafts on the board of the workspace ``workspace_id``, as its commands tell the
-    pairs ``pairs`` gives, if any, of each accepted or removed."""
+    """The drafts on the board of the workspace ``workspace_id``, in the session ``session_id``
+    gives as open, as its commands tell the pairs ``pairs`` gives, if any, of each accepted or
+    removed."""
 
-    def __init__(self, workspace_id: str, pairs: Callable[[], TaskPairs | None]) -> None:
+    def __init__(
+        self,
+        workspace_id: str,
+        session_id: Callable[[], str],
+        pairs: Callable[[], TaskPairs | None],
+    ) -> None:
         self._workspace_id = workspace_id
+        self._session_id = session_id
         self._pairs = pairs
 
     async def note_accepted(self, task_id: str) -> None:
@@ -369,15 +387,15 @@ class PairDrafts:
         it's one."""
         pairs = self._pairs()
         if pairs is not None:
-            await pairs.note_accepted(TaskRef(self._workspace_id, task_id))
+            await pairs.note_accepted(TaskRef(self._workspace_id, self._session_id(), task_id))
 
     async def note_removed(self, task_id: str) -> None:
         """Remove the other side of the draft pair whose task ``task_id`` was removed, if it's
         one."""
         pairs = self._pairs()
         if pairs is not None:
-            await pairs.note_removed(TaskRef(self._workspace_id, task_id))
+            await pairs.note_removed(TaskRef(self._workspace_id, self._session_id(), task_id))
 
 
-NO_PAIR_DRAFTS = PairDrafts("", lambda: None)
+NO_PAIR_DRAFTS = PairDrafts("", lambda: "", lambda: None)
 """The drafts of a workspace with no pairs."""

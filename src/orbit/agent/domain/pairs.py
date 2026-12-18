@@ -30,9 +30,11 @@ _CUT = "\n[… cut]"
 
 @dataclass(frozen=True)
 class TaskRef:
-    """The task ``task_id`` in the workspace ``workspace_id``."""
+    """The task ``task_id`` of the session ``session_id`` in the workspace ``workspace_id``; a
+    task's id is its session's own, so another session may hand out the same one."""
 
     workspace_id: str
+    session_id: str
     task_id: str
 
 

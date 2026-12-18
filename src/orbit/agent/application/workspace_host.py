@@ -826,7 +826,7 @@ class WorkspaceHost:
     def _make_pair_drafts(self) -> PairDrafts:
         """The drafts on this workspace's board as the pairs of :attr:`task_pairs` hear of
         each accepted or removed."""
-        return PairDrafts(self._workspace_id, lambda: self.task_pairs)
+        return PairDrafts(self._workspace_id, lambda: self._keeper.id, lambda: self.task_pairs)
 
     def make_pair_side(self) -> PairSide | NoOpenSession:
         """This workspace as a side of a pair: its open session's tasks and events, its habitat
@@ -835,6 +835,7 @@ class WorkspaceHost:
             return NoOpenSession(self._workspace_id)
         return PairSide(
             self._workspace_id,
+            self._keeper.id,
             self._workspace,
             self._find_side_habitat(),
             self._tasks,

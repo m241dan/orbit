@@ -2,6 +2,7 @@
 proposes them."""
 
 from dataclasses import dataclass, replace
+from itertools import count
 from typing import Any
 
 from orbit.agent import ControlPlane, WorkspaceHost
@@ -101,15 +102,17 @@ def side(
 ) -> Side:
     """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile,
     keeping ``habitat`` as its habitat, proven unless given, with ``habitats`` on unless given,
-    and the ``options`` :func:`session_for` takes."""
+    its sessions ``<id>-1``, ``<id>-2`` and so on, and the ``options`` :func:`session_for`
+    takes."""
     store = FakeStore()
+    numbers = count(1)
     store.habitat_kept = habitat or habitat_of(workspace_id)
     host, _, launcher = session_for(
         tree=tree_tracking("Dockerfile", "src/main.py"),
         store=store,
         workspace_id=workspace_id,
         workspace=f"/src/{workspace_id}",
-        new_id=lambda: f"{workspace_id}-1",
+        new_id=lambda: f"{workspace_id}-{next(numbers)}",
         habitats=habitats,
         **options,
     )

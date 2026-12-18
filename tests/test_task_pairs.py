@@ -8,6 +8,7 @@ from typing import Any
 
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import Reply
+from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
@@ -35,9 +36,11 @@ from orbit.protocol import (
     ContractStep,
     EditContract,
     Event,
+    NewSession,
     PairChanged,
     RemoveTask,
     SendMessage,
+    TaskSpec,
     TurnFinished,
 )
 from orbit.protocol.pairs import (
@@ -189,7 +192,10 @@ async def test_a_proposal_drafts_a_task_on_each_board_keeps_the_pair_and_tells_b
     assert theirs.task.prompt == "List the items\n\nCall GET /items."
     pair = paired.pair
     assert (pair.state, pair.owner_workspace_id) == ("draft", "api")
-    assert (pair.provider, pair.consumer) == (TaskRef("api", mine.id), TaskRef("client", theirs.id))
+    assert (pair.provider, pair.consumer) == (
+        TaskRef("api", "api-1", mine.id),
+        TaskRef("client", "client-1", theirs.id),
+    )
     [contract] = paired.store.contracts.values()
     assert (contract.version, contract.text) == (1, CONTRACT["text"])
     assert [service.workspace_id for service in contract.services] == ["api"]
@@ -247,6 +253,64 @@ async def test_removing_the_proposers_draft_removes_both_and_gives_the_pair_up()
     assert board_of(paired.api.host).tasks == ()
     told = await until(paired.client_connection, lambda event: isinstance(event, PairChanged))
     assert pairs_changed(told)[-1].state == "given_up"
+    await paired.close()
+
+
+async def a_new_session_with_a_draft(host_side: Side, connection: SessionConnection) -> str:
+    """The id of a draft of orbit's own added to a new session ``connection`` opens in
+    ``host_side``'s workspace."""
+    assert isinstance(await outcome_of(connection, NewSession()), CommandAccepted)
+    side = host_side.host.make_pair_side()
+    assert isinstance(side, PairSide)
+    return await side.tasks.change(
+        lambda board: board.add_draft(TaskSpec(prompt="Unrelated."), None)
+    )
+
+
+def coders_launched(host_side: Side) -> int:
+    """How many coders ``host_side``'s workspace has launched."""
+    return sum(launch.agent.role == CODER for launch in host_side.launcher.launches)
+
+
+async def test_accepting_after_the_other_side_opened_a_new_session_leaves_its_draft() -> None:
+    paired = await pairing()
+    [mine] = board_of(paired.api.host).tasks
+    unrelated = await a_new_session_with_a_draft(paired.client, paired.client_connection)
+    assert unrelated == paired.pair.consumer.task_id
+
+    outcome = await outcome_of(paired.api_connection, AcceptTask(task_id=mine.id))
+    await eventually(lambda: paired.pair.state == "working")
+
+    assert isinstance(outcome, CommandAccepted)
+    assert [(t.id, t.status) for t in board_of(paired.client.host).tasks] == [(unrelated, "draft")]
+    assert coders_launched(paired.client) == 0
+    await paired.close()
+
+
+async def test_removing_after_the_other_side_opened_a_new_session_leaves_its_draft() -> None:
+    paired = await pairing()
+    [mine] = board_of(paired.api.host).tasks
+    unrelated = await a_new_session_with_a_draft(paired.client, paired.client_connection)
+
+    outcome = await outcome_of(paired.api_connection, RemoveTask(task_id=mine.id))
+    await eventually(lambda: paired.pair.state == "given_up")
+
+    assert isinstance(outcome, CommandAccepted)
+    assert [(t.id, t.status) for t in board_of(paired.client.host).tasks] == [(unrelated, "draft")]
+    await paired.close()
+
+
+async def test_a_task_of_the_owners_new_session_with_the_drafts_id_isnt_the_pairs() -> None:
+    paired = await pairing()
+    [theirs] = board_of(paired.client.host).tasks
+    same_id = await a_new_session_with_a_draft(paired.api, paired.api_connection)
+    assert same_id == paired.pair.provider.task_id
+
+    outcome = await outcome_of(paired.api_connection, AcceptTask(task_id=same_id))
+
+    assert isinstance(outcome, CommandAccepted)
+    assert paired.pair.state == "draft"
+    assert [(t.id, t.status) for t in board_of(paired.client.host).tasks] == [(theirs.id, "draft")]
     await paired.close()
 
 
