@@ -133,8 +133,9 @@ Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migr
 `contracts`, one row per version, keyed by `(id, version)`, its files, services and steps as
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
-a pair, finds the pairs with a side in, or owned by, a workspace, and the pair a task is a side
-of, saves and loads a contract's version and loads its latest, and adds messages, lists a task's unread ones in the
+a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved, and
+the pair a task is a side of, the first created if there are more (saving a pair again updates
+its row in place, so it keeps its place), saves and loads a contract's version and loads its latest, and adds messages, lists a task's unread ones in the
 order sent and marks them read. A row that isn't a valid record fails to read with
 `ReadFailed`, naming it.
 

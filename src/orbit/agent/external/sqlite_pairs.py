@@ -35,6 +35,8 @@ _PAIR_COLUMNS = (
     "messages_used",
     "revisions_used",
 )
+# Updated in place, not replaced, so the row keeps the rowid the pairs are ordered by.
+_UPDATE_PAIR = ", ".join(f"{column} = excluded.{column}" for column in _PAIR_COLUMNS[1:])
 _CONTRACT_COLUMNS = ("id", "pair_id", "version", "text", "files", "services", "steps")
 _MESSAGE_COLUMNS = (
     "id",
@@ -65,11 +67,13 @@ class UndecodablePair(Exception):
 
 
 def save_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
-    """Save ``pair`` in ``connection``, in place of the pair of its id, if there is one."""
+    """Save ``pair`` in ``connection``, in place of the pair of its id, if there is one, which
+    keeps its place in the order first saved."""
     with transaction(connection):
         connection.execute(
-            f"INSERT OR REPLACE INTO task_pairs ({', '.join(_PAIR_COLUMNS)})"
-            f" VALUES ({', '.join('?' for _ in _PAIR_COLUMNS)})",
+            f"INSERT INTO task_pairs ({', '.join(_PAIR_COLUMNS)})"
+            f" VALUES ({', '.join('?' for _ in _PAIR_COLUMNS)})"
+            f" ON CONFLICT(id) DO UPDATE SET {_UPDATE_PAIR}",
             (
                 pair.id,
                 pair.owner_workspace_id,
