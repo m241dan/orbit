@@ -2,6 +2,7 @@
 contract names resolved, where a side's habitat stands, the pair it starts, and how its outcome
 and refusals are said."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -11,23 +12,32 @@ from orbit.agent.domain.pair_proposals import (
     PairProposal,
     PairProposed,
     ProposedSide,
+    SideAddress,
+    accept_pair,
+    alias_sides,
     describe_pair,
     find_other_side,
     find_side_habitat,
+    give_up_pair,
     name_contract_workspaces,
     read_pair_proposal,
+    revise_contract,
     start_pair,
     word_pair_proposed,
     word_proposal_refusal,
+    write_first_contract,
 )
-from orbit.agent.domain.pairs import TaskRef
+from orbit.agent.domain.pairs import Contract, ContractRefused, ContractTerms, TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_object
-from orbit.protocol import PairChanged
+from orbit.protocol import PairChanged, PairState
+from orbit.protocol.pairs import PAIR_NOT_DRAFT
 from tests.pair_fakes import habitat_of
 
 API = TaskRef("api", "s1", "3")
 CLIENT = TaskRef("client", "s1", "1")
+TERMS = ContractTerms("GET /items.", {"api.md": "GET"}, (), ())
+NEW_TERMS = ContractTerms("GET /items?page=1.", {}, (), ())
 ARGUMENTS: dict[str, Any] = {
     "other_workspace": " client ",
     "contract": {"text": "GET /items."},
@@ -139,3 +149,81 @@ def test_a_refusal_names_the_workspace_at_fault() -> None:
     assert word_proposal_refusal(HABITAT_UNPROVEN, "client") == (
         "The habitat of workspace 'client' isn't proven yet; both sides need a proven habitat."
     )
+
+
+@pytest.mark.parametrize(
+    ("state", "accepted", "given_up"),
+    [
+        ("draft", "working", "given_up"),
+        ("working", None, None),
+        ("given_up", None, None),
+        ("landed", None, None),
+    ],
+)
+def test_only_a_draft_pair_is_accepted_into_working_or_given_up(
+    state: PairState, accepted: PairState | None, given_up: PairState | None
+) -> None:
+    pair = replace(start_pair(("p1", "c1"), API, CLIENT, "this"), state=state)
+
+    assert accept_pair(pair) == (None if accepted is None else replace(pair, state=accepted))
+    assert give_up_pair(pair) == (None if given_up is None else replace(pair, state=given_up))
+
+
+def test_a_contracts_first_version_says_its_terms_for_its_pair() -> None:
+    pair = start_pair(("p1", "c1"), API, CLIENT, "this")
+    assert write_first_contract(pair, TERMS) == Contract(
+        "c1", "p1", 1, "GET /items.", {"api.md": "GET"}, (), ()
+    )
+
+
+@pytest.mark.parametrize("version", [1, 4])
+def test_a_draft_pairs_contract_revised_is_the_next_version_with_the_new_terms(
+    version: int,
+) -> None:
+    pair = start_pair(("p1", "c1"), API, CLIENT, "this")
+    latest = replace(write_first_contract(pair, TERMS), version=version)
+
+    assert revise_contract(pair, latest, NEW_TERMS) == Contract(
+        "c1", "p1", version + 1, "GET /items?page=1.", {}, (), ()
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "terms", "refusal"),
+    [
+        ("working", NEW_TERMS, PAIR_NOT_DRAFT),
+        ("given_up", ContractRefused("text", "too long"), PAIR_NOT_DRAFT),
+        ("draft", ContractRefused("text", "too long"), ContractRefused("text", "too long")),
+    ],
+)
+def test_a_contract_revision_is_refused_for_a_pair_not_a_draft_before_its_terms(
+    state: PairState, terms: ContractTerms | ContractRefused, refusal: object
+) -> None:
+    pair = replace(start_pair(("p1", "c1"), API, CLIENT, "this"), state=state)
+    latest = write_first_contract(pair, TERMS)
+
+    assert revise_contract(pair, latest, terms) == refusal
+
+
+@pytest.mark.parametrize(
+    ("alias", "workspace"),
+    [
+        ("/src/api", "api"),
+        ("/src/client", "client"),
+        ("api", "api"),
+        ("client", "client"),
+        ("this", "api"),
+        ("other", "client"),
+        ("the-client", "client"),
+    ],
+)
+def test_each_alias_of_a_side_names_its_workspace(alias: str, workspace: str) -> None:
+    aliases = alias_sides(
+        SideAddress("api", "/src/api"), SideAddress("client", "/src/client"), "the-client"
+    )
+    assert aliases[alias] == workspace
+
+
+def test_a_side_without_a_path_has_no_path_alias() -> None:
+    aliases = alias_sides(SideAddress("api", None), SideAddress("client", ""), "client")
+    assert aliases == {"api": "api", "client": "client", "this": "api", "other": "client"}

@@ -26,8 +26,11 @@ serves, by its id or its path; `contract` its text, files, services and steps, e
 and step naming its workspace as `this`, `other`, an id or a path; `this_task` and `other_task`
 each a `title` and a `prompt`; and `provider`, `this` by default or `other`, the side that lands
 first. `TaskPairs` (`orbit.agent.application.task_pairs`), one per control plane, keeps the
-pairs: it finds each workspace served as a side through the control plane's hosts, and the rules
-of a proposal are in `orbit.agent.domain.pair_proposals`.
+pairs: it finds each workspace served as a side through the control plane's hosts, loads, saves
+and publishes, and asks `orbit.agent.domain.pair_proposals` for the rules: a proposal's
+arguments, the names its contract may give each side (`alias_sides`), the pair it starts, a
+draft pair accepted (`accept_pair`) or given up (`give_up_pair`), and its contract's next
+version (`revise_contract`).
 
 A proposal accepted adds a coder's draft to each side's board: the planner's own, from the
 planner, with origin `planner`, and the other's, from orbit itself, with origin `paired`

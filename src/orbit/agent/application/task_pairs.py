@@ -4,7 +4,7 @@ changed while they're drafts."""
 
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
@@ -15,21 +15,25 @@ from orbit.agent.domain.pair_proposals import (
     HABITATS_OFF,
     NO_OPEN_SESSION,
     NOT_SERVED,
-    OTHER_SIDE,
     SAME_WORKSPACE,
-    THIS_SIDE,
     PairProposal,
     PairProposed,
     ProposalRefusal,
     ProposedSide,
+    SideAddress,
     SideHabitat,
+    accept_pair,
+    alias_sides,
     describe_pair,
     find_other_side,
+    give_up_pair,
     name_contract_workspaces,
     read_pair_proposal,
+    revise_contract,
     start_pair,
     word_other_side_refusal,
     word_proposal_refusal,
+    write_first_contract,
 )
 from orbit.agent.domain.pairs import (
     Contract,
@@ -55,7 +59,6 @@ from orbit.protocol import (
 )
 from orbit.protocol.pairs import (
     CONTRACT_INVALID,
-    PAIR_NOT_DRAFT,
     UNKNOWN_PAIR,
     ContractEditRefusal,
     find_contract_edit_refusal_code,
@@ -197,7 +200,7 @@ class TaskPairs:
             proposal.provider,
         )
         try:
-            await self._store.save_contract(_make_first_version(pair, terms))
+            await self._store.save_contract(write_first_contract(pair, terms))
             await self._store.save_pair(pair)
         except StoreFailed as exc:
             await _remove_draft(owner, this_id)
@@ -225,7 +228,7 @@ class TaskPairs:
         """The open side and the role of the other draft of the draft pair ``task`` is a side
         of; none unless there's one still a draft in its open session."""
         pair = await self._store.find_pair_of_task(task)
-        if pair is None or pair.state != "draft":
+        if pair is None or accept_pair(pair) is None:
             return None
         other = find_other_side(pair, task)
         side = self._find_open_side(other)
@@ -236,30 +239,30 @@ class TaskPairs:
         draft too if that side's session is still open, and tell both sides; nothing unless
         ``task`` is a side of a draft pair."""
         pair = await self._store.find_pair_of_task(task)
-        if pair is None or pair.state != "draft":
+        working = None if pair is None else accept_pair(pair)
+        if working is None:
             return
-        working = replace(pair, state="working")
         await self._store.save_pair(working)
-        other = find_other_side(pair, task)
+        other = find_other_side(working, task)
         side = self._find_open_side(other)
         if side is not None:
             await _accept_draft(side, other.task_id)
-        await self._tell(working, await self._find_version(pair))
+        await self._tell(working, await self._find_version(working))
 
     async def note_removed(self, task: TaskRef) -> None:
         """Give up the pair whose draft ``task`` was just removed, removing its other side's
         draft too if that side's session is still open, and tell both sides; nothing unless
         ``task`` is a side of a draft pair."""
         pair = await self._store.find_pair_of_task(task)
-        if pair is None or pair.state != "draft":
+        given_up = None if pair is None else give_up_pair(pair)
+        if given_up is None:
             return
-        given_up = replace(pair, state="given_up")
         await self._store.save_pair(given_up)
-        other = find_other_side(pair, task)
+        other = find_other_side(given_up, task)
         side = self._find_open_side(other)
         if side is not None:
             await _remove_draft(side, other.task_id)
-        await self._tell(given_up, await self._find_version(pair))
+        await self._tell(given_up, await self._find_version(given_up))
 
     def _find_open_side(self, task: TaskRef) -> PairSide | None:
         """The side ``task`` is in, if its workspace is served with ``task``'s session open."""
@@ -275,16 +278,15 @@ class TaskPairs:
         pair = await self._store.load_pair(command.pair_id)
         if pair is None:
             raise _refuse_edit(UNKNOWN_PAIR)
-        if pair.state != "draft":
-            raise _refuse_edit(PAIR_NOT_DRAFT)
         workspaces = (pair.provider.workspace_id, pair.consumer.workspace_id)
         given = command.model_dump(include={"text", "files", "services", "steps"})
-        terms = read_contract(given, workspaces)
-        if isinstance(terms, ContractRefused):
-            raise _refuse_edit(CONTRACT_INVALID, terms.reason)
         latest = await self._store.load_latest_contract(pair.contract_id)
         assert latest is not None  # A pair is kept after its contract's first version.
-        edited = replace(_make_first_version(pair, terms), version=latest.version + 1)
+        edited = revise_contract(pair, latest, read_contract(given, workspaces))
+        if isinstance(edited, ContractRefused):
+            raise _refuse_edit(CONTRACT_INVALID, edited.reason)
+        if not isinstance(edited, Contract):
+            raise _refuse_edit(edited)
         await self._store.save_contract(edited)
         changed = ContractChanged(
             pair_id=pair.id, version=edited.version, diff=diff_contracts(latest, edited)
@@ -347,14 +349,11 @@ def _read_terms(
 ) -> ContractTerms | ArgumentsRefused:
     """The terms of ``proposal``'s contract between ``owner`` and ``other``, its services and
     steps naming either by id, by path or as ``this`` or ``other``; or why it's refused."""
-    aliases = {
-        **{side.path: side.workspace_id for side in (owner, other) if side.path},
-        owner.workspace_id: owner.workspace_id,
-        other.workspace_id: other.workspace_id,
-        THIS_SIDE: owner.workspace_id,
-        OTHER_SIDE: other.workspace_id,
-        proposal.other_workspace: other.workspace_id,
-    }
+    aliases = alias_sides(
+        SideAddress(owner.workspace_id, owner.path),
+        SideAddress(other.workspace_id, other.path),
+        proposal.other_workspace,
+    )
     named = name_contract_workspaces(proposal.contract, aliases)
     terms = read_contract(named, (owner.workspace_id, other.workspace_id))
     if isinstance(terms, ContractRefused):
@@ -374,19 +373,6 @@ def _refuse_coder(side: PairSide) -> ArgumentsRefused | None:
 def _make_side_task(side: PairSide, proposed: ProposedSide) -> TaskSpec:
     """The coder's task ``proposed`` becomes on ``side``'s board."""
     return suggested_task(side.roles[CODER], proposed.title, proposed.prompt)
-
-
-def _make_first_version(pair: TaskPair, terms: ContractTerms) -> Contract:
-    """The first version of ``pair``'s contract, saying ``terms``."""
-    return Contract(
-        id=pair.contract_id,
-        pair_id=pair.id,
-        version=1,
-        text=terms.text,
-        files=terms.files,
-        services=terms.services,
-        steps=terms.steps,
-    )
 
 
 def _find_draft_role(side: PairSide, task_id: str) -> tuple[PairSide, str] | None:

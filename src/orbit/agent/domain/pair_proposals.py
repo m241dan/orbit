@@ -1,17 +1,19 @@
 """A ``propose_paired_task`` call's rules: its arguments read, the workspaces its contract
-names resolved to ids, why a proposal is refused and how that's said, the pair it starts, and
-what the planner is told of it."""
+names resolved to ids, why a proposal is refused and how that's said, the pair it starts, how a
+draft pair is accepted, given up or has its contract revised, and what the planner is told of
+it."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, Literal
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
-from orbit.agent.domain.pairs import TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, ContractRefused, ContractTerms, TaskPair, TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.suggestions import read_task_suggestion
 from orbit.agent.domain.tool_arguments import read_object, read_string, read_words
 from orbit.protocol import PairChanged
+from orbit.protocol.pairs import PAIR_NOT_DRAFT, ContractEditRefusal
 
 PairProvider = Literal["this", "other"]
 """Which side of a pair provides, and so lands first: the proposing planner's own, ``this``, or
@@ -180,6 +182,29 @@ def _name_workspace(item: object, aliases: Mapping[str, str]) -> object:
     return {**item, "workspace": aliases[workspace]}
 
 
+@dataclass(frozen=True)
+class SideAddress:
+    """How a pair's side may be named: its workspace's id, ``workspace_id``, and its ``path``,
+    if it's given one."""
+
+    workspace_id: str
+    path: str | None
+
+
+def alias_sides(owner: SideAddress, other: SideAddress, other_name: str) -> dict[str, str]:
+    """The id of the workspace each name of a pair's sides names: each side's path, if it has
+    one, and id, ``this`` for ``owner``, ``other`` for ``other``, and ``other_name``, as the
+    proposal gave the other workspace, for ``other``."""
+    return {
+        **{side.path: side.workspace_id for side in (owner, other) if side.path},
+        owner.workspace_id: owner.workspace_id,
+        other.workspace_id: other.workspace_id,
+        THIS_SIDE: owner.workspace_id,
+        OTHER_SIDE: other.workspace_id,
+        other_name: other.workspace_id,
+    }
+
+
 def start_pair(
     ids: tuple[str, str], owner: TaskRef, other: TaskRef, provider: PairProvider
 ) -> TaskPair:
@@ -197,6 +222,41 @@ def start_pair(
         messages_used=0,
         revisions_used=0,
     )
+
+
+def accept_pair(pair: TaskPair) -> TaskPair | None:
+    """``pair`` working, as a draft accepted; none unless it's a draft."""
+    return replace(pair, state="working") if pair.state == "draft" else None
+
+
+def give_up_pair(pair: TaskPair) -> TaskPair | None:
+    """``pair`` given up, as a draft removed; none unless it's a draft."""
+    return replace(pair, state="given_up") if pair.state == "draft" else None
+
+
+def write_first_contract(pair: TaskPair, terms: ContractTerms) -> Contract:
+    """The first version of ``pair``'s contract, saying ``terms``."""
+    return Contract(
+        id=pair.contract_id,
+        pair_id=pair.id,
+        version=1,
+        text=terms.text,
+        files=terms.files,
+        services=terms.services,
+        steps=terms.steps,
+    )
+
+
+def revise_contract(
+    pair: TaskPair, latest: Contract, terms: ContractTerms | ContractRefused
+) -> Contract | ContractEditRefusal | ContractRefused:
+    """The version of ``pair``'s contract after ``latest`` saying ``terms``; or why it's
+    refused: ``pair`` is no longer a draft, or, if it is, ``terms`` were refused."""
+    if pair.state != "draft":
+        return PAIR_NOT_DRAFT
+    if isinstance(terms, ContractRefused):
+        return terms
+    return replace(write_first_contract(pair, terms), version=latest.version + 1)
 
 
 def find_other_side(pair: TaskPair, task: TaskRef) -> TaskRef:
