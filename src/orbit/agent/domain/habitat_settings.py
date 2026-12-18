@@ -11,8 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.hosts import is_host_name, is_host_or_address, unwrap_ipv4_mapped
 
-_HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _UNIX_SCHEME = "unix://"
 
@@ -136,17 +136,13 @@ class HabitatSettings(BaseModel):
             address = ipaddress.ip_address(listen)
         except ValueError:
             raise ValueError(f"{listen!r} isn't an IP address") from None
-        mapped = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else None
-        return str(address if mapped is None else mapped)
+        return str(unwrap_ipv4_mapped(address))
 
     @field_validator("mcp_upstream_host")
     @classmethod
     def _check_upstream_host(cls, host: str) -> str:
-        try:
-            ipaddress.ip_address(host)
-        except ValueError:
-            if not _HOST.fullmatch(host) or host.startswith("-"):
-                raise ValueError(f"{host!r} isn't a host name or IP address") from None
+        if not is_host_or_address(host):
+            raise ValueError(f"{host!r} isn't a host name or IP address")
         return host
 
     @field_validator("public_registries", "mirror_hosts", "fetch_blocked")
@@ -270,11 +266,6 @@ def read_habitat_table(config: str | None) -> HabitatTableRead:
     if not isinstance(habitat, dict):
         return HabitatNotTable(document, habitat)
     return HabitatTable(document, habitat)
-
-
-def is_host_name(host: str) -> bool:
-    """Whether ``host`` is a host name, without a scheme, port or path."""
-    return _HOST.fullmatch(host) is not None
 
 
 def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:

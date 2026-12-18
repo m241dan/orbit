@@ -11,7 +11,8 @@ from datetime import timedelta
 from enum import Enum
 from urllib.parse import SplitResult, urlsplit
 
-from orbit.agent.domain.habitat_settings import HabitatSettings, is_host_name
+from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.hosts import is_host_name, is_port, unwrap_ipv4_mapped
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 MCP_LOOPBACK = "127.0.0.1"
@@ -30,8 +31,7 @@ def is_mcp_loopback(address: str) -> bool:
         parsed = ipaddress.ip_address(address)
     except ValueError:
         return False
-    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
-    return (mapped or parsed) in _LOOPBACKS
+    return unwrap_ipv4_mapped(parsed) in _LOOPBACKS
 
 
 MCP_PATH = "/mcp"
@@ -141,7 +141,7 @@ def _parse_port(port: str, given: str, lowest: int) -> int:
 
     Raises :class:`ValueError` if it isn't a number from ``lowest`` to 65535.
     """
-    if not port.isdigit() or not lowest <= int(port) <= 65535:
+    if not port.isdigit() or not is_port(int(port), lowest):
         raise ValueError(f"no port from {lowest} to 65535 in {given!r}")
     return int(port)
 
@@ -440,8 +440,7 @@ def is_public_address(address: str) -> bool:
         parsed = ipaddress.ip_address(address)
     except ValueError:
         return False
-    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
-    judged = mapped or parsed
+    judged = unwrap_ipv4_mapped(parsed)
     return judged.is_global and not judged.is_multicast
 
 
@@ -461,8 +460,7 @@ def _is_private_unicast(address: str) -> bool:
         parsed = ipaddress.ip_address(address)
     except ValueError:
         return False
-    mapped = parsed.ipv4_mapped if isinstance(parsed, ipaddress.IPv6Address) else None
-    judged = mapped or parsed
+    judged = unwrap_ipv4_mapped(parsed)
     excluded = (
         judged.is_loopback,
         judged.is_link_local,

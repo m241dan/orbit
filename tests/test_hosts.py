@@ -1,0 +1,112 @@
+"""What a host, an address and a port may be, judged alike by the user config, the gateway's
+rules and the runner's checks."""
+
+from ipaddress import ip_address
+
+import pytest
+
+from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.egress import is_mcp_loopback, parse_listen, parse_upstream
+from orbit.agent.domain.habitat_settings import HabitatSettings, load_habitats
+from orbit.agent.domain.hosts import is_host_or_address, is_port, unwrap_ipv4_mapped
+from orbit.agent.domain.runner_networks import GatewayAccepted, GatewayTarget, check_gateway
+
+HOSTS = [
+    ("orbit.lan", True),
+    ("orbit-.lan", False),
+    ("-orbit", False),
+    ("a..b", False),
+    ("10.0.0.1", True),
+    ("::1", True),
+    ("", False),
+]
+
+
+def is_config_upstream_host(host: str) -> bool:
+    """Whether the user config takes ``host`` as ``[habitats] mcp_upstream_host``."""
+    try:
+        load_habitats({"habitats": {"mcp_upstream_host": host}})
+    except ConfigError:
+        return False
+    return True
+
+
+def is_runner_upstream_host(host: str) -> bool:
+    """Whether the runner takes ``host`` as a gateway's upstream host."""
+    return check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == GatewayAccepted()
+
+
+@pytest.mark.parametrize(("host", "verdict"), HOSTS)
+def test_the_config_and_the_runner_judge_an_upstream_host_alike(host: str, verdict: bool) -> None:
+    assert (is_config_upstream_host(host), is_runner_upstream_host(host)) == (verdict, verdict)
+
+
+@pytest.mark.parametrize(("host", "verdict"), HOSTS)
+def test_a_host_name_or_address_is_told_from_anything_else(host: str, verdict: bool) -> None:
+    assert is_host_or_address(host) is verdict
+
+
+@pytest.mark.parametrize(
+    ("address", "unwrapped"),
+    [
+        ("::ffff:127.0.0.1", "127.0.0.1"),
+        ("::ffff:10.0.0.1", "10.0.0.1"),
+        ("::1", "::1"),
+        ("10.0.0.1", "10.0.0.1"),
+    ],
+)
+def test_an_ipv4_mapped_address_unwraps_to_the_ipv4_one_it_carries(
+    address: str, unwrapped: str
+) -> None:
+    assert unwrap_ipv4_mapped(ip_address(address)) == ip_address(unwrapped)
+
+
+@pytest.mark.parametrize(
+    ("address", "loopback"),
+    [("::ffff:127.0.0.1", True), ("::ffff:127.0.0.2", False), ("::1", True)],
+)
+def test_the_listen_address_and_the_loopback_check_unwrap_mapped_addresses_alike(
+    address: str, loopback: bool
+) -> None:
+    canonical = HabitatSettings(mcp_listen=address).mcp_listen
+    assert canonical == str(unwrap_ipv4_mapped(ip_address(address)))
+    assert is_mcp_loopback(address) is loopback
+    assert is_mcp_loopback(str(canonical)) is loopback
+
+
+@pytest.mark.parametrize(
+    ("port", "lowest", "verdict"),
+    [(0, 0, True), (0, 1, False), (1, 1, True), (65535, 1, True), (65536, 0, False)],
+)
+def test_a_port_is_from_the_lowest_to_65535(port: int, lowest: int, verdict: bool) -> None:
+    assert is_port(port, lowest) is verdict
+
+
+@pytest.mark.parametrize(("port", "accepted"), [("0", True), ("65535", True), ("65536", False)])
+def test_a_listen_address_takes_ports_from_0(port: str, accepted: bool) -> None:
+    if accepted:
+        assert parse_listen(f"gateway:{port}").port == int(port)
+    else:
+        with pytest.raises(ValueError, match="no port from 0 to 65535"):
+            parse_listen(f"gateway:{port}")
+
+
+@pytest.mark.parametrize(
+    ("port", "accepted"),
+    [("0", False), ("1", True), ("65535", True), ("65536", False), ("x", False)],
+)
+def test_an_upstream_takes_ports_from_1(port: str, accepted: bool) -> None:
+    url = f"http://orbit:{port}/mcp"
+    if accepted:
+        assert parse_upstream(url).port == int(port)
+    else:
+        with pytest.raises(ValueError, match="no port from 1 to 65535"):
+            parse_upstream(url)
+
+
+@pytest.mark.parametrize(
+    ("port", "accepted"), [(0, False), (1, True), (65535, True), (65536, False)]
+)
+def test_the_runner_takes_upstream_ports_from_1(port: int, accepted: bool) -> None:
+    check = check_gateway(GatewayTarget("orbit", port, "w1"), "img", "r1")
+    assert (check == GatewayAccepted()) is accepted

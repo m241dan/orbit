@@ -16,7 +16,7 @@ from orbit.agent.domain.egress import (
     NetworkEgress,
     list_egress,
 )
-from orbit.agent.domain.habitat_settings import is_host_name
+from orbit.agent.domain.hosts import is_host_name
 
 MAX_REPORT = 4096
 """The most bytes a refusal report's body may hold; a longer one is refused."""

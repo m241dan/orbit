@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/application/gateway_link.py
   - src/orbit/agent/application/egress_refusals.py
   - src/orbit/agent/external/gateway_wire.py
+  - src/orbit/agent/domain/hosts.py
 ---
 
 # The gateway

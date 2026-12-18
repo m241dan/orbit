@@ -4,6 +4,7 @@ title: Habitat settings
 description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
+  - src/orbit/agent/domain/hosts.py
   - src/orbit/agent/external/user_config.py
 ---
 
@@ -103,12 +104,17 @@ An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such 
 `mcp_listen` that isn't an IP address, an `mcp_upstream_host` that's neither a host name nor
 an IP address, a `memory_mb` that's negative or not a whole number, a `network` other than
 `open`, `allow-list` or `mirrors-only` (such as `"closed"`), a `public_registries`,
-`mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"` or
-`"mirror:8080"`), a `mirror_env` name that isn't an environment variable name (such as `1X`) or
-a value that's empty, or an `open_network` entry that isn't a string,
+`mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"`,
+`"mirror:8080"` or `"mirror-.lan"`), a `mirror_env` name that isn't an environment variable
+name (such as `1X`) or a value that's empty, or an `open_network` entry that isn't a string,
 stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.
+
+A host name here is dot-separated labels of letters, digits and `-`, none starting or ending
+with `-`, the rule `orbit.agent.domain.hosts` holds for the config, the gateway and the runner
+alike, so an `mcp_upstream_host` such as `"orbit-.lan"` is refused as orbit starts rather than
+by the runner when the gateway is asked for.
 
 The [mirrors and checkouts plan](../plans/00075-feature-mirrors-and-checkouts.md) records why the
 switch is the machine's and read at start-up.

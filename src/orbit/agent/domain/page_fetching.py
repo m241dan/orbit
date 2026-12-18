@@ -10,7 +10,8 @@ from typing import Any, Literal
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 from orbit.agent.domain.egress import HTTPS_PORT, is_fetch_blocked, is_public_address
-from orbit.agent.domain.habitat_settings import HabitatSettings, is_host_name
+from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.hosts import is_host_name
 from orbit.agent.domain.tool_arguments import read_text
 
 MAX_REDIRECTS = 5

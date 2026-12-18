@@ -372,6 +372,7 @@ verbs = [
     "unseat",
     "unsend",
     "unset",
+    "unwrap",
     "update",
     "use",
     "validate",

@@ -22,6 +22,7 @@ from orbit.agent.domain.egress import (
     NetworkEgress,
     build_http_url,
 )
+from orbit.agent.domain.hosts import is_host_or_address, is_port
 
 DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
 """The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
@@ -68,11 +69,6 @@ _RUNNER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.]*")
 """What a runner's id may be to name a network or container: one word Podman takes as a name,
 without the ``-`` that ends it in a run network's name, so runner ``a``'s run network for the
 workspace ``b-W`` and runner ``a-b``'s for ``W`` aren't both ``orbit-run-a-b-W``."""
-
-_HOST_NAME = re.compile(
-    r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*"
-)
-"""What the gateway's upstream host may be when it isn't an IP address: a DNS name."""
 
 
 @dataclass(frozen=True)
@@ -270,24 +266,15 @@ def _check_upstream(request: GatewayTarget) -> tuple[str, ...]:
     return (
         *(
             (f"the upstream host {request.upstream_host!r} isn't a host name or IP address",)
-            if not _is_host(request.upstream_host)
+            if not is_host_or_address(request.upstream_host)
             else ()
         ),
         *(
             (f"the upstream port {request.upstream_port} isn't from 1 to 65535",)
-            if not 1 <= request.upstream_port <= 65535
+            if not is_port(request.upstream_port, lowest=1)
             else ()
         ),
     )
-
-
-def _is_host(host: str) -> bool:
-    """Whether ``host`` is a DNS name or an IP address."""
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return _HOST_NAME.fullmatch(host) is not None
-    return True
 
 
 def label_network(kind: NetworkKind, runner_id: str, workspace_id: str = "") -> dict[str, str]:
