@@ -27,6 +27,7 @@ def test_orbit_tools_are_the_twenty_eight_in_order() -> None:
         "dismiss_finding",
         "propose_task",
         "propose_paired_task",
+        "revise_contract",
         "consult",
         "save_report",
         "list_reports",
@@ -45,6 +46,7 @@ def test_orbit_tools_are_the_twenty_eight_in_order() -> None:
         "fetch_page",
         "send_to_peer",
         "check_peer",
+        "request_contract_change",
     )
 
 
@@ -71,6 +73,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "dismiss_finding",
         "propose_task",
         "propose_paired_task",
+        "revise_contract",
         "consult",
         "save_report",
         "list_reports",
@@ -89,6 +92,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "fetch_page",
         "send_to_peer",
         "check_peer",
+        "request_contract_change",
     )
 
 

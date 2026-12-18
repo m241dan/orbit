@@ -4,9 +4,7 @@ through orbit, told on every Orbit tool reply while mail waits; an unpaired code
 it."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from typing import Any
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
@@ -22,50 +20,32 @@ from orbit.agent.domain.tools import CHECK_PEER, PEER_TOOLS, SEND_TO_PEER
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.protocol import (
     CODER,
-    AcceptTask,
     AddTask,
     PeerMessageSent,
     RunTasks,
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeStore, PortedHost, Script, board_of
+from tests.agent_fakes import Call, FakeStore, PortedHost, Script
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates
 from tests.habitat_hosts import ON, tree_tracking
-from tests.pair_fakes import CONTRACT, FakePairStore, Pairing, Side, outcome_of, pairing, side
+from tests.pair_fakes import (
+    CONTRACT,
+    WAIT,
+    FakePairStore,
+    Played,
+    Side,
+    accept,
+    outcome_of,
+    pairing,
+    recording,
+    side,
+    wait_for,
+)
 from tests.waiting import eventually
 
 QUESTION = "Does /v1/items page?"
 ANSWER = "Yes, by cursor."
-WAIT = 5.0
-"""How long a script waits for the other side, in seconds, before failing."""
-
-
-@dataclass
-class Played:
-    """What a scripted coder's calls were answered with, in order, by tool."""
-
-    replies: list[tuple[str, Reply]]
-
-    def of(self, tool: str) -> list[Reply]:
-        """The replies to the calls to ``tool``, in order."""
-        return [reply for called, reply in self.replies if called == tool]
-
-
-def recording(played: Played, call: Call) -> Callable[..., Awaitable[Reply]]:
-    """``call``, recording each reply in ``played``."""
-
-    async def record(tool: str, **arguments: Any) -> Reply:
-        reply = await call(tool, **arguments)
-        played.replies.append((tool, reply))
-        return reply
-
-    return record
-
-
-async def wait_for(flag: asyncio.Event) -> None:
-    """Wait for ``flag``, failing after :data:`WAIT`."""
-    await asyncio.wait_for(flag.wait(), WAIT)
 
 
 @dataclass
@@ -139,16 +119,6 @@ def reads_mail(played: Played) -> Script:
         return "completed"
 
     return script
-
-
-async def accept(paired: Pairing) -> None:
-    """Accept the pair ``paired`` proposed, from the other side's board, and run both sides'
-    tasks, so both coders start."""
-    [theirs] = board_of(paired.client.host).tasks
-    await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
-    await eventually(lambda: paired.pair.state == "working")
-    await outcome_of(paired.api_connection, RunTasks())
-    await outcome_of(paired.client_connection, RunTasks())
 
 
 def kept_pair(store: FakePairStore) -> TaskPair:

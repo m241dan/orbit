@@ -182,7 +182,7 @@ def test_roles_lists_each_role_field_with_the_layer_it_came_from(
     assert f'roles.planner.model = "opus"   user {user_path}' in lines
     tools = (
         '["get_task", "complete_task", "run_check", "report_progress", "give_up", "needs_habitat",'
-        ' "send_to_peer", "check_peer"]'
+        ' "send_to_peer", "check_peer", "request_contract_change"]'
     )
     assert f"roles.coder.tools.orbit = {tools}   package" in lines
     assert 'roles.coder.tools.workspace = "shell"   package' in lines

@@ -919,6 +919,7 @@ ORBIT_DENIED = (
     "mcp__orbit__dismiss_finding",
     "mcp__orbit__propose_task",
     "mcp__orbit__propose_paired_task",
+    "mcp__orbit__revise_contract",
     "mcp__orbit__consult",
     "mcp__orbit__save_report",
     "mcp__orbit__list_reports",
@@ -937,6 +938,7 @@ ORBIT_DENIED = (
     "mcp__orbit__fetch_page",
     "mcp__orbit__send_to_peer",
     "mcp__orbit__check_peer",
+    "mcp__orbit__request_contract_change",
 )
 """Orbit's other tools, which that agent is denied."""
 

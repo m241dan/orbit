@@ -69,6 +69,7 @@ from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
+    ContractFilesFailed,
     Fallback,
     HabitatRuntime,
     RepositoryLock,
@@ -116,6 +117,7 @@ from orbit.agent.application.task_pairs import (
     PairSide,
     PeerMail,
     TaskPairs,
+    give_up_nothing,
 )
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
@@ -162,6 +164,7 @@ from orbit.agent.domain.pair_proposals import (
     SideHabitat,
     find_side_habitat,
 )
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.refusals import STOPPING, ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
@@ -184,6 +187,7 @@ from orbit.execution import ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
+    INTERNAL,
     INVALID,
     PLANNER,
     REVIEW_ROLES,
@@ -194,6 +198,7 @@ from orbit.protocol import (
     DeleteReport,
     DeleteSession,
     Disposition,
+    ErrorOccurred,
     Event,
     History,
     ListReports,
@@ -815,6 +820,7 @@ class WorkspaceHost:
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory
         desk.propose_pair = self._propose_pair
+        desk.revise_contract = self._revise_contract
         desk.draft_removed = self._make_pair_drafts().note_removed
         desk.peer_mail = PeerMail(
             self._workspace_id, lambda: self._keeper.id, lambda: self.task_pairs, self._find_fixed
@@ -837,6 +843,30 @@ class WorkspaceHost:
             return ArgumentsRefused(PAIRS_UNAVAILABLE)
         return await pairs.propose(self._workspace_id, role, arguments)
 
+    async def _revise_contract(
+        self, role: str, arguments: Mapping[str, Any]
+    ) -> str | ArgumentsRefused:
+        """Revise the contract of the pair the planner ``role`` asks for with ``arguments``,
+        as this workspace's planner, as the control plane's pairs do, its changes limited by
+        the project's ``contract_revisions``; refused until they're given."""
+        pairs, desk = self.task_pairs, self._desk
+        if pairs is None or desk is None:
+            return ArgumentsRefused(PAIRS_UNAVAILABLE)
+        limit = desk.agents.limits.contract_revisions
+        return await pairs.revise(self._workspace_id, arguments, limit)
+
+    async def _write_contract(self, contract: Contract) -> None:
+        """Write ``contract``'s files for this workspace's runs to mount, where its runs'
+        mounts write them; published as an error if they can't be, as the next run that
+        mounts them tries again."""
+        mounts = None if self._desk is None else self._desk.agents.mounts
+        if mounts is None:
+            return
+        try:
+            await mounts.write_contract(contract)
+        except ContractFilesFailed as exc:
+            await self._events.put(ErrorOccurred(code=INTERNAL, message=str(exc)))
+
     def _make_pair_drafts(self) -> PairDrafts:
         """The drafts on this workspace's board as the pairs of :attr:`task_pairs` hear of
         each accepted or removed."""
@@ -857,6 +887,9 @@ class WorkspaceHost:
             self._roles(),
             self._lanes.kick_for,
             self._is_habitat_ready,
+            lambda text: self._seats.planner.deliver(text, None),
+            give_up_nothing if self._desk is None else self._desk.give_up_pair,
+            self._write_contract,
         )
 
     def _find_side_habitat(self) -> SideHabitat:

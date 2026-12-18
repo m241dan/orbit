@@ -73,6 +73,7 @@ from orbit.agent.domain.tools import (
     READ_DRAFT,
     REMOVE_DRAFT,
     REPORT_PROGRESS,
+    REVISE_CONTRACT,
     mark_container,
     mark_orbit_tool,
 )
@@ -170,6 +171,7 @@ class PlannerChat:
         }
         if role == PLANNER:  # The record allows pairs to the planner alone.
             self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
+            self._tools[REVISE_CONTRACT] = self._revise_contract
 
     @property
     def agent_id(self) -> str | None:
@@ -596,6 +598,12 @@ class PlannerChat:
             return refuse_arguments(proposed)
         self._proposed.append(proposed.this_task)
         return Reply(word_pair_proposed(proposed))
+
+    async def _revise_contract(self, arguments: dict[str, Any]) -> Reply:
+        revised = await self._desk.revise_contract(self._role, arguments)
+        if isinstance(revised, ArgumentsRefused):
+            return refuse_arguments(revised)
+        return Reply(revised)
 
     async def _finish_goal(self, arguments: dict[str, Any]) -> Reply:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())

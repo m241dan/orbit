@@ -476,3 +476,27 @@ def test_a_verified_agent_sees_every_step() -> None:
 
 def test_an_unverified_agent_sees_no_steps() -> None:
     assert visible_steps([STEP], verify=False) == ()
+
+
+@pytest.mark.parametrize("fetched", [False, True])
+def test_orbit_ends_assigned_or_working_work_given_up(fetched: bool) -> None:
+    agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
+    if fetched:
+        agent_task.get_task()
+
+    assert agent_task.end_given_up()
+    assert agent_task.phase == "gave_up"
+
+
+def test_orbit_leaves_work_it_verifies_as_it_is() -> None:
+    agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
+    agent_task.get_task()
+    agent_task.claim_done("done")
+
+    assert not agent_task.end_given_up()
+    assert agent_task.phase == "verifying"
+
+
+def test_contract_revisions_must_be_at_least_one() -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        Limits(contract_revisions=0)

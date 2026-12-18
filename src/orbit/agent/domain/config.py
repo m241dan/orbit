@@ -202,6 +202,7 @@ class _FileConfig(_Config):
             max_attempts=self.fix_attempts,
             max_checks=self.max_checks,
             max_proposals=self.habitat_attempts,
+            contract_revisions=self.contract_revisions,
         )
 
     @property

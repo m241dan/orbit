@@ -74,6 +74,8 @@ from orbit.agent.domain.tools import (
     REMOVE_DRAFT,
     REPORT_FINDING,
     REPORT_PROGRESS,
+    REQUEST_CONTRACT_CHANGE,
+    REVISE_CONTRACT,
     RUN_CHECK,
     SAVE_REPORT,
     SEND_TO_PEER,
@@ -124,6 +126,14 @@ PROPOSE_PAIRED_TASK_DESCRIPTION = (
     ' "other", the side that lands first. It adds a draft on each board; accepting or removing'
     f" either does the same to both. {PROMPT_RECIPE}"
 )
+REVISE_CONTRACT_DESCRIPTION = (
+    "Revise the contract of a pair of tasks you proposed that's being worked on, answering a"
+    " side's request_contract_change: pair_id, and the whole new contract, its text, its files"
+    ' (relative path to text), services and steps, each naming its workspace as "this" or'
+    ' "other". It makes the next version, and each side is told the diff on its next call.'
+    " A pair's changes are limited: the one that reaches the limit escalates the pair to the"
+    " owner, stopping both sides, instead of being applied."
+)
 EDIT_DRAFT_DESCRIPTION = (
     "Replace the title and prompt of one of your drafts; it stays a draft in its place."
     f" {PROMPT_RECIPE}"
@@ -155,6 +165,12 @@ SEND_TO_PEER_DESCRIPTION = (
     "Send a message to the coder of the other task of your pair, in the other workspace: text,"
     " at most 8 KB, a longer one cut. It returns at once; the other side reads it with"
     " check_peer. Send questions about the contract itself to the planner instead."
+)
+
+REQUEST_CONTRACT_CHANGE_DESCRIPTION = (
+    "Ask the planner that owns your pair to change its contract: change, what you ask for, and"
+    " reason, why. It returns at once; carry on with what you can. If the planner revises the"
+    " contract, a later reply from orbit tells you the new version and its diff."
 )
 
 CHECK_PEER_DESCRIPTION = (
@@ -323,6 +339,14 @@ def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:
     async def check_peer(ctx: Context) -> str:
         return await call(ctx, CHECK_PEER, {})
 
+    @server.tool(
+        name=REQUEST_CONTRACT_CHANGE,
+        structured_output=False,
+        description=REQUEST_CONTRACT_CHANGE_DESCRIPTION,
+    )
+    async def request_contract_change(change: str, reason: str, ctx: Context) -> str:
+        return await call(ctx, REQUEST_CONTRACT_CHANGE, {"change": change, "reason": reason})
+
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
     """Give ``server`` the tool the habitat builder proposes its habitat with, the one a coder
@@ -355,6 +379,24 @@ def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
             "provider": provider,
         }
         return await call(ctx, PROPOSE_PAIRED_TASK, arguments)
+
+    @server.tool(structured_output=False, description=REVISE_CONTRACT_DESCRIPTION)
+    async def revise_contract(
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        pair_id: str,
+        text: str,
+        ctx: Context,
+        files: dict[str, str] | None = None,
+        services: list[ContractService] | None = None,
+        steps: list[ContractStep] | None = None,
+    ) -> str:
+        given = {"files": files, "services": services, "steps": steps}
+        arguments = {
+            "pair_id": pair_id,
+            "text": text,
+            **{name: value for name, value in given.items() if value is not None},
+        }
+        return await call(ctx, REVISE_CONTRACT, arguments)
 
     @server.tool(structured_output=False, description=PROPOSE_HABITAT_DESCRIPTION)
     async def propose_habitat(

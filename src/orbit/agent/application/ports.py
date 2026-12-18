@@ -286,6 +286,12 @@ ProposePair = Callable[[str, Mapping[str, Any]], Awaitable[PairProposed | Argume
 and its ``propose_paired_task`` call's arguments; returns the pair, or why it's refused."""
 
 
+ReviseContract = Callable[[str, Mapping[str, Any]], Awaitable[str | ArgumentsRefused]]
+"""Revises a working pair's contract, as its owning planner asks: given the planner's role and
+its ``revise_contract`` call's arguments; returns the reply saying what came of it, or why it's
+refused."""
+
+
 @dataclass(frozen=True)
 class ToolListing:
     """The tools an agent's ``tools/list`` shows: the ``orbit`` tools it may call, by name, and

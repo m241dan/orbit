@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mappin
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
@@ -39,6 +39,7 @@ from orbit.agent.application.ports import (
     ReadChecks,
     ReadFailed,
     Reply,
+    ReviseContract,
     RuntimeFailed,
     TakeProposal,
     TempDirs,
@@ -61,6 +62,11 @@ from orbit.agent.application.turn_containers import (
 from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.checks import ConfiguredChecks
+from orbit.agent.domain.contract_changes import (
+    add_contract_change,
+    read_change_request,
+    word_contract_change,
+)
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
@@ -79,6 +85,7 @@ from orbit.agent.domain.tools import (
     ORBIT_TOOLS,
     PEER_TOOLS,
     READ_SKILL,
+    REQUEST_CONTRACT_CHANGE,
     SEND_TO_PEER,
 )
 from orbit.agent.domain.triggers import Trigger
@@ -141,6 +148,11 @@ async def _propose_no_pair(
     role: str, arguments: Mapping[str, Any]
 ) -> PairProposed | ArgumentsRefused:
     """Refuse a pair of tasks: no control plane keeps pairs here."""
+    return ArgumentsRefused(PAIRS_UNAVAILABLE)
+
+
+async def _revise_no_contract(role: str, arguments: Mapping[str, Any]) -> str | ArgumentsRefused:
+    """Refuse a pair's contract revised: no control plane keeps pairs here."""
     return ArgumentsRefused(PAIRS_UNAVAILABLE)
 
 
@@ -334,6 +346,13 @@ class CallTarget(Protocol):
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply: ...
 
 
+@runtime_checkable
+class GivesUp(Protocol):
+    """A run whose task orbit can give up, stopping its agent, as a coder's can."""
+
+    async def end_given_up(self, reason: str) -> None: ...
+
+
 class AgentDesk:
     """Answers agents' calls by passing them to their runs, publishing each call and reply.
     It launches agents for the workspace ``workspace_id``, in the session :attr:`session` says
@@ -385,6 +404,9 @@ class AgentDesk:
         # Proposes a pair of tasks with another workspace served, as the planner asks; refused
         # until the control plane serving the host gives its pairs.
         self.propose_pair: ProposePair = _propose_no_pair
+        # Revises a working pair's contract, as the planner asks; refused until the control
+        # plane serving the host gives its pairs.
+        self.revise_contract: ReviseContract = _revise_no_contract
         # Told of each draft a conversational role removed, by id, so a pair has its other side
         # removed too; nothing until the host's pairs are given.
         self.draft_removed: Callable[[str], Awaitable[None]] = _note_no_draft_removed
@@ -654,6 +676,7 @@ class AgentDesk:
         return {
             SEND_TO_PEER: partial(self._send_to_peer, pairing),
             CHECK_PEER: partial(self._check_peer, pairing),
+            REQUEST_CONTRACT_CHANGE: partial(self._request_contract_change, pairing),
         }
 
     async def _send_to_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
@@ -667,6 +690,28 @@ class AgentDesk:
     async def _check_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
         """The reply to a ``check_peer`` call from ``pairing``'s task: its mail, read."""
         return Reply(await self.peer_mail.read(pairing))
+
+    async def _request_contract_change(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
+        """The reply to a ``request_contract_change`` call with ``arguments`` from
+        ``pairing``'s task."""
+        request = read_change_request(arguments)
+        if isinstance(request, ArgumentsRefused):
+            return refuse_arguments(request)
+        sent = await self.peer_mail.request_change(pairing, request)
+        return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
+
+    async def give_up_pair(self, pair_id: str, reason: str) -> None:
+        """Give up the task of each running agent whose task is a side of the pair
+        ``pair_id``, or fixes one, for ``reason``, stopping it, as its run's
+        :meth:`GivesUp.end_given_up` does."""
+        runs: list[object] = [
+            self._runs.get(agent_id)
+            for agent_id, pairing in self._pairings.items()
+            if pairing.pair.id == pair_id
+        ]
+        stoppable = [run for run in runs if isinstance(run, GivesUp)]
+        for each in stoppable:
+            await each.end_given_up(reason)
 
     def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
         """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's
@@ -828,7 +873,9 @@ class AgentDesk:
         """The answer to ``agent``'s call to ``tool``, publishing the call and the reply and
         recording on ``request``, the call's span, whether the reply is an error. An Orbit
         tool's reply to an agent whose task is a side of a working pair ends saying how many
-        peer messages wait for it, if any do, but ``check_peer``'s."""
+        peer messages wait for it, if any do, but ``check_peer``'s, and then, the first time
+        after its pair's contract changed, the new version's number and diff; the call is
+        answered knowing that version, so ``get_task`` briefs on it."""
         request_id = uuid.uuid4().hex
         await self.publish(
             AgentRequest(agent_id=agent.id, request_id=request_id, tool=tool, arguments=arguments)
@@ -837,8 +884,10 @@ class AgentDesk:
         self._requests[request_id] = (agent.id, OpenRequest(request_id=request_id, tool=tool))
         reply = STOPPED_HANDLING  # Unless it's answered: a cancelled call is still replied to.
         try:
+            change = await self._renew_pairing(agent, tool)
             reply = await self._request(agent, tool, arguments)
             reply = await self._add_mail_waiting(agent, tool, reply)
+            reply = replace(reply, text=add_contract_change(reply.text, change))
         finally:
             del self._requests[request_id]
             request.set_attributes({AttributeKey.REQUEST_ERROR: reply.is_error})
@@ -852,6 +901,23 @@ class AgentDesk:
                 )
             )
         return reply
+
+    async def _renew_pairing(self, agent: Agent, tool: str) -> str | None:
+        """Note ``agent``'s task's place in its pair afresh as it calls the Orbit tool ``tool``,
+        if it's in a working pair; returns the line telling it the contract changed since it
+        last knew it, if it did. Nothing changes if the pair no longer works or can't be read,
+        or the agent closed meanwhile."""
+        known = self.find_pairing(agent.id)
+        if known is None or tool not in ORBIT_TOOLS:
+            return None
+        try:
+            fresh = await self.peer_mail.find_pairing(agent.task_id)
+        except ReadFailed:
+            return None
+        if fresh is None or agent.id not in self._pairings:
+            return None
+        self._pairings[agent.id] = fresh
+        return word_contract_change(known.contract, fresh.contract)
 
     async def _add_mail_waiting(self, agent: Agent, tool: str, reply: Reply) -> Reply:
         """``reply`` to ``agent``'s call to ``tool``, ending with the line saying how many peer

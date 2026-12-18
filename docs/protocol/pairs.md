@@ -42,9 +42,11 @@ attaching to the open session or viewing a saved one knows its empty pairs may n
 workspace's, where before it couldn't tell them from none.
 
 `PairChanged` goes out, into the open session of each side's workspace, as a planner proposes a
-pair, as the pair is accepted or given up, and as its contract is edited, which sends
-`ContractChanged` first; nothing sends `PeerMessageSent` yet. The TUI, the web app and
-`orbit overview` accept the three events and ignore them.
+pair, as the pair is accepted, given up or escalated, as its sides send mail, and as its
+contract is edited or revised, which sends `ContractChanged` first. `PeerMessageSent` goes out
+for each message a side sends, `mail` to the other side or a `contract_request` to the owning
+planner, the latter's `to_task` empty (see [Paired tasks](../habitats/pairs.md#contract-changes)).
+The TUI, the web app and `orbit overview` accept the three events and ignore them.
 
 ## EditContract
 

@@ -355,6 +355,36 @@ async def test_peer_mail_passes_its_text_and_a_check_passes_nothing() -> None:
     ]
 
 
+async def test_a_contract_change_request_passes_its_change_and_reason() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("request_contract_change", {"change": "Page.", "reason": "Long."})
+    assert handler.calls == [
+        ("tok-1", "request_contract_change", {"change": "Page.", "reason": "Long."})
+    ]
+
+
+async def test_a_contract_revision_passes_the_parts_given_and_requires_pair_and_text() -> None:
+    handler = RecordingHandler()
+    step = {"workspace": "other", "command": ["npm", "test"], "env": {}}
+    async with serving(handler) as url, connected(url) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        await client.call_tool("revise_contract", {"pair_id": "p1", "text": "New."})
+        await client.call_tool(
+            "revise_contract",
+            {"pair_id": "p1", "text": "New.", "files": {"a.txt": "a"}, "steps": [step]},
+        )
+    assert tools["revise_contract"].input_schema["required"] == ["pair_id", "text"]
+    assert handler.calls == [
+        ("tok-1", "revise_contract", {"pair_id": "p1", "text": "New."}),
+        (
+            "tok-1",
+            "revise_contract",
+            {"pair_id": "p1", "text": "New.", "files": {"a.txt": "a"}, "steps": [step]},
+        ),
+    ]
+
+
 async def test_a_page_fetch_passes_its_url() -> None:
     handler = RecordingHandler()
     async with serving(handler) as url, connected(url) as client:

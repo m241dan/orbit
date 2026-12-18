@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, contract_revisions, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
   - src/orbit/agent/domain/pair_proposals.py
   - src/orbit/agent/domain/peer_mail.py
+  - src/orbit/agent/domain/contract_changes.py
   - src/orbit/agent/application/task_pairs.py
   - src/orbit/agent/external/sqlite_pairs.py
 ---
@@ -16,8 +17,9 @@ When one repository's change can't pass its checks without another's, such as an
 client, a pair of tasks splits the work between them, one task in each workspace, which land
 together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). So far the
 planner proposes pairs, and they're accepted, removed and their contracts edited as drafts;
-while a pair works, its coders get its contract and send each other mail through orbit; nothing
-integrates or lands them together yet.
+while a pair works, its coders get its contract, send each other mail through orbit and ask the
+planner to change the contract, which it revises until the pair's changes run out and it's
+escalated; nothing integrates or lands them together yet.
 
 ## Proposing a pair
 
@@ -171,7 +173,9 @@ The project setting `contract_revisions` (default 3, at least 1, in
 [`.orbit/config.toml`](../configuration/project-config.md)) counts a pair's contract changes
 after the first version: the change that would reach it escalates the pair rather than being
 applied. `is_spent(pair, contract_revisions)` is true once `revisions_used + 1` reaches the
-limit, so by default two revisions apply and the third escalates; with 1, the first does.
+limit, so by default two revisions apply and the third escalates; with 1, the first does. The
+owning workspace's setting counts (`Limits.contract_revisions`). See [Contract
+changes](#contract-changes).
 
 ## Paired coders
 
@@ -223,6 +227,63 @@ reply goes without it.
 
 Mail waits for the task, not the agent: a fix of the task, or a fresh agent on it, reads what
 an earlier agent left unread.
+
+## Contract changes
+
+Neither side settles the interface with the other: a paired coder that needs the contract
+changed asks the planner that owns the pair, and only that planner changes it. The rules are in
+`orbit.agent.domain.contract_changes`; `TaskPairs` loads, asks, saves and publishes.
+
+- A paired coder is also granted `request_contract_change(change, reason)`, both needed
+  (`request_contract_change needs the change you ask for and the reason for it.` otherwise). It
+  stores a `contract_request` message from its task to the owning workspace and no task (an
+  empty session and task id), cut at 8 KB, tells both workspaces with `PeerMessageSent`, and
+  replies `Sent to the planner; carry on with what you can.` It doesn't count in
+  `messages_used`, and it's refused once the pair no longer works (`Your task's pair no longer
+  works, so the request wasn't sent.`). The owning workspace's open session gets a `Notice`, and
+  its planner a turn of its own, as a consultation's reply reaches its asker (`PlannerSeat.deliver`,
+  waiting while the session is halted), both saying: `The consumer side (task 1 in workspace
+  'client') asks to change the contract of pair <id> (version 1): <change> Because: <reason>.
+  Answer with revise_contract, or tell the owner.`
+- The planner, alone among the conversational roles and only while habitats are enabled, has
+  `revise_contract(pair_id, text, files, services, steps)`: the whole new contract, its services
+  and steps naming their workspace as `this` (the owner's), `other`, or an id. It's refused for a
+  pair the planner's workspace doesn't own or there's none of (`You own no pair 'p9'.`), one that
+  isn't `working` or `integrating` (`Pair <id> isn't being worked on or integrated, so its
+  contract can't be revised.`), one escalated (`Pair <id> is escalated, so its contract can't be
+  revised; the owner decides how to go on.`), and a contract `read_contract` refuses (`The
+  contract isn't valid: <where and why>`). Otherwise it saves the next version, adds one to the
+  pair's `revisions_used`, tells both workspaces with `ContractChanged` (its `diff_contracts`
+  from the version before) and `PairChanged`, writes the version's files where each side's runs
+  mount them (a failure there is reported as an `ErrorOccurred` and the next run that mounts them
+  tries again), and replies `Revised the contract of pair <id> to version 2; each side is told
+  the change on its next call to orbit.` Revisions of a pair and its mail are counted one at a
+  time.
+- Each side's running agent is told on its next Orbit tool call: the desk looks its task's place
+  in the pair up afresh before answering (`AgentDesk._renew_pairing`), so a `get_task` then
+  briefs on the new version, and the reply ends, after the mail line if any, with `The contract
+  changed to version <n>:` and the diff from the version the agent last knew
+  (`word_contract_change`). That's once per side per version: the next reply goes without it,
+  and an agent launched after the change knows the new version from its brief. Its turn's
+  container keeps the files of the version it was launched with; the next run of the task mounts
+  the new one. If the pair can't be read, the reply goes on as the agent last knew it.
+
+### Escalation
+
+The revision `is_spent` says reaches `contract_revisions` isn't applied: the pair is saved
+`escalated`, its contract staying at the version before, both workspaces get `PairChanged`, and
+`revise_contract` replies, as an error, `Pair <id> is escalated: its contract changed too often,
+so this change wasn't applied. Both sides' tasks are given up with their work kept, and the owner
+decides how to go on.` Each side's running agent on the pair, or a fix of it
+(`AgentDesk.give_up_pair`), has its task given up as orbit decides (`AgentRun.end_given_up`),
+with the reason `The pair's contract changed too often; the owner decides how to go on.`: its
+run ends as its own `give_up` would, the agent given `exit_grace` to exit and then stopped, and
+its work kept as a given-up task's is. An agent whose work orbit is already verifying is left to
+finish that, and a task waiting in its lane isn't touched. Both workspaces then get a `Notice`:
+`Pair <id>'s contract changed too often, so the pair is escalated: the provider's task 3 in
+workspace 'api' and the consumer's task 1 in workspace 'client' were given up with their work
+kept. Decide how to go on.` A later run on an escalated pair's task works as an unpaired one,
+without its contract or the peer tools, and the pair's contract can't be revised.
 
 ## Peer messages
 

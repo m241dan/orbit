@@ -148,6 +148,11 @@ class RunMounts:
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
         return await self._make_uploads() if wanted else None
 
+    async def write_contract(self, contract: Contract) -> None:
+        """Write ``contract``'s files for the runs that mount it, unless an earlier write did.
+        Raises :class:`ContractFilesFailed` when they can't be written."""
+        await self._write_contract(contract)
+
     async def _write_contract_for(self, mounts: Sequence[Mount]) -> str | None:
         """The directory of the contract's files ``mounts`` mount, written if no earlier run
         wrote them; none when they mount none."""

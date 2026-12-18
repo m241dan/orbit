@@ -84,6 +84,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "needs_habitat",
                 "send_to_peer",
                 "check_peer",
+                "request_contract_change",
             ),
             "workspace": "shell",
             "web": True,
@@ -130,6 +131,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
             "orbit": (
                 "propose_task",
                 "propose_paired_task",
+                "revise_contract",
                 "report_progress",
                 "save_report",
                 "list_reports",

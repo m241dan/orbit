@@ -191,6 +191,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "needs_habitat",
         "send_to_peer",
         "check_peer",
+        "request_contract_change",
     }
     reviewer = BUILT_IN_ROLES["reviewer"]
     assert not reviewer.verify and reviewer.workspace_level == "read"
@@ -203,6 +204,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
     assert set(planner.tools.orbit) == {
         "propose_task",
         "propose_paired_task",
+        "revise_contract",
         "report_progress",
         "save_report",
         "list_reports",

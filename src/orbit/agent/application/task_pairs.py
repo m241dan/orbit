@@ -1,6 +1,8 @@
 """Pairs of tasks across two workspaces a control plane serves: proposed by one workspace's
 planner as a draft on each side's board, accepted or removed together, their contract changed
-while they're drafts, and the mail their sides' coders send each other while they work."""
+while they're drafts, the mail their sides' coders send each other while they work, the changes
+to their contract those coders ask the owning planner for, and the revisions it makes, which
+escalate the pair once they run out."""
 
 import asyncio
 import uuid
@@ -13,6 +15,22 @@ from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.contract_changes import (
+    CHANGE_REQUESTED,
+    ESCALATED_REASON,
+    ChangeRequest,
+    Escalated,
+    Revised,
+    check_revisable,
+    name_revision_workspaces,
+    read_revision,
+    revise_working_contract,
+    word_escalated,
+    word_escalation_notice,
+    word_revised,
+    word_revision_refusal,
+    write_change_request,
+)
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
     HABITATS_OFF,
@@ -69,6 +87,7 @@ from orbit.protocol import (
     EditContract,
     ErrorOccurred,
     Event,
+    Notice,
     TaskSpec,
 )
 from orbit.protocol.pairs import (
@@ -80,14 +99,29 @@ from orbit.protocol.pairs import (
 )
 
 
+def _ask_no_planner(text: str) -> None:
+    """Have no planner hear ``text``: the side has none."""
+
+
+async def give_up_nothing(pair_id: str, reason: str) -> None:
+    """Give up no agent's task of the pair ``pair_id`` for ``reason``: none runs here."""
+
+
+async def _write_no_contract(contract: Contract) -> None:
+    """Write none of ``contract``'s files: no run here mounts them."""
+
+
 @dataclass(frozen=True)
 class PairSide:
     """A workspace served, as a pair's side: its ``workspace_id``, the ``session_id`` of its
     open session, its ``path``, if it's given one, where its ``habitat`` stands, the ``tasks``
     of that session, which its drafts go on, what ``publish``\\es into it, its agents'
-    ``roles``, what has the lane of a role, by name, ``kick`` off the tasks waiting in it, and
-    what says whether its habitat is ``ready`` for work of a role, or of every role but those
-    exempt when none is named."""
+    ``roles``, what has the lane of a role, by name, ``kick`` off the tasks waiting in it, what
+    says whether its habitat is ``ready`` for work of a role, or of every role but those
+    exempt when none is named, what has its planner hear a text from orbit in a turn of its
+    own (``ask_planner``), what gives up the task of each of its running agents working on a
+    pair, by the pair's id, for a reason (``give_up_pair``), and what writes the files of a
+    contract's version for its runs to mount (``write_contract``)."""
 
     workspace_id: str
     session_id: str
@@ -98,6 +132,9 @@ class PairSide:
     roles: Mapping[str, Role]
     kick: Callable[[str], None]
     ready: Callable[[str | None], bool]
+    ask_planner: Callable[[str], None] = _ask_no_planner
+    give_up_pair: Callable[[str, str], Awaitable[None]] = give_up_nothing
+    write_contract: Callable[[Contract], Awaitable[None]] = _write_no_contract
 
 
 @dataclass(frozen=True)
@@ -125,6 +162,9 @@ def _read_clock() -> datetime:
 PAIR_GONE = "Your task's pair no longer works, so the message wasn't sent."
 """The refusal of mail sent once the sender's pair stopped working."""
 
+REQUEST_GONE = "Your task's pair no longer works, so the request wasn't sent."
+"""The refusal of a contract change asked for once the asker's pair stopped working."""
+
 
 class TaskPairs:
     """The pairs of tasks across the workspaces a control plane serves, kept in ``store``, each
@@ -139,8 +179,10 @@ class TaskPairs:
     once its workspace has opened another session than the one its draft was added in. While a
     pair is a draft, ``EditContract`` makes a new version of its contract
     (:meth:`edit_contract`). While it works, its sides' coders send each other mail
-    (:meth:`send_mail`), each sent at the time ``now`` reads, and read what waits for their
-    task (:meth:`read_mail`)."""
+    (:meth:`send_mail`), each sent at the time ``now`` reads, read what waits for their
+    task (:meth:`read_mail`), and ask the owning planner to change the contract
+    (:meth:`request_change`), which it revises (:meth:`revise`) until the pair's changes run
+    out and it's escalated."""
 
     def __init__(
         self,
@@ -153,7 +195,7 @@ class TaskPairs:
         self._find_side = find_side
         self._new_id = new_id
         self._now = now
-        # One message counted at a time, so two sides sending at once both count.
+        # One message or revision counted at a time, so two sides sending at once both count.
         self._counting = asyncio.Lock()
 
     async def propose(
@@ -361,6 +403,90 @@ class TaskPairs:
         await self._publish(counted, describe_message(message))
         await self._tell(counted, await self._find_version(counted))
         return word_sent(message, text)
+
+    async def request_change(
+        self, pairing: Pairing, request: ChangeRequest
+    ) -> str | ArgumentsRefused:
+        """Send ``request`` from ``pairing``'s task to the planner that owns its pair: kept as a
+        ``contract_request`` to no task, told to both sides with ``PeerMessageSent``, shown to
+        the owner as a ``Notice`` and heard by its planner in a turn of its own; returns the
+        reply saying so, or why it's refused: the pair no longer works."""
+        pair = await self._store.load_pair(pairing.pair.id)
+        if pair is None or pair.state != "working":
+            return ArgumentsRefused(REQUEST_GONE)
+        latest = await self._store.load_latest_contract(pair.contract_id)
+        assert latest is not None  # A pair is kept after its contract's first version.
+        asked = replace(pairing, pair=pair, contract=latest)
+        message = write_change_request(asked, request, self._new_id(), self._now())
+        await self._store.add_peer_message(message)
+        await self._publish(pair, describe_message(message))
+        owner = self._find_side(pair.owner_workspace_id)
+        if isinstance(owner, PairSide):
+            await owner.publish(Notice(message=message.text))
+            owner.ask_planner(message.text)
+        return CHANGE_REQUESTED
+
+    async def revise(
+        self, owner_workspace: str, arguments: Mapping[str, Any], limit: int
+    ) -> str | ArgumentsRefused:
+        """Revise the contract a ``revise_contract`` call's ``arguments`` name, from the planner
+        of ``owner_workspace``, as its next version, telling both sides with
+        ``ContractChanged`` and ``PairChanged`` and writing its files for their runs; returns
+        the reply saying so. Once the pair's changes run out at ``limit``, the pair is
+        escalated instead (:meth:`_end_escalated`). Refused for a pair the planner doesn't own, one
+        escalated or not worked on or integrated, or a contract that isn't valid."""
+        revision = read_revision(arguments)
+        if isinstance(revision, ArgumentsRefused):
+            return revision
+        async with self._counting:
+            pair = await self._store.load_pair(revision.pair_id)
+            refusal = check_revisable(pair, owner_workspace)
+            if refusal is not None:
+                return ArgumentsRefused(word_revision_refusal(refusal, revision.pair_id))
+            assert pair is not None  # check_revisable refuses a pair there's none of.
+            latest = await self._store.load_latest_contract(pair.contract_id)
+            assert latest is not None  # A pair is kept after its contract's first version.
+            workspaces = (pair.provider.workspace_id, pair.consumer.workspace_id)
+            terms = read_contract(name_revision_workspaces(revision, pair), workspaces)
+            revised = revise_working_contract(pair, latest, terms, limit)
+            if isinstance(revised, ContractRefused):
+                reason = revised.reason
+                return ArgumentsRefused(word_contract_edit_refusal(CONTRACT_INVALID, reason))
+            if isinstance(revised, Revised):
+                await self._store.save_contract(revised.contract)
+            await self._store.save_pair(revised.pair)
+        if isinstance(revised, Escalated):
+            await self._end_escalated(revised.pair, latest.version)
+            return ArgumentsRefused(word_escalated(revised.pair))
+        await self._apply(revised, latest)
+        return word_revised(revised.contract)
+
+    async def _apply(self, revised: Revised, latest: Contract) -> None:
+        """Tell both sides of ``revised``'s pair its contract changed from ``latest``, and write
+        the new version's files on each side served."""
+        contract, pair = revised.contract, revised.pair
+        diff = diff_contracts(latest, contract)
+        await self._publish(
+            pair, ContractChanged(pair_id=pair.id, version=contract.version, diff=diff)
+        )
+        await self._tell(pair, contract.version)
+        for side in self._find_served(pair):
+            await side.write_contract(contract)
+
+    async def _end_escalated(self, pair: TaskPair, contract_version: int) -> None:
+        """Tell both sides of ``pair``, kept escalated, its contract at ``contract_version``,
+        give up the task of each side's running agents working on it, stopping them, their work
+        kept as a given-up task's is, and ask the owner, in a notice in both workspaces, to
+        decide how to go on."""
+        await self._tell(pair, contract_version)
+        for side in self._find_served(pair):
+            await side.give_up_pair(pair.id, ESCALATED_REASON)
+        await self._publish(pair, Notice(message=word_escalation_notice(pair)))
+
+    def _find_served(self, pair: TaskPair) -> list[PairSide]:
+        """The sides of ``pair`` whose workspaces are served with an open session."""
+        found = (self._find_side(ref.workspace_id) for ref in (pair.provider, pair.consumer))
+        return [side for side in found if isinstance(side, PairSide)]
 
     async def read_mail(self, pairing: Pairing) -> str:
         """The messages waiting for ``pairing``'s task, oldest first, each with when and from
@@ -594,6 +720,16 @@ class PeerMail:
         """How many messages wait for ``pairing``'s task; none once there are no pairs."""
         pairs = self._pairs()
         return 0 if pairs is None else await pairs.count_mail(pairing.task)
+
+    async def request_change(
+        self, pairing: Pairing, request: ChangeRequest
+    ) -> str | ArgumentsRefused:
+        """Send ``request`` from ``pairing``'s task to the planner that owns its pair, as
+        :meth:`TaskPairs.request_change` does; refused once there are no pairs."""
+        pairs = self._pairs()
+        if pairs is None:
+            return ArgumentsRefused(REQUEST_GONE)
+        return await pairs.request_change(pairing, request)
 
 
 NO_PEER_MAIL = PeerMail("", lambda: "", lambda: None)

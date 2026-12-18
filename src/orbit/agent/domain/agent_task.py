@@ -93,14 +93,18 @@ class Limits:
     ``max_attempts``: fixes asked of it before falling back to a fresh agent.
     ``max_checks``: verification steps it may run itself before claiming done.
     ``max_proposals``: habitats the builder may propose before the habitat is broken.
+    ``contract_revisions``: changes a paired task's contract may have; the one that reaches it
+    escalates the pair.
     """
 
     max_attempts: int = 5
     max_checks: int = 20
     max_proposals: int = 3
+    contract_revisions: int = 3
 
     def __post_init__(self) -> None:
-        if min(self.max_attempts, self.max_checks, self.max_proposals) < 1:
+        limits = (self.max_attempts, self.max_checks, self.max_proposals, self.contract_revisions)
+        if min(limits) < 1:
             raise ValueError("Limits must be at least 1.")
 
 
@@ -244,6 +248,15 @@ class AgentTask:
             return CallRefused(REFUSALS[self.phase])
         self.phase = "gave_up"
         return CallAccepted(f"Understood; the task is marked as given up. {STOP}")
+
+    def end_given_up(self) -> bool:
+        """Give the task up as orbit decides, not the agent, taking the work to ``gave_up``
+        from ``assigned`` or ``working``; returns whether it did, the phase unchanged in any
+        other, as while orbit verifies the work."""
+        if self.phase not in ("assigned", "working"):
+            return False
+        self.phase = "gave_up"
+        return True
 
     def ask_habitat(self, reply: str) -> CallAnswer:
         """End the agent's work asking for what the habitat lacks, taking it to ``habitat``,

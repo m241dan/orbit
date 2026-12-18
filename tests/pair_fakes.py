@@ -1,7 +1,8 @@
 """An in-memory stand-in for the store of pairs of tasks, the workspaces served whose planner
-proposes them, and a pair proposed between two of them."""
+proposes them, a pair proposed between two of them, and what records a paired coder's calls."""
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from itertools import count
 from typing import Any
@@ -16,10 +17,12 @@ from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.protocol import (
     PLANNER,
+    AcceptTask,
     Command,
     CommandAccepted,
     CommandRefused,
     Event,
+    RunTasks,
     SendMessage,
     TurnFinished,
 )
@@ -28,6 +31,7 @@ from tests.agent_fakes import (
     FakeStore,
     Script,
     ScriptedLauncher,
+    board_of,
     habitat_detecting_of,
     session_for,
 )
@@ -40,7 +44,8 @@ from tests.waiting import eventually
 class FakePairStore:
     """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
     set, every save of a contract raises it, while ``read_failure`` is, every search for a
-    workspace's pairs, and while ``mail_failure`` is, every listing of a task's unread mail."""
+    workspace's pairs, while ``pair_failure`` is, every search for a task's pair, and while
+    ``mail_failure`` is, every listing of a task's unread mail."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -49,6 +54,7 @@ class FakePairStore:
         self.failure: StorageFailed | None = None
         self.read_failure: ReadFailed | None = None
         self.mail_failure: ReadFailed | None = None
+        self.pair_failure: ReadFailed | None = None
 
     async def save_pair(self, pair: TaskPair) -> None:
         self.pairs[pair.id] = pair
@@ -67,6 +73,8 @@ class FakePairStore:
         ]
 
     async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        if self.pair_failure is not None:
+            raise self.pair_failure
         return next(
             (pair for pair in self.pairs.values() if task in (pair.provider, pair.consumer)), None
         )
@@ -280,3 +288,44 @@ async def outcome_of(connection: SessionConnection, command: Command) -> Event:
         return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == "it"
 
     return (await until(connection, answers))[-1]
+
+
+WAIT = 5.0
+"""How long a script waits for the other side, in seconds, before failing."""
+
+
+@dataclass
+class Played:
+    """What a scripted coder's calls were answered with, in order, by tool."""
+
+    replies: list[tuple[str, Reply]]
+
+    def of(self, tool: str) -> list[Reply]:
+        """The replies to the calls to ``tool``, in order."""
+        return [reply for called, reply in self.replies if called == tool]
+
+
+def recording(played: Played, call: Call) -> Callable[..., Awaitable[Reply]]:
+    """``call``, recording each reply in ``played``."""
+
+    async def record(tool: str, **arguments: Any) -> Reply:
+        reply = await call(tool, **arguments)
+        played.replies.append((tool, reply))
+        return reply
+
+    return record
+
+
+async def wait_for(flag: asyncio.Event) -> None:
+    """Wait for ``flag``, failing after :data:`WAIT`."""
+    await asyncio.wait_for(flag.wait(), WAIT)
+
+
+async def accept(paired: Pairing) -> None:
+    """Accept the pair ``paired`` proposed, from the other side's board, and run both sides'
+    tasks, so both coders start."""
+    [theirs] = board_of(paired.client.host).tasks
+    await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
+    await eventually(lambda: paired.pair.state == "working")
+    await outcome_of(paired.api_connection, RunTasks())
+    await outcome_of(paired.client_connection, RunTasks())

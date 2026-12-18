@@ -17,6 +17,7 @@ runtime = "claude"
 orbit = [
   "propose_task",
   "propose_paired_task",
+  "revise_contract",
   "report_progress",
   "save_report",
   "list_reports",
@@ -65,6 +66,7 @@ orbit = [
   "needs_habitat",
   "send_to_peer",
   "check_peer",
+  "request_contract_change",
 ]
 workspace = "shell"
 web = true

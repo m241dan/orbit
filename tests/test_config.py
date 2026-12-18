@@ -79,6 +79,11 @@ def test_the_configs_habitat_attempts_are_its_limits_proposals() -> None:
     assert config.limits.max_proposals == 5
 
 
+def test_the_configs_contract_revisions_are_its_limits() -> None:
+    config = OrbitConfig(roles=BUILT_IN_ROLES, contract_revisions=2)
+    assert config.limits.contract_revisions == 2
+
+
 def test_a_file_overrides_settings_and_role_fields() -> None:
     config = load_config(
         {
