@@ -1,9 +1,9 @@
 """``TaskPairs``' contract changes over sides made by hand: a request once the pair no longer
-works or with its owner not served, a revision naming no pair or with a contract that isn't
-valid, a version the store fails to keep with its count kept and told to neither side, the files
-of each version written on both sides, both sides' tasks given up as the pair escalates, or a
-side named not given up where it's not served or verifying, and the refusals where there are no
-pairs."""
+works or with its owner not served, or not counted as mail, a revision naming no pair or with
+a contract that isn't valid, a version the store fails to keep with its count kept and told to
+neither side, the files of each version written on both sides, both sides' tasks given up as
+the pair escalates, or a side named not given up where it's not served or verifying, and the
+refusals where there are no pairs."""
 
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -33,7 +33,7 @@ from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.protocol import PLANNER, Notice
+from orbit.protocol import PLANNER, Notice, PairChanged
 from tests.agent_fakes import agents_for
 from tests.pair_fakes import FakePairStore, failing_storage
 from tests.pair_hands import HandSide, Served
@@ -76,6 +76,17 @@ async def test_a_request_with_its_owner_not_served_is_kept_and_told_to_the_other
     assert message.kind == "contract_request"
     assert served.sides["api"].heard == []
     assert not [e for e in served.sides["client"].events if isinstance(e, Notice)]
+
+
+async def test_a_request_isnt_counted_as_mail_on_the_pair() -> None:
+    pairs, store, served = await kept()
+
+    asked = await pairs.request_change(Pairing(PAIR, CLIENT, "consumer", V1), REQUEST)
+
+    assert asked == CHANGE_REQUESTED
+    assert store.pairs["p1"].messages_used == 0
+    for side in served.sides.values():
+        assert not [e for e in side.events if isinstance(e, PairChanged)]
 
 
 async def test_a_revision_naming_no_pair_is_refused() -> None:

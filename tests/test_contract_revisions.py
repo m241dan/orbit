@@ -28,7 +28,8 @@ from orbit.agent.domain.contract_changes import (
 )
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE
 from orbit.agent.domain.pairs import Contract, TaskRef, diff_contracts
-from orbit.agent.domain.tools import REQUEST_CONTRACT_CHANGE, REVISE_CONTRACT
+from orbit.agent.domain.peer_mail import word_mail_waiting
+from orbit.agent.domain.tools import REQUEST_CONTRACT_CHANGE, REVISE_CONTRACT, SEND_TO_PEER
 from orbit.protocol import (
     INTERNAL,
     PLANNER,
@@ -124,6 +125,20 @@ def provides(played: Played, stages: Stages) -> Script:
     return script
 
 
+def mails_then_provides(played: Played, stages: Stages) -> Script:
+    """The provider's coder: it fetches its task and mails the other side, then sees the
+    revision."""
+
+    async def script(call: Call) -> TurnEndReason:
+        calling = recording(played, call)
+        await calling("get_task")
+        await calling(SEND_TO_PEER, text="Items are listed.")
+        stages.started.set()
+        return await sees_revision(played, stages, stages.api_seen, call)(call)
+
+    return script
+
+
 def asks_for_change(played: Played, stages: Stages) -> Script:
     """The consumer's coder: once the provider has its task, it asks for a change, then sees
     the revision."""
@@ -197,12 +212,15 @@ class Revising:
     client_store: FakeStore
 
 
-async def revising(*later: tuple[dict[str, Any], ...]) -> Revising:
-    """``api``'s planner proposing a pair to ``client``, the consumer's coder asking for a
-    change once both coders have their tasks, and the planner revising the contract to
-    :data:`V2` in the turn the request starts; then, for each of ``later``, a turn revising it
-    to each contract there, as the user asks; returned once both coders have seen the first
-    revision."""
+async def revising(
+    *later: tuple[dict[str, Any], ...],
+    provider: Callable[[Played, Stages], Script] = provides,
+) -> Revising:
+    """``api``'s planner proposing a pair to ``client``, its coder playing ``provider``, the
+    consumer's coder asking for a change once both coders have their tasks, and the planner
+    revising the contract to :data:`V2` in the turn the request starts; then, for each of
+    ``later``, a turn revising it to each contract there, as the user asks; returned once both
+    coders have seen the first revision."""
     stages, store = Stages(), FakePairStore()
     api_store, client_store = FakeStore(), FakeStore()
     api, client = side("api", store=api_store), side("client", store=client_store)
@@ -213,7 +231,7 @@ async def revising(*later: tuple[dict[str, Any], ...]) -> Revising:
         *(revises(planner, *contracts) for contracts in later),
     ]
     api_played, client_played = Played([]), Played([])
-    api.launcher.scripts = [provides(api_played, stages)]
+    api.launcher.scripts = [provider(api_played, stages)]
     client.launcher.scripts = [asks_for_change(client_played, stages)]
     paired = await pairing(api=api, client=client, store=store)
     await accept(paired)
@@ -263,6 +281,17 @@ async def test_each_side_is_told_the_revisions_diff_once_and_briefed_on_it() -> 
         first, again = played.of("get_task")
         assert "version 1" in first.text
         assert f"version 2:\n\n{V2['text']}" in again.text
+    await run.paired.close()
+
+
+async def test_the_mail_line_comes_before_the_contract_line() -> None:
+    run = await revising(provider=mails_then_provides)
+    pair, contracts = run.paired.pair, run.paired.store.contracts
+    diff = diff_contracts(contracts[(pair.contract_id, 1)], contracts[(pair.contract_id, 2)])
+
+    told = run.client_played.of("report_progress")[0].text
+    mail, change = f"\n\n{word_mail_waiting(1)}", "\n\nThe contract changed to version 2:\n"
+    assert told == f"Noted.{mail}{change}{diff}".rstrip()
     await run.paired.close()
 
 
