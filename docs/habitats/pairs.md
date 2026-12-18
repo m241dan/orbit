@@ -286,10 +286,16 @@ dropped, so none starts later unpaired; then each running agent on the pair or o
 tasks, a fix's included and one not yet launched (`AgentDesk.give_up_pair`), has its task given
 up as orbit decides (`AgentRun.end_given_up`): its run ends as its own `give_up` would, the agent
 given `exit_grace` to exit and then stopped, and its work kept as a given-up task's is. An agent
-whose work orbit is already verifying is left to finish that.
+whose work orbit is already verifying is left to finish that. Should that verification fail, or
+any later one in a chain of fixes that started at a side of an escalated pair (`is_escalated`,
+`PeerMail.find_escalated`), the lane queues no fix, as one would run unpaired, and the workspace
+gets a `Notice` instead (`word_fix_withheld`): `Task 3 failed its verification, but no fix of it
+is queued: pair <id> is escalated, so a fix would run without its contract. Decide how to go
+on.`
 
-How each side ended (`SideEnd`, `find_side_end`) is `given_up`; `verifying`, while orbit verifies
-the work of its task or a fix of it; `idle`, with nothing running or waiting to run; or
+How each side ended (`SideEnd`, `find_side_end`, from the task's chain of fixes on the board and
+whether giving it up `stopped` a run or a waiting task, `SideStop`) is `given_up`; `verifying`,
+while orbit verifies the work of its task or a fix of it; `idle`, with nothing running or waiting to run; or
 `not_served`, its workspace not served or with another session open. `revise_contract` replies,
 as an error, `Pair <id> is escalated: its contract changed too often, so this change wasn't
 applied.` and, when both sides' tasks were given up, `Both sides' tasks are given up with their

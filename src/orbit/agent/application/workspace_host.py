@@ -138,7 +138,7 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
-from orbit.agent.domain.contract_changes import SideEnd, find_side_end
+from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
@@ -908,10 +908,8 @@ class WorkspaceHost:
         desk = self._desk
         ids = [state.id for state in fixes]
         stopped = desk is not None and await desk.give_up_pair(pair_id, ids, reason)
-        verifying = any(
-            state.status == "verifying" for state in self._tasks.board.list_fixes(task_id)
-        )
-        return find_side_end(bool(waiting) or stopped, verifying)
+        stop: SideStop = "stopped" if waiting or stopped else "nothing_stopped"
+        return find_side_end(self._tasks.board.list_fixes(task_id), stop)
 
     def _find_side_habitat(self) -> SideHabitat:
         """Where the workspace's habitat stands for a pair, as

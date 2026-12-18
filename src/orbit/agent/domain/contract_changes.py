@@ -3,7 +3,7 @@ planner that owns the pair, the planner's ``revise_contract`` call read, the nex
 makes or the escalation it meets once the pair's changes run out, and what the sides, the
 planner and the owner are told of each."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final, Literal
@@ -27,6 +27,7 @@ from orbit.agent.domain.pairs import (
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text, read_words
+from orbit.protocol import TaskState
 
 CHANGE_REQUESTED = "Sent to the planner; carry on with what you can."
 """The reply to a ``request_contract_change`` call that reached the planner."""
@@ -47,6 +48,10 @@ SideEnd = Literal["given_up", "verifying", "idle", "not_served"]
 """How escalating a pair ended a side's task: given up, running or waiting to run, its work
 kept; left to finish as orbit verifies its work; with nothing running or waiting to run to give
 up; or not reached, as its workspace isn't served with the pair's session open."""
+
+SideStop = Literal["stopped", "nothing_stopped"]
+"""What giving up a side's task of an escalated pair stopped: a run or a waiting task, given
+up; or nothing."""
 
 
 @dataclass(frozen=True)
@@ -229,13 +234,23 @@ def word_revised(contract: Contract) -> str:
     )
 
 
-def find_side_end(given_up: bool, verifying: bool) -> SideEnd:
-    """How escalating a pair ended a served side's task, as its giving up went: ``verifying``
-    if orbit still verifies the work of the task or a fix of it, whatever else was
-    ``given_up``, else ``given_up`` if a run or a waiting task was, else ``idle``."""
-    if verifying:
+def find_side_end(chain: Sequence[TaskState], stop: SideStop) -> SideEnd:
+    """How escalating a pair ended a served side's task, whose ``chain`` is it and each fix of
+    it, as its giving up went: ``verifying`` if orbit still verifies the work of a task in
+    ``chain``, whatever ``stop`` says, else ``given_up`` if a run or a waiting task was
+    ``stopped``, else ``idle``."""
+    if any(state.status == "verifying" for state in chain):
         return "verifying"
-    return "given_up" if given_up else "idle"
+    return "given_up" if stop == "stopped" else "idle"
+
+
+def word_fix_withheld(task_id: str, pair: TaskPair) -> str:
+    """What tells a workspace that task ``task_id``, a side of the escalated ``pair`` or a fix
+    of one, failed its verification and gets no fix, as one would run unpaired."""
+    return (
+        f"Task {task_id} failed its verification, but no fix of it is queued: pair {pair.id} is"
+        " escalated, so a fix would run without its contract. Decide how to go on."
+    )
 
 
 def word_escalated(pair: TaskPair, ends: EscalationEnds) -> str:

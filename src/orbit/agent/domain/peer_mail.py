@@ -59,6 +59,12 @@ def _is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
     return pair is not None and pair.state == "working"
 
 
+def is_escalated(pair: TaskPair | None) -> TypeIs[TaskPair]:
+    """Whether there's ``pair`` and it's escalated, so no fix of a side's task may run, as it
+    would run unpaired."""
+    return pair is not None and pair.state == "escalated"
+
+
 def find_first_fixed(
     task_id: str, find_fixed: Callable[[str], str | None], seen: frozenset[str] = frozenset()
 ) -> str:

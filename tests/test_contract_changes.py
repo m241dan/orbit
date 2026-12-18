@@ -21,6 +21,7 @@ from orbit.agent.domain.contract_changes import (
     Revision,
     RevisionRefusal,
     SideEnd,
+    SideStop,
     add_contract_change,
     check_requestable,
     check_revisable,
@@ -33,6 +34,7 @@ from orbit.agent.domain.contract_changes import (
     word_contract_change,
     word_escalated,
     word_escalation_notice,
+    word_fix_withheld,
     word_revised,
     word_revision_refusal,
     write_change_request,
@@ -47,6 +49,7 @@ from orbit.agent.domain.pairs import (
 )
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.protocol import TaskSpec, TaskState, TaskStatus
 
 API = TaskRef("api", "api-1", "3")
 CLIENT = TaskRef("client", "client-1", "1")
@@ -223,19 +226,38 @@ def test_a_revision_is_said_to_the_planner() -> None:
     )
 
 
+def chain_of(*statuses: TaskStatus) -> tuple[TaskState, ...]:
+    """A side's task and its fixes, in run order, in ``statuses``."""
+    task = TaskSpec(prompt="Add GET /items.")
+    return tuple(
+        TaskState(id=str(number), task=task, status=status)
+        for number, status in enumerate(statuses, 1)
+    )
+
+
 @pytest.mark.parametrize(
-    ("given_up", "verifying", "end"),
+    ("chain", "stop", "end"),
     [
-        (True, False, "given_up"),
-        (False, False, "idle"),
-        (False, True, "verifying"),
-        (True, True, "verifying"),
+        (chain_of("verifying"), "nothing_stopped", "verifying"),
+        (chain_of("unverified", "verifying"), "stopped", "verifying"),
+        (chain_of("completed", "verifying"), "nothing_stopped", "verifying"),
+        (chain_of("unverified", "gave_up"), "stopped", "given_up"),
+        (chain_of("gave_up"), "stopped", "given_up"),
+        (chain_of("completed"), "nothing_stopped", "idle"),
+        ((), "nothing_stopped", "idle"),
     ],
 )
 def test_a_served_sides_end_is_verifying_over_given_up_over_idle(
-    given_up: bool, verifying: bool, end: SideEnd
+    chain: tuple[TaskState, ...], stop: SideStop, end: SideEnd
 ) -> None:
-    assert find_side_end(given_up, verifying) == end
+    assert find_side_end(chain, stop) == end
+
+
+def test_a_fix_withheld_names_the_task_and_its_escalated_pair() -> None:
+    assert word_fix_withheld("3", replace(PAIR, state="escalated")) == (
+        "Task 3 failed its verification, but no fix of it is queued: pair p1 is escalated, so a"
+        " fix would run without its contract. Decide how to go on."
+    )
 
 
 def test_an_escalation_giving_up_both_sides_says_so_to_the_planner() -> None:

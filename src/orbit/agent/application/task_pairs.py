@@ -76,6 +76,7 @@ from orbit.agent.domain.peer_mail import (
     describe_message,
     find_first_fixed,
     find_pairing,
+    is_escalated,
     word_mail,
     word_sent,
     write_mail,
@@ -386,6 +387,11 @@ class TaskPairs:
         contract = await self._store.load_latest_contract(pair.contract_id)
         assert contract is not None  # A pair is kept after its contract's first version.
         return find_pairing(pair, task, contract)
+
+    async def find_escalated(self, task: TaskRef) -> TaskPair | None:
+        """The pair ``task`` is a side of, while it's escalated; none otherwise."""
+        pair = await self._store.find_pair_of_task(task)
+        return pair if is_escalated(pair) else None
 
     async def send_mail(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
         """Send ``text`` from ``pairing``'s task to its pair's other side, cut to 8 KB, kept with
@@ -718,6 +724,15 @@ class PeerMail:
             return None
         first = find_first_fixed(task_id, self._find_fixed)
         return await pairs.find_pairing(TaskRef(self._workspace_id, self._session_id(), first))
+
+    async def find_escalated(self, task_id: str) -> TaskPair | None:
+        """The pair task ``task_id``, or the task its chain of fixes started from, is a side of,
+        while it's escalated, so no fix of it may run; none otherwise, or with no pairs."""
+        pairs = self._pairs()
+        if pairs is None:
+            return None
+        first = find_first_fixed(task_id, self._find_fixed)
+        return await pairs.find_escalated(TaskRef(self._workspace_id, self._session_id(), first))
 
     async def send(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
         """Send ``text`` from ``pairing``'s task to the other side, as

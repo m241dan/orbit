@@ -58,6 +58,7 @@ from orbit.agent.domain.checks import (
     word_unreadable,
 )
 from orbit.agent.domain.commits import commit_message, has_commit_of_any
+from orbit.agent.domain.contract_changes import word_fix_withheld
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
     WORK_GONE,
@@ -1027,9 +1028,14 @@ class WorkLane:
         self, verifier: Verifier, task_id: str, failure: Failure, before: object
     ) -> None:
         """Add a task fixing ``failure``'s step right after ``task_id``, which started from the
-        tree ``before``, unless its attempts ran out. The fix's steps are picked by the changes
-        since its chain of fixes started: ``before``, unless ``task_id`` is a fix itself, whose
-        chain started earlier."""
+        tree ``before``, unless its attempts ran out or its chain of fixes started at a side of
+        an escalated pair, where a fix would run unpaired, which a notice says. The fix's steps
+        are picked by the changes since its chain of fixes started: ``before``, unless
+        ``task_id`` is a fix itself, whose chain started earlier."""
+        escalated = await self._desk.peer_mail.find_escalated(task_id)
+        if escalated is not None:
+            await self._publish(Notice(message=word_fix_withheld(task_id, escalated)))
+            return
         step, output = failure
         limit = verifier.verification.fallback_fixes
         if self._fallbacks.exhausted(task_id, step.name, limit):
