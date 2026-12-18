@@ -7,14 +7,16 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.egress import is_mcp_loopback, parse_listen, parse_upstream
-from orbit.agent.domain.habitat_settings import HabitatSettings, load_habitats
+from orbit.agent.domain.habitat_settings import HabitatSettings, check_host_names, load_habitats
 from orbit.agent.domain.hosts import (
+    is_host_name,
     is_host_or_address,
     is_port,
     parse_address,
     unwrap_ipv4_mapped,
 )
 from orbit.agent.domain.runner_networks import GatewayAccepted, GatewayTarget, check_gateway
+from orbit.agent.external.gateway_wire import WireEgress, decode_egress
 
 HOSTS = [
     ("orbit.lan", True),
@@ -25,6 +27,9 @@ HOSTS = [
     ("::1", True),
     ("", False),
 ]
+
+HOST_NAMES = [host for host, _ in HOSTS if parse_address(host) is None]
+"""The entries of :data:`HOSTS` that aren't IP addresses."""
 
 
 def is_config_upstream_host(host: str) -> bool:
@@ -39,6 +44,56 @@ def is_config_upstream_host(host: str) -> bool:
 def is_runner_upstream_host(host: str) -> bool:
     """Whether the runner takes ``host`` as a gateway's upstream host."""
     return check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == GatewayAccepted()
+
+
+def is_config_host_name(host: str, key: str) -> bool:
+    """Whether the user config takes ``host`` in its ``[habitats]`` list ``key``."""
+    try:
+        load_habitats({"habitats": {key: [host]}})
+    except ConfigError:
+        return False
+    return True
+
+
+def is_checked_host_name(host: str) -> bool:
+    """Whether :func:`check_host_names`, which checks a project's ``allowed_hosts`` too, takes
+    ``host``."""
+    try:
+        check_host_names((host,))
+    except ValueError:
+        return False
+    return True
+
+
+def is_wire_host_name(allowed: WireEgress, mirrors: tuple[str, ...]) -> bool:
+    """Whether the gateway's wire takes ``allowed`` with ``mirrors``."""
+    try:
+        decode_egress(allowed, mirrors)
+    except ValueError:
+        return False
+    return True
+
+
+def test_the_host_names_cover_good_and_bad_names() -> None:
+    assert {"orbit.lan", "orbit-.lan", "-orbit", "a..b"} <= set(HOST_NAMES)
+    assert is_host_name("orbit.lan")
+    assert not any(is_host_name(host) for host in ("orbit-.lan", "-orbit", "a..b"))
+
+
+@pytest.mark.parametrize("host", HOST_NAMES)
+def test_the_config_lists_judge_a_host_name_as_the_shared_rule_does(host: str) -> None:
+    verdict = is_host_name(host)
+    assert is_checked_host_name(host) is verdict
+    assert is_config_host_name(host, "public_registries") is verdict
+    assert is_config_host_name(host, "mirror_hosts") is verdict
+    assert is_config_host_name(host, "fetch_blocked") is verdict
+
+
+@pytest.mark.parametrize("host", HOST_NAMES)
+def test_the_gateway_wire_judges_a_host_name_as_the_shared_rule_does(host: str) -> None:
+    verdict = is_host_name(host)
+    assert is_wire_host_name((host,), ()) is verdict
+    assert is_wire_host_name(("orbit.lan",), (host,)) is verdict
 
 
 @pytest.mark.parametrize(("host", "verdict"), HOSTS)
