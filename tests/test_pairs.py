@@ -249,6 +249,28 @@ def test_a_longer_message_is_cut_to_8_kb_with_a_mark(text: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "dropped"),
+    [
+        ("x" + "é" * PEER_MESSAGE_BYTES, 1),
+        ("€" * PEER_MESSAGE_BYTES, 1),
+        ("xx" + "€" * PEER_MESSAGE_BYTES, 2),
+        ("😀" * PEER_MESSAGE_BYTES, 2),
+        ("xxx" + "😀" * PEER_MESSAGE_BYTES, 3),
+    ],
+    ids=["2-byte", "3-byte-1", "3-byte-2", "4-byte-2", "4-byte-3"],
+)
+def test_a_cut_that_falls_mid_character_drops_the_partial_character(
+    text: str, dropped: int
+) -> None:
+    cut = cut_message(text)
+    kept = cut.removesuffix("\n[… cut]")
+    assert cut.endswith("\n[… cut]")
+    assert text.startswith(kept)
+    assert "\ufffd" not in cut
+    assert len(cut.encode()) == PEER_MESSAGE_BYTES - dropped
+
+
+@pytest.mark.parametrize(
     ("old", "new", "diff"),
     [
         (make_contract(1, "a\n", {}), make_contract(2, "a\n", {}), ""),
