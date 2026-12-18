@@ -1,12 +1,16 @@
 """``TaskPairs``' contract changes over sides made by hand: a request once the pair no longer
 works or with its owner not served, a revision naming no pair or with a contract that isn't
-valid, the files of each version written on both sides, both sides' running agents given up as
-the pair escalates, and the refusals where there are no pairs."""
+valid, a version the store fails to keep with its count kept and told to neither side, the files
+of each version written on both sides, both sides' running agents given up as the pair
+escalates, and the refusals where there are no pairs."""
 
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
+
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.task_pairs import (
     REQUEST_GONE,
     PeerMail,
@@ -17,8 +21,10 @@ from orbit.agent.domain.contract_changes import (
     ESCALATED_REASON,
     NO_PAIR_ID,
     ChangeRequest,
+    word_contract_change,
     word_escalated,
     word_escalation_notice,
+    word_revised,
 )
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
@@ -26,7 +32,7 @@ from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol import PLANNER, Notice
 from tests.agent_fakes import agents_for
-from tests.pair_fakes import FakePairStore
+from tests.pair_fakes import FakePairStore, failing_storage
 from tests.pair_hands import HandSide, Served
 
 API = TaskRef("api", "s1", "3")
@@ -84,6 +90,37 @@ async def test_a_revision_with_a_contract_that_isnt_valid_is_refused_unapplied()
     assert revised.text.startswith("The contract isn't valid: text:")
     assert store.pairs["p1"] == PAIR
     assert len(store.contracts) == 1
+
+
+async def test_a_revision_the_store_fails_to_keep_is_neither_counted_nor_told() -> None:
+    pairs, store, served = await kept()
+    store.revision_failure = failing_storage()
+
+    with pytest.raises(StorageFailed):
+        await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+
+    assert await store.load_latest_contract("c1") == V1
+    assert store.pairs["p1"] == PAIR
+    for side in served.sides.values():
+        assert (side.events, side.written) == ([], [])
+    fresh = await pairs.find_pairing(CLIENT)
+    assert fresh is not None
+    assert word_contract_change(V1, fresh.contract) is None
+
+
+async def test_a_revision_retried_after_the_store_failed_is_the_next_version_counted_once() -> None:
+    pairs, store, _ = await kept()
+    store.revision_failure = failing_storage()
+    with pytest.raises(StorageFailed):
+        await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+    store.revision_failure = None
+
+    revised = await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+
+    v2 = store.contracts[("c1", 2)]
+    assert revised == word_revised(v2)
+    assert sorted(store.contracts) == [("c1", 1), ("c1", 2)]
+    assert store.pairs["p1"].revisions_used == 1
 
 
 async def test_a_revision_writes_the_new_versions_files_on_both_sides() -> None:

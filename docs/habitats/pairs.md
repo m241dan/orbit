@@ -256,8 +256,10 @@ changed asks the planner that owns the pair, and only that planner changes it. T
   isn't `working` or `integrating` (`Pair <id> isn't being worked on or integrated, so its
   contract can't be revised.`), one escalated (`Pair <id> is escalated, so its contract can't be
   revised; the owner decides how to go on.`), and a contract `read_contract` refuses (`The
-  contract isn't valid: <where and why>`). Otherwise it saves the next version, adds one to the
-  pair's `revisions_used`, tells both workspaces with `ContractChanged` (its `diff_contracts`
+  contract isn't valid: <where and why>`). Otherwise it saves the next version and adds one to
+  the pair's `revisions_used` in one store write (`save_counted_contract`), so when the store
+  fails neither is kept, nothing is told and the planner's call fails, and a retry makes that
+  same version; then it tells both workspaces with `ContractChanged` (its `diff_contracts`
   from the version before) and `PairChanged`, writes the version's files where each side's runs
   mount them (a failure there is reported as an `ErrorOccurred` and the next run that mounts them
   tries again), and replies `Revised the contract of pair <id> to version 2; each side is told
@@ -310,7 +312,8 @@ JSON; and `peer_messages`, one row per message in the order sent, with a `read` 
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
 a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved, and
 the pair a task is a side of, the first created if there are more (saving a pair again updates
-its row in place, so it keeps its place), saves and loads a contract's version and loads its latest, and adds messages, alone or with
+its row in place, so it keeps its place), saves and loads a contract's version, alone or with the pair counting it in one transaction,
+and loads its latest, and adds messages, alone or with
 the pair counting them in one transaction, lists a task's unread ones in the
 order sent and marks them read. A row that isn't a valid record fails to read with
 `ReadFailed`, naming it.

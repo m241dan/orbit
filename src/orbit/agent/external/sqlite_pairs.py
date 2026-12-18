@@ -116,19 +116,17 @@ def save_contract(connection: sqlite3.Connection, contract: Contract) -> None:
     """Save ``contract`` in ``connection``, in place of the same version of its contract, if
     there is one."""
     with transaction(connection):
-        connection.execute(
-            f"INSERT OR REPLACE INTO contracts ({', '.join(_CONTRACT_COLUMNS)})"
-            f" VALUES ({', '.join('?' for _ in _CONTRACT_COLUMNS)})",
-            (
-                contract.id,
-                contract.pair_id,
-                contract.version,
-                contract.text,
-                json.dumps(dict(contract.files)),
-                _SERVICES.dump_json(contract.services).decode(),
-                _STEPS.dump_json(contract.steps).decode(),
-            ),
-        )
+        _write_contract(connection, contract)
+
+
+def save_counted_contract(
+    connection: sqlite3.Connection, contract: Contract, pair: TaskPair
+) -> None:
+    """Save ``contract``, a new version, and ``pair``, the pair counting it, in ``connection`` in
+    one transaction, so neither is kept without the other."""
+    with transaction(connection):
+        _write_contract(connection, contract)
+        _write_pair(connection, pair)
 
 
 def load_contract(
@@ -225,6 +223,24 @@ def _write_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
             pair.state,
             pair.messages_used,
             pair.revisions_used,
+        ),
+    )
+
+
+def _write_contract(connection: sqlite3.Connection, contract: Contract) -> None:
+    """Save ``contract`` in ``connection``, in place of the same version of its contract, if
+    there is one, in the transaction under way."""
+    connection.execute(
+        f"INSERT OR REPLACE INTO contracts ({', '.join(_CONTRACT_COLUMNS)})"
+        f" VALUES ({', '.join('?' for _ in _CONTRACT_COLUMNS)})",
+        (
+            contract.id,
+            contract.pair_id,
+            contract.version,
+            contract.text,
+            json.dumps(dict(contract.files)),
+            _SERVICES.dump_json(contract.services).decode(),
+            _STEPS.dump_json(contract.steps).decode(),
         ),
     )
 

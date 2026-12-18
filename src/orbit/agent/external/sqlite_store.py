@@ -513,6 +513,14 @@ class SqliteStore:
         function = self._log(sqlite_pairs.save_contract)
         await self._or_raise(message, function, contract, write=True)
 
+    async def save_counted_contract(self, contract: Contract, pair: TaskPair) -> None:
+        message = (
+            f"Couldn't save the contract {contract.id} version {contract.version}"
+            f" and its pair {pair.id} to"
+        )
+        function = self._log(sqlite_pairs.save_counted_contract)
+        await self._or_raise(message, function, contract, pair, write=True)
+
     async def load_contract(self, contract_id: str, version: int) -> Contract | None:
         message = f"Couldn't read the contract {contract_id} version {version} from"
         function = self._log(sqlite_pairs.load_contract)

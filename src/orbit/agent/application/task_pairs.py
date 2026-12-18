@@ -430,7 +430,9 @@ class TaskPairs:
         ``ContractChanged`` and ``PairChanged`` and writing its files for their runs; returns
         the reply saying so. Once the pair's changes run out at ``limit``, the pair is
         escalated instead (:meth:`_end_escalated`). Refused for a pair the planner doesn't own, one
-        escalated or not worked on or integrated, or a contract that isn't valid."""
+        escalated or not worked on or integrated, or a contract that isn't valid. The version is
+        kept with its count on the pair in one write: a store that fails keeps neither, and
+        nothing is told."""
         revision = read_revision(arguments)
         if isinstance(revision, ArgumentsRefused):
             return revision
@@ -449,8 +451,9 @@ class TaskPairs:
                 reason = revised.reason
                 return ArgumentsRefused(word_contract_edit_refusal(CONTRACT_INVALID, reason))
             if isinstance(revised, Revised):
-                await self._store.save_contract(revised.contract)
-            await self._store.save_pair(revised.pair)
+                await self._store.save_counted_contract(revised.contract, revised.pair)
+            else:
+                await self._store.save_pair(revised.pair)
         if isinstance(revised, Escalated):
             await self._end_escalated(revised.pair, latest.version)
             return ArgumentsRefused(word_escalated(revised.pair))

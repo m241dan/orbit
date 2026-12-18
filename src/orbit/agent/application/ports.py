@@ -1371,6 +1371,11 @@ class PairStore(Protocol):
         """Keep ``contract``, in place of the same version of its contract, if there is one."""
         ...
 
+    async def save_counted_contract(self, contract: Contract, pair: TaskPair) -> None:
+        """Keep ``contract``, a new version, and ``pair``, the pair counting it, in place of the
+        pair of its id, together: either both are kept or neither is."""
+        ...
+
     async def load_contract(self, contract_id: str, version: int) -> Contract | None:
         """The ``version`` of the contract ``contract_id``, if there is one."""
         ...

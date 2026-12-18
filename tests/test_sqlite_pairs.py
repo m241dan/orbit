@@ -345,3 +345,24 @@ async def test_mail_whose_pair_fails_to_save_is_not_kept_and_fails_as_storage(
 
     assert await store.list_unread_messages(CONSUMER) == []
     assert await store.load_pair("p1") == pair
+
+
+async def test_a_version_whose_pair_fails_to_save_is_not_kept_and_fails_as_storage(
+    store: SqliteStore, state: Path
+) -> None:
+    pair = make_pair("p1", PROVIDER, CONSUMER)
+    await store.save_pair(pair)
+    await store.save_contract(make_contract("p1", 1))
+    with database(state) as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON task_pairs BEGIN SELECT RAISE(ABORT, 'no'); END"
+        )
+    counted = replace(pair, revisions_used=2)
+
+    with pytest.raises(
+        StorageFailed, match="Couldn't save the contract c-p1 version 2 and its pair p1"
+    ):
+        await store.save_counted_contract(make_contract("p1", 2), counted)
+
+    assert await store.load_latest_contract("c-p1") == make_contract("p1", 1)
+    assert await store.load_pair("p1") == pair

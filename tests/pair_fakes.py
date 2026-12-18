@@ -46,7 +46,8 @@ class FakePairStore:
     set, every save of a contract raises it, while ``read_failure`` is, every search for a
     workspace's pairs, while ``pair_failure`` is, every search for a task's pair, while
     ``mail_failure`` is, every listing or count of a task's unread mail, and while
-    ``counted_failure`` is, every mail kept with its count, keeping neither."""
+    ``counted_failure`` is, every mail kept with its count, keeping neither, and while
+    ``revision_failure`` is, every contract version kept with its count, keeping neither."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -57,6 +58,7 @@ class FakePairStore:
         self.mail_failure: ReadFailed | None = None
         self.pair_failure: ReadFailed | None = None
         self.counted_failure: StorageFailed | None = None
+        self.revision_failure: StorageFailed | None = None
 
     async def save_pair(self, pair: TaskPair) -> None:
         self.pairs[pair.id] = pair
@@ -85,6 +87,12 @@ class FakePairStore:
         if self.failure is not None:
             raise self.failure
         self.contracts[(contract.id, contract.version)] = contract
+
+    async def save_counted_contract(self, contract: Contract, pair: TaskPair) -> None:
+        if self.revision_failure is not None:
+            raise self.revision_failure
+        self.contracts[(contract.id, contract.version)] = contract
+        self.pairs[pair.id] = pair
 
     async def load_contract(self, contract_id: str, version: int) -> Contract | None:
         return self.contracts.get((contract_id, version))

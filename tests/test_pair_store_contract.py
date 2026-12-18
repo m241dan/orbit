@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import PairStore
-from orbit.agent.domain.pairs import PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.external.sqlite_store import SqliteStore
 from tests.pair_fakes import FakePairStore
 
@@ -23,6 +23,11 @@ def mail(message_id: str, to_task: TaskRef) -> PeerMessage:
     """The mail ``message_id`` of :data:`PAIR` to ``to_task`` from the other side."""
     from_task = PROVIDER if to_task == CONSUMER else CONSUMER
     return PeerMessage(message_id, "p1", from_task, to_task, "mail", message_id, SENT_AT)
+
+
+def version(number: int) -> Contract:
+    """The version ``number`` of :data:`PAIR`'s contract."""
+    return Contract("c-p1", "p1", number, f"Version {number}.", {}, (), ())
 
 
 @pytest.fixture(params=["fake", "sqlite"])
@@ -68,3 +73,15 @@ async def test_unread_mail_counts_only_unread_mail_to_the_task(pair_store: PairS
     assert await pair_store.count_unread_messages(CONSUMER) == 1
     assert await pair_store.count_unread_messages(PROVIDER) == 1
     assert await pair_store.count_unread_messages(replace(CONSUMER, task_id="t9")) == 0
+
+
+async def test_a_counted_version_is_kept_with_its_pair_saved(pair_store: PairStore) -> None:
+    await pair_store.save_pair(PAIR)
+    await pair_store.save_contract(version(1))
+    counted = replace(PAIR, revisions_used=1)
+
+    await pair_store.save_counted_contract(version(2), counted)
+
+    assert await pair_store.load_latest_contract("c-p1") == version(2)
+    assert await pair_store.load_contract("c-p1", 1) == version(1)
+    assert await pair_store.load_pair("p1") == counted
