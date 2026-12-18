@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, Copies, Publish, TreeFailed
 from orbit.agent.application.role_copies import fresh_copy
-from orbit.agent.application.run_mounts import RunPlace, RunSite, enter_temp_dir
+from orbit.agent.application.run_mounts import MountSite, RunPlace, enter_temp_dir
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.domain.mounts import MountsFor, choose_mounts
 from orbit.agent.domain.roles import Workspace
@@ -54,7 +54,7 @@ async def place_for(
             yield RunPlace(path, path, ())
         return
     chosen = choose_mounts(where, await tree.base_commit(), mounts.workspace_id, mounts_for)
-    site = RunSite(tree, desk.publish)
+    site = MountSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, keep) as place:
         yield place
 
@@ -73,7 +73,7 @@ async def enter_snapshot_place(
             yield RunPlace(path, path, ())
         return
     chosen = choose_mounts("snapshot", commit, mounts.workspace_id, "other-run")
-    site = RunSite(tree, desk.publish)
+    site = MountSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, False) as place:
         yield place
 

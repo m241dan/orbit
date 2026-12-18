@@ -45,7 +45,7 @@ class RunPlace:
 
 
 @dataclass(frozen=True)
-class RunSite:
+class MountSite:
     """What a run's mounts are made with: the coder's ``tree``, readied for the coder's
     checkout, and ``publish``, which tells of a run's checkout or workroom that couldn't be
     dropped."""
@@ -75,7 +75,7 @@ class RunMounts:
 
     @asynccontextmanager
     async def materialize(
-        self, mounts: Sequence[Mount], site: RunSite, keep: bool
+        self, mounts: Sequence[Mount], site: MountSite, keep: bool
     ) -> AsyncIterator[RunPlace]:
         """The place a run with ``mounts`` works, made with ``site``: in its checkout, the
         coder's readied as :meth:`CoderTree.prepare` does with ``keep``, or a run's own made at
@@ -107,7 +107,7 @@ class RunMounts:
             yield RunPlace(root, place.workdir, place.binds, uploads)
 
     async def _enter_checkouts(
-        self, stack: AsyncExitStack, mounts: Sequence[Mount], site: RunSite, keep: bool
+        self, stack: AsyncExitStack, mounts: Sequence[Mount], site: MountSite, keep: bool
     ) -> tuple[str, ...]:
         """The paths of the checkouts ``mounts`` name, in order, each entered on ``stack`` as
         :meth:`_enter` makes it with ``site`` and ``keep``."""
@@ -126,7 +126,7 @@ class RunMounts:
         return await self._make_uploads() if wanted else None
 
     @asynccontextmanager
-    async def _enter(self, mount: CheckoutMount, site: RunSite, keep: bool) -> AsyncIterator[str]:
+    async def _enter(self, mount: CheckoutMount, site: MountSite, keep: bool) -> AsyncIterator[str]:
         """The path of ``mount``'s checkout: the coder's, readied by ``site``'s tree with
         ``keep``; or a run's own, made now and dropped on the way out, the drop waited out
         however often this is cancelled meanwhile, publishing with ``site`` why it couldn't

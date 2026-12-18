@@ -13,7 +13,7 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import HostPlace, MakeUploads
 from orbit.agent.application.role_copies import RoleCopies
-from orbit.agent.application.run_mounts import RunMounts, RunPlace, RunSite
+from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import BindMount
@@ -56,7 +56,7 @@ class RecordingMounts(RunMounts):
 
     @asynccontextmanager
     async def materialize(
-        self, mounts: Sequence[Mount], site: RunSite, keep: bool
+        self, mounts: Sequence[Mount], site: MountSite, keep: bool
     ) -> AsyncIterator[RunPlace]:
         async with super().materialize(mounts, site, keep) as place:
             self.places.append(place)

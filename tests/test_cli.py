@@ -60,7 +60,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     UsageSource,
 )
-from orbit.agent.application.run_mounts import RunSite
+from orbit.agent.application.run_mounts import MountSite
 from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -1253,7 +1253,7 @@ async def unheard(event: Event) -> None:
 
 async def planners_uploads_binds(mounts: RunMounts) -> list[BindMount]:
     """The binds of the uploads folder in the place ``mounts`` make for the planner."""
-    site = RunSite(FakeTree(), unheard)
+    site = MountSite(FakeTree(), unheard)
     planner = (UploadsMount(mounts.workspace_id, UPLOADS_TARGET),)
     async with mounts.materialize(planner, site, False) as place:
         return [bind for bind in place.binds if bind.target == UPLOADS_TARGET]
