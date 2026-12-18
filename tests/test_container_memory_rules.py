@@ -6,7 +6,7 @@ holding limits borrows them, passing at once when they cover its own."""
 import pytest
 
 from orbit.agent.domain.memory import (
-    MEGABYTE,
+    Memory,
     can_take_memory,
     convert_megabytes,
     count_borrowed,
@@ -29,7 +29,7 @@ from orbit.agent.domain.memory import (
 def test_a_container_may_start_while_enough_is_left_or_alone_when_too_big(
     capacity: int, reserved: int, needed: int, may: bool
 ) -> None:
-    assert can_take_memory(capacity, reserved, needed) is may
+    assert can_take_memory(_mb(capacity), _mb(reserved), _mb(needed)) is may
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_a_container_may_start_while_enough_is_left_or_alone_when_too_big(
 def test_the_head_of_the_line_passes_in_order_none_passing_one_that_may_not(
     reserved: int, line: list[int], passing: int
 ) -> None:
-    assert count_passing(8192, reserved, line) == passing
+    assert count_passing(_mb(8192), _mb(reserved), [_mb(each) for each in line]) == passing
 
 
 @pytest.mark.parametrize(
@@ -56,7 +56,7 @@ def test_the_head_of_the_line_passes_in_order_none_passing_one_that_may_not(
 def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
     needed: int, lent: int, borrowed: int
 ) -> None:
-    assert count_borrowed(needed, lent) == borrowed
+    assert count_borrowed(_mb(needed), _mb(lent)) == _mb(borrowed)
 
 
 @pytest.mark.parametrize(
@@ -76,8 +76,10 @@ def test_a_container_borrows_what_its_asker_lends_up_to_its_own_limit(
 def test_a_container_passes_at_once_when_borrowing_covers_it_else_behind_the_line(
     capacity: int, reserved: int, line: list[int], lent: int, passes: bool
 ) -> None:
-    assert is_passing_at_once(capacity, reserved, line, 4096, lent) is passes
+    needs = [_mb(each) for each in line]
+    assert is_passing_at_once(_mb(capacity), _mb(reserved), needs, _mb(4096), _mb(lent)) is passes
 
 
-def test_megabytes_are_counted_in_mebibytes() -> None:
-    assert convert_megabytes(4096) == 4096 * 1024 * 1024 == 4096 * MEGABYTE
+def _mb(megabytes: int) -> Memory:
+    """``megabytes`` MB of memory, as the tables give them."""
+    return convert_megabytes(megabytes)

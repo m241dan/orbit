@@ -14,6 +14,7 @@ from orbit.agent.application.ports import ContainerPlace, HostPlace, RuntimeFail
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
     DigestSteps,
@@ -64,8 +65,8 @@ def test_steps_run_on_the_host_without_a_site() -> None:
 
 
 def test_steps_containers_are_limited_as_their_site_says_and_none_on_the_host() -> None:
-    assert images_of(FakeBuildRuntime()).memory_mb == 4096
-    assert StepImages().memory_mb is None
+    assert images_of(FakeBuildRuntime()).memory == convert_megabytes(4096)
+    assert StepImages().memory is None
 
 
 def test_the_image_follows_the_habitat_record() -> None:

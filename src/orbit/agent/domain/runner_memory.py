@@ -5,8 +5,7 @@ ancestors, else ``MemTotal`` in ``/proc/meminfo``."""
 import re
 from collections.abc import Iterable
 
-_MB = 1024 * 1024
-"""The bytes in a MB."""
+from orbit.agent.domain.memory import NO_MEMORY, Memory, convert_kibibytes, convert_megabytes
 
 _CGROUP_V2 = re.compile(r"^0::(/.*)$", re.MULTILINE)
 """``/proc/self/cgroup``'s line of the cgroup v2 the process is in, and its path."""
@@ -32,24 +31,30 @@ def list_cgroup_ancestors(path: str) -> tuple[str, ...]:
     return tuple("/" + "/".join(parts[:depth]) for depth in range(len(parts), -1, -1))
 
 
-def find_tightest_limit(memory_maxes: Iterable[str]) -> int | None:
-    """The smallest limit, in MB, that any of ``memory_maxes``, texts of cgroups'
-    ``memory.max``, sets; none where none sets one, as when all say ``max``."""
+def find_tightest_limit(memory_maxes: Iterable[str]) -> Memory | None:
+    """The smallest limit that any of ``memory_maxes``, texts of cgroups' ``memory.max``, sets;
+    none where none sets one, as when all say ``max``."""
     limits = (parse_memory_max(memory_max) for memory_max in memory_maxes)
     return min((limit for limit in limits if limit is not None), default=None)
 
 
-def parse_memory_max(memory_max: str) -> int | None:
-    """The limit, in MB, that ``memory_max``, the text of a cgroup's ``memory.max``, sets; none
-    for ``max``, no limit, or for less than a MB or anything else."""
+def parse_memory_max(memory_max: str) -> Memory | None:
+    """The limit, rounded down to a whole MB, that ``memory_max``, the text of a cgroup's
+    ``memory.max``, sets; none for ``max``, no limit, or for less than a MB or anything else."""
     found = _LIMIT.match(memory_max)
-    megabytes = 0 if found is None else int(found.group(1)) // _MB
-    return megabytes or None
+    return _trim_to_megabytes(NO_MEMORY if found is None else Memory(bytes=int(found.group(1))))
 
 
-def parse_mem_total(meminfo: str) -> int | None:
-    """The machine's memory, in MB, that ``meminfo``, the text of ``/proc/meminfo``, gives in
-    its ``MemTotal`` line; none without one, or for less than a MB."""
+def parse_mem_total(meminfo: str) -> Memory | None:
+    """The machine's memory, rounded down to a whole MB, that ``meminfo``, the text of
+    ``/proc/meminfo``, gives in its ``MemTotal`` line; none without one, or for less than a
+    MB."""
     found = _TOTAL.search(meminfo)
-    megabytes = 0 if found is None else int(found.group(1)) // 1024
-    return megabytes or None
+    return _trim_to_megabytes(
+        NO_MEMORY if found is None else convert_kibibytes(int(found.group(1)))
+    )
+
+
+def _trim_to_megabytes(memory: Memory) -> Memory | None:
+    """``memory`` rounded down to a whole MB; none for less than a MB."""
+    return convert_megabytes(memory.megabytes) if memory.megabytes > 0 else None

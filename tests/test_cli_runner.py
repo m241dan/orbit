@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import DEFAULT_RUN_SUBNETS, GatewaySettings
 from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
@@ -26,7 +27,7 @@ class Runner:
     owner_ids: list[int] = field(default_factory=list)
     gateways: list[GatewaySettings] = field(default_factory=list)
     sockets: list[Path] = field(default_factory=list)
-    capacities: list[Callable[[], int | None]] = field(default_factory=list)
+    capacities: list[Callable[[], Memory | None]] = field(default_factory=list)
 
     def build(
         self,
@@ -46,7 +47,7 @@ class Runner:
         socket_path: Path,
         podman_runner: PodmanRunner,
         announce: Callable[[str], None],
-        find_capacity: Callable[[], int | None],
+        find_capacity: Callable[[], Memory | None],
     ) -> None:
         self.sockets.append(socket_path)
         self.capacities.append(find_capacity)
@@ -198,7 +199,7 @@ def test_the_memory_option_is_the_capacity_the_runner_answers(
 
     assert result.exit_code == 0, result.output
     [find_capacity] = recording.capacities
-    assert find_capacity() == 6000
+    assert find_capacity() == convert_megabytes(6000)
 
 
 def test_without_the_memory_option_the_runner_reads_its_capacity(

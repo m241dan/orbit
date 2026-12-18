@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.domain.activity import CheckPlace
+from orbit.agent.domain.memory import Memory
 from tests.memory_fakes import GB, FakeMemory, MovedClock
 from tests.waiting import eventually
 
@@ -120,7 +121,7 @@ async def test_a_seat_whose_wait_for_memory_is_dropped_ends_cancelled_giving_its
 ):
     slots, clock = CheckSlots(1), MovedClock()
     gate = MemoryGate(FakeMemory(GB).read, clock.sleep)
-    gate.set_needed(2 * GB)
+    gate.set_needed(Memory(bytes=2 * GB))
     seat = CheckSeat(lambda: slots, "b", lambda: "s", lambda: gate)
     ran: list[str] = []
 

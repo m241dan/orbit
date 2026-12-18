@@ -23,6 +23,7 @@ from orbit.agent.domain.containers import (
     NetworkPolicy,
     RunNetwork,
 )
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_egress, encode_mirrors
@@ -240,13 +241,13 @@ class RunnerClient:
         answer = await self._ask(request, GatewayFrame)
         return answer.url
 
-    async def find_capacity(self) -> int:
-        """The memory, in MB, the runner can give containers.
+    async def find_capacity(self) -> Memory:
+        """The memory the runner can give containers.
 
         Raises ``RuntimeFailed`` when the runner fails to find it or doesn't answer.
         """
         answer = await self._ask(CapacityRequest(request="capacity"), CapacityFrame)
-        return answer.memory_mb
+        return convert_megabytes(answer.memory_mb)
 
     async def _ask_built(
         self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]
@@ -555,7 +556,7 @@ def _build_start_request(spec: ContainerSpec) -> StartRequest:
         ),
         env=dict(spec.env),
         network=_build_wire_network(spec.network),
-        memory_mb=spec.memory_mb,
+        memory_mb=None if spec.memory is None else spec.memory.megabytes,
         cpus=spec.cpus,
         labels=dict(spec.labels),
         identity=spec.identity,

@@ -11,6 +11,7 @@ from typing import Annotated
 
 import typer
 
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import (
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
@@ -145,12 +146,13 @@ def start_runner(
     _serve(socket, podman_runner, _choose_capacity(memory_mb))
 
 
-def _choose_capacity(memory_mb: int | None) -> Callable[[], int | None]:
-    """What finds the memory, in MB, the runner can give containers: ``memory_mb``, --memory-mb,
+def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:
+    """What finds the memory the runner can give containers: ``memory_mb`` MB, --memory-mb,
     when given, else what its cgroup or the machine says."""
     if memory_mb is None:
         return read_memory_capacity
-    return lambda: memory_mb
+    capacity = convert_megabytes(memory_mb)
+    return lambda: capacity
 
 
 def _check_runner_id(runner_id: str) -> None:
@@ -191,7 +193,7 @@ def _resolve_roots(given: dict[str, Path | None]) -> list[str]:
 
 
 def _serve(
-    socket: Path, podman_runner: PodmanRunner, find_capacity: Callable[[], int | None]
+    socket: Path, podman_runner: PodmanRunner, find_capacity: Callable[[], Memory | None]
 ) -> None:
     """Serve on ``socket`` through ``podman_runner``, its capacity what ``find_capacity``
     finds, saying on stdout where once listening, until Ctrl+C.

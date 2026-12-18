@@ -16,6 +16,7 @@ from typing import assert_never
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import decode_egress
@@ -89,7 +90,7 @@ async def serve_runner(
     socket_path: Path,
     podman_runner: PodmanRunner,
     announce: Callable[[str], None],
-    find_capacity: Callable[[], int | None] = read_memory_capacity,
+    find_capacity: Callable[[], Memory | None] = read_memory_capacity,
 ) -> None:
     """Serve requests on a Unix socket at ``socket_path`` through ``podman_runner``, having
     removed its leftovers, and tell ``announce`` the path once listening, answering a
@@ -208,7 +209,7 @@ class _Served:
     """What answers requests: ``podman_runner``, and ``find_capacity`` for a ``capacity``."""
 
     podman_runner: PodmanRunner
-    find_capacity: Callable[[], int | None]
+    find_capacity: Callable[[], Memory | None]
 
 
 async def _serve_connection(
@@ -258,13 +259,13 @@ async def _answer(connection: _Connection, served: _Served) -> Outcome | None:
         return FailedFrame(message=str(failed))
 
 
-async def _answer_capacity(find_capacity: Callable[[], int | None]) -> Outcome:
-    """The memory, in MB, ``find_capacity`` finds the runner can give containers, found off
-    the loop, as it reads files; failed when it finds none."""
-    memory_mb = await asyncio.to_thread(find_capacity)
-    if memory_mb is None:
+async def _answer_capacity(find_capacity: Callable[[], Memory | None]) -> Outcome:
+    """The memory, in whole MB, ``find_capacity`` finds the runner can give containers, found
+    off the loop, as it reads files; failed when it finds none."""
+    capacity = await asyncio.to_thread(find_capacity)
+    if capacity is None:
         return FailedFrame(message="the runner can't tell how much memory it can give")
-    return CapacityFrame(memory_mb=memory_mb)
+    return CapacityFrame(memory_mb=capacity.megabytes)
 
 
 async def _dispatch(request: Request, connection: _Connection, served: _Served) -> Outcome | None:
@@ -424,7 +425,7 @@ def _build_spec(request: StartRequest) -> ContainerSpec:
         binds=tuple(BindMount(bind.source, bind.target, bind.mode) for bind in request.binds),
         env=request.env,
         network=_read_network(request.network),
-        memory_mb=request.memory_mb,
+        memory=None if request.memory_mb is None else convert_megabytes(request.memory_mb),
         cpus=request.cpus,
         labels=request.labels,
         identity=request.identity,

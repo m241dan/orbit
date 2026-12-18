@@ -55,7 +55,7 @@ async def test_a_mapped_containers_files_belong_to_the_tests_user_who_commits_th
         binds=(BindMount(str(repo), "/work", "writable"),),
         env={},
         network="none",
-        memory_mb=None,
+        memory=None,
         cpus=None,
         labels={TEST_LABEL: test_podman.run_id},
         identity="mapped",

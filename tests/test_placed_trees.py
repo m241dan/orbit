@@ -8,6 +8,7 @@ import pytest
 
 from orbit.agent import ServedWorkspaces, SqliteStore, StorageSettings
 from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring
 from orbit.cli.backend import Backend, UserConfig, build_maker
@@ -15,9 +16,12 @@ from orbit.cli.backend import Backend, UserConfig, build_maker
 FLAGS = Backend(None, None, None, True, False, False, new=False, name=None)
 
 
-@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None), (2048, 2048)])
+@pytest.mark.parametrize(
+    ("memory_mb", "limit"),
+    [(4096, convert_megabytes(4096)), (0, None), (2048, convert_megabytes(2048))],
+)
 async def test_run_containers_have_the_habitats_memory_limit(
-    store: SqliteStore, repo: Path, tmp_path: Path, memory_mb: int, limit: int | None
+    store: SqliteStore, repo: Path, tmp_path: Path, memory_mb: int, limit: Memory | None
 ) -> None:
     habitats = HabitatSettings(
         enabled=True, runner=f"unix://{tmp_path}/runner.sock", memory_mb=memory_mb
@@ -33,4 +37,4 @@ async def test_run_containers_have_the_habitats_memory_limit(
 
     assert host.agents is not None and host.agents.containers is not None
     assert host._run_site is not None
-    assert host._run_site.memory_mb == limit
+    assert host._run_site.memory == limit

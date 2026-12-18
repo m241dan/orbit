@@ -72,7 +72,7 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
         binds=(),
         env={},
         network="none",
-        memory_mb=None,
+        memory=None,
         cpus=None,
         labels={TEST_LABEL: test_podman.run_id},
     )

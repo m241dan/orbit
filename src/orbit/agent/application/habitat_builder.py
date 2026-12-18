@@ -533,7 +533,7 @@ class HabitatBuilder:
         :class:`RuntimeFailed` when the variables can't be found."""
         site = self._site
         variables = await site.find_env()
-        run = StepRun(self._parts.workspace_id, site.run.orbit_id, site.run.memory_mb, variables)
+        run = StepRun(self._parts.workspace_id, site.run.orbit_id, site.run.memory, variables)
         async with site.checkouts.enter(base, "proof") as checkout:
             for step, mode in zip(proof.steps, modes, strict=True):
                 mounts = ProofMounts(checkout, site.mirror, mode)

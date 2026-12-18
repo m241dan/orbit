@@ -11,6 +11,7 @@ from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.ports import ReadAvailableMemory
 from orbit.agent.domain.memory import (
     MEMORY_RECHECK,
+    Memory,
     MemoryWait,
     convert_to_shown_memory,
     is_short_of_memory,
@@ -21,7 +22,7 @@ from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep, sleep_for
 
 
-def _unread() -> int | None:
+def _unread() -> Memory | None:
     """Read no free memory: it can't be read."""
     return None
 
@@ -71,13 +72,13 @@ class MemoryGate:
         self._read = read
         self._sleep = sleep
         self.changed = changed
-        self._needed: int | None = None
+        self._needed: Memory | None = None
         # Each run waiting -> the free memory it's shown, to a tenth of a GB.
-        self._free: dict[_Waiter, int] = {}
+        self._free: dict[_Waiter, Memory] = {}
         self._polling: asyncio.Task[None] | None = None
 
-    def set_needed(self, needed: int | None) -> None:
-        """Have runs need ``needed`` bytes free to start from now on, or none if it's none."""
+    def set_needed(self, needed: Memory | None) -> None:
+        """Have runs need ``needed`` free to start from now on, or none if it's none."""
         self._needed = needed
 
     def find_waits(self, group: str, member: str) -> tuple[MemoryWait, ...]:
@@ -145,8 +146,8 @@ class MemoryGate:
             await self._sleep(MEMORY_RECHECK)
             self._recheck(self._read())
 
-    def _recheck(self, free: int | None) -> None:
-        """Let every run waiting but dropped through if ``free`` bytes are enough, or else show
+    def _recheck(self, free: Memory | None) -> None:
+        """Let every run waiting but dropped through if ``free`` is enough, or else show
         them all ``free``, noting a change once."""
         if is_short_of_memory(free, self._needed):
             assert free is not None  # Too little is free only when it's read.
@@ -159,8 +160,8 @@ class MemoryGate:
         if passing:
             self.changed()
 
-    def _show(self, shown: int) -> None:
-        """Show every run waiting ``shown`` bytes free, noting it if any was shown otherwise."""
+    def _show(self, shown: Memory) -> None:
+        """Show every run waiting ``shown`` free, noting it if any was shown otherwise."""
         if all(free == shown for free in self._free.values()):
             return
         self._free = dict.fromkeys(self._free, shown)

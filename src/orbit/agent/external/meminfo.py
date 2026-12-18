@@ -3,7 +3,7 @@ containers from its cgroups' ``memory.max`` or ``/proc/meminfo``."""
 
 from pathlib import Path
 
-from orbit.agent.domain.memory import parse_available_memory
+from orbit.agent.domain.memory import Memory, parse_available_memory
 from orbit.agent.domain.runner_memory import (
     find_cgroup_path,
     find_tightest_limit,
@@ -18,15 +18,15 @@ ROOT = Path("/")
 """The root Linux's ``/proc`` and ``/sys`` are found under."""
 
 
-def read_available_memory(path: Path = MEMINFO) -> int | None:
-    """The bytes of memory available, as the ``MemAvailable`` line of ``path`` says; none where
+def read_available_memory(path: Path = MEMINFO) -> Memory | None:
+    """The memory available, as the ``MemAvailable`` line of ``path`` says; none where
     there's no such file or line, as off Linux, or it can't be read."""
     text = _read(path)
     return None if text is None else parse_available_memory(text)
 
 
-def read_memory_capacity(root: Path = ROOT) -> int | None:
-    """The memory, in MB, this process can give containers: the tightest limit the
+def read_memory_capacity(root: Path = ROOT) -> Memory | None:
+    """The memory, in whole MB, this process can give containers: the tightest limit the
     ``memory.max`` of its own cgroup v2, or of any cgroup above it, sets, under ``root``, else
     the machine's ``MemTotal``; none where neither can be read, as off Linux."""
     limit = _read_cgroup_limit(root)
@@ -36,8 +36,8 @@ def read_memory_capacity(root: Path = ROOT) -> int | None:
     return None if meminfo is None else parse_mem_total(meminfo)
 
 
-def _read_cgroup_limit(root: Path) -> int | None:
-    """The tightest limit, in MB, of this process's cgroup v2 under ``root`` and the cgroups
+def _read_cgroup_limit(root: Path) -> Memory | None:
+    """The tightest limit, in whole MB, of this process's cgroup v2 under ``root`` and the cgroups
     above it; none where none sets one, or none can be read."""
     cgroup = _read(root / "proc" / "self" / "cgroup")
     path = None if cgroup is None else find_cgroup_path(cgroup)

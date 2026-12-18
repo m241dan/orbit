@@ -29,6 +29,7 @@ from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -213,9 +214,9 @@ async def test_proof_containers_run_the_slice_as_root_on_the_run_network() -> No
     await session.close()
 
 
-@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None)])
+@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, convert_megabytes(4096)), (0, None)])
 async def test_proof_containers_have_the_habitats_memory_limit(
-    memory_mb: int, limit: int | None
+    memory_mb: int, limit: Memory | None
 ) -> None:
     runtime = FakeBuildRuntime()
     session, _, _ = opening(
@@ -224,7 +225,7 @@ async def test_proof_containers_have_the_habitats_memory_limit(
 
     await built(session)
 
-    assert {spec.memory_mb for _, spec in runtime.started} == {limit}
+    assert {spec.memory for _, spec in runtime.started} == {limit}
     await session.close()
 
 
@@ -1109,10 +1110,10 @@ async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a
 
 async def test_the_proof_waits_for_its_containers_memory_before_running_a_step() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    runtime.memory_capacity = 4096
+    runtime.memory_capacity = convert_megabytes(4096)
     session, store, _ = opening(runtime, steps)
     served(session, parts=PlaneParts(container_capacity=runtime.find_capacity))
-    other = session.container_memory.hold("w2", BACKGROUND, None, 4096)
+    other = session.container_memory.hold("w2", BACKGROUND, None, convert_megabytes(4096))
     await other.__aenter__()
 
     await until_marked(session)

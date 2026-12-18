@@ -12,6 +12,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
     REFUSED_ENVIRONMENT,
@@ -58,7 +59,7 @@ def test_each_image_has_its_own_environment() -> None:
 def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirror() -> None:
     mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
     proxied = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
-    run = StepRun("w1", "chat-0123456789abcdef", 4096, proxied)
+    run = StepRun("w1", "chat-0123456789abcdef", convert_megabytes(4096), proxied)
     spec = build_step_spec(run, "sha256:a", mounts)
 
     assert (spec.image, spec.identity, spec.network) == ("sha256:a", "mapped", RunNetwork("w1"))
@@ -70,4 +71,4 @@ def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirr
         proxied,
         {WORKSPACE_LABEL: "w1", STARTED_BY_LABEL: "chat-0123456789abcdef"},
     )
-    assert spec.memory_mb == 4096
+    assert spec.memory == convert_megabytes(4096)

@@ -13,8 +13,9 @@ from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import FindCapacity, RuntimeFailed
 from orbit.agent.domain.memory import (
+    NO_MEMORY,
+    Memory,
     MemoryWait,
-    convert_megabytes,
     count_borrowed,
     count_passing,
     is_passing_at_once,
@@ -22,26 +23,26 @@ from orbit.agent.domain.memory import (
 from orbit.execution import ignore_change
 from orbit.tracing import SpanEventName, current_span
 
-HoldMemory = Callable[[int | None], AbstractAsyncContextManager[None]]
-"""Holds a container's memory limit, in MB, or none for no limit, for a block, waiting for it
+HoldMemory = Callable[[Memory | None], AbstractAsyncContextManager[None]]
+"""Holds a container's memory limit, or none for no limit, for a block, waiting for it
 first, as :meth:`ContainerMemory.hold` does for one run."""
 
 
 @asynccontextmanager
-async def hold_nothing(megabytes: int | None) -> AsyncIterator[None]:
-    """Run the block at once, holding none of ``megabytes``: where no gate counts limits."""
+async def hold_nothing(limit: Memory | None) -> AsyncIterator[None]:
+    """Run the block at once, holding none of ``limit``: where no gate counts limits."""
     yield
 
 
 @dataclass(frozen=True, eq=False)
 class _Waiter:
-    """A container of the ``group``'s ``member`` waiting to hold ``megabytes`` MB, asked for by
+    """A container of the ``group``'s ``member`` waiting to hold ``limit``, asked for by
     ``asker``, if anyone is named, let through, its limit held, once ``passed`` is set."""
 
     group: str
     member: str
     asker: str | None
-    megabytes: int
+    limit: Memory
     passed: asyncio.Event
 
 
@@ -64,54 +65,54 @@ class ContainerMemory:
     ) -> None:
         self._find_capacity = find_capacity
         self.changed = changed
-        self._capacity: int | None = None
+        self._capacity: Memory | None = None
         self._finding = asyncio.Lock()
-        self._reserved = 0
+        self._reserved = NO_MEMORY
         self._line: list[_Waiter] = []
-        self._lent: dict[tuple[str, str], int] = {}
+        self._lent: dict[tuple[str, str], Memory] = {}
 
     def find_waits(self, group: str, member: str) -> tuple[MemoryWait, ...]:
         """The waits of the containers of the ``group``'s ``member``, in the order they began,
         each shown the memory free of the limits held and the limit it needs."""
-        free = convert_megabytes(max((self._capacity or 0) - self._reserved, 0))
+        free = max((self._capacity or NO_MEMORY) - self._reserved, NO_MEMORY)
         return tuple(
-            MemoryWait(waiter.asker, free, convert_megabytes(waiter.megabytes))
+            MemoryWait(waiter.asker, free, waiter.limit)
             for waiter in self._line
             if (waiter.group, waiter.member) == (group, member)
         )
 
     @asynccontextmanager
     async def hold(
-        self, group: str, member: str, asker: str | None, megabytes: int | None
+        self, group: str, member: str, asker: str | None, limit: Memory | None
     ) -> AsyncIterator[None]:
-        """Hold ``megabytes`` MB for a container of the ``group``'s ``member``, asked for by
+        """Hold ``limit`` for a container of the ``group``'s ``member``, asked for by
         ``asker``, if anyone is named, for the block, waiting in line until they're free first,
         and give them back however the block ends, letting the next in line try; none waits
         or is held for no limit, or while the capacity isn't known. What ``asker``'s other
         containers in the ``group`` hold and haven't lent on is borrowed, and only the rest
         held, then lent on in turn, while the block runs. Cancelled while waiting, it leaves
         the line holding nothing."""
-        capacity = None if megabytes is None else await self._read_capacity()
-        if megabytes is None or capacity is None:
+        capacity = None if limit is None else await self._read_capacity()
+        if limit is None or capacity is None:
             yield
             return
         async with self._hold_borrowing(
-            _Waiter(group, member, asker, megabytes, asyncio.Event()), capacity
+            _Waiter(group, member, asker, limit, asyncio.Event()), capacity
         ):
             yield
 
     @asynccontextmanager
-    async def _hold_borrowing(self, waiter: _Waiter, capacity: int) -> AsyncIterator[None]:
+    async def _hold_borrowing(self, waiter: _Waiter, capacity: Memory) -> AsyncIterator[None]:
         """Hold ``waiter``'s limit for the block, borrowing what its asker's other containers in
         its group lend, holding the rest, and lending that on, while the block runs, waiting
         for it first; give back and lend back both however the block ends."""
         key = None if waiter.asker is None else (waiter.group, waiter.asker)
-        lent = 0 if key is None else self._lent.get(key, 0)
-        borrowed = count_borrowed(waiter.megabytes, lent)
-        rest = waiter.megabytes - borrowed
+        lent = NO_MEMORY if key is None else self._lent.get(key, NO_MEMORY)
+        borrowed = count_borrowed(waiter.limit, lent)
+        rest = waiter.limit - borrowed
         self._add_lent(key, -borrowed)
         try:
-            await self._take(replace(waiter, megabytes=rest), capacity, waiter.megabytes, lent)
+            await self._take(replace(waiter, limit=rest), capacity, waiter.limit, lent)
             self._add_lent(key, rest)
             try:
                 yield
@@ -121,32 +122,32 @@ class ContainerMemory:
         finally:
             self._add_lent(key, borrowed)
 
-    def _add_lent(self, key: tuple[str, str] | None, megabytes: int) -> None:
-        """Add ``megabytes`` MB, fewer if negative, to what the task ``key`` names lends its
-        later containers; nothing for no task."""
+    def _add_lent(self, key: tuple[str, str] | None, memory: Memory) -> None:
+        """Add ``memory``, less if negative, to what the task ``key`` names lends its later
+        containers; nothing for no task."""
         if key is None:
             return
-        lent = self._lent.get(key, 0) + megabytes
-        if lent:
+        lent = self._lent.get(key, NO_MEMORY) + memory
+        if lent != NO_MEMORY:
             self._lent[key] = lent
         else:
             self._lent.pop(key, None)
 
-    async def _read_capacity(self) -> int | None:
-        """The MB the runner can give containers, found once; none without a runtime, or while
+    async def _read_capacity(self) -> Memory | None:
+        """The memory the runner can give containers, found once; none without a runtime, or while
         it can't be found, the failure recorded on the span current."""
         async with self._finding:
             if self._capacity is None and self._find_capacity is not None:
                 self._capacity = await _find(self._find_capacity)
             return self._capacity
 
-    async def _take(self, waiter: _Waiter, capacity: int, megabytes: int, lent: int) -> None:
-        """Hold ``waiter``'s limit, what it doesn't borrow of its whole ``megabytes`` from the
-        ``lent`` MB its asker's containers lend it, at once if it passes, else once it's let
+    async def _take(self, waiter: _Waiter, capacity: Memory, limit: Memory, lent: Memory) -> None:
+        """Hold ``waiter``'s limit, what it doesn't borrow of its whole ``limit`` from the
+        ``lent`` its asker's containers lend it, at once if it passes, else once it's let
         through, waiting in line meanwhile. Cancelled, it holds nothing."""
-        needs = [each.megabytes for each in self._line]
-        if is_passing_at_once(capacity, self._reserved, needs, megabytes, lent):
-            self._reserved += waiter.megabytes
+        needs = [each.limit for each in self._line]
+        if is_passing_at_once(capacity, self._reserved, needs, limit, lent):
+            self._reserved += waiter.limit
             return
         self._line.append(waiter)
         self.changed()
@@ -160,30 +161,30 @@ class ContainerMemory:
         """Take ``waiter``, cancelled, out of the line, or give back its limit if it was let
         through already."""
         if waiter.passed.is_set():
-            self._give_back(waiter.megabytes)
+            self._give_back(waiter.limit)
             return
         self._line.remove(waiter)
         self._admit()
         self.changed()
 
-    def _give_back(self, megabytes: int) -> None:
-        """Give back ``megabytes`` MB held, letting through those in line it makes room for."""
-        self._reserved -= megabytes
+    def _give_back(self, limit: Memory) -> None:
+        """Give back ``limit`` held, letting through those in line it makes room for."""
+        self._reserved -= limit
         if self._line:
             self._admit()
             self.changed()
 
     def _admit(self) -> None:
         """Let through, holding their limits, those at the head of the line that may pass."""
-        needs = [waiter.megabytes for waiter in self._line]
-        passing = self._line[: count_passing(self._capacity or 0, self._reserved, needs)]
+        needs = [waiter.limit for waiter in self._line]
+        passing = self._line[: count_passing(self._capacity or NO_MEMORY, self._reserved, needs)]
         for waiter in passing:
-            self._reserved += waiter.megabytes
+            self._reserved += waiter.limit
             waiter.passed.set()
         del self._line[: len(passing)]
 
 
-async def _find(find_capacity: FindCapacity) -> int | None:
+async def _find(find_capacity: FindCapacity) -> Memory | None:
     """The capacity ``find_capacity`` finds; none when the runtime fails, recorded on the span
     current."""
     try:

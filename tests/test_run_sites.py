@@ -14,6 +14,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, ContainerSpec
 from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.turn_specs import TASK_LABEL
 from orbit.protocol import TurnEndReason
@@ -89,7 +90,9 @@ async def test_turn_check_and_proof_containers_share_the_hosts_orbit_id_and_memo
     assert [state.status for state in board_of(session).tasks] == ["completed"]
     assert (len(proofs), count_turns(later), len(later) - count_turns(later)) == (2, 1, 2)
     specs = [*(spec for _, spec in proofs), *later]
-    assert {(spec.labels[STARTED_BY_LABEL], spec.memory_mb) for spec in specs} == {(ORBIT_ID, 2048)}
+    assert {(spec.labels[STARTED_BY_LABEL], spec.memory) for spec in specs} == {
+        (ORBIT_ID, convert_megabytes(2048))
+    }
     await session.close()
 
 

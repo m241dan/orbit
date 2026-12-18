@@ -18,7 +18,7 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import (
     HostPlace,
 )
-from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait, convert_megabytes
+from orbit.agent.domain.memory import MEMORY_RECHECK, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
@@ -37,7 +37,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import STEP, TRIGGERS, Call, FakeTree, Script, Steps, agents_for, board_of
 from tests.connection_helpers import joined, say, taken
-from tests.memory_fakes import GB, FakeMemory, MovedClock
+from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
 from tests.plane_fakes import FakeSource, idle, payloads
 from tests.waiting import eventually
 
@@ -114,7 +114,7 @@ async def test_a_coders_task_waits_for_memory_then_starts_once_enough_is_free() 
     await eventually(lambda: clock.sleeping == 1)
 
     task_id = first_task(host)
-    assert host.activity.waiting_for_memory == (MemoryWait(task_id, LOW, 2 * GB),)
+    assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
     wait = Activity(kind="waiting_for_memory", task_id=task_id, free_bytes=LOW, needed_bytes=2 * GB)
     assert wait in told_activity(connection)
     assert plane.coders_running == 1
@@ -142,7 +142,7 @@ async def test_a_check_run_waits_for_memory_holding_its_slot_then_runs() -> None
     await eventually(lambda: clock.sleeping == 1)
 
     task_id = first_task(host)
-    assert host.activity.waiting_for_memory == (MemoryWait(task_id, LOW, 2 * GB),)
+    assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
     assert plane.checks_running == 1
     assert steps.runs == []
     memory.free = 3 * GB
@@ -213,7 +213,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
 
     await asyncio.wait_for(idle(connection), 5)
     assert plane.coders_running == 0
-    assert host.activity.waiting_for_memory == (MemoryWait("review-1", LOW, 2 * GB),)
+    assert host.activity.waiting_for_memory == (wait_in_bytes("review-1", LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(timedelta(seconds=5))
     assert isinstance(await asyncio.wait_for(reviewing, 5), StepPassed)
@@ -298,7 +298,7 @@ async def test_a_startup_check_waits_for_memory_holding_its_slot_then_runs() -> 
     assert clock.slept == [MEMORY_RECHECK]
     assert steps.runs == []
     assert plane.checks_running == 1
-    assert background_waits(host) == (MemoryWait(None, LOW, 2 * GB),)
+    assert background_waits(host) == (wait_in_bytes(None, LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(MEMORY_RECHECK)
     await eventually(lambda: steps.runs == [STEP.name])
@@ -320,7 +320,7 @@ async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
     assert clock.slept == [MEMORY_RECHECK]
     assert steps.runs == []
     assert plane.checks_running == 1
-    assert background_waits(host) == (MemoryWait(None, LOW, 2 * GB),)
+    assert background_waits(host) == (wait_in_bytes(None, LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(MEMORY_RECHECK)
     await eventually(lambda: steps.runs == ["Soak"])
@@ -354,9 +354,13 @@ async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -
     await plane.close()
 
 
-async def capacity_of_4096() -> int:
+LIMIT = convert_megabytes(4096)
+"""Each container's memory limit, and the memory a runner can give containers."""
+
+
+async def capacity_of_4096() -> Memory:
     """A runner that can give containers 4096 MB."""
-    return 4096
+    return LIMIT
 
 
 async def test_with_habitats_the_free_memory_gate_is_left_unset() -> None:
@@ -378,14 +382,14 @@ async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity(
     plane = ControlPlane([host], parts=PlaneParts(container_capacity=capacity_of_4096))
     connection = await joined(plane, host=host)
     taken(connection)
-    other = host.container_memory.hold("b", "b-1", "t9", 4096)
+    other = host.container_memory.hold("b", "b-1", "t9", LIMIT)
     await other.__aenter__()
-    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", 4096)
+    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", LIMIT)
     entering = asyncio.create_task(waiting.__aenter__())
     await eventually(lambda: host.activity.waiting_for_memory != ())
 
-    needed = convert_megabytes(4096)
-    assert host.activity.waiting_for_memory == (MemoryWait("t1", 0, needed),)
+    needed = 4096 * 1024 * 1024
+    assert host.activity.waiting_for_memory == (wait_in_bytes("t1", 0, needed),)
     wait = Activity(kind="waiting_for_memory", task_id="t1", free_bytes=0, needed_bytes=needed)
     assert wait in told_activity(connection)
     await other.__aexit__(None, None, None)

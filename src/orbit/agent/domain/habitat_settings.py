@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
 from orbit.agent.domain.hosts import is_host_name, is_host_or_address, unwrap_ipv4_mapped
+from orbit.agent.domain.memory import Memory, convert_megabytes
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _UNIX_SCHEME = "unix://"
@@ -36,6 +37,10 @@ otherwise."""
 DEFAULT_MEMORY_MB = 4096
 """The memory limit, in MB, of each container a run or check starts, unless the user config
 says otherwise."""
+
+DEFAULT_MEMORY = convert_megabytes(DEFAULT_MEMORY_MB)
+"""The memory limit of each container a run or check starts, unless the user config says
+otherwise."""
 
 
 class HabitatSettings(BaseModel):
@@ -175,10 +180,10 @@ class HabitatSettings(BaseModel):
         return image
 
 
-def find_memory_limit(settings: HabitatSettings) -> int | None:
-    """The memory limit, in MB, of each container a run or check starts, as ``settings`` say;
-    none for ``0``, no limit."""
-    return settings.memory_mb or None
+def find_memory_limit(settings: HabitatSettings) -> Memory | None:
+    """The memory limit of each container a run or check starts, as ``settings`` say; none for
+    ``0``, no limit."""
+    return convert_megabytes(settings.memory_mb) if settings.memory_mb else None
 
 
 def find_runner_socket(runner: str) -> str:

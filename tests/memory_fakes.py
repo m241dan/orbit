@@ -4,6 +4,8 @@ test moves it on."""
 import asyncio
 from datetime import timedelta
 
+from orbit.agent.domain.memory import Memory, MemoryWait
+
 GB = 10**9
 """The bytes in a GB, as the memory gate counts them."""
 
@@ -16,10 +18,10 @@ class FakeMemory:
         self.free = free
         self.reads = 0
 
-    def read(self) -> int | None:
+    def read(self) -> Memory | None:
         """The free memory now."""
         self.reads += 1
-        return self.free
+        return None if self.free is None else Memory(bytes=self.free)
 
 
 class MovedClock:
@@ -50,3 +52,9 @@ class MovedClock:
         self.now += duration
         moved, self._moved = self._moved, asyncio.Event()
         moved.set()
+
+
+def wait_in_bytes(task_id: str | None, free: int, needed: int) -> MemoryWait:
+    """The wait of a run asked for by ``task_id`` while ``free`` bytes are free and it needs
+    ``needed``."""
+    return MemoryWait(task_id, Memory(bytes=free), Memory(bytes=needed))

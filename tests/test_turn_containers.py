@@ -40,7 +40,7 @@ from orbit.agent.domain.containers import (
     name_orbit,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -206,10 +206,10 @@ async def test_a_coder_turns_container_has_4096_mb_unless_its_run_site_says_othe
     assert run_site is not None
     tasks, task_id = queue(contained)
     await run_in_role_workspace(task_id, tasks, contained.desk)
-    contained.desk.run_site = replace(run_site, memory_mb=None)
+    contained.desk.run_site = replace(run_site, memory=None)
     await run_in_role_workspace(task_id, tasks, contained.desk)
 
-    assert [spec.memory_mb for spec in contained.specs] == [4096, None]
+    assert [spec.memory for spec in contained.specs] == [convert_megabytes(4096), None]
 
 
 async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container() -> None:
@@ -643,7 +643,7 @@ class HeldTurns:
 
 def gated_memory(contained: Contained, capacity: int = 8192) -> ContainerMemory:
     """The gate on ``contained``'s containers' limits, its runtime giving ``capacity`` MB."""
-    contained.runtime.memory_capacity = capacity
+    contained.runtime.memory_capacity = convert_megabytes(capacity)
     memory = ContainerMemory(contained.runtime.find_capacity)
     contained.desk.container_memory = lambda: memory
     return memory
@@ -662,7 +662,7 @@ async def test_a_third_turn_waits_for_memory_until_the_first_container_is_remove
     await eventually(lambda: len(held.gates) == 2 and memory.find_waits(WORKSPACE, "") != ())
     [wait] = memory.find_waits(WORKSPACE, "")
 
-    assert wait.free == 0
+    assert wait.free == NO_MEMORY
     assert wait.needed == convert_megabytes(4096)
     assert len(contained.runtime.started) == 2
     held.gates[0].set()
@@ -680,7 +680,7 @@ async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     contained = make_contained(held.play, held.play, held.play)
     run_site = contained.desk.run_site
     assert run_site is not None
-    contained.desk.run_site = replace(run_site, memory_mb=None)
+    contained.desk.run_site = replace(run_site, memory=None)
     memory = gated_memory(contained, capacity=1024)
     tasks = Tasks(TaskBoard(), contained.desk.publish)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]

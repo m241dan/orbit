@@ -12,6 +12,7 @@ import pytest
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace, HostPlace
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
@@ -114,9 +115,12 @@ async def test_without_a_runtime_a_task_and_a_set_run_their_steps_on_the_host() 
     assert runtime.started == []
 
 
-@pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None), (2048, 2048)])
+@pytest.mark.parametrize(
+    ("memory_mb", "limit"),
+    [(4096, convert_megabytes(4096)), (0, None), (2048, convert_megabytes(2048))],
+)
 async def test_a_tasks_verification_steps_have_the_habitats_memory_limit(
-    memory_mb: int, limit: int | None
+    memory_mb: int, limit: Memory | None
 ) -> None:
     runtime = FakeBuildRuntime()
     steps = PlacedSteps()
@@ -133,9 +137,7 @@ async def test_a_tasks_verification_steps_have_the_habitats_memory_limit(
     assert [step_run.name for step_run in runs] == ["Lint", "Tests"]
     assert all(isinstance(place, ContainerPlace) for place in places)
     assert {
-        started[place.container_id].memory_mb
-        for place in places
-        if isinstance(place, ContainerPlace)
+        started[place.container_id].memory for place in places if isinstance(place, ContainerPlace)
     } == {limit}
 
 

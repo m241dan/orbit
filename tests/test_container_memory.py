@@ -11,7 +11,7 @@ import pytest
 
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory, hold_nothing
 from orbit.agent.application.ports import RuntimeFailed
-from orbit.agent.domain.memory import MEGABYTE, MemoryWait
+from orbit.agent.domain.memory import Memory, MemoryWait, convert_megabytes
 from orbit.tracing import SpanEventName, use_span
 from tests.habitat_fakes import EventSpan
 from tests.waiting import eventually
@@ -32,12 +32,12 @@ class FakeCapacity:
         self.failing = False
         self.finds = 0
 
-    async def find(self) -> int:
+    async def find(self) -> Memory:
         """The capacity, or a failure."""
         self.finds += 1
         if self.failing:
             raise RuntimeFailed(CAPACITY_FAILURE)
-        return self.megabytes
+        return convert_megabytes(self.megabytes)
 
 
 class Container:
@@ -46,7 +46,7 @@ class Container:
     once it holds them."""
 
     def __init__(self, memory: ContainerMemory, asker: str, megabytes: int | None = LIMIT) -> None:
-        self.held = memory.hold("a", "s", asker, megabytes)
+        self.held = memory.hold("a", "s", asker, _mb(megabytes))
         self.started = asyncio.Event()
         self._removed = asyncio.Event()
         self.task: asyncio.Task[None] | None = None
@@ -86,7 +86,12 @@ async def waiting(memory: ContainerMemory, asker: str, megabytes: int = LIMIT) -
 
 def wait_of(asker: str, free: int, needed: int = LIMIT) -> MemoryWait:
     """The wait shown for ``asker``, with ``free`` MB left and ``needed`` MB its limit."""
-    return MemoryWait(asker, free * MEGABYTE, needed * MEGABYTE)
+    return MemoryWait(asker, convert_megabytes(free), convert_megabytes(needed))
+
+
+def _mb(megabytes: int | None) -> Memory | None:
+    """``megabytes`` MB of memory; none for no limit."""
+    return None if megabytes is None else convert_megabytes(megabytes)
 
 
 async def cancelled(container: Container) -> None:
@@ -140,7 +145,7 @@ async def test_a_container_let_through_but_cancelled_before_it_starts_gives_its_
     None
 ):
     memory = ContainerMemory(FakeCapacity().find)
-    first = memory.hold("a", "s", "t1", LIMIT)
+    first = memory.hold("a", "s", "t1", _mb(LIMIT))
     await first.__aenter__()
     second = await started(memory, "t2")
     third = await waiting(memory, "t3")
@@ -261,7 +266,7 @@ async def test_a_change_is_noted_as_containers_start_and_stop_waiting_and_as_lim
 async def test_a_sessions_waits_leave_out_other_sessions_and_workspaces() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     first = await started(memory, "t1")
-    other = memory.hold("b", "s", "t2", LIMIT)
+    other = memory.hold("b", "s", "t2", _mb(LIMIT))
     entering = asyncio.create_task(enter(other))
     await eventually(lambda: memory.find_waits("b", "s") != ())
 
@@ -280,7 +285,7 @@ async def enter(held: AbstractAsyncContextManager[None]) -> None:
 
 
 async def test_the_unlimited_gate_and_holding_nothing_never_wait() -> None:
-    async with UNLIMITED.hold("a", "s", "t1", LIMIT), hold_nothing(LIMIT):
+    async with UNLIMITED.hold("a", "s", "t1", _mb(LIMIT)), hold_nothing(_mb(LIMIT)):
         assert UNLIMITED.find_waits("a", "s") == ()
 
 
@@ -332,7 +337,7 @@ async def test_a_nested_check_and_its_turn_ended_give_everything_back_to_the_nex
 async def test_a_check_borrows_only_from_its_own_workspaces_task() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     turn = await started(memory, "t1")
-    other = asyncio.create_task(enter(memory.hold("b", "s", "t1", LIMIT)))
+    other = asyncio.create_task(enter(memory.hold("b", "s", "t1", _mb(LIMIT))))
     await eventually(lambda: memory.find_waits("b", "s") != ())
 
     assert memory.find_waits("b", "s") == (wait_of("t1", 0),)

@@ -27,7 +27,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import MemoryWait, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
@@ -201,13 +201,18 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
     task_id = board.add(TaskSpec(prompt="a"))
     verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
     record = proven_on("sha256:a")
-    for memory_mb in (4096, None):
-        run_site = RunSite(runtime, memory_mb=memory_mb)
+    for memory in (convert_megabytes(4096), None):
+        run_site = RunSite(runtime, memory=memory)
         site = ContainerSite(run_site, "w1", MIRROR, lambda: record, FakeCheckouts())
         verifier.images = StepImages(site)
         assert await verifier.check(task_id, None, CHECKOUT) is None
 
-    assert [spec.memory_mb for _, spec in runtime.started] == [4096, 4096, None, None]
+    assert [spec.memory for _, spec in runtime.started] == [
+        convert_megabytes(4096),
+        convert_megabytes(4096),
+        None,
+        None,
+    ]
 
 
 async def test_a_run_check_runs_in_a_fresh_container_from_the_runs_digest() -> None:
@@ -440,7 +445,8 @@ async def test_a_named_sets_mirror_checkout_that_cannot_be_dropped_leaves_its_ou
 
 async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once_its_free() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    runtime.memory_capacity = 4096
+    limit = convert_megabytes(4096)
+    runtime.memory_capacity = limit
     memory = ContainerMemory(runtime.find_capacity)
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
@@ -451,15 +457,15 @@ async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once
     )
     slots = CheckSlots()
     verifier.seat = CheckSeat(
-        lambda: slots, "w1", lambda: "s", containers=lambda: memory, megabytes=4096
+        lambda: slots, "w1", lambda: "s", containers=lambda: memory, limit=limit
     )
-    other = memory.hold("w2", "s", "t9", 4096)
+    other = memory.hold("w2", "s", "t9", limit)
     await other.__aenter__()
 
     checking = asyncio.create_task(verifier.check(task_id, None, CHECKOUT))
     await eventually(lambda: memory.find_waits("w1", "s") != ())
 
-    assert memory.find_waits("w1", "s") == (MemoryWait(task_id, 0, convert_megabytes(4096)),)
+    assert memory.find_waits("w1", "s") == (MemoryWait(task_id, NO_MEMORY, limit),)
     assert runtime.started == []
     await other.__aexit__(None, None, None)
     assert await asyncio.wait_for(checking, 5) is None

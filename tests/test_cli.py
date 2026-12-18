@@ -64,6 +64,7 @@ from orbit.agent.application.run_mounts import RunSite
 from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
 from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
@@ -1138,12 +1139,12 @@ def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_en
     (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {str(enabled).lower()}\n")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     runtime = FakeBuildRuntime()
-    runtime.memory_capacity = 4096
+    runtime.memory_capacity = convert_megabytes(4096)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [session] = launched
-    assert asyncio.run(is_gating(session.container_memory, 4096)) is enabled
+    assert asyncio.run(is_gating(session.container_memory, convert_megabytes(4096))) is enabled
 
 
 def test_chat_labels_its_runs_with_its_own_orbit_id(

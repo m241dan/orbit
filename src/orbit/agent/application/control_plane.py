@@ -61,7 +61,7 @@ from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.listings import LOCAL_BROWSING
-from orbit.agent.domain.memory import convert_to_bytes
+from orbit.agent.domain.memory import Memory, convert_gigabytes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
@@ -221,7 +221,7 @@ class _ServedHosts:
             await host.hold_auto(session)
 
 
-def _read_no_memory() -> int | None:
+def _read_no_memory() -> Memory | None:
     """Read no free memory: it isn't known."""
     return None
 
@@ -490,7 +490,7 @@ class ControlPlane:
         ``gigabytes`` GB of memory is free, or start them whatever is free if it's none; nothing
         while the gate on containers' limits counts memory instead."""
         if self._container_capacity is None:
-            self._memory.set_needed(convert_to_bytes(gigabytes))
+            self._memory.set_needed(convert_gigabytes(gigabytes))
 
     @property
     def checks_running(self) -> int:

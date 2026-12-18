@@ -21,6 +21,7 @@ from orbit.agent.domain.containers import (
     label_run,
     name_orbit,
 )
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_networks import GATEWAY_LABEL
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.tracing import SpanName
@@ -40,7 +41,7 @@ CHAT = name_orbit("chat", "/home/me/.local/state/orbit")
 def turn_of(orbit_id: str) -> ContainerSpec:
     """The container of a coder's turn the orbit ``orbit_id`` started."""
     turn = TurnFacts(WORKSPACE, "7", "coder", "agent-3", orbit_id)
-    return build_turn_spec(TurnSpecParts("sha256:slice", (), {}, turn, 4096))
+    return build_turn_spec(TurnSpecParts("sha256:slice", (), {}, turn, convert_megabytes(4096)))
 
 
 LEFTOVER = turn_of(SERVE)
@@ -52,7 +53,7 @@ GATEWAY = ContainerSpec(
     binds=(),
     env={},
     network=RunNetwork(WORKSPACE),
-    memory_mb=None,
+    memory=None,
     cpus=None,
     labels={GATEWAY_LABEL: "http://orbit:18779/mcp"},
 )

@@ -13,6 +13,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
     label_run,
 )
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import AGENT_HOME
 
 TASK_LABEL = "orbit.task"
@@ -45,14 +46,14 @@ class TurnFacts:
 class TurnSpecParts:
     """What a turn's container is made of: the ``image`` it starts from, its ``binds``, its
     place's and its runtime's state, and the ``home_files`` written into its home, for the
-    turn ``turn``, with at most ``memory_mb`` MB of memory when set, and the variables ``env``,
+    turn ``turn``, with at most ``memory`` of memory when set, and the variables ``env``,
     those sending its traffic through the gateway's proxy and keeping its runtime quiet."""
 
     image: str
     binds: tuple[BindMount, ...]
     home_files: Mapping[str, str]
     turn: TurnFacts
-    memory_mb: int | None
+    memory: Memory | None
     env: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -79,7 +80,7 @@ def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
         binds=parts.binds,
         env={**parts.env, "HOME": AGENT_HOME},
         network=RunNetwork(parts.turn.workspace_id),
-        memory_mb=parts.memory_mb,
+        memory=parts.memory,
         cpus=None,
         labels=label_turn(parts.turn),
         identity="mapped",

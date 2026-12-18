@@ -14,6 +14,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
@@ -118,8 +119,8 @@ class AddressingRuntime:
         """Remove ``workspace_id``'s run network, as the runtime does."""
         await self._runtime.remove_network(workspace_id)
 
-    async def find_capacity(self) -> int:
-        """The memory, in MB, the runtime can give containers."""
+    async def find_capacity(self) -> Memory:
+        """The memory the runtime can give containers."""
         return await self._runtime.find_capacity()
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:

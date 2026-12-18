@@ -24,6 +24,7 @@ from orbit.agent.domain.containers import (
     ContainerSpec,
     RunNetwork,
 )
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
@@ -69,8 +70,8 @@ class SliceAsked:
     labels: Mapping[str, str]
 
 
-FAKE_CAPACITY = 16384
-"""The memory, in MB, a :class:`FakeBuildRuntime` can give containers at first."""
+FAKE_CAPACITY = convert_megabytes(16384)
+"""The memory a :class:`FakeBuildRuntime` can give containers at first."""
 
 
 class FakeBuildRuntime:
@@ -93,7 +94,7 @@ class FakeBuildRuntime:
     :attr:`gateways` and answered with :attr:`gateway_url`, at first :data:`GATEWAY_URL`, or,
     while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
     asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
-    set, when it raises with it. Its capacity is :attr:`memory_capacity` MB, at first
+    set, when it raises with it. Its capacity is :attr:`memory_capacity`, at first
     :data:`FAKE_CAPACITY`. It runs no commands, and lists no processes."""
 
     def __init__(
@@ -205,7 +206,7 @@ class FakeBuildRuntime:
             raise RuntimeFailed(self.gateway_failure)
         return self.gateway_url
 
-    async def find_capacity(self) -> int:
+    async def find_capacity(self) -> Memory:
         return self.memory_capacity
 
     async def remove_network(self, workspace_id: str) -> None:
@@ -229,14 +230,14 @@ class FakeBuildRuntime:
         return removed
 
 
-async def is_gating(memory: ContainerMemory, megabytes: int) -> bool:
-    """Whether ``memory`` holds a second container of ``megabytes`` MB waiting while a first
+async def is_gating(memory: ContainerMemory, limit: Memory) -> bool:
+    """Whether ``memory`` holds a second container limited to ``limit`` waiting while a first
     holds as much, rather than letting it start at once."""
-    async with memory.hold("w", "s", "t1", megabytes):
+    async with memory.hold("w", "s", "t1", limit):
         entered = asyncio.Event()
 
         async def hold_second() -> None:
-            async with memory.hold("w", "s", "t2", megabytes):
+            async with memory.hold("w", "s", "t2", limit):
                 entered.set()
 
         second = asyncio.create_task(hold_second())

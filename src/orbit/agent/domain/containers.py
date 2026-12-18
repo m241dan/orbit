@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orbit.agent.domain.memory import Memory
+
 MountMode = Literal["read-only", "writable", "overlay"]
 """How a bind is mounted: read-only, writable, or as an overlay whose writes stay in the
 container."""
@@ -78,7 +80,7 @@ class BindMount:
 @dataclass(frozen=True)
 class ContainerSpec:
     """A container running ``image`` as ``user``, with ``binds``, the variables ``env``, the
-    ``network``, at most ``memory_mb`` megabytes of memory and ``cpus`` CPUs when set, and
+    ``network``, at most ``memory`` of memory and ``cpus`` CPUs when set, and
     ``labels`` beside the runner's own; with the ``identity`` ``"mapped"``, it runs as the
     mapped user instead of ``user``. ``home_files`` maps paths relative to its user's home to
     the text the runner writes there, as that user, before it answers that it started."""
@@ -88,7 +90,7 @@ class ContainerSpec:
     binds: tuple[BindMount, ...]
     env: Mapping[str, str]
     network: Network
-    memory_mb: int | None
+    memory: Memory | None
     cpus: float | None
     labels: Mapping[str, str]
     identity: Identity = "image"

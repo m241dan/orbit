@@ -1223,7 +1223,7 @@ class WorkspaceHost:
             lambda: self._keeper.id,
             lambda: self.memory_gate,
             lambda: self.container_memory,
-            self._images.memory_mb,
+            self._images.memory,
         )
 
     def _make_coder_seat(self) -> CoderSeat:
@@ -1250,7 +1250,7 @@ class WorkspaceHost:
             lambda: BACKGROUND,
             lambda: self.memory_gate,
             lambda: self.container_memory,
-            self._images.memory_mb,
+            self._images.memory,
         )
 
     def _merge_holds(

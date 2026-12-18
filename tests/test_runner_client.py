@@ -32,6 +32,7 @@ from orbit.agent.domain.containers import (
 from orbit.agent.domain.egress import EgressList, GatewayAllowances, NetworkEgress
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -70,7 +71,7 @@ SPEC = ContainerSpec(
     binds=(),
     env={},
     network="open",
-    memory_mb=None,
+    memory=None,
     cpus=None,
     labels={},
 )
@@ -210,8 +211,8 @@ async def test_find_capacity_answers_the_memory_the_runner_can_give(tmp_path: Pa
     runner, _ = make_runner(tmp_path, {})
     socket_path = tmp_path / "r.sock"
 
-    async with served(socket_path, runner, lambda: 6000):
-        assert await RunnerClient(socket_path).find_capacity() == 6000
+    async with served(socket_path, runner, lambda: convert_megabytes(6000)):
+        assert await RunnerClient(socket_path).find_capacity() == convert_megabytes(6000)
 
 
 async def test_a_runner_that_cant_find_its_capacity_fails_saying_so(tmp_path: Path) -> None:
@@ -254,7 +255,7 @@ async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Pat
         binds=(BindMount(str(root), "/work", "read-only"),),
         env={"A": "b"},
         network="none",
-        memory_mb=512,
+        memory=convert_megabytes(512),
         cpus=1.5,
         labels={"kind": "turn"},
     )
@@ -328,7 +329,7 @@ async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(
         binds=(BindMount(str(tmp_path), "/work", "writable"),),
         env={},
         network="open",
-        memory_mb=None,
+        memory=None,
         cpus=None,
         labels={},
     )

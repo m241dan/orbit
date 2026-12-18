@@ -22,6 +22,7 @@ from orbit.agent.domain.containers import (
     Network,
     RunNetwork,
 )
+from orbit.agent.domain.memory import NO_MEMORY
 from orbit.agent.domain.runner_networks import check_run_network, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
@@ -209,8 +210,8 @@ def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
     """Why ``spec``'s memory or CPU limit is refused, if it is."""
     return (
         *(
-            (f"the memory limit {spec.memory_mb} MB isn't positive",)
-            if spec.memory_mb is not None and spec.memory_mb <= 0
+            (f"the memory limit {spec.memory.megabytes} MB isn't positive",)
+            if spec.memory is not None and spec.memory <= NO_MEMORY
             else ()
         ),
         *(
@@ -458,7 +459,7 @@ def _build_limit_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ..
     when a run network, and limit its memory and CPUs, as it asks."""
     return (
         *_build_network_arguments(spec.network, runner_id),
-        *(("--memory", f"{spec.memory_mb}m") if spec.memory_mb is not None else ()),
+        *(("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()),
         *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
     )
 

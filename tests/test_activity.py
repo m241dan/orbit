@@ -15,7 +15,7 @@ from orbit.agent.domain.activity import (
     reported,
     switch_refusal,
 )
-from orbit.agent.domain.memory import MemoryWait
+from orbit.agent.domain.memory import Memory, MemoryWait
 from orbit.protocol import PLANNER
 from orbit.protocol import Activity as Reported
 
@@ -154,7 +154,7 @@ def test_everything_in_progress_is_reported_in_order_with_its_task() -> None:
         waiting_for_checks=(CheckPlace("t1", 1),),
         checks_busy=2,
         lane_tasks=("t4",),
-        waiting_for_memory=(MemoryWait("t1", 1, 2),),
+        waiting_for_memory=(MemoryWait("t1", Memory(bytes=1), Memory(bytes=2)),),
     )
 
     assert reported(activity) == (
@@ -246,7 +246,10 @@ def test_each_waiting_task_is_reported_once_at_its_first_place_in_line_order() -
 
 
 def test_each_run_waiting_for_memory_is_reported_with_what_is_free_and_needed() -> None:
-    waits = (MemoryWait("t1", 1, 2), MemoryWait(None, 1, 2))
+    waits = (
+        MemoryWait("t1", Memory(bytes=1), Memory(bytes=2)),
+        MemoryWait(None, Memory(bytes=1), Memory(bytes=2)),
+    )
     activity = Activity(tasks=True, task_id="t1", waiting_for_memory=waits)
 
     assert reported(activity) == (

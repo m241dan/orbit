@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.memory_gate import UNGATED, MemoryGate
 from orbit.agent.domain.activity import CheckPlace
+from orbit.agent.domain.memory import Memory
 from orbit.execution.slots import Seat, Slots
 
 BACKGROUND = ""
@@ -40,13 +41,13 @@ class CheckSeat(Seat):
     """A workspace's seat at the check slots ``slots`` gives, for the workspace ``group``'s
     session ``member`` says, the open one or :data:`BACKGROUND`, at the ``memory`` gate, none
     by default, and at the gate on ``containers``' limits, none by default, where each run holds
-    a container's limit of ``megabytes`` MB, if any. A place dropped from the line, or a wait
+    a container's ``limit``, if any. A place dropped from the line, or a wait
     for memory dropped, ends :meth:`hold`'s wait cancelled, running nothing, as a run whose wait
     for a coder was dropped ends."""
 
     memory: Callable[[], MemoryGate] = _find_ungated
     containers: Callable[[], ContainerMemory] = _find_unlimited
-    megabytes: int | None = None
+    limit: Memory | None = None
 
     @asynccontextmanager
     async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
@@ -57,7 +58,7 @@ class CheckSeat(Seat):
         async with super().hold(asker):
             if not await self.memory().wait(self.group, self.member(), asker):
                 raise asyncio.CancelledError
-            async with self.containers().hold(self.group, self.member(), asker, self.megabytes):
+            async with self.containers().hold(self.group, self.member(), asker, self.limit):
                 yield
 
     def drop(self) -> None:

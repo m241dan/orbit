@@ -6,8 +6,8 @@ import asyncio
 from datetime import timedelta
 
 from orbit.agent.application.memory_gate import UNGATED, MemoryGate, MemorySeat
-from orbit.agent.domain.memory import MemoryWait
-from tests.memory_fakes import GB, FakeMemory, MovedClock
+from orbit.agent.domain.memory import Memory, MemoryWait
+from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
 from tests.waiting import eventually
 
 FIVE_SECONDS = timedelta(seconds=5)
@@ -16,7 +16,7 @@ FIVE_SECONDS = timedelta(seconds=5)
 def gate_over(memory: FakeMemory, clock: MovedClock, needed: int | None = 2 * GB) -> MemoryGate:
     """A gate reading ``memory``, sleeping on ``clock``, needing ``needed`` bytes free."""
     gate = MemoryGate(memory.read, clock.sleep)
-    gate.set_needed(needed)
+    gate.set_needed(None if needed is None else Memory(bytes=needed))
     return gate
 
 
@@ -60,7 +60,7 @@ async def test_a_run_waits_while_too_little_is_free_and_starts_once_enough_is() 
     passing = asyncio.create_task(gate.wait("a", "a-1", "t1"))
     await eventually(lambda: clock.sleeping == 1)
 
-    assert gate.find_waits("a", "a-1") == (MemoryWait("t1", int(1.2 * GB), 2 * GB),)
+    assert gate.find_waits("a", "a-1") == (wait_in_bytes("t1", int(1.2 * GB), 2 * GB),)
     memory.free = 3 * GB
     clock.move(FIVE_SECONDS)
 
@@ -85,8 +85,8 @@ async def test_a_run_keeps_waiting_with_no_timeout_noting_each_new_reading() -> 
 
     assert not passing.done()
     assert changes == [
-        (MemoryWait(None, GB, 2 * GB),),
-        (MemoryWait(None, int(1.5 * GB), 2 * GB),),
+        (wait_in_bytes(None, GB, 2 * GB),),
+        (wait_in_bytes(None, int(1.5 * GB), 2 * GB),),
     ]
     passing.cancel()
     await asyncio.gather(passing, return_exceptions=True)
@@ -144,7 +144,7 @@ async def test_a_session_seat_waits_and_drops_for_the_session_it_names() -> None
     passing = asyncio.create_task(seat.wait("t1"))
     await eventually(lambda: clock.sleeping == 1)
 
-    assert seat.waits == (MemoryWait("t1", GB, 2 * GB),)
+    assert seat.waits == (wait_in_bytes("t1", GB, 2 * GB),)
     seat.drop()
 
     assert not await asyncio.wait_for(passing, 5)
@@ -193,7 +193,7 @@ async def test_many_runs_waiting_share_one_reading_and_one_change_per_recheck() 
 
     assert memory.reads == reads + 1
     assert changes == [reads + 1]
-    assert {wait.free for wait in gate.find_waits("a", "a-1")} == {int(1.5 * GB)}
+    assert {wait.free.bytes for wait in gate.find_waits("a", "a-1")} == {int(1.5 * GB)}
     await stopped(runs)
 
 
@@ -210,7 +210,7 @@ async def test_a_reading_that_moves_less_than_a_tenth_of_a_gb_notes_no_change() 
     await slept(clock, 4)
 
     assert changes == []
-    assert {wait.free for wait in gate.find_waits("a", "a-1")} == {1_200_000_000}
+    assert {wait.free.bytes for wait in gate.find_waits("a", "a-1")} == {1_200_000_000}
     await stopped(runs)
 
 
@@ -281,15 +281,15 @@ async def test_a_reading_that_fails_ends_every_wait_with_its_error() -> None:
     clock = MovedClock()
     readings = iter((GB, GB))
 
-    def read() -> int | None:
+    def read() -> Memory | None:
         """``GB`` for each run's first reading, then failing."""
         found = next(readings, None)
         if found is None:
             raise OSError("meminfo vanished")
-        return found
+        return Memory(bytes=found)
 
     gate = MemoryGate(read, clock.sleep)
-    gate.set_needed(2 * GB)
+    gate.set_needed(Memory(bytes=2 * GB))
     runs = [asyncio.create_task(gate.wait("a", "a-1")) for _ in range(2)]
     await slept(clock, 1)
 

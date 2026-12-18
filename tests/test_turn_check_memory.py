@@ -13,6 +13,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.containers import WORKSPACE_LABEL
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.turn_specs import TASK_LABEL
 from orbit.protocol import TurnEndReason
 from tests.agent_fakes import (
@@ -85,7 +86,7 @@ def turn_containers(runtime: FakeBuildRuntime) -> list[str]:
 
 async def test_a_turn_holding_the_whole_capacity_runs_its_own_check_and_verification() -> None:
     runtime, steps, coder = FakeBuildRuntime(), PlacedSteps(), CheckingCoder()
-    runtime.memory_capacity = ON.memory_mb
+    runtime.memory_capacity = convert_megabytes(ON.memory_mb)
     session = contained(runtime, steps, coder)
     await built(session)
     proofs = len(steps.runs)

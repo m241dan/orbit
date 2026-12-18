@@ -116,6 +116,13 @@ memory free is what the limits held leave of the capacity (`0` when they fill it
 needed the run's limit, a MB being 2²⁰ bytes, so with 8 GB of capacity and two 4096 MB turns
 running, a third shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB`.
 
+Both gates count memory in one unit type, `Memory` (in `orbit.agent.domain.memory`): an amount in
+bytes, ordered and added, made from MB by `convert_megabytes` and read back in whole MB, rounded
+down, by its `megabytes`, the one place a MB's bytes are defined. The capacity, the limits held
+and lent, the free memory read and what a wait shows are all `Memory`, so the gate's arithmetic
+can't mix MB with bytes; MB as plain numbers stay only at the edges: `[habitats] memory_mb`,
+`orbit runner --memory-mb`, the runner wire's `memory_mb` fields and Podman's `--memory <n>m`.
+
 An agent's `run_check` and its `complete_task` verification run while its turn is still live,
 the turn's container holding its limit, so a container asked for by a task whose containers in
 that workspace already hold limits, as that check run's is, borrows them rather than waiting behind them, which would wait

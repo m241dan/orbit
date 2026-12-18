@@ -333,8 +333,8 @@ on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), a
 longer than the client's `limit` in pieces of that length. `remove_images(workspace_id, keep)`
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
 `remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
-`find_capacity()` returns the memory, in MB, the runtime can give containers, a `capacity`
-request. `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
+`find_capacity()` returns the memory the runtime can give containers, a `Memory` made from the
+MB a `capacity` request answers. `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
 `upstream_port`, `workspace_id`, `egress` and `report_token`), readies the gateway, tells its
 proxy what that workspace's runs may reach, and returns the MCP URL runs on its run network reach
 Orbit at (see [The gateway](gateway.md)). `RunnerClient`

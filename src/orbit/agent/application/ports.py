@@ -22,6 +22,7 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
@@ -84,11 +85,11 @@ ReadChecks = Callable[[str], ConfiguredChecks]
 """Reads the checks the project's config in a directory sets now: its task checks, named sets,
 setup and triggers; raises :class:`ChecksUnreadable` when it can't be read or is invalid."""
 
-ReadAvailableMemory = Callable[[], int | None]
-"""Reads the bytes of memory free for new work now; none where that can't be read."""
+ReadAvailableMemory = Callable[[], Memory | None]
+"""Reads the memory free for new work now; none where that can't be read."""
 
-FindCapacity = Callable[[], Awaitable[int]]
-"""Finds the memory, in MB, the habitat runtime can give containers. Raises
+FindCapacity = Callable[[], Awaitable[Memory]]
+"""Finds the memory the habitat runtime can give containers. Raises
 :class:`RuntimeFailed` when it can't find it or the runtime doesn't answer."""
 
 PruneContainers = Callable[[Mapping[str, str]], Awaitable[None]]
@@ -529,8 +530,8 @@ class HabitatRuntime(Protocol):
         """
         ...
 
-    async def find_capacity(self) -> int:
-        """The memory, in MB, the runtime can give containers.
+    async def find_capacity(self) -> Memory:
+        """The memory the runtime can give containers.
 
         Raises :class:`RuntimeFailed` when it can't find it or the runtime doesn't answer.
         """

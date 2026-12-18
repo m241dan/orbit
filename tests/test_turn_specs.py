@@ -5,6 +5,7 @@ alone, labelled with its workspace, task, role and turn."""
 from dataclasses import replace
 
 from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, BindMount, RunNetwork
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.turn_specs import (
     ROLE_LABEL,
@@ -17,7 +18,9 @@ from orbit.agent.domain.turn_specs import (
 
 TURN = TurnFacts("ws1", "7", "coder", "agent-3", "serve-0123456789abcdef")
 BIND = BindMount("/state/checkouts/ws1/coder", "/state/checkouts/ws1/coder", "writable")
-PARTS = TurnSpecParts("sha256:slice", (BIND,), {".claude/settings.json": "{}\n"}, TURN, 4096)
+PARTS = TurnSpecParts(
+    "sha256:slice", (BIND,), {".claude/settings.json": "{}\n"}, TURN, convert_megabytes(4096)
+)
 
 
 def test_a_turns_container_runs_its_image_as_the_mapped_user_on_its_run_network() -> None:
@@ -28,7 +31,7 @@ def test_a_turns_container_runs_its_image_as_the_mapped_user_on_its_run_network(
         RunNetwork("ws1"),
     )
     assert (spec.binds, spec.env) == ((BIND,), {"HOME": AGENT_HOME})
-    assert (spec.memory_mb, spec.cpus) == (4096, None)
+    assert (spec.memory, spec.cpus) == (convert_megabytes(4096), None)
 
 
 def test_a_turns_container_gets_its_variables_beside_its_home() -> None:
@@ -40,7 +43,7 @@ def test_a_turns_container_gets_its_variables_beside_its_home() -> None:
 
 
 def test_a_turns_container_without_a_memory_limit_has_none() -> None:
-    assert build_turn_spec(replace(PARTS, memory_mb=None)).memory_mb is None
+    assert build_turn_spec(replace(PARTS, memory=None)).memory is None
 
 
 def test_a_turns_container_gets_its_home_files() -> None:

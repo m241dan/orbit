@@ -101,10 +101,10 @@ async def enter_turn_container(
         )
         home_files = site.launcher.build_home_files(launch)
         env = build_turn_env(route.env, turn.runtime)
-        parts = TurnSpecParts(image, binds, home_files, facts, run.memory_mb, env)
+        parts = TurnSpecParts(image, binds, home_files, facts, run.memory, env)
         spec = build_turn_spec(parts)
         async with (
-            site.hold_memory(run.memory_mb),
+            site.hold_memory(run.memory),
             enter_container(run.runtime, spec) as container_id,
         ):
             place = ContainerPlace(container_id, turn.place.workdir)

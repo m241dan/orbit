@@ -94,7 +94,7 @@ def make_spec(*binds: BindMount) -> ContainerSpec:
         binds=binds,
         env={"A": "1"},
         network="open",
-        memory_mb=None,
+        memory=None,
         cpus=None,
         labels={"orbit.test": "x"},
     )

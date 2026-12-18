@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.memory import (
-    convert_to_bytes,
+    Memory,
+    convert_gigabytes,
     convert_to_shown_memory,
     is_short_of_memory,
     parse_available_memory,
@@ -25,7 +26,7 @@ def test_the_memory_available_is_read_from_meminfo_in_bytes(tmp_path: Path) -> N
     meminfo = tmp_path / "meminfo"
     meminfo.write_text(SAMPLE)
 
-    assert read_available_memory(meminfo) == 8123456 * 1024
+    assert read_available_memory(meminfo) == Memory(bytes=8123456 * 1024)
 
 
 def test_a_missing_meminfo_reads_as_unknown(tmp_path: Path) -> None:
@@ -61,14 +62,14 @@ def test_an_unparsable_available_line_reads_as_unknown(text: str) -> None:
 def test_a_run_waits_only_while_less_is_known_free_than_a_gate_needs(
     free: int | None, needed: int | None, waits: bool
 ) -> None:
-    assert is_short_of_memory(free, needed) is waits
+    assert is_short_of_memory(_in_bytes(free), _in_bytes(needed)) is waits
 
 
 @pytest.mark.parametrize(
     ("gigabytes", "count"), [(2, 2_000_000_000), (0.5, 500_000_000), (0, 0), (None, None)]
 )
 def test_a_gate_in_gb_counts_in_bytes(gigabytes: float | None, count: int | None) -> None:
-    assert convert_to_bytes(gigabytes) == count
+    assert convert_gigabytes(gigabytes) == _in_bytes(count)
 
 
 @pytest.mark.parametrize(
@@ -83,5 +84,11 @@ def test_a_gate_in_gb_counts_in_bytes(gigabytes: float | None, count: int | None
     ],
 )
 def test_free_memory_is_rounded_to_the_tenth_of_a_gb_it_is_shown_to(free: int, shown: int) -> None:
-    assert convert_to_shown_memory(free) == shown
-    assert word_gigabytes(convert_to_shown_memory(free)) == word_gigabytes(free)
+    shown_memory = convert_to_shown_memory(Memory(bytes=free))
+    assert shown_memory == Memory(bytes=shown)
+    assert word_gigabytes(shown_memory.bytes) == word_gigabytes(free)
+
+
+def _in_bytes(count: int | None) -> Memory | None:
+    """``count`` bytes of memory; none for none."""
+    return None if count is None else Memory(bytes=count)

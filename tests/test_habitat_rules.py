@@ -63,6 +63,7 @@ from orbit.agent.domain.habitats import (
     word_rebuild_reason,
     word_record_save_failure,
 )
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
 from orbit.protocol.habitats import (
@@ -820,7 +821,7 @@ PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gat
 
 def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_only() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
-    run = StepRun("w1", "serve-1", 4096, PROXIED)
+    run = StepRun("w1", "serve-1", convert_megabytes(4096), PROXIED)
     assert build_proof_spec(run, "sha256:slice", mounts) == ContainerSpec(
         image="sha256:slice",
         user="0:0",
@@ -830,7 +831,7 @@ def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_
         ),
         env=PROXIED,
         network=RunNetwork("w1"),
-        memory_mb=4096,
+        memory=convert_megabytes(4096),
         cpus=None,
         labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
     )
@@ -839,7 +840,7 @@ def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_
 def test_a_proof_container_without_a_memory_limit_has_none() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
     run = StepRun("w1", "serve-1", None)
-    assert build_proof_spec(run, "sha256:slice", mounts).memory_mb is None
+    assert build_proof_spec(run, "sha256:slice", mounts).memory is None
 
 
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:

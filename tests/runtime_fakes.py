@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.external.processes import HostSpawner
@@ -164,7 +165,7 @@ class FakeHabitatRuntime:
         """Refuse to remove a run network."""
         raise RuntimeFailed("the fake runtime removes no networks")
 
-    async def find_capacity(self) -> int:
+    async def find_capacity(self) -> Memory:
         """Refuse to say how much memory it can give."""
         raise RuntimeFailed("the fake runtime has no memory to give")
 

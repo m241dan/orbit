@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+from orbit.agent.domain.memory import Memory
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_server import serve_runner
 from orbit.execution.cancelling import stop
@@ -16,7 +17,7 @@ WAIT = 10
 """Seconds a test waits, at most, for the runner to answer."""
 
 
-def find_no_capacity() -> int | None:
+def find_no_capacity() -> Memory | None:
     """No capacity, as a runner that can't read its memory finds."""
     return None
 
@@ -25,7 +26,7 @@ def find_no_capacity() -> int | None:
 async def served(
     socket_path: Path,
     podman_runner: PodmanRunner,
-    find_capacity: Callable[[], int | None] = find_no_capacity,
+    find_capacity: Callable[[], Memory | None] = find_no_capacity,
 ) -> AsyncIterator[asyncio.Task[None]]:
     """The runner serving on ``socket_path`` through ``podman_runner``, its capacity what
     ``find_capacity`` finds, once it listens; stopped when the block ends."""

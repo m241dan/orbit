@@ -22,6 +22,7 @@ from orbit.agent.domain.containers import (
     MountMode,
     RunNetwork,
 )
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FAILURE_LINES,
@@ -93,7 +94,7 @@ SPEC = ContainerSpec(
     binds=(),
     env={},
     network="open",
-    memory_mb=None,
+    memory=None,
     cpus=None,
     labels={},
 )
@@ -127,7 +128,13 @@ def check_own_sources(
         bind_spec("/scratch/checkouts/task-1"),
         bind_spec("/scratch/checkouts"),
         bind_spec("/scratch/checkouts/"),
-        replace(SPEC, env={"_A1": "x"}, labels={"orbit.task": "7"}, memory_mb=512, cpus=1.5),
+        replace(
+            SPEC,
+            env={"_A1": "x"},
+            labels={"orbit.task": "7"},
+            memory=convert_megabytes(512),
+            cpus=1.5,
+        ),
     ],
 )
 def test_check_spec_accepts_a_spec_whose_binds_stay_inside_the_roots(spec: ContainerSpec) -> None:
@@ -259,7 +266,7 @@ def test_check_spec_accepts_an_ordinary_absolute_target() -> None:
         (replace(SPEC, labels={"orbit.runner=x": "y"}), "'orbit.runner=x'"),
         (replace(SPEC, labels={"": "y"}), "''"),
         (replace(SPEC, user="--privileged"), "'--privileged'"),
-        (replace(SPEC, memory_mb=0), "0 MB"),
+        (replace(SPEC, memory=convert_megabytes(0)), "0 MB"),
         (replace(SPEC, cpus=0.0), "0.0"),
         (replace(SPEC, cpus=float("nan")), "nan"),
         (replace(SPEC, cpus=float("inf")), "inf"),
@@ -283,7 +290,7 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
         ),
         env={"A": "1", "B": "two words"},
         network="none",
-        memory_mb=512,
+        memory=convert_megabytes(512),
         cpus=1.5,
         labels={"orbit.task": "7"},
     )
@@ -483,7 +490,7 @@ _SPECS = st.builds(
     binds=st.lists(_BINDS, max_size=3).map(tuple),
     env=st.dictionaries(_WORDS, _WORDS, max_size=3),
     network=st.sampled_from(["open", "none"]),
-    memory_mb=st.none() | st.integers(min_value=1, max_value=1 << 20),
+    memory=st.none() | st.integers(min_value=1, max_value=1 << 20).map(convert_megabytes),
     cpus=st.none() | st.floats(min_value=0.1, max_value=64),
     labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
     identity=st.sampled_from(["image", "mapped"]),

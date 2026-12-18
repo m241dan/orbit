@@ -25,6 +25,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import ContainerSpec, MountMode
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.step_images import (
     DigestSteps,
     HostSteps,
@@ -126,10 +127,10 @@ class StepImages:
         return choose_step_image(self._site.record())
 
     @property
-    def memory_mb(self) -> int | None:
-        """The memory limit, in MB, of each container steps start at the site; none on the
-        host, or for no limit."""
-        return None if self._site is None else self._site.run.memory_mb
+    def memory(self) -> Memory | None:
+        """The memory limit of each container steps start at the site; none on the host, or
+        for no limit."""
+        return None if self._site is None else self._site.run.memory
 
     @property
     def held(self) -> frozenset[str]:
@@ -209,7 +210,7 @@ def _run_from_digest(
         run_site = site.run
         try:
             variables = await env.find()
-            step_run = StepRun(site.workspace_id, run_site.orbit_id, run_site.memory_mb, variables)
+            step_run = StepRun(site.workspace_id, run_site.orbit_id, run_site.memory, variables)
             spec = build_step_spec(step_run, digest, mounts)
             container = StepContainer(run_site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)

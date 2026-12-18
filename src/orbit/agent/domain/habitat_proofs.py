@@ -15,6 +15,7 @@ from orbit.agent.domain.containers import (
     label_run,
 )
 from orbit.agent.domain.habitats import cut_failure
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.verification import VerificationStep
 
 
@@ -80,12 +81,12 @@ class ProofMounts:
 @dataclass(frozen=True)
 class StepRun:
     """Whose a step's container is: the workspace ``workspace_id``'s, labelled as a run of the
-    orbit ``orbit_id``, with at most ``memory_mb`` MB of memory when set, and the variables
+    orbit ``orbit_id``, with at most ``memory`` of memory when set, and the variables
     ``env``, those sending its traffic through the gateway's proxy."""
 
     workspace_id: str
     orbit_id: str
-    memory_mb: int | None
+    memory: Memory | None
     env: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -103,7 +104,7 @@ def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> Container
         ),
         env=dict(run.env),
         network=RunNetwork(run.workspace_id),
-        memory_mb=run.memory_mb,
+        memory=run.memory,
         cpus=None,
         labels={WORKSPACE_LABEL: run.workspace_id, **label_run(run.orbit_id)},
     )

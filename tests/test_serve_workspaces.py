@@ -38,6 +38,7 @@ from orbit.agent import (
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.domain.containers import ContainerSpec, label_run, name_orbit
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
@@ -684,13 +685,13 @@ def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are
     root = directory(tmp_path, "first")
     config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
     runtime = FakeBuildRuntime()
-    runtime.memory_capacity = 4096
+    runtime.memory_capacity = convert_megabytes(4096)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
 
     with served.serve_workspaces(FLAGS, [root], tmp_path / "state", config_dir, CLONES) as serving:
         plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
         [host] = plane.hosts
-        gating = asyncio.run(is_gating(host.container_memory, 4096))
+        gating = asyncio.run(is_gating(host.container_memory, convert_megabytes(4096)))
 
     assert gating is enabled
 

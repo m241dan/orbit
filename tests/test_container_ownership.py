@@ -45,7 +45,7 @@ def make_spec(label: str) -> ContainerSpec:
         binds=(),
         env={},
         network="none",
-        memory_mb=None,
+        memory=None,
         cpus=None,
         labels={TEST_LABEL: label},
     )
