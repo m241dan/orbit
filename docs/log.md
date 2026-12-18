@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- The plan of [Paired tasks](plans/00086-feature-paired-tasks.md), step 10 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - The plain-http check on an MCP server's `url` (`mcp_servers._is_in_the_clear`) now uses `orbit.protocol.transport.is_loopback`, the rule the TLS, chat and server checks share, in place of its own copy, `_is_loopback` and `LOOPBACK_NAME`, so they can't judge loopback differently. Behaviour is unchanged.
 - `WorkspaceHost`'s `owned` and `usage_recorded`, `WorkParts.paused_changed` and the TUI's `SessionsHost`'s `moved` now default to `orbit.execution.ignore_change` in place of `lambda: None`, and a contract in `tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` anywhere in `src` ([Execution](development/execution.md)). Behaviour is unchanged.
 - `orbit.agent.application.run_mounts.RunSite`, the coder's tree and `publish` a run's mounts are made with, is now `MountSite`, so `orbit.agent.application.run_site.RunSite` is the one `RunSite`, the shared site of run containers. Behaviour is unchanged.
