@@ -723,6 +723,25 @@ async def test_a_pair_between_two_other_workspaces_isnt_in_the_snapshot() -> Non
         await each.host.close()
 
 
+async def test_viewing_a_saved_session_of_a_side_shows_the_pair_as_it_stands() -> None:
+    paired = await pairing()
+    edit = EDITED.model_copy(update={"pair_id": paired.pair.id})
+    await outcome_of(paired.api_connection, edit)
+    told = await until(paired.client_connection, lambda event: isinstance(event, PairChanged))
+    await outcome_of(paired.client_connection, NewSession())
+    connection = connect(paired.plane)
+    await say(connection, "late", HELLO)
+
+    await say(connection, "late-attach", attach_to(paired.client.host, "client-1"))
+    [*_, snapshot] = await until(connection, of_type(Snapshot))
+
+    assert isinstance(snapshot, Snapshot)
+    assert (snapshot.session.id, snapshot.active) == ("client-1", False)
+    assert snapshot.pairs == (pairs_changed(told)[-1],)
+    assert [(pair.state, pair.contract_version) for pair in snapshot.pairs] == [("draft", 2)]
+    await paired.close()
+
+
 UNREAD_PAIRS = ErrorOccurred(
     code=INTERNAL,
     message="The pairs of tasks couldn't be read, so none are shown: database is locked",
