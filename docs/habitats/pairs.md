@@ -100,10 +100,23 @@ path relative to the repository; the `services` its integration check starts
 `files`, `services`, `steps`) or refuses it with a `ContractRefused`, naming the first argument
 at fault and why:
 
+- a `text` of more than 64 KB in UTF-8 (`CONTRACT_TEXT_BYTES`): `text: Value error, 65537
+  bytes are more than 65536`;
 - more than 64 files (`CONTRACT_FILES`), or more than 256 KB of them in all, in UTF-8
   (`CONTRACT_BYTES`): `files: Value error, 65 files are more than 64`;
 - a path that's empty, absolute or has a `..` part: `files: Value error, '../x' isn't a
-  relative path inside the project`;
+  relative path inside the project`. The check is lexical only: whoever writes the contract's
+  files into a worktree must still resolve symlinks there and confirm each path stays inside
+  it;
+- more than 16 services (`CONTRACT_SERVICES`) or 32 steps (`CONTRACT_STEPS`): `services:
+  Value error, 17 services are more than 16`;
+- a service's or step's command of more than 64 arguments, its program included
+  (`COMMAND_ARGUMENTS`), or with an argument of more than 4 KB in UTF-8 (`ARGUMENT_BYTES`):
+  `services.2.command: Value error, 65 arguments are more than 64`, `steps.1.command: Value
+  error, argument 2 has 4097 bytes, more than 4096`;
+- a step's `env` of more than 64 entries (`STEP_ENV_ENTRIES`), or more than 16 KB of names and
+  values in all, in UTF-8 (`STEP_ENV_BYTES`): `steps.1.env: Value error, 65 entries are more
+  than 64`;
 - a port outside 1–65535: `services.1.port: Input should be greater than or equal to 1`;
 - a `ready` URL that isn't `http://localhost` on the service's own port:
   `services.1: Value error, 'http://example.com:8000/health' isn't an http://localhost:8000/ URL

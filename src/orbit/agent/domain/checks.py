@@ -140,9 +140,11 @@ class Setup(_Config):
 
 
 def check_relative_paths(paths: tuple[str, ...]) -> tuple[str, ...]:
-    """``paths``, if each is a path relative to the project that stays inside it.
+    """``paths``, if each is a path relative to the project with no ``..`` part.
 
-    Raises ``ValueError`` naming the first that's empty, absolute or has a ``..`` part.
+    Raises ``ValueError`` naming the first that's empty, absolute or has a ``..`` part. The
+    check is lexical only: it can't see symlinks, so code that opens or writes a path under a
+    directory must still resolve it there and confirm it stays inside.
     """
     for path in paths:
         if not path or path.startswith("/") or ".." in path.split("/"):

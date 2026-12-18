@@ -7,8 +7,15 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.pairs import (
+    ARGUMENT_BYTES,
+    COMMAND_ARGUMENTS,
     CONTRACT_BYTES,
+    CONTRACT_SERVICES,
+    CONTRACT_STEPS,
+    CONTRACT_TEXT_BYTES,
     PEER_MESSAGE_BYTES,
+    STEP_ENV_BYTES,
+    STEP_ENV_ENTRIES,
     Contract,
     ContractRefused,
     ContractTerms,
@@ -140,6 +147,46 @@ def test_a_contract_of_text_alone_has_no_files_services_or_steps() -> None:
             "steps.1.command: Tuple should have at least 1 item after validation, not 0",
         ),
         ({"surprise": 1}, "surprise", "surprise: Extra inputs are not permitted"),
+        (
+            {"text": "x" * (CONTRACT_TEXT_BYTES + 1)},
+            "text",
+            f"text: Value error, {CONTRACT_TEXT_BYTES + 1} bytes are more than"
+            f" {CONTRACT_TEXT_BYTES}",
+        ),
+        (
+            {"services": [SERVICE] * (CONTRACT_SERVICES + 1)},
+            "services",
+            f"services: Value error, {CONTRACT_SERVICES + 1} services are more than"
+            f" {CONTRACT_SERVICES}",
+        ),
+        (
+            {"steps": [STEP] * (CONTRACT_STEPS + 1)},
+            "steps",
+            f"steps: Value error, {CONTRACT_STEPS + 1} steps are more than {CONTRACT_STEPS}",
+        ),
+        (
+            {"services": [SERVICE, SERVICE | {"command": ["x"] * (COMMAND_ARGUMENTS + 1)}]},
+            "services",
+            f"services.2.command: Value error, {COMMAND_ARGUMENTS + 1} arguments are more than"
+            f" {COMMAND_ARGUMENTS}",
+        ),
+        (
+            {"steps": [STEP | {"command": ["npm", "x" * (ARGUMENT_BYTES + 1)]}]},
+            "steps",
+            f"steps.1.command: Value error, argument 2 has {ARGUMENT_BYTES + 1} bytes, more than"
+            f" {ARGUMENT_BYTES}",
+        ),
+        (
+            {"steps": [STEP | {"env": {f"K{n}": "" for n in range(STEP_ENV_ENTRIES + 1)}}]},
+            "steps",
+            f"steps.1.env: Value error, {STEP_ENV_ENTRIES + 1} entries are more than"
+            f" {STEP_ENV_ENTRIES}",
+        ),
+        (
+            {"steps": [STEP, STEP | {"env": {"K": "x" * STEP_ENV_BYTES}}]},
+            "steps",
+            f"steps.2.env: Value error, {STEP_ENV_BYTES + 1} bytes are more than {STEP_ENV_BYTES}",
+        ),
     ],
 )
 def test_a_bad_contract_is_refused_naming_its_argument(
@@ -157,6 +204,18 @@ def test_a_contract_of_exactly_64_files_and_256_kb_is_read() -> None:
     terms = read_contract({"text": "", "files": files}, WORKSPACES)
     assert isinstance(terms, ContractTerms)
     assert len(terms.files) == 64
+
+
+def test_a_contract_at_every_other_limit_is_read() -> None:
+    command = ["x" * ARGUMENT_BYTES] * COMMAND_ARGUMENTS
+    services = [SERVICE | {"command": command}] * CONTRACT_SERVICES
+    many_entries = STEP | {"env": {f"K{n}": "" for n in range(STEP_ENV_ENTRIES)}}
+    large_entry = STEP | {"env": {"K": "x" * (STEP_ENV_BYTES - 1)}}
+    steps = [many_entries, large_entry] + [STEP] * (CONTRACT_STEPS - 2)
+    contract = {"text": "x" * CONTRACT_TEXT_BYTES, "services": services, "steps": steps}
+    terms = read_contract(contract, WORKSPACES)
+    assert isinstance(terms, ContractTerms)
+    assert (len(terms.services), len(terms.steps)) == (CONTRACT_SERVICES, CONTRACT_STEPS)
 
 
 @pytest.mark.parametrize(

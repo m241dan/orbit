@@ -7,10 +7,18 @@ two versions of its contract."""
 import difflib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import dotted
@@ -24,6 +32,28 @@ CONTRACT_FILES = 64
 
 CONTRACT_BYTES = 256 * 1024
 """The most bytes a contract's files may hold in all, in UTF-8."""
+
+CONTRACT_TEXT_BYTES = 64 * 1024
+"""The most bytes a contract's text may hold, in UTF-8."""
+
+CONTRACT_SERVICES = 16
+"""The most services a contract may start."""
+
+CONTRACT_STEPS = 32
+"""The most integration steps a contract may have."""
+
+COMMAND_ARGUMENTS = 64
+"""The most arguments a service's or step's command may have, its program included."""
+
+ARGUMENT_BYTES = 4 * 1024
+"""The most bytes each argument of a command may hold, in UTF-8."""
+
+STEP_ENV_ENTRIES = 64
+"""The most environment variables a step may set."""
+
+STEP_ENV_BYTES = 16 * 1024
+"""The most bytes a step's environment variables may hold in all, names and values, in
+UTF-8."""
 
 _CUT = "\n[… cut]"
 
@@ -147,11 +177,50 @@ def cut_message(text: str) -> str:
     return kept.decode(errors="ignore") + _CUT
 
 
+def _check_command(command: tuple[str, ...]) -> tuple[str, ...]:
+    """``command``, if it has at most :data:`COMMAND_ARGUMENTS` arguments of at most
+    :data:`ARGUMENT_BYTES` bytes each.
+
+    Raises ``ValueError`` naming the count, or the first argument that's too long.
+    """
+    if len(command) > COMMAND_ARGUMENTS:
+        raise ValueError(f"{len(command)} arguments are more than {COMMAND_ARGUMENTS}")
+    sizes = (len(argument.encode()) for argument in command)
+    too_long = next(
+        ((number, size) for number, size in enumerate(sizes, start=1) if size > ARGUMENT_BYTES),
+        None,
+    )
+    if too_long is not None:
+        number, size = too_long
+        raise ValueError(f"argument {number} has {size} bytes, more than {ARGUMENT_BYTES}")
+    return command
+
+
+type _Command = Annotated[tuple[str, ...], Field(min_length=1), AfterValidator(_check_command)]
+
+
+def _check_count(parts: tuple[Any, ...], noun: str, limit: int) -> tuple[Any, ...]:
+    """``parts``, if there are at most ``limit`` of them; raises ``ValueError`` naming them by
+    ``noun`` if there are more."""
+    if len(parts) > limit:
+        raise ValueError(f"{len(parts)} {noun} are more than {limit}")
+    return parts
+
+
+def _check_bytes(text: str, limit: int) -> str:
+    """``text``, if it holds at most ``limit`` bytes in UTF-8; raises ``ValueError`` if it holds
+    more."""
+    size = len(text.encode())
+    if size > limit:
+        raise ValueError(f"{size} bytes are more than {limit}")
+    return text
+
+
 class _Service(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     workspace: str
-    command: tuple[str, ...] = Field(min_length=1)
+    command: _Command
     port: int = Field(ge=1, le=65535)
     ready: str
 
@@ -168,8 +237,16 @@ class _Step(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     workspace: str
-    command: tuple[str, ...] = Field(min_length=1)
+    command: _Command
     env: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("env")
+    @classmethod
+    def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
+        if len(env) > STEP_ENV_ENTRIES:
+            raise ValueError(f"{len(env)} entries are more than {STEP_ENV_ENTRIES}")
+        _check_bytes("".join(f"{name}{value}" for name, value in env.items()), STEP_ENV_BYTES)
+        return env
 
 
 class _Contract(BaseModel):
@@ -180,16 +257,30 @@ class _Contract(BaseModel):
     services: tuple[_Service, ...] = ()
     steps: tuple[_Step, ...] = ()
 
+    @field_validator("text")
+    @classmethod
+    def _check_text(cls, text: str) -> str:
+        return _check_bytes(text, CONTRACT_TEXT_BYTES)
+
     @field_validator("files")
     @classmethod
     def _check_files(cls, files: dict[str, str]) -> dict[str, str]:
+        # Lexical only: whoever writes these files into a worktree resolves symlinks there.
         check_relative_paths(tuple(files))
         if len(files) > CONTRACT_FILES:
             raise ValueError(f"{len(files)} files are more than {CONTRACT_FILES}")
-        size = sum(len(text.encode()) for text in files.values())
-        if size > CONTRACT_BYTES:
-            raise ValueError(f"{size} bytes are more than {CONTRACT_BYTES}")
+        _check_bytes("".join(files.values()), CONTRACT_BYTES)
         return files
+
+    @field_validator("services")
+    @classmethod
+    def _check_services(cls, services: tuple[_Service, ...]) -> tuple[_Service, ...]:
+        return _check_count(services, "services", CONTRACT_SERVICES)
+
+    @field_validator("steps")
+    @classmethod
+    def _check_steps(cls, steps: tuple[_Step, ...]) -> tuple[_Step, ...]:
+        return _check_count(steps, "steps", CONTRACT_STEPS)
 
 
 def _is_ready_url(url: str, port: int) -> bool:
@@ -206,10 +297,18 @@ def read_contract(
     arguments: Mapping[str, Any], workspaces: tuple[str, str]
 ) -> ContractTerms | ContractRefused:
     """The contract a call's ``arguments`` make for a pair of the two ``workspaces``, by id; or
-    why it's refused, naming the first argument at fault: more than :data:`CONTRACT_FILES`
-    files or :data:`CONTRACT_BYTES` bytes, a path that isn't relative inside the repository, a
-    port outside 1–65535, a ``ready`` URL that isn't ``http://localhost`` on the service's
-    port, or a service or step in a workspace other than the two."""
+    why it's refused, naming the first argument at fault and where in it: a text of more than
+    :data:`CONTRACT_TEXT_BYTES` bytes; more than :data:`CONTRACT_FILES` files or
+    :data:`CONTRACT_BYTES` bytes of them; a file path that's empty, absolute or has a ``..``
+    part; more than :data:`CONTRACT_SERVICES` services or :data:`CONTRACT_STEPS` steps; a
+    command of more than :data:`COMMAND_ARGUMENTS` arguments or one of more than
+    :data:`ARGUMENT_BYTES` bytes; a step's ``env`` of more than :data:`STEP_ENV_ENTRIES`
+    entries or :data:`STEP_ENV_BYTES` bytes; a port outside 1–65535; a ``ready`` URL that isn't
+    ``http://localhost`` on the service's port; or a service or step in a workspace other than
+    the two.
+
+    The path check is lexical only: whoever writes the contract's files into a worktree must
+    still resolve symlinks there and confirm each path stays inside it."""
     try:
         contract = _Contract.model_validate(dict(arguments))
     except ValidationError as exc:
