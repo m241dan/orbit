@@ -7,7 +7,6 @@ A value in ``env`` or ``headers`` may reference a variable as ``$NAME`` or ``${N
 filled in when the server starts, so the file never holds a secret's value.
 """
 
-import ipaddress
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -28,6 +27,7 @@ from orbit.agent.domain.config_errors import ConfigError, dotted
 from orbit.agent.domain.layers import DEFAULT, Layer, UserConfigError, UserRoles
 from orbit.agent.domain.roles import PLAIN_NAME, Role, ServerGrant
 from orbit.agent.domain.tools import ORBIT_TOOLS
+from orbit.protocol.transport import is_loopback
 
 MCP_TABLE = "mcp"
 """The top-level table the servers are declared in, by name."""
@@ -53,10 +53,6 @@ URL_SCHEMES = frozenset({"http", "https"})
 PLAIN_HTTP_RULE = "url must use https unless it's on this machine."
 """Why a server at a plain ``http`` URL on another machine is refused: its headers, which may
 hold credentials, would cross the network in the clear."""
-
-LOOPBACK_NAME = "localhost"
-"""The host name that's this machine, besides the loopback addresses."""
-
 
 SERVER_NAME_LIMIT = 64
 """The longest name a server may have, so a tool name cut to fit MCP's limit keeps it whole."""
@@ -119,17 +115,7 @@ def _is_in_the_clear(url: str) -> bool:
     """Whether ``url`` is plain ``http`` to another machine, so what's sent to it could be read
     on the way."""
     parts = urlsplit(url)
-    return parts.scheme == "http" and not _is_loopback(parts.hostname or "")
-
-
-def _is_loopback(host: str) -> bool:
-    """Whether ``host`` is this machine: ``localhost`` or a loopback address."""
-    if host.lower() == LOOPBACK_NAME:
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+    return parts.scheme == "http" and not is_loopback(parts.hostname or "")
 
 
 def _refuse_in_the_clear(url: str | None) -> None:

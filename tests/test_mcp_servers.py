@@ -123,8 +123,10 @@ def test_plain_http_to_another_machine_is_refused(url: str) -> None:
         "http://127.8.0.1/mcp",
         "http://localhost:3010/mcp",
         "http://LocalHost/mcp",
+        "http://LOCALHOST/mcp",
         "http://[::1]:3010/mcp",
         "https://example.com/mcp",
+        "https://10.0.0.5:3010/mcp",
     ],
 )
 def test_https_or_plain_http_on_this_machine_is_allowed(url: str) -> None:
