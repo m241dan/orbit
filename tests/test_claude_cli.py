@@ -918,6 +918,7 @@ ORBIT_DENIED = (
     "mcp__orbit__report_finding",
     "mcp__orbit__dismiss_finding",
     "mcp__orbit__propose_task",
+    "mcp__orbit__propose_paired_task",
     "mcp__orbit__consult",
     "mcp__orbit__save_report",
     "mcp__orbit__list_reports",

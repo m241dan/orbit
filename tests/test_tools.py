@@ -15,7 +15,7 @@ CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
 """Orbit's own name for each of its tools, by Claude's name for it."""
 
 
-def test_orbit_tools_are_the_twenty_five_in_order() -> None:
+def test_orbit_tools_are_the_twenty_six_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",
         "complete_task",
@@ -26,6 +26,7 @@ def test_orbit_tools_are_the_twenty_five_in_order() -> None:
         "report_finding",
         "dismiss_finding",
         "propose_task",
+        "propose_paired_task",
         "consult",
         "save_report",
         "list_reports",
@@ -67,6 +68,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "report_finding",
         "dismiss_finding",
         "propose_task",
+        "propose_paired_task",
         "consult",
         "save_report",
         "list_reports",

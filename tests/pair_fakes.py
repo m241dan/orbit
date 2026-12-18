@@ -1,0 +1,127 @@
+"""An in-memory stand-in for the store of pairs of tasks, and the workspaces served whose planner
+proposes them."""
+
+from dataclasses import dataclass, replace
+from typing import Any
+
+from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.ports import StorageFailed
+from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.storage_halt import StorageErrorKind
+from tests.agent_fakes import FakeStore, ScriptedLauncher, habitat_detecting_of, session_for
+from tests.habitat_fakes import SLICE_ID
+from tests.habitat_hosts import ON, tree_tracking
+from tests.waiting import eventually
+
+
+class FakePairStore:
+    """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
+    set, every save of a contract raises it."""
+
+    def __init__(self) -> None:
+        self.pairs: dict[str, TaskPair] = {}
+        self.contracts: dict[tuple[str, int], Contract] = {}
+        self.messages: list[tuple[PeerMessage, bool]] = []
+        self.failure: StorageFailed | None = None
+
+    async def save_pair(self, pair: TaskPair) -> None:
+        self.pairs[pair.id] = pair
+
+    async def load_pair(self, pair_id: str) -> TaskPair | None:
+        return self.pairs.get(pair_id)
+
+    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+        return [
+            pair
+            for pair in self.pairs.values()
+            if workspace_id
+            in (pair.owner_workspace_id, pair.provider.workspace_id, pair.consumer.workspace_id)
+        ]
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        return next(
+            (pair for pair in self.pairs.values() if task in (pair.provider, pair.consumer)), None
+        )
+
+    async def save_contract(self, contract: Contract) -> None:
+        if self.failure is not None:
+            raise self.failure
+        self.contracts[(contract.id, contract.version)] = contract
+
+    async def load_contract(self, contract_id: str, version: int) -> Contract | None:
+        return self.contracts.get((contract_id, version))
+
+    async def load_latest_contract(self, contract_id: str) -> Contract | None:
+        versions = [kept for (kept_id, _), kept in self.contracts.items() if kept_id == contract_id]
+        return max(versions, key=lambda contract: contract.version, default=None)
+
+    async def add_peer_message(self, message: PeerMessage) -> None:
+        self.messages.append((message, False))
+
+    async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
+        return [message for message, read in self.messages if message.to_task == task and not read]
+
+    async def mark_messages_read(self, message_ids: list[str]) -> None:
+        self.messages = [
+            (message, read or message.id in message_ids) for message, read in self.messages
+        ]
+
+
+def failing_storage() -> StorageFailed:
+    """The error a store whose disk is full raises."""
+    return StorageFailed(
+        "disk full", "/state/orbit.db", "disk I/O error", StorageErrorKind.DISK_FULL
+    )
+
+
+def habitat_of(workspace_id: str, *, proven: bool = True) -> HabitatRecord:
+    """The habitat of ``workspace_id``, from its root Dockerfile, proven on :data:`SLICE_ID`
+    unless not ``proven``, when it was never built."""
+    found = start_habitat(workspace_id, HabitatOrigin("repository", "Dockerfile", None), ())
+    return replace(found, state="proven", slice_digest=SLICE_ID) if proven else found
+
+
+@dataclass(frozen=True)
+class Side:
+    """A workspace served: its ``host`` and the ``launcher`` its agents run through."""
+
+    host: WorkspaceHost
+    launcher: ScriptedLauncher
+
+
+def side(
+    workspace_id: str,
+    *,
+    habitat: HabitatRecord | None = None,
+    habitats: HabitatSettings = ON,
+    **options: Any,
+) -> Side:
+    """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile,
+    keeping ``habitat`` as its habitat, proven unless given, with ``habitats`` on unless given,
+    and the ``options`` :func:`session_for` takes."""
+    store = FakeStore()
+    store.habitat_kept = habitat or habitat_of(workspace_id)
+    host, _, launcher = session_for(
+        tree=tree_tracking("Dockerfile", "src/main.py"),
+        store=store,
+        workspace_id=workspace_id,
+        workspace=f"/src/{workspace_id}",
+        new_id=lambda: f"{workspace_id}-1",
+        habitats=habitats,
+        **options,
+    )
+    return Side(host, launcher)
+
+
+async def serving(pairs: FakePairStore | None, *sides: Side) -> ControlPlane:
+    """A control plane serving ``sides``, keeping pairs in ``pairs``, if given; returned once
+    started and each side's habitat detected."""
+    parts = PlaneParts() if pairs is None else PlaneParts(pairs=pairs)
+    plane = ControlPlane([each.host for each in sides], parts=parts)
+    await plane.start()
+    hosts = [each.host for each in sides]
+    await eventually(lambda: not any(habitat_detecting_of(host).running for host in hosts), poll=0)
+    return plane

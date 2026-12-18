@@ -44,6 +44,7 @@ from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
     FindCapacity,
+    PairStore,
     PruneContainers,
     ReadAvailableMemory,
     SeqMark,
@@ -53,6 +54,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.application.served_set import ServedParts, ServedSet
+from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
@@ -80,6 +82,7 @@ from orbit.protocol import (
     ConfirmHabitat,
     DeleteBatch,
     Disposition,
+    EditContract,
     Event,
     EventEnvelope,
     Hello,
@@ -95,6 +98,11 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.batches import BatchSummary, BatchUpdate
+from orbit.protocol.pairs import (
+    UNKNOWN_PAIR,
+    find_contract_edit_refusal_code,
+    word_contract_edit_refusal,
+)
 from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, Telemetry
 
 _NO_TELEMETRY = NoTelemetry()
@@ -106,7 +114,14 @@ out without them, ``owed``, as the store couldn't read them, so the next batch c
 ``Catalog`` listing them all."""
 
 _OwnCommand = (
-    AddWorkspace | RemoveWorkspace | Attach | Watch | ListDirectory | BuildHabitat | ConfirmHabitat
+    AddWorkspace
+    | RemoveWorkspace
+    | Attach
+    | Watch
+    | ListDirectory
+    | BuildHabitat
+    | ConfirmHabitat
+    | EditContract
 )
 """The control plane's own commands but for the batches': those it handles itself, rather than
 pass to a workspace's host."""
@@ -208,6 +223,14 @@ class _ServedHosts:
         """The id of the open session of each workspace served, by the workspace's id."""
         return {workspace_id: host.saved_session.id for workspace_id, host in self._hosts.items()}
 
+    def find_pair_side(self, workspace: str) -> PairSide | NoOpenSession | None:
+        """The workspace served of the id or path ``workspace`` as a side of a pair, as
+        :meth:`WorkspaceHost.make_pair_side` gives it; none if none is served so."""
+        host = self._hosts.get(workspace) or next(
+            (host for host in self._hosts.values() if host.path == workspace), None
+        )
+        return None if host is None else host.make_pair_side()
+
     def find_path(self, workspace_id: str) -> str | None:
         """The path of the workspace ``workspace_id``, if it's served and given one."""
         host = self._hosts.get(workspace_id)
@@ -232,15 +255,17 @@ class PlaneParts:
     gives only those it has; :class:`ControlPlane` says what each does. They're the ``mark`` of
     the store every workspace's log shares, the ``ledger`` whose usage totals it adds up, the
     ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, the
-    ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, what finds
-    the ``container_capacity`` its gate on containers' limits counts from and what does the
-    ``prune_containers`` that removes the run containers its orbit's previous run left as it
-    starts, while habitats are enabled, the ``orbit_id`` of that orbit, and the ``telemetry``
-    and ``gauges`` it traces and reports through."""
+    ``pairs`` store it keeps pairs of tasks in, the ``sleep`` it waits with, what reads the
+    ``free_memory`` its memory gate needs, what finds the ``container_capacity`` its gate on
+    containers' limits counts from and what does the ``prune_containers`` that removes the run
+    containers its orbit's previous run left as it starts, while habitats are enabled, the
+    ``orbit_id`` of that orbit, and the ``telemetry`` and ``gauges`` it traces and reports
+    through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
     batches: BatchStore | None = None
+    pairs: PairStore | None = None
     clock: Clock = local_now
     sleep: Sleep = sleep_for
     free_memory: ReadAvailableMemory = _read_no_memory
@@ -303,6 +328,12 @@ class ControlPlane:
     batches kept, driving the hosts through connections of its own, hearing every host's events
     and each change to the workspaces served, and asking the hosts directly for their open
     sessions and to disarm a session's auto wake-up.
+
+    Given the ``pairs`` store, a planner proposes pairs of tasks across the workspaces served,
+    as :class:`TaskPairs` keeps them, each workspace found as a side by id or path;
+    ``EditContract``, from any connection welcomed, attached or not, changes a draft pair's
+    contract. Without the store, a pair proposed is refused, and so is ``EditContract``, as an
+    unknown pair.
 
     ``BuildHabitat``, from any connection welcomed, attached or not, has the host of the
     workspace it names start building its habitat, as :meth:`WorkspaceHost.build_habitat`
@@ -381,6 +412,7 @@ class ControlPlane:
         self._checks = CheckSlots(changed=self._check_states)
         self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
+        self._pairs = self._make_pairs(parts.pairs)
         self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
         self._orbit_id = parts.orbit_id
@@ -396,6 +428,13 @@ class ControlPlane:
         self._batch_base: _BatchBase = "listed"
         self._batches = self._make_batches(workspaces, parts.batches)
         self._runner = self._make_runner(workspaces, parts)
+
+    def _make_pairs(self, store: PairStore | None) -> TaskPairs | None:
+        """The pairs of tasks across the workspaces served, kept in ``store``, each workspace
+        found by its id or path; none without a ``store``."""
+        if store is None:
+            return None
+        return TaskPairs(store, _ServedHosts(self._hosts).find_pair_side)
 
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
@@ -455,6 +494,7 @@ class ControlPlane:
         host.memory_gate = self._memory
         host.container_memory = self._containers
         host.usage_recorded = self._stream.totals_changed
+        host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:
         """Have every ``seq`` up to ``seq`` reserved: in the mark, if there is one, else in the
@@ -703,8 +743,20 @@ class ControlPlane:
             await self._stream.watch(connection, command.streams)
         elif isinstance(command, ListDirectory):
             await self._list(command, connection)
+        elif isinstance(command, EditContract):
+            await self._edit_contract(command)
         else:
             await self._handle_habitat(command)
+
+    async def _edit_contract(self, command: EditContract) -> None:
+        """Make the contract ``command`` gives the next version of its pair's, as
+        :meth:`TaskPairs.edit_contract` does; refused as an unknown pair without pairs kept."""
+        if self._pairs is None:
+            raise Refused(
+                find_contract_edit_refusal_code(UNKNOWN_PAIR),
+                word_contract_edit_refusal(UNKNOWN_PAIR),
+            )
+        await self._pairs.edit_contract(command)
 
     async def _handle_habitat(self, command: BuildHabitat | ConfirmHabitat) -> None:
         """Have the host of the workspace ``command`` names build its habitat, or confirm the

@@ -16,6 +16,7 @@ runtime = "claude"
 [roles.planner.tools]
 orbit = [
   "propose_task",
+  "propose_paired_task",
   "report_progress",
   "save_report",
   "list_reports",

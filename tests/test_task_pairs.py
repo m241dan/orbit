@@ -1,0 +1,430 @@
+"""Paired tasks across two workspaces one control plane serves: the planner of ``api`` proposes a
+pair with ``client``, a draft on each board, kept with its contract and told to both; accepting
+or removing either draft does the same to both; the refusals of a proposal; and ``EditContract``
+on a draft pair, and refused once it works."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.ports import Reply
+from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.pair_proposals import (
+    HABITAT_UNPROVEN,
+    HABITATS_OFF,
+    NO_OPEN_SESSION,
+    NOT_SERVED,
+    PAIRS_UNAVAILABLE,
+    SAME_WORKSPACE,
+    word_proposal_refusal,
+)
+from orbit.agent.domain.pairs import TaskPair, TaskRef
+from orbit.protocol import (
+    CODER,
+    INVALID,
+    PAIRED_ORIGIN,
+    PLANNER,
+    PLANNER_ORIGIN,
+    UNKNOWN,
+    AcceptTask,
+    Command,
+    CommandAccepted,
+    CommandRefused,
+    ContractChanged,
+    ContractService,
+    ContractStep,
+    EditContract,
+    Event,
+    PairChanged,
+    RemoveTask,
+    SendMessage,
+    TurnFinished,
+)
+from orbit.protocol.pairs import (
+    CONTRACT_INVALID,
+    PAIR_NOT_DRAFT,
+    UNKNOWN_PAIR,
+    word_contract_edit_refusal,
+)
+from tests.agent_fakes import ROLES, Call, Script, board_of
+from tests.connection_helpers import joined, received, say, until
+from tests.pair_fakes import FakePairStore, Side, failing_storage, habitat_of, serving, side
+from tests.waiting import eventually
+
+CONTRACT: dict[str, Any] = {
+    "text": "GET /items returns a list.",
+    "files": {"api/openapi.yaml": "openapi: 3.1.0\n"},
+    "services": [
+        {
+            "workspace": "this",
+            "command": ["uv", "run", "serve"],
+            "port": 8000,
+            "ready": "http://localhost:8000/health",
+        }
+    ],
+    "steps": [{"workspace": "other", "command": ["npm", "test"], "env": {"API": "8000"}}],
+}
+PROPOSAL: dict[str, Any] = {
+    "other_workspace": "client",
+    "contract": CONTRACT,
+    "this_task": {"title": "Serve the items", "prompt": "Add GET /items."},
+    "other_task": {"title": "List the items", "prompt": "Call GET /items."},
+}
+EDITED = EditContract(
+    pair_id="unset",
+    text="GET /items returns a page.",
+    services=(
+        ContractService(
+            workspace="api",
+            command=("uv", "run", "serve"),
+            port=8000,
+            ready="http://localhost:8000/health",
+        ),
+    ),
+    steps=(ContractStep(workspace="client", command=("npm", "test")),),
+)
+
+
+def proposes(replies: list[Reply], **changes: Any) -> Script:
+    """A planner's turn proposing :data:`PROPOSAL` with ``changes``, its reply going to
+    ``replies``."""
+
+    async def turn(call: Call) -> Any:
+        replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))
+        return "completed"
+
+    return turn
+
+
+@dataclass
+class Pairing:
+    """``api``, whose planner proposed, and ``client``, served together keeping pairs in
+    ``store``, each with a connection attached, the planner's ``replies`` and what reached each
+    connection as it proposed."""
+
+    api: Side
+    client: Side
+    store: FakePairStore
+    api_connection: SessionConnection
+    client_connection: SessionConnection
+    replies: list[Reply]
+    api_events: list[Event]
+    client_events: list[Event]
+
+    @property
+    def pair(self) -> TaskPair:
+        """The one pair kept."""
+        [kept] = self.store.pairs.values()
+        return kept
+
+    async def close(self) -> None:
+        await self.api.host.close()
+        await self.client.host.close()
+
+
+def _finished(event: Event) -> bool:
+    return isinstance(event, TurnFinished)
+
+
+async def pairing(
+    *,
+    client: Side | None = None,
+    api: Side | None = None,
+    store: FakePairStore | None = None,
+    keeps_pairs: bool = True,
+    **changes: Any,
+) -> Pairing:
+    """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
+    default both with proven habitats, once the turn has ended."""
+    store = store or FakePairStore()
+    replies: list[Reply] = []
+    api = api or side("api")
+    client = client or side("client")
+    api.launcher.planner_turns = [proposes(replies, **changes)]
+    plane = await serving(store if keeps_pairs else None, api, client)
+    api_connection = await joined(plane, host=api.host, read=True)
+    client_connection = await joined(plane, host=client.host, read=True)
+    await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
+    api_events = await until(api_connection, _finished)
+    client_events = await received(client_connection)
+    return Pairing(
+        api,
+        client,
+        store,
+        api_connection,
+        client_connection,
+        replies,
+        api_events,
+        client_events,
+    )
+
+
+async def outcome_of(connection: SessionConnection, command: Command) -> Event:
+    """The outcome of ``command`` sent on ``connection``."""
+    await say(connection, "it", command)
+
+    def answers(event: Event) -> bool:
+        return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == "it"
+
+    return (await until(connection, answers))[-1]
+
+
+def pairs_changed(events: list[Event]) -> list[PairChanged]:
+    return [event for event in events if isinstance(event, PairChanged)]
+
+
+async def test_a_proposal_drafts_a_task_on_each_board_keeps_the_pair_and_tells_both() -> None:
+    paired = await pairing()
+
+    [mine] = board_of(paired.api.host).tasks
+    [theirs] = board_of(paired.client.host).tasks
+    assert (mine.status, mine.origin, mine.proposed_by, mine.task.role) == (
+        "draft",
+        PLANNER_ORIGIN,
+        PLANNER,
+        CODER,
+    )
+    assert (theirs.status, theirs.origin, theirs.proposed_by) == ("draft", PAIRED_ORIGIN, None)
+    assert mine.task.prompt == "Serve the items\n\nAdd GET /items."
+    assert theirs.task.prompt == "List the items\n\nCall GET /items."
+    pair = paired.pair
+    assert (pair.state, pair.owner_workspace_id) == ("draft", "api")
+    assert (pair.provider, pair.consumer) == (TaskRef("api", mine.id), TaskRef("client", theirs.id))
+    [contract] = paired.store.contracts.values()
+    assert (contract.version, contract.text) == (1, CONTRACT["text"])
+    assert [service.workspace_id for service in contract.services] == ["api"]
+    assert [step.workspace_id for step in contract.steps] == ["client"]
+    told = PairChanged(
+        pair_id=pair.id,
+        state="draft",
+        provider_task=mine.id,
+        provider_workspace="api",
+        consumer_task=theirs.id,
+        consumer_workspace="client",
+    )
+    assert pairs_changed(paired.api_events) == [told]
+    assert pairs_changed(paired.client_events) == [told]
+    [reply] = paired.replies
+    assert not reply.is_error
+    assert pair.id in reply.text
+    await paired.close()
+
+
+async def test_the_other_side_named_by_path_can_provide() -> None:
+    paired = await pairing(other_workspace="/src/client", provider="other")
+
+    assert paired.pair.provider.workspace_id == "client"
+    assert paired.pair.consumer.workspace_id == "api"
+    await paired.close()
+
+
+async def test_accepting_the_other_sides_draft_accepts_both_and_the_pair_works() -> None:
+    paired = await pairing()
+    [theirs] = board_of(paired.client.host).tasks
+
+    outcome = await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
+    await eventually(lambda: paired.pair.state == "working")
+
+    assert isinstance(outcome, CommandAccepted)
+    await eventually(
+        lambda: [t.status for t in board_of(paired.api.host).tasks] == ["pending"], poll=0
+    )
+    assert [t.status for t in board_of(paired.client.host).tasks] == ["pending"]
+    told = await until(paired.api_connection, lambda event: isinstance(event, PairChanged))
+    assert pairs_changed(told)[-1].state == "working"
+    await paired.close()
+
+
+async def test_removing_the_proposers_draft_removes_both_and_gives_the_pair_up() -> None:
+    paired = await pairing()
+    [mine] = board_of(paired.api.host).tasks
+
+    outcome = await outcome_of(paired.api_connection, RemoveTask(task_id=mine.id))
+    await eventually(lambda: paired.pair.state == "given_up")
+
+    assert isinstance(outcome, CommandAccepted)
+    await eventually(lambda: board_of(paired.client.host).tasks == (), poll=0)
+    assert board_of(paired.api.host).tasks == ()
+    told = await until(paired.client_connection, lambda event: isinstance(event, PairChanged))
+    assert pairs_changed(told)[-1].state == "given_up"
+    await paired.close()
+
+
+async def test_a_workspace_not_served_is_refused_and_nothing_is_drafted() -> None:
+    paired = await pairing(other_workspace="nope")
+
+    assert paired.replies == [Reply(word_proposal_refusal(NOT_SERVED, "nope"), is_error=True)]
+    assert board_of(paired.api.host).tasks == ()
+    assert paired.store.pairs == {}
+    await paired.close()
+
+
+async def test_the_proposers_own_workspace_is_refused() -> None:
+    paired = await pairing(other_workspace="/src/api")
+
+    assert paired.replies == [
+        Reply(word_proposal_refusal(SAME_WORKSPACE, "/src/api"), is_error=True)
+    ]
+    await paired.close()
+
+
+async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
+    unproven = side("client", habitat=habitat_of("client", proven=False))
+
+    paired = await pairing(client=unproven)
+
+    assert paired.replies == [
+        Reply(word_proposal_refusal(HABITAT_UNPROVEN, "client"), is_error=True)
+    ]
+    assert board_of(paired.client.host).tasks == ()
+    await paired.close()
+
+
+async def test_a_closing_side_has_no_open_session_and_is_refused() -> None:
+    store, replies = FakePairStore(), list[Reply]()
+    api, client = side("api"), side("client")
+    api.launcher.planner_turns = [proposes(replies)]
+    plane = await serving(store, api, client)
+    connection = await joined(plane, host=api.host, read=True)
+    await client.host.close()
+
+    await say(connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
+    await until(connection, _finished)
+
+    assert replies == [Reply(word_proposal_refusal(NO_OPEN_SESSION, "client"), is_error=True)]
+    await api.host.close()
+
+
+async def test_with_habitats_off_the_planner_has_no_paired_tool_and_a_call_is_refused() -> None:
+    off = HabitatSettings()
+    paired = await pairing(api=side("api", habitats=off), client=side("client", habitats=off))
+
+    [launch, *_] = paired.api.launcher.launches
+    assert "propose_paired_task" not in launch.tools
+    assert "propose_task" in launch.tools
+    assert paired.replies == [Reply(word_proposal_refusal(HABITATS_OFF, "api"), is_error=True)]
+    await paired.close()
+
+
+async def test_an_invalid_contract_is_refused_saying_where() -> None:
+    bad = {**CONTRACT, "services": [{**CONTRACT["services"][0], "port": 0}]}
+
+    paired = await pairing(contract=bad)
+
+    [reply] = paired.replies
+    assert reply.is_error
+    assert reply.text.startswith("The contract isn't valid: services.1.port: ")
+    assert board_of(paired.api.host).tasks == ()
+    await paired.close()
+
+
+async def test_a_task_without_a_title_is_refused_naming_it() -> None:
+    paired = await pairing(other_task={"prompt": "Call it."})
+
+    assert paired.replies == [Reply("other_task: A task needs a title.", is_error=True)]
+    await paired.close()
+
+
+async def test_a_disabled_coder_on_the_other_side_is_refused() -> None:
+    disabled = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
+
+    paired = await pairing(client=side("client", roles=disabled))
+
+    [reply] = paired.replies
+    assert reply.is_error
+    assert CODER in reply.text
+    assert board_of(paired.api.host).tasks == ()
+    await paired.close()
+
+
+async def test_a_store_that_fails_leaves_neither_draft() -> None:
+    store = FakePairStore()
+    store.failure = failing_storage()
+
+    paired = await pairing(store=store)
+
+    [reply] = paired.replies
+    assert (reply.is_error, reply.text.startswith("Couldn't keep the pair: ")) == (True, True)
+    assert board_of(paired.api.host).tasks == ()
+    assert board_of(paired.client.host).tasks == ()
+    await paired.close()
+
+
+async def test_without_a_store_of_pairs_a_proposal_is_refused() -> None:
+    paired = await pairing(keeps_pairs=False)
+
+    assert paired.replies == [Reply(PAIRS_UNAVAILABLE, is_error=True)]
+    await paired.close()
+
+
+async def test_editing_a_draft_pairs_contract_makes_version_two_and_tells_both() -> None:
+    paired = await pairing()
+    pair = paired.pair
+
+    outcome = await outcome_of(
+        paired.api_connection, EDITED.model_copy(update={"pair_id": pair.id})
+    )
+
+    assert isinstance(outcome, CommandAccepted)
+    edited = paired.store.contracts[(pair.contract_id, 2)]
+    assert edited.text == "GET /items returns a page."
+    assert edited.files == {}
+    told = await until(paired.client_connection, lambda event: isinstance(event, PairChanged))
+    [changed] = [event for event in told if isinstance(event, ContractChanged)]
+    assert (changed.pair_id, changed.version) == (pair.id, 2)
+    assert "+GET /items returns a page." in changed.diff
+    assert "/dev/null" in changed.diff  # Its file was removed.
+    assert pairs_changed(told)[-1].contract_version == 2
+    await paired.close()
+
+
+async def test_editing_a_working_pairs_contract_is_refused() -> None:
+    paired = await pairing()
+    [mine] = board_of(paired.api.host).tasks
+    await outcome_of(paired.api_connection, AcceptTask(task_id=mine.id))
+    await eventually(lambda: paired.pair.state == "working")
+
+    edit = EDITED.model_copy(update={"pair_id": paired.pair.id})
+    outcome = await outcome_of(paired.api_connection, edit)
+
+    assert outcome == CommandRefused(
+        command_id="it", code=INVALID, message=word_contract_edit_refusal(PAIR_NOT_DRAFT)
+    )
+    assert len(paired.store.contracts) == 1
+    await paired.close()
+
+
+async def test_editing_an_unknown_pairs_contract_is_refused_as_unknown() -> None:
+    paired = await pairing()
+
+    outcome = await outcome_of(paired.api_connection, EDITED.model_copy(update={"pair_id": "x"}))
+
+    assert outcome == CommandRefused(
+        command_id="it", code=UNKNOWN, message=word_contract_edit_refusal(UNKNOWN_PAIR)
+    )
+    await paired.close()
+
+
+async def test_editing_without_a_store_of_pairs_is_refused_as_an_unknown_pair() -> None:
+    paired = await pairing(keeps_pairs=False)
+
+    outcome = await outcome_of(paired.api_connection, EDITED.model_copy(update={"pair_id": "x"}))
+
+    assert outcome == CommandRefused(
+        command_id="it", code=UNKNOWN, message=word_contract_edit_refusal(UNKNOWN_PAIR)
+    )
+    await paired.close()
+
+
+async def test_editing_into_an_invalid_contract_is_refused_saying_where() -> None:
+    paired = await pairing()
+    step = ContractStep(workspace="third", command=("make",))
+    edit = EDITED.model_copy(update={"pair_id": paired.pair.id, "steps": (step,)})
+
+    outcome = await outcome_of(paired.api_connection, edit)
+
+    reason = "steps.1.workspace: 'third' isn't either workspace of the pair"
+    assert outcome == CommandRefused(
+        command_id="it", code=INVALID, message=word_contract_edit_refusal(CONTRACT_INVALID, reason)
+    )
+    await paired.close()

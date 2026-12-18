@@ -1,9 +1,11 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, their states, the contract each change makes a new version of and how a contract is checked, the peer messages their sides send, contract_revisions, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the peer messages their sides send, contract_revisions, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
+  - src/orbit/agent/domain/pair_proposals.py
+  - src/orbit/agent/application/task_pairs.py
   - src/orbit/agent/external/sqlite_pairs.py
 ---
 
@@ -11,10 +13,59 @@ covers:
 
 When one repository's change can't pass its checks without another's, such as an API and its
 client, a pair of tasks splits the work between them, one task in each workspace, which land
-together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). So far orbit
-keeps their records and has their rules; nothing creates a pair yet, and the planner can't
-propose one. A pair's task on the board of the workspace that didn't propose it is to carry the
-task origin `paired` (`PAIRED_ORIGIN`, in `orbit.protocol`).
+together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). So far the
+planner proposes pairs, and they're accepted, removed and their contracts edited as drafts;
+their agents get no contract or mail yet, and nothing integrates or lands them together.
+
+## Proposing a pair
+
+While habitats are enabled, the planner, alone among the conversational roles, has
+`propose_paired_task(other_workspace, contract, this_task, other_task, provider)`; with them
+off, no role is granted it. `other_workspace` is another workspace the same `orbit serve`
+serves, by its id or its path; `contract` its text, files, services and steps, each service
+and step naming its workspace as `this`, `other`, an id or a path; `this_task` and `other_task`
+each a `title` and a `prompt`; and `provider`, `this` by default or `other`, the side that lands
+first. `TaskPairs` (`orbit.agent.application.task_pairs`), one per control plane, keeps the
+pairs: it finds each workspace served as a side through the control plane's hosts, and the rules
+of a proposal are in `orbit.agent.domain.pair_proposals`.
+
+A proposal accepted adds a coder's draft to each side's board: the planner's own, from the
+planner, with origin `planner`, and the other's, from orbit itself, with origin `paired`
+(`PAIRED_ORIGIN`, in `orbit.protocol`). The pair is kept as a `draft`, its contract at version
+1, both sides' open sessions get `PairChanged`, and the planner is told the pair's id and both
+drafts (`Proposed pair <id>: added draft task 3 here and draft task 1 in workspace 'client';
+accepting or removing either does the same to both.`). At the `auto` depth, the planner's own
+draft is accepted as its other drafts are, and so the other side's with it.
+
+It's refused with a tool error, adding nothing:
+
+| When | Says |
+|---|---|
+| Habitats aren't enabled | `Paired tasks need habitats, and they aren't enabled on this orbit.` |
+| The other workspace isn't served | `No workspace 'web' is served by this orbit.` |
+| It's the planner's own | `'api' is your own workspace; pair with another one.` |
+| It has no open session, as it's closing | `Workspace 'web' has no open session to add its task to.` |
+| Either side's habitat has no slice proven, as `choose_run_start` would refuse its runs | `The habitat of workspace 'web' isn't proven yet; both sides need a proven habitat.` |
+| The contract breaks a rule of `read_contract`'s | `The contract isn't valid: <where and why>` |
+| A task lacks a title, or an argument isn't of its kind | such as `other_task: A task needs a title.` |
+| Either side's coder is disabled | the coder's disabled note |
+| No control plane keeps pairs, as in a test without a store | `Paired tasks need orbit serve, which keeps them, serving both workspaces.` |
+
+The planner's instructions say to pair only when one side's checks can't pass without the
+other's change, to split every other change into separate tasks, and to ask the user how to split
+a change across more than two repositories.
+
+## Accepting and removing a pair
+
+Accepting either side's draft, with `AcceptTask` or as the `auto` depth accepts the planner's
+drafts, accepts the other side's too, if it's still a draft, and the pair becomes `working`.
+Removing either side's draft, with `RemoveTask` or the planner's `remove_draft`, removes the
+other's, if it's still a draft, and the pair becomes `given_up`. Both sides' open sessions get
+`PairChanged` each time. A pair that isn't a draft any more is left as it is.
+
+While the pair is a draft, `EditContract` (see [Pairs on the wire](../protocol/pairs.md))
+replaces its contract with a new version, checked as a proposal's is; it's refused once the pair
+is working.
 
 ## A pair
 
@@ -83,7 +134,7 @@ Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migr
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
 a pair, finds the pairs with a side in, or owned by, a workspace, and the pair a task is a side
-of, saves and loads a contract's version, and adds messages, lists a task's unread ones in the
+of, saves and loads a contract's version and loads its latest, and adds messages, lists a task's unread ones in the
 order sent and marks them read. A row that isn't a valid record fails to read with
 `ReadFailed`, naming it.
 

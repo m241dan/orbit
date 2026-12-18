@@ -296,6 +296,45 @@ async def test_a_habitat_proposal_passes_each_argument_with_defaults_for_those_l
     ]
 
 
+async def test_a_paired_proposal_passes_its_contract_and_both_tasks_providing_here_by_default() -> (
+    None
+):
+    handler = RecordingHandler()
+    contract = {
+        "text": "GET /items returns a list.",
+        "services": [
+            {
+                "workspace": "this",
+                "command": ["uv", "run", "serve"],
+                "port": 8000,
+                "ready": "http://localhost:8000/health",
+            }
+        ],
+        "steps": [{"workspace": "other", "command": ["npm", "test"]}],
+    }
+    api = {"title": "Serve the items", "prompt": "Add GET /items."}
+    client = {"title": "List the items", "prompt": "Call GET /items."}
+    arguments = {
+        "other_workspace": "client",
+        "contract": contract,
+        "this_task": api,
+        "other_task": client,
+    }
+    async with serving(handler) as url, connected(url) as client_session:
+        tools = {tool.name: tool for tool in (await client_session.list_tools()).tools}
+        await client_session.call_tool("propose_paired_task", arguments)
+    assert tools["propose_paired_task"].input_schema["required"] == [
+        "other_workspace",
+        "contract",
+        "this_task",
+        "other_task",
+    ]
+    assert (tools["propose_paired_task"].description or "").endswith(PROMPT_RECIPE)
+    assert handler.calls == [
+        ("tok-1", "propose_paired_task", {**arguments, "provider": "this"}),
+    ]
+
+
 async def test_a_habitat_need_passes_its_needs_and_reason() -> None:
     handler = RecordingHandler()
     async with serving(handler) as url, connected(url) as client:

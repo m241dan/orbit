@@ -293,6 +293,7 @@ def _build_chat_parts(
     runtime = build_habitat_runtime(user.habitats)
     return PlaneParts(
         ledger=store,
+        pairs=store,
         container_capacity=None if runtime is None else runtime.find_capacity,
         prune_containers=None if runtime is None or served.owner is not None else runtime.prune,
         orbit_id=orbit_id,

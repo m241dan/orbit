@@ -127,6 +127,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "tools": {
             "orbit": (
                 "propose_task",
+                "propose_paired_task",
                 "report_progress",
                 "save_report",
                 "list_reports",

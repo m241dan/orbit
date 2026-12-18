@@ -26,8 +26,10 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
+from orbit.agent.domain.pair_proposals import PairProposed
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.purging import Purged, PurgeLosses
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -273,6 +275,10 @@ CallHandler = Callable[[str, str, dict[str, Any]], Awaitable[Reply]]
 
 Tool = Callable[[dict[str, Any]], Awaitable[Reply]]
 """Answers a call to one of orbit's tools, given its arguments."""
+
+ProposePair = Callable[[str, Mapping[str, Any]], Awaitable[PairProposed | ArgumentsRefused]]
+"""Proposes a pair of tasks with another workspace served: given the proposing planner's role
+and its ``propose_paired_task`` call's arguments; returns the pair, or why it's refused."""
 
 
 @dataclass(frozen=True)
@@ -1352,6 +1358,10 @@ class PairStore(Protocol):
 
     async def load_contract(self, contract_id: str, version: int) -> Contract | None:
         """The ``version`` of the contract ``contract_id``, if there is one."""
+        ...
+
+    async def load_latest_contract(self, contract_id: str) -> Contract | None:
+        """The latest version of the contract ``contract_id``, if there is one."""
         ...
 
     async def add_peer_message(self, message: PeerMessage) -> None:

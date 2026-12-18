@@ -18,7 +18,7 @@ import asyncio
 import secrets
 import socket
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 import uvicorn
 from mcp.server.context import CallNext, HandlerResult, ServerMiddleware, ServerRequestContext
@@ -64,6 +64,7 @@ from orbit.agent.domain.tools import (
     NEEDS_HABITAT,
     ORBIT_TOOLS,
     PROPOSE_HABITAT,
+    PROPOSE_PAIRED_TASK,
     PROPOSE_TASK,
     READ_DRAFT,
     READ_REPORT,
@@ -110,6 +111,17 @@ PROPOSE_TASK_DESCRIPTION = (
     " language and kind of the code it changes, and the project's skills that bear on it."
     f" {PROMPT_RECIPE}"
 )
+PROPOSE_PAIRED_TASK_DESCRIPTION = (
+    "Propose two tasks that land together, one here and one in another workspace this orbit"
+    " serves, only when one side's checks can't pass without the other's change, such as an"
+    " API and its client: other_workspace, by id or path; contract, its text, its files"
+    " (relative path to text), the services its integration check starts (workspace, command,"
+    " port, ready URL on http://localhost) and the steps it then runs (workspace, command,"
+    ' env), each naming its workspace as "this", "other", an id or a path; this_task and'
+    ' other_task, each a title and a prompt; and provider, "this" (the default) or'
+    ' "other", the side that lands first. It adds a draft on each board; accepting or removing'
+    f" either does the same to both. {PROMPT_RECIPE}"
+)
 EDIT_DRAFT_DESCRIPTION = (
     "Replace the title and prompt of one of your drafts; it stays a draft in its place."
     f" {PROMPT_RECIPE}"
@@ -148,6 +160,43 @@ class ProposedStep(TypedDict):
 
     name: str
     command: list[str]
+
+
+class ContractService(TypedDict):
+    """A service a pair's contract starts for its integration check: the ``workspace`` it runs
+    in, its ``command``, the ``port`` it listens on and the ``ready`` URL that answers once it
+    is."""
+
+    workspace: str
+    command: list[str]
+    port: int
+    ready: str
+
+
+class ContractStep(TypedDict):
+    """A step a pair's contract runs for its integration check: the ``workspace`` it runs in,
+    its ``command`` and the ``env`` it gets."""
+
+    workspace: str
+    command: list[str]
+    env: NotRequired[dict[str, str]]
+
+
+class PairContract(TypedDict):
+    """A pair's contract: its ``text``, its ``files``, by relative path, and the ``services``
+    and ``steps`` of its integration check."""
+
+    text: str
+    files: NotRequired[dict[str, str]]
+    services: NotRequired[list[ContractService]]
+    steps: NotRequired[list[ContractStep]]
+
+
+class PairTask(TypedDict):
+    """A side's task in a pair: its ``title`` and ``prompt``."""
+
+    title: str
+    prompt: str
 
 
 ToolCall = Callable[[Context, str, dict[str, Any]], Awaitable[str]]
@@ -250,7 +299,8 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
     """Give ``server`` the tool the habitat builder proposes its habitat with, the one a coder
-    asks for what the habitat lacks with, and the one fetching a web page, passed to ``call``."""
+    asks for what the habitat lacks with, the one fetching a web page and the one the planner
+    proposes a pair of tasks with, passed to ``call``."""
 
     @server.tool(name=FETCH_PAGE, structured_output=False, description=FETCH_PAGE_DESCRIPTION)
     async def fetch_page(url: str, ctx: Context) -> str:
@@ -259,6 +309,25 @@ def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(name=NEEDS_HABITAT, structured_output=False, description=NEEDS_HABITAT_DESCRIPTION)
     async def ask_for_habitat(needs: list[str], reason: str, ctx: Context) -> str:
         return await call(ctx, NEEDS_HABITAT, {"needs": needs, "reason": reason})
+
+    @server.tool(structured_output=False, description=PROPOSE_PAIRED_TASK_DESCRIPTION)
+    async def propose_paired_task(
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        other_workspace: str,
+        contract: PairContract,
+        this_task: PairTask,
+        other_task: PairTask,
+        ctx: Context,
+        provider: Literal["this", "other"] = "this",
+    ) -> str:
+        arguments = {
+            "other_workspace": other_workspace,
+            "contract": contract,
+            "this_task": this_task,
+            "other_task": other_task,
+            "provider": provider,
+        }
+        return await call(ctx, PROPOSE_PAIRED_TASK, arguments)
 
     @server.tool(structured_output=False, description=PROPOSE_HABITAT_DESCRIPTION)
     async def propose_habitat(

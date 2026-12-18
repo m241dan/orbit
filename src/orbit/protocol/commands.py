@@ -11,6 +11,8 @@ from pydantic import Field, TypeAdapter, model_validator
 from orbit.protocol.batches import BatchSpec
 from orbit.protocol.models import (
     Attachment,
+    ContractService,
+    ContractStep,
     HabitatStep,
     PlannerDepth,
     Settings,
@@ -430,6 +432,26 @@ class ConfirmHabitat(_Message):
     allowed_hosts: tuple[str, ...] | None = None
 
 
+class EditContract(_Message):
+    """Change the contract of the pair of tasks ``pair_id`` while it's a draft, to its prose,
+    ``text``, its ``files`` (relative path to text), the ``services`` its integration check
+    starts and the ``steps`` it then runs: accepted once that's a new version of it, told to the
+    connections of both of the pair's workspaces as ``ContractChanged`` and ``PairChanged``. A
+    control-plane command: its envelope's ``workspace`` is ``null``, and it may come before
+    ``Attach``.
+
+    Refused with ``unknown`` for a pair there's none of; and with ``invalid`` once the pair is no
+    longer a draft, or for a contract that isn't valid, each with the reason
+    ``orbit.protocol.pairs`` words."""
+
+    type: Literal["edit_contract"] = "edit_contract"
+    pair_id: str = Field(min_length=1)
+    text: str
+    files: dict[str, str] = Field(default_factory=dict)
+    services: tuple[ContractService, ...] = ()
+    steps: tuple[ContractStep, ...] = ()
+
+
 class ListReports(_Message):
     """Ask for the workspace's saved reports, answered to this connection alone with
     ``ReportsListed``."""
@@ -492,6 +514,7 @@ Command = Annotated[
     | DeleteBatch
     | BuildHabitat
     | ConfirmHabitat
+    | EditContract
     | ListReports
     | ShowReport
     | DeleteReport,

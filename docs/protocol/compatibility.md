@@ -73,4 +73,5 @@ defaulting to `null`; an older frontend ignores the field (see
 `PairChanged`, `ContractChanged` and `PeerMessageSent`, a pair of tasks, its contract's changes
 and its sides' messages, and the Snapshot's `pairs`, defaulting to empty, came within version 6;
 an older frontend skips the events as ones it doesn't know, and ignores the field (see
-[Pairs on the wire](pairs.md)).
+[Pairs on the wire](pairs.md)). `EditContract`, the command changing a draft pair's contract,
+came within version 6 too, which an older backend doesn't know.

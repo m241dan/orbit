@@ -20,6 +20,12 @@ you can give tasks` in its instructions (see [Delivering skills](../skills/deliv
 a skill refuses the whole call, adding nothing (`Task skills names pyton, which isn't a skill; the
 skills are application, code-style, …`).
 
+While habitats are enabled and `orbit serve` serves other workspaces, the planner also has
+`propose_paired_task`, which proposes two drafts at once, one here and one in another
+workspace, landing together; its instructions say to pair only when one side's checks can't
+pass without the other's change, and to split every other change into separate tasks (see
+[Paired tasks](../habitats/pairs.md)).
+
 ## Fixing its drafts
 
 Its drafts' tools come with `propose_task`: `list_drafts()` gives one `<id> · <title>` line for
@@ -32,7 +38,8 @@ the user accepted or edited it.`).
 `edit_draft(task_id, title, prompt)` replaces one's title and prompt, keeping it a draft in its
 place (`Edited draft task 5.`; a blank title is refused with `A task needs a title.`), and its
 row's details then show ` · edited by <role>` until you accept or edit it;
-`remove_draft(task_id)` withdraws one (`Removed draft task 5.`), and `move_draft(task_id, before)`
+`remove_draft(task_id)` withdraws one (`Removed draft task 5.`), and a draft side of a
+[pair](../habitats/pairs.md) takes the other side's draft and the pair with it, and `move_draft(task_id, before)`
 puts one right before `before`, another of its drafts, or at the end of the list without `before`
 (`Moved draft task 5 before 3.`, `Moved draft task 5 to the end.`), leaving it as it was
 otherwise. All three are refused as `read_draft` is, for `before` too, and a move before itself is

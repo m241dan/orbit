@@ -1,0 +1,383 @@
+"""Pairs of tasks across two workspaces a control plane serves: proposed by one workspace's
+planner as a draft on each side's board, accepted or removed together, and their contract
+changed while they're drafts."""
+
+import uuid
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+from typing import Any
+
+from orbit.agent.application.ports import PairStore, StoreFailed
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.pair_proposals import (
+    HABITAT_UNPROVEN,
+    HABITATS_OFF,
+    NO_OPEN_SESSION,
+    NOT_SERVED,
+    OTHER_SIDE,
+    SAME_WORKSPACE,
+    THIS_SIDE,
+    PairProposal,
+    PairProposed,
+    ProposalRefusal,
+    ProposedSide,
+    SideHabitat,
+    describe_pair,
+    find_other_side,
+    name_contract_workspaces,
+    read_pair_proposal,
+    start_pair,
+    word_proposal_refusal,
+)
+from orbit.agent.domain.pairs import (
+    Contract,
+    ContractRefused,
+    ContractTerms,
+    TaskPair,
+    TaskRef,
+    diff_contracts,
+    read_contract,
+)
+from orbit.agent.domain.refusals import ArgumentsRefused, Refused
+from orbit.agent.domain.roles import Role, disabled_note
+from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
+from orbit.protocol import (
+    CODER,
+    PAIRED_ORIGIN,
+    ContractChanged,
+    EditContract,
+    Event,
+    TaskSpec,
+)
+from orbit.protocol.pairs import (
+    CONTRACT_INVALID,
+    PAIR_NOT_DRAFT,
+    UNKNOWN_PAIR,
+    ContractEditRefusal,
+    find_contract_edit_refusal_code,
+    word_contract_edit_refusal,
+)
+
+
+@dataclass(frozen=True)
+class PairSide:
+    """A workspace served, as a pair's side: its ``workspace_id`` and ``path``, if it's given
+    one, where its ``habitat`` stands, the ``tasks`` of its open session, which its drafts go
+    on, what ``publish``\\es into that session, its agents' ``roles``, and what has the lane of
+    a role, by name, ``kick`` off the tasks waiting in it."""
+
+    workspace_id: str
+    path: str | None
+    habitat: SideHabitat
+    tasks: Tasks
+    publish: Callable[[Event], Awaitable[None]]
+    roles: Mapping[str, Role]
+    kick: Callable[[str], None]
+
+
+@dataclass(frozen=True)
+class NoOpenSession:
+    """A workspace served, ``workspace_id``, that has no open session to add a draft to, as it's
+    closing."""
+
+    workspace_id: str
+
+
+FindSide = Callable[[str], PairSide | NoOpenSession | None]
+"""The workspace served of an id or a path, as a pair's side; none if none is served so."""
+
+
+def _make_id() -> str:
+    """A fresh id for a pair or a contract."""
+    return uuid.uuid4().hex
+
+
+class TaskPairs:
+    """The pairs of tasks across the workspaces a control plane serves, kept in ``store``, each
+    workspace found as a side by ``find_side`` and each id made by ``new_id``.
+
+    A planner proposes a pair with :meth:`propose`: a draft on each side's board, its own from
+    the planner and the other's ``paired``, the pair a draft, its contract at version 1, and
+    ``PairChanged`` published into both sides' open sessions. Accepting either draft accepts the
+    other and has the pair work (:meth:`note_accepted`); removing either removes the other and gives
+    the pair up (:meth:`note_removed`). While a pair is a draft, ``EditContract`` makes a new
+    version of its contract (:meth:`edit_contract`)."""
+
+    def __init__(
+        self, store: PairStore, find_side: FindSide, new_id: Callable[[], str] = _make_id
+    ) -> None:
+        self._store = store
+        self._find_side = find_side
+        self._new_id = new_id
+
+    async def propose(
+        self, owner_workspace: str, planner_role: str, arguments: Mapping[str, Any]
+    ) -> PairProposed | ArgumentsRefused:
+        """Propose the pair a ``propose_paired_task`` call's ``arguments`` ask for, from the
+        planner ``planner_role`` of the workspace ``owner_workspace``; returns it, or why it's
+        refused: arguments or a contract that aren't valid, habitats off, the other workspace
+        not served, the owner's own or with no open session, either side's habitat not proven,
+        or either side's coder disabled. A store that fails to keep it leaves neither draft."""
+        proposal = read_pair_proposal(arguments)
+        if isinstance(proposal, ArgumentsRefused):
+            return proposal
+        sides = self._find_sides(owner_workspace, proposal.other_workspace)
+        if isinstance(sides, ArgumentsRefused):
+            return sides
+        owner, other = sides
+        terms = _read_terms(proposal, owner, other)
+        if isinstance(terms, ArgumentsRefused):
+            return terms
+        refusal = _refuse_coder(owner) or _refuse_coder(other)
+        if refusal is not None:
+            return refusal
+        return await self._add(proposal, (owner, other), terms, planner_role)
+
+    def _find_sides(
+        self, owner_workspace: str, other_workspace: str
+    ) -> tuple[PairSide, PairSide] | ArgumentsRefused:
+        """The owner's side and the other, ``other_workspace``; or why the pair is refused for
+        them."""
+        owner = self._find_side(owner_workspace)
+        if not isinstance(owner, PairSide):
+            return _refuse(NO_OPEN_SESSION, owner_workspace)
+        if owner.habitat == "off":
+            return _refuse(HABITATS_OFF, owner_workspace)
+        other = self._find_other(owner, other_workspace)
+        if isinstance(other, ArgumentsRefused):
+            return other
+        unproven = _find_unproven((owner, other))
+        if unproven is not None:
+            return _refuse(HABITAT_UNPROVEN, unproven.workspace_id)
+        return owner, other
+
+    def _find_other(self, owner: PairSide, other_workspace: str) -> PairSide | ArgumentsRefused:
+        """The side ``other_workspace`` names, for a pair with ``owner``; or why the pair is
+        refused for it: it isn't served, has no open session or is ``owner``'s own."""
+        other = self._find_side(other_workspace)
+        if other is None:
+            return _refuse(NOT_SERVED, other_workspace)
+        if isinstance(other, NoOpenSession):
+            return _refuse(NO_OPEN_SESSION, other.workspace_id)
+        if other.workspace_id == owner.workspace_id:
+            return _refuse(SAME_WORKSPACE, other_workspace)
+        return other
+
+    async def _add(
+        self,
+        proposal: PairProposal,
+        sides: tuple[PairSide, PairSide],
+        terms: ContractTerms,
+        planner_role: str,
+    ) -> PairProposed | ArgumentsRefused:
+        """Add the drafts of ``proposal`` to both ``sides``, the owner's first, keep the pair
+        and its contract's first version, ``terms``, and tell both sides; returns the pair, or,
+        when the store fails, why, with both drafts removed again."""
+        owner, other = sides
+        this_task = _make_side_task(owner, proposal.this_task)
+        other_task = _make_side_task(other, proposal.other_task)
+        this_id = await owner.tasks.change(lambda board: board.add_draft(this_task, planner_role))
+        other_id = await other.tasks.change(
+            lambda board: board.add_draft(other_task, None, origin=PAIRED_ORIGIN)
+        )
+        pair = start_pair(
+            (self._new_id(), self._new_id()),
+            TaskRef(owner.workspace_id, this_id),
+            TaskRef(other.workspace_id, other_id),
+            proposal.provider,
+        )
+        try:
+            await self._store.save_contract(_make_first_version(pair, terms))
+            await self._store.save_pair(pair)
+        except StoreFailed as exc:
+            await _remove_draft(owner, this_id)
+            await _remove_draft(other, other_id)
+            return ArgumentsRefused(f"Couldn't keep the pair: {exc}")
+        await self._tell(pair, 1)
+        return PairProposed(pair.id, this_id, other.workspace_id, other_id)
+
+    async def note_accepted(self, task: TaskRef) -> None:
+        """Have the pair whose draft ``task`` was just accepted work, accepting its other side's
+        draft too, and tell both sides; nothing unless ``task`` is a side of a draft pair."""
+        pair = await self._store.find_pair_of_task(task)
+        if pair is None or pair.state != "draft":
+            return
+        working = replace(pair, state="working")
+        await self._store.save_pair(working)
+        other = find_other_side(pair, task)
+        side = self._find_side(other.workspace_id)
+        if isinstance(side, PairSide):
+            await _accept_draft(side, other.task_id)
+        await self._tell(working, await self._find_version(pair))
+
+    async def note_removed(self, task: TaskRef) -> None:
+        """Give up the pair whose draft ``task`` was just removed, removing its other side's
+        draft too, and tell both sides; nothing unless ``task`` is a side of a draft pair."""
+        pair = await self._store.find_pair_of_task(task)
+        if pair is None or pair.state != "draft":
+            return
+        given_up = replace(pair, state="given_up")
+        await self._store.save_pair(given_up)
+        other = find_other_side(pair, task)
+        side = self._find_side(other.workspace_id)
+        if isinstance(side, PairSide):
+            await _remove_draft(side, other.task_id)
+        await self._tell(given_up, await self._find_version(pair))
+
+    async def edit_contract(self, command: EditContract) -> None:
+        """Make the contract ``command`` gives the next version of its pair's, telling both
+        sides with ``ContractChanged`` and ``PairChanged``; refused for a pair there's none of,
+        one no longer a draft, or a contract that isn't valid."""
+        pair = await self._store.load_pair(command.pair_id)
+        if pair is None:
+            raise _refuse_edit(UNKNOWN_PAIR)
+        if pair.state != "draft":
+            raise _refuse_edit(PAIR_NOT_DRAFT)
+        workspaces = (pair.provider.workspace_id, pair.consumer.workspace_id)
+        given = command.model_dump(include={"text", "files", "services", "steps"})
+        terms = read_contract(given, workspaces)
+        if isinstance(terms, ContractRefused):
+            raise _refuse_edit(CONTRACT_INVALID, terms.reason)
+        latest = await self._store.load_latest_contract(pair.contract_id)
+        assert latest is not None  # A pair is kept after its contract's first version.
+        edited = replace(_make_first_version(pair, terms), version=latest.version + 1)
+        await self._store.save_contract(edited)
+        changed = ContractChanged(
+            pair_id=pair.id, version=edited.version, diff=diff_contracts(latest, edited)
+        )
+        await self._publish(pair, changed)
+        await self._tell(pair, edited.version)
+
+    async def _find_version(self, pair: TaskPair) -> int:
+        """The latest version of ``pair``'s contract, 1 if none is kept."""
+        latest = await self._store.load_latest_contract(pair.contract_id)
+        return 1 if latest is None else latest.version
+
+    async def _tell(self, pair: TaskPair, contract_version: int) -> None:
+        """Tell both sides of ``pair`` how it stands, its contract at ``contract_version``."""
+        await self._publish(pair, describe_pair(pair, contract_version))
+
+    async def _publish(self, pair: TaskPair, event: Event) -> None:
+        """Publish ``event`` into the open session of each side of ``pair`` still served."""
+        for ref in (pair.provider, pair.consumer):
+            side = self._find_side(ref.workspace_id)
+            if isinstance(side, PairSide):
+                await side.publish(event)
+
+
+def _find_unproven(sides: tuple[PairSide, PairSide]) -> PairSide | None:
+    """The first of ``sides`` whose habitat isn't proven, if one isn't."""
+    return next((side for side in sides if side.habitat != "proven"), None)
+
+
+def _refuse(reason: ProposalRefusal, workspace: str) -> ArgumentsRefused:
+    """The refusal of a pair proposed for ``reason``, naming ``workspace``."""
+    return ArgumentsRefused(word_proposal_refusal(reason, workspace))
+
+
+def _refuse_edit(reason: ContractEditRefusal, detail: str = "") -> Refused:
+    """The refusal of ``EditContract`` for ``reason``, with ``detail``, if given."""
+    return Refused(
+        find_contract_edit_refusal_code(reason), word_contract_edit_refusal(reason, detail)
+    )
+
+
+def _read_terms(
+    proposal: PairProposal, owner: PairSide, other: PairSide
+) -> ContractTerms | ArgumentsRefused:
+    """The terms of ``proposal``'s contract between ``owner`` and ``other``, its services and
+    steps naming either by id, by path or as ``this`` or ``other``; or why it's refused."""
+    aliases = {
+        **{side.path: side.workspace_id for side in (owner, other) if side.path},
+        owner.workspace_id: owner.workspace_id,
+        other.workspace_id: other.workspace_id,
+        THIS_SIDE: owner.workspace_id,
+        OTHER_SIDE: other.workspace_id,
+        proposal.other_workspace: other.workspace_id,
+    }
+    named = name_contract_workspaces(proposal.contract, aliases)
+    terms = read_contract(named, (owner.workspace_id, other.workspace_id))
+    if isinstance(terms, ContractRefused):
+        return ArgumentsRefused(word_contract_edit_refusal(CONTRACT_INVALID, terms.reason))
+    return terms
+
+
+def _refuse_coder(side: PairSide) -> ArgumentsRefused | None:
+    """Why a pair is refused for ``side``'s coder: it's disabled, or there's none; none if it
+    can take the task."""
+    refusal = suggestion_refusal(side.roles) or (
+        None if CODER in side.roles else disabled_note(CODER)
+    )
+    return None if refusal is None else ArgumentsRefused(refusal)
+
+
+def _make_side_task(side: PairSide, proposed: ProposedSide) -> TaskSpec:
+    """The coder's task ``proposed`` becomes on ``side``'s board."""
+    return suggested_task(side.roles[CODER], proposed.title, proposed.prompt)
+
+
+def _make_first_version(pair: TaskPair, terms: ContractTerms) -> Contract:
+    """The first version of ``pair``'s contract, saying ``terms``."""
+    return Contract(
+        id=pair.contract_id,
+        pair_id=pair.id,
+        version=1,
+        text=terms.text,
+        files=terms.files,
+        services=terms.services,
+        steps=terms.steps,
+    )
+
+
+async def _accept_draft(side: PairSide, task_id: str) -> None:
+    """Accept ``side``'s task ``task_id`` if it's still a draft, kicking off its role's lane."""
+
+    def accept(board: TaskBoard) -> str | None:
+        state = board.find(task_id)
+        if state is None or state.status != "draft":
+            return None
+        board.accept(task_id)
+        return state.task.role
+
+    role = await side.tasks.change(accept)
+    if role is not None:
+        side.kick(role)
+
+
+async def _remove_draft(side: PairSide, task_id: str) -> None:
+    """Take ``side``'s task ``task_id`` off its board if it's still a draft."""
+
+    def remove(board: TaskBoard) -> None:
+        state = board.find(task_id)
+        if state is not None and state.status == "draft":
+            board.remove(task_id)
+
+    await side.tasks.change(remove)
+
+
+class PairDrafts:
+    """The drafts on the board of the workspace ``workspace_id``, as its commands tell the
+    pairs ``pairs`` gives, if any, of each accepted or removed."""
+
+    def __init__(self, workspace_id: str, pairs: Callable[[], TaskPairs | None]) -> None:
+        self._workspace_id = workspace_id
+        self._pairs = pairs
+
+    async def note_accepted(self, task_id: str) -> None:
+        """Accept the other side of the draft pair whose task ``task_id`` was accepted, if
+        it's one."""
+        pairs = self._pairs()
+        if pairs is not None:
+            await pairs.note_accepted(TaskRef(self._workspace_id, task_id))
+
+    async def note_removed(self, task_id: str) -> None:
+        """Remove the other side of the draft pair whose task ``task_id`` was removed, if it's
+        one."""
+        pairs = self._pairs()
+        if pairs is not None:
+            await pairs.note_removed(TaskRef(self._workspace_id, task_id))
+
+
+NO_PAIR_DRAFTS = PairDrafts("", lambda: None)
+"""The drafts of a workspace with no pairs."""

@@ -518,6 +518,11 @@ class SqliteStore:
         function = self._log(sqlite_pairs.load_contract)
         return await self._or_raise(message, function, contract_id, version)
 
+    async def load_latest_contract(self, contract_id: str) -> Contract | None:
+        message = f"Couldn't read the contract {contract_id} from"
+        function = self._log(sqlite_pairs.load_latest_contract)
+        return await self._or_raise(message, function, contract_id)
+
     async def add_peer_message(self, message: PeerMessage) -> None:
         failure = f"Couldn't save the peer message {message.id} to"
         await self._or_raise(failure, self._log(sqlite_pairs.add_message), message, write=True)

@@ -1167,6 +1167,7 @@
               "delete_batch": "#/$defs/DeleteBatch",
               "delete_report": "#/$defs/DeleteReport",
               "delete_session": "#/$defs/DeleteSession",
+              "edit_contract": "#/$defs/EditContract",
               "edit_task": "#/$defs/EditTask",
               "fire_trigger": "#/$defs/FireTrigger",
               "hello": "#/$defs/Hello",
@@ -1295,6 +1296,9 @@
             },
             {
               "$ref": "#/$defs/ConfirmHabitat"
+            },
+            {
+              "$ref": "#/$defs/EditContract"
             },
             {
               "$ref": "#/$defs/ListReports"
@@ -1574,6 +1578,67 @@
       "title": "ContractChanged",
       "type": "object"
     },
+    "ContractService": {
+      "description": "A service a pair's contract has its integration check start before its steps: in the\n``workspace`` named, ``command``, its program first, listening on ``port`` and ready once its\n``ready`` URL answers.",
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "port": {
+          "title": "Port",
+          "type": "integer"
+        },
+        "ready": {
+          "title": "Ready",
+          "type": "string"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "command",
+        "port",
+        "ready"
+      ],
+      "title": "ContractService",
+      "type": "object"
+    },
+    "ContractStep": {
+      "description": "A step of a pair's contract's integration check: ``command``, its program first, run in\nthe ``workspace`` named with the variables ``env``.",
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "command"
+      ],
+      "title": "ContractStep",
+      "type": "object"
+    },
     "ConversationReset": {
       "description": "The conversation of the agent ``agent`` ended at the user's ``ResetConversation``; its\nnext message starts a fresh one.",
       "properties": {
@@ -1822,6 +1887,56 @@
         "type"
       ],
       "title": "DirectoryListing",
+      "type": "object"
+    },
+    "EditContract": {
+      "description": "Change the contract of the pair of tasks ``pair_id`` while it's a draft, to its prose,\n``text``, its ``files`` (relative path to text), the ``services`` its integration check\nstarts and the ``steps`` it then runs: accepted once that's a new version of it, told to the\nconnections of both of the pair's workspaces as ``ContractChanged`` and ``PairChanged``. A\ncontrol-plane command: its envelope's ``workspace`` is ``null``, and it may come before\n``Attach``.\n\nRefused with ``unknown`` for a pair there's none of; and with ``invalid`` once the pair is no\nlonger a draft, or for a contract that isn't valid, each with the reason\n``orbit.protocol.pairs`` words.",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "pair_id": {
+          "minLength": 1,
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "services": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContractService"
+          },
+          "title": "Services",
+          "type": "array"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContractStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "type": {
+          "const": "edit_contract",
+          "default": "edit_contract",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pair_id",
+        "text",
+        "type"
+      ],
+      "title": "EditContract",
       "type": "object"
     },
     "EditTask": {

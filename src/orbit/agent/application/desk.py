@@ -34,6 +34,7 @@ from orbit.agent.application.ports import (
     LiveProcesses,
     PdfReader,
     PlannerRoleReader,
+    ProposePair,
     Publish,
     ReadChecks,
     Reply,
@@ -62,6 +63,7 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
+from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
@@ -123,6 +125,17 @@ def _completes(task_id: str) -> None:
 def _find_no_record() -> HabitatRecord | None:
     """No habitat record, as none was detected."""
     return None
+
+
+async def _propose_no_pair(
+    role: str, arguments: Mapping[str, Any]
+) -> PairProposed | ArgumentsRefused:
+    """Refuse a pair of tasks: no control plane keeps pairs here."""
+    return ArgumentsRefused(PAIRS_UNAVAILABLE)
+
+
+async def _note_no_draft_removed(task_id: str) -> None:
+    """Note nothing of draft ``task_id``'s removal: no pair has it as a side here."""
 
 
 # Longest progress note shown; agents can be chatty.
@@ -359,6 +372,12 @@ class AgentDesk:
         # The gate on containers' memory limits each contained turn holds its limit at; none
         # counts them until the host's is given.
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
+        # Proposes a pair of tasks with another workspace served, as the planner asks; refused
+        # until the control plane serving the host gives its pairs.
+        self.propose_pair: ProposePair = _propose_no_pair
+        # Told of each draft a conversational role removed, by id, so a pair has its other side
+        # removed too; nothing until the host's pairs are given.
+        self.draft_removed: Callable[[str], Awaitable[None]] = _note_no_draft_removed
         # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
         self.withheld: frozenset[str] = frozenset()
         # The report tools as an agent in the role named calls them; none without a store.

@@ -19,6 +19,7 @@ from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
 from orbit.agent.application.startup_check import StartupCheck
+from orbit.agent.application.task_pairs import NO_PAIR_DRAFTS, PairDrafts
 from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine
@@ -140,9 +141,10 @@ class CommandParts:
     if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
     hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; the
     planner's ``wait`` to carry on a cut-off turn hears what the user did; the ``clock``
-    dates the files messages carry, by the UTC day they arrive; and ``ready`` says whether
+    dates the files messages carry, by the UTC day they arrive; ``ready`` says whether
     work of a role, or of every role but those exempt when none is named, may start, as the
-    repository's habitat allows."""
+    repository's habitat allows; and the ``pairs`` are told of each draft accepted or
+    removed."""
 
     settings: SessionSettings
     events: EventSink
@@ -163,6 +165,7 @@ class CommandParts:
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
     clock: Callable[[], datetime] = read_utc_clock
     ready: Callable[[str | None], bool] = is_always_ready
+    pairs: PairDrafts = NO_PAIR_DRAFTS
 
 
 class WorkCommands:
@@ -443,7 +446,7 @@ class WorkCommands:
 
     async def _accept(self, task_id: str) -> None:
         """Accept a draft, if it is one and its role isn't disabled, and start it if its lane
-        starts by itself."""
+        starts by itself; a side of a pair has the other side accepted too."""
         draft = self._parts.tasks.board.find(task_id)
         if draft is not None and draft.status == "draft":
             check_enabled(self._roles(), draft.task.role)
@@ -455,6 +458,7 @@ class WorkCommands:
 
         state = await self._parts.tasks.change_task(task_id, accept)
         self._parts.lanes.kick_for(state.task.role)
+        await self._parts.pairs.note_accepted(task_id)
 
     async def _edit(self, task_id: str, task: TaskSpec) -> None:
         """Edit a task, if the board allows it, its new role isn't disabled and the habitat is
@@ -480,13 +484,16 @@ class WorkCommands:
 
     async def _remove(self, task_id: str) -> None:
         """Remove a task, and take it out of its review batch, if any, and drop its wait for
-        the habitat, if it waited, lifting the work lane's pause."""
+        the habitat, if it waited, lifting the work lane's pause; a draft side of a pair has the
+        other side removed too."""
         state = self._parts.tasks.board.find(task_id)
         await self._parts.tasks.change(lambda board: board.remove(task_id))
+        assert state is not None  # The board removed it, so it was there.
         if self._parts.lane is not None:
-            assert state is not None  # The board removed it, so it was there.
             await self._parts.lane.removed(task_id, state)
         await self._parts.turns.drop_task(task_id)
+        if state.status == "draft":
+            await self._parts.pairs.note_removed(task_id)
 
     async def _cancel_turn(self, lane: str) -> None:
         """Stop the work in ``lane``: the work lane's run, holding it; every task running in a lane

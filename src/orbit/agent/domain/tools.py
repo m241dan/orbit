@@ -15,6 +15,7 @@ SUGGEST_TASK = "suggest_task"
 REPORT_FINDING = "report_finding"
 DISMISS_FINDING = "dismiss_finding"
 PROPOSE_TASK = "propose_task"
+PROPOSE_PAIRED_TASK = "propose_paired_task"
 CONSULT = "consult"
 SAVE_REPORT = "save_report"
 LIST_REPORTS = "list_reports"
@@ -45,6 +46,7 @@ ORBIT_TOOLS = (
     REPORT_FINDING,
     DISMISS_FINDING,
     PROPOSE_TASK,
+    PROPOSE_PAIRED_TASK,
     CONSULT,
     SAVE_REPORT,
     LIST_REPORTS,
@@ -59,7 +61,7 @@ ORBIT_TOOLS = (
 )
 """Every tool orbit's MCP server offers agents."""
 
-HABITAT_TOOLS = frozenset({NEEDS_HABITAT, FETCH_PAGE})
+HABITAT_TOOLS = frozenset({NEEDS_HABITAT, FETCH_PAGE, PROPOSE_PAIRED_TASK})
 """The tools granted only while habitats are enabled: with them off, every role's grant goes
 without them."""
 

@@ -110,6 +110,13 @@ async def test_each_version_of_a_contract_is_kept_apart(store: SqliteStore) -> N
     assert await store.load_contract("c-p1", 3) is None
 
 
+async def test_the_latest_version_of_a_contract_is_its_highest(store: SqliteStore) -> None:
+    assert await store.load_latest_contract("c-p1") is None
+    await store.save_contract(make_contract("p1", 2))
+    await store.save_contract(make_contract("p1", 1))
+    assert await store.load_latest_contract("c-p1") == make_contract("p1", 2)
+
+
 async def test_unread_messages_list_in_order_until_marked_read(store: SqliteStore) -> None:
     for message in (
         make_message("m1", "p1", CONSUMER),

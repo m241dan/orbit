@@ -200,6 +200,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
     planner = BUILT_IN_ROLES["planner"]
     assert set(planner.tools.orbit) == {
         "propose_task",
+        "propose_paired_task",
         "report_progress",
         "save_report",
         "list_reports",

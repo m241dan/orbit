@@ -53,6 +53,7 @@ from orbit.agent.domain.depth_notes import (
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
 from orbit.agent.domain.mounts import UPLOADS_TARGET, MountsFor
+from orbit.agent.domain.pair_proposals import word_pair_proposed
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.skills import read_proposed_skills
@@ -67,6 +68,7 @@ from orbit.agent.domain.tools import (
     FINISH_GOAL,
     LIST_DRAFTS,
     MOVE_DRAFT,
+    PROPOSE_PAIRED_TASK,
     PROPOSE_TASK,
     READ_DRAFT,
     REMOVE_DRAFT,
@@ -166,6 +168,8 @@ class PlannerChat:
             MOVE_DRAFT: self._move_draft,
             FINISH_GOAL: self._finish_goal,
         }
+        if role == PLANNER:  # The record allows pairs to the planner alone.
+            self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
 
     @property
     def agent_id(self) -> str | None:
@@ -586,6 +590,13 @@ class PlannerChat:
         self._proposed.append(task_id)
         return Reply(f"Added draft task {task_id}; the user will accept or drop it.")
 
+    async def _propose_paired_task(self, arguments: dict[str, Any]) -> Reply:
+        proposed = await self._desk.propose_pair(self._role, arguments)
+        if isinstance(proposed, ArgumentsRefused):
+            return refuse_arguments(proposed)
+        self._proposed.append(proposed.this_task)
+        return Reply(word_pair_proposed(proposed))
+
     async def _finish_goal(self, arguments: dict[str, Any]) -> Reply:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())
         if refusal is not None:
@@ -621,11 +632,15 @@ class PlannerChat:
     async def _remove_draft(self, arguments: dict[str, Any]) -> Reply:
         task_id = read_task_id(arguments)
 
-        def remove(board: TaskBoard) -> Reply:
+        def remove(board: TaskBoard) -> Reply | None:
             board.remove_draft(task_id, self._role)
-            return Reply(f"Removed draft task {task_id}.")
+            return None
 
-        return await self._tasks.change(remove, _refusal)
+        refusal = await self._tasks.change(remove, _refusal)
+        if refusal is not None:
+            return refusal
+        await self._desk.draft_removed(task_id)
+        return Reply(f"Removed draft task {task_id}.")
 
     async def _move_draft(self, arguments: dict[str, Any]) -> Reply:
         task_id, before = read_draft_move(arguments)

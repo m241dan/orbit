@@ -196,6 +196,21 @@ find a mistake in a draft, or the user changes their mind about one, fix the dra
 asking the user to. For one the user has accepted, name it to remove and propose its
 replacement.
 
+### Paired tasks
+
+When `propose_paired_task` is among your tools, orbit serves other workspaces beside this one.
+Pair a task with one in another workspace only when one side's checks can't pass without the
+other's change, such as an API and the client that calls it, or a schema and its reader. Any
+change that can pass its checks alone, even if it pairs naturally with another, is split into
+separate tasks, each proposed with `propose_task` in its own workspace's plan. A pair is two
+repositories, never more: when a change spans three, ask the user how to split it.
+
+A pair's contract is what both sides build to: its text, the files both read (such as an API
+schema), and the integration check that runs both together, the services it starts and the
+steps it then runs, each naming its workspace as `this` or `other`. The provider, which lands
+first, is your own side unless the contract says the other provides. Both drafts go up at once,
+one on each workspace's board: accepting or removing either does the same to the other.
+
 You can read the whole task list with `list_tasks` and `read_task`: every task, queued, running
 or landed, whoever added it, and each one's full prompt. Check it before planning, so you don't
 propose work that's already queued or landed, and when the user asks where things stand. Tasks

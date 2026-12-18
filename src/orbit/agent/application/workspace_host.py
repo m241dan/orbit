@@ -10,6 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
+from typing import Any
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
@@ -109,6 +110,7 @@ from orbit.agent.application.takeover import (
     Takeover,
 )
 from orbit.agent.application.task_list import build_task_list_tools
+from orbit.agent.application.task_pairs import NoOpenSession, PairDrafts, PairSide, TaskPairs
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
@@ -148,7 +150,13 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
-from orbit.agent.domain.refusals import STOPPING, Refused
+from orbit.agent.domain.pair_proposals import (
+    PAIRS_UNAVAILABLE,
+    PairProposed,
+    SideHabitat,
+    find_side_habitat,
+)
+from orbit.agent.domain.refusals import STOPPING, ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
@@ -464,6 +472,10 @@ class WorkspaceHost:
     and after a decline waiting up to ``lock_declined_retry``, and ``Snapshot`` says
     while the offer is open; ``Handover`` answers ``TakeOwnership``, calling ``owned`` first.
     """
+
+    # The pairs of tasks across the workspaces served, which the control plane serving this host
+    # keeps; none until it gives them.
+    task_pairs: TaskPairs | None = None
 
     def __init__(self, parts: HostParts = _NO_PARTS) -> None:
         self.telemetry = parts.telemetry  # What its work will be traced with.
@@ -796,8 +808,46 @@ class WorkspaceHost:
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory
+        desk.propose_pair = self._propose_pair
+        desk.draft_removed = self._make_pair_drafts().note_removed
         self._events.find_agent = desk.describe
         return desk
+
+    async def _propose_pair(
+        self, role: str, arguments: Mapping[str, Any]
+    ) -> PairProposed | ArgumentsRefused:
+        """Propose the pair of tasks the planner ``role`` asks for with ``arguments``, from
+        this workspace, as the control plane's pairs do; refused until they're given."""
+        pairs = self.task_pairs
+        if pairs is None:
+            return ArgumentsRefused(PAIRS_UNAVAILABLE)
+        return await pairs.propose(self._workspace_id, role, arguments)
+
+    def _make_pair_drafts(self) -> PairDrafts:
+        """The drafts on this workspace's board as the pairs of :attr:`task_pairs` hear of
+        each accepted or removed."""
+        return PairDrafts(self._workspace_id, lambda: self.task_pairs)
+
+    def make_pair_side(self) -> PairSide | NoOpenSession:
+        """This workspace as a side of a pair: its open session's tasks and events, its habitat
+        and roles; no open session once closing."""
+        if self._closing:
+            return NoOpenSession(self._workspace_id)
+        return PairSide(
+            self._workspace_id,
+            self._workspace,
+            self._find_side_habitat(),
+            self._tasks,
+            self._events.put,
+            self._roles(),
+            self._lanes.kick_for,
+        )
+
+    def _find_side_habitat(self) -> SideHabitat:
+        """Where the workspace's habitat stands for a pair, as
+        :func:`~orbit.agent.domain.pair_proposals.find_side_habitat` says."""
+        detection = self._habitat
+        return "off" if detection is None else find_side_habitat(detection.record)
 
     def _conversation_seats(self) -> ConversationSeats:
         """The conversational roles' seats in this session, their turns traced with
@@ -1041,6 +1091,7 @@ class WorkspaceHost:
             self._autopilot,
             clock,
             self._is_habitat_ready,
+            self._make_pair_drafts(),
         )
         return WorkCommands(parts)
 

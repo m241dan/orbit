@@ -423,6 +423,27 @@ PeerMessageKind = Literal["mail", "contract_request"]
 """What a paired task's message is: ``mail`` to the other side, or a ``contract_request`` to the
 planner that owns the pair."""
 
+
+class ContractService(_Message):
+    """A service a pair's contract has its integration check start before its steps: in the
+    ``workspace`` named, ``command``, its program first, listening on ``port`` and ready once its
+    ``ready`` URL answers."""
+
+    workspace: str
+    command: tuple[str, ...]
+    port: int
+    ready: str
+
+
+class ContractStep(_Message):
+    """A step of a pair's contract's integration check: ``command``, its program first, run in
+    the ``workspace`` named with the variables ``env``."""
+
+    workspace: str
+    command: tuple[str, ...]
+    env: dict[str, str] = Field(default_factory=dict)
+
+
 HabitatPhase = Literal["build", "slice", "prove"]
 """The part of a habitat's build a line of progress comes from: building its image, adding the
 agent slice, or proving it."""

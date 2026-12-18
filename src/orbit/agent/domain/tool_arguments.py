@@ -32,3 +32,10 @@ def read_string(arguments: Mapping[str, Any], name: str) -> str | None:
     takes anything but a string to mean no value at all."""
     value = arguments.get(name)
     return value if isinstance(value, str) else None
+
+
+def read_object(arguments: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
+    """The object ``arguments`` give as ``name``; ``None`` when they give none, or give
+    something else."""
+    value = arguments.get(name)
+    return value if isinstance(value, Mapping) else None

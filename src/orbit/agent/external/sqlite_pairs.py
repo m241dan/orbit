@@ -147,6 +147,17 @@ def load_contract(
     return None if row is None else _decode_contract(row)
 
 
+def load_latest_contract(connection: sqlite3.Connection, contract_id: str) -> Contract | None:
+    """The latest version of the contract ``contract_id`` in ``connection``, if there is one.
+    Raises :class:`UndecodablePair` if its row isn't a valid contract."""
+    row = connection.execute(
+        f"SELECT {', '.join(_CONTRACT_COLUMNS)} FROM contracts WHERE id = ?"
+        " ORDER BY version DESC LIMIT 1",
+        (contract_id,),
+    ).fetchone()
+    return None if row is None else _decode_contract(row)
+
+
 def add_message(connection: sqlite3.Connection, message: PeerMessage) -> None:
     """Add ``message`` to ``connection``, unread, after those already sent."""
     with transaction(connection):

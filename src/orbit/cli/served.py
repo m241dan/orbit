@@ -113,6 +113,7 @@ def serve_workspaces(
                 mark=store,
                 ledger=store,
                 batches=store,
+                pairs=store,
                 free_memory=read_available_memory,
                 container_capacity=None if runtime is None else runtime.find_capacity,
                 prune_containers=None if runtime is None else runtime.prune,

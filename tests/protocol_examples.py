@@ -47,6 +47,8 @@ from orbit.protocol import (
     ConsultationAnswered,
     ConsultationAsked,
     ContractChanged,
+    ContractService,
+    ContractStep,
     ConversationReset,
     DecideApproval,
     DecideToolCall,
@@ -55,6 +57,7 @@ from orbit.protocol import (
     DeleteSession,
     DirectoryEntry,
     DirectoryListing,
+    EditContract,
     EditTask,
     ErrorOccurred,
     Event,
@@ -369,6 +372,29 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
             workspace_id="w1",
             verify=(HabitatStep(name="Tests", command=("uv", "run", "pytest")),),
             allowed_hosts=("pypi.org",),
+        )
+    ),
+    command(EditContract(pair_id="p1", text="GET /items returns a list.")),
+    command(
+        EditContract(
+            pair_id="p1",
+            text="GET /items returns a list.",
+            files={"api/openapi.yaml": "openapi: 3.1.0\n"},
+            services=(
+                ContractService(
+                    workspace="api",
+                    command=("uv", "run", "serve"),
+                    port=8000,
+                    ready="http://localhost:8000/health",
+                ),
+            ),
+            steps=(
+                ContractStep(
+                    workspace="client",
+                    command=("npm", "test"),
+                    env={"API_URL": "http://localhost:8000"},
+                ),
+            ),
         )
     ),
     command(ListReports()),

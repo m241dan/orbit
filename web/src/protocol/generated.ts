@@ -45,6 +45,8 @@ export interface ProtocolMessages {
   ConsultationAnswered?: ConsultationAnswered;
   ConsultationAsked?: ConsultationAsked;
   ContractChanged?: ContractChanged;
+  ContractService?: ContractService;
+  ContractStep?: ContractStep;
   ConversationReset?: ConversationReset;
   DecideApproval?: DecideApproval;
   DecideToolCall?: DecideToolCall;
@@ -53,6 +55,7 @@ export interface ProtocolMessages {
   DeleteSession?: DeleteSession;
   DirectoryEntry?: DirectoryEntry;
   DirectoryListing?: DirectoryListing;
+  EditContract?: EditContract;
   EditTask?: EditTask;
   ErrorOccurred?: ErrorOccurred;
   EventEnvelope?: EventEnvelope;
@@ -694,6 +697,7 @@ export interface CommandEnvelope {
     | DeleteBatch
     | BuildHabitat
     | ConfirmHabitat
+    | EditContract
     | ListReports
     | ShowReport
     | DeleteReport;
@@ -1009,6 +1013,50 @@ export interface HabitatStep {
    */
   command: [string, ...string[]];
   name: string;
+}
+/**
+ * Change the contract of the pair of tasks ``pair_id`` while it's a draft, to its prose,
+ * ``text``, its ``files`` (relative path to text), the ``services`` its integration check
+ * starts and the ``steps`` it then runs: accepted once that's a new version of it, told to the
+ * connections of both of the pair's workspaces as ``ContractChanged`` and ``PairChanged``. A
+ * control-plane command: its envelope's ``workspace`` is ``null``, and it may come before
+ * ``Attach``.
+ *
+ * Refused with ``unknown`` for a pair there's none of; and with ``invalid`` once the pair is no
+ * longer a draft, or for a contract that isn't valid, each with the reason
+ * ``orbit.protocol.pairs`` words.
+ */
+export interface EditContract {
+  files?: {
+    [k: string]: string;
+  };
+  pair_id: string;
+  services?: ContractService[];
+  steps?: ContractStep[];
+  text: string;
+  type: "edit_contract";
+}
+/**
+ * A service a pair's contract has its integration check start before its steps: in the
+ * ``workspace`` named, ``command``, its program first, listening on ``port`` and ready once its
+ * ``ready`` URL answers.
+ */
+export interface ContractService {
+  command: string[];
+  port: number;
+  ready: string;
+  workspace: string;
+}
+/**
+ * A step of a pair's contract's integration check: ``command``, its program first, run in
+ * the ``workspace`` named with the variables ``env``.
+ */
+export interface ContractStep {
+  command: string[];
+  env?: {
+    [k: string]: string;
+  };
+  workspace: string;
 }
 /**
  * Ask for the workspace's saved reports, answered to this connection alone with
