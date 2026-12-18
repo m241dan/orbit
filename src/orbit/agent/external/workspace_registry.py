@@ -11,6 +11,7 @@ from pathlib import Path
 
 from orbit.agent.domain.fingerprints import fingerprints_match, lookalikes_note, reattached_note
 from orbit.agent.domain.workspaces import RegisteredWorkspace
+from orbit.agent.external import sqlite_pairs
 from orbit.agent.external.repository import git_top_level, workspace_fingerprint
 from orbit.agent.external.sqlite_schema import transaction, workspace_tables
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -137,14 +138,16 @@ def _found(connection: sqlite3.Connection, query: str, key: str) -> RegisteredWo
 
 def _purge(connection: sqlite3.Connection, workspace_id: str) -> int:
     """Delete the records of the workspace ``workspace_id`` in ``connection``, from every table
-    keyed by workspace and then its row, with its ``forgotten_seq``, in one transaction; returns
-    how many sessions it had."""
+    keyed by workspace, the pairs of tasks with a side in it, which no column keys by
+    workspace, and then its row, with its ``forgotten_seq``, in one transaction; returns how
+    many sessions it had."""
     with transaction(connection):
         (sessions,) = connection.execute(
             "SELECT count(*) FROM sessions WHERE workspace_id = ?", (workspace_id,)
         ).fetchone()
         for table in workspace_tables(connection):
             connection.execute(f"DELETE FROM {table} WHERE workspace_id = ?", (workspace_id,))
+        sqlite_pairs.delete_of_workspace(connection, workspace_id)
         connection.execute("DELETE FROM workspaces WHERE id = ?", (workspace_id,))
     return int(sessions)
 
@@ -238,7 +241,8 @@ class WorkspaceRegistry:
 
     async def purge(self, workspace_id: str) -> int:
         """Delete the records of the workspace ``workspace_id``, in every table keyed by
-        workspace, such as its sessions, their events and logs, and then its registration, in one
-        transaction; returns how many sessions it had."""
+        workspace, such as its sessions, their events and logs, the pairs of tasks with a side
+        in it, with their contracts and messages, and then its registration, in one transaction;
+        returns how many sessions it had."""
         message = f"Couldn't delete the workspace {workspace_id} from"
         return await self._store.run(message, lambda connection: _purge(connection, workspace_id))

@@ -95,6 +95,13 @@ class _FileConfig(_Config):
             " broken."
         ),
     )
+    contract_revisions: int = Field(
+        default=3,
+        ge=1,
+        description=(
+            "Changes a paired task's contract may have; the one that reaches it escalates the pair."
+        ),
+    )
     max_checks: int = Field(
         default=_LIMITS.max_checks,
         ge=1,

@@ -497,9 +497,31 @@ async def test_a_version_20_database_upgrades_to_keep_habitats_and_their_proofs(
         connection.close()
     await (await SqliteStore.open(state)).close()
     with database(state) as connection:
-        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (21,)
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            len(MIGRATIONS),
+        )
         assert connection.execute("SELECT count(*) FROM habitats").fetchone() == (0,)
         assert connection.execute("SELECT count(*) FROM habitat_proofs").fetchone() == (0,)
+
+
+async def test_a_version_21_database_upgrades_to_keep_pairs_contracts_and_peer_messages(
+    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:21])
+        connection = sqlite_schema.open_database(state / "orbit.db")
+        register(connection, workspace.resolve(), None)
+        connection.close()
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            len(MIGRATIONS),
+        )
+        for table in ("task_pairs", "contracts", "peer_messages"):
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+        assert not {"task_pairs", "contracts", "peer_messages"} & set(
+            sqlite_schema.workspace_tables(connection)
+        )
 
 
 def query_plan(state: Path, query: str, parameters: tuple[object, ...]) -> list[str]:

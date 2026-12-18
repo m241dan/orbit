@@ -22,6 +22,7 @@ from orbit.protocol import (
     BusyLane,
     Catalog,
     CommandRefused,
+    ContractChanged,
     ConversationReset,
     DirectoryListing,
     ErrorOccurred,
@@ -33,6 +34,8 @@ from orbit.protocol import (
     MessageSent,
     OwnershipOffered,
     OwnershipTaken,
+    PairChanged,
+    PeerMessageSent,
     PlannerDepth,
     PlannerDepthChanged,
     ReportShown,
@@ -71,6 +74,7 @@ from orbit.tui.view.events import (
     ApprovalEvent,
     BatchChange,
     OwnershipEvent,
+    PairEvent,
     ProgressEvent,
     ReportEvent,
     SessionEvent,
@@ -488,6 +492,9 @@ class EventRouter:
                 | ToolCallDecided()
                 | HabitatChanged()
                 | HabitatProgress()
+                | PairChanged()
+                | ContractChanged()
+                | PeerMessageSent()
             ):
                 self._follow_stream(event)
             case _:
@@ -513,14 +520,19 @@ class EventRouter:
 
     def _follow_stream(
         self,
-        event: StreamEvent | ReportEvent | ApprovalEvent | HabitatChanged | HabitatProgress,
+        event: StreamEvent
+        | ReportEvent
+        | ApprovalEvent
+        | HabitatChanged
+        | HabitatProgress
+        | PairEvent,
     ) -> None:
         """Show the agents running across workspaces and the batches the server keeps in the
         workspace picker, the server's directories in its explorer, the reports asked for in
         their list, and the consultations and the agents' calls held for approval in their
         modal, and tell the user a batch finished, with a toast and the bell, whatever session
         is viewed; nothing shows what turns cost across them, nor the workspace's habitat
-        and its build's progress yet."""
+        and its build's progress, nor its pairs of tasks yet."""
         if isinstance(event, AgentsChanged | DirectoryListing | BatchChange):
             self._follow_control_plane(event)
         elif isinstance(event, ReportsListed | ReportShown):

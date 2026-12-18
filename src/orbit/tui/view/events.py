@@ -21,6 +21,7 @@ from orbit.protocol import (
     CommandRefused,
     ConsultationAnswered,
     ConsultationAsked,
+    ContractChanged,
     ConversationReset,
     DirectoryListing,
     ErrorOccurred,
@@ -32,6 +33,8 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PairChanged,
+    PeerMessageSent,
     PlannerDepthChanged,
     ReportShown,
     ReportsListed,
@@ -88,6 +91,10 @@ ApprovalEvent = ApprovalRequested | ApprovalDecided | ToolCallHeld | ToolCallDec
 """A consultation, or an agent's call to an MCP tool, held for the user's approval, and its
 settling."""
 
+PairEvent = PairChanged | ContractChanged | PeerMessageSent
+"""A pair of tasks in two workspaces, its contract's changes, and the messages its sides send,
+which the TUI doesn't show yet."""
+
 StateEvent = (
     SettingsChanged
     | PlannerDepthChanged
@@ -100,9 +107,11 @@ StateEvent = (
     | ApprovalEvent
     | HabitatChanged
     | HabitatProgress
+    | PairEvent
 )
 """Snapshots of backend state, or a decision it waits for, the reports asked for, and the
-workspace's habitat and its build's progress, which the TUI doesn't show yet."""
+workspace's habitat and its build's progress and its pairs of tasks, which the TUI doesn't show
+yet."""
 
 TurnEvent = (
     TurnStarted

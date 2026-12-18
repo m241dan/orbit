@@ -50,7 +50,9 @@ from orbit.protocol import (
     CommandAccepted,
     CommandRefused,
     Connected,
+    ContractChanged,
     Ended,
+    Event,
     FireTrigger,
     HabitatChanged,
     HabitatProgress,
@@ -58,6 +60,8 @@ from orbit.protocol import (
     Hello,
     LinkState,
     Notice,
+    PairChanged,
+    PeerMessageSent,
     Reconnecting,
     RemoveTask,
     RunningAgent,
@@ -495,6 +499,35 @@ def test_the_habitats_build_progress_changes_nothing() -> None:
     state = watching()
     progress = HabitatProgress(workspace_id=WORKSPACE, phase="slice", line="COPY tools")
     assert take(state, envelope(progress)) == Next(state)
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        PairChanged(
+            pair_id="p1",
+            state="integrating",
+            provider_task="t1",
+            provider_workspace=WORKSPACE,
+            consumer_task="t7",
+            consumer_workspace="w2",
+        ),
+        ContractChanged(pair_id="p1", version=2),
+        PeerMessageSent(
+            id="m1",
+            pair_id="p1",
+            from_task="t7",
+            from_workspace="w2",
+            to_task="t1",
+            to_workspace=WORKSPACE,
+            kind="contract_request",
+            text="Add a page size.",
+        ),
+    ],
+)
+def test_a_pairs_events_change_nothing(event: Event) -> None:
+    state = watching()
+    assert take(state, envelope(event)) == Next(state)
 
 
 @pytest.mark.parametrize(

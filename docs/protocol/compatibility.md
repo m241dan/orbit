@@ -69,3 +69,8 @@ the field.
 image's digest, came within version 6 as `TurnStarted`'s and `RunningAgent`'s `container`,
 defaulting to `null`; an older frontend ignores the field (see
 [Turns and agent runs](turns-and-agent-runs.md)).
+
+`PairChanged`, `ContractChanged` and `PeerMessageSent`, a pair of tasks, its contract's changes
+and its sides' messages, and the Snapshot's `pairs`, defaulting to empty, came within version 6;
+an older frontend skips the events as ones it doesn't know, and ignores the field (see
+[Pairs on the wire](pairs.md)).

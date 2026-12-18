@@ -113,7 +113,9 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    peer. `planner_depth`, `planner_depth_in_effect` and `planner_depth_default` are as
    `PlannerDepthChanged` has them (see `SetPlannerDepth` under [Settings](settings.md)); an older
    peer's read as none picked and `behaviour`. `habitat` is the workspace's habitat, as
-   `HabitatChanged` has it, or none (see [Habitats on the wire](habitats.md)). Attaching to the open session after a `Hello`
+   `HabitatChanged` has it, or none (see [Habitats on the wire](habitats.md)). `pairs` are the
+   pairs of tasks with a side in the workspace, as `PairChanged` has them, empty for an older
+   peer (see [Pairs on the wire](pairs.md)). Attaching to the open session after a `Hello`
    whose `since` orbit can catch up from gets the open session's events after it here instead,
    in their original envelopes (see [Sequencing and reconnecting](sequencing.md)).
 2. The latest `UsageChanged`, if usage was fetched yet. It carries the `runtime` whose

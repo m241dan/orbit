@@ -1542,6 +1542,38 @@
       "title": "ConsultationAsked",
       "type": "object"
     },
+    "ContractChanged": {
+      "description": "The contract of the pair ``pair_id`` reached its ``version``, the ``diff`` from the one\nbefore as a unified diff of its text and each file it changed; sent to the connections of\nboth of the pair's workspaces, and logged in both sessions.",
+      "properties": {
+        "diff": {
+          "default": "",
+          "title": "Diff",
+          "type": "string"
+        },
+        "pair_id": {
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "contract_changed",
+          "default": "contract_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pair_id",
+        "version",
+        "type"
+      ],
+      "title": "ContractChanged",
+      "type": "object"
+    },
     "ConversationReset": {
       "description": "The conversation of the agent ``agent`` ended at the user's ``ResetConversation``; its\nnext message starts a fresh one.",
       "properties": {
@@ -1903,6 +1935,7 @@
               "command_refused": "#/$defs/CommandRefused",
               "consultation_answered": "#/$defs/ConsultationAnswered",
               "consultation_asked": "#/$defs/ConsultationAsked",
+              "contract_changed": "#/$defs/ContractChanged",
               "conversation_reset": "#/$defs/ConversationReset",
               "directory_listing": "#/$defs/DirectoryListing",
               "error_occurred": "#/$defs/ErrorOccurred",
@@ -1915,6 +1948,8 @@
               "ownership_declined": "#/$defs/OwnershipDeclined",
               "ownership_offered": "#/$defs/OwnershipOffered",
               "ownership_taken": "#/$defs/OwnershipTaken",
+              "pair_changed": "#/$defs/PairChanged",
+              "peer_message_sent": "#/$defs/PeerMessageSent",
               "planner_depth_changed": "#/$defs/PlannerDepthChanged",
               "progress_noted": "#/$defs/ProgressNoted",
               "reasoning_message": "#/$defs/ReasoningMessage",
@@ -2079,6 +2114,15 @@
             },
             {
               "$ref": "#/$defs/HabitatProgress"
+            },
+            {
+              "$ref": "#/$defs/PairChanged"
+            },
+            {
+              "$ref": "#/$defs/ContractChanged"
+            },
+            {
+              "$ref": "#/$defs/PeerMessageSent"
             },
             {
               "$ref": "#/$defs/Snapshot"
@@ -2920,6 +2964,140 @@
         "type"
       ],
       "title": "OwnershipTaken",
+      "type": "object"
+    },
+    "PairChanged": {
+      "description": "The pair ``pair_id``, two tasks in two workspaces that land together, as it now stands:\nits ``state``, the task ``provider_task`` in the workspace ``provider_workspace``, which\nlands first, and the task ``consumer_task`` in ``consumer_workspace``, the version of its\ncontract, ``contract_version``, and the peer messages and contract changes it has used;\nsent to the connections of both workspaces, and logged in both sessions.",
+      "properties": {
+        "consumer_task": {
+          "title": "Consumer Task",
+          "type": "string"
+        },
+        "consumer_workspace": {
+          "title": "Consumer Workspace",
+          "type": "string"
+        },
+        "contract_version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Contract Version",
+          "type": "integer"
+        },
+        "messages_used": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Messages Used",
+          "type": "integer"
+        },
+        "pair_id": {
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "provider_task": {
+          "title": "Provider Task",
+          "type": "string"
+        },
+        "provider_workspace": {
+          "title": "Provider Workspace",
+          "type": "string"
+        },
+        "revisions_used": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Revisions Used",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "working",
+            "integrating",
+            "ready",
+            "landing",
+            "landed",
+            "escalated",
+            "given_up"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "type": {
+          "const": "pair_changed",
+          "default": "pair_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pair_id",
+        "state",
+        "provider_task",
+        "provider_workspace",
+        "consumer_task",
+        "consumer_workspace",
+        "type"
+      ],
+      "title": "PairChanged",
+      "type": "object"
+    },
+    "PeerMessageSent": {
+      "description": "The message ``id`` of the pair ``pair_id``, from the task ``from_task`` in the workspace\n``from_workspace`` to ``to_task`` in ``to_workspace``: ``mail`` to the other side, or a\n``contract_request`` to the planner that owns the pair, saying ``text``; sent to the\nconnections of both workspaces, and logged in both sessions.",
+      "properties": {
+        "from_task": {
+          "title": "From Task",
+          "type": "string"
+        },
+        "from_workspace": {
+          "title": "From Workspace",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "mail",
+            "contract_request"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "pair_id": {
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "to_task": {
+          "title": "To Task",
+          "type": "string"
+        },
+        "to_workspace": {
+          "title": "To Workspace",
+          "type": "string"
+        },
+        "type": {
+          "const": "peer_message_sent",
+          "default": "peer_message_sent",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pair_id",
+        "from_task",
+        "from_workspace",
+        "to_task",
+        "to_workspace",
+        "kind",
+        "text",
+        "type"
+      ],
+      "title": "PeerMessageSent",
       "type": "object"
     },
     "PlannerDepthChanged": {
@@ -3980,7 +4158,7 @@
       "type": "object"
     },
     "Snapshot": {
-      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.\n``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it\nhas no record.",
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.\n``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it\nhas no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each\nas ``PairChanged`` has it.",
       "properties": {
         "active": {
           "default": true,
@@ -4067,6 +4245,14 @@
           "default": false,
           "title": "Ownership Offered",
           "type": "boolean"
+        },
+        "pairs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PairChanged"
+          },
+          "title": "Pairs",
+          "type": "array"
         },
         "planner_depth": {
           "anyOf": [

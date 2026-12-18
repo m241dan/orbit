@@ -110,9 +110,11 @@ MANUAL_ORIGIN = "manual"
 PLANNER_ORIGIN = "planner"
 REVIEW_ORIGIN = "review"
 HABITAT_ORIGIN = "habitat"
+PAIRED_ORIGIN = "paired"
 """The task origins' names: the user, the planner, a batch's review, which no one task causes,
-as its landing is raised, and the habitat, whose builder's tasks orbit queues; the super
-review's is its trigger's, :data:`SUPER_REVIEW`."""
+as its landing is raised, the habitat, whose builder's tasks orbit queues, and the other side of
+a pair of tasks another workspace's planner proposed; the super review's is its trigger's,
+:data:`SUPER_REVIEW`."""
 
 
 FindingOutcome = str

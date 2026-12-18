@@ -20,6 +20,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
 from orbit.tracing import SpanName
 
+_OPENED: list[Traced] = []
+"""Every :class:`Traced` made since :func:`close_every_traced` last closed them."""
+
 GaugePoint = tuple[dict[str, object], float]
 """A gauge's or a counter's point: its attributes and its value."""
 
@@ -41,6 +44,7 @@ class Traced:
         )
 
         self._closed = False
+        _OPENED.append(self)
 
     def spans(self, name: str) -> list[ReadableSpan]:
         """The spans called ``name`` exported, once every span is."""
@@ -99,6 +103,15 @@ class Traced:
             span for span in commands if (span.attributes or {})["orbit.command.type"] == kind
         ]
         return span
+
+
+def close_every_traced() -> None:
+    """Close every :class:`Traced` made since this last ran, so the threads exporting its spans
+    and log records don't outlive the test that made it, as one that only reads its metrics
+    never closes it."""
+    for traced in _OPENED:
+        traced.close()
+    _OPENED.clear()
 
 
 def _metrics(data: MetricsData | None) -> list[Metric]:

@@ -44,6 +44,7 @@ export interface ProtocolMessages {
   ConfirmHabitat?: ConfirmHabitat;
   ConsultationAnswered?: ConsultationAnswered;
   ConsultationAsked?: ConsultationAsked;
+  ContractChanged?: ContractChanged;
   ConversationReset?: ConversationReset;
   DecideApproval?: DecideApproval;
   DecideToolCall?: DecideToolCall;
@@ -76,6 +77,8 @@ export interface ProtocolMessages {
   OwnershipDeclined?: OwnershipDeclined;
   OwnershipOffered?: OwnershipOffered;
   OwnershipTaken?: OwnershipTaken;
+  PairChanged?: PairChanged;
+  PeerMessageSent?: PeerMessageSent;
   PlannerDepthChanged?: PlannerDepthChanged;
   ProgressNoted?: ProgressNoted;
   ReasoningMessage?: ReasoningMessage;
@@ -1070,6 +1073,17 @@ export interface ConsultationAsked {
   type: "consultation_asked";
 }
 /**
+ * The contract of the pair ``pair_id`` reached its ``version``, the ``diff`` from the one
+ * before as a unified diff of its text and each file it changed; sent to the connections of
+ * both of the pair's workspaces, and logged in both sessions.
+ */
+export interface ContractChanged {
+  diff?: string;
+  pair_id: string;
+  type: "contract_changed";
+  version: number;
+}
+/**
  * The conversation of the agent ``agent`` ended at the user's ``ResetConversation``; its
  * next message starts a fresh one.
  */
@@ -1167,6 +1181,9 @@ export interface EventEnvelope {
     | SessionStateChanged
     | HabitatChanged
     | HabitatProgress
+    | PairChanged
+    | ContractChanged
+    | PeerMessageSent
     | Snapshot
     | HistoryPage
     | Catalog
@@ -1651,6 +1668,43 @@ export interface HabitatProgress {
   workspace_id: string;
 }
 /**
+ * The pair ``pair_id``, two tasks in two workspaces that land together, as it now stands:
+ * its ``state``, the task ``provider_task`` in the workspace ``provider_workspace``, which
+ * lands first, and the task ``consumer_task`` in ``consumer_workspace``, the version of its
+ * contract, ``contract_version``, and the peer messages and contract changes it has used;
+ * sent to the connections of both workspaces, and logged in both sessions.
+ */
+export interface PairChanged {
+  consumer_task: string;
+  consumer_workspace: string;
+  contract_version?: number;
+  messages_used?: number;
+  pair_id: string;
+  provider_task: string;
+  provider_workspace: string;
+  revisions_used?: number;
+  state:
+    "draft" | "working" | "integrating" | "ready" | "landing" | "landed" | "escalated" | "given_up";
+  type: "pair_changed";
+}
+/**
+ * The message ``id`` of the pair ``pair_id``, from the task ``from_task`` in the workspace
+ * ``from_workspace`` to ``to_task`` in ``to_workspace``: ``mail`` to the other side, or a
+ * ``contract_request`` to the planner that owns the pair, saying ``text``; sent to the
+ * connections of both workspaces, and logged in both sessions.
+ */
+export interface PeerMessageSent {
+  from_task: string;
+  from_workspace: string;
+  id: string;
+  kind: "mail" | "contract_request";
+  pair_id: string;
+  text: string;
+  to_task: string;
+  to_workspace: string;
+  type: "peer_message_sent";
+}
+/**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every
  * switch; its envelope's ``seq`` is the point it's current to.
  *
@@ -1677,7 +1731,8 @@ export interface HabitatProgress {
  * ``planner_depth`` is the depth the session picks for the planner, none for its role's, and
  * ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
  * ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
- * has no record.
+ * has no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each
+ * as ``PairChanged`` has it.
  */
 export interface Snapshot {
   active?: boolean;
@@ -1699,6 +1754,7 @@ export interface Snapshot {
   };
   open_session?: SessionRef | null;
   ownership_offered?: boolean;
+  pairs?: PairChanged[];
   planner_depth?: ("technical" | "behaviour" | "product" | "auto" | "autonomous") | null;
   planner_depth_default?: "technical" | "behaviour" | "product" | "auto" | "autonomous";
   planner_depth_in_effect?: "technical" | "behaviour" | "product" | "auto" | "autonomous";

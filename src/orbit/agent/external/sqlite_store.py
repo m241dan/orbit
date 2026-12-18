@@ -6,9 +6,10 @@ by a single thread: every database call runs there, a statement or a transaction
 caller that's cancelled while awaiting one never leaves the connection mid-transaction. The schema
 and opening it are :mod:`sqlite_schema`'s, the events' log's statements :mod:`sqlite_log`'s, the
 turns' usage :mod:`sqlite_usage`'s, the reports :mod:`sqlite_reports`'s, the batches
-:mod:`sqlite_batches`', and copying it to a backup :mod:`sqlite_backup`'s; this module holds the
-sessions' and their tasks' rows', review counts', merge holds' and schedules' last-fired times'
-statements, and runs them all on the database's thread.
+:mod:`sqlite_batches`', the pairs of tasks :mod:`sqlite_pairs`', and copying it to a backup
+:mod:`sqlite_backup`'s; this module holds the sessions' and their tasks' rows', review counts',
+merge holds' and schedules' last-fired times' statements, and runs them all on the database's
+thread.
 
 Session locks are :class:`SessionLocks` lock files in ``locks/<workspace id>`` in the state
 directory, so that a crash leaves no stale lock behind.
@@ -36,6 +37,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.repository_state import (
@@ -62,6 +64,7 @@ from orbit.agent.external import (
     sqlite_batches,
     sqlite_habitats,
     sqlite_log,
+    sqlite_pairs,
     sqlite_reports,
     sqlite_usage,
 )
@@ -155,8 +158,8 @@ class SqliteStore:
     """The state directory's database, shared by every workspace an orbit serves: each
     workspace's saved sessions, events' log and review count are reached through its
     :meth:`workspace_view`, and the workspaces themselves through a ``WorkspaceRegistry``. It's
-    also the :class:`UsageLedger` of every workspace's turns, and the :class:`BatchStore` of
-    the server's batches.
+    also the :class:`UsageLedger` of every workspace's turns, the :class:`BatchStore` of the
+    server's batches, and its :class:`PairStore` of pairs of tasks.
 
     Each stands for one orbit: the session locks it holds are its own, even against another
     ``SqliteStore`` in the same process. Open one with :meth:`open` and :meth:`close` it when
@@ -488,6 +491,46 @@ class SqliteStore:
         message = f"Couldn't delete the batch {name} from"
         await self._or_raise(message, self._log(sqlite_batches.delete), name, write=True)
 
+    async def save_pair(self, pair: TaskPair) -> None:
+        message = f"Couldn't save the pair {pair.id} to"
+        await self._or_raise(message, self._log(sqlite_pairs.save_pair), pair, write=True)
+
+    async def load_pair(self, pair_id: str) -> TaskPair | None:
+        message = f"Couldn't read the pair {pair_id} from"
+        return await self._or_raise(message, self._log(sqlite_pairs.load_pair), pair_id)
+
+    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+        message = f"Couldn't find the pairs of the workspace {workspace_id} in"
+        function = self._log(sqlite_pairs.find_pairs_of_workspace)
+        return await self._or_raise(message, function, workspace_id)
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        message = f"Couldn't find the pair of the task {task.task_id} in"
+        return await self._or_raise(message, self._log(sqlite_pairs.find_pair_of_task), task)
+
+    async def save_contract(self, contract: Contract) -> None:
+        message = f"Couldn't save the contract {contract.id} version {contract.version} to"
+        function = self._log(sqlite_pairs.save_contract)
+        await self._or_raise(message, function, contract, write=True)
+
+    async def load_contract(self, contract_id: str, version: int) -> Contract | None:
+        message = f"Couldn't read the contract {contract_id} version {version} from"
+        function = self._log(sqlite_pairs.load_contract)
+        return await self._or_raise(message, function, contract_id, version)
+
+    async def add_peer_message(self, message: PeerMessage) -> None:
+        failure = f"Couldn't save the peer message {message.id} to"
+        await self._or_raise(failure, self._log(sqlite_pairs.add_message), message, write=True)
+
+    async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
+        message = f"Couldn't read the peer messages to the task {task.task_id} from"
+        return await self._or_raise(message, self._log(sqlite_pairs.list_unread), task)
+
+    async def mark_messages_read(self, message_ids: list[str]) -> None:
+        message = "Couldn't mark peer messages read in"
+        function = self._log(sqlite_pairs.mark_read)
+        await self._or_raise(message, function, message_ids, write=True)
+
     async def record(self, row: UsageRow) -> None:
         message = f"Couldn't record the usage of a turn in the session {row.session_id} in"
         await self._or_raise(message, self._log(sqlite_usage.record), row, write=True)
@@ -547,7 +590,8 @@ class SqliteStore:
 
         Raises, saying ``message`` and the database, when the database fails: a
         :class:`StorageFailed` when it's a ``write``, or else a :class:`ReadFailed`, as also
-        when a read finds an event, batch or habitat that isn't valid.
+        when a read finds an event, batch, habitat, pair, contract or peer message that isn't
+        valid.
         """
         try:
             return await self._call(function, *args)
@@ -558,6 +602,7 @@ class SqliteStore:
             sqlite_log.UndecodableEvent,
             sqlite_batches.UndecodableBatch,
             sqlite_habitats.UndecodableHabitat,
+            sqlite_pairs.UndecodablePair,
         ) as error:
             raise ReadFailed(self._message(message, error)) from error
 
@@ -591,8 +636,8 @@ class SqliteStore:
 
     def _log[*A, T](self, function: Callable[[sqlite3.Connection, *A], T]) -> Callable[[*A], T]:
         """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage`, :mod:`sqlite_reports`,
-        :mod:`sqlite_batches` or :mod:`sqlite_habitats`, given the open connection; only on the
-        database's thread."""
+        :mod:`sqlite_batches`, :mod:`sqlite_habitats` or :mod:`sqlite_pairs`, given the open
+        connection; only on the database's thread."""
         return lambda *args: function(self._db, *args)
 
     def _locks_of(self, workspace: str) -> SessionLocks:

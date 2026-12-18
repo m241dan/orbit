@@ -15,7 +15,9 @@ covers:
 `orbit db forget PATH` deletes everything orbit keeps of the workspace at `PATH`, or the repository
 `PATH` is in, as `orbit chat` finds it (or with the id `PATH`): its saved sessions and their
 events, its review count, its record moves, its reports, its turns' usage, its
-[habitat record and its proofs](../habitats/records.md), its session locks in
+[habitat record and its proofs](../habitats/records.md), the
+[pairs of tasks](../habitats/pairs.md#storage) it owns or has a side in, with their contracts and
+messages, its session locks in
 `locks/`, its fallback files, in the state directory and the repository, its uploads (the
 workspace's `.orbit/uploads/`, and nothing else of its `.orbit/`; a symlinked `.orbit` or
 `.orbit/uploads` isn't followed, and counts 0 uploads), and its entry, so orbit

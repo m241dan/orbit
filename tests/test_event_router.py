@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
+import pytest
+
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -20,6 +22,7 @@ from orbit.protocol import (
     CommandRefused,
     ConsultationAnswered,
     ConsultationAsked,
+    ContractChanged,
     DirectoryListing,
     ErrorOccurred,
     Event,
@@ -28,6 +31,8 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PairChanged,
+    PeerMessageSent,
     PlannerDepthChanged,
     ReasoningMessage,
     ReportShown,
@@ -242,6 +247,34 @@ def test_the_habitat_reaches_nothing_but_what_every_event_does() -> None:
 def test_the_habitats_progress_reaches_nothing_but_what_every_event_does() -> None:
     progress = HabitatProgress(workspace_id="w1", phase="prove", line="12 passed")
     assert routed(progress) == TRACKED
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        PairChanged(
+            pair_id="p1",
+            state="working",
+            provider_task="t1",
+            provider_workspace="w1",
+            consumer_task="t7",
+            consumer_workspace="w2",
+        ),
+        ContractChanged(pair_id="p1", version=2, diff="-a\n+b\n"),
+        PeerMessageSent(
+            id="m1",
+            pair_id="p1",
+            from_task="t1",
+            from_workspace="w1",
+            to_task="t7",
+            to_workspace="w2",
+            kind="mail",
+            text="hi",
+        ),
+    ],
+)
+def test_a_pairs_events_reach_nothing_but_what_every_event_does(event: Event) -> None:
+    assert routed(event) == TRACKED
 
 
 def test_reasoning_reaches_nothing_but_what_every_event_does() -> None:

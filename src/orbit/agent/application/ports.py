@@ -26,6 +26,7 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
@@ -1319,6 +1320,50 @@ class BatchStore(Protocol):
     async def delete_batch(self, name: str) -> None:
         """Forget the batch named ``name``, if there is one; raises :class:`StorageFailed` when
         the database failed."""
+        ...
+
+
+class PairStore(Protocol):
+    """Where the server keeps pairs of tasks, the versions of their contracts and the messages
+    their sides send, across restarts; they belong to no single workspace. Each read raises
+    :class:`ReadFailed` when it can't be read, and each write :class:`StorageFailed` when the
+    database failed."""
+
+    async def save_pair(self, pair: TaskPair) -> None:
+        """Keep ``pair``, in place of the pair of its id, if there is one."""
+        ...
+
+    async def load_pair(self, pair_id: str) -> TaskPair | None:
+        """The pair ``pair_id``, if there is one."""
+        ...
+
+    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+        """The pairs with a side in, or owned by, the workspace ``workspace_id``, in the order
+        they were first kept."""
+        ...
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        """The pair ``task`` is a side of, if there is one."""
+        ...
+
+    async def save_contract(self, contract: Contract) -> None:
+        """Keep ``contract``, in place of the same version of its contract, if there is one."""
+        ...
+
+    async def load_contract(self, contract_id: str, version: int) -> Contract | None:
+        """The ``version`` of the contract ``contract_id``, if there is one."""
+        ...
+
+    async def add_peer_message(self, message: PeerMessage) -> None:
+        """Keep ``message``, unread, after those already sent."""
+        ...
+
+    async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
+        """The messages to ``task`` it hasn't read, in the order they were sent."""
+        ...
+
+    async def mark_messages_read(self, message_ids: list[str]) -> None:
+        """Mark the messages ``message_ids`` read, skipping those not kept."""
         ...
 
 

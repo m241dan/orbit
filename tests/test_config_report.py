@@ -130,6 +130,7 @@ def test_the_limits_come_first_in_the_project_files_order() -> None:
     assert LIMIT_KEYS == (
         "fix_attempts",
         "habitat_attempts",
+        "contract_revisions",
         "max_checks",
         "fallback_fixes",
         "review_rounds",

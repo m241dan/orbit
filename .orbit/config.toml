@@ -5,6 +5,8 @@
 # fix_attempts = 5
 # How many proposals the habitat builder may make for one task before the habitat is broken.
 # habitat_attempts = 3
+# Changes a paired task's contract may have; the one that reaches it escalates the pair.
+# contract_revisions = 3
 # Verification steps an agent may run itself before claiming done.
 # max_checks = 20
 # Fresh-agent fix tasks one task's chain may queue for each failing step.

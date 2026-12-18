@@ -412,6 +412,17 @@ HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale
 """How far a habitat has got: not built, being built, being proven, proven by the checks
 passing in it, failed to build or prove, or proven before its inputs changed."""
 
+PairState = Literal[
+    "draft", "working", "integrating", "ready", "landing", "landed", "escalated", "given_up"
+]
+"""How far a pair of tasks has got: proposed on both boards, worked on, waiting on its
+integration check, passed it, landing, landed, escalated to its owner as its contract changes
+ran out, or given up."""
+
+PeerMessageKind = Literal["mail", "contract_request"]
+"""What a paired task's message is: ``mail`` to the other side, or a ``contract_request`` to the
+planner that owns the pair."""
+
 HabitatPhase = Literal["build", "slice", "prove"]
 """The part of a habitat's build a line of progress comes from: building its image, adding the
 agent slice, or proving it."""

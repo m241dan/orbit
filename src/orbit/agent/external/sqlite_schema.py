@@ -222,6 +222,47 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, id)
         )""",
     ),
+    (
+        # Pairs of tasks in two workspaces, their contracts, one row per version, its files,
+        # services and steps as JSON, and the messages their sides send, in the order sent,
+        # each read once its task has read it. They belong to no single workspace, so none has a
+        # workspace_id column: purging a workspace deletes the pairs with a side in it, their
+        # contracts and messages, by name.
+        """CREATE TABLE task_pairs (
+            id TEXT PRIMARY KEY,
+            owner_workspace_id TEXT NOT NULL,
+            provider_workspace_id TEXT NOT NULL,
+            provider_task_id TEXT NOT NULL,
+            consumer_workspace_id TEXT NOT NULL,
+            consumer_task_id TEXT NOT NULL,
+            contract_id TEXT NOT NULL,
+            state TEXT NOT NULL,
+            messages_used INTEGER NOT NULL,
+            revisions_used INTEGER NOT NULL
+        )""",
+        """CREATE TABLE contracts (
+            id TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            pair_id TEXT NOT NULL,
+            text TEXT NOT NULL,
+            files TEXT NOT NULL,
+            services TEXT NOT NULL,
+            steps TEXT NOT NULL,
+            PRIMARY KEY (id, version)
+        )""",
+        """CREATE TABLE peer_messages (
+            id TEXT PRIMARY KEY,
+            pair_id TEXT NOT NULL,
+            from_workspace_id TEXT NOT NULL,
+            from_task_id TEXT NOT NULL,
+            to_workspace_id TEXT NOT NULL,
+            to_task_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            read INTEGER NOT NULL DEFAULT 0
+        )""",
+        "CREATE INDEX peer_messages_to ON peer_messages (to_workspace_id, to_task_id, read)",
+    ),
 )
 
 

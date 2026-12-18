@@ -2,10 +2,13 @@
 
 import type { LinkState } from "../link/state";
 import type {
+  ContractChanged,
   DirectoryListing,
   EventEnvelope,
   HabitatChanged,
   HabitatProgress,
+  PairChanged,
+  PeerMessageSent,
   TaskState,
 } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
@@ -1099,6 +1102,35 @@ test("the habitat's build progress changes nothing", () => {
     line: "12 passed",
   };
   const envelope = { seq: 99, workspace: "w2", session: null, payload: progress };
+
+  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
+});
+
+test.each<ContractChanged | PairChanged | PeerMessageSent>([
+  {
+    type: "pair_changed",
+    pair_id: "p1",
+    state: "working",
+    provider_task: "t1",
+    provider_workspace: "w1",
+    consumer_task: "t7",
+    consumer_workspace: "w2",
+  },
+  { type: "contract_changed", pair_id: "p1", version: 2, diff: "-a\n+b\n" },
+  {
+    type: "peer_message_sent",
+    id: "m1",
+    pair_id: "p1",
+    from_task: "t1",
+    from_workspace: "w1",
+    to_task: "t7",
+    to_workspace: "w2",
+    kind: "mail",
+    text: "hi",
+  },
+])("a pair's $type changes nothing", (payload) => {
+  const state = after(...ON_W2);
+  const envelope = { seq: 99, workspace: "w2", session: "s2", payload };
 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });

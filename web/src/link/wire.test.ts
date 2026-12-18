@@ -63,6 +63,27 @@ test.each([
   { type: "command_refused", command_id: "c1", code: "unknown", message: "no" },
   { type: "habitat_changed", workspace_id: "w1", state: "proven", source: "repository" },
   { type: "habitat_progress", workspace_id: "w1", phase: "build", line: "STEP 1/4" },
+  {
+    type: "pair_changed",
+    pair_id: "p1",
+    state: "working",
+    provider_task: "t1",
+    provider_workspace: "w1",
+    consumer_task: "t7",
+    consumer_workspace: "w2",
+  },
+  { type: "contract_changed", pair_id: "p1", version: 2, diff: "-a\n+b\n" },
+  {
+    type: "peer_message_sent",
+    id: "m1",
+    pair_id: "p1",
+    from_task: "t1",
+    from_workspace: "w1",
+    to_task: "t7",
+    to_workspace: "w2",
+    kind: "mail",
+    text: "hi",
+  },
 ])("a well-formed $type payload is read", (payload) => {
   expect(decodeEvent(frame(payload))?.payload).toEqual(payload);
 });

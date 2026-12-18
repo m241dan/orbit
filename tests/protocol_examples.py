@@ -46,6 +46,7 @@ from orbit.protocol import (
     ConfirmHabitat,
     ConsultationAnswered,
     ConsultationAsked,
+    ContractChanged,
     ConversationReset,
     DecideApproval,
     DecideToolCall,
@@ -78,6 +79,8 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PairChanged,
+    PeerMessageSent,
     PlannerDepthChanged,
     ProgressNoted,
     ReasoningMessage,
@@ -286,6 +289,18 @@ def event(payload: Event) -> EventEnvelope:
 
 
 REPORT_TIME = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
+
+PAIR = PairChanged(
+    pair_id="p1",
+    state="working",
+    provider_task="t1",
+    provider_workspace="w1",
+    consumer_task="t7",
+    consumer_workspace="w2",
+    contract_version=2,
+    messages_used=3,
+    revisions_used=1,
+)
 
 HABITAT = HabitatChanged(
     workspace_id="w1",
@@ -530,6 +545,30 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(HabitatProgress(workspace_id="w1", phase="build", line="STEP 1/4: FROM debian")),
+    event(PAIR),
+    event(
+        PairChanged(
+            pair_id="p1",
+            state="draft",
+            provider_task="t1",
+            provider_workspace="w1",
+            consumer_task="t7",
+            consumer_workspace="w2",
+        )
+    ),
+    event(ContractChanged(pair_id="p1", version=2, diff="--- contract v1\n+++ contract v2\n")),
+    event(
+        PeerMessageSent(
+            id="m1",
+            pair_id="p1",
+            from_task="t7",
+            from_workspace="w2",
+            to_task="t1",
+            to_workspace="w1",
+            kind="mail",
+            text="Does GET /items page?",
+        )
+    ),
     event(
         Snapshot(
             session=SUMMARY,
@@ -574,6 +613,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
             merge_holds=(HOLD,),
             waiting_to_merge=("t3",),
             habitat=HABITAT,
+            pairs=(PAIR,),
         )
     ),
     event(

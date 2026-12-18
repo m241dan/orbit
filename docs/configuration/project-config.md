@@ -70,6 +70,10 @@ Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at 
 refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals
 the habitat builder may make for one task before the habitat is broken, each failing one counted
 and the last breaking it (see [The habitat builder's attempts](../habitats/builder.md#attempts)).
+Beside it, `contract_revisions` (default 3, at least 1) is how many changes a paired task's
+contract may have after its first version, the change that reaches it escalating the pair to
+its owner rather than being applied, so by default two apply and the third escalates (see
+[Paired tasks](../habitats/pairs.md#contract_revisions)); nothing creates pairs yet.
 
 ## Reading it
 

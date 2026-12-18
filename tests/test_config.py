@@ -64,6 +64,7 @@ def test_defaults_without_a_file() -> None:
     assert config.super_review_sample == 10
     assert config.fallback_fixes == 3
     assert config.habitat_attempts == 3
+    assert config.contract_revisions == 3
     assert config.verification.steps == ()
 
 
@@ -84,11 +85,13 @@ def test_a_file_overrides_settings_and_role_fields() -> None:
             "fix_attempts": 2,
             "fallback_fixes": 4,
             "habitat_attempts": 5,
+            "contract_revisions": 1,
             "roles": {"coder": {"model": "sonnet", "timeout_minutes": 30}},
         },
         BUILT_IN_ROLES,
     )
     assert (config.fix_attempts, config.fallback_fixes, config.habitat_attempts) == (2, 4, 5)
+    assert config.contract_revisions == 1
     coder = config.roles["coder"]
     assert (coder.model, coder.timeout_minutes) == ("sonnet", 30)
     assert coder.instructions == BUILT_IN_ROLES["coder"].instructions  # Untouched fields kept.
@@ -199,6 +202,7 @@ def test_a_file_maps_paths_to_skills_entry_by_entry() -> None:
         ({"max_checks": 0}, "max_checks"),
         ({"fallback_fixes": 0}, "fallback_fixes"),
         ({"habitat_attempts": 0}, "habitat_attempts"),
+        ({"contract_revisions": 0}, "contract_revisions"),
         ({"super_review_sample": -1}, "super_review_sample"),
         ({"surprise": 1}, "surprise"),
         ({"roles": "everyone"}, "roles"),

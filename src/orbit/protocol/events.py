@@ -33,6 +33,8 @@ from orbit.protocol.models import (
     HabitatState,
     MergeHold,
     MergeResult,
+    PairState,
+    PeerMessageKind,
     PlannerDepth,
     SessionRef,
     SessionState,
@@ -601,6 +603,53 @@ class HabitatProgress(_Message):
     line: str
 
 
+class PairChanged(_Message):
+    """The pair ``pair_id``, two tasks in two workspaces that land together, as it now stands:
+    its ``state``, the task ``provider_task`` in the workspace ``provider_workspace``, which
+    lands first, and the task ``consumer_task`` in ``consumer_workspace``, the version of its
+    contract, ``contract_version``, and the peer messages and contract changes it has used;
+    sent to the connections of both workspaces, and logged in both sessions."""
+
+    type: Literal["pair_changed"] = "pair_changed"
+    pair_id: str
+    state: PairState
+    provider_task: str
+    provider_workspace: str
+    consumer_task: str
+    consumer_workspace: str
+    contract_version: int = Field(default=1, ge=1)
+    messages_used: int = Field(default=0, ge=0)
+    revisions_used: int = Field(default=0, ge=0)
+
+
+class ContractChanged(_Message):
+    """The contract of the pair ``pair_id`` reached its ``version``, the ``diff`` from the one
+    before as a unified diff of its text and each file it changed; sent to the connections of
+    both of the pair's workspaces, and logged in both sessions."""
+
+    type: Literal["contract_changed"] = "contract_changed"
+    pair_id: str
+    version: int = Field(ge=1)
+    diff: str = ""
+
+
+class PeerMessageSent(_Message):
+    """The message ``id`` of the pair ``pair_id``, from the task ``from_task`` in the workspace
+    ``from_workspace`` to ``to_task`` in ``to_workspace``: ``mail`` to the other side, or a
+    ``contract_request`` to the planner that owns the pair, saying ``text``; sent to the
+    connections of both workspaces, and logged in both sessions."""
+
+    type: Literal["peer_message_sent"] = "peer_message_sent"
+    id: str
+    pair_id: str
+    from_task: str
+    from_workspace: str
+    to_task: str
+    to_workspace: str
+    kind: PeerMessageKind
+    text: str
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -628,7 +677,8 @@ class Snapshot(_Message):
     ``planner_depth`` is the depth the session picks for the planner, none for its role's, and
     ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
     ``habitat`` is the attached workspace's habitat, as ``HabitatChanged`` has it, none while it
-    has no record.
+    has no record. ``pairs`` are the pairs of tasks with a side in the attached workspace, each
+    as ``PairChanged`` has it.
     """
 
     type: Literal["snapshot"] = "snapshot"
@@ -662,6 +712,7 @@ class Snapshot(_Message):
     planner_depth_default: PlannerDepth = DEFAULT_PLANNER_DEPTH
     transcript_unread: str = ""
     habitat: HabitatChanged | None = None
+    pairs: tuple[PairChanged, ...] = ()
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")
@@ -1087,6 +1138,9 @@ Event = Annotated[
     | SessionStateChanged
     | HabitatChanged
     | HabitatProgress
+    | PairChanged
+    | ContractChanged
+    | PeerMessageSent
     | Snapshot
     | HistoryPage
     | Catalog

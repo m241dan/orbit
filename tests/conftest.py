@@ -13,6 +13,7 @@ from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.external.directories import CONFIG_DIR_VARIABLE, STATE_DIR_VARIABLE
 from orbit.agent.external.usage_api import UsageApi
 from tests.stand_ins import stand_in
+from tests.telemetry_helpers import close_every_traced
 
 # The tab strip's underline slides for 0.3 s on each activation, and the pilot waits for it;
 # tests check where it lands, not the slide. Set before Textual is imported, which reads it then.
@@ -108,6 +109,14 @@ def orbit_log_handlers() -> Iterator[None]:
     handlers = list(logger.handlers)
     yield
     logger.handlers[:] = handlers
+
+
+@pytest.fixture(autouse=True)
+def traced_closed() -> Iterator[None]:
+    """Close the in-memory telemetry each test made once it ends, so its exporting threads
+    don't reach the next, where a loop with another thread about is never told quiet."""
+    yield
+    close_every_traced()
 
 
 @pytest.fixture
