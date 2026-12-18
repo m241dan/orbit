@@ -381,3 +381,67 @@ async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outsi
     assert await runner.list_containers({}) == []
     with pytest.raises(ContainerRefused):
         await runner.stop_pod(started.pod_id)
+
+
+TURN = f"{AGENT_HOME}/.claude/projects/turn"
+"""Where :data:`WRITE_TURN` writes, through Claude's state bind of its projects."""
+
+WRITE_TURN = ["sh", "-c", f"echo kept > {TURN}"]
+"""A command writing a line through Claude's state bind of its projects."""
+
+
+async def run_in_each(
+    runner: PodmanRunner, container_ids: Sequence[str], command: Sequence[str]
+) -> list[tuple[bytes, int | None]]:
+    """What ``command`` run in each of ``container_ids``, in turn, prints, and its exit
+    status."""
+    return [await run_in(runner, container_id, command) for container_id in container_ids]
+
+
+def find_owner(path: Path) -> tuple[int, int]:
+    """The uid and gid owning ``path``."""
+    status = path.stat()
+    return status.st_uid, status.st_gid
+
+
+async def write_turn_alone(
+    runner: PodmanRunner, test_podman: PodmanRun, root: Path, agent_image: str
+) -> tuple[int, int]:
+    """The uid and gid owning the file a lone mapped container from ``agent_image``, its
+    Claude state bound from the identity root ``root``, writes through :data:`WRITE_TURN`,
+    having stopped the container."""
+    binds = make_state_binds(root, CLAUDE)
+    spec = make_mapped_spec(test_podman, agent_image, binds, build_claude_home_files())
+    container_id = (await runner.start(spec)).container_id
+    assert await run_in(runner, container_id, WRITE_TURN) == (b"", 0)
+    await runner.stop(container_id)
+    return find_owner(root / CLAUDE / "projects" / "turn")
+
+
+@pytest.mark.podman_userns
+@needs_podman_userns
+async def test_a_mapped_pods_containers_read_their_home_files_and_write_through_their_binds(
+    runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path, agent_image: str
+) -> None:
+    lone_owner = await write_turn_alone(runner, test_podman, scratch_dir / "lone", agent_image)
+    roots = [scratch_dir / "first", scratch_dir / "second"]
+    home_files = build_claude_home_files()
+    specs = [
+        make_mapped_spec(test_podman, agent_image, make_state_binds(root, CLAUDE), home_files)
+        for root in roots
+    ]
+
+    started = await runner.start_pod(specs, {})
+    read = ["cat", f"{AGENT_HOME}/.claude/settings.json"]
+    reads = await run_in_each(runner, started.container_ids, read)
+    writes = await run_in_each(runner, started.container_ids, WRITE_TURN)
+    await runner.stop_pod(started.pod_id)
+
+    assert reads == [(b"{}\n", 0), (b"{}\n", 0)]
+    assert writes == [(b"", 0), (b"", 0)]
+    written = [root / CLAUDE / "projects" / "turn" for root in roots]
+    assert [path.read_text() for path in written] == ["kept\n", "kept\n"]
+    assert [find_owner(path) for path in written] == [lone_owner, lone_owner]
+    assert await runner.list_containers({}) == []
+    with pytest.raises(ContainerRefused):
+        await runner.stop_pod(started.pod_id)
