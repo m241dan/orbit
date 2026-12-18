@@ -107,6 +107,11 @@ def test_a_contract_of_text_alone_has_no_files_services_or_steps() -> None:
             f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
         ),
         (
+            {"files": {"/" + "p" * CONTRACT_BYTES: ""}},
+            "files",
+            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+        ),
+        (
             {"files": {"a": "x" * (CONTRACT_BYTES - 1), "b": ""}},
             "files",
             f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
