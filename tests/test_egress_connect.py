@@ -140,6 +140,9 @@ def test_only_globally_reachable_addresses_are_public(address: str, public: bool
         ("192.168.0.1", True),
         ("fd00::1", True),
         ("::ffff:10.1.2.3", True),
+        ("100.100.1.2", True),
+        ("100.64.0.1", True),
+        ("::ffff:100.100.1.2", True),
         ("127.0.0.1", False),
         ("::1", False),
         ("169.254.169.254", False),
@@ -158,6 +161,7 @@ def test_a_mirror_is_reachable_at_a_public_or_private_address_alone(
 def test_any_other_host_is_reachable_at_a_public_address_alone() -> None:
     assert is_reachable_address("93.184.216.34", AddressReach.PUBLIC)
     assert not is_reachable_address("10.1.2.3", AddressReach.PUBLIC)
+    assert not is_reachable_address("100.100.1.2", AddressReach.PUBLIC)
 
 
 def test_the_run_subnet_is_the_created_one_or_the_listed_one() -> None:

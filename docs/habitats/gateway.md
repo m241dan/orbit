@@ -86,7 +86,8 @@ For each connection the proxy reads the request's head, waiting 10 seconds for i
   link-local, shared, reserved or multicast, an IPv4-mapped address judged as the IPv4 one it
   carries); a host resolving to none, or to `127.0.0.1`, a `10.x` address or the like, is
   answered 403 and reported. A mirror its list names, one of `mirror_hosts` in `mirrors-only`,
-  may resolve to private addresses too, such as `10.x` or `fd00::…`, but never to loopback,
+  may resolve to private addresses too, such as `10.x` or `fd00::…`, and to shared ones in
+  `100.64.0.0/10`, as a carrier-grade NAT or a Tailscale node has, but never to loopback,
   link-local, multicast or unspecified ones (`check_connect` answers its `AddressReach`, and
   `is_reachable_address` judges each address by it), so a mirror on the owner's own network is
   reached. It connects to the first address that takes the connection within 10
@@ -112,7 +113,7 @@ its command line. It's a closed JSON model, `WireAllowances` in
 ```
 
 `mirrors`, none when left out, names the listed hosts that are mirrors, which the proxy may reach
-at a private address too.
+at a private or shared address too.
 
 Each listed host is folded as `is_allowed` compares hosts, by `list_egress`, lowercase and
 without a trailing dot, before it's checked to be a host name, so a list naming `PyPI.org.` allows

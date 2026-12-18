@@ -446,16 +446,22 @@ def is_public_address(address: str) -> bool:
 
 def is_reachable_address(address: str, reach: AddressReach) -> bool:
     """Whether the proxy may connect to ``address`` as ``reach`` says: a public address, and for
-    :attr:`AddressReach.PRIVATE` a private one too, but never a loopback, link-local,
-    multicast or unspecified one, an IPv4-mapped one judged as the IPv4 address it carries."""
+    :attr:`AddressReach.PRIVATE` a private or shared (``100.64.0.0/10``) one too, but never a
+    loopback, link-local, multicast or unspecified one, an IPv4-mapped one judged as the IPv4
+    address it carries."""
     if is_public_address(address):
         return True
     return reach is AddressReach.PRIVATE and _is_private_unicast(address)
 
 
+# RFC 6598's shared address space, of carrier-grade NAT and every Tailscale node, which
+# ``ipaddress`` counts neither private nor global.
+_SHARED_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
 def _is_private_unicast(address: str) -> bool:
-    """Whether ``address`` is a private one a host on the owner's network may have: not
-    loopback, link-local, multicast or unspecified; anything that isn't an address is not."""
+    """Whether ``address`` is a private or shared one a host on the owner's network may have:
+    not loopback, link-local, multicast or unspecified; anything that isn't an address is not."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -467,4 +473,4 @@ def _is_private_unicast(address: str) -> bool:
         judged.is_multicast,
         judged.is_unspecified,
     )
-    return judged.is_private and not any(excluded)
+    return (judged.is_private or judged in _SHARED_NETWORK) and not any(excluded)
