@@ -21,11 +21,13 @@ project changes them, or adds its own, with `[triggers.<name>]` tables in `.orbi
 
 ## What fires them
 
-A task's work landing fires the `task_landed` triggers and counts toward the `commits` ones, and a
-task finishing, however it ended, fires the `task_finished` ones, so the lens reviews' triggers
-(`fit-review` and the rest), `merge-pass`, `super-review` and `super-merge-pass` start the
-reviews, their merge passes and the super reviews [Reviews](../reviews/index.md) describes, and a
-project's own triggers on those events queue their tasks. Orbit opening a workspace fires the
+A task's work landing fires the `task_landed` triggers, so the lens reviews' triggers
+(`fit-review` and the rest) start the reviews [Reviews](../reviews/index.md) describes, and counts
+toward the `commits` ones, so `super-review` starts a super review once enough commits have
+landed. Every finding role's task of a review having ended fires the `reviews_finished` triggers,
+so `merge-pass` and `super-merge-pass` start the review's merge pass. A task finishing, however
+it ended, fires the `task_finished` triggers, which no built-in trigger uses, and a project's own
+triggers on any of these events queue their tasks. Orbit opening a workspace fires the
 `session_started` triggers, once, not as you switch sessions, nor while another orbit owns the
 repository: `startup-check` runs the [startup check](../verification/startup-check.md), and the
 step it fails fires the `startup_check_failed` triggers, whose `startup-fix` adds the draft fixing
