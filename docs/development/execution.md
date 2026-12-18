@@ -15,7 +15,9 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
 
 The package itself exports `ignore_change`, which does nothing: the one default for a callback
 told of changes no one watches, such as `Slots`' `changed`, `Background.ended`, `TurnSlot.freed`
-and the backend's `ContainerMemory`, `MemoryGate`, merge holds, lane runner and verifier.
+the backend's `ContainerMemory`, `MemoryGate`, merge holds, lane runner, verifier,
+`WorkspaceHost` and `WorkParts`, and the TUI's `SessionsHost`. A contract in
+`tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` instead.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
   which cancels a task and waits for it to end, a cancellation meant for the caller going on;

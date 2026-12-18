@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- `WorkspaceHost`'s `owned` and `usage_recorded`, `WorkParts.paused_changed` and the TUI's `SessionsHost`'s `moved` now default to `orbit.execution.ignore_change` in place of `lambda: None`, and a contract in `tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` anywhere in `src` ([Execution](development/execution.md)). Behaviour is unchanged.
 - `orbit.agent.application.run_mounts.RunSite`, the coder's tree and `publish` a run's mounts are made with, is now `MountSite`, so `orbit.agent.application.run_site.RunSite` is the one `RunSite`, the shared site of run containers. Behaviour is unchanged.
 - `orbit.agent.domain.hosts` gains `parse_address`, the address a text names, unwrapped if IPv4-mapped, or none, which `is_mcp_loopback`, `is_public_address`, the private-address check, `find_client_network`'s IPv4 reading and `[habitats] mcp_listen`'s check now use in place of their own parsing; `fetch_page`'s host check is now `is_host_or_address`, and the port bounds and port messages of the gateway's addresses, the runner's gateway check and wire, `[server] port` and `--port` come from `HIGHEST_PORT`. Behaviour and wording are unchanged.
 - `tests/test_egress_real.py`'s mirrors-only tests now wait, for `WAIT` seconds at most, until the stand-in mirror listens on its port before building, probing it with `podman exec` as they wait for the gateway's proxy, where a build whose `pip install --retries 0` outran the mirror's start-up had failed. Tests only.

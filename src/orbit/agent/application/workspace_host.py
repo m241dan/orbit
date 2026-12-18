@@ -166,6 +166,7 @@ from orbit.agent.domain.triggers import (
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.verification import CheckSet, StepFailed, StepOutcome, VerificationStep
+from orbit.execution import ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
@@ -466,11 +467,11 @@ class WorkspaceHost:
 
     def __init__(self, parts: HostParts = _NO_PARTS) -> None:
         self.telemetry = parts.telemetry  # What its work will be traced with.
-        self.owned: Callable[[], None] = lambda: None
+        self.owned: Callable[[], None] = ignore_change
         # The usage limits fetched last, which the control plane serving this host knows.
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
-        self.usage_recorded: Callable[[], None] = lambda: None
+        self.usage_recorded: Callable[[], None] = ignore_change
         # The coders' and check runs' slots, and the gates on free memory and on containers'
         # memory limits they pass, shared by the control plane serving this host.
         self.coder_slots = CoderSlots()

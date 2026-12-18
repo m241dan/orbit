@@ -10,6 +10,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList
 
+from orbit.execution import ignore_change
 from orbit.protocol import (
     SessionSummary,
 )
@@ -135,7 +136,7 @@ class SessionsHost:
         self,
         push: Push[ModalScreen[Any], Any],
         send: Send,
-        moved: Callable[[], None] = lambda: None,
+        moved: Callable[[], None] = ignore_change,
     ) -> None:
         self._send = send
         self._moved = moved

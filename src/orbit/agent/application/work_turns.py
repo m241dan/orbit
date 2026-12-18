@@ -53,6 +53,7 @@ from orbit.agent.domain.usage_limits import (
     paused_note,
     tasks_resuming_note,
 )
+from orbit.execution import ignore_change
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
@@ -88,7 +89,7 @@ class WorkParts:
     post: Callable[[Event], None]
     gate: SessionGate
     usage: Callable[[], UsageChanged | None] = lambda: None
-    paused_changed: Callable[[], None] = lambda: None
+    paused_changed: Callable[[], None] = ignore_change
     name: BusyLane = WORK_LANE
     outages: Outages = field(default_factory=Outages)
     waits: HabitatWaits | None = None

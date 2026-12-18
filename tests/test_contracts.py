@@ -1545,3 +1545,87 @@ def test_an_inline_argument_read_is_allowed_only_in_its_own_module() -> None:
     assert _is_allowed_argument_read("reports.py", line)
     assert not _is_allowed_argument_read("board.py", line)
     assert not _is_allowed_argument_read("reports.py", '    t = arguments.get("title")')
+
+
+def _is_change_callback(annotation: ast.expr | None) -> bool:
+    """Whether ``annotation`` is ``Callable[[], None]``, a callback told of a change."""
+    match annotation:
+        case ast.Subscript(
+            value=ast.Name(id="Callable"),
+            slice=ast.Tuple(elts=[ast.List(elts=[]), ast.Constant(value=None)]),
+        ):
+            return True
+    return False
+
+
+def _is_lambda_none(value: ast.expr | None) -> bool:
+    """Whether ``value`` is ``lambda: None``."""
+    match value:
+        case ast.Lambda(args=ast.arguments(args=[]), body=ast.Constant(value=None)):
+            return True
+    return False
+
+
+def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast.expr, int]]:
+    """Each annotation in ``tree`` given a value or default, with that value and its line."""
+    for node in ast.walk(tree):
+        match node:
+            case ast.AnnAssign(annotation=annotation, value=ast.expr() as value):
+                yield annotation, value, node.lineno
+            case ast.arguments():
+                positional = [*node.posonlyargs, *node.args]
+                pairs = [
+                    *zip(
+                        positional[len(positional) - len(node.defaults) :],
+                        node.defaults,
+                        strict=True,
+                    ),
+                    *zip(node.kwonlyargs, node.kw_defaults, strict=True),
+                ]
+                yield from (
+                    (arg.annotation, default, default.lineno)
+                    for arg, default in pairs
+                    if default is not None
+                )
+
+
+def _lambda_none_change_callbacks(source: str) -> list[int]:
+    """The lines of the Python ``source`` that default a ``Callable[[], None]`` to
+    ``lambda: None`` rather than to ``orbit.execution.ignore_change``."""
+    return sorted(
+        line
+        for annotation, value, line in _defaulted_annotations(ast.parse(source))
+        if _is_change_callback(annotation) and _is_lambda_none(value)
+    )
+
+
+def test_no_change_callback_defaults_to_a_lambda_returning_none() -> None:
+    defaults = [
+        f"{path.relative_to(SOURCE)}:{line}"
+        for path in sorted(SOURCE.rglob("*.py"))
+        for line in _lambda_none_change_callbacks(path.read_text())
+    ]
+    assert not defaults, (
+        f"{', '.join(defaults)} default a Callable[[], None] to lambda: None; "
+        "use orbit.execution.ignore_change"
+    )
+
+
+def test_lambda_none_change_callbacks_are_found_however_they_are_written() -> None:
+    source = (
+        "class Watcher:\n"
+        "    moved: Callable[[], None] = lambda: None\n"
+        "    def __init__(\n"
+        "        self, owned: Callable[[], None] = lambda: None, *, seen: Callable[[], None] = (\n"
+        "            lambda: None\n"
+        "        ),\n"
+        "    ) -> None:\n"
+        "        self.recorded: Callable[[], None] = lambda: None\n"
+        "        self.usage: Callable[[], int | None] = lambda: None\n"
+        "        self.kept: Callable[[], None] = ignore_change\n"
+        "        self.told: Callable[[], None] = lambda: print()\n"
+        "        self.later: Callable[[], None]\n"
+        "def plain(first: int, second: Callable[[], None] = ignore_change, *, k: int) -> None:\n"
+        "    pass\n"
+    )
+    assert _lambda_none_change_callbacks(source) == [2, 4, 5, 8]
