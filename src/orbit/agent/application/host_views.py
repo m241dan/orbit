@@ -23,6 +23,7 @@ from orbit.protocol import (
     AgentEntry,
     ApprovalRequested,
     BusyLane,
+    PairChanged,
     ReviewStatus,
     RunningAgent,
     SessionStateChanged,
@@ -176,9 +177,14 @@ class HeldCalls(Protocol):
 
 
 class Snapshotting(Protocol):
-    """The views, as they make a snapshot of a session's own parts and the workspace's."""
+    """The views, as they read the workspace's pairs of tasks and make a snapshot of a
+    session's own parts and the workspace's."""
 
-    def snapshot(self, **session: Unpack[SessionParts]) -> Snapshot: ...
+    async def read_pairs(self) -> tuple[PairChanged, ...]: ...
+
+    def snapshot(
+        self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]
+    ) -> Snapshot: ...
 
 
 class Roster(Protocol):
@@ -309,11 +315,14 @@ class SessionSnapshots:
         """The session open, last active at ``last_active``, as it stands now, with its latest
         events, and why it shows none if they can't be read."""
         parts = self._parts
+        # Read before the transcript, which holds any change to them made meanwhile.
+        pairs = await parts.views.read_pairs()
         transcript = await parts.transcript(parts.session())
         # Read after the transcript, so the state is as it stands once that's read.
         panel = self._panel_shown()
         state = parts.states.of(parts.session())
         snapshot = parts.views.snapshot(
+            pairs,
             session=parts.switcher.summary(last_active),
             settings=parts.settings.current,
             role_settings={role: parts.settings.of(role) for role in parts.seats.names},

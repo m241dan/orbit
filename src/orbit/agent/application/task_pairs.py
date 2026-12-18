@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from orbit.agent.application.ports import PairStore, StoreFailed
+from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.pair_proposals import (
@@ -50,6 +50,7 @@ from orbit.protocol import (
     ContractChanged,
     EditContract,
     Event,
+    PairChanged,
     TaskSpec,
 )
 from orbit.protocol.pairs import (
@@ -291,6 +292,17 @@ class TaskPairs:
         await self._publish(pair, changed)
         await self._tell(pair, edited.version)
 
+    async def describe_pairs(self, workspace_id: str) -> tuple[PairChanged, ...]:
+        """The pairs with a side in the workspace ``workspace_id``, each as it now stands, its
+        contract at its latest version, in the order they were first kept; none if they can't
+        be read."""
+        try:
+            kept = await self._store.find_pairs_of_workspace(workspace_id)
+            sided = [pair for pair in kept if _has_side_in(pair, workspace_id)]
+            return tuple([describe_pair(pair, await self._find_version(pair)) for pair in sided])
+        except ReadFailed:
+            return ()
+
     async def _find_version(self, pair: TaskPair) -> int:
         """The latest version of ``pair``'s contract, 1 if none is kept."""
         latest = await self._store.load_latest_contract(pair.contract_id)
@@ -306,6 +318,11 @@ class TaskPairs:
             side = self._find_side(ref.workspace_id)
             if isinstance(side, PairSide):
                 await side.publish(event)
+
+
+def _has_side_in(pair: TaskPair, workspace_id: str) -> bool:
+    """Whether ``pair`` has a side in the workspace ``workspace_id``."""
+    return workspace_id in (pair.provider.workspace_id, pair.consumer.workspace_id)
 
 
 def _find_unproven(sides: tuple[PairSide, PairSide]) -> PairSide | None:

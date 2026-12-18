@@ -3,9 +3,10 @@ as its pair is accepted or removed, a pair that isn't a draft, a draft already g
 its pair is checked before it's accepted, and a side with no coder."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.ports import ReadFailed
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -193,3 +194,18 @@ async def test_accepting_with_the_other_side_no_longer_served_still_works_the_pa
     await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
 
     assert store.pairs["p1"].state == "working"
+
+
+async def test_a_workspace_owning_a_pair_without_a_side_in_it_isnt_told_of_it() -> None:
+    pairs, store, _, _ = await proposed()
+    store.pairs["p1"] = replace(store.pairs["p1"], owner_workspace_id="third")
+
+    assert await pairs.describe_pairs("third") == ()
+    assert [pair.pair_id for pair in await pairs.describe_pairs("api")] == ["p1"]
+
+
+async def test_pairs_that_cant_be_read_are_described_as_none() -> None:
+    pairs, store, _, _ = await proposed()
+    store.read_failure = ReadFailed("database is locked")
+
+    assert await pairs.describe_pairs("api") == ()

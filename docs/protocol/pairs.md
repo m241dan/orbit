@@ -27,7 +27,12 @@ carries its session:
   (`PeerMessageKind`), saying `text`.
 
 A `Snapshot`'s `pairs` are the pairs with a side in the attached workspace, each as a
-`PairChanged`; empty by default, and for an older peer. No snapshot fills them yet.
+`PairChanged` as it now stands, its contract at its latest version, in the order they were
+first kept; a pair only owned by the workspace, or between two others, isn't among them. Every
+snapshot of the workspace fills them, the open session's and a saved one's read-only view alike,
+read from the store just before the transcript, so a change made meanwhile is in the
+transcript. They're empty by default, for an older peer, without a store of pairs, and when the
+store can't be read.
 
 `PairChanged` goes out, into the open session of each side's workspace, as a planner proposes a
 pair, as the pair is accepted or given up, and as its contract is edited, which sends

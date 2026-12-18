@@ -193,6 +193,7 @@ from orbit.protocol import (
     ListReports,
     NewSession,
     Notice,
+    PairChanged,
     RenameSession,
     ResumeStorage,
     Settings,
@@ -962,8 +963,15 @@ class WorkspaceHost:
             self._halt,
             self._takeover,
             lambda: None if self._habitat is None else self._habitat.current,
+            self._describe_pairs,
         )
         return SessionViews(parts)
+
+    async def _describe_pairs(self) -> tuple[PairChanged, ...]:
+        """The pairs of tasks with a side in this workspace, as the control plane's pairs
+        tell them; none until they're given."""
+        pairs = self.task_pairs
+        return () if pairs is None else await pairs.describe_pairs(self._workspace_id)
 
     def _session_activity(self) -> SessionActivity:
         """What reads what's in progress in the open session."""

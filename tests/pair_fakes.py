@@ -7,7 +7,7 @@ from typing import Any
 
 from orbit.agent import ControlPlane, WorkspaceHost
 from orbit.agent.application.control_plane import PlaneParts
-from orbit.agent.application.ports import StorageFailed
+from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
@@ -20,13 +20,15 @@ from tests.waiting import eventually
 
 class FakePairStore:
     """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
-    set, every save of a contract raises it."""
+    set, every save of a contract raises it, and while ``read_failure`` is, every search for a
+    workspace's pairs."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
         self.contracts: dict[tuple[str, int], Contract] = {}
         self.messages: list[tuple[PeerMessage, bool]] = []
         self.failure: StorageFailed | None = None
+        self.read_failure: ReadFailed | None = None
 
     async def save_pair(self, pair: TaskPair) -> None:
         self.pairs[pair.id] = pair
@@ -35,6 +37,8 @@ class FakePairStore:
         return self.pairs.get(pair_id)
 
     async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+        if self.read_failure is not None:
+            raise self.read_failure
         return [
             pair
             for pair in self.pairs.values()

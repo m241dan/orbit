@@ -38,6 +38,7 @@ from orbit.protocol import (
     ErrorOccurred,
     EventEnvelope,
     Notice,
+    PairChanged,
     ReviewStatus,
     RunningAgent,
     SessionStateChanged,
@@ -171,8 +172,11 @@ class FakeStates:
 
 
 class FakeViews:
-    def snapshot(self, **session: Unpack[SessionParts]) -> Snapshot:
-        return Snapshot(model_choices=(), **session)
+    async def read_pairs(self) -> tuple[PairChanged, ...]:
+        return ()
+
+    def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
+        return Snapshot(model_choices=(), pairs=pairs, **session)
 
 
 @dataclass

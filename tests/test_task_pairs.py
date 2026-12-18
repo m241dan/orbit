@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from orbit.agent import ControlPlane
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.task_pairs import PairSide
@@ -46,6 +47,7 @@ from orbit.protocol import (
     PairChanged,
     RemoveTask,
     SendMessage,
+    Snapshot,
     TaskSpec,
     TurnFinished,
 )
@@ -55,7 +57,7 @@ from orbit.protocol.pairs import (
     UNKNOWN_PAIR,
     word_contract_edit_refusal,
 )
-from tests.agent_fakes import ROLES, Call, Script, board_of
+from tests.agent_fakes import ROLES, Call, Script, board_of, of_type
 from tests.connection_helpers import joined, received, say, until
 from tests.habitat_hosts import detection_of
 from tests.pair_fakes import FakePairStore, Side, failing_storage, habitat_of, serving, side
@@ -111,9 +113,9 @@ def proposes(
 
 @dataclass
 class Pairing:
-    """``api``, whose planner proposed, and ``client``, served together keeping pairs in
-    ``store``, each with a connection attached, the planner's ``replies`` and what reached each
-    connection as it proposed."""
+    """``api``, whose planner proposed, and ``client``, served together by ``plane`` keeping
+    pairs in ``store``, each with a connection attached, the planner's ``replies`` and what
+    reached each connection as it proposed."""
 
     api: Side
     client: Side
@@ -123,6 +125,7 @@ class Pairing:
     replies: list[Reply]
     api_events: list[Event]
     client_events: list[Event]
+    plane: ControlPlane
 
     @property
     def pair(self) -> TaskPair:
@@ -170,6 +173,7 @@ async def pairing(
         replies,
         api_events,
         client_events,
+        plane,
     )
 
 
@@ -570,3 +574,96 @@ async def test_editing_into_an_invalid_contract_is_refused_saying_where() -> Non
         command_id="it", code=INVALID, message=word_contract_edit_refusal(CONTRACT_INVALID, reason)
     )
     await paired.close()
+
+
+async def snapshot_of(plane: ControlPlane, host_side: Side) -> Snapshot:
+    """The snapshot a connection newly attaching to ``host_side``'s open session gets."""
+    connection = await joined(plane, "late", host=host_side.host)
+    [*_, snapshot] = await until(connection, of_type(Snapshot))
+    assert isinstance(snapshot, Snapshot)
+    return snapshot
+
+
+async def test_a_connection_attaching_to_either_side_gets_the_draft_pair_in_its_snapshot() -> None:
+    paired = await pairing()
+    [told] = pairs_changed(paired.api_events)
+
+    api_snapshot = await snapshot_of(paired.plane, paired.api)
+    client_snapshot = await snapshot_of(paired.plane, paired.client)
+
+    assert told.state == "draft"
+    assert api_snapshot.pairs == (told,)
+    assert client_snapshot.pairs == (told,)
+    await paired.close()
+
+
+async def test_a_snapshot_carries_the_pairs_latest_contract_version() -> None:
+    paired = await pairing()
+    edit = EDITED.model_copy(update={"pair_id": paired.pair.id})
+    await outcome_of(paired.api_connection, edit)
+
+    snapshot = await snapshot_of(paired.plane, paired.client)
+
+    assert [(pair.state, pair.contract_version) for pair in snapshot.pairs] == [("draft", 2)]
+    await paired.close()
+
+
+async def test_a_snapshot_after_accepting_shows_the_pair_working() -> None:
+    paired = await pairing()
+    [theirs] = board_of(paired.client.host).tasks
+    await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
+    await eventually(lambda: paired.pair.state == "working")
+
+    snapshot = await snapshot_of(paired.plane, paired.api)
+
+    assert [pair.state for pair in snapshot.pairs] == ["working"]
+    await paired.close()
+
+
+async def test_a_snapshot_after_removing_shows_the_pair_given_up() -> None:
+    paired = await pairing()
+    [mine] = board_of(paired.api.host).tasks
+    await outcome_of(paired.api_connection, RemoveTask(task_id=mine.id))
+    await eventually(lambda: paired.pair.state == "given_up")
+
+    snapshot = await snapshot_of(paired.plane, paired.client)
+
+    assert [pair.state for pair in snapshot.pairs] == ["given_up"]
+    await paired.close()
+
+
+async def test_a_workspace_with_no_pairs_gets_none_in_its_snapshot() -> None:
+    api, client = side("api"), side("client")
+    plane = await serving(FakePairStore(), api, client)
+
+    snapshot = await snapshot_of(plane, api)
+
+    assert snapshot.pairs == ()
+    await api.host.close()
+    await client.host.close()
+
+
+async def test_a_pair_between_two_other_workspaces_isnt_in_the_snapshot() -> None:
+    store = FakePairStore()
+    api, client, third = side("api"), side("client"), side("third")
+    plane = await serving(store, api, client, third)
+    await store.save_pair(
+        TaskPair(
+            "p1",
+            "api",
+            TaskRef("api", "api-1", "1"),
+            TaskRef("client", "client-1", "1"),
+            "c1",
+            "draft",
+            0,
+            0,
+        )
+    )
+
+    third_snapshot = await snapshot_of(plane, third)
+    api_snapshot = await snapshot_of(plane, api)
+
+    assert third_snapshot.pairs == ()
+    assert [pair.pair_id for pair in api_snapshot.pairs] == ["p1"]
+    for each in (api, client, third):
+        await each.host.close()

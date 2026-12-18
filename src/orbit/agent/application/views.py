@@ -41,6 +41,7 @@ from orbit.protocol import (
     ListReports,
     MergeHold,
     NewSession,
+    PairChanged,
     PlannerDepth,
     RenameSession,
     ResumeStorage,
@@ -110,7 +111,8 @@ class ViewParts:
     ``events`` it publishes into and reads the logged ones back from, the ``connections``, the
     sessions' ``states``, the ``settings``, the ``live`` snapshot of the open session, the
     storage ``halt``, the ``takeover`` saying whether the orbit is read-only and the
-    repository offered, and the workspace's current ``habitat``, if it has one."""
+    repository offered, the workspace's current ``habitat``, if it has one, and what reads the
+    ``pairs`` of tasks with a side in the workspace, each as it now stands."""
 
     keeper: SessionKeeper
     events: Outbox
@@ -121,6 +123,7 @@ class ViewParts:
     halt: StorageHalt
     takeover: Takeover
     habitat: Callable[[], HabitatChanged | None]
+    pairs: Callable[[], Awaitable[tuple[PairChanged, ...]]]
 
 
 class SessionViews:
@@ -247,11 +250,15 @@ class SessionViews:
         assert named is not None  # An empty name is refused.
         self._parts.connections.renamed(SessionRef(id=session_id, name=named))
 
-    def snapshot(self, **session: Unpack[SessionParts]) -> Snapshot:
+    async def read_pairs(self) -> tuple[PairChanged, ...]:
+        """The pairs of tasks with a side in the workspace, each as it now stands."""
+        return await self._parts.pairs()
+
+    def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
         """The snapshot of a session made of its own parts, ``session``, and the workspace's as
         they stand: the storage halt, whether it's read-only and the repository offered, its
-        open session, the planner's model choices, with the id each resolves to, and its
-        habitat, if it has one."""
+        open session, the planner's model choices, with the id each resolves to, its habitat,
+        if it has one, and the ``pairs`` of tasks with a side in it."""
         parts = self._parts
         choices, ids = parts.settings.choices()
         return Snapshot(
@@ -262,6 +269,7 @@ class SessionViews:
             ownership_offered=parts.takeover.offered,
             open_session=self.open_session(),
             habitat=parts.habitat(),
+            pairs=pairs,
             **session,
         )
 
@@ -269,8 +277,11 @@ class SessionViews:
         """The read-only view of the session saved as ``record``: as it was saved, with its last
         logged events, nothing running in it, and why it shows none if they can't be read."""
         parts = self._parts
+        # Read before the transcript, which holds any change to them made meanwhile.
+        pairs = await self.read_pairs()
         transcript = await parts.events.transcript(record.id)
         view = self.snapshot(
+            pairs,
             session=summarize(record),
             settings=record.role_settings.get(PLANNER, Settings()),
             role_settings=dict(record.role_settings),
