@@ -1,6 +1,5 @@
 """Habitat settings: the user config's ``[habitats]`` and a project's ``[habitat]`` table."""
 
-import ipaddress
 import re
 import tomllib
 from collections.abc import Mapping
@@ -11,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
-from orbit.agent.domain.hosts import is_host_name, is_host_or_address, unwrap_ipv4_mapped
+from orbit.agent.domain.hosts import is_host_name, is_host_or_address, parse_address
 from orbit.agent.domain.memory import Memory, convert_megabytes
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -137,11 +136,10 @@ class HabitatSettings(BaseModel):
     def _check_listen(cls, listen: str) -> str:
         """The canonical spelling of ``listen``, an IPv4-mapped address as its IPv4 form, so
         ``::0`` reads as ``::`` and ``::ffff:127.0.0.1`` as ``127.0.0.1``."""
-        try:
-            address = ipaddress.ip_address(listen)
-        except ValueError:
-            raise ValueError(f"{listen!r} isn't an IP address") from None
-        return str(unwrap_ipv4_mapped(address))
+        address = parse_address(listen)
+        if address is None:
+            raise ValueError(f"{listen!r} isn't an IP address")
+        return str(address)
 
     @field_validator("mcp_upstream_host")
     @classmethod

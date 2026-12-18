@@ -8,7 +8,12 @@ import pytest
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.egress import is_mcp_loopback, parse_listen, parse_upstream
 from orbit.agent.domain.habitat_settings import HabitatSettings, load_habitats
-from orbit.agent.domain.hosts import is_host_or_address, is_port, unwrap_ipv4_mapped
+from orbit.agent.domain.hosts import (
+    is_host_or_address,
+    is_port,
+    parse_address,
+    unwrap_ipv4_mapped,
+)
 from orbit.agent.domain.runner_networks import GatewayAccepted, GatewayTarget, check_gateway
 
 HOSTS = [
@@ -59,6 +64,23 @@ def test_an_ipv4_mapped_address_unwraps_to_the_ipv4_one_it_carries(
     address: str, unwrapped: str
 ) -> None:
     assert unwrap_ipv4_mapped(ip_address(address)) == ip_address(unwrapped)
+
+
+@pytest.mark.parametrize(
+    ("text", "address"),
+    [
+        ("10.0.0.1", "10.0.0.1"),
+        ("::1", "::1"),
+        ("::ffff:127.0.0.1", "127.0.0.1"),
+    ],
+)
+def test_an_address_parses_to_itself_unwrapped_if_ipv4_mapped(text: str, address: str) -> None:
+    assert parse_address(text) == ip_address(address)
+
+
+@pytest.mark.parametrize("text", ["orbit.lan", "", "10.0.0.256"])
+def test_anything_but_an_address_parses_to_none(text: str) -> None:
+    assert parse_address(text) is None
 
 
 @pytest.mark.parametrize(

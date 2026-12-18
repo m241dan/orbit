@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from orbit.agent.domain.containers import Identity, MountMode, NetworkPolicy
+from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.agent.domain.runner_rules import MAX_PID, MAX_START_TICKS, check_signal
 from orbit.agent.external.gateway_wire import WireEgress
 
@@ -189,7 +190,7 @@ class GatewayRequest(_Closed):
 
     request: Literal["gateway"]
     upstream_host: str
-    upstream_port: Annotated[int, Field(ge=1, le=65535)]
+    upstream_port: Annotated[int, Field(ge=1, le=HIGHEST_PORT)]
     workspace_id: str
     allowed: WireEgress
     mirrors: tuple[str, ...] = ()

@@ -31,6 +31,16 @@ def is_host_or_address(host: str) -> bool:
     return True
 
 
+def parse_address(text: str) -> IPAddress | None:
+    """The address ``text`` names, the IPv4 one it carries if it's IPv4-mapped IPv6; none when
+    it isn't an address."""
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    return unwrap_ipv4_mapped(address)
+
+
 def unwrap_ipv4_mapped(address: IPAddress) -> IPAddress:
     """``address``, or the IPv4 address it carries if it's IPv4-mapped IPv6, as a socket
     listening on ``::`` sees an IPv4 peer."""

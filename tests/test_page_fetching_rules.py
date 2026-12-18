@@ -50,6 +50,7 @@ def test_an_https_url_naming_a_host_is_fetched_from_that_host(url: str, host: st
         ("example.com", "fetch_page fetches only https:// URLs, and 'example.com' isn't one."),
         ("https:///path", "'https:///path' names no host fetch_page can reach."),
         ("https://exa_mple.com/", "'https://exa_mple.com/' names no host fetch_page can reach."),
+        ("https://orbit-.lan/", "'https://orbit-.lan/' names no host fetch_page can reach."),
         (
             "https://user@example.com/",
             "fetch_page refuses URLs carrying user info, as 'https://user@example.com/' does.",

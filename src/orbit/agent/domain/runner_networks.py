@@ -22,7 +22,7 @@ from orbit.agent.domain.egress import (
     NetworkEgress,
     build_http_url,
 )
-from orbit.agent.domain.hosts import is_host_or_address, is_port
+from orbit.agent.domain.hosts import HIGHEST_PORT, is_host_or_address, is_port
 
 DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
 """The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
@@ -262,7 +262,8 @@ def _check_image(image: str | None) -> tuple[str, ...]:
 
 def _check_upstream(request: GatewayTarget) -> tuple[str, ...]:
     """Why ``request``'s upstream is refused, if it is: a host that's neither a DNS name nor an
-    IP address, or a port outside 1 to 65535."""
+    IP address, or a port outside 1 to
+    :data:`HIGHEST_PORT`."""
     return (
         *(
             (f"the upstream host {request.upstream_host!r} isn't a host name or IP address",)
@@ -270,7 +271,7 @@ def _check_upstream(request: GatewayTarget) -> tuple[str, ...]:
             else ()
         ),
         *(
-            (f"the upstream port {request.upstream_port} isn't from 1 to 65535",)
+            (f"the upstream port {request.upstream_port} isn't from 1 to {HIGHEST_PORT}",)
             if not is_port(request.upstream_port, lowest=1)
             else ()
         ),

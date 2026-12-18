@@ -6,6 +6,7 @@ from typing import Annotated
 import typer
 
 from orbit.agent import CLAUDE, TlsMode, known_runtimes, read_package_models
+from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.protocol import WorkspaceLevel
 
 # Options declared apart, so chat stays short.
@@ -249,7 +250,7 @@ PortOption = Annotated[
     int | None,
     typer.Option(
         min=0,
-        max=65535,
+        max=HIGHEST_PORT,
         help="The port to listen on (default: [server] port in your config.toml, else 7433);"
         " 0 lets the system choose one.",
     ),

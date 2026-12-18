@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.protocol import DEFAULT_MAX_MESSAGE_MB
 from orbit.protocol.transport import LOCALHOST, netloc
 from orbit.protocol.transport import is_loopback as is_loopback
@@ -127,7 +128,7 @@ class ServerSettings(TlsSettings):
     port: int = Field(
         default=7433,
         ge=0,
-        le=65535,
+        le=HIGHEST_PORT,
         description="The port orbit serve listens on; 0 lets the system choose one.",
     )
     max_message_mb: int = Field(

@@ -12,7 +12,7 @@ from enum import Enum
 from urllib.parse import SplitResult, urlsplit
 
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.hosts import is_host_name, is_port, unwrap_ipv4_mapped
+from orbit.agent.domain.hosts import HIGHEST_PORT, is_host_name, is_port, parse_address
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 MCP_LOOPBACK = "127.0.0.1"
@@ -27,11 +27,7 @@ def is_mcp_loopback(address: str) -> bool:
     loopback: :data:`MCP_LOOPBACK` or ``::1``, an IPv4-mapped address read as the IPv4 one it
     carries, as a socket listening on ``::`` sees one; any other address, even elsewhere in
     ``127.0.0.0/8``, and anything that isn't an address, are beyond it."""
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    return unwrap_ipv4_mapped(parsed) in _LOOPBACKS
+    return parse_address(address) in _LOOPBACKS
 
 
 MCP_PATH = "/mcp"
@@ -101,7 +97,7 @@ def parse_listen(listen: str) -> Listen:
     """The address ``listen``, ``HOST:PORT`` or ``[IPV6]:PORT``, names.
 
     Raises :class:`ValueError` if it names no host, an IPv6 host without brackets, or no port
-    from 0 to 65535.
+    from 0 to :data:`HIGHEST_PORT`.
     """
     host, _, port = listen.rpartition(":")
     bracketed = host.startswith("[") and host.endswith("]")
@@ -114,8 +110,9 @@ def parse_listen(listen: str) -> Listen:
 def parse_upstream(url: str) -> Upstream:
     """The upstream ``url``, ``http://HOST:PORT/PATH``, names.
 
-    Raises :class:`ValueError` if it isn't an ``http`` URL with a host, a port from 1 to 65535
-    and an absolute path, or carries credentials, a query or a fragment.
+    Raises :class:`ValueError` if it isn't an ``http`` URL with a host, a port from 1 to
+    :data:`HIGHEST_PORT` and an absolute path, or carries credentials, a query or a
+    fragment.
     """
     parts = urlsplit(url)
     if parts.scheme != "http" or not parts.hostname:
@@ -139,17 +136,19 @@ def _check_upstream_rest(parts: SplitResult, url: str) -> None:
 def _parse_port(port: str, given: str, lowest: int) -> int:
     """The port ``port``, of ``given``, an address or URL, names.
 
-    Raises :class:`ValueError` if it isn't a number from ``lowest`` to 65535.
+    Raises :class:`ValueError` if it isn't a number from ``lowest`` to
+    :data:`HIGHEST_PORT`.
     """
     if not port.isdigit() or not is_port(int(port), lowest):
-        raise ValueError(f"no port from {lowest} to 65535 in {given!r}")
+        raise ValueError(f"no port from {lowest} to {HIGHEST_PORT} in {given!r}")
     return int(port)
 
 
 def _read_upstream_port(url: str) -> int:
     """The port the upstream ``url`` names.
 
-    Raises :class:`ValueError` if it names none from 1 to 65535.
+    Raises :class:`ValueError` if it names none from 1 to
+    :data:`HIGHEST_PORT`.
     """
     _, _, port = urlsplit(url).netloc.rpartition(":")
     return _parse_port(port, url, lowest=1)
@@ -423,25 +422,16 @@ def find_client_network(
 
 def _read_ipv4(address: str) -> ipaddress.IPv4Address | None:
     """The IPv4 address ``address`` is, or carries mapped into IPv6; none otherwise."""
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
-        return None
-    if isinstance(parsed, ipaddress.IPv6Address):
-        return parsed.ipv4_mapped
-    return parsed
+    parsed = parse_address(address)
+    return parsed if isinstance(parsed, ipaddress.IPv4Address) else None
 
 
 def is_public_address(address: str) -> bool:
     """Whether ``address`` is one the proxy may connect to: a globally reachable address, not
     private, loopback, link-local, shared or reserved, an IPv4-mapped one judged as the IPv4
     address it carries; anything that isn't an address is not."""
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    judged = unwrap_ipv4_mapped(parsed)
-    return judged.is_global and not judged.is_multicast
+    judged = parse_address(address)
+    return judged is not None and judged.is_global and not judged.is_multicast
 
 
 def is_reachable_address(address: str, reach: AddressReach) -> bool:
@@ -462,11 +452,9 @@ _SHARED_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 def _is_private_unicast(address: str) -> bool:
     """Whether ``address`` is a private or shared one a host on the owner's network may have:
     not loopback, link-local, multicast or unspecified; anything that isn't an address is not."""
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
+    judged = parse_address(address)
+    if judged is None:
         return False
-    judged = unwrap_ipv4_mapped(parsed)
     excluded = (
         judged.is_loopback,
         judged.is_link_local,

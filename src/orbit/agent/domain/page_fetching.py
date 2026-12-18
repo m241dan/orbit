@@ -2,7 +2,6 @@
 connects to and which pages it returns, how it words each refusal, and how a page it returns is
 framed, as untrusted text."""
 
-import ipaddress
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,7 +10,7 @@ from urllib.parse import SplitResult, urljoin, urlsplit
 
 from orbit.agent.domain.egress import HTTPS_PORT, is_fetch_blocked, is_public_address
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.hosts import is_host_name
+from orbit.agent.domain.hosts import is_host_or_address
 from orbit.agent.domain.tool_arguments import read_text
 
 MAX_REDIRECTS = 5
@@ -116,22 +115,13 @@ def _check_parts(url: str, parts: SplitResult, port: int | None) -> PageRefusal 
     ``https`` URL naming a host, carries user info or names a port but :data:`HTTPS_PORT`."""
     if parts.scheme != "https":
         return PageRefusal(f"fetch_page fetches only https:// URLs, and {url!r} isn't one.")
-    if not parts.hostname or not _is_page_host(parts.hostname.removesuffix(".")):
+    if not parts.hostname or not is_host_or_address(parts.hostname.removesuffix(".")):
         return PageRefusal(f"{url!r} names no host fetch_page can reach.")
     if parts.username is not None:
         return PageRefusal(f"fetch_page refuses URLs carrying user info, as {url!r} does.")
     if port not in (None, HTTPS_PORT):
         return PageRefusal(f"fetch_page connects only to port {HTTPS_PORT}, not {port}.")
     return None
-
-
-def _is_page_host(host: str) -> bool:
-    """Whether ``host`` is a host name or an IP address."""
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return is_host_name(host)
-    return True
 
 
 def _check_host(host: str, blocked: Collection[str]) -> PageRefusal | None:
