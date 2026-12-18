@@ -16,7 +16,7 @@ from orbit.agent.domain.mounts import choose_state_binds, find_state_layout
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import build_claude_home_files
 from orbit.agent.external.kiro_agents import build_kiro_home_files
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner
+from orbit.agent.external.podman_runner import ContainerRefused, OutputStream, PodmanRunner
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
@@ -340,3 +340,44 @@ async def test_a_mapped_user_writes_kiros_agent_config_beside_its_state_binds(
         home_files[".kiro/agents/orbit-test.json"].encode(),
         0,
     )
+
+
+SERVE = (
+    "use IO::Socket::INET; $| = 1;"
+    " my $server = IO::Socket::INET->new(LocalAddr => '127.0.0.1:8080', Listen => 5,"
+    " ReuseAddr => 1) or die $!; print qq(ready\\n);"
+    " while (my $client = $server->accept) { print $client qq(hello from the pod\\n);"
+    " close $client }"
+)
+"""A Perl server, as the debian image has no other, answering each connection on
+``localhost:8080`` with a line, which prints ``ready`` once it listens."""
+
+REACH = 'exec 3<>"/dev/tcp/$0/$1" && cat <&3'
+"""A Bash script printing what the server at the address ``$0`` and port ``$1`` sends."""
+
+
+async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outside(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    # The pod carries no test label: its infra container would carry it too, which removing a
+    # crashed run's containers one by one can't remove.
+    spec = make_spec(test_podman)
+    started = await runner.start_pod([spec, spec], {})
+    server, client = started.container_ids
+
+    async with runner.exec(server, ["perl", "-e", SERVE], "/", {}) as serving:
+        assert serving.stdout is not None
+        ready = await asyncio.wait_for(serving.stdout.readline(), WAIT)
+        reached = await run_in(runner, client, ["bash", "-c", REACH, "localhost", "8080"])
+        outside = [
+            await run_in(runner, container_id, ["bash", "-c", REACH, "1.1.1.1", "80"])
+            for container_id in started.container_ids
+        ]
+    await runner.stop_pod(started.pod_id)
+
+    assert ready == b"ready\n"
+    assert reached == (b"hello from the pod\n", 0)
+    assert [status for _, status in outside] == [1, 1]
+    assert await runner.list_containers({}) == []
+    with pytest.raises(ContainerRefused):
+        await runner.stop_pod(started.pod_id)

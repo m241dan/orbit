@@ -12,6 +12,7 @@ from orbit.agent.application.ports import (
     RefusalReports,
     RunningProcess,
     StartedContainer,
+    StartedPod,
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
@@ -71,6 +72,17 @@ class AddressingRuntime:
         started = await self._runtime.start(spec)
         self._addresses.note(started, spec.labels)
         return started
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Start a pod of ``specs``, as the runtime does; on no network, it has no address to
+        note."""
+        return await self._runtime.start_pod(specs, labels)
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Remove the pod ``pod_id``, as the runtime does."""
+        await self._runtime.stop_pod(pod_id)
 
     def spawn(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]

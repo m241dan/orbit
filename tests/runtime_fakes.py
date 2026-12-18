@@ -14,6 +14,7 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     SpawnOptions,
     StartedContainer,
+    StartedPod,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
@@ -123,6 +124,16 @@ class FakeHabitatRuntime:
     async def stop(self, container_id: str) -> None:
         """Refuse to stop a container."""
         raise RuntimeFailed("the fake runtime stops no containers")
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Refuse to start a pod."""
+        raise RuntimeFailed("the fake runtime starts no pods")
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Refuse to stop a pod."""
+        raise RuntimeFailed("the fake runtime stops no pods")
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """No containers."""

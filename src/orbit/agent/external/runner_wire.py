@@ -79,15 +79,14 @@ class WireRunNetwork(_Closed):
     workspace_id: str
 
 
-class StartRequest(_Closed):
-    """Start a container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
+class WireSpec(_Closed):
+    """A container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
     ``network``, Podman's default one, none, or a workspace's run network alone, at most
     ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given, ``labels`` beside the
     runner's own, and the ``identity`` it runs as, with ``home_files`` written into its user's
     home before it's answered; the maps of a mapped one are the runner's to choose, so a request
     can't carry any, and no other network can be named."""
 
-    request: Literal["start"]
     image: str
     user: str
     binds: tuple[WireBind, ...] = ()
@@ -98,6 +97,28 @@ class StartRequest(_Closed):
     labels: dict[str, str] = Field(default_factory=dict)
     identity: Identity = "image"
     home_files: dict[str, str] = Field(default_factory=dict)
+
+
+class StartRequest(WireSpec):
+    """Start the container the spec's fields describe."""
+
+    request: Literal["start"]
+
+
+class StartPodRequest(_Closed):
+    """Start a pod on no network, labelled ``labels`` beside the runner's own, holding a
+    container from each of ``specs``, each asking for no network."""
+
+    request: Literal["start_pod"]
+    specs: tuple[WireSpec, ...]
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+class StopPodRequest(_Closed):
+    """Remove the pod ``pod_id`` and its containers, killing what runs in them."""
+
+    request: Literal["stop_pod"]
+    pod_id: str
 
 
 class ExecRequest(_Closed):
@@ -205,6 +226,8 @@ class CapacityRequest(_Closed):
 
 Request = Annotated[
     StartRequest
+    | StartPodRequest
+    | StopPodRequest
     | ExecRequest
     | StopRequest
     | ListRequest
@@ -264,6 +287,15 @@ class StartedFrame(_Closed):
     address: str | None = None
 
 
+class StartedPodFrame(_Closed):
+    """The pod ``pod_id`` was started, holding the containers ``container_ids`` in the order of
+    the specs they were started from."""
+
+    frame: Literal["started_pod"] = "started_pod"
+    pod_id: str
+    container_ids: tuple[str, ...]
+
+
 class ContainersFrame(_Closed):
     """The runner's ``containers`` a ``list`` asked for."""
 
@@ -287,7 +319,7 @@ class ProcessesFrame(_Closed):
 
 
 class DoneFrame(_Closed):
-    """A ``stop``, ``prune`` or ``remove_network`` was done."""
+    """A ``stop``, ``stop_pod``, ``prune`` or ``remove_network`` was done."""
 
     frame: Literal["done"] = "done"
 
@@ -357,6 +389,7 @@ class FailedFrame(_Closed):
 
 RunnerFrame = Annotated[
     StartedFrame
+    | StartedPodFrame
     | ContainersFrame
     | ProcessesFrame
     | DoneFrame
@@ -376,6 +409,7 @@ output."""
 
 Outcome = (
     StartedFrame
+    | StartedPodFrame
     | ContainersFrame
     | ProcessesFrame
     | DoneFrame

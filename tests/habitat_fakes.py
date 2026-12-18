@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     RunningProcess,
     RuntimeFailed,
     StartedContainer,
+    StartedPod,
     TreeFailed,
 )
 from orbit.agent.domain.containers import (
@@ -125,6 +126,7 @@ class FakeBuildRuntime:
         self.slices: list[SliceAsked] = []
         self.started: list[tuple[str, ContainerSpec]] = []
         self.stopped: list[str] = []
+        self.pods: dict[str, tuple[str, ...]] = {}
         self.prunes: list[Mapping[str, str]] = []
         self.prune_failure: str | None = None
 
@@ -141,6 +143,20 @@ class FakeBuildRuntime:
         self.started.append((name, spec))
         address = f"10.213.1.{number + 1}" if isinstance(spec.network, RunNetwork) else None
         return StartedContainer(name, address)
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Start a container of each of ``specs``, as :meth:`start` does, as one pod."""
+        container_ids = tuple([(await self.start(spec)).container_id for spec in specs])
+        pod_id = f"pod-{len(self.pods) + 1}"
+        self.pods[pod_id] = container_ids
+        return StartedPod(pod_id, container_ids)
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Stop the pod's containers, as :meth:`stop` does."""
+        for container_id in self.pods[pod_id]:
+            await self.stop(container_id)
 
     @contextlib.asynccontextmanager
     async def spawn(

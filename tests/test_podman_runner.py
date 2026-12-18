@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import ContainerInfo, StartedContainer
+from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -37,6 +37,8 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_own_arguments,
     build_owner_arguments,
+    build_pod_create_arguments,
+    build_pod_run_arguments,
     build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
@@ -623,7 +625,7 @@ async def test_prune_with_nothing_to_remove_removes_nothing(tmp_path: Path) -> N
 
     await runner.prune({"kind": "turn"})
 
-    assert [call["argv"][0] for call in calls(scenario)] == ["ps"]
+    assert [call["argv"][:2] for call in calls(scenario)] == [["pod", "ps"], ["ps", "--all"]]
 
 
 async def test_exec_relays_stderr(tmp_path: Path) -> None:
@@ -956,3 +958,190 @@ async def test_images_printing_what_isnt_a_list_of_images_fails(tmp_path: Path) 
 
     with pytest.raises(PodmanFailed, match="isn't its list of images"):
         await runner.remove_images("w1", [])
+
+
+OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
+"""A pod ``pod ps`` lists carrying the runner's label."""
+
+
+def pod_listing(*pods: dict[str, Any]) -> dict[str, Any]:
+    """The answer of a ``pod ps`` listing ``pods``."""
+    return {"stdout": json.dumps(list(pods))}
+
+
+def make_pod_spec(*binds: BindMount) -> ContainerSpec:
+    """A spec for a debian container in a pod, on no network, with ``binds``."""
+    return replace(make_spec(*binds), network="none")
+
+
+async def test_start_pod_creates_a_pod_on_no_network_and_starts_each_spec_in_it(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    (root / "work").mkdir(parents=True)
+    runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}}, (root,))
+    Path(f"{scenario}.containers").write_text("[]")
+    first = make_pod_spec(BindMount(str(root / "work"), "/work", "writable"))
+    second = replace(make_pod_spec(), labels={"orbit.side": "consumer"})
+    real_sources = {str(root / "work"): str((root / "work").resolve())}
+
+    started = await runner.start_pod([first, second], {"orbit.pair": "p1"})
+
+    container_ids = [
+        container["Id"] for container in json.loads(Path(f"{scenario}.containers").read_text())
+    ]
+    assert started == StartedPod("pod1", tuple(container_ids))
+    assert len(set(container_ids)) == 2
+    assert [call["argv"] for call in calls(scenario)] == [
+        list(build_pod_create_arguments("image", {"orbit.pair": "p1"}, RUNNER_ID, 0)),
+        list(build_pod_run_arguments(first, "pod1", RUNNER_ID, real_sources)),
+        list(build_pod_run_arguments(second, "pod1", RUNNER_ID, {})),
+    ]
+    assert calls(scenario)[0]["argv"][:4] == ["pod", "create", "--network", "none"]
+    assert all("--network" not in call["argv"] for call in calls(scenario)[1:])
+
+
+async def test_a_mapped_pod_takes_the_maps_to_the_runners_owner(tmp_path: Path) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}, owner_id=1001
+    )
+
+    await runner.start_pod([replace(make_pod_spec(), identity="mapped")], {})
+
+    assert calls(scenario)[0]["argv"] == list(
+        build_pod_create_arguments("mapped", {}, RUNNER_ID, 1001)
+    )
+    assert "1000:1001:1" in calls(scenario)[0]["argv"]
+
+
+async def test_a_pod_spec_binding_outside_the_roots_is_refused_without_calling_podman(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (tmp_path / "outside").mkdir()
+    runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}}, (root,))
+    outside = make_pod_spec(BindMount(str(tmp_path / "outside"), "/work", "writable"))
+
+    with pytest.raises(ContainerRefused, match="outside"):
+        await runner.start_pod([make_pod_spec(), outside], {})
+
+    assert calls(scenario) == []
+
+
+async def test_a_pod_spec_asking_for_a_network_is_refused_without_calling_podman(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}})
+
+    with pytest.raises(ContainerRefused, match="a pod's network is none"):
+        await runner.start_pod([make_spec()], {})
+
+    assert calls(scenario) == []
+
+
+async def test_a_second_spec_failing_to_start_removes_the_pod(tmp_path: Path) -> None:
+    scenario_answers = {
+        "pod create": {"stdout": "pod1\n"},
+        "run": {"stdout": "c1\n"},
+        "exec": {"stderr": "no home\n", "exit": 1},
+    }
+    runner, scenario = make_runner(tmp_path, scenario_answers)
+    failing = replace(make_pod_spec(), home_files={".config/x": "y"})
+
+    with pytest.raises(PodmanFailed, match="podman exec exited with 1: no home"):
+        await runner.start_pod([make_pod_spec(), failing], {})
+
+    assert [call["argv"][:2] for call in calls(scenario)] == [
+        ["pod", "create"],
+        ["run", "--detach"],
+        ["run", "--detach"],
+        ["exec", "--interactive"],
+        ["pod", "rm"],
+    ]
+    assert calls(scenario)[-1]["argv"] == ["pod", "rm", "--force", "pod1"]
+
+
+async def test_a_container_printing_no_id_fails_the_pod_having_removed_it(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}})
+
+    with pytest.raises(PodmanFailed, match="podman run printed no container id"):
+        await runner.start_pod([make_pod_spec()], {})
+
+    assert calls(scenario)[-1]["argv"] == ["pod", "rm", "--force", "pod1"]
+
+
+async def test_a_pod_create_printing_no_id_fails(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+
+    with pytest.raises(PodmanFailed, match="podman pod create printed no pod id"):
+        await runner.start_pod([make_pod_spec()], {})
+
+    assert [call["argv"][:2] for call in calls(scenario)] == [["pod", "create"]]
+
+
+async def test_stop_pod_removes_the_runners_pod(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod ps": pod_listing(OWN_POD)})
+
+    await runner.stop_pod("pod1")
+
+    assert calls(scenario)[-1]["argv"] == ["pod", "rm", "--force", "pod1"]
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        [{**OWN_POD, "Labels": {RUNNER_LABEL: "another"}}],
+        [{**OWN_POD, "Id": "pod1-longer"}],
+        [],
+    ],
+)
+async def test_stop_pod_refuses_a_pod_that_isnt_the_runners(
+    tmp_path: Path, listed: list[dict[str, Any]]
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod ps": pod_listing(*listed)})
+
+    with pytest.raises(ContainerRefused, match="the pod 'pod1' isn't one of runner"):
+        await runner.stop_pod("pod1")
+
+    assert [call["argv"][:2] for call in calls(scenario)] == [["pod", "ps"]]
+
+
+async def test_pod_ps_printing_what_isnt_a_list_of_pods_fails(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {"pod ps": {"stdout": '{"Id": "x"}'}})
+
+    with pytest.raises(PodmanFailed, match="isn't its list of pods"):
+        await runner.stop_pod("x")
+
+
+async def test_prune_removes_the_runners_pods_with_the_labels_before_its_containers(
+    tmp_path: Path,
+) -> None:
+    other = {"Id": "pod2", "Labels": {RUNNER_LABEL: "another"}}
+    unlabelled = {"Id": "pod3", "Labels": None}
+    runner, scenario = make_runner(
+        tmp_path, {"pod ps": pod_listing(OWN_POD, other, unlabelled), "ps": listing(OWN)}
+    )
+
+    await runner.remove_leftovers()
+
+    assert [call["argv"] for call in calls(scenario)][1::2] == [
+        ["pod", "rm", "--force", "pod1"],
+        ["rm", "--force", "own"],
+    ]
+
+
+async def test_prune_refuses_the_runners_own_label_without_calling_podman(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+
+    with pytest.raises(ContainerRefused, match="the runner's own"):
+        await runner.prune({RUNNER_LABEL: "other"})
+
+    assert calls(scenario) == []
+
+
+async def test_list_containers_leaves_out_the_infra_containers_of_pods(tmp_path: Path) -> None:
+    infra = {**OWN, "Id": "infra", "IsInfra": True}
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN, infra)})
+
+    assert [info.id for info in await runner.list_containers({})] == ["own"]

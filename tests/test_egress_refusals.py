@@ -2,6 +2,8 @@
 starts, noted as the runtime starts them and forgotten as it removes them, and each refusal
 recorded as an ``orbit.egress.refused`` event naming its run."""
 
+from dataclasses import replace
+
 import pytest
 
 from orbit.agent.application.egress_refusals import (
@@ -10,7 +12,7 @@ from orbit.agent.application.egress_refusals import (
     build_refusal_reports,
     record_refused_host,
 )
-from orbit.agent.application.ports import RuntimeFailed, StartedContainer
+from orbit.agent.application.ports import RuntimeFailed, StartedContainer, StartedPod
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec, RunNetwork
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
@@ -75,6 +77,18 @@ async def test_the_runtime_forgets_the_containers_it_prunes() -> None:
 
     assert addresses.find("10.213.1.2") == {}
     assert fake.prunes == [{TASK_LABEL: "T7"}]
+
+
+async def test_the_runtime_starts_and_stops_pods_as_its_runtime_does() -> None:
+    fake = FakeBuildRuntime()
+    runtime = AddressingRuntime(fake, RunAddresses())
+    spec = replace(TURN_SPEC, network="none")
+
+    started = await runtime.start_pod([spec, spec], {})
+    await runtime.stop_pod(started.pod_id)
+
+    assert started == StartedPod("pod-1", ("container-1", "container-2"))
+    assert fake.stopped == ["container-1", "container-2"]
 
 
 async def test_the_runtime_passes_everything_else_on() -> None:

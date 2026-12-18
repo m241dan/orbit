@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -76,8 +76,8 @@ listen on <socket>: it exists and isn't a socket`. The socket is removed when th
 
 ## Leftovers
 
-Before it serves its first request, the runner removes every container carrying its own
-`orbit.runner=<id>` label, its gateway among them, so a runner that crashed leaves nothing
+Before it serves its first request, the runner removes every pod and then every container
+carrying its own `orbit.runner=<id>` label, its gateway among them, so a runner that crashed leaves nothing
 behind for the next one with its id; its networks stay, and are reused. If Podman fails then, it exits with status 2: `Can't remove the runner's leftover
 containers: <Podman's message>`.
 
@@ -105,8 +105,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   rather than the command, so it's refused like any bad frame, which ends the session and kills
   the command. Closing the connection kills the command.
 - `stop`: `container_id`. Answered `{"frame": "done"}`.
+- `start_pod`: `specs`, each a `start`'s fields but `request`, and `labels`. See [Pods](#pods).
+  Answered `{"frame": "started_pod", "pod_id": …, "container_ids": [...]}`, the containers in
+  the order of `specs`.
+- `stop_pod`: `pod_id`, removing the pod and its containers with `podman pod rm --force`.
+  Answered `{"frame": "done"}`.
 - `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
-  `image`, `labels` and `state`.
+  `image`, `labels` and `state`; a pod's infra container, which carries the pod's labels, is
+  left out.
 - `processes`: `container_id`. Answered `{"frame": "processes", "processes": [...]}`, every
   process in the container, each with `pid` and `start_ticks`, the clock ticks since boot it
   started at, by pid; check reuse compares them to tell the processes an agent left running
@@ -119,8 +125,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   both, the busybox case only where `busybox` is on `PATH`. A line
   that isn't a stat line, as a process whose name holds a newline would print, fails the
   request rather than leave a process out; so does a container that has stopped.
-- `prune`: `labels`, removing every one of the runner's containers carrying them. Answered
-  `{"frame": "done"}`.
+- `prune`: `labels`, removing every one of the runner's pods carrying them, with their
+  containers, and then every one of its containers carrying them; pods go first, as a pod's
+  infra container carries its labels and goes only with it. Answered `{"frame": "done"}`.
 - `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
   `null`), `labels`, `network` (`"open"`, the default, `"none"` or `{"workspace_id": …}`, a
   workspace's run network, as `start` takes it) and `build_args` (variables by name). The runner
@@ -195,6 +202,22 @@ why, or `{"frame": "failed", "message": …}` carrying Podman's message (or sayi
 failed, or `the runner is stopping` for a connection still open when it stops). A failed build's
 message, worded by `runner_rules`' `word_build_failure`, is `podman build exited with <status>: `
 and the last 20 lines of its stderr, or of its stdout when its stderr is empty. One connection's failure never stops the runner.
+
+## Pods
+
+A `start_pod` starts up to four containers that reach each other on `localhost` and nothing
+else, as a paired task's integration does (see
+[decision 14](../plans/00086-feature-paired-tasks.md)). The runner creates the pod with
+`podman pod create --network none --label orbit.runner=<id> --label …`, the request's labels,
+and then starts each spec in it, in order, as `start` starts one (its labels, user, variables,
+binds, limits and home files) but with `--pod <pod id>` and no network argument of its own, the
+pod's network namespace being the one its containers share (`runner_rules`'
+`build_pod_create_arguments` and `build_pod_run_arguments`). Mapped containers share the pod's
+user namespace, so the pod itself takes the id maps (`pod create --uidmap … --gidmap …`) and its
+containers only `--user 1000:1000`, as Podman lets no container joining a pod bring maps of its
+own. If any step fails, the runner removes the pod with what it started (`podman pod rm
+--force`) and fails the request. `exec`, `processes` and `stop` work on a pod's containers as on
+any of the runner's.
 
 ## Mapped containers
 
@@ -293,8 +316,11 @@ Each refusal's reason names the field or value at fault:
   `[A-Za-z_][A-Za-z0-9_]*` (in a `start` or an `exec`), or a limit that isn't positive;
 - a home file whose path is empty, absolute, has a `..` component or a NUL, or ends in a
   directory, or home files holding more than 512 KiB together;
-- a label name, in a `start`, `list` or `prune`, that is `orbit.runner`, the runner's own, or is
-  empty or holds `=`;
+- a label name, in a `start`, `start_pod`, `list` or `prune`, that is `orbit.runner`, the
+  runner's own, or is empty or holds `=`;
+- a `start_pod` with no specs or more than four, a spec whose `network` isn't `none`, the pod's
+  being none, specs some mapped and some not, as they share the pod's user namespace, or a spec
+  `start` would refuse, for the same reason; nothing reaches Podman then;
 - a `remove_images` with an empty `workspace_id`;
 - an `exec` with an empty command or a working directory that isn't an absolute, normal path;
 - a `build` when the runner was given no roots; a `context` that isn't an absolute, normal path,
@@ -317,6 +343,8 @@ Each refusal's reason names the field or value at fault:
   label=orbit.runner=<id>`, `runner_rules`' `build_own_arguments`), so the check costs the same
   however many containers there are, and takes it only when a listed id is exactly
   `container_id`, as Podman's id filter also lists every container whose id begins with it;
+- a `pod_id` that isn't one of the runner's own pods, checked the same way with `podman pod ps
+  --format json --filter id=<pod_id> --filter label=orbit.runner=<id>`;
 - during an `exec`, a frame that isn't one of the client's, or a well-formed `signal` frame for
   a signal not in `FORWARDED_SIGNALS`, either of which also kills the command.
 
@@ -328,7 +356,9 @@ its id and its address on its workspace's run network, if it's on one, `spawn(co
 command, cwd, env)` runs a command in it, `stop(container_id)` removes it, `list_processes(container_id)`
 lists every process in it, each a `ProcessIdentity` of pid and start time, `list_containers(labels)`
 returns the runner's containers carrying those labels, each a `ContainerInfo`, and
-`prune(labels)` removes them, a `prune` request. `build(spec,
+`prune(labels)` removes them, and the pods carrying them, a `prune` request.
+`start_pod(specs, labels)` returns the pod, a `StartedPod` of its id and its containers' ids in
+the order of `specs`, and `stop_pod(pod_id)` removes it with its containers. `build(spec,
 on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
 `add_slice(habitat_image, tools_image, labels, on_line)` return the built image's id, calling
 `on_line` with each line of the build's output as it comes, stdout's and stderr's apart, a line

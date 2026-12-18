@@ -21,6 +21,7 @@ from orbit.agent.application.ports import (
     ContainerInfo,
     RunningProcess,
     RuntimeFailed,
+    StartedPod,
 )
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
@@ -34,7 +35,12 @@ from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_
 from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
-from orbit.agent.domain.runner_rules import build_slice_dockerfile
+from orbit.agent.domain.runner_rules import (
+    build_home_file_arguments,
+    build_pod_create_arguments,
+    build_pod_run_arguments,
+    build_slice_dockerfile,
+)
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import parse_allowances
 from orbit.agent.external.podman_runner import PodmanRunner
@@ -1131,3 +1137,65 @@ async def test_a_build_ending_without_its_image_id_fails(
     async with answering(socket_path, answer):
         with pytest.raises(RuntimeFailed, match=named):
             await RunnerClient(socket_path).add_slice("h", "t", {}, print)
+
+
+OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
+"""A pod ``pod ps`` lists carrying the runner's label."""
+
+
+async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    (root / "work").mkdir(parents=True)
+    runner, scenario = make_runner(
+        tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}, (root,)
+    )
+    socket_path = tmp_path / "r.sock"
+    spec = replace(
+        SPEC,
+        binds=(BindMount(str(root / "work"), "/work", "writable"),),
+        env={"A": "1"},
+        network="none",
+        memory=convert_megabytes(512),
+        cpus=1.5,
+        labels={"orbit.side": "provider"},
+        home_files={".x": "y"},
+    )
+    real_sources = {str(root / "work"): str((root / "work").resolve())}
+
+    async with served(socket_path, runner):
+        started = await RunnerClient(socket_path).start_pod([spec], {"orbit.pair": "p1"})
+
+    assert started == StartedPod("pod1", ("c1",))
+    assert list(build_pod_create_arguments("image", {"orbit.pair": "p1"}, RUNNER_ID, 0)) in calls(
+        scenario
+    )
+    assert list(build_pod_run_arguments(spec, "pod1", RUNNER_ID, real_sources)) in calls(scenario)
+    assert list(build_home_file_arguments("c1", ".x")) in calls(scenario)
+
+
+async def test_a_start_pod_the_runner_refuses_fails_as_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="a pod's network is none"):
+            await RunnerClient(socket_path).start_pod([SPEC], {})
+
+
+async def test_stop_pod_removes_the_pod(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod ps": listing(OWN_POD)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        await RunnerClient(socket_path).stop_pod("pod1")
+
+    assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
+
+
+async def test_stopping_another_runners_pod_fails_as_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            await RunnerClient(socket_path).stop_pod("theirs")

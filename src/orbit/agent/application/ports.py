@@ -447,15 +447,42 @@ class StartedContainer:
     address: str | None = None
 
 
+@dataclass(frozen=True)
+class StartedPod:
+    """The pod ``pod_id`` a runtime started, holding the containers ``container_ids``, in the
+    order of the specs they were started from."""
+
+    pod_id: str
+    container_ids: tuple[str, ...]
+
+
 class HabitatRuntime(Protocol):
-    """Starts containers, runs commands in them, lists the processes in them, and stops, lists
-    and prunes them; builds images, adds the agent slice to them, and removes them; readies the
-    gateway through which runs reach orbit, removes a workspace's run network, and says how
-    much memory it can give containers."""
+    """Starts containers, alone or together in pods, runs commands in them, lists the processes
+    in them, and stops, lists and prunes them; builds images, adds the agent slice to them, and
+    removes them; readies the gateway through which runs reach orbit, removes a workspace's run
+    network, and says how much memory it can give containers."""
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec`` and return it, with its address on its workspace's
         run network.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Start a pod labelled ``labels``, on no network, holding a container from each of
+        ``specs``, which reach each other on ``localhost`` and nothing else, and return it; one
+        that fails to start is removed with what it started.
+
+        Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Remove the pod ``pod_id`` and its containers, killing what runs in them.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
         """
@@ -487,8 +514,8 @@ class HabitatRuntime(Protocol):
         ...
 
     async def prune(self, labels: Mapping[str, str]) -> None:
-        """Remove every one of the runtime's containers carrying every one of ``labels``,
-        killing what runs in them.
+        """Remove every one of the runtime's pods and containers carrying every one of
+        ``labels``, killing what runs in them.
 
         Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer.
         """

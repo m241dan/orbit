@@ -2,16 +2,17 @@
 
 Usage: python fake_podman.py SCENARIO.json SUBCOMMAND [args...]
 
-The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``, and ``network`` with its own
-subcommand, such as ``network ls``) to its answer,
+The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``, and ``network`` and ``pod``
+with their own subcommand, such as ``network ls`` or ``pod create``) to its answer,
 ``{"stdout": str, "stderr": str, "exit": int, "hang": bool}``, each part optional; a subcommand
-the scenario leaves out prints nothing and exits 0. ``exec`` prints its stdin rather than
-``stdout``, which only one not ``--interactive``, as a listing of processes is, prints after
-it; with ``"hang": true``, an interactive one (``--interactive``, as a command run
-is, rather than the ``exec`` that delivers a signal) reads nothing and sleeps instead. With
-``"local": true``, ``exec`` runs its command here, the host standing in for the container: an
-interactive one starts in a session of its own after ``"delay"`` seconds, outliving this client
-as a server-side exec session does, and the client exits as it does; any other runs to its end.
+the scenario leaves out prints nothing and exits 0, but ``pod ps``, which lists no pods.
+``exec`` prints its stdin rather than ``stdout``, which only one not ``--interactive``, as a
+listing of processes is, prints after it; with ``"hang": true``, an interactive one
+(``--interactive``, as a command run is, rather than the ``exec`` that delivers a signal) reads
+nothing and sleeps instead. With ``"local": true``, ``exec`` runs its command here, the host
+standing in for the container: an interactive one starts in a session of its own after
+``"delay"`` seconds, outliving this client as a server-side exec session does, and the client
+exits as it does; any other runs to its end.
 ``build`` writes its answer's ``"iid"``, when given, to the ``--iidfile`` it's handed. An
 ``exec`` not run locally, once its stdin ends, appends ``{"argv": [...], "stdin": str}`` to
 ``SCENARIO.json.stdin``.
@@ -320,7 +321,11 @@ def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     store_path = find_store(scenario_path, named)
     if named not in scenario and store_path is not None:
         return answer_store(store_path, named)
-    return dict(scenario.get(named, {}))
+    return dict(scenario.get(named, DEFAULT_ANSWERS.get(named, {})))
+
+
+DEFAULT_ANSWERS = {"pod ps": {"stdout": "[]"}}
+"""The answers to the subcommands the scenario leaves out that don't print nothing."""
 
 
 def remove_network(store_path: Path, networks: list[dict[str, Any]]) -> dict[str, Any]:
@@ -407,8 +412,8 @@ def find_store(scenario_path: Path, named: str) -> Path | None:
 
 def name_subcommand(subcommand: str) -> str:
     """The name the scenario gives this run's ``subcommand``: with its own subcommand after it
-    for ``network``."""
-    return f"network {sys.argv[3]}" if subcommand == "network" else subcommand
+    for ``network`` and ``pod``."""
+    return f"{subcommand} {sys.argv[3]}" if subcommand in ("network", "pod") else subcommand
 
 
 def hold_at_gate(scenario_path: Path, named: str) -> None:

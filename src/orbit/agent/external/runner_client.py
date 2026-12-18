@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     ContainerInfo,
     RuntimeFailed,
     StartedContainer,
+    StartedPod,
 )
 from orbit.agent.domain.containers import (
     BuildSpec,
@@ -54,13 +55,17 @@ from orbit.agent.external.runner_wire import (
     RunnerFrame,
     SignalFrame,
     StartedFrame,
+    StartedPodFrame,
+    StartPodRequest,
     StartRequest,
     StderrFrame,
     StdinFrame,
     StdoutFrame,
+    StopPodRequest,
     StopRequest,
     WireBind,
     WireRunNetwork,
+    WireSpec,
     describe_invalid,
     encode_frame,
     parse_runner_frame,
@@ -87,8 +92,32 @@ class RunnerClient:
 
         Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
         """
-        started = await self._ask(_build_start_request(spec), StartedFrame)
+        request = StartRequest(request="start", **dict(_build_wire_spec(spec)))
+        started = await self._ask(request, StartedFrame)
         return StartedContainer(started.container_id, started.address)
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Start a pod labelled ``labels``, on no network, holding a container from each of
+        ``specs``, and return it.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        request = StartPodRequest(
+            request="start_pod",
+            specs=tuple(_build_wire_spec(spec) for spec in specs),
+            labels=dict(labels),
+        )
+        started = await self._ask(request, StartedPodFrame)
+        return StartedPod(started.pod_id, started.container_ids)
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Remove the runner's pod ``pod_id`` and its containers, killing what runs in them.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
+        """
+        await self._ask(StopPodRequest(request="stop_pod", pod_id=pod_id), DoneFrame)
 
     @contextlib.asynccontextmanager
     async def spawn(
@@ -138,7 +167,8 @@ class RunnerClient:
         ]
 
     async def prune(self, labels: Mapping[str, str]) -> None:
-        """Remove every one of the runner's containers carrying every one of ``labels``.
+        """Remove every one of the runner's pods and containers carrying every one of
+        ``labels``.
 
         Raises ``RuntimeFailed`` when the runner refuses it, fails or doesn't answer.
         """
@@ -545,10 +575,9 @@ def _fail(frame: RunnerFrame | None, socket_path: Path, when: str) -> RuntimeFai
             return RuntimeFailed(f"The runner answered with an unexpected {frame.frame} frame")
 
 
-def _build_start_request(spec: ContainerSpec) -> StartRequest:
-    """The ``start`` request asking for ``spec``."""
-    return StartRequest(
-        request="start",
+def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
+    """``spec`` as a ``start`` or ``start_pod`` request carries it."""
+    return WireSpec(
         image=spec.image,
         user=spec.user,
         binds=tuple(

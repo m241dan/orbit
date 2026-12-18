@@ -55,14 +55,18 @@ from orbit.agent.external.runner_wire import (
     Request,
     SignalFrame,
     StartedFrame,
+    StartedPodFrame,
+    StartPodRequest,
     StartRequest,
     StderrFrame,
     StdinFrame,
     StdoutFrame,
+    StopPodRequest,
     StopRequest,
     WireContainer,
     WireProcess,
     WireRunNetwork,
+    WireSpec,
     encode_frame,
     parse_client_frame,
     parse_request,
@@ -279,24 +283,27 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
-        case ProcessesRequest() | GatewayRequest() | CapacityRequest():
+        case ProcessesRequest() | GatewayRequest() | CapacityRequest() | ListRequest():
             return await _answer_found(request, served)
-        case RemoveImagesRequest() | RemoveNetworkRequest():
-            return await _answer_removal(request, podman_runner)
+        case StartRequest() | StartPodRequest():
+            return await _answer_start(request, podman_runner)
         case _:
-            return await _answer_plain(request, podman_runner)
+            return await _answer_removal(request, podman_runner)
 
 
 async def _answer_found(
-    request: ProcessesRequest | GatewayRequest | CapacityRequest, served: _Served
+    request: ProcessesRequest | GatewayRequest | CapacityRequest | ListRequest, served: _Served
 ) -> Outcome:
     """The outcome of ``request``, one answered with what ``served`` found or readied: the
-    processes listed, the gateway's URL, or the memory the runner can give.
+    processes listed, the gateway's URL, the memory the runner can give, or the containers
+    listed.
 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as its Podman runner does.
     """
     podman_runner = served.podman_runner
     match request:
+        case ListRequest(labels=labels):
+            return _build_containers_frame(await podman_runner.list_containers(labels))
         case ProcessesRequest(container_id=container_id):
             return _build_processes_frame(await podman_runner.list_processes(container_id))
         case GatewayRequest():
@@ -327,20 +334,64 @@ async def _answer_gateway(request: GatewayRequest, podman_runner: PodmanRunner) 
     return GatewayFrame(url=await podman_runner.ensure_gateway(target))
 
 
-async def _answer_removal(
-    request: RemoveImagesRequest | RemoveNetworkRequest, podman_runner: PodmanRunner
+async def _answer_start(
+    request: StartRequest | StartPodRequest, podman_runner: PodmanRunner
 ) -> Outcome:
-    """The outcome of ``request``, a removal of a workspace's images or its run network,
-    carried out through ``podman_runner``: the images removed, or done.
+    """The outcome of ``request``, starting a container or a pod through ``podman_runner``:
+    what it started.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case StartRequest():
+            started = await podman_runner.start(_build_spec(request))
+            return StartedFrame(container_id=started.container_id, address=started.address)
+        case StartPodRequest(specs=specs, labels=labels):
+            pod = await podman_runner.start_pod([_build_spec(spec) for spec in specs], labels)
+            return StartedPodFrame(pod_id=pod.pod_id, container_ids=pod.container_ids)
+        case _:
+            assert_never(request)
+
+
+async def _answer_removal(
+    request: StopRequest
+    | StopPodRequest
+    | PruneRequest
+    | RemoveImagesRequest
+    | RemoveNetworkRequest,
+    podman_runner: PodmanRunner,
+) -> Outcome:
+    """The outcome of ``request``, a removal carried out through ``podman_runner``: the images
+    removed, or done.
 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
     """
     match request:
         case RemoveImagesRequest(workspace_id=workspace_id, keep=keep):
             return RemovedFrame(image_ids=await podman_runner.remove_images(workspace_id, keep))
+        case _:
+            await _remove(request, podman_runner)
+            return DoneFrame()
+
+
+async def _remove(
+    request: StopRequest | StopPodRequest | PruneRequest | RemoveNetworkRequest,
+    podman_runner: PodmanRunner,
+) -> None:
+    """Remove, through ``podman_runner``, the container, the pod, the containers and pods
+    carrying some labels, or the run network ``request`` names.
+
+    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
+    """
+    match request:
+        case StopRequest(container_id=container_id):
+            await podman_runner.stop(container_id)
+        case StopPodRequest(pod_id=pod_id):
+            await podman_runner.stop_pod(pod_id)
+        case PruneRequest(labels=labels):
+            await podman_runner.prune(labels)
         case RemoveNetworkRequest(workspace_id=workspace_id):
             await podman_runner.remove_network(workspace_id)
-            return DoneFrame()
         case _:
             assert_never(request)
 
@@ -373,30 +424,6 @@ async def _run_build(
     return BuiltFrame(image_id=image_id)
 
 
-async def _answer_plain(
-    request: StartRequest | StopRequest | ListRequest | PruneRequest, podman_runner: PodmanRunner
-) -> Outcome:
-    """The outcome of ``request``, one answered with a single frame, carried out through
-    ``podman_runner``.
-
-    Raises ``ContainerRefused`` and ``PodmanFailed`` as ``podman_runner`` does.
-    """
-    match request:
-        case StartRequest():
-            started = await podman_runner.start(_build_spec(request))
-            return StartedFrame(container_id=started.container_id, address=started.address)
-        case StopRequest(container_id=container_id):
-            await podman_runner.stop(container_id)
-            return DoneFrame()
-        case ListRequest(labels=labels):
-            return _build_containers_frame(await podman_runner.list_containers(labels))
-        case PruneRequest(labels=labels):
-            await podman_runner.prune(labels)
-            return DoneFrame()
-        case _:
-            assert_never(request)
-
-
 def _build_containers_frame(infos: Sequence[ContainerInfo]) -> ContainersFrame:
     """The answer to a ``list`` that found the containers ``infos``."""
     return ContainersFrame(
@@ -417,8 +444,8 @@ def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesF
     )
 
 
-def _build_spec(request: StartRequest) -> ContainerSpec:
-    """The container spec ``request`` asks for."""
+def _build_spec(request: WireSpec) -> ContainerSpec:
+    """The container spec ``request``, a ``start`` or one of a ``start_pod``'s, asks for."""
     return ContainerSpec(
         image=request.image,
         user=request.user,

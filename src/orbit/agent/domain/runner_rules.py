@@ -1,7 +1,7 @@
-"""The runner's rules: which container specs and image builds it accepts, which containers and
-images are its own and which images it removes, the Podman arguments it builds, so no argument
-comes from anywhere but the request, how it reads the processes in a container, and the
-Dockerfile that adds the agent slice to a habitat image."""
+"""The runner's rules: which container specs, pods and image builds it accepts, which
+containers, pods and images are its own and which images it removes, the Podman arguments it
+builds, so no argument comes from anywhere but the request, how it reads the processes in a
+container, and the Dockerfile that adds the agent slice to a habitat image."""
 
 import itertools
 import math
@@ -19,6 +19,7 @@ from orbit.agent.domain.containers import (
     BindMount,
     BuildSpec,
     ContainerSpec,
+    Identity,
     Network,
     RunNetwork,
 )
@@ -113,14 +114,85 @@ def check_spec(
     ``spec``, each bind's source an absolute, normal path resolved to its real path in
     ``real_sources``, which is what :func:`build_run_arguments` mounts; refused, the reason
     names the first offender."""
-    reasons = (
+    reasons = _find_spec_reasons(spec, roots, real_sources, runner_id)
+    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+
+
+def _find_spec_reasons(
+    spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
+) -> tuple[str, ...]:
+    """Why :func:`check_spec` refuses ``spec``, in order; none when it accepts it."""
+    return (
         *_check_names(spec),
         *_check_network(spec.network, runner_id),
         *_check_limits(spec),
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
         *_check_home_files(spec.home_files),
     )
+
+
+MAX_POD_SPECS = 4
+"""The most containers one pod may hold."""
+
+
+def check_pod(
+    specs: Sequence[ContainerSpec],
+    labels: Mapping[str, str],
+    roots: Sequence[str],
+    real_sources: Mapping[str, str],
+    runner_id: str,
+) -> SpecCheck:
+    """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts a pod
+    labelled ``labels`` of the containers ``specs``: one to :data:`MAX_POD_SPECS` of them, each
+    asking for no network, as the pod has none, all mapped or none, as they share the pod's user
+    namespace, and each accepted as :func:`check_spec` accepts it with ``real_sources``;
+    refused, the reason names the first offender."""
+    reasons = (
+        *_check_pod_shape(specs),
+        *_check_labels(labels),
+        *(
+            reason
+            for spec in specs
+            for reason in (
+                *_check_pod_network(spec.network),
+                *_find_spec_reasons(spec, roots, real_sources, runner_id),
+            )
+        ),
+    )
     return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+
+
+def _check_pod_shape(specs: Sequence[ContainerSpec]) -> tuple[str, ...]:
+    """Why a pod of ``specs`` is refused for how many there are or whom they run as, if it
+    is."""
+    return (
+        *(("the pod holds no containers",) if not specs else ()),
+        *(
+            (f"the pod holds {len(specs)} containers, more than {MAX_POD_SPECS}",)
+            if len(specs) > MAX_POD_SPECS
+            else ()
+        ),
+        *(
+            ("the pod's containers share its user namespace, so they're all mapped or none",)
+            if len({spec.identity for spec in specs}) > 1
+            else ()
+        ),
+    )
+
+
+def _check_pod_network(network: Network) -> tuple[str, ...]:
+    """Why a container of a pod asking for ``network`` is refused, if it is: a pod's network is
+    none, and its containers can join no other."""
+    match network:
+        case "none":
+            return ()
+        case "open":
+            joined = "Podman's default network"
+        case RunNetwork(workspace_id=workspace_id):
+            joined = f"the run network of the workspace {workspace_id!r}"
+        case _:
+            assert_never(network)
+    return (f"a pod's network is none, so its container can't join {joined}",)
 
 
 @dataclass(frozen=True)
@@ -341,6 +413,37 @@ def build_run_arguments(
     runner ``runner_id``'s; each bind is mounted from the real path in ``real_sources`` that was
     checked, so Podman resolves no path of its own, and a mapped spec runs as the mapped user,
     mapped to ``owner_id``, the id owning the runner's roots."""
+    return _build_run(
+        spec,
+        runner_id,
+        real_sources,
+        _build_identity_arguments(spec, owner_id),
+        _build_network_arguments(spec.network, runner_id),
+    )
+
+
+def build_pod_run_arguments(
+    spec: ContainerSpec, pod_id: str, runner_id: str, real_sources: Mapping[str, str]
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that start a container from ``spec``, accepted
+    by :func:`check_pod` with ``real_sources``, in the pod ``pod_id``, as
+    :func:`build_run_arguments` starts one but for its network and a mapped spec's maps, which
+    are the pod's."""
+    return _build_run(
+        spec, runner_id, real_sources, ("--pod", pod_id, "--user", _name_user(spec)), ()
+    )
+
+
+def _build_run(
+    spec: ContainerSpec,
+    runner_id: str,
+    real_sources: Mapping[str, str],
+    placement: Sequence[str],
+    network: Sequence[str],
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that start a container from ``spec``, labelled
+    as runner ``runner_id``'s, its binds mounted from ``real_sources``, run where and as whom
+    ``placement`` says, on ``network``."""
     return (
         "run",
         "--detach",
@@ -348,18 +451,37 @@ def build_run_arguments(
         "--label",
         f"{RUNNER_LABEL}={runner_id}",
         *_build_label_arguments(spec.labels),
-        *_build_identity_arguments(spec, owner_id),
+        *placement,
         *_build_env_arguments(spec.env),
         *(
             argument
             for bind in spec.binds
             for argument in _build_bind_arguments(bind, real_sources[bind.source])
         ),
-        *_build_limit_arguments(spec, runner_id),
+        *network,
+        *_build_limit_arguments(spec),
         "--entrypoint",
         "sleep",
         spec.image,
         "infinity",
+    )
+
+
+def build_pod_create_arguments(
+    identity: Identity, labels: Mapping[str, str], runner_id: str, owner_id: int
+) -> tuple[str, ...]:
+    """The arguments after the Podman program that create a pod on no network, labelled
+    ``labels`` and as runner ``runner_id``'s, for containers running as ``identity``: with the
+    id maps to ``owner_id`` for mapped ones, which share the pod's user namespace."""
+    return (
+        "pod",
+        "create",
+        "--network",
+        "none",
+        "--label",
+        f"{RUNNER_LABEL}={runner_id}",
+        *_build_label_arguments(labels),
+        *(_build_map_arguments(owner_id) if identity == "mapped" else ()),
     )
 
 
@@ -431,11 +553,17 @@ def _drop_ids(ranges: tuple[IdRange, ...], count: int) -> tuple[IdRange, ...]:
 def _build_identity_arguments(spec: ContainerSpec, owner_id: int) -> tuple[str, ...]:
     """The Podman arguments that run ``spec``'s container as its user, or, when it's mapped, as
     the mapped user with its id maps to ``owner_id``."""
+    maps = _build_map_arguments(owner_id) if spec.identity == "mapped" else ()
+    return ("--user", _name_user(spec), *maps)
+
+
+def _name_user(spec: ContainerSpec) -> str:
+    """The user ``spec``'s container runs as: its own, or the mapped one when it's mapped."""
     match spec.identity:
         case "image":
-            return ("--user", spec.user)
+            return spec.user
         case "mapped":
-            return ("--user", f"{MAPPED_ID}:{MAPPED_ID}", *_build_map_arguments(owner_id))
+            return f"{MAPPED_ID}:{MAPPED_ID}"
         case _:
             assert_never(spec.identity)
 
@@ -454,11 +582,9 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
     )
 
 
-def _build_limit_arguments(spec: ContainerSpec, runner_id: str) -> tuple[str, ...]:
-    """The Podman arguments that give ``spec``'s container its network, runner ``runner_id``'s
-    when a run network, and limit its memory and CPUs, as it asks."""
+def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
+    """The Podman arguments that limit ``spec``'s container's memory and CPUs, as it asks."""
     return (
-        *_build_network_arguments(spec.network, runner_id),
         *(("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()),
         *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
     )
@@ -680,6 +806,41 @@ def build_remove_arguments(container_ids: Sequence[str]) -> tuple[str, ...]:
     """The arguments after the Podman program that remove the containers ``container_ids``,
     killing what runs in them."""
     return ("rm", "--force", *container_ids)
+
+
+def build_pod_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck:
+    """The arguments after the Podman program that list runner ``runner_id``'s pods carrying
+    every one of ``labels``, or why a label is refused, as :func:`build_list_arguments` says."""
+    reasons = _check_labels(labels)
+    if reasons:
+        return ListRefused(reasons[0])
+    return ListAccepted(("pod", "ps", "--format", "json", *_build_label_filters(labels, runner_id)))
+
+
+def build_own_pod_arguments(pod_id: str, runner_id: str) -> tuple[str, ...]:
+    """The arguments after the Podman program that list the pod ``pod_id`` when it's runner
+    ``runner_id``'s; as with :func:`build_own_arguments`, others whose ids it begins may be
+    listed too, and the caller compares ids exactly."""
+    return (
+        "pod",
+        "ps",
+        "--format",
+        "json",
+        "--filter",
+        f"id={pod_id}",
+        *_build_label_filters({}, runner_id),
+    )
+
+
+def word_not_own_pod(pod_id: str, runner_id: str) -> str:
+    """Why the pod ``pod_id``, not one of runner ``runner_id``'s, is refused."""
+    return f"the pod {pod_id!r} isn't one of runner {runner_id!r}'s pods"
+
+
+def build_pod_remove_arguments(pod_ids: Sequence[str]) -> tuple[str, ...]:
+    """The arguments after the Podman program that remove the pods ``pod_ids`` and their
+    containers, killing what runs in them."""
+    return ("pod", "rm", "--force", *pod_ids)
 
 
 IMAGE_ID_PREFIX = "sha256:"

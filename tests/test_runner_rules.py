@@ -33,6 +33,7 @@ from orbit.agent.domain.runner_rules import (
     LIST_PROCESSES,
     MAPPED_ID,
     MAX_PID,
+    MAX_POD_SPECS,
     MAX_START_TICKS,
     OWN_BIND_PARENTS,
     RECORD_PID,
@@ -61,7 +62,12 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_list_arguments,
     build_own_arguments,
+    build_own_pod_arguments,
     build_owner_arguments,
+    build_pod_create_arguments,
+    build_pod_list_arguments,
+    build_pod_remove_arguments,
+    build_pod_run_arguments,
     build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
@@ -73,6 +79,7 @@ from orbit.agent.domain.runner_rules import (
     check_exec,
     check_image_build,
     check_image_user,
+    check_pod,
     check_signal,
     check_slice,
     check_spec,
@@ -82,6 +89,7 @@ from orbit.agent.domain.runner_rules import (
     select_own,
     word_build_failure,
     word_not_own,
+    word_not_own_pod,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
@@ -1447,3 +1455,144 @@ def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_d
     )
 
     assert (record.read_text().splitlines() if record.exists() else []) == chowns
+
+
+POD_SPEC = replace(SPEC, network="none")
+"""A spec a pod accepts: :data:`SPEC` on no network."""
+
+
+def check_own_pod(
+    specs: tuple[ContainerSpec, ...], labels: dict[str, str] | None = None
+) -> SpecAccepted | SpecRefused:
+    """How a pod of ``specs`` labelled ``labels`` is checked against :data:`ROOTS` when each
+    source is its own real path."""
+    sources = {source: real for spec in specs for source, real in own_sources(spec).items()}
+    return check_pod(specs, labels or {}, ROOTS, sources, "local")
+
+
+@pytest.mark.parametrize(
+    "specs",
+    [
+        (POD_SPEC,),
+        (POD_SPEC, replace(bind_spec("/scratch/checkouts/task-1"), network="none")),
+        (replace(POD_SPEC, identity="mapped"), replace(POD_SPEC, identity="mapped")),
+        (POD_SPEC,) * MAX_POD_SPECS,
+    ],
+)
+def test_check_pod_accepts_one_to_four_specs_on_no_network_run_alike(
+    specs: tuple[ContainerSpec, ...],
+) -> None:
+    assert check_own_pod(specs, {"orbit.pair": "p1"}) == SpecAccepted()
+
+
+@pytest.mark.parametrize(
+    ("specs", "labels", "named"),
+    [
+        ((), {}, "the pod holds no containers"),
+        ((POD_SPEC,) * (MAX_POD_SPECS + 1), {}, "the pod holds 5 containers, more than 4"),
+        (
+            (POD_SPEC, replace(POD_SPEC, identity="mapped")),
+            {},
+            "they're all mapped or none",
+        ),
+        ((POD_SPEC,), {RUNNER_LABEL: "other"}, f"the label '{RUNNER_LABEL}' is the runner's own"),
+        ((POD_SPEC, SPEC), {}, "can't join Podman's default network"),
+        (
+            (replace(POD_SPEC, network=RunNetwork("w1")),),
+            {},
+            "can't join the run network of the workspace 'w1'",
+        ),
+        (
+            (POD_SPEC, replace(bind_spec("/elsewhere"), network="none")),
+            {},
+            "'/elsewhere'",
+        ),
+        ((replace(POD_SPEC, image="--privileged"),), {}, "'--privileged'"),
+    ],
+)
+def test_check_pod_refuses_a_bad_pod_or_spec_naming_it(
+    specs: tuple[ContainerSpec, ...], labels: dict[str, str], named: str
+) -> None:
+    refusal = check_own_pod(specs, labels)
+
+    assert isinstance(refusal, SpecRefused)
+    assert named in refusal.reason
+
+
+def test_build_pod_create_arguments_create_a_labelled_pod_on_no_network() -> None:
+    assert build_pod_create_arguments("image", {"orbit.pair": "p1"}, "local", 0) == (
+        "pod",
+        "create",
+        "--network",
+        "none",
+        "--label",
+        "orbit.runner=local",
+        "--label",
+        "orbit.pair=p1",
+    )
+
+
+def test_build_pod_create_arguments_give_a_mapped_pod_the_maps_to_the_owner() -> None:
+    built = build_pod_create_arguments("mapped", {}, "local", 0)
+
+    assert built[6:] == MAPS_FOR_ROOT
+
+
+def test_build_pod_run_arguments_are_the_run_arguments_in_the_pod_without_a_network() -> None:
+    spec = replace(bind_spec("/r/a"), network="none", env={"A": "1"}, memory=convert_megabytes(512))
+    alone = build_run_arguments(spec, "local", {"/r/a": "/r/real"}, 0)
+    network_at = alone.index("--network")
+    without_network = (*alone[:network_at], *alone[network_at + 2 :])
+
+    built = build_pod_run_arguments(spec, "pod1", "local", {"/r/a": "/r/real"})
+
+    assert built == (*without_network[:5], "--pod", "pod1", *without_network[5:])
+
+
+def test_build_pod_run_arguments_run_a_mapped_spec_as_1000_with_no_maps_of_its_own() -> None:
+    built = build_pod_run_arguments(replace(POD_SPEC, identity="mapped"), "pod1", "local", {})
+
+    assert built[5:9] == ("--pod", "pod1", "--user", f"{MAPPED_ID}:{MAPPED_ID}")
+    assert {"--uidmap", "--gidmap", "--network"}.isdisjoint(built)
+
+
+def test_build_pod_list_arguments_filter_by_the_labels_and_the_runners_own() -> None:
+    assert build_pod_list_arguments({"kind": "turn"}, "r1") == ListAccepted(
+        (
+            "pod",
+            "ps",
+            "--format",
+            "json",
+            "--filter",
+            "label=kind=turn",
+            "--filter",
+            f"label={RUNNER_LABEL}=r1",
+        )
+    )
+
+
+def test_build_pod_list_arguments_refuse_the_runners_own_label() -> None:
+    refusal = build_pod_list_arguments({RUNNER_LABEL: "other"}, "r1")
+
+    assert refusal == ListRefused(f"the label '{RUNNER_LABEL}' is the runner's own")
+
+
+def test_build_own_pod_arguments_filter_by_the_id_and_the_runners_label() -> None:
+    assert build_own_pod_arguments("p1", "r1") == (
+        "pod",
+        "ps",
+        "--format",
+        "json",
+        "--filter",
+        "id=p1",
+        "--filter",
+        f"label={RUNNER_LABEL}=r1",
+    )
+
+
+def test_word_not_own_pod_names_the_pod_and_the_runner() -> None:
+    assert word_not_own_pod("p1", "r1") == "the pod 'p1' isn't one of runner 'r1''s pods"
+
+
+def test_build_pod_remove_arguments_force_remove_every_pod() -> None:
+    assert build_pod_remove_arguments(["p1", "p2"]) == ("pod", "rm", "--force", "p1", "p2")

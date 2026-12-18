@@ -1,5 +1,6 @@
 """The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
-commands in, listing the processes of, listing and removing the containers of one runner, and
+commands in, listing the processes of, listing and removing the containers of one runner, alone
+or together in its pods, and
 building and removing its images, the agent slice's built from a Dockerfile it writes in a
 temporary directory of its own, and creating and removing its networks and readying its
 gateway.
@@ -33,7 +34,7 @@ from typing import Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from orbit.agent.application.ports import ContainerInfo, StartedContainer
+from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.egress import GatewayAllowances, NetworkEgress
 from orbit.agent.domain.inherited_env import (
@@ -102,7 +103,12 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_list_arguments,
     build_own_arguments,
+    build_own_pod_arguments,
     build_owner_arguments,
+    build_pod_create_arguments,
+    build_pod_list_arguments,
+    build_pod_remove_arguments,
+    build_pod_run_arguments,
     build_processes_arguments,
     build_remove_arguments,
     build_run_arguments,
@@ -114,6 +120,7 @@ from orbit.agent.domain.runner_rules import (
     check_exec,
     check_image_build,
     check_image_user,
+    check_pod,
     check_slice,
     check_spec,
     choose_removable_images,
@@ -122,6 +129,7 @@ from orbit.agent.domain.runner_rules import (
     select_own,
     word_build_failure,
     word_not_own,
+    word_not_own_pod,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_allowances
@@ -197,10 +205,24 @@ class _ListedContainer(BaseModel):
     image: str = Field(alias="Image")
     labels: dict[str, str] | None = Field(alias="Labels")
     state: str = Field(alias="State")
+    is_infra: bool = Field(alias="IsInfra", default=False)
 
 
 _LISTED = TypeAdapter(list[_ListedContainer])
 """What ``podman ps --format json`` prints: a list of containers."""
+
+
+class _ListedPod(BaseModel):
+    """A pod as ``podman pod ps --format json`` prints it, keeping what orbit reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(alias="Id")
+    labels: dict[str, str] | None = Field(alias="Labels")
+
+
+_LISTED_PODS = TypeAdapter(list[_ListedPod])
+"""What ``podman pod ps --format json`` prints: a list of pods."""
 
 
 class _ListedImage(BaseModel):
@@ -311,6 +333,73 @@ class PodmanRunner:
                 await self._run(build_remove_arguments((container_id,)))
             raise
         return StartedContainer(container_id, address)
+
+    async def start_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> StartedPod:
+        """Start a pod labelled ``labels`` on no network, holding a container from each of
+        ``specs``, in order, each started as :meth:`start` starts one but in the pod, which
+        gives mapped ones its maps, and return it.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse the pod or a spec, and
+        ``PodmanFailed`` when Podman fails or prints no id, or a container can't be prepared,
+        having removed the pod and what it started.
+        """
+        real_sources = self._check_pod(specs, labels)
+        create = build_pod_create_arguments(
+            specs[0].identity, labels, self._runner_id, self._owner_id
+        )
+        pod_id = (await self._run(create)).strip()
+        if not pod_id:
+            raise PodmanFailed("podman pod create printed no pod id")
+        try:
+            container_ids = [await self._start_in_pod(pod_id, spec, real_sources) for spec in specs]
+        except PodmanFailed:
+            with contextlib.suppress(PodmanFailed):
+                await self._run(build_pod_remove_arguments((pod_id,)))
+            raise
+        return StartedPod(pod_id, tuple(container_ids))
+
+    def _check_pod(
+        self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
+    ) -> dict[str, str]:
+        """The real path of each of ``specs``' bind sources, once the runner's rules accept a
+        pod of ``specs`` labelled ``labels``.
+
+        Raises ``ContainerRefused`` when they refuse it.
+        """
+        real_sources = {
+            bind.source: os.path.realpath(bind.source) for spec in specs for bind in spec.binds
+        }
+        check = check_pod(specs, labels, self._roots, real_sources, self._runner_id)
+        if isinstance(check, SpecRefused):
+            raise ContainerRefused(check.reason)
+        return real_sources
+
+    async def _start_in_pod(
+        self, pod_id: str, spec: ContainerSpec, real_sources: Mapping[str, str]
+    ) -> str:
+        """The id of the container started from ``spec``, its binds mounted from
+        ``real_sources``, in the pod ``pod_id``, its home prepared.
+
+        Raises ``PodmanFailed`` when Podman fails or prints no id, or its home can't be
+        prepared.
+        """
+        arguments = build_pod_run_arguments(spec, pod_id, self._runner_id, real_sources)
+        container_id = (await self._run(arguments)).strip()
+        if not container_id:
+            raise PodmanFailed("podman run printed no container id")
+        await self._prepare_home(container_id, spec)
+        return container_id
+
+    async def stop_pod(self, pod_id: str) -> None:
+        """Remove the runner's pod ``pod_id`` and its containers, killing what runs in them.
+
+        Raises ``ContainerRefused`` when the pod isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails.
+        """
+        await self._check_own_pod(pod_id)
+        await self._run(build_pod_remove_arguments((pod_id,)))
 
     async def _prepare_home(self, container_id: str, spec: ContainerSpec) -> None:
         """Give ``container_id``'s mapped user the directories the runtime made to mount
@@ -426,11 +515,16 @@ class PodmanRunner:
         return listing
 
     async def prune(self, labels: Mapping[str, str]) -> None:
-        """Remove every one of the runner's containers carrying every one of ``labels``.
+        """Remove every one of the runner's pods carrying every one of ``labels``, with their
+        containers, and then every one of its containers carrying them.
 
         Raises ``ContainerRefused`` when the runner's rules refuse a label, and
-        ``PodmanFailed`` when Podman fails.
+        ``PodmanFailed`` when Podman fails or prints what isn't its list.
         """
+        # Pods go first: a pod's infra container carries its labels, and only goes with it.
+        pod_ids = await self._list_pods(labels)
+        if pod_ids:
+            await self._run(build_pod_remove_arguments(pod_ids))
         infos = await self.list_containers(labels)
         if infos:
             await self._run(build_remove_arguments([info.id for info in infos]))
@@ -749,8 +843,8 @@ class PodmanRunner:
                 assert_never(removal)
 
     async def remove_leftovers(self) -> None:
-        """Remove every container carrying the runner's label, such as those a runner with
-        its id left behind when it crashed.
+        """Remove every pod and container carrying the runner's label, such as those a runner
+        with its id left behind when it crashed.
 
         Raises ``PodmanFailed`` when Podman fails.
         """
@@ -766,6 +860,29 @@ class PodmanRunner:
         own = select_own(listed, _read_labels, {}, self._runner_id)
         if container_id not in {info.id for info in own}:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))
+
+    async def _list_pods(self, labels: Mapping[str, str]) -> list[str]:
+        """The ids of the runner's pods carrying every one of ``labels``.
+
+        Raises ``ContainerRefused`` when the runner's rules refuse a label, and
+        ``PodmanFailed`` when Podman fails or prints what isn't its list of pods.
+        """
+        listing = build_pod_list_arguments(labels, self._runner_id)
+        if isinstance(listing, ListRefused):
+            raise ContainerRefused(listing.reason)
+        pods = _parse_pods(await self._run(listing.arguments))
+        return [pod.id for pod in select_own(pods, _read_pod_labels, labels, self._runner_id)]
+
+    async def _check_own_pod(self, pod_id: str) -> None:
+        """Refuse ``pod_id`` unless it's one of the runner's pods.
+
+        Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails or
+        prints what isn't its list of pods.
+        """
+        listed = _parse_pods(await self._run(build_own_pod_arguments(pod_id, self._runner_id)))
+        own = select_own(listed, _read_pod_labels, {}, self._runner_id)
+        if pod_id not in {pod.id for pod in own}:
+            raise ContainerRefused(word_not_own_pod(pod_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
         """Kill the command in ``container_id`` whose pid ``pid_file`` holds, if it still runs;
@@ -857,7 +974,8 @@ def _read_labels(info: ContainerInfo) -> Mapping[str, str]:
 
 
 def _parse_listing(output: str) -> list[ContainerInfo]:
-    """The containers ``podman ps --format json`` printed as ``output``.
+    """The containers ``podman ps --format json`` printed as ``output``, but pods' infra
+    containers, which hold a pod's namespaces and go only with it.
 
     Raises ``PodmanFailed`` when it isn't Podman's list of containers.
     """
@@ -870,7 +988,24 @@ def _parse_listing(output: str) -> list[ContainerInfo]:
     return [
         ContainerInfo(container.id, container.image, container.labels or {}, container.state)
         for container in containers
+        if not container.is_infra
     ]
+
+
+def _read_pod_labels(pod: _ListedPod) -> Mapping[str, str]:
+    """The labels ``pod`` carries."""
+    return pod.labels or {}
+
+
+def _parse_pods(output: str) -> list[_ListedPod]:
+    """The pods ``podman pod ps --format json`` printed as ``output``.
+
+    Raises ``PodmanFailed`` when it isn't Podman's list of pods.
+    """
+    try:
+        return _LISTED_PODS.validate_json(output)
+    except ValidationError as error:
+        raise PodmanFailed(f"podman pod ps printed what isn't its list of pods: {error}") from None
 
 
 def _parse_networks(output: str) -> list[ListedNetwork]:

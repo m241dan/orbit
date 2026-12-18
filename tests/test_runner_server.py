@@ -611,6 +611,7 @@ async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path
 
     async with served(socket_path, runner):
         assert calls(scenario) == [
+            ["pod", "ps", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["ps", "--all", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["rm", "--force", "own"],
         ]
@@ -734,3 +735,77 @@ async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
     assert inspect[-1] == "habitat1"
     [build] = recorded_builds(scenario)
     assert build["dockerfile"] == build_slice_dockerfile("habitat1", "localhost/tools", "")
+
+
+POD_SPEC = {"image": "debian", "user": "root", "network": "none"}
+"""A spec of a ``start_pod`` request the runner accepts."""
+
+OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
+"""A pod ``pod ps`` lists carrying the runner's label."""
+
+
+async def test_a_valid_start_pod_is_answered_with_the_pod_and_its_containers(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}
+    )
+    socket_path = tmp_path / "r.sock"
+    request = {"request": "start_pod", "specs": [POD_SPEC, POD_SPEC], "labels": {"pair": "p1"}}
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(request))
+
+    assert frames == [{"frame": "started_pod", "pod_id": "pod1", "container_ids": ["c1", "c1"]}]
+    assert [arguments[:4] for arguments in calls(scenario)[-3:]] == [
+        ["pod", "create", "--network", "none"],
+        ["run", "--detach", "--init", "--label"],
+        ["run", "--detach", "--init", "--label"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("specs", "named"),
+    [
+        ([{**POD_SPEC, "privileged": True}], "specs.0.privileged"),
+        ([{**POD_SPEC, "uidmap": ["0:0:65536"]}], "uidmap"),
+        ([POD_SPEC, {**POD_SPEC, "network": "open"}], "a pod's network is none"),
+        ([], "the pod holds no containers"),
+        ([POD_SPEC] * 5, "more than 4"),
+    ],
+)
+async def test_a_start_pod_the_runner_refuses_is_refused_without_podman(
+    tmp_path: Path, specs: list[dict[str, Any]], named: str
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = calls(scenario)
+        [frame] = await ask(socket_path, encode({"request": "start_pod", "specs": specs}))
+
+    assert frame["frame"] == "refused"
+    assert named in frame["reason"]
+    assert calls(scenario) == before
+
+
+async def test_stop_pod_removes_the_runners_pod(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"pod ps": listing(OWN_POD)})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode({"request": "stop_pod", "pod_id": "pod1"}))
+
+    assert frames == [{"frame": "done"}]
+    assert calls(scenario)[-1] == ["pod", "rm", "--force", "pod1"]
+
+
+async def test_stopping_another_runners_pod_is_refused(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        [frame] = await ask(socket_path, encode({"request": "stop_pod", "pod_id": "theirs"}))
+
+    assert frame["frame"] == "refused"
+    assert "'theirs'" in frame["reason"]
