@@ -842,6 +842,7 @@ class WorkspaceHost:
             self._events.put,
             self._roles(),
             self._lanes.kick_for,
+            self._is_habitat_ready,
         )
 
     def _find_side_habitat(self) -> SideHabitat:

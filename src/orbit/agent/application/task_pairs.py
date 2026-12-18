@@ -28,6 +28,7 @@ from orbit.agent.domain.pair_proposals import (
     name_contract_workspaces,
     read_pair_proposal,
     start_pair,
+    word_other_side_refusal,
     word_proposal_refusal,
 )
 from orbit.agent.domain.pairs import (
@@ -41,6 +42,7 @@ from orbit.agent.domain.pairs import (
 )
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.roles import Role, disabled_note
+from orbit.agent.domain.run_images import check_role_work
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
 from orbit.protocol import (
     CODER,
@@ -65,7 +67,9 @@ class PairSide:
     """A workspace served, as a pair's side: its ``workspace_id``, the ``session_id`` of its
     open session, its ``path``, if it's given one, where its ``habitat`` stands, the ``tasks``
     of that session, which its drafts go on, what ``publish``\\es into it, its agents'
-    ``roles``, and what has the lane of a role, by name, ``kick`` off the tasks waiting in it."""
+    ``roles``, what has the lane of a role, by name, ``kick`` off the tasks waiting in it, and
+    what says whether its habitat is ``ready`` for work of a role, or of every role but those
+    exempt when none is named."""
 
     workspace_id: str
     session_id: str
@@ -75,6 +79,7 @@ class PairSide:
     publish: Callable[[Event], Awaitable[None]]
     roles: Mapping[str, Role]
     kick: Callable[[str], None]
+    ready: Callable[[str | None], bool]
 
 
 @dataclass(frozen=True)
@@ -101,7 +106,8 @@ class TaskPairs:
     A planner proposes a pair with :meth:`propose`: a draft on each side's board, its own from
     the planner and the other's ``paired``, the pair a draft, its contract at version 1, and
     ``PairChanged`` published into both sides' open sessions. Accepting either draft accepts the
-    other and has the pair work (:meth:`note_accepted`); removing either removes the other and
+    other and has the pair work (:meth:`note_accepted`), once the other is found able to be
+    accepted (:meth:`check_accept`); removing either removes the other and
     gives the pair up (:meth:`note_removed`); the other is left alone once its workspace has
     opened another session than the one its draft was added in. While a pair is a draft,
     ``EditContract`` makes a new version of its contract (:meth:`edit_contract`)."""
@@ -198,6 +204,31 @@ class TaskPairs:
             return ArgumentsRefused(f"Couldn't keep the pair: {exc}")
         await self._tell(pair, 1)
         return PairProposed(pair.id, this_id, other.workspace_id, other_id)
+
+    async def check_accept(self, task: TaskRef) -> None:
+        """Refuse accepting the draft ``task`` if it's a side of a draft pair whose other side's
+        draft, its session still open, couldn't be accepted there: its role is disabled or its
+        habitat isn't ready for it. The refusal keeps the other side's code and names its
+        workspace."""
+        found = await self._find_other_draft(task)
+        if found is None:
+            return
+        side, role = found
+        try:
+            check_role_work(side.roles, role, side.ready)
+        except Refused as refused:
+            message = word_other_side_refusal(side.workspace_id, refused.message)
+            raise Refused(refused.code, message) from refused
+
+    async def _find_other_draft(self, task: TaskRef) -> tuple[PairSide, str] | None:
+        """The open side and the role of the other draft of the draft pair ``task`` is a side
+        of; none unless there's one still a draft in its open session."""
+        pair = await self._store.find_pair_of_task(task)
+        if pair is None or pair.state != "draft":
+            return None
+        other = find_other_side(pair, task)
+        side = self._find_open_side(other)
+        return None if side is None else _find_draft_role(side, other.task_id)
 
     async def note_accepted(self, task: TaskRef) -> None:
         """Have the pair whose draft ``task`` was just accepted work, accepting its other side's
@@ -341,6 +372,14 @@ def _make_first_version(pair: TaskPair, terms: ContractTerms) -> Contract:
     )
 
 
+def _find_draft_role(side: PairSide, task_id: str) -> tuple[PairSide, str] | None:
+    """``side`` and the role of its task ``task_id``, if it's still a draft; none if not."""
+    draft = side.tasks.board.find(task_id)
+    if draft is None or draft.status != "draft":
+        return None
+    return side, draft.task.role
+
+
 async def _accept_draft(side: PairSide, task_id: str) -> None:
     """Accept ``side``'s task ``task_id`` if it's still a draft, kicking off its role's lane."""
 
@@ -381,6 +420,13 @@ class PairDrafts:
         self._workspace_id = workspace_id
         self._session_id = session_id
         self._pairs = pairs
+
+    async def check_accept(self, task_id: str) -> None:
+        """Refuse accepting the draft ``task_id`` if it's a side of a draft pair whose other
+        side couldn't be accepted, as :meth:`TaskPairs.check_accept` says."""
+        pairs = self._pairs()
+        if pairs is not None:
+            await pairs.check_accept(TaskRef(self._workspace_id, self._session_id(), task_id))
 
     async def note_accepted(self, task_id: str) -> None:
         """Accept the other side of the draft pair whose task ``task_id`` was accepted, if

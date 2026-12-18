@@ -3,6 +3,7 @@ pair with ``client``, a draft on each board, kept with its contract and told to 
 or removing either draft does the same to both; the refusals of a proposal; and ``EditContract``
 on a draft pair, and refused once it works."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,12 +18,16 @@ from orbit.agent.domain.pair_proposals import (
     NOT_SERVED,
     PAIRS_UNAVAILABLE,
     SAME_WORKSPACE,
+    word_other_side_refusal,
     word_proposal_refusal,
 )
 from orbit.agent.domain.pairs import TaskPair, TaskRef
+from orbit.agent.domain.roles import disabled_note
+from orbit.agent.domain.run_images import refuse_unready
 from orbit.protocol import (
     CODER,
     INVALID,
+    NOT_CONFIGURED,
     PAIRED_ORIGIN,
     PLANNER,
     PLANNER_ORIGIN,
@@ -37,6 +42,7 @@ from orbit.protocol import (
     EditContract,
     Event,
     NewSession,
+    Notice,
     PairChanged,
     RemoveTask,
     SendMessage,
@@ -51,6 +57,7 @@ from orbit.protocol.pairs import (
 )
 from tests.agent_fakes import ROLES, Call, Script, board_of
 from tests.connection_helpers import joined, received, say, until
+from tests.habitat_hosts import detection_of
 from tests.pair_fakes import FakePairStore, Side, failing_storage, habitat_of, serving, side
 from tests.waiting import eventually
 
@@ -88,12 +95,15 @@ EDITED = EditContract(
 )
 
 
-def proposes(replies: list[Reply], **changes: Any) -> Script:
+def proposes(
+    replies: list[Reply], then: Callable[[], None] = lambda: None, **changes: Any
+) -> Script:
     """A planner's turn proposing :data:`PROPOSAL` with ``changes``, its reply going to
-    ``replies``."""
+    ``replies``, doing ``then`` before it ends."""
 
     async def turn(call: Call) -> Any:
         replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))
+        then()
         return "completed"
 
     return turn
@@ -138,21 +148,22 @@ async def pairing(
     **changes: Any,
 ) -> Pairing:
     """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
-    default both with proven habitats, once the turn has ended."""
+    default both with proven habitats, once the turn has ended; a planner of ``api`` given its
+    turns already takes those instead."""
     store = store or FakePairStore()
     replies: list[Reply] = []
     api = api or side("api")
-    client = client or side("client")
-    api.launcher.planner_turns = [proposes(replies, **changes)]
-    plane = await serving(store if keeps_pairs else None, api, client)
+    other = client or side("client")
+    api.launcher.planner_turns = api.launcher.planner_turns or [proposes(replies, **changes)]
+    plane = await serving(store if keeps_pairs else None, api, other)
     api_connection = await joined(plane, host=api.host, read=True)
-    client_connection = await joined(plane, host=client.host, read=True)
+    client_connection = await joined(plane, host=other.host, read=True)
     await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
     api_events = await until(api_connection, _finished)
     client_events = await received(client_connection)
     return Pairing(
         api,
-        client,
+        other,
         store,
         api_connection,
         client_connection,
@@ -311,6 +322,73 @@ async def test_a_task_of_the_owners_new_session_with_the_drafts_id_isnt_the_pair
     assert isinstance(outcome, CommandAccepted)
     assert paired.pair.state == "draft"
     assert [(t.id, t.status) for t in board_of(paired.client.host).tasks] == [(theirs.id, "draft")]
+    await paired.close()
+
+
+def disable_coder(host_side: Side) -> None:
+    """Disable the coder of ``host_side``'s workspace from now on."""
+    desk = host_side.host._desk
+    assert desk is not None
+    desk.use_role(CODER, ROLES[CODER].model_copy(update={"enabled": False}))
+
+
+def assert_both_drafts(paired: Pairing) -> None:
+    """Fail unless both sides' tasks are still drafts, the pair a draft, and no coder ran."""
+    assert [t.status for t in board_of(paired.api.host).tasks] == ["draft"]
+    assert [t.status for t in board_of(paired.client.host).tasks] == ["draft"]
+    assert paired.pair.state == "draft"
+    assert (coders_launched(paired.api), coders_launched(paired.client)) == (0, 0)
+
+
+async def test_accepting_while_the_other_sides_coder_is_disabled_is_refused_naming_it() -> None:
+    paired = await pairing()
+    disable_coder(paired.client)
+    [mine] = board_of(paired.api.host).tasks
+
+    outcome = await outcome_of(paired.api_connection, AcceptTask(task_id=mine.id))
+
+    assert isinstance(outcome, CommandRefused)
+    assert (outcome.code, outcome.message) == (
+        NOT_CONFIGURED,
+        word_other_side_refusal("client", disabled_note(CODER)),
+    )
+    assert_both_drafts(paired)
+    await paired.close()
+
+
+async def test_accepting_while_the_other_sides_habitat_isnt_ready_is_refused_naming_it() -> None:
+    paired = await pairing()
+    await detection_of(paired.client.host).show(habitat_of("client", proven=False))
+    [theirs] = board_of(paired.client.host).tasks
+    [mine] = board_of(paired.api.host).tasks
+
+    outcome = await outcome_of(paired.api_connection, AcceptTask(task_id=mine.id))
+
+    assert isinstance(outcome, CommandRefused)
+    unready = refuse_unready()
+    assert (outcome.code, outcome.message) == (
+        unready.code,
+        word_other_side_refusal("client", unready.message),
+    )
+    assert_both_drafts(paired)
+    assert [t.id for t in board_of(paired.client.host).tasks] == [theirs.id]
+    await paired.close()
+
+
+async def test_the_auto_depth_accepting_meets_the_other_sides_refusal_leaving_both() -> None:
+    auto = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"depth": "auto"})}
+
+    api = side("api", roles=auto)
+    client = side("client")
+    api.launcher.planner_turns = [proposes([], then=lambda: disable_coder(client))]
+
+    paired = await pairing(api=api, client=client)
+
+    told = await until(paired.api_connection, lambda event: isinstance(event, Notice))
+
+    [notice] = [event for event in told if isinstance(event, Notice)]
+    assert notice.message == word_other_side_refusal("client", disabled_note(CODER))
+    assert_both_drafts(paired)
     await paired.close()
 
 

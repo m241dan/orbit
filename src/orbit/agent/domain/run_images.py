@@ -3,11 +3,12 @@ planner's until its repository's habitat is proven, the bootstrap image with the
 added; every other role's, the slice its repository's habitat was last proven on, or none, its
 work refused, while there's none."""
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import HABITAT_BUILDER, PLANNER
 from orbit.protocol.habitats import (
@@ -84,3 +85,14 @@ def refuse_unready() -> Refused:
     """The refusal of a command that would start a role's work before its repository's habitat
     is proven, coded and worded as :mod:`orbit.protocol.habitats` says."""
     return Refused(find_work_refusal_code(HABITAT_NOT_READY), word_work_refusal(HABITAT_NOT_READY))
+
+
+def check_role_work(
+    roles: Mapping[str, Role], role: str, ready: Callable[[str | None], bool]
+) -> None:
+    """Refuse work of ``role``, such as its draft accepted, if it's disabled among ``roles``,
+    as :func:`~orbit.agent.domain.roles.check_enabled` says, or ``ready`` says its
+    repository's habitat isn't ready for it, as :func:`refuse_unready` words it."""
+    check_enabled(roles, role)
+    if not ready(role):
+        raise refuse_unready()

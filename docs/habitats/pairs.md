@@ -63,6 +63,20 @@ Removing either side's draft, with `RemoveTask` or the planner's `remove_draft`,
 other's, if it's still a draft, and the pair becomes `given_up`. Both sides' open sessions get
 `PairChanged` each time. A pair that isn't a draft any more is left as it is.
 
+Accepting either side's draft is refused, changing neither draft and leaving the pair a draft,
+when the other side's draft couldn't be accepted in its own workspace: its coder is disabled
+there, or its habitat isn't ready for it, as that workspace's own `AcceptTask` checks
+(`check_role_work`, in `orbit.agent.domain.run_images`, which both use). The refusal keeps the
+other side's code and names its workspace, as in `The paired task in workspace 'client' can't
+be accepted: coder is disabled in this project's configuration.`, and the `auto` depth,
+accepting the planner's drafts, meets it as any refusal and leaves both drafts for you.
+
+The pair is the owner's planner's to decide on, so only the accepting side's depth counts: at
+the `auto` depth, the owner accepts the other side's draft with its own, whatever depth the
+other workspace's planner is at. The other side's draft is orbit's own, with origin `paired`, not
+its planner's, so its autopilot never accepts it at any depth, and its workspace's own gates,
+its coder enabled and its habitat ready, are still checked first.
+
 A task's id is its session's own, and a fresh session numbers its tasks from 1 again, so each
 side of a pair names the session its draft was added in. Only a task of that session is the
 pair's side, and the other side's draft is accepted or removed only while its workspace still

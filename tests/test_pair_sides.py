@@ -1,6 +1,6 @@
 """``TaskPairs`` over sides made by hand: an owner with no open session, a side no longer served
-as its pair is accepted or removed, a pair that isn't a draft, a draft already gone, and a side
-with no coder."""
+as its pair is accepted or removed, a pair that isn't a draft, a draft already gone, also as
+its pair is checked before it's accepted, and a side with no coder."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -56,6 +56,7 @@ class HandSide:
             self.publish,
             self.roles,
             self.kicked.append,
+            lambda _: True,
         )
 
 
@@ -119,6 +120,19 @@ async def test_accepting_once_the_other_sides_draft_is_gone_still_works_the_pair
 
     assert store.pairs["p1"].state == "working"
     assert served.sides["client"].kicked == []
+
+
+async def test_accepting_once_the_other_sides_draft_is_gone_isnt_refused() -> None:
+    pairs, _, served, made = await proposed()
+    served.sides["client"].board.remove(made.other_task)
+    served.sides["client"].roles = {
+        **ROLES,
+        CODER: ROLES[CODER].model_copy(update={"enabled": False}),
+    }
+
+    await pairs.check_accept(TaskRef("api", "s1", made.this_task))
+
+    assert served.sides["api"].board.get(made.this_task).status == "draft"
 
 
 async def test_a_side_no_longer_served_is_left_and_told_nothing() -> None:

@@ -68,6 +68,12 @@ def word_proposal_refusal(reason: ProposalRefusal, workspace: str) -> str:
     return _PROPOSAL_WORDS[reason].format(workspace=workspace)
 
 
+def word_other_side_refusal(workspace: str, reason: str) -> str:
+    """What tells whoever accepted a side of a pair that it's refused, as its other side, in
+    ``workspace``, can't be accepted for ``reason``."""
+    return f"The paired task in workspace {workspace!r} can't be accepted: {reason}"
+
+
 @dataclass(frozen=True)
 class ProposedSide:
     """A side's task as a pair's proposal gives it: its ``title``, on one line, and

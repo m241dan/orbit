@@ -30,8 +30,8 @@ from orbit.agent.domain.catalog import BUILT_IN_LABELS, check_trigger_roles, tri
 from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
-from orbit.agent.domain.roles import Role, check_enabled
-from orbit.agent.domain.run_images import is_exempt_trigger, refuse_unready
+from orbit.agent.domain.roles import Role
+from orbit.agent.domain.run_images import check_role_work, is_exempt_trigger, refuse_unready
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
@@ -404,8 +404,7 @@ class WorkCommands:
     async def _handle_tasks(self, command: AddTask | RunTasks | ReleaseHold) -> None:
         match command:
             case AddTask(task=task):
-                check_enabled(self._roles(), task.role)
-                self._check_ready(task.role)
+                check_role_work(self._roles(), task.role, self._parts.ready)
                 self._check_model(task.role, task.settings)
                 self._check_skills(task)
                 await self._parts.tasks.change(lambda board: board.add(task))
@@ -445,12 +444,13 @@ class WorkCommands:
                 assert_never(command)
 
     async def _accept(self, task_id: str) -> None:
-        """Accept a draft, if it is one and its role isn't disabled, and start it if its lane
-        starts by itself; a side of a pair has the other side accepted too."""
+        """Accept a draft, if it is one, its role isn't disabled and the habitat is ready for
+        it, and start it if its lane starts by itself; a side of a pair has the other side
+        accepted too, and is refused, changing neither, if the other side would be."""
         draft = self._parts.tasks.board.find(task_id)
         if draft is not None and draft.status == "draft":
-            check_enabled(self._roles(), draft.task.role)
-            self._check_ready(draft.task.role)
+            check_role_work(self._roles(), draft.task.role, self._parts.ready)
+            await self._parts.pairs.check_accept(task_id)
 
         def accept(board: TaskBoard) -> TaskState:
             board.accept(task_id)
@@ -465,8 +465,7 @@ class WorkCommands:
         ready for it, that role's runtime takes its model and each of its skills is one, and
         start it if its lane starts by itself. An edited task in a review batch has to finish
         again before the batch does."""
-        check_enabled(self._roles(), task.role)
-        self._check_ready(task.role)
+        check_role_work(self._roles(), task.role, self._parts.ready)
         self._check_model(task.role, task.settings)
         self._check_skills(task)
         lane = self._parts.lane

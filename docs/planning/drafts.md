@@ -59,7 +59,10 @@ but at the `auto` depth, never run on their own: on the task list, `a` accepts t
 draft (or edit it with `enter` and save, which accepts it too), and `x` removes it. Accepted tasks
 run with the rest when you press `ctrl+r` (see [Running the task list](../tasks/runs.md)). At the
 `auto` depth orbit accepts and runs the drafts of each planner turn that completes (see
-[The auto depth](auto-depth.md)).
+[The auto depth](auto-depth.md)). A draft that's a side of a
+[paired task](../habitats/pairs.md#accepting-and-removing-a-pair) accepts the other side's with
+it, and is refused, both left drafts, when the other workspace's coder is disabled or its habitat
+isn't ready.
 
 The [role fixes drafts plan](../plans/00034-feature-role-fixes-drafts.md) records the draft
 tools' requirements, and the [skill delivery plan](../plans/00037-feature-skill-delivery.md) the
