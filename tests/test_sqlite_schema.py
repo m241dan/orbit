@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 from orbit.agent.external import sqlite_log, sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
@@ -530,6 +531,53 @@ def query_plan(state: Path, query: str, parameters: tuple[object, ...]) -> list[
     with database(state) as connection:
         rows = connection.execute(f"EXPLAIN QUERY PLAN {query}", parameters).fetchall()
     return [str(detail) for (*_, detail) in rows]
+
+
+OLD_PAIR = TaskPair(
+    id="p1",
+    owner_workspace_id="w1",
+    provider=TaskRef("w1", "", "t1"),
+    consumer=TaskRef("w2", "", "t2"),
+    contract_id="c1",
+    state="working",
+    messages_used=0,
+    revisions_used=0,
+)
+UNREAD = (
+    "SELECT id FROM peer_messages"
+    " WHERE to_workspace_id = ? AND to_session_id = ? AND to_task_id = ? AND read = 0"
+    " ORDER BY rowid"
+)
+UNREAD_PLAN = [
+    "SEARCH peer_messages USING INDEX peer_messages_to"
+    " (to_workspace_id=? AND to_session_id=? AND to_task_id=? AND read=?)"
+]
+
+
+async def test_a_version_22_database_upgrades_its_pairs_and_messages_to_name_no_session(
+    monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:22])
+        with closing(sqlite_schema.open_database(state / "orbit.db")) as connection:
+            connection.execute(
+                "INSERT INTO task_pairs VALUES"
+                " ('p1', 'w1', 'w1', 't1', 'w2', 't2', 'c1', 'working', 0, 0)"
+            )
+            connection.execute(
+                "INSERT INTO peer_messages VALUES"
+                " ('m1', 'p1', 'w1', 't1', 'w2', 't2', 'mail', 'hello', 0)"
+            )
+            connection.commit()
+    store = await SqliteStore.open(state)
+    try:
+        assert await store.load_pair("p1") == OLD_PAIR
+        assert await store.find_pair_of_task(TaskRef("w1", "s1", "t1")) is None
+        assert await store.find_pair_of_task(TaskRef("w2", "s2", "t2")) is None
+        assert await store.list_unread_messages(TaskRef("w2", "s2", "t2")) == []
+    finally:
+        await store.close()
+    assert query_plan(state, UNREAD, ("w2", "s2", "t2")) == UNREAD_PLAN
 
 
 ROLE_AGENTS_PLAN = [
