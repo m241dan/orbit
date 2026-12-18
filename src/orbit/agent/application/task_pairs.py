@@ -242,8 +242,9 @@ class TaskPairs:
         """Have the pair whose draft ``task`` was just accepted work, accepting its other side's
         draft too if that side's session is still open, and tell both sides; nothing unless
         ``task`` is a side of a draft pair. If the other side's draft can no longer be accepted
-        there, as its gates changed since :meth:`check_accept`, it stays a draft, the pair stays
-        a draft, and ``task``'s side is told why with ``ErrorOccurred``."""
+        there, as its gates changed since :meth:`check_accept`, it stays a draft, its lane isn't
+        kicked, and ``task``'s side is also told why with ``ErrorOccurred``; the pair works
+        all the same, as ``task``'s side already does."""
         pair = await self._store.find_pair_of_task(task)
         working = None if pair is None else accept_pair(pair)
         if working is None:
@@ -252,14 +253,12 @@ class TaskPairs:
         # The other side is found afresh after the last await, and its draft accepted with no
         # await between, so its gates are those it has as it's accepted.
         side = self._find_open_side(other)
-        if side is not None:
-            refused = await _accept_draft(side, other.task_id)
-            if refused is not None:
-                message = word_other_side_refusal(side.workspace_id, refused.message)
-                await self._publish_to(task, ErrorOccurred(code=refused.code, message=message))
-                return
+        refused = None if side is None else await _accept_draft(side, other.task_id)
         await self._store.save_pair(working)
         await self._tell(working, await self._find_version(working))
+        if side is not None and refused is not None:
+            message = word_other_side_refusal(side.workspace_id, refused.message)
+            await self._publish_to(task, ErrorOccurred(code=refused.code, message=message))
 
     async def note_removed(self, task: TaskRef) -> None:
         """Give up the pair whose draft ``task`` was just removed, removing its other side's

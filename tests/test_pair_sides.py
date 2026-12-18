@@ -1,7 +1,7 @@
 """``TaskPairs`` over sides made by hand: an owner with no open session, a side no longer served
 as its pair is accepted or removed, a pair that isn't a draft, a draft already gone, also as
 its pair is checked before it's accepted, a side with no coder, and the other side's gates
-closing between the check and the accept."""
+closing between the check and the accept, which still works the pair."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -19,13 +19,13 @@ from orbit.agent.domain.pair_proposals import (
     word_proposal_refusal,
     word_unread_pairs,
 )
-from orbit.agent.domain.pairs import TaskPair, TaskRef
+from orbit.agent.domain.pairs import TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import refuse_unready
 from orbit.protocol import CODER, INTERNAL, PLANNER, ErrorOccurred, Event, PairChanged
 from tests.agent_fakes import ROLES, agents_for
-from tests.pair_fakes import FakePairStore
+from tests.pair_fakes import FakePairStore, HeldPairStore
 
 PROPOSAL = {
     "other_workspace": "client",
@@ -78,20 +78,6 @@ class Served:
             return NoOpenSession(workspace)
         found = self.sides.get(workspace)
         return None if found is None else found.side()
-
-
-class HeldPairStore(FakePairStore):
-    """Pairs kept in memory, where finding a task's pair first does ``meanwhile``, if set, as
-    though something changed while the search was awaited."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.meanwhile: Callable[[], None] | None = None
-
-    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
-        if self.meanwhile is not None:
-            self.meanwhile()
-        return await super().find_pair_of_task(task)
 
 
 async def proposed() -> tuple[TaskPairs, HeldPairStore, Served, PairProposed]:
@@ -240,7 +226,7 @@ def disable_coder(side: HandSide) -> None:
 
 async def accept_with_client_changed_meanwhile(
     change: Callable[[HandSide], None],
-) -> tuple[HeldPairStore, Served, PairProposed]:
+) -> tuple[TaskPairs, HeldPairStore, Served, PairProposed]:
     """``api``'s draft of the pair checked and accepted, ``change`` made to ``client`` after the
     check, while the pair is looked up to be worked."""
     pairs, store, served, made = await proposed()
@@ -251,18 +237,21 @@ async def accept_with_client_changed_meanwhile(
 
     await pairs.note_accepted(this_task)
 
-    return store, served, made
+    return pairs, store, served, made
 
 
-async def test_the_other_sides_coder_disabled_after_the_check_leaves_its_draft_and_the_pair() -> (
+async def test_the_other_coder_disabled_after_the_check_leaves_its_draft_and_works_the_pair() -> (
     None
 ):
-    store, served, made = await accept_with_client_changed_meanwhile(disable_coder)
+    _, store, served, made = await accept_with_client_changed_meanwhile(disable_coder)
 
     client = served.sides["client"]
     assert client.board.get(made.other_task).status == "draft"
     assert client.kicked == []
-    assert store.pairs["p1"].state == "draft"
+    assert store.pairs["p1"].state == "working"
+    for told_side in served.sides.values():
+        [*_, changed] = [e for e in told_side.events if isinstance(e, PairChanged)]
+        assert changed.state == "working"
     told = served.sides["api"].events[-1]
     assert isinstance(told, ErrorOccurred)
     assert told.message == (
@@ -270,18 +259,18 @@ async def test_the_other_sides_coder_disabled_after_the_check_leaves_its_draft_a
     )
 
 
-async def test_the_other_sides_habitat_unready_after_the_check_leaves_its_draft_and_the_pair() -> (
+async def test_the_other_habitat_unready_after_the_check_leaves_its_draft_and_works_the_pair() -> (
     None
 ):
     def unready(side: HandSide) -> None:
         side.ready = False
 
-    store, served, made = await accept_with_client_changed_meanwhile(unready)
+    _, store, served, made = await accept_with_client_changed_meanwhile(unready)
 
     client = served.sides["client"]
     assert client.board.get(made.other_task).status == "draft"
     assert client.kicked == []
-    assert store.pairs["p1"].state == "draft"
+    assert store.pairs["p1"].state == "working"
     told = served.sides["api"].events[-1]
     assert isinstance(told, ErrorOccurred)
     assert told.code == refuse_unready().code
@@ -289,7 +278,7 @@ async def test_the_other_sides_habitat_unready_after_the_check_leaves_its_draft_
 
 
 async def test_nothing_changing_after_the_check_accepts_both_and_works_the_pair() -> None:
-    store, served, made = await accept_with_client_changed_meanwhile(lambda _: None)
+    _, store, served, made = await accept_with_client_changed_meanwhile(lambda _: None)
 
     assert served.sides["client"].board.get(made.other_task).status == "pending"
     assert served.sides["client"].kicked == [CODER]

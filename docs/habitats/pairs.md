@@ -77,11 +77,14 @@ accepting the planner's drafts, meets it as any refusal and leaves both drafts f
 That check comes before the accepting side's own draft is accepted, and the other side's gates
 can change while that is saved and the pair looked up: its coder disabled, or its habitat
 rebuilding. So they're checked again as the other side's draft is accepted. If that refuses,
-the accepting side's draft stays accepted, as it already is, but the other side's stays a draft,
-its lane isn't kicked, and the pair stays a `draft`, neither saved `working` nor told as
-changed; the accepting side's open session gets `ErrorOccurred` with the refusal's code and the
-same words, naming the other workspace. Accepting or removing the other side's draft later
-works the pair or gives it up as usual.
+the accepting side's draft stays accepted, as it already is, and its coder works, so the pair
+is saved `working` all the same and both sides' open sessions get `PairChanged` saying so; but
+the other side's draft stays a draft and its lane isn't kicked, and the accepting side's open
+session also gets `ErrorOccurred` with the refusal's code and the same words, naming the other
+workspace. The pair's contract can no longer be edited, as for any working pair. The other
+side's draft can be accepted later in its own session, once its gates allow it, and its coder
+then builds against the same contract; if its workspace opens another session first, the draft
+is left in the saved one, and the pair still works.
 
 The pair is the owner's planner's to decide on, so only the accepting side's depth counts: at
 the `auto` depth, the owner accepts the other side's draft with its own, whatever depth the

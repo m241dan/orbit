@@ -72,7 +72,15 @@ from tests.agent_fakes import (
 )
 from tests.connection_helpers import joined, received, say, until
 from tests.habitat_hosts import detection_of
-from tests.pair_fakes import FakePairStore, Side, failing_storage, habitat_of, serving, side
+from tests.pair_fakes import (
+    FakePairStore,
+    HeldPairStore,
+    Side,
+    failing_storage,
+    habitat_of,
+    serving,
+    side,
+)
 from tests.session_builders import saved
 from tests.waiting import eventually
 
@@ -436,6 +444,80 @@ async def test_the_auto_depth_accepting_meets_the_other_sides_refusal_leaving_bo
     [notice] = [event for event in told if isinstance(event, Notice)]
     assert notice.message == word_other_side_refusal("client", disabled_note(CODER))
     assert_both_drafts(paired)
+    await paired.close()
+
+
+async def accepted_as_the_other_sides_coder_is_disabled() -> tuple[Pairing, list[Event]]:
+    """``api``'s draft of the pair accepted, ``client``'s coder disabled after the first check of
+    its gates but before its draft is accepted, and what reached ``api``'s connection up to the
+    command's outcome."""
+    store = HeldPairStore()
+    paired = await pairing(store=store)
+    [mine] = board_of(paired.api.host).tasks
+
+    def disable_once_accepted() -> None:
+        if board_of(paired.api.host).get(mine.id).status != "draft":
+            disable_coder(paired.client)
+
+    store.meanwhile = disable_once_accepted
+    await say(paired.api_connection, "it", AcceptTask(task_id=mine.id))
+    told = await until(paired.api_connection, of_type(CommandAccepted))
+    store.meanwhile = None
+    return paired, told
+
+
+async def test_a_late_refusal_works_the_pair_leaving_the_other_draft_and_telling_why() -> None:
+    paired, api_told = await accepted_as_the_other_sides_coder_is_disabled()
+
+    client_told = await until(paired.client_connection, of_type(PairChanged))
+
+    assert pairs_changed(api_told)[-1].state == "working"
+    assert pairs_changed(client_told)[-1].state == "working"
+    assert api_told[-2] == ErrorOccurred(
+        code=NOT_CONFIGURED, message=word_other_side_refusal("client", disabled_note(CODER))
+    )
+    assert [t.status for t in board_of(paired.client.host).tasks] == ["draft"]
+    assert coders_launched(paired.client) == 0
+    await paired.close()
+
+
+async def test_after_a_late_refusal_the_contract_cant_be_edited() -> None:
+    paired, _ = await accepted_as_the_other_sides_coder_is_disabled()
+
+    edit = EDITED.model_copy(update={"pair_id": paired.pair.id})
+    outcome = await outcome_of(paired.client_connection, edit)
+
+    assert outcome == CommandRefused(
+        command_id="it", code=INVALID, message=word_contract_edit_refusal(PAIR_NOT_DRAFT)
+    )
+    await paired.close()
+
+
+async def test_after_a_late_refusal_a_new_session_on_the_other_side_leaves_the_pair_working() -> (
+    None
+):
+    paired, _ = await accepted_as_the_other_sides_coder_is_disabled()
+
+    await a_new_session_with_a_draft(paired.client, paired.client_connection)
+    snapshot = await snapshot_of(paired.plane, paired.client)
+
+    assert paired.pair.state == "working"
+    assert [pair.state for pair in snapshot.pairs] == ["working"]
+    await paired.close()
+
+
+async def test_after_a_late_refusal_accepting_the_other_draft_later_accepts_it() -> None:
+    paired, _ = await accepted_as_the_other_sides_coder_is_disabled()
+    desk = paired.client.host._desk
+    assert desk is not None
+    desk.use_role(CODER, ROLES[CODER])
+    [theirs] = board_of(paired.client.host).tasks
+
+    outcome = await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
+
+    assert isinstance(outcome, CommandAccepted)
+    assert [t.status for t in board_of(paired.client.host).tasks] == ["pending"]
+    assert paired.pair.state == "working"
     await paired.close()
 
 

@@ -1,6 +1,7 @@
 """An in-memory stand-in for the store of pairs of tasks, and the workspaces served whose planner
 proposes them."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import count
 from typing import Any
@@ -73,6 +74,20 @@ class FakePairStore:
         self.messages = [
             (message, read or message.id in message_ids) for message, read in self.messages
         ]
+
+
+class HeldPairStore(FakePairStore):
+    """Pairs kept in memory, where finding a task's pair first does ``meanwhile``, if set, as
+    though something changed while the search was awaited."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meanwhile: Callable[[], None] | None = None
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        if self.meanwhile is not None:
+            self.meanwhile()
+        return await super().find_pair_of_task(task)
 
 
 def failing_storage() -> StorageFailed:
