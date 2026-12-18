@@ -1,13 +1,14 @@
 """Paired coders across two workspaces one control plane serves: each coder's brief carries the
-contract, its turn's container mounts the contract's files, and the two send each other mail
-through orbit, told on every Orbit tool reply while mail waits; an unpaired coder has none of
-it."""
+contract, the containers of its turns and its steps mount the contract's files, and the two send
+each other mail through orbit, told on every Orbit tool reply while mail waits; an unpaired coder
+has none of it."""
 
 import asyncio
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ReadFailed, Reply
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.task_pairs import PAIR_GONE, PairSide
@@ -17,7 +18,7 @@ from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import Contract, TaskPair
 from orbit.agent.domain.peer_mail import NO_MAIL, NO_TEXT
 from orbit.agent.domain.tools import CHECK_PEER, PEER_TOOLS, SEND_TO_PEER
-from orbit.agent.domain.turn_specs import ROLE_LABEL
+from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.protocol import (
     CODER,
     AddTask,
@@ -26,9 +27,15 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeStore, PortedHost, Script
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates
-from tests.habitat_hosts import ON, tree_tracking
+from tests.agent_fakes import Call, FakeStore, PortedHost, Script, checking
+from tests.habitat_fakes import (
+    SLICE_ID,
+    FakeBuildRuntime,
+    FakeCheckouts,
+    FakeIdentityStates,
+    PlacedSteps,
+)
+from tests.habitat_hosts import LINT, ON, tree_tracking
 from tests.pair_fakes import (
     CONTRACT,
     WAIT,
@@ -351,8 +358,9 @@ async def test_an_unpaired_coder_has_no_peer_tools_and_no_waiting_line() -> None
 
 
 def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
-    """The workspace ``workspace_id`` running its turns in containers of ``runtime``, its coder's
-    checkout and mirror its own, its contracts' files written under ``/state/contracts``."""
+    """The workspace ``workspace_id`` running its turns, and its Lint check's steps, in
+    containers of ``runtime``, its coder's checkout and mirror its own, its contracts' files
+    written under ``/state/contracts``."""
     tree = tree_tracking("Dockerfile", "src/main.py")
     tree.path = f"/work/{workspace_id}-coder"
     mirror = f"/state/mirrors/{workspace_id}.git"
@@ -370,6 +378,8 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
         workspace_id,
         tree=tree,
         host=PortedHost(),
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
+        verification=checking((LINT,), PlacedSteps()),
         mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, no_uploads, write_contract),
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
@@ -408,4 +418,61 @@ async def test_each_sides_turn_container_mounts_the_contract_read_only_and_not_t
     assert bind in client_spec.binds
     assert not [source for source in sources_of(client_spec) if "api" in source]
     assert not [source for source in sources_of(api_spec) if "client" in source]
+    await paired.close()
+
+
+def checks_lint(played: Played) -> Script:
+    """A coder that runs Lint on its own and gives up."""
+
+    async def script(call: Call) -> TurnEndReason:
+        calling = recording(played, call)
+        await calling("get_task")
+        await calling("run_check", step=LINT.name)
+        await calling("give_up", reason="Checked.")
+        return "completed"
+
+    return script
+
+
+def step_specs(runtime: FakeBuildRuntime) -> list[ContainerSpec]:
+    """The specs of the step containers ``runtime`` started: those from the habitat's slice that
+    no task's turn runs in."""
+    return [
+        spec
+        for _, spec in runtime.started
+        if spec.image == SLICE_ID and TASK_LABEL not in spec.labels
+    ]
+
+
+async def test_a_paired_sides_step_containers_mount_the_contract_read_only() -> None:
+    played, runtime = Played([]), FakeBuildRuntime()
+    api = contained("api", runtime)
+    api.launcher.scripts = [checks_lint(played)]
+    client = side("client")
+    client.launcher.scripts = [reads_mail(Played([]))]
+    paired = await pairing(api=api, client=client)
+
+    await accept(paired)
+    await eventually(lambda: len(played.of("give_up")) == 1, timeout=WAIT)
+
+    [contract] = paired.store.contracts.values()
+    bind = BindMount(f"/state/contracts/{contract.id}/1", CONTRACT_TARGET, "read-only")
+    [step] = step_specs(runtime)
+    assert bind in step.binds
+    await paired.close()
+
+
+async def test_an_unpaired_coders_step_containers_mount_no_contract() -> None:
+    played, runtime = Played([]), FakeBuildRuntime()
+    api = contained("api", runtime)
+    api.launcher.scripts = [checks_lint(played)]
+    paired = await pairing(api=api)
+
+    await outcome_of(paired.api_connection, AddTask(task=TaskSpec(prompt="Something else.")))
+    await outcome_of(paired.api_connection, RunTasks())
+    await eventually(lambda: len(played.of("give_up")) == 1, timeout=WAIT)
+
+    [step] = step_specs(runtime)
+    assert step.binds
+    assert not [bind for bind in step.binds if bind.target == CONTRACT_TARGET]
     await paired.close()
