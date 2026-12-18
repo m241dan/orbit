@@ -22,16 +22,21 @@ cd deploy && podman-compose build
 podman build -f deploy/Containerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
 ```
 
-The base must be glibc Linux, and must provide git and every tool your verification steps need,
-such as compilers and linters. Orbit adds itself, and each of its tools the base has none of its
-own of on `PATH`: the Claude Code CLI (`claude`), the Kiro CLI (`kiro-cli`, with `kiro-cli-chat`
-and `kiro-cli-term`) and uv, at the versions `deploy/Containerfile` pins (see
-[Hosting in a container](container.md)). Where the base has its own, the base's copy is used,
-whatever its version. It runs no package manager on your base, so it can't add git: when git is
-missing, `orbit serve --add /workspace` exits with status 2, saying `Install git or put it on
-PATH: orbit needs it to work in a repository.` Logging Claude in with `podman-compose run --rm
---no-deps --entrypoint claude orbit auth login` works on any base, or put `ANTHROPIC_API_KEY=...`
-in `deploy/.env` (see [Hosting in a container](container.md)).
+The base must be glibc Linux, and must provide git, `groupadd` and `useradd` (from shadow-utils
+or passwd), and every tool your verification steps need, such as compilers and linters. Orbit's
+layer runs `groupadd` and `useradd` to make its `orbit` user, or reuses a user the base already
+has with the build's ids; when either is missing, the build stops, saying `orbit's layer needs
+groupadd and useradd in the base image (shadow-utils or passwd)`.
+
+Orbit adds itself, and each of its tools the base has none of its own of on `PATH`: the Claude
+Code CLI (`claude`), the Kiro CLI (`kiro-cli`, with `kiro-cli-chat` and `kiro-cli-term`) and uv,
+at the versions `deploy/Containerfile` pins (see [Hosting in a container](container.md)). Where
+the base has its own, the base's copy is used, whatever its version. It runs no package manager
+on your base, so it can't add git: when git is missing, `orbit serve --add /workspace` exits with
+status 2, saying `Install git or put it on PATH: orbit needs it to work in a repository.` Logging
+Claude in with `podman-compose run --rm --no-deps --entrypoint claude orbit auth login` works on
+any base, or put `ANTHROPIC_API_KEY=...` in `deploy/.env` (see
+[Hosting in a container](container.md)).
 
 Orbit's own browser checks, the web app's Playwright tests (see
 [Browser tests](../development/web-frontend.md#browser-tests)), also need the system libraries
