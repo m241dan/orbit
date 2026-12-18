@@ -119,8 +119,9 @@ at fault and why:
 
 - a `text` of more than 64 KB in UTF-8 (`CONTRACT_TEXT_BYTES`): `text: Value error, 65537
   bytes are more than 65536`;
-- more than 64 files (`CONTRACT_FILES`), or more than 256 KB of them in all, in UTF-8
-  (`CONTRACT_BYTES`): `files: Value error, 65 files are more than 64`;
+- more than 64 files (`CONTRACT_FILES`), or more than 256 KB of paths and contents in all, in
+  UTF-8 (`CONTRACT_BYTES`): `files: Value error, 65 files are more than 64`, `files: Value
+  error, 262145 bytes are more than 262144`;
 - a path that's empty, absolute or has a `..` part: `files: Value error, '../x' isn't a
   relative path inside the project`. The check is lexical only: whoever writes the contract's
   files into a worktree must still resolve symlinks there and confirm each path stays inside
@@ -135,6 +136,10 @@ at fault and why:
   values in all, in UTF-8 (`STEP_ENV_BYTES`): `steps.1.env: Value error, 65 entries are more
   than 64`;
 - a port outside 1–65535: `services.1.port: Input should be greater than or equal to 1`;
+- a `ready` URL of more than 2 KB in UTF-8 (`READY_URL_BYTES`): `services.1.ready: Value
+  error, 2049 bytes are more than 2048`;
+- a service's or step's `workspace` of more than 256 bytes in UTF-8 (`WORKSPACE_BYTES`):
+  `steps.1.workspace: Value error, 257 bytes are more than 256`;
 - a `ready` URL that isn't `http://localhost` on the service's own port:
   `services.1: Value error, 'http://example.com:8000/health' isn't an http://localhost:8000/ URL
   for the service`;

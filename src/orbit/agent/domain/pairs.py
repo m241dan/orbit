@@ -31,7 +31,7 @@ CONTRACT_FILES = 64
 """The most files a contract may have."""
 
 CONTRACT_BYTES = 256 * 1024
-"""The most bytes a contract's files may hold in all, in UTF-8."""
+"""The most bytes a contract's files may hold in all, paths and contents, in UTF-8."""
 
 CONTRACT_TEXT_BYTES = 64 * 1024
 """The most bytes a contract's text may hold, in UTF-8."""
@@ -54,6 +54,12 @@ STEP_ENV_ENTRIES = 64
 STEP_ENV_BYTES = 16 * 1024
 """The most bytes a step's environment variables may hold in all, names and values, in
 UTF-8."""
+
+READY_URL_BYTES = 2 * 1024
+"""The most bytes a service's ``ready`` URL may hold, in UTF-8."""
+
+WORKSPACE_BYTES = 256
+"""The most bytes a service's or step's ``workspace`` may hold, in UTF-8."""
 
 _CUT = "\n[… cut]"
 
@@ -216,13 +222,28 @@ def _check_bytes(text: str, limit: int) -> str:
     return text
 
 
+def _check_workspace(workspace: str) -> str:
+    """``workspace``, if it holds at most :data:`WORKSPACE_BYTES` bytes; raises ``ValueError``
+    if it holds more."""
+    return _check_bytes(workspace, WORKSPACE_BYTES)
+
+
+def _check_ready_bytes(ready: str) -> str:
+    """``ready``, if it holds at most :data:`READY_URL_BYTES` bytes; raises ``ValueError`` if
+    it holds more."""
+    return _check_bytes(ready, READY_URL_BYTES)
+
+
+type _Workspace = Annotated[str, AfterValidator(_check_workspace)]
+
+
 class _Service(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    workspace: str
+    workspace: _Workspace
     command: _Command
     port: int = Field(ge=1, le=65535)
-    ready: str
+    ready: Annotated[str, AfterValidator(_check_ready_bytes)]
 
     @model_validator(mode="after")
     def _check_ready(self) -> Self:
@@ -236,7 +257,7 @@ class _Service(BaseModel):
 class _Step(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    workspace: str
+    workspace: _Workspace
     command: _Command
     env: dict[str, str] = Field(default_factory=dict)
 
@@ -265,11 +286,12 @@ class _Contract(BaseModel):
     @field_validator("files")
     @classmethod
     def _check_files(cls, files: dict[str, str]) -> dict[str, str]:
+        # Sized before the path check, so its refusal never quotes an over-long path.
+        _check_bytes("".join(f"{path}{text}" for path, text in files.items()), CONTRACT_BYTES)
         # Lexical only: whoever writes these files into a worktree resolves symlinks there.
         check_relative_paths(tuple(files))
         if len(files) > CONTRACT_FILES:
             raise ValueError(f"{len(files)} files are more than {CONTRACT_FILES}")
-        _check_bytes("".join(files.values()), CONTRACT_BYTES)
         return files
 
     @field_validator("services")
@@ -299,13 +321,14 @@ def read_contract(
     """The contract a call's ``arguments`` make for a pair of the two ``workspaces``, by id; or
     why it's refused, naming the first argument at fault and where in it: a text of more than
     :data:`CONTRACT_TEXT_BYTES` bytes; more than :data:`CONTRACT_FILES` files or
-    :data:`CONTRACT_BYTES` bytes of them; a file path that's empty, absolute or has a ``..``
-    part; more than :data:`CONTRACT_SERVICES` services or :data:`CONTRACT_STEPS` steps; a
-    command of more than :data:`COMMAND_ARGUMENTS` arguments or one of more than
+    :data:`CONTRACT_BYTES` bytes of paths and contents; a file path that's empty, absolute or
+    has a ``..`` part; more than :data:`CONTRACT_SERVICES` services or :data:`CONTRACT_STEPS`
+    steps; a command of more than :data:`COMMAND_ARGUMENTS` arguments or one of more than
     :data:`ARGUMENT_BYTES` bytes; a step's ``env`` of more than :data:`STEP_ENV_ENTRIES`
-    entries or :data:`STEP_ENV_BYTES` bytes; a port outside 1–65535; a ``ready`` URL that isn't
-    ``http://localhost`` on the service's port; or a service or step in a workspace other than
-    the two.
+    entries or :data:`STEP_ENV_BYTES` bytes; a port outside 1–65535; a ``ready`` URL of more
+    than :data:`READY_URL_BYTES` bytes or that isn't ``http://localhost`` on the service's port;
+    a ``workspace`` of more than :data:`WORKSPACE_BYTES` bytes; or a service or step in a
+    workspace other than the two.
 
     The path check is lexical only: whoever writes the contract's files into a worktree must
     still resolve symlinks there and confirm each path stays inside it."""

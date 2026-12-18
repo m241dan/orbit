@@ -14,8 +14,10 @@ from orbit.agent.domain.pairs import (
     CONTRACT_STEPS,
     CONTRACT_TEXT_BYTES,
     PEER_MESSAGE_BYTES,
+    READY_URL_BYTES,
     STEP_ENV_BYTES,
     STEP_ENV_ENTRIES,
+    WORKSPACE_BYTES,
     Contract,
     ContractRefused,
     ContractTerms,
@@ -38,6 +40,7 @@ SERVICE = {
     "port": 8000,
     "ready": "http://localhost:8000/health",
 }
+READY = "http://localhost:8000/"
 STEP = {"workspace": "client", "command": ["npm", "test"], "env": {"API": "http://localhost:8000"}}
 VALID: dict[str, Any] = {
     "text": "GET /items returns the items.",
@@ -96,7 +99,47 @@ def test_a_contract_of_text_alone_has_no_files_services_or_steps() -> None:
         (
             {"files": {"big": "x" * (300 * 1024)}},
             "files",
-            f"files: Value error, {300 * 1024} bytes are more than {CONTRACT_BYTES}",
+            f"files: Value error, {len('big') + 300 * 1024} bytes are more than {CONTRACT_BYTES}",
+        ),
+        (
+            {"files": {"p" * CONTRACT_BYTES + "q": ""}},
+            "files",
+            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+        ),
+        (
+            {"files": {"a": "x" * (CONTRACT_BYTES - 1), "b": ""}},
+            "files",
+            f"files: Value error, {CONTRACT_BYTES + 1} bytes are more than {CONTRACT_BYTES}",
+        ),
+        (
+            {"services": [SERVICE | {"ready": READY + "x" * (READY_URL_BYTES - len(READY) + 1)}]},
+            "services",
+            f"services.1.ready: Value error, {READY_URL_BYTES + 1} bytes are more than"
+            f" {READY_URL_BYTES}",
+        ),
+        (
+            {"services": [SERVICE, SERVICE | {"workspace": "w" * (WORKSPACE_BYTES + 1)}]},
+            "services",
+            f"services.2.workspace: Value error, {WORKSPACE_BYTES + 1} bytes are more than"
+            f" {WORKSPACE_BYTES}",
+        ),
+        (
+            {"steps": [STEP | {"workspace": "w" * (WORKSPACE_BYTES + 1)}]},
+            "steps",
+            f"steps.1.workspace: Value error, {WORKSPACE_BYTES + 1} bytes are more than"
+            f" {WORKSPACE_BYTES}",
+        ),
+        (
+            {"text": "é" * (CONTRACT_TEXT_BYTES // 2 + 1)},
+            "text",
+            f"text: Value error, {CONTRACT_TEXT_BYTES + 2} bytes are more than"
+            f" {CONTRACT_TEXT_BYTES}",
+        ),
+        (
+            {"steps": [STEP | {"command": ["npm", "é" * (ARGUMENT_BYTES // 2 + 1)]}]},
+            "steps",
+            f"steps.1.command: Value error, argument 2 has {ARGUMENT_BYTES + 2} bytes, more than"
+            f" {ARGUMENT_BYTES}",
         ),
         (
             {"files": {"../x": ""}},
@@ -199,8 +242,10 @@ def test_a_contract_without_text_is_refused_naming_it() -> None:
     assert read_contract({}, WORKSPACES) == ContractRefused("text", "text: Field required")
 
 
-def test_a_contract_of_exactly_64_files_and_256_kb_is_read() -> None:
-    files = {f"f{n}": "" for n in range(63)} | {"big": "x" * CONTRACT_BYTES}
+def test_a_contract_of_exactly_64_files_and_256_kb_of_paths_and_contents_is_read() -> None:
+    small = {f"f{n}": "" for n in range(63)}
+    paths_size = sum(len(path) for path in small) + len("big")
+    files = small | {"big": "x" * (CONTRACT_BYTES - paths_size)}
     terms = read_contract({"text": "", "files": files}, WORKSPACES)
     assert isinstance(terms, ContractTerms)
     assert len(terms.files) == 64
@@ -216,6 +261,29 @@ def test_a_contract_at_every_other_limit_is_read() -> None:
     terms = read_contract(contract, WORKSPACES)
     assert isinstance(terms, ContractTerms)
     assert (len(terms.services), len(terms.steps)) == (CONTRACT_SERVICES, CONTRACT_STEPS)
+
+
+def test_a_contract_with_a_path_making_exactly_256_kb_is_read() -> None:
+    terms = read_contract({"text": "", "files": {"p" * CONTRACT_BYTES: ""}}, WORKSPACES)
+    assert isinstance(terms, ContractTerms)
+
+
+def test_a_ready_url_of_exactly_its_cap_is_read() -> None:
+    ready = READY + "é" * ((READY_URL_BYTES - len(READY)) // 2)
+    assert len(ready.encode()) == READY_URL_BYTES
+    terms = read_contract(VALID | {"services": [SERVICE | {"ready": ready}]}, WORKSPACES)
+    assert isinstance(terms, ContractTerms)
+    assert terms.services[0].ready == ready
+
+
+def test_a_workspace_of_exactly_its_cap_is_checked_against_the_pair() -> None:
+    workspace = "w" * WORKSPACE_BYTES
+    service = SERVICE | {"workspace": workspace}
+    step = STEP | {"workspace": workspace}
+    contract = VALID | {"services": [service], "steps": [step]}
+    terms = read_contract(contract, (workspace, "client"))
+    assert isinstance(terms, ContractTerms)
+    assert (terms.services[0].workspace_id, terms.steps[0].workspace_id) == (workspace, workspace)
 
 
 @pytest.mark.parametrize(
