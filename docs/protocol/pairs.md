@@ -31,8 +31,15 @@ A `Snapshot`'s `pairs` are the pairs with a side in the attached workspace, each
 first kept; a pair only owned by the workspace, or between two others, isn't among them. Every
 snapshot of the workspace fills them, the open session's and a saved one's read-only view alike,
 read from the store just before the transcript, so a change made meanwhile is in the
-transcript. They're empty by default, for an older peer, without a store of pairs, and when the
-store can't be read.
+transcript. They're empty by default, for an older peer, and without a store of pairs.
+
+When the store can't be read, as when its database is locked or corrupt or a pair's row can't
+be decoded, the snapshot's `pairs` are empty, the rest of it is published as ever, and an
+`ErrorOccurred` coded `internal` follows it, after any saying the transcript couldn't be read,
+to the attaching connection alone: `The pairs of tasks couldn't be read, so none are shown:
+<why>`, worded by `word_unread_pairs` (`orbit.agent.domain.pair_proposals`). So a frontend
+attaching to the open session or viewing a saved one knows its empty pairs may not be the
+workspace's, where before it couldn't tell them from none.
 
 `PairChanged` goes out, into the open session of each side's workspace, as a planner proposes a
 pair, as the pair is accepted or given up, and as its contract is edited, which sends

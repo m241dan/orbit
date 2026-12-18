@@ -1,7 +1,7 @@
 """A ``propose_paired_task`` call's rules: its arguments read, the workspaces its contract
 names resolved to ids, why a proposal is refused and how that's said, the pair it starts, how a
-draft pair is accepted, given up or has its contract revised, and what the planner is told of
-it."""
+draft pair is accepted, given up or has its contract revised, what the planner is told of
+it, and what a frontend is told when the pairs can't be read."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -277,6 +277,12 @@ def describe_pair(pair: TaskPair, contract_version: int) -> PairChanged:
         messages_used=pair.messages_used,
         revisions_used=pair.revisions_used,
     )
+
+
+def word_unread_pairs(reason: str) -> str:
+    """What tells a frontend why a snapshot shows no pairs of tasks: they couldn't be read, for
+    ``reason``."""
+    return f"The pairs of tasks couldn't be read, so none are shown: {reason}"
 
 
 def word_pair_proposed(proposed: PairProposed) -> str:

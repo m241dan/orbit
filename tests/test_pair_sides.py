@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
@@ -16,12 +17,13 @@ from orbit.agent.domain.pair_proposals import (
     PAIRS_UNAVAILABLE,
     PairProposed,
     word_proposal_refusal,
+    word_unread_pairs,
 )
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import refuse_unready
-from orbit.protocol import CODER, PLANNER, ErrorOccurred, Event, PairChanged
+from orbit.protocol import CODER, INTERNAL, PLANNER, ErrorOccurred, Event, PairChanged
 from tests.agent_fakes import ROLES, agents_for
 from tests.pair_fakes import FakePairStore
 
@@ -217,15 +219,18 @@ async def test_a_workspace_owning_a_pair_without_a_side_in_it_isnt_told_of_it() 
     pairs, store, _, _ = await proposed()
     store.pairs["p1"] = replace(store.pairs["p1"], owner_workspace_id="third")
 
-    assert await pairs.describe_pairs("third") == ()
-    assert [pair.pair_id for pair in await pairs.describe_pairs("api")] == ["p1"]
+    assert await pairs.describe_pairs("third") == PairsRead()
+    assert [pair.pair_id for pair in (await pairs.describe_pairs("api")).pairs] == ["p1"]
 
 
-async def test_pairs_that_cant_be_read_are_described_as_none() -> None:
+async def test_pairs_that_cant_be_read_are_described_as_none_saying_why() -> None:
     pairs, store, _, _ = await proposed()
     store.read_failure = ReadFailed("database is locked")
 
-    assert await pairs.describe_pairs("api") == ()
+    message = word_unread_pairs("database is locked")
+    assert await pairs.describe_pairs("api") == PairsRead(
+        error=ErrorOccurred(code=INTERNAL, message=message)
+    )
 
 
 def disable_coder(side: HandSide) -> None:

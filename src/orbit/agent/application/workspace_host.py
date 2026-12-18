@@ -64,7 +64,7 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.outbox import Outbox, Shown
+from orbit.agent.application.outbox import Outbox, PairsRead, Shown
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
@@ -193,7 +193,6 @@ from orbit.protocol import (
     ListReports,
     NewSession,
     Notice,
-    PairChanged,
     RenameSession,
     ResumeStorage,
     Settings,
@@ -967,11 +966,11 @@ class WorkspaceHost:
         )
         return SessionViews(parts)
 
-    async def _describe_pairs(self) -> tuple[PairChanged, ...]:
+    async def _describe_pairs(self) -> PairsRead:
         """The pairs of tasks with a side in this workspace, as the control plane's pairs
         tell them; none until they're given."""
         pairs = self.task_pairs
-        return () if pairs is None else await pairs.describe_pairs(self._workspace_id)
+        return PairsRead() if pairs is None else await pairs.describe_pairs(self._workspace_id)
 
     def _session_activity(self) -> SessionActivity:
         """What reads what's in progress in the open session."""

@@ -8,7 +8,7 @@ from pathlib import PurePath
 from typing import Protocol, Unpack
 
 from orbit.agent.application.lane_runner import Lanes
-from orbit.agent.application.outbox import Shown, Transcript
+from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity, CheckPlace
@@ -180,7 +180,7 @@ class Snapshotting(Protocol):
     """The views, as they read the workspace's pairs of tasks and make a snapshot of a
     session's own parts and the workspace's."""
 
-    async def read_pairs(self) -> tuple[PairChanged, ...]: ...
+    async def read_pairs(self) -> PairsRead: ...
 
     def snapshot(
         self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]
@@ -313,7 +313,7 @@ class SessionSnapshots:
 
     async def snapshot(self, last_active: datetime | None = None) -> Shown:
         """The session open, last active at ``last_active``, as it stands now, with its latest
-        events, and why it shows none if they can't be read."""
+        events, and why it shows no events or no pairs if they can't be read."""
         parts = self._parts
         # Read before the transcript, which holds any change to them made meanwhile.
         pairs = await parts.views.read_pairs()
@@ -322,7 +322,7 @@ class SessionSnapshots:
         panel = self._panel_shown()
         state = parts.states.of(parts.session())
         snapshot = parts.views.snapshot(
-            pairs,
+            pairs.pairs,
             session=parts.switcher.summary(last_active),
             settings=parts.settings.current,
             role_settings={role: parts.settings.of(role) for role in parts.seats.names},
@@ -346,7 +346,7 @@ class SessionSnapshots:
             merge_holds=state.merge_holds,
             waiting_to_merge=state.waiting_to_merge,
         )
-        return Shown(snapshot, transcript.error)
+        return Shown(snapshot, transcript.error, pairs.error)
 
     def _busy(self) -> dict[BusyLane, bool]:
         """Whether each lane is busy, by name: the work lane, the conversational roles' and those

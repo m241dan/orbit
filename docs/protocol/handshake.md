@@ -158,4 +158,6 @@ A frontend replaces the conversation it shows with every Snapshot's transcript, 
 shows where the session left off and a switch shows the session switched to.
 When the log can't be read, the transcript is empty, the Snapshot's `transcript_unread` says why
 (it's empty otherwise, and for an older peer), and an `ErrorOccurred` coded `internal` follows the
-Snapshot, saying the conversation's events couldn't be read and why.
+Snapshot, saying the conversation's events couldn't be read and why. When the workspace's
+[pairs of tasks](pairs.md) can't be read, another `ErrorOccurred` coded `internal` follows, saying
+so.

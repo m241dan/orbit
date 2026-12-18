@@ -18,6 +18,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     EventEnvelope,
+    PairChanged,
     Snapshot,
 )
 from orbit.tracing import NoTelemetry, Telemetry
@@ -41,6 +42,15 @@ class Transcript:
         return "" if self.error is None else self.error.message
 
 
+@dataclass(frozen=True)
+class PairsRead:
+    """The ``pairs`` of tasks with a side in a workspace, each as it now stands; none when they
+    couldn't be read, with the ``error`` saying so."""
+
+    pairs: tuple[PairChanged, ...] = ()
+    error: ErrorOccurred | None = None
+
+
 type HistoryEnd = Literal["more", "start", "trimmed"]
 """Where a page of a session's history ends: before earlier shown events that remain, at the
 session's start, or at the start of a log that earlier events were trimmed from."""
@@ -56,17 +66,20 @@ class HistoryRead:
 
 @dataclass(frozen=True)
 class Shown:
-    """A session's ``snapshot``, and the ``error``, if any, to publish after it: why its
-    transcript is empty though the session's conversation may not be."""
+    """A session's ``snapshot``, and the errors, if any, to publish after it: the ``error``
+    saying why its transcript is empty though the session's conversation may not be, and the
+    ``pairs_error`` saying why it shows no pairs of tasks though the workspace may have some."""
 
     snapshot: Snapshot
     error: ErrorOccurred | None = None
+    pairs_error: ErrorOccurred | None = None
 
     async def publish(self, send: Callable[[Event], Awaitable[None]]) -> None:
-        """Publish the snapshot with ``send``, then the error, if there is one."""
+        """Publish the snapshot with ``send``, then each error there is."""
         await send(self.snapshot)
-        if self.error is not None:
-            await send(self.error)
+        for error in (self.error, self.pairs_error):
+            if error is not None:
+                await send(error)
 
 
 def _unread(error: ReadFailed) -> Transcript:

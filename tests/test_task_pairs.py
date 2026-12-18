@@ -9,7 +9,7 @@ from typing import Any
 
 from orbit.agent import ControlPlane
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.ports import Reply
+from orbit.agent.application.ports import ReadFailed, Reply
 from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.pair_proposals import (
@@ -27,6 +27,7 @@ from orbit.agent.domain.roles import disabled_note
 from orbit.agent.domain.run_images import refuse_unready
 from orbit.protocol import (
     CODER,
+    INTERNAL,
     INVALID,
     NOT_CONFIGURED,
     PAIRED_ORIGIN,
@@ -41,6 +42,7 @@ from orbit.protocol import (
     ContractService,
     ContractStep,
     EditContract,
+    ErrorOccurred,
     Event,
     NewSession,
     Notice,
@@ -57,10 +59,21 @@ from orbit.protocol.pairs import (
     UNKNOWN_PAIR,
     word_contract_edit_refusal,
 )
-from tests.agent_fakes import ROLES, Call, Script, board_of, of_type
+from tests.agent_fakes import (
+    HELLO,
+    ROLES,
+    Call,
+    FakeStore,
+    Script,
+    attach_to,
+    board_of,
+    connect,
+    of_type,
+)
 from tests.connection_helpers import joined, received, say, until
 from tests.habitat_hosts import detection_of
 from tests.pair_fakes import FakePairStore, Side, failing_storage, habitat_of, serving, side
+from tests.session_builders import saved
 from tests.waiting import eventually
 
 CONTRACT: dict[str, Any] = {
@@ -708,3 +721,57 @@ async def test_a_pair_between_two_other_workspaces_isnt_in_the_snapshot() -> Non
     assert [pair.pair_id for pair in api_snapshot.pairs] == ["p1"]
     for each in (api, client, third):
         await each.host.close()
+
+
+UNREAD_PAIRS = ErrorOccurred(
+    code=INTERNAL,
+    message="The pairs of tasks couldn't be read, so none are shown: database is locked",
+)
+
+
+def after_snapshot(events: list[Event]) -> list[Event]:
+    """The events after the first snapshot in ``events``, and that snapshot first."""
+    at = next(i for i, event in enumerate(events) if isinstance(event, Snapshot))
+    return events[at:]
+
+
+async def test_attaching_while_pairs_cant_be_read_gets_the_snapshot_then_says_why() -> None:
+    paired = await pairing()
+    paired.store.read_failure = ReadFailed("database is locked")
+
+    connection = await joined(paired.plane, "late", host=paired.api.host)
+    snapshot, *then = after_snapshot(await until(connection, of_type(ErrorOccurred)))
+
+    assert isinstance(snapshot, Snapshot)
+    assert (snapshot.pairs, then) == ((), [UNREAD_PAIRS])
+    await paired.close()
+
+
+async def test_viewing_a_saved_session_while_pairs_cant_be_read_says_why() -> None:
+    store = FakePairStore()
+    kept = FakeStore()
+    kept.saved = [saved("auth")]
+    api, client = side("api", store=kept), side("client")
+    plane = await serving(store, api, client)
+    store.read_failure = ReadFailed("database is locked")
+    connection = connect(plane)
+    await say(connection, "late", HELLO)
+
+    await say(connection, "late-attach", attach_to(api.host, "auth"))
+    snapshot, *then = after_snapshot(await until(connection, of_type(ErrorOccurred)))
+
+    assert isinstance(snapshot, Snapshot)
+    assert (snapshot.session.id, snapshot.pairs, then) == ("auth", (), [UNREAD_PAIRS])
+    await api.host.close()
+    await client.host.close()
+
+
+async def test_attaching_while_pairs_can_be_read_says_nothing_of_them() -> None:
+    paired = await pairing()
+
+    connection = await joined(paired.plane, "late", host=paired.api.host)
+    events = await until(connection, of_type(Snapshot))
+    events += await received(connection)
+
+    assert not any(isinstance(event, ErrorOccurred) for event in events)
+    await paired.close()

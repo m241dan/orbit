@@ -102,13 +102,14 @@ def side(
     *,
     habitat: HabitatRecord | None = None,
     habitats: HabitatSettings = ON,
+    store: FakeStore | None = None,
     **options: Any,
 ) -> Side:
     """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile,
     keeping ``habitat`` as its habitat, proven unless given, with ``habitats`` on unless given,
-    its sessions ``<id>-1``, ``<id>-2`` and so on, and the ``options`` :func:`session_for`
-    takes."""
-    store = FakeStore()
+    in ``store``, a new one unless given, its sessions ``<id>-1``, ``<id>-2`` and so on, and the
+    ``options`` :func:`session_for` takes."""
+    store = store or FakeStore()
     numbers = count(1)
     store.habitat_kept = habitat or habitat_of(workspace_id)
     host, _, launcher = session_for(

@@ -7,7 +7,7 @@ from typing import NotRequired, TypedDict, Unpack
 
 from orbit.agent.application.connection import Connections, SessionConnection
 from orbit.agent.application.keeper import SessionKeeper
-from orbit.agent.application.outbox import Outbox, Shown
+from orbit.agent.application.outbox import Outbox, PairsRead, Shown
 from orbit.agent.application.session_state import SessionStates
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.storage_halt import StorageHalt
@@ -112,7 +112,8 @@ class ViewParts:
     sessions' ``states``, the ``settings``, the ``live`` snapshot of the open session, the
     storage ``halt``, the ``takeover`` saying whether the orbit is read-only and the
     repository offered, the workspace's current ``habitat``, if it has one, and what reads the
-    ``pairs`` of tasks with a side in the workspace, each as it now stands."""
+    ``pairs`` of tasks with a side in the workspace, each as it now stands, or why they can't
+    be."""
 
     keeper: SessionKeeper
     events: Outbox
@@ -123,7 +124,7 @@ class ViewParts:
     halt: StorageHalt
     takeover: Takeover
     habitat: Callable[[], HabitatChanged | None]
-    pairs: Callable[[], Awaitable[tuple[PairChanged, ...]]]
+    pairs: Callable[[], Awaitable[PairsRead]]
 
 
 class SessionViews:
@@ -250,8 +251,9 @@ class SessionViews:
         assert named is not None  # An empty name is refused.
         self._parts.connections.renamed(SessionRef(id=session_id, name=named))
 
-    async def read_pairs(self) -> tuple[PairChanged, ...]:
-        """The pairs of tasks with a side in the workspace, each as it now stands."""
+    async def read_pairs(self) -> PairsRead:
+        """The pairs of tasks with a side in the workspace, each as it now stands, or why they
+        can't be read."""
         return await self._parts.pairs()
 
     def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
@@ -275,13 +277,14 @@ class SessionViews:
 
     async def _view(self, record: SessionRecord) -> Shown:
         """The read-only view of the session saved as ``record``: as it was saved, with its last
-        logged events, nothing running in it, and why it shows none if they can't be read."""
+        logged events, nothing running in it, and why it shows no events or no pairs if they
+        can't be read."""
         parts = self._parts
         # Read before the transcript, which holds any change to them made meanwhile.
         pairs = await self.read_pairs()
         transcript = await parts.events.transcript(record.id)
         view = self.snapshot(
-            pairs,
+            pairs.pairs,
             session=summarize(record),
             settings=record.role_settings.get(PLANNER, Settings()),
             role_settings=dict(record.role_settings),
@@ -300,7 +303,7 @@ class SessionViews:
             role_spent=record.role_spent,
             caused_spent=record.caused_spent,
         )
-        return Shown(view, transcript.error)
+        return Shown(view, transcript.error, pairs.error)
 
 
 def attached_to(session_id: str, connections: list[SessionConnection]) -> list[SessionConnection]:

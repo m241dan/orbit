@@ -15,7 +15,7 @@ from orbit.agent.application.host_views import (
     SnapshotParts,
 )
 from orbit.agent.application.lane_runner import Lanes
-from orbit.agent.application.outbox import Shown, Transcript
+from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity, CheckPlace
@@ -172,8 +172,8 @@ class FakeStates:
 
 
 class FakeViews:
-    async def read_pairs(self) -> tuple[PairChanged, ...]:
-        return ()
+    async def read_pairs(self) -> PairsRead:
+        return PairsRead()
 
     def snapshot(self, pairs: tuple[PairChanged, ...], **session: Unpack[SessionParts]) -> Snapshot:
         return Snapshot(model_choices=(), pairs=pairs, **session)

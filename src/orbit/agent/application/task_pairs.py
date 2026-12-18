@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -33,6 +34,7 @@ from orbit.agent.domain.pair_proposals import (
     start_pair,
     word_other_side_refusal,
     word_proposal_refusal,
+    word_unread_pairs,
     write_first_contract,
 )
 from orbit.agent.domain.pairs import (
@@ -50,12 +52,12 @@ from orbit.agent.domain.run_images import check_role_work
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
 from orbit.protocol import (
     CODER,
+    INTERNAL,
     PAIRED_ORIGIN,
     ContractChanged,
     EditContract,
     ErrorOccurred,
     Event,
-    PairChanged,
     TaskSpec,
 )
 from orbit.protocol.pairs import (
@@ -304,16 +306,19 @@ class TaskPairs:
         await self._publish(pair, changed)
         await self._tell(pair, edited.version)
 
-    async def describe_pairs(self, workspace_id: str) -> tuple[PairChanged, ...]:
+    async def describe_pairs(self, workspace_id: str) -> PairsRead:
         """The pairs with a side in the workspace ``workspace_id``, each as it now stands, its
         contract at its latest version, in the order they were first kept; none if they can't
-        be read."""
+        be read, with the error saying why."""
         try:
             kept = await self._store.find_pairs_of_workspace(workspace_id)
             sided = [pair for pair in kept if _has_side_in(pair, workspace_id)]
-            return tuple([describe_pair(pair, await self._find_version(pair)) for pair in sided])
-        except ReadFailed:
-            return ()
+            described = [describe_pair(pair, await self._find_version(pair)) for pair in sided]
+            return PairsRead(tuple(described))
+        except ReadFailed as exc:
+            return PairsRead(
+                error=ErrorOccurred(code=INTERNAL, message=word_unread_pairs(str(exc)))
+            )
 
     async def _find_version(self, pair: TaskPair) -> int:
         """The latest version of ``pair``'s contract, 1 if none is kept."""
