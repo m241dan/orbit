@@ -15,11 +15,14 @@ from orbit.agent.domain.contract_changes import (
     UNKNOWN_PAIR,
     ChangeRequest,
     Escalated,
+    EscalationEnds,
     Revised,
     Revision,
     RevisionRefusal,
+    SideEnd,
     add_contract_change,
     check_revisable,
+    find_side_end,
     name_revision_workspaces,
     read_change_request,
     read_revision,
@@ -47,6 +50,7 @@ API = TaskRef("api", "api-1", "3")
 CLIENT = TaskRef("client", "client-1", "1")
 PAIR = TaskPair("p1", "api", API, CLIENT, "c1", "working", 0, 0)
 V1 = Contract("c1", "p1", 1, "GET /items returns a list.\n", {"api.yaml": "a: 1\n"}, (), ())
+BOTH = EscalationEnds("given_up", "given_up")
 TERMS = ContractTerms("GET /items returns a page.\n", {"api.yaml": "a: 2\n"}, (), ())
 SENT_AT = datetime(2026, 12, 18, 9, 30, 5, tzinfo=UTC)
 REQUEST = ChangeRequest("Page the items by cursor.", "The list is too long.")
@@ -190,19 +194,86 @@ def test_each_refusal_says_why(reason: RevisionRefusal, words: str) -> None:
     assert word_revision_refusal(reason, "p9") == words
 
 
-def test_a_revision_and_an_escalation_are_said_to_the_planner() -> None:
+def test_a_revision_is_said_to_the_planner() -> None:
     assert word_revised(replace(V1, version=2)) == (
         "Revised the contract of pair p1 to version 2; each side is told the change on its next"
         " call to orbit."
     )
-    assert word_escalated(PAIR).startswith("Pair p1 is escalated: its contract changed too")
 
 
-def test_the_escalation_notice_names_both_tasks_and_asks_the_owner() -> None:
-    assert word_escalation_notice(replace(PAIR, state="escalated")) == (
+@pytest.mark.parametrize(
+    ("given_up", "verifying", "end"),
+    [
+        (True, False, "given_up"),
+        (False, False, "idle"),
+        (False, True, "verifying"),
+        (True, True, "verifying"),
+    ],
+)
+def test_a_served_sides_end_is_verifying_over_given_up_over_idle(
+    given_up: bool, verifying: bool, end: SideEnd
+) -> None:
+    assert find_side_end(given_up, verifying) == end
+
+
+def test_an_escalation_giving_up_both_sides_says_so_to_the_planner() -> None:
+    assert word_escalated(PAIR, BOTH) == (
+        "Pair p1 is escalated: its contract changed too often, so this change wasn't applied."
+        " Both sides' tasks are given up with their work kept, and the owner decides how to go"
+        " on."
+    )
+
+
+def test_the_escalation_notice_giving_up_both_names_both_tasks_and_asks_the_owner() -> None:
+    assert word_escalation_notice(replace(PAIR, state="escalated"), BOTH) == (
         "Pair p1's contract changed too often, so the pair is escalated: the provider's task 3 in"
         " workspace 'api' and the consumer's task 1 in workspace 'client' were given up with"
         " their work kept. Decide how to go on."
+    )
+
+
+@pytest.mark.parametrize(
+    ("ends", "planner", "notice"),
+    [
+        (
+            EscalationEnds("given_up", "verifying"),
+            "The provider's task 3 in workspace 'api' is given up with its work kept; the"
+            " consumer's task 1 in workspace 'client' isn't given up, as orbit is verifying its"
+            " work.",
+            "the provider's task 3 in workspace 'api' was given up with its work kept, and the"
+            " consumer's task 1 in workspace 'client' wasn't given up, as orbit is verifying its"
+            " work.",
+        ),
+        (
+            EscalationEnds("not_served", "given_up"),
+            "The provider's task 3 in workspace 'api' isn't given up, as its workspace isn't"
+            " served with the pair's session open; the consumer's task 1 in workspace 'client'"
+            " is given up with its work kept.",
+            "the provider's task 3 in workspace 'api' wasn't given up, as its workspace isn't"
+            " served with the pair's session open, and the consumer's task 1 in workspace"
+            " 'client' was given up with its work kept.",
+        ),
+        (
+            EscalationEnds("idle", "not_served"),
+            "The provider's task 3 in workspace 'api' isn't given up, as it had nothing running"
+            " or waiting to run; the consumer's task 1 in workspace 'client' isn't given up, as"
+            " its workspace isn't served with the pair's session open.",
+            "the provider's task 3 in workspace 'api' wasn't given up, as it had nothing running"
+            " or waiting to run, and the consumer's task 1 in workspace 'client' wasn't given"
+            " up, as its workspace isn't served with the pair's session open.",
+        ),
+    ],
+)
+def test_an_escalation_not_giving_up_both_names_each_side_and_why(
+    ends: EscalationEnds, planner: str, notice: str
+) -> None:
+    assert word_escalated(PAIR, ends) == (
+        "Pair p1 is escalated: its contract changed too often, so this change wasn't applied."
+        f" {planner} The owner decides how to go on."
+    )
+    assert word_escalation_notice(PAIR, ends) == (
+        f"Pair p1's contract changed too often, so the pair is escalated: {notice} Decide how to"
+        " go on."
     )
 
 

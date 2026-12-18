@@ -4,7 +4,7 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from orbit.agent.domain.endings import INTERRUPTED
+from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
@@ -20,6 +20,7 @@ from orbit.protocol import (
     PLANNER_ORIGIN,
     QUEUED_STATUSES,
     REVIEW_ORIGIN,
+    STILL_TO_RUN_STATUSES,
     UNKNOWN,
     UNSETTLED_STATUSES,
     FindingState,
@@ -38,6 +39,9 @@ from orbit.protocol import (
 LEFT_BY_RUN_STATUSES: frozenset[TaskStatus] = (
     ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | ENDED_FOR_GOOD_STATUSES
 )
+
+# Statuses of a task waiting to run: still to run, or cut short, which a run runs again.
+WAITING_STATUSES: frozenset[TaskStatus] = STILL_TO_RUN_STATUSES - ACTIVE_STATUSES
 
 # What clears a task's reason for ending badly.
 _NO_REASON = {"reason": "", "reason_detail": ""}
@@ -295,6 +299,22 @@ class TaskBoard:
         at a task that's no longer on the board."""
         fixed = self.find(state.fixes)
         return (state.id,) if fixed is None else (state.id, *self.list_fixed(fixed))
+
+    def list_fixes(self, task_id: str) -> tuple[TaskState, ...]:
+        """Task ``task_id``, if it's on the board, and every task fixing it, down the chain of
+        fixes, in run order."""
+        return tuple(state for state in self._tasks if task_id in self.list_fixed(state))
+
+    def give_up_waiting(self, task_id: str, reason: str, now: datetime) -> tuple[str, ...]:
+        """Give up task ``task_id`` and each fix of it waiting to run, pending or cut short, at
+        ``now`` for ``reason``, so none runs again; returns their ids."""
+        waiting = tuple(
+            state.id for state in self.list_fixes(task_id) if state.status in WAITING_STATUSES
+        )
+        line, detail = gave_up(reason)
+        for each in waiting:
+            self.finish(each, "gave_up", now, line, detail)
+        return waiting
 
     def find(self, task_id: str | None) -> TaskState | None:
         """Task ``task_id``, or None if there's no such task on the board."""

@@ -40,6 +40,21 @@ NO_PAIR_ID = "revise_contract needs the id of the pair whose contract it changes
 ESCALATED_REASON = "The pair's contract changed too often; the owner decides how to go on."
 """Why both sides' tasks of an escalated pair are given up."""
 
+SideEnd = Literal["given_up", "verifying", "idle", "not_served"]
+"""How escalating a pair ended a side's task: given up, running or waiting to run, its work
+kept; left to finish as orbit verifies its work; with nothing running or waiting to run to give
+up; or not reached, as its workspace isn't served with the pair's session open."""
+
+
+@dataclass(frozen=True)
+class EscalationEnds:
+    """How escalating a pair ended each side's task: the ``provider``'s and the
+    ``consumer``'s."""
+
+    provider: SideEnd
+    consumer: SideEnd
+
+
 RevisionRefusal = Literal["unknown_pair", "pair_not_live", "pair_escalated"]
 """Why a ``revise_contract`` call is refused: the planner owns no such pair, the pair isn't
 worked on or integrated, or it's escalated."""
@@ -205,24 +220,87 @@ def word_revised(contract: Contract) -> str:
     )
 
 
-def word_escalated(pair: TaskPair) -> str:
-    """What tells the planner its ``revise_contract`` escalated ``pair`` instead of applying."""
-    return (
+def find_side_end(given_up: bool, verifying: bool) -> SideEnd:
+    """How escalating a pair ended a served side's task, as its giving up went: ``verifying``
+    if orbit still verifies the work of the task or a fix of it, whatever else was
+    ``given_up``, else ``given_up`` if a run or a waiting task was, else ``idle``."""
+    if verifying:
+        return "verifying"
+    return "given_up" if given_up else "idle"
+
+
+def word_escalated(pair: TaskPair, ends: EscalationEnds) -> str:
+    """What tells the planner its ``revise_contract`` escalated ``pair`` instead of applying,
+    and how each side's task ended, as ``ends`` says."""
+    start = (
         f"Pair {pair.id} is escalated: its contract changed too often, so this change wasn't"
-        " applied. Both sides' tasks are given up with their work kept, and the owner decides"
-        " how to go on."
+        " applied."
     )
+    if _is_both_given_up(ends):
+        return (
+            f"{start} Both sides' tasks are given up with their work kept, and the owner decides"
+            " how to go on."
+        )
+    sides = "; ".join(
+        f"{_name_side(name, ref)} {_SIDE_IS[end]}" for name, ref, end in _list_ends(pair, ends)
+    )
+    return f"{start} {sides[0].upper()}{sides[1:]}. The owner decides how to go on."
 
 
-def word_escalation_notice(pair: TaskPair) -> str:
-    """What tells each workspace of ``pair`` that it's escalated, asking the owner to decide."""
-    provider, consumer = pair.provider, pair.consumer
+def word_escalation_notice(pair: TaskPair, ends: EscalationEnds) -> str:
+    """What tells each workspace of ``pair`` that it's escalated, and how each side's task
+    ended, as ``ends`` says, asking the owner to decide."""
+    start = f"Pair {pair.id}'s contract changed too often, so the pair is escalated:"
+    if _is_both_given_up(ends):
+        provider, consumer = (_name_side(name, ref) for name, ref, _ in _list_ends(pair, ends))
+        return (
+            f"{start} {provider} and {consumer} were given up with their work kept. Decide how"
+            " to go on."
+        )
+    sides = ", and ".join(
+        f"{_name_side(name, ref)} {_SIDE_WAS[end]}" for name, ref, end in _list_ends(pair, ends)
+    )
+    return f"{start} {sides}. Decide how to go on."
+
+
+def _is_both_given_up(ends: EscalationEnds) -> bool:
+    """Whether ``ends`` has each side's task given up."""
+    return ends.provider == ends.consumer == "given_up"
+
+
+def _list_ends(pair: TaskPair, ends: EscalationEnds) -> tuple[tuple[str, TaskRef, SideEnd], ...]:
+    """Each side of ``pair``, the provider first: its name, its task and how ``ends`` says it
+    ended."""
     return (
-        f"Pair {pair.id}'s contract changed too often, so the pair is escalated: the provider's"
-        f" task {provider.task_id} in workspace {provider.workspace_id!r} and the consumer's"
-        f" task {consumer.task_id} in workspace {consumer.workspace_id!r} were given up with"
-        " their work kept. Decide how to go on."
+        ("provider", pair.provider, ends.provider),
+        ("consumer", pair.consumer, ends.consumer),
     )
+
+
+def _name_side(name: str, ref: TaskRef) -> str:
+    """The words naming the side ``name``'s task, ``ref``."""
+    return f"the {name}'s task {ref.task_id} in workspace {ref.workspace_id!r}"
+
+
+_WHY_NOT: dict[SideEnd, str] = {
+    "given_up": "",
+    "verifying": "orbit is verifying its work",
+    "idle": "it had nothing running or waiting to run",
+    "not_served": "its workspace isn't served with the pair's session open",
+}
+"""Why a side's task wasn't given up, by how it ended."""
+
+_SIDE_IS: dict[SideEnd, str] = {
+    end: "is given up with its work kept" if end == "given_up" else f"isn't given up, as {why}"
+    for end, why in _WHY_NOT.items()
+}
+"""What the planner is told of a side's task, by how it ended."""
+
+_SIDE_WAS: dict[SideEnd, str] = {
+    end: "was given up with its work kept" if end == "given_up" else f"wasn't given up, as {why}"
+    for end, why in _WHY_NOT.items()
+}
+"""What each workspace is told of a side's task, by how it ended."""
 
 
 def word_contract_change(seen: Contract, latest: Contract) -> str | None:

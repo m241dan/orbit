@@ -9,7 +9,15 @@ A call to a proxied tool, one of an MCP server's, goes to the desk's :class:`Too
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -350,7 +358,7 @@ class CallTarget(Protocol):
 class GivesUp(Protocol):
     """A run whose task orbit can give up, stopping its agent, as a coder's can."""
 
-    async def end_given_up(self, reason: str) -> None: ...
+    async def end_given_up(self, reason: str) -> bool: ...
 
 
 class AgentDesk:
@@ -700,18 +708,27 @@ class AgentDesk:
         sent = await self.peer_mail.request_change(pairing, request)
         return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
 
-    async def give_up_pair(self, pair_id: str, reason: str) -> None:
+    async def give_up_pair(self, pair_id: str, task_ids: Collection[str], reason: str) -> bool:
         """Give up the task of each running agent whose task is a side of the pair
-        ``pair_id``, or fixes one, for ``reason``, stopping it, as its run's
-        :meth:`GivesUp.end_given_up` does."""
+        ``pair_id``, or fixes one, or is one of ``task_ids``, for ``reason``, stopping it, as
+        its run's :meth:`GivesUp.end_given_up` does; returns whether any was given up."""
         runs: list[object] = [
-            self._runs.get(agent_id)
-            for agent_id, pairing in self._pairings.items()
-            if pairing.pair.id == pair_id
+            run
+            for agent_id, run in self._runs.items()
+            if self._is_pair_work(agent_id, pair_id, task_ids)
         ]
         stoppable = [run for run in runs if isinstance(run, GivesUp)]
-        for each in stoppable:
-            await each.end_given_up(reason)
+        ended = [await each.end_given_up(reason) for each in stoppable]
+        return any(ended)
+
+    def _is_pair_work(self, agent_id: str, pair_id: str, task_ids: Collection[str]) -> bool:
+        """Whether running agent ``agent_id`` works on the pair ``pair_id``, as its pairing
+        says, or on one of ``task_ids``, as it may before it's launched."""
+        pairing = self._pairings.get(agent_id)
+        agent = self.find(agent_id)
+        return (pairing is not None and pairing.pair.id == pair_id) or (
+            agent is not None and agent.task_id in task_ids
+        )
 
     def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
         """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's

@@ -117,7 +117,6 @@ from orbit.agent.application.task_pairs import (
     PairSide,
     PeerMail,
     TaskPairs,
-    give_up_nothing,
 )
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
@@ -139,6 +138,7 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
+from orbit.agent.domain.contract_changes import SideEnd, find_side_end
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
@@ -888,9 +888,30 @@ class WorkspaceHost:
             self._lanes.kick_for,
             self._is_habitat_ready,
             lambda text: self._seats.planner.deliver(text, None),
-            give_up_nothing if self._desk is None else self._desk.give_up_pair,
+            self._give_up_pair,
             self._write_contract,
         )
+
+    async def _give_up_pair(self, pair_id: str, task_id: str, reason: str) -> SideEnd:
+        """Give up task ``task_id``, this workspace's side of the pair ``pair_id``, for
+        ``reason``: it and each fix of it waiting to run first, so none starts unpaired, their
+        waits for the habitat dropped, then each agent running on the pair or on one of them,
+        stopped as :meth:`AgentDesk.give_up_pair` does; returns how that ended, as
+        :func:`find_side_end` says."""
+        now = self._tasks.now()
+        waiting = await self._tasks.change(
+            lambda board: board.give_up_waiting(task_id, reason, now)
+        )
+        for each in waiting:
+            await self._turns.drop_task(each)
+        fixes = self._tasks.board.list_fixes(task_id)
+        desk = self._desk
+        ids = [state.id for state in fixes]
+        stopped = desk is not None and await desk.give_up_pair(pair_id, ids, reason)
+        verifying = any(
+            state.status == "verifying" for state in self._tasks.board.list_fixes(task_id)
+        )
+        return find_side_end(bool(waiting) or stopped, verifying)
 
     def _find_side_habitat(self) -> SideHabitat:
         """Where the workspace's habitat stands for a pair, as

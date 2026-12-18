@@ -20,6 +20,7 @@ from orbit.agent.domain.contract_changes import (
     PAIR_ESCALATED,
     PAIR_NOT_LIVE,
     UNKNOWN_PAIR,
+    EscalationEnds,
     word_escalated,
     word_escalation_notice,
     word_revised,
@@ -76,6 +77,7 @@ V2: dict[str, Any] = {
 }
 V3: dict[str, Any] = {"text": "GET /items returns a page of 50."}
 V4: dict[str, Any] = {"text": "GET /items returns a page of 20."}
+BOTH = EscalationEnds("given_up", "given_up")
 
 
 @dataclass
@@ -305,7 +307,7 @@ async def test_the_revision_reaching_the_limit_escalates_the_pair_unapplied() ->
     refusal = word_revision_refusal(PAIR_ESCALATED, pair.id)
     assert run.revised[1:] == [
         Reply(word_revised(v3)),
-        Reply(word_escalated(pair), is_error=True),
+        Reply(word_escalated(pair, BOTH), is_error=True),
         Reply(refusal, is_error=True),
     ]
     assert (pair.state, pair.revisions_used) == ("escalated", 2)
@@ -317,7 +319,7 @@ async def test_an_escalation_stops_both_sides_and_tells_both_workspaces() -> Non
     run = await escalating()
     pair = run.paired.pair
 
-    notice = Notice(message=word_escalation_notice(pair))
+    notice = Notice(message=word_escalation_notice(pair, BOTH))
     for kept in both(run):
         assert notice in logged(kept)
         changed = of_kind(kept, PairChanged)[-1]
@@ -410,8 +412,8 @@ async def test_a_side_orbit_is_verifying_as_the_pair_escalates_finishes_its_veri
     steps.gate = asyncio.Event()
     asked, revised = asyncio.Event(), list[Reply]()
     store = FakePairStore()
-    one = Limits(contract_revisions=1)
-    api = side("api", limits=one, verification=verified(steps))
+    one, api_store = Limits(contract_revisions=1), FakeStore()
+    api = side("api", limits=one, verification=verified(steps), store=api_store)
     client = side("client", limits=one)
     api_played, client_played = Played([]), Played([])
     api.launcher.scripts = [claims_done_then_holds(api_played, asked)]
@@ -434,8 +436,11 @@ async def test_a_side_orbit_is_verifying_as_the_pair_escalates_finishes_its_veri
         timeout=WAIT,
     )
 
+    ends = EscalationEnds("verifying", "given_up")
     assert paired.pair.state == "escalated"
-    assert revised == [Reply(word_escalated(paired.pair), is_error=True)]
+    assert revised == [Reply(word_escalated(paired.pair, ends), is_error=True)]
+    notice = Notice(message=word_escalation_notice(paired.pair, ends))
+    assert notice in logged(api_store)
     await paired.close()
 
 

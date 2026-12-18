@@ -1,8 +1,9 @@
 """``TaskPairs``' contract changes over sides made by hand: a request once the pair no longer
 works or with its owner not served, a revision naming no pair or with a contract that isn't
 valid, a version the store fails to keep with its count kept and told to neither side, the files
-of each version written on both sides, both sides' running agents given up as the pair
-escalates, and the refusals where there are no pairs."""
+of each version written on both sides, both sides' tasks given up as the pair escalates, or a
+side named not given up where it's not served or verifying, and the refusals where there are no
+pairs."""
 
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -15,12 +16,14 @@ from orbit.agent.application.task_pairs import (
     REQUEST_GONE,
     PeerMail,
     TaskPairs,
+    give_up_nothing,
 )
 from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
     ESCALATED_REASON,
     NO_PAIR_ID,
     ChangeRequest,
+    EscalationEnds,
     word_contract_change,
     word_escalated,
     word_escalation_notice,
@@ -133,27 +136,58 @@ async def test_a_revision_writes_the_new_versions_files_on_both_sides() -> None:
     assert served.sides["client"].written == [v2]
 
 
-async def test_an_escalation_gives_up_both_sides_agents_and_tells_both() -> None:
+async def test_an_escalation_gives_up_both_sides_tasks_and_tells_both() -> None:
     pairs, store, served = await kept(replace(PAIR, revisions_used=2))
 
     revised = await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
 
-    escalated = store.pairs["p1"]
-    assert revised == ArgumentsRefused(word_escalated(escalated))
+    escalated, both = store.pairs["p1"], EscalationEnds("given_up", "given_up")
+    assert revised == ArgumentsRefused(word_escalated(escalated, both))
+    assert served.sides["api"].given_up == [("p1", "3", ESCALATED_REASON)]
+    assert served.sides["client"].given_up == [("p1", "1", ESCALATED_REASON)]
     for side in served.sides.values():
-        assert side.given_up == [("p1", ESCALATED_REASON)]
-        assert Notice(message=word_escalation_notice(escalated)) in side.events
+        assert Notice(message=word_escalation_notice(escalated, both)) in side.events
         assert side.written == []
 
 
-async def test_an_escalation_with_a_side_not_served_gives_up_the_other() -> None:
-    pairs, _, served = await kept(replace(PAIR, revisions_used=2))
+async def test_an_escalation_with_a_side_not_served_names_it_not_given_up() -> None:
+    pairs, store, served = await kept(replace(PAIR, revisions_used=2))
     served.closing.add("client")
 
-    await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+    revised = await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
 
-    assert served.sides["api"].given_up == [("p1", ESCALATED_REASON)]
+    escalated, ends = store.pairs["p1"], EscalationEnds("given_up", "not_served")
+    assert served.sides["api"].given_up == [("p1", "3", ESCALATED_REASON)]
     assert served.sides["client"].given_up == []
+    assert revised == ArgumentsRefused(word_escalated(escalated, ends))
+    assert Notice(message=word_escalation_notice(escalated, ends)) in served.sides["api"].events
+
+
+async def test_an_escalation_with_a_side_in_another_session_names_it_not_given_up() -> None:
+    other = replace(PAIR, consumer=replace(CLIENT, session_id="s0"), revisions_used=2)
+    pairs, store, served = await kept(other)
+
+    revised = await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+
+    ends = EscalationEnds("given_up", "not_served")
+    assert served.sides["client"].given_up == []
+    assert revised == ArgumentsRefused(word_escalated(store.pairs["p1"], ends))
+
+
+async def test_an_escalation_with_a_side_verifying_names_it_not_given_up() -> None:
+    pairs, store, served = await kept(replace(PAIR, revisions_used=2))
+    served.sides["client"].ends = "verifying"
+
+    revised = await pairs.revise("api", {"pair_id": "p1", "text": "New."}, 3)
+
+    escalated, ends = store.pairs["p1"], EscalationEnds("given_up", "verifying")
+    assert revised == ArgumentsRefused(word_escalated(escalated, ends))
+    for side in served.sides.values():
+        assert Notice(message=word_escalation_notice(escalated, ends)) in side.events
+
+
+async def test_a_side_with_nothing_to_give_up_ends_idle() -> None:
+    assert await give_up_nothing("p1", "1", ESCALATED_REASON) == "idle"
 
 
 async def test_a_request_where_there_are_no_pairs_is_refused() -> None:

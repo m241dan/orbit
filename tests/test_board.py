@@ -10,7 +10,7 @@ from orbit.agent.domain.board import (
     draft_text,
     interrupted,
 )
-from orbit.agent.domain.endings import INTERRUPTED
+from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     ACTIVE_STATUSES,
@@ -330,6 +330,44 @@ def test_marking_fixed_leaves_tasks_that_changed_since_alone() -> None:
     # A task nobody queued a fix for has nothing to mark.
     board.mark_fixed(first)
     assert board.get(first).status == "pending"
+
+
+def test_a_tasks_fixes_are_listed_with_it_down_the_chain_in_run_order() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.add(TWO)
+    fix = board.add(FIX, fixes=first)
+    fix_of_fix = board.add(FIX, fixes=fix)
+
+    assert [state.id for state in board.list_fixes(first)] == [first, fix, fix_of_fix]
+    assert [state.id for state in board.list_fixes(fix)] == [fix, fix_of_fix]
+    assert board.list_fixes("99") == ()
+
+
+def test_giving_up_a_task_waiting_gives_up_its_fixes_waiting_and_leaves_the_rest() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    other = board.add(TWO)
+    board.finish(first, "unverified", NOW)
+    fix = board.add(FIX, fixes=first)
+    board.finish(fix, "cancelled", NOW)
+    fix_of_fix = board.add(FIX, fixes=fix)
+
+    given_up = board.give_up_waiting(first, "Escalated.", NOW)
+
+    assert given_up == (fix, fix_of_fix)
+    statuses = [board.get(task_id).status for task_id in (first, fix, fix_of_fix, other)]
+    assert statuses == ["unverified", "gave_up", "gave_up", "pending"]
+    assert (board.get(fix).reason, board.get(fix).reason_detail) == gave_up("Escalated.")
+
+
+def test_giving_up_a_task_running_leaves_it_to_its_run() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.set_status(first, "running", NOW)
+
+    assert board.give_up_waiting(first, "Escalated.", NOW) == ()
+    assert board.get(first).status == "running"
 
 
 def test_finishing_a_fix_completes_what_it_fixed_but_other_endings_do_not() -> None:

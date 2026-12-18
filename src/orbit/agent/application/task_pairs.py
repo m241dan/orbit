@@ -20,7 +20,9 @@ from orbit.agent.domain.contract_changes import (
     ESCALATED_REASON,
     ChangeRequest,
     Escalated,
+    EscalationEnds,
     Revised,
+    SideEnd,
     check_revisable,
     name_revision_workspaces,
     read_revision,
@@ -104,8 +106,10 @@ def _ask_no_planner(text: str) -> None:
     """Have no planner hear ``text``: the side has none."""
 
 
-async def give_up_nothing(pair_id: str, reason: str) -> None:
-    """Give up no agent's task of the pair ``pair_id`` for ``reason``: none runs here."""
+async def give_up_nothing(pair_id: str, task_id: str, reason: str) -> SideEnd:
+    """Give up no task of the pair ``pair_id``, task ``task_id`` or a fix of it, for
+    ``reason``: none runs or waits here."""
+    return "idle"
 
 
 async def _write_no_contract(contract: Contract) -> None:
@@ -120,8 +124,9 @@ class PairSide:
     ``roles``, what has the lane of a role, by name, ``kick`` off the tasks waiting in it, what
     says whether its habitat is ``ready`` for work of a role, or of every role but those
     exempt when none is named, what has its planner hear a text from orbit in a turn of its
-    own (``ask_planner``), what gives up the task of each of its running agents working on a
-    pair, by the pair's id, for a reason (``give_up_pair``), and what writes the files of a
+    own (``ask_planner``), what gives up its side's task of a pair, by the pair's id and the
+    task's, running or waiting to run, and the fixes of it, for a reason, saying how that
+    ended (``give_up_pair``), and what writes the files of a
     contract's version for its runs to mount (``write_contract``)."""
 
     workspace_id: str
@@ -134,7 +139,7 @@ class PairSide:
     kick: Callable[[str], None]
     ready: Callable[[str | None], bool]
     ask_planner: Callable[[str], None] = _ask_no_planner
-    give_up_pair: Callable[[str, str], Awaitable[None]] = give_up_nothing
+    give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
     write_contract: Callable[[Contract], Awaitable[None]] = _write_no_contract
 
 
@@ -455,8 +460,8 @@ class TaskPairs:
             else:
                 await self._store.save_pair(revised.pair)
         if isinstance(revised, Escalated):
-            await self._end_escalated(revised.pair, latest.version)
-            return ArgumentsRefused(word_escalated(revised.pair))
+            ends = await self._end_escalated(revised.pair, latest.version)
+            return ArgumentsRefused(word_escalated(revised.pair, ends))
         await self._apply(revised, latest)
         return word_revised(revised.contract)
 
@@ -472,15 +477,28 @@ class TaskPairs:
         for side in self._find_served(pair):
             await side.write_contract(contract)
 
-    async def _end_escalated(self, pair: TaskPair, contract_version: int) -> None:
+    async def _end_escalated(self, pair: TaskPair, contract_version: int) -> EscalationEnds:
         """Tell both sides of ``pair``, kept escalated, its contract at ``contract_version``,
-        give up the task of each side's running agents working on it, stopping them, their work
-        kept as a given-up task's is, and ask the owner, in a notice in both workspaces, to
-        decide how to go on."""
+        give up each side's task, its running agents stopped, their work kept as a given-up
+        task's is, and it and its fixes waiting to run never started, and ask the owner, in a
+        notice in both workspaces naming how each side's task ended, to decide how to go on;
+        returns how they ended."""
         await self._tell(pair, contract_version)
-        for side in self._find_served(pair):
-            await side.give_up_pair(pair.id, ESCALATED_REASON)
-        await self._publish(pair, Notice(message=word_escalation_notice(pair)))
+        ends = EscalationEnds(
+            await self._give_up_side(pair, pair.provider),
+            await self._give_up_side(pair, pair.consumer),
+        )
+        await self._publish(pair, Notice(message=word_escalation_notice(pair, ends)))
+        return ends
+
+    async def _give_up_side(self, pair: TaskPair, task: TaskRef) -> SideEnd:
+        """Give up ``task``, a side of ``pair``, and its fixes, where its workspace is served
+        with its session open, for :data:`ESCALATED_REASON`; returns how that ended,
+        ``not_served`` where it isn't."""
+        side = self._find_side(task.workspace_id)
+        if not isinstance(side, PairSide) or side.session_id != task.session_id:
+            return "not_served"
+        return await side.give_up_pair(pair.id, task.task_id, ESCALATED_REASON)
 
     def _find_served(self, pair: TaskPair) -> list[PairSide]:
         """The sides of ``pair`` whose workspaces are served with an open session."""

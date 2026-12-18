@@ -723,12 +723,14 @@ class AgentRun:
             case unexpected:
                 assert_never(unexpected)
 
-    async def end_given_up(self, reason: str) -> None:
+    async def end_given_up(self, reason: str) -> bool:
         """Give the task up for ``reason`` as orbit decides, not the agent, its work kept and
         the agent stopped as its own ``give_up`` would; nothing once orbit is verifying its
-        work or it has finished."""
-        if self._work.end_given_up():
-            await self._end_given_up(reason, "")
+        work or it has finished. Returns whether it was given up."""
+        if not self._work.end_given_up():
+            return False
+        await self._end_given_up(reason, "")
+        return True
 
     async def _end_given_up(self, reason: str, reply: str) -> Reply:
         """The ``reply`` to a give_up orbit accepted for ``reason``, the task ended so."""

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.contract_changes import SideEnd
 from orbit.agent.domain.pairs import Contract
 from orbit.protocol import Event
 from tests.agent_fakes import ROLES
@@ -13,20 +14,23 @@ from tests.agent_fakes import ROLES
 
 @dataclass
 class HandSide:
-    """A side made by hand: the events it published, what its planner heard, the pairs whose
-    agents it gave up, and the contracts it wrote."""
+    """A side made by hand: the events it published, what its planner heard, the pairs and
+    tasks it gave up, each with its reason, how giving one up ``ends``, and the contracts it
+    wrote."""
 
     workspace_id: str
     events: list[Event] = field(default_factory=list)
     heard: list[str] = field(default_factory=list)
-    given_up: list[tuple[str, str]] = field(default_factory=list)
+    given_up: list[tuple[str, str, str]] = field(default_factory=list)
+    ends: SideEnd = "given_up"
     written: list[Contract] = field(default_factory=list)
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
-    async def give_up(self, pair_id: str, reason: str) -> None:
-        self.given_up.append((pair_id, reason))
+    async def give_up(self, pair_id: str, task_id: str, reason: str) -> SideEnd:
+        self.given_up.append((pair_id, task_id, reason))
+        return self.ends
 
     async def write(self, contract: Contract) -> None:
         self.written.append(contract)

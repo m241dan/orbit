@@ -277,19 +277,35 @@ changed asks the planner that owns the pair, and only that planner changes it. T
 ### Escalation
 
 The revision `is_spent` says reaches `contract_revisions` isn't applied: the pair is saved
-`escalated`, its contract staying at the version before, both workspaces get `PairChanged`, and
-`revise_contract` replies, as an error, `Pair <id> is escalated: its contract changed too often,
-so this change wasn't applied. Both sides' tasks are given up with their work kept, and the owner
-decides how to go on.` Each side's running agent on the pair, or a fix of it
-(`AgentDesk.give_up_pair`), has its task given up as orbit decides (`AgentRun.end_given_up`),
-with the reason `The pair's contract changed too often; the owner decides how to go on.`: its
-run ends as its own `give_up` would, the agent given `exit_grace` to exit and then stopped, and
-its work kept as a given-up task's is. An agent whose work orbit is already verifying is left to
-finish that, and a task waiting in its lane isn't touched. Both workspaces then get a `Notice`:
-`Pair <id>'s contract changed too often, so the pair is escalated: the provider's task 3 in
-workspace 'api' and the consumer's task 1 in workspace 'client' were given up with their work
-kept. Decide how to go on.` A later run on an escalated pair's task works as an unpaired one,
-without its contract or the peer tools, and the pair's contract can't be revised.
+`escalated`, its contract staying at the version before, and both workspaces get `PairChanged`.
+Each side whose workspace is served with the pair's session open has its task given up
+(`PairSide.give_up_pair`) with the reason `The pair's contract changed too often; the owner
+decides how to go on.`: first the task and each fix of it waiting to run in its lane, pending or
+cut short, end `gave_up` on the board (`TaskBoard.give_up_waiting`), their waits for the habitat
+dropped, so none starts later unpaired; then each running agent on the pair or on one of those
+tasks, a fix's included and one not yet launched (`AgentDesk.give_up_pair`), has its task given
+up as orbit decides (`AgentRun.end_given_up`): its run ends as its own `give_up` would, the agent
+given `exit_grace` to exit and then stopped, and its work kept as a given-up task's is. An agent
+whose work orbit is already verifying is left to finish that.
+
+How each side ended (`SideEnd`, `find_side_end`) is `given_up`; `verifying`, while orbit verifies
+the work of its task or a fix of it; `idle`, with nothing running or waiting to run; or
+`not_served`, its workspace not served or with another session open. `revise_contract` replies,
+as an error, `Pair <id> is escalated: its contract changed too often, so this change wasn't
+applied.` and, when both sides' tasks were given up, `Both sides' tasks are given up with their
+work kept, and the owner decides how to go on.` (`word_escalated`). Otherwise it names each side,
+`The provider's task 3 in workspace 'api' is given up with its work kept; the consumer's task 1
+in workspace 'client' isn't given up, as orbit is verifying its work. The owner decides how to go
+on.`, the reason being `orbit is verifying its work`, `it had nothing running or waiting to run`
+or `its workspace isn't served with the pair's session open`. Both workspaces then get a `Notice`
+(`word_escalation_notice`): `Pair <id>'s contract changed too often, so the pair is escalated:
+the provider's task 3 in workspace 'api' and the consumer's task 1 in workspace 'client' were
+given up with their work kept. Decide how to go on.`, or, when not both were, each side named as
+the reply names it, `the provider's task 3 in workspace 'api' was given up with its work kept,
+and the consumer's task 1 in workspace 'client' wasn't given up, as orbit is verifying its work.
+Decide how to go on.` A later run on an escalated pair's task, as the user runs it again, works
+as an unpaired one, without its contract or the peer tools, and the pair's contract can't be
+revised.
 
 ## Peer messages
 
