@@ -1131,6 +1131,48 @@ async def test_prune_removes_the_runners_pods_with_the_labels_before_its_contain
     ]
 
 
+async def test_prune_removes_the_pod_holding_a_container_with_the_labels(tmp_path: Path) -> None:
+    runner, scenario = make_runner(
+        tmp_path, {"pod create": {"stdout": "pod1\n"}, "pod ps": pod_listing(OWN_POD)}
+    )
+    Path(f"{scenario}.containers").write_text("[]")
+    await runner.start_pod([replace(make_pod_spec(), labels={"kind": "turn"})], {})
+
+    await runner.prune({"kind": "turn"})
+
+    removals = [call["argv"] for call in calls(scenario) if "--force" in call["argv"]]
+    assert removals == [["pod", "rm", "--force", "pod1"]]
+
+
+async def test_prune_removes_only_the_runners_pods_with_the_labels(tmp_path: Path) -> None:
+    labelled = {"Id": "pod2", "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}}
+    runner, scenario = make_runner(
+        tmp_path, {"pod ps": pod_listing(OWN_POD, labelled), "ps": listing()}
+    )
+
+    await runner.prune({"kind": "turn"})
+
+    assert [call["argv"] for call in calls(scenario)][1] == ["pod", "rm", "--force", "pod2"]
+
+
+async def test_prune_leaves_the_pods_holding_no_container_with_the_labels(tmp_path: Path) -> None:
+    held = {**OWN, "Labels": {RUNNER_LABEL: RUNNER_ID, "kind": "turn"}, "Pod": "pod1"}
+    foreign = {**held, "Id": "foreign", "Pod": "pod3"}
+    other = {**OWN_POD, "Id": "pod2"}
+    foreign_pod = {"Id": "pod3", "Labels": {RUNNER_LABEL: "another"}}
+    runner, scenario = make_runner(
+        tmp_path,
+        {"pod ps": pod_listing(OWN_POD, other, foreign_pod), "ps": listing(held, foreign)},
+    )
+
+    await runner.prune({"kind": "turn"})
+
+    assert [call["argv"] for call in calls(scenario) if "--force" in call["argv"]] == [
+        ["pod", "rm", "--force", "pod1"],
+        ["rm", "--force", "foreign"],
+    ]
+
+
 async def test_prune_refuses_the_runners_own_label_without_calling_podman(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
 

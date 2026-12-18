@@ -33,7 +33,8 @@ that file exists: ``network ls`` prints them all, whatever its filters, ``ps`` t
 ``label=NAME`` those carrying the label ``NAME``, ``label=NAME=VALUE`` those carrying it with
 ``VALUE`` and ``network=NAME`` those on the network ``NAME``; ``network create`` adds the
 network its ``--label``s, ``--subnet`` and name describe, and ``run`` adds a running container
-labelled as it says, on its ``--network``s, and prints its id: its ``--name``, when given, or a
+labelled as it says, on its ``--network``s, in its ``--pod`` (its ``"Pod"``, empty without
+one), and prints its id: its ``--name``, when given, or a
 new 64-digit hexadecimal id. ``network rm NAME`` removes that network, exits 1 saying it's not
 found when there's none, or exits 2 as Podman does when a stored container is on it;
 ``network connect NAME ID`` and ``network disconnect NAME ID`` add the network to the
@@ -259,6 +260,7 @@ def describe_created(named: str) -> dict[str, Any]:
         "Labels": read_labels(),
         "State": "running",
         "Networks": option_values("--network"),
+        "Pod": option_value("--pod") or "",
     }
 
 

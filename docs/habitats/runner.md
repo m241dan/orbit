@@ -127,7 +127,12 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   request rather than leave a process out; so does a container that has stopped.
 - `prune`: `labels`, removing every one of the runner's pods carrying them, with their
   containers, and then every one of its containers carrying them; pods go first, as a pod's
-  infra container carries its labels and goes only with it. Answered `{"frame": "done"}`.
+  infra container carries its labels and goes only with it. A pod's labels are its own, apart
+  from its containers', so a container carrying them may sit in a pod that doesn't: the
+  runner's pods holding such a container go too, with `podman pod rm --force`, so neither the
+  pod nor its infra container (nor a mapped pod's user namespace) is left behind, and the
+  containers in no removed pod then go with `podman rm --force`. Other runners' pods are never
+  removed. Answered `{"frame": "done"}`.
 - `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
   `null`), `labels`, `network` (`"open"`, the default, `"none"` or `{"workspace_id": …}`, a
   workspace's run network, as `start` takes it) and `build_args` (variables by name). The runner
@@ -356,7 +361,8 @@ its id and its address on its workspace's run network, if it's on one, `spawn(co
 command, cwd, env)` runs a command in it, `stop(container_id)` removes it, `list_processes(container_id)`
 lists every process in it, each a `ProcessIdentity` of pid and start time, `list_containers(labels)`
 returns the runner's containers carrying those labels, each a `ContainerInfo`, and
-`prune(labels)` removes them, and the pods carrying them, a `prune` request.
+`prune(labels)` removes them, the pods carrying them and the runner's pods holding them, a
+`prune` request.
 `start_pod(specs, labels)` returns the pod, a `StartedPod` of its id and its containers' ids in
 the order of `specs`, and `stop_pod(pod_id)` removes it with its containers. `build(spec,
 on_line)`, `spec` a `BuildSpec` (`context`, `dockerfile`, `target`, `labels`), and
