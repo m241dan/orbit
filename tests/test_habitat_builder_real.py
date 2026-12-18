@@ -19,6 +19,7 @@ from orbit.agent.application.habitat_builder import (
 )
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BuildSpec
 from orbit.agent.domain.habitats import HabitatRecord
@@ -99,7 +100,7 @@ async def build_in(
     run_step = build_step_runner(ContainerSpawner(rig.client, HostSpawner()))
     checkouts = GitCheckouts(state, lambda _: mirror)
     site = BuilderSite(
-        rig.client,
+        RunSite(rig.client),
         rig.images[0],
         NumberedCheckouts(checkouts, "w1"),
         str(mirror.path),

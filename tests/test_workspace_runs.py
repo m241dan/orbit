@@ -82,6 +82,7 @@ from tests.habitat_hosts import (
     built,
     detection_of,
     opening,
+    proven_store,
     tree_tracking,
 )
 from tests.waiting import eventually
@@ -158,12 +159,15 @@ async def test_with_habitats_a_task_whose_workroom_cant_be_made_ends_in_error() 
     slices = BootstrapSlices(runtime, "localhost/orbit-tools:latest", {})
     session, _, launcher = session_for(
         roles=sketcher("none"),
-        tree=FakeTree(),
+        tree=tree_tracking(*TRACKED),
         mounts=RunMounts("ws1", checkouts, "/state/mirrors/ws1.git", no_uploads),
-        containers=TurnContainers(
-            runtime, FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"
-        ),
+        containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"),
+        habitats=ON,
+        habitat_runtime=runtime,
+        workspace_id="w1",
+        store=proven_store(),
     )
+    await built(session)
     await send(session, AddTask(task=sketch()))
     events = await events_until(session, idle("sketch"))
     assert (launcher.launches, runtime.started) == ([], [])
@@ -456,9 +460,7 @@ def contained_with_habitats(runtime: FakeBuildRuntime) -> tuple[WorkspaceHost, S
         host=PortedHost(),
         mounts=RunMounts("w1", FakeCheckouts(), MIRROR, no_uploads),
         gateway=GatewayLink(runtime, "orbit", "w1"),
-        containers=TurnContainers(
-            runtime, FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"
-        ),
+        containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"),
     )
     return session, launcher
 
@@ -497,8 +499,8 @@ async def test_a_rebuild_through_the_host_keeps_the_slice_a_turn_holds_until_rel
     runtime = FakeBuildRuntime()
     session, _ = contained_with_habitats(runtime)
     await built(session)
-    assert session._desk is not None and session._desk.agents.containers is not None
-    held = session._desk.agents.containers.held
+    assert session._desk is not None and session._desk.run_site is not None
+    held = session._desk.run_site.held
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
 
     with held.hold(SLICE_ID):  # A turn holds its image from its choice, before it starts.

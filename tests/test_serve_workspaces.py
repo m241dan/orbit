@@ -710,7 +710,8 @@ def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
 
     assert host.agents is not None and host.agents.containers is not None
     orbit_id = name_orbit("serve", str(state))
-    assert host.agents.containers.orbit_id == orbit_id
+    assert host._run_site is not None
+    assert host._run_site.orbit_id == orbit_id
     assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 

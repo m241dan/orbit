@@ -27,6 +27,7 @@ from orbit.agent.application.habitat_proposals import (
     ProposalParts,
 )
 from orbit.agent.application.ports import Merge, ProposalTaken, TreeFailed
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import (
@@ -129,7 +130,7 @@ def set_up(
     store = FakeStore()
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, publish))
     numbered = NumberedCheckouts(made_in, "w1")
-    site = BuilderSite(runtime, "tools", numbered, MIRROR, tree, steps, UNCAPPED)
+    site = BuilderSite(RunSite(runtime), "tools", numbered, MIRROR, tree, steps, UNCAPPED)
 
     def clock() -> datetime:
         return datetime(2026, 12, 13, tzinfo=UTC)

@@ -35,13 +35,13 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
-    HabitatRuntime,
     RuntimeFailed,
     SessionStore,
     StepRunner,
     StoreFailed,
     TreeFailed,
 )
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.build_progress import (
     ProgressThrottle,
     Throttled,
@@ -50,13 +50,7 @@ from orbit.agent.domain.build_progress import (
     flush_held,
     pass_line,
 )
-from orbit.agent.domain.containers import (
-    UNNAMED_ORBIT,
-    WORKSPACE_LABEL,
-    BuildSpec,
-    MountMode,
-    RunNetwork,
-)
+from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, MountMode, RunNetwork
 from orbit.agent.domain.habitat_proofs import (
     NoProofSteps,
     ProofMounts,
@@ -68,7 +62,7 @@ from orbit.agent.domain.habitat_proofs import (
     choose_proof_steps,
     end_proof,
 )
-from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB, HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     BuildActivity,
     HabitatRecord,
@@ -124,24 +118,22 @@ class HabitatCheckouts:
 
 @dataclass(frozen=True)
 class BuilderSite:
-    """Where a habitat is built and proven: through ``runtime``, its slice from
-    ``tools_image``, in checkouts ``checkouts`` makes from the workspace's mirror at
-    ``mirror``, reading the base commit and the inputs from ``tree``, each proof step run by
-    ``run_step``, holding a check slot at ``seat``, in a container with at most ``memory_mb``
-    MB of memory when set, labelled as a run of the orbit ``orbit_id``; each build and proof
-    step on the workspace's run network, with the variables ``find_env`` gives as it starts,
-    those sending its traffic through the gateway's proxy, as build arguments for a build,
-    none by default."""
+    """Where a habitat is built and proven: at the workspace's ``run`` site, whose runtime
+    builds it, whose held digests are kept from removal, and which limits each proof
+    container's memory and labels it, its slice from ``tools_image``, in checkouts
+    ``checkouts`` makes from the workspace's mirror at ``mirror``, reading the base commit and
+    the inputs from ``tree``, each proof step run by ``run_step``, holding a check slot at
+    ``seat``; each build and proof step on the workspace's run network, with the variables
+    ``find_env`` gives as it starts, those sending its traffic through the gateway's proxy, as
+    build arguments for a build, none by default."""
 
-    runtime: HabitatRuntime
+    run: RunSite
     tools_image: str
     checkouts: NumberedCheckouts
     mirror: str
     tree: CoderTree
     run_step: StepRunner
     seat: CheckSeat
-    memory_mb: int | None = DEFAULT_MEMORY_MB
-    orbit_id: str = UNNAMED_ORBIT
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
@@ -152,8 +144,7 @@ class BuilderParts:
     ``task_checks`` that prove it now, the ``store`` its proofs are kept in, if any, what
     ``post``\\s its progress, the ``clock`` its progress is throttled by, the
     ``telemetry`` each build is traced with, what ``sleep``\\s until a line held back is due,
-    the ``bootstrap_slices`` remembered now, whose images are never removed, and the
-    ``held_images``, the digests runs hold now, removed only once no run holds them."""
+    and the ``bootstrap_slices`` remembered now, whose images are never removed."""
 
     workspace_id: str
     site: BuilderSite
@@ -166,7 +157,6 @@ class BuilderParts:
     telemetry: Telemetry = field(default_factory=NoTelemetry)
     sleep: Sleep = sleep_for
     bootstrap_slices: Callable[[], Collection[str]] = frozenset
-    held_images: Callable[[], Collection[str]] = frozenset
 
 
 @dataclass(frozen=True)
@@ -407,16 +397,17 @@ class HabitatBuilder:
 
     async def _remove_superseded(self) -> None:
         """Remove the workspace's images but those :func:`choose_kept_images` keeps with the
-        habitat's record, the bootstrap slices and the digests runs hold, a failure recorded on
-        the span current."""
+        habitat's record, the bootstrap slices and the digests the site's runs hold, a failure
+        recorded on the span current."""
         parts = self._parts
         record = parts.detection.record
-        keep = choose_kept_images(record, parts.bootstrap_slices(), parts.held_images())
+        held = self._site.run.held.held
+        keep = choose_kept_images(record, parts.bootstrap_slices(), held)
         await clean_up(self._remove_images(keep))
 
     async def _remove_images(self, keep: frozenset[str]) -> None:
         """Remove the workspace's images but ``keep``."""
-        await self._site.runtime.remove_images(self._parts.workspace_id, keep)
+        await self._site.run.runtime.remove_images(self._parts.workspace_id, keep)
 
     async def _break_unsaved(self, record: HabitatRecord, failure: str) -> HabitatRecord:
         """The habitat's record, else ``record``, broken by ``failure``, a store's, published
@@ -461,7 +452,7 @@ class HabitatBuilder:
         sliced = await self._run_phase(
             "slice",
             span,
-            lambda: site.runtime.add_slice(
+            lambda: site.run.runtime.add_slice(
                 habitat, site.tools_image, labels, self._make_sender("slice")
             ),
         )
@@ -488,7 +479,7 @@ class HabitatBuilder:
             RunNetwork(self._parts.workspace_id),
             await site.find_env(),
         )
-        return await site.runtime.build(spec, self._make_sender("build"))
+        return await site.run.runtime.build(spec, self._make_sender("build"))
 
     async def _prove_images(
         self, record: HabitatRecord, images: _Images, base: str, span: Span
@@ -541,9 +532,8 @@ class HabitatBuilder:
         variables, found once first. Raises :class:`_PhaseFailed` for the first that fails, and
         :class:`RuntimeFailed` when the variables can't be found."""
         site = self._site
-        run = StepRun(
-            self._parts.workspace_id, site.orbit_id, site.memory_mb, await site.find_env()
-        )
+        variables = await site.find_env()
+        run = StepRun(self._parts.workspace_id, site.run.orbit_id, site.run.memory_mb, variables)
         async with site.checkouts.enter(base, "proof") as checkout:
             for step, mode in zip(proof.steps, modes, strict=True):
                 mounts = ProofMounts(checkout, site.mirror, mode)
@@ -558,7 +548,7 @@ class HabitatBuilder:
         self._lines.send("prove", f"Running {step.name}")
         site = self._site
         spec = build_proof_spec(run, image, mounts)
-        container = StepContainer(site.runtime, spec, mounts.checkout)
+        container = StepContainer(site.run.runtime, spec, mounts.checkout)
         outcome = await run_step_in_container(container, step, site.run_step)
         for line in outcome.output.splitlines():
             self._lines.send("prove", line)

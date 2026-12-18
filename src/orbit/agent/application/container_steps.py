@@ -8,12 +8,11 @@ does, in a checkout made from the mirror for it."""
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
-from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
     Checkouts,
     ContainerPlace,
@@ -22,9 +21,9 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     StepRunner,
 )
-from orbit.agent.domain.containers import UNNAMED_ORBIT, ContainerSpec, MountMode
+from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.containers import ContainerSpec, MountMode
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
-from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.step_images import (
     DigestSteps,
@@ -66,22 +65,18 @@ async def find_no_env() -> Mapping[str, str]:
 @dataclass(frozen=True)
 class ContainerSite:
     """Where the workspace ``workspace_id``'s verification steps run while habitats are on:
-    in containers ``runtime`` starts, mounting its mirror at ``mirror`` beside their checkout,
-    from the slice of the habitat whose ``record`` its detection holds now; a run that needs a
-    checkout of its own has ``checkouts`` make it from that mirror, each run's digest is
-    ``held`` while the run lasts, and each container has at most ``memory_mb`` MB of memory
-    when set, is labelled as a run of the orbit ``orbit_id``, and gets the variables
-    ``find_env`` gives as it starts, those sending its traffic through the gateway's proxy,
-    none by default."""
+    in containers started at its ``run`` site, which holds each run's digest while the run
+    lasts, limits their memory and labels them, mounting its mirror at ``mirror`` beside their
+    checkout, from the slice of the habitat whose ``record`` its detection holds now; a run
+    that needs a checkout of its own has ``checkouts`` make it from that mirror, and each
+    container gets the variables ``find_env`` gives as it starts, those sending its traffic
+    through the gateway's proxy, none by default."""
 
-    runtime: HabitatRuntime
+    run: RunSite
     workspace_id: str
     mirror: str
     record: Callable[[], HabitatRecord | None]
     checkouts: Checkouts
-    held: HeldImages = field(default_factory=HeldImages)
-    memory_mb: int | None = DEFAULT_MEMORY_MB
-    orbit_id: str = UNNAMED_ORBIT
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
@@ -134,12 +129,12 @@ class StepImages:
     def memory_mb(self) -> int | None:
         """The memory limit, in MB, of each container steps start at the site; none on the
         host, or for no limit."""
-        return None if self._site is None else self._site.memory_mb
+        return None if self._site is None else self._site.run.memory_mb
 
     @property
     def held(self) -> frozenset[str]:
         """The digests runs hold at the site now; none on the host."""
-        return frozenset() if self._site is None else self._site.held.held
+        return frozenset() if self._site is None else self._site.run.held.held
 
     def hold_image(self, image: StepImage) -> AbstractContextManager[None]:
         """Hold ``image``'s digest, if it has one, at the site while the body runs, so no
@@ -148,7 +143,7 @@ class StepImages:
         if not isinstance(image, DigestSteps):
             return nullcontext()
         assert self._site is not None  # Only a site's images have digests.
-        return self._site.held.hold(image.digest)
+        return self._site.run.held.hold(image.digest)
 
     def make_run_env(self) -> RunEnv:
         """The variables of one run's step containers, found once at the site as the run's
@@ -211,10 +206,12 @@ def _run_from_digest(
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
+        run_site = site.run
         try:
-            step_run = StepRun(site.workspace_id, site.orbit_id, site.memory_mb, await env.find())
+            variables = await env.find()
+            step_run = StepRun(site.workspace_id, run_site.orbit_id, run_site.memory_mb, variables)
             spec = build_step_spec(step_run, digest, mounts)
-            container = StepContainer(site.runtime, spec, root)
+            container = StepContainer(run_site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)
         except RuntimeFailed as error:
             return StepFailed(str(error))

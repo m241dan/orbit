@@ -1164,7 +1164,8 @@ def test_chat_labels_its_runs_with_its_own_orbit_id(
     assert session.agents is not None and session.agents.containers is not None
     lock = Path.cwd() / ".orbit" / "workspace.lock"
     orbit_id = name_orbit("chat", str(state), str(lock))
-    assert session.agents.containers.orbit_id == orbit_id
+    assert session._run_site is not None
+    assert session._run_site.orbit_id == orbit_id
     assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
@@ -1208,7 +1209,8 @@ def test_a_read_only_chat_labels_its_runs_with_an_id_no_lock_holder_shares(
     lock = tmp_path / ".orbit" / "workspace.lock"
     holder = name_orbit("chat", str(tmp_path / "state"), str(lock))
     [parts] = host_parts
-    assert session.agents.containers.orbit_id == parts.orbit_id == plane.orbit_id != holder
+    assert session._run_site is not None
+    assert session._run_site.orbit_id == parts.orbit_id == plane.orbit_id != holder
     assert plane.prune_containers is None
 
 

@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
     TokenCheck,
     ToolLister,
 )
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.egress import RUNTIME_HOSTS, EgressList
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
@@ -253,7 +254,7 @@ async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> 
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), UnboundHost())
     record = replace(RECORD, state="proven", slice_digest="sha256:a")
     site = ContainerSite(
-        runtime,
+        RunSite(runtime),
         "w1",
         "/state/mirrors/w1.git",
         lambda: record,
@@ -280,7 +281,12 @@ def gated_images(runtime: FakeBuildRuntime) -> StepImages:
     desk = make_desk(GatewayLink(runtime, "orbit", "w1"), PortedHost())
     record = replace(RECORD, state="proven", slice_digest="sha256:a")
     site = ContainerSite(
-        runtime, "w1", "/m.git", lambda: record, FakeCheckouts(), find_env=desk.find_run_env
+        RunSite(runtime),
+        "w1",
+        "/m.git",
+        lambda: record,
+        FakeCheckouts(),
+        find_env=desk.find_run_env,
     )
     return StepImages(site)
 

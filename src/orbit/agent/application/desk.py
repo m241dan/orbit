@@ -45,6 +45,7 @@ from orbit.agent.application.ports import (
     Uploads,
 )
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
@@ -352,6 +353,9 @@ class AgentDesk:
         # The record of the workspace's habitat as it stands now, which picks the image each
         # contained turn starts from; none until the host's detection is given.
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
+        # Where contained turns start their containers, shared with the workspace's step runs
+        # and builds; none, and every turn on the host, until the host's is given.
+        self.run_site: RunSite | None = None
         # The gate on containers' memory limits each contained turn holds its limit at; none
         # counts them until the host's is given.
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
@@ -520,9 +524,9 @@ class AgentDesk:
         fresh container of its own, as :func:`enter_turn_container` starts it and removes it on
         the way out, reaching orbit through the gateway, with that container, its memory
         limit held at :attr:`container_memory` for the agent's task in the session it was
-        launched in while it lives, while there are containers to run turns in and a place;
-        else on the host, as it is, and no container. The container is the agent's, as
-        :attr:`running` shows it, while the turn runs in it.
+        launched in while it lives, while there are containers to run turns in, a
+        :attr:`run_site` and a place; else on the host, as it is, and no container. The
+        container is the agent's, as :attr:`running` shows it, while the turn runs in it.
 
         Raises as :func:`enter_turn_container` does.
         """
@@ -530,12 +534,13 @@ class AgentDesk:
         if containment is None:
             yield launch, None
             return
-        containers, contained_place = containment
+        containers, run_site, contained_place = containment
         agent = launch.agent
         runtime = self.agents.roles[agent.role].runtime
         memory = self.container_memory()
         hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
-        site = TurnSite(containers, self.agents.launcher(agent.role), self.find_gateway_route, hold)
+        launcher = self.agents.launcher(agent.role)
+        site = TurnSite(containers, run_site, launcher, self.find_gateway_route, hold)
         turn = ContainedTurn(launch, contained_place, turn_id, runtime, self.habitat_record())
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained
@@ -550,11 +555,16 @@ class AgentDesk:
         :meth:`enter_container` runs it, rather than on the host."""
         return self._find_containment(place) is not None
 
-    def _find_containment(self, place: RunPlace | None) -> tuple[TurnContainers, RunPlace] | None:
-        """The containers a turn working in ``place`` runs in, with that place, while there
-        are containers to run turns in and a place; none when it runs on the host."""
-        containers = self.agents.containers
-        return None if containers is None or place is None else (containers, place)
+    def _find_containment(
+        self, place: RunPlace | None
+    ) -> tuple[TurnContainers, RunSite, RunPlace] | None:
+        """The containers a turn working in ``place`` runs in, the site they start at and that
+        place, while there are containers to run turns in, a site and a place; none when it
+        runs on the host."""
+        containers, run_site = self.agents.containers, self.run_site
+        if containers is None or run_site is None or place is None:
+            return None
+        return containers, run_site, place
 
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""

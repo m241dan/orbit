@@ -16,6 +16,7 @@ from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages, find_no_env
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ContainerPlace, HostPlace, Reply
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
@@ -142,7 +143,9 @@ async def check(
     verification = Verification(checked.steps, edits_nothing)
     checker = verifier(verification, lambda: CHECKS, tasks, ignore, FakeTree())
     if habitats:
-        site = ContainerSite(checked.runtime, "w1", MIRROR, lambda: habitat.record, FakeCheckouts())
+        site = ContainerSite(
+            RunSite(checked.runtime), "w1", MIRROR, lambda: habitat.record, FakeCheckouts()
+        )
         checker.images = StepImages(site)
     run = watch.run = AgentRun(task_id, tasks, checker, AgentDesk(agents, ignore))
     await asyncio.wait_for(run.run("base", CHECKOUT), 10)
@@ -199,9 +202,8 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
     verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
     record = proven_on("sha256:a")
     for memory_mb in (4096, None):
-        site = ContainerSite(
-            runtime, "w1", MIRROR, lambda: record, FakeCheckouts(), memory_mb=memory_mb
-        )
+        run_site = RunSite(runtime, memory_mb=memory_mb)
+        site = ContainerSite(run_site, "w1", MIRROR, lambda: record, FakeCheckouts())
         verifier.images = StepImages(site)
         assert await verifier.check(task_id, None, CHECKOUT) is None
 
@@ -266,7 +268,7 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     task_id = board.add(TaskSpec(prompt="a"))
     verifier = Verifier(Verification(steps), lambda: CHECKS, Tasks(board, ignore), ignore)
     verifier.images = StepImages(
-        ContainerSite(runtime, "w1", MIRROR, lambda: habitat.record, FakeCheckouts())
+        ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: habitat.record, FakeCheckouts())
     )
     habitat.record = proven_on("sha256:b")
 
@@ -300,7 +302,12 @@ class SetRun:
         self.tree.setup = Setup(command=("uv", "sync"))
         record = proven_on("sha256:a")
         site = ContainerSite(
-            self.runtime, "w1", MIRROR, lambda: record, self.checkouts, find_env=self.find_env
+            RunSite(self.runtime),
+            "w1",
+            MIRROR,
+            lambda: record,
+            self.checkouts,
+            find_env=self.find_env,
         )
         set_site = SetSite(
             self.tree, self.steps, self.publish, lambda: False, images=StepImages(site)
@@ -440,7 +447,7 @@ async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once
     verifier = Verifier(Verification(steps), lambda: (LINT,), Tasks(board, ignore), ignore)
     record = proven_on("sha256:a")
     verifier.images = StepImages(
-        ContainerSite(runtime, "w1", MIRROR, lambda: record, FakeCheckouts())
+        ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: record, FakeCheckouts())
     )
     slots = CheckSlots()
     verifier.seat = CheckSeat(

@@ -1,4 +1,4 @@
-"""A served workspace's agents housed in its habitat as the CLI wires them: their turns'
+"""A served workspace's agents housed in its habitat as the CLI wires them: their run site's
 containers limited to the memory ``[habitats] memory_mb`` says."""
 
 from contextlib import ExitStack
@@ -16,7 +16,7 @@ FLAGS = Backend(None, None, None, True, False, False, new=False, name=None)
 
 
 @pytest.mark.parametrize(("memory_mb", "limit"), [(4096, 4096), (0, None), (2048, 2048)])
-async def test_turn_containers_have_the_habitats_memory_limit(
+async def test_run_containers_have_the_habitats_memory_limit(
     store: SqliteStore, repo: Path, tmp_path: Path, memory_mb: int, limit: int | None
 ) -> None:
     habitats = HabitatSettings(
@@ -32,4 +32,5 @@ async def test_turn_containers_have_the_habitats_memory_limit(
         await host.close()
 
     assert host.agents is not None and host.agents.containers is not None
-    assert host.agents.containers.memory_mb == limit
+    assert host._run_site is not None
+    assert host._run_site.memory_mb == limit

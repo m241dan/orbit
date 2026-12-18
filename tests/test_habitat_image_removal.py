@@ -12,6 +12,7 @@ from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import StepFailed
@@ -51,7 +52,13 @@ async def builder_of(
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        runtime, "tools", NumberedCheckouts(FakeCheckouts(), "w1"), MIRROR, tree, steps, UNCAPPED
+        RunSite(runtime),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        MIRROR,
+        tree,
+        steps,
+        UNCAPPED,
     )
     parts = BuilderParts(
         "w1",

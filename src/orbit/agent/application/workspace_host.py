@@ -82,6 +82,7 @@ from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.role_copies import RoleCopies, copy_ttls, saved_copies
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import (
     FiredTimes,
     ScheduleClock,
@@ -197,34 +198,48 @@ from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry, current_span
 
 
+def _make_run_site(parts: HostParts) -> RunSite | None:
+    """Where the workspace's turns, steps and builds start their containers: through the
+    ``parts``' runtime, holding their images in one set, each container's memory limited as
+    the ``parts``' habitats settings say and labelled with their orbit's id, if habitats are
+    enabled and there's a runtime; none otherwise. The host builds it once, and its turns,
+    verifications, named sets and habitat builds share it."""
+    runtime = parts.habitat_runtime
+    if not parts.habitats.enabled or runtime is None:
+        return None
+    return RunSite(runtime, HeldImages(), find_memory_limit(parts.habitats), parts.orbit_id)
+
+
 def _choose_step_images(
     parts: HostParts,
     detection: HabitatDetection | None,
-    held: HeldImages,
+    run_site: RunSite | None,
     find_env: Callable[[], Awaitable[Mapping[str, str]]],
 ) -> StepImages:
     """Where verification steps run: in containers from the slice of the habitat ``detection``
-    holds, as it holds it when each run starts, ``held`` while the run lasts, through the
-    ``parts``' runtime, mounting their mirror, if habitats are enabled and there's a runtime and
-    checkouts to build it with, each container's memory limited as the ``parts``' habitats
-    settings say, labelled with their orbit's id and given the variables ``find_env`` gives;
-    on the host otherwise. The host builds it once, and its verifications and named sets share
-    it."""
-    runtime, made = parts.habitat_runtime, parts.habitat_checkouts
-    if detection is None or runtime is None or made is None:
+    holds, as it holds it when each run starts, started at ``run_site``, mounting their mirror,
+    if habitats are enabled and there's a run site and checkouts to build it with, each given
+    the variables ``find_env`` gives; on the host otherwise. The host builds it once, and its
+    verifications and named sets share it."""
+    made = parts.habitat_checkouts
+    if detection is None or run_site is None or made is None:
         return StepImages()
     site = ContainerSite(
-        runtime,
+        run_site,
         parts.workspace_id,
         made.mirror,
         lambda: detection.record,
         made.checkouts,
-        held,
-        find_memory_limit(parts.habitats),
-        parts.orbit_id,
         find_env,
     )
     return StepImages(site)
+
+
+def _make_startup_notes(parts: HostParts) -> tuple[str, ...]:
+    """The notes the ``parts``' host starts with: a notice naming their ``owner`` first, if
+    another orbit owns the repository, then their ``startup_notes``."""
+    owner_notes = () if parts.owner is None else (read_only_note(parts.owner),)
+    return (*owner_notes, *parts.startup_notes)
 
 
 def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
@@ -291,9 +306,10 @@ class HostParts:
     recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
     triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
-    table, by which its habitat is detected, the ``habitat_runtime`` its habitat is built
-    with and the ``habitat_checkouts`` it's built and proven in, when habitats are enabled, and
-    the ``orbit_id`` of the orbit serving it, by which its run containers are labelled."""
+    table, by which its habitat is detected, the ``habitat_runtime`` its turns, steps and
+    builds start their containers with and the ``habitat_checkouts`` its habitat is built and
+    proven in, when habitats are enabled, and the ``orbit_id`` of the orbit serving it, by
+    which its run containers are labelled."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
@@ -494,6 +510,7 @@ class WorkspaceHost:
         self._tasks = Tasks(TaskBoard(), self._events.put, self._save, parts.clock)
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
+        self._run_site = _make_run_site(parts)
         self._desk = self._agent_desk(parts.agents, parts)
         self._habitat = self._make_habitat_detection(parts)
         self._images = self._make_step_images(parts)
@@ -503,8 +520,7 @@ class WorkspaceHost:
         self._managed = parts.managed
         self._recover = parts.recover
         self._owner = parts.owner
-        owner_notes = () if parts.owner is None else (read_only_note(parts.owner),)
-        self._startup_notes = (*owner_notes, *parts.startup_notes)
+        self._startup_notes = _make_startup_notes(parts)
         self._closing = False
         self._started = False
         self._owned_started = False  # Whether the owner's background work was started.
@@ -589,10 +605,8 @@ class WorkspaceHost:
 
     def _make_step_images(self, parts: HostParts) -> StepImages:
         """Where the host's verification steps run, as :func:`_choose_step_images` says, with
-        the habitat it detects, the digests its runs hold and the variables
-        :meth:`_find_run_env` finds."""
-        held = self._find_held_images()
-        return _choose_step_images(parts, self._habitat, held, self._find_run_env)
+        the habitat it detects, its run site and the variables :meth:`_find_run_env` finds."""
+        return _choose_step_images(parts, self._habitat, self._run_site, self._find_run_env)
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
@@ -611,15 +625,8 @@ class WorkspaceHost:
             parts.clock,
             parts.telemetry,
             bootstrap_slices=self._find_bootstrap_slices,
-            held_images=lambda: self._images.held,
         )
         return HabitatBuilder(builder)
-
-    def _find_held_images(self) -> HeldImages:
-        """What holds the digests the workspace's runs start from: the contained turns' own,
-        which their task runs and named sets share, or a fresh one without contained turns."""
-        containers = self._desk.agents.containers if self._desk is not None else None
-        return HeldImages() if containers is None else containers.held
 
     def _find_bootstrap_slices(self) -> frozenset[str]:
         """The bootstrap slices the agents' turns built so far, none without contained turns."""
@@ -708,25 +715,22 @@ class WorkspaceHost:
             await self._proposals.add_need(need)
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
-        """Where the workspace's habitat is built and proven, from the ``parts``' runtime,
-        checkouts and step runner, in the agents' tree, holding a background check slot, each
-        proof container's memory limited as the ``parts``' habitats settings say and labelled
-        with their orbit's id; none without any of them."""
-        runtime, made = parts.habitat_runtime, parts.habitat_checkouts
+        """Where the workspace's habitat is built and proven, at the host's run site, with the
+        ``parts``' checkouts and step runner, in the agents' tree, holding a background check
+        slot; none without any of them."""
+        run_site, made = self._run_site, parts.habitat_checkouts
         tree = self._desk.agents.tree if self._desk is not None else None
         checkouts = self._habitat_checkouts
-        if runtime is None or made is None or tree is None or checkouts is None:
+        if run_site is None or made is None or tree is None or checkouts is None:
             return None
         return BuilderSite(
-            runtime,
+            run_site,
             parts.habitats.tools_image,
             checkouts,
             made.mirror,
             tree,
             parts.verification.run_step,
             self._make_background_seat(),
-            find_memory_limit(parts.habitats),
-            parts.orbit_id,
             self._find_run_env,
         )
 
@@ -777,14 +781,16 @@ class WorkspaceHost:
         """The desk launching ``agents`` for the ``parts``' workspace, in the session open,
         publishing as :meth:`_publish_agents` does, tracing with their telemetry, holding the
         agents' calls that need approval among the session's, answering the tools that read
-        its task list and telling the session's outbox what's known of its agents; none without
-        agents. With habitats off, no role is granted the habitat's tools."""
+        its task list and telling the session's outbox what's known of its agents, its contained
+        turns starting at the host's run site; none without agents. With habitats off, no role
+        is granted the habitat's tools."""
         if agents is None:
             return None
         desk = AgentDesk(
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
         desk.withheld = frozenset() if parts.habitats.enabled else HABITAT_TOOLS
+        desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect

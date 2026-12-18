@@ -26,6 +26,7 @@ from orbit.agent.application.habitat_detection import (
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.ports import Merge, StoreFailed, TreeFailed
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -232,7 +233,13 @@ async def rebuilding(
     await detection.change(proven_record())
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     site = BuilderSite(
-        runtime, "tools", NumberedCheckouts(FakeCheckouts(), "w1"), "/mirror", tree, steps, UNCAPPED
+        RunSite(runtime),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        "/mirror",
+        tree,
+        steps,
+        UNCAPPED,
     )
     builder = HabitatBuilder(
         BuilderParts(

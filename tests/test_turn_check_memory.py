@@ -72,7 +72,7 @@ def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCode
         host=PortedHost(),
         mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, no_uploads),
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
-        containers=TurnContainers(runtime, FakeIdentityStates(), slices, BOOTSTRAP_IMAGE),
+        containers=TurnContainers(FakeIdentityStates(), slices, BOOTSTRAP_IMAGE),
     )
     served(session, parts=PlaneParts(container_capacity=runtime.find_capacity))
     return session

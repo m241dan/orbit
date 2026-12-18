@@ -88,8 +88,9 @@ chat that opens the workspace read-only, another orbit holding the lock, adds a 
 of its own to the digest, so no two such chats share an id, and no chat that holds the lock,
 now or later, has it. Each but a read-only chat's is the same each time it starts, and each
 is different for a chat of another workspace, a chat beside a serve, or an `orbit serve` with
-another `--state-dir`, though they share the machine's one runner. Entry names it and hands it to the turns' and steps' containers and to the control
-plane.
+another `--state-dir`, though they share the machine's one runner. Entry names it and hands
+it to the workspace's host, as `HostParts.orbit_id`, and to the control plane; the host puts it
+on its one `RunSite`, which its turns', steps' and proofs' containers all start at.
 
 When `orbit serve` starts with habitats enabled, its control plane, before it opens any
 workspace's session or starts its work, has the runner remove every container labelled with

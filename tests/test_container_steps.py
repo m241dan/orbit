@@ -11,6 +11,7 @@ import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.ports import ContainerPlace, HostPlace, RuntimeFailed
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.step_images import (
@@ -53,7 +54,9 @@ class EventSpan(NoSpan):
 def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
     """Step images starting containers through ``runtime`` for the workspace ``w1``, as the
     habitat ``record`` stands."""
-    return StepImages(ContainerSite(runtime, "w1", MIRROR, lambda: record, FakeCheckouts()))
+    return StepImages(
+        ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: record, FakeCheckouts())
+    )
 
 
 def test_steps_run_on_the_host_without_a_site() -> None:
@@ -104,7 +107,9 @@ async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_
 
 async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> None:
     runtime = FakeBuildRuntime()
-    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts(), orbit_id="chat-1")
+    site = ContainerSite(
+        RunSite(runtime, orbit_id="chat-1"), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
+    )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
     await run(LINT, CHECKOUT, HostPlace())
@@ -176,7 +181,7 @@ async def find_proxied_env() -> Mapping[str, str]:
 
 async def test_a_step_container_runs_on_the_run_network_with_the_sites_proxy_variables() -> None:
     runtime = FakeBuildRuntime()
-    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
     proxied = replace(site, find_env=find_proxied_env)
     run = StepImages(proxied).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
@@ -191,7 +196,7 @@ async def test_a_step_whose_gateway_fails_fails_with_the_runtimes_message() -> N
         raise RuntimeFailed("no --gateway-image")
 
     runtime = FakeBuildRuntime()
-    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
     run = StepImages(replace(site, find_env=refuse_gateway)).make_runner(
         PlacedSteps(), DigestSteps("sha256:a")
     )
@@ -208,7 +213,7 @@ async def test_runners_sharing_a_run_env_find_its_variables_once() -> None:
         return PROXIED
 
     runtime = FakeBuildRuntime()
-    site = ContainerSite(runtime, "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
+    site = ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts())
     images = StepImages(replace(site, find_env=find_counted_env))
     env = images.make_run_env()
     set_up = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable", env)

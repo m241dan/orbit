@@ -26,6 +26,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.domain.board import TaskBoard
@@ -165,7 +166,7 @@ def make_contained(
         roles=roles,
         mounts=RunMounts(WORKSPACE, checkouts, MIRROR, uploads),
         gateway=GatewayLink(built, "orbit", WORKSPACE),
-        containers=TurnContainers(built, identities, slices, BOOTSTRAP_IMAGE),
+        containers=TurnContainers(identities, slices, BOOTSTRAP_IMAGE),
     )
     events: list[Event] = []
 
@@ -174,6 +175,7 @@ def make_contained(
 
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
     desk.habitat_record = lambda: record
+    desk.run_site = RunSite(built)
     return Contained(desk, built, launcher, checkouts, identities, tree, events)
 
 
@@ -198,15 +200,13 @@ async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     assert contained.identities.prepared == [(AGENT_IDENTITY, CLAUDE)]
 
 
-async def test_a_coder_turns_container_has_4096_mb_unless_its_containers_say_otherwise() -> None:
+async def test_a_coder_turns_container_has_4096_mb_unless_its_run_site_says_otherwise() -> None:
     contained = make_contained(claims_done, claims_done)
-    containers = contained.desk.agents.containers
-    assert containers is not None
+    run_site = contained.desk.run_site
+    assert run_site is not None
     tasks, task_id = queue(contained)
     await run_in_role_workspace(task_id, tasks, contained.desk)
-    contained.desk.agents = replace(
-        contained.desk.agents, containers=replace(containers, memory_mb=None)
-    )
+    contained.desk.run_site = replace(run_site, memory_mb=None)
     await run_in_role_workspace(task_id, tasks, contained.desk)
 
     assert [spec.memory_mb for spec in contained.specs] == [4096, None]
@@ -276,18 +276,18 @@ async def test_a_running_agent_shows_its_container_while_its_turn_runs() -> None
 async def test_a_turn_holds_its_slice_while_it_runs_and_releases_it_after() -> None:
     held: list[frozenset[str]] = []
     contained = make_contained()
-    containers = contained.desk.agents.containers
-    assert containers is not None
+    run_site = contained.desk.run_site
+    assert run_site is not None
 
     async def looks(call: Call) -> TurnEndReason:
-        held.append(containers.held.held)
+        held.append(run_site.held.held)
         return await claims_done(call)
 
     contained.launcher.scripts.append(looks)
     tasks, task_id = queue(contained)
     await run_in_role_workspace(task_id, tasks, contained.desk)
     assert held == [{DIGEST}]
-    assert containers.held.held == frozenset()
+    assert run_site.held.held == frozenset()
 
 
 async def test_a_coder_turn_has_check_reuse_scan_its_container() -> None:
@@ -296,6 +296,7 @@ async def test_a_coder_turn_has_check_reuse_scan_its_container() -> None:
     agents = replace(contained.desk.agents, container_scanner=scanner)
     desk = AgentDesk(agents, contained.desk.publish, workspace_id=WORKSPACE)
     desk.habitat_record = lambda: PROVEN
+    desk.run_site = contained.desk.run_site
     tasks = Tasks(TaskBoard(), desk.publish)
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
     await run_in_role_workspace(task_id, tasks, desk)
@@ -378,10 +379,9 @@ async def test_a_chats_live_turn_container_outlives_a_serve_starting_on_the_same
         raise AssertionError("unreachable")
 
     chat = make_contained(works_forever)
-    agents = chat.desk.agents
-    assert agents.containers is not None
-    chat_containers = replace(agents.containers, orbit_id=name_orbit("chat", "/state"))
-    chat.desk.agents = replace(agents, containers=chat_containers)
+    run_site = chat.desk.run_site
+    assert run_site is not None
+    chat.desk.run_site = replace(run_site, orbit_id=name_orbit("chat", "/state"))
     tasks, task_id = queue(chat)
     running = asyncio.create_task(run_in_role_workspace(task_id, tasks, chat.desk))
     await asyncio.wait_for(fetched.wait(), 5)
@@ -594,6 +594,13 @@ def test_a_desk_with_containers_runs_a_turn_without_a_place_on_the_host() -> Non
     assert not make_contained().desk.is_turn_contained(None)
 
 
+def test_a_desk_without_a_run_site_runs_a_turn_with_a_place_on_the_host() -> None:
+    place = RunPlace(FakeTree.path, FakeTree.path, ())
+    desk = make_contained().desk
+    desk.run_site = None
+    assert not desk.is_turn_contained(place)
+
+
 def test_a_desk_without_containers_runs_a_turn_with_a_place_on_the_host() -> None:
     agents, _ = agents_for()
     place = RunPlace(FakeTree.path, FakeTree.path, ())
@@ -612,6 +619,7 @@ async def test_a_planner_turn_told_the_uploads_target_is_turn_contained(tmp_path
 async def test_a_desk_given_no_habitat_record_refuses_a_coder_as_before_detection() -> None:
     contained = make_contained(claims_done)
     desk = AgentDesk(contained.desk.agents, contained.desk.publish, workspace_id=WORKSPACE)
+    desk.run_site = contained.desk.run_site
     tasks = Tasks(TaskBoard(), desk.publish)
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
     outcome = await run_in_role_workspace(task_id, tasks, desk)
@@ -670,11 +678,9 @@ async def test_a_third_turn_waits_for_memory_until_the_first_container_is_remove
 async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     held = HeldTurns()
     contained = make_contained(held.play, held.play, held.play)
-    containers = contained.desk.agents.containers
-    assert containers is not None
-    contained.desk.agents = replace(
-        contained.desk.agents, containers=replace(containers, memory_mb=None)
-    )
+    run_site = contained.desk.run_site
+    assert run_site is not None
+    contained.desk.run_site = replace(run_site, memory_mb=None)
     memory = gated_memory(contained, capacity=1024)
     tasks = Tasks(TaskBoard(), contained.desk.publish)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]

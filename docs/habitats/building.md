@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/application/fresh_checkouts.py
   - src/orbit/agent/application/cleanups.py
   - src/orbit/agent/application/held_images.py
+  - src/orbit/agent/application/run_site.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/application/habitat_rebuilds.py
   - src/orbit/agent/domain/build_progress.py
@@ -98,9 +99,14 @@ the check ends, a named set's run for its whole run, and a turn its
 image from its choice, before the awaits that start its container, until the container is
 removed; each releases it however it ends, cancellation included. `HeldImages` (in
 `orbit.agent.application.held_images`) is the workspace's one owner of what runs hold: the
-contained turns' `TurnContainers.held`, which `WorkspaceHost` gives the `ContainerSite` of its
-step images and the builder's `BuilderParts.held_images`, or a fresh one of the host's without
-contained turns. `StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps run
+`held` of its `RunSite` (in `orbit.agent.application.run_site`), which `WorkspaceHost` builds
+once, with habitats enabled and a runtime, and gives its desk's contained turns, the
+`ContainerSite` of its step images and the builder's `BuilderSite`, whose removal keeps what it
+holds. The same `RunSite` carries the runtime they start their containers through, the
+`[habitats] memory_mb` limit (`find_memory_limit`, read only there) and the orbit's id each
+container is labelled with, so a turn's, a check's, a named set's and a proof's containers
+agree on them; with habitats off there's none, and steps and turns run on the host.
+`StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps run
 on the host or refused. A superseded image left because a run held it is removed by the next
 removal after the run releases it, at the next build's or proposal's end. A proposal's build that ends
 without landing has its images removed the same way, unless a build runs, whose end removes

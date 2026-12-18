@@ -17,6 +17,7 @@ from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import Place, RuntimeFailed, StartedContainer
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
@@ -98,7 +99,8 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, ignore))
     await detection.detect()
     checkouts = NumberedCheckouts(FakeCheckouts(), "w1")
-    site = BuilderSite(runtime, "tools", checkouts, MIRROR, tree, PlacedSteps(), UNCAPPED)
+    run_site = RunSite(runtime, held)
+    site = BuilderSite(run_site, "tools", checkouts, MIRROR, tree, PlacedSteps(), UNCAPPED)
     parts = BuilderParts(
         "w1",
         site,
@@ -108,7 +110,6 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
         None,
         lambda event: None,
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
-        held_images=lambda: held.held,
     )
     builder = HabitatBuilder(parts)
     await rebuild(builder)
@@ -128,7 +129,9 @@ def record_of(builder: HabitatBuilder) -> HabitatRecord | None:
 def site_of(runtime: FakeBuildRuntime, builder: HabitatBuilder, held: HeldImages) -> ContainerSite:
     """Where steps run from the slice ``builder``'s habitat was last proven on, in containers
     of ``runtime``, holding their digest in ``held``."""
-    return ContainerSite(runtime, "w1", MIRROR, lambda: record_of(builder), FakeCheckouts(), held)
+    return ContainerSite(
+        RunSite(runtime, held), "w1", MIRROR, lambda: record_of(builder), FakeCheckouts()
+    )
 
 
 def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
@@ -281,7 +284,9 @@ def test_steps_run_on_the_host_hold_no_digest() -> None:
 def test_steps_run_from_a_digest_hold_it_at_their_site() -> None:
     held = HeldImages()
     images = StepImages(
-        ContainerSite(FakeBuildRuntime(), "w1", MIRROR, lambda: None, FakeCheckouts(), held)
+        ContainerSite(
+            RunSite(FakeBuildRuntime(), held), "w1", MIRROR, lambda: None, FakeCheckouts()
+        )
     )
 
     with images.hold_image(DigestSteps(SLICE_ID)):

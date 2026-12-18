@@ -76,7 +76,6 @@ from orbit.agent import (
     copies_folder,
     file_names,
     find_mcp_folder,
-    find_memory_limit,
     find_remote_host,
     find_runner_socket,
     in_git_work_tree,
@@ -370,9 +369,7 @@ def _host_maker(
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        housed, habitat_checkouts = _place_tree(
-            agents, opened, user.habitats, runtime, backend, reports
-        )
+        housed, habitat_checkouts = _place_tree(agents, opened, user.habitats, runtime, reports)
         return WorkspaceHost(
             HostParts(
                 settings=settings,
@@ -537,12 +534,10 @@ def _agents(
 
 
 def _place_tree(
-    # #lizard forgives(parameter_count): Entry wires the tree from each of these, read apart.
     agents: Agents,
     opened: OpenedStore,
     habitats: HabitatSettings,
     runtime: HabitatRuntime | None,
-    backend: Backend,
     reports: RefusalReports | None,
 ) -> tuple[Agents, HabitatCheckouts | None]:
     """``agents`` working in the coder's checkout of their workspace's mirror, in the state
@@ -555,9 +550,9 @@ def _place_tree(
     name until the habitat is proven, binding the runtime state kept in the state directory and
     seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
     ``habitats`` say, its proxy told what runs may reach as they and the host of the
-    repository's ``origin`` say and reporting refusals with ``reports``' token, each
-    container's memory limited as they say and labelled with the ``backend``'s orbit id; else
-    ``agents`` as they are, and no checkouts."""
+    repository's ``origin`` say and reporting refusals with ``reports``' token; else
+    ``agents`` as they are, and no checkouts. The host they're given to starts their
+    containers, limiting their memory and labelling them with its orbit's id."""
     if not isinstance(agents.tree, GitCoderTree) or not habitats.enabled or runtime is None:
         return agents, None
     store = opened.store
@@ -570,12 +565,9 @@ def _place_tree(
     policy = GatewayPolicy(habitats, remote_host, "" if reports is None else reports.token)
     gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id, policy)
     containers = TurnContainers(
-        runtime,
         IdentityHomes(store.ledger.state_dir, Path.home()),
         BootstrapSlices(runtime, habitats.tools_image, {}),
         habitats.bootstrap_image,
-        memory_mb=find_memory_limit(habitats),
-        orbit_id=backend.orbit_id,
     )
     housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway, containers=containers)
     return housed, HabitatCheckouts(checkouts, str(mirror.path))

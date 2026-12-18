@@ -20,6 +20,7 @@ from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildPar
 from orbit.agent.application.landing import Lander
 from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -110,7 +111,7 @@ async def habitat_rebuilds(
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, seen))
     await detection.change(start_habitat("w1", origin, ()))
     site = BuilderSite(
-        FakeBuildRuntime(),
+        RunSite(FakeBuildRuntime()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         "/mirror",

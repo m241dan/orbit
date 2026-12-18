@@ -24,6 +24,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec, RunNetwork
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitat_settings import HabitatSettings
@@ -686,7 +687,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        ChattyRuntime(clock),
+        RunSite(ChattyRuntime(clock)),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,
@@ -786,7 +787,13 @@ async def parts_of(
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        runtime, "tools", NumberedCheckouts(FakeCheckouts(), "w1"), MIRROR, tree, steps, UNCAPPED
+        RunSite(runtime),
+        "tools",
+        NumberedCheckouts(FakeCheckouts(), "w1"),
+        MIRROR,
+        tree,
+        steps,
+        UNCAPPED,
     )
     return BuilderParts(
         "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
@@ -982,7 +989,7 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
     detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
     await detection.detect()
     site = BuilderSite(
-        FakeBuildRuntime(),
+        RunSite(FakeBuildRuntime()),
         "tools",
         NumberedCheckouts(FakeCheckouts(), "w1"),
         MIRROR,
@@ -1065,7 +1072,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
         site = BuilderSite(
-            FakeBuildRuntime(),
+            RunSite(FakeBuildRuntime()),
             "tools",
             NumberedCheckouts(FakeCheckouts(), "w1"),
             MIRROR,

@@ -25,6 +25,7 @@ from orbit.agent.application.habitat_proposals import (
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import CopyChanges, TreeFailed
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import HabitatProposal
@@ -107,7 +108,7 @@ async def open_rig(repo: Path, state: Path, store: FakeStore, config: HabitatCon
     await detection.detect()
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     numbered = NumberedCheckouts(checkouts, "w1")
-    site = BuilderSite(runtime, "tools", numbered, str(mirror.path), tree, steps, UNCAPPED)
+    site = BuilderSite(RunSite(runtime), "tools", numbered, str(mirror.path), tree, steps, UNCAPPED)
     clock: Callable[[], datetime] = lambda: datetime(2026, 12, 13, tzinfo=UTC)  # noqa: E731
     builder = HabitatBuilder(
         BuilderParts("w1", site, detection, config, lambda: (TESTS,), store, post_nothing, clock)

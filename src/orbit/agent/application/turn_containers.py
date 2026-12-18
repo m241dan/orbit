@@ -6,23 +6,15 @@ once the turn ends, however it ends, so nothing it started outlives it."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.container_memory import HoldMemory, hold_nothing
 from orbit.agent.application.gateway_link import GatewayRoute
-from orbit.agent.application.held_images import HeldImages
-from orbit.agent.application.ports import (
-    AgentLaunch,
-    AgentLauncher,
-    ContainerPlace,
-    HabitatRuntime,
-    IdentityStates,
-)
+from orbit.agent.application.ports import AgentLaunch, AgentLauncher, ContainerPlace, IdentityStates
 from orbit.agent.application.run_mounts import RunPlace
-from orbit.agent.domain.containers import UNNAMED_ORBIT
-from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
 from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
@@ -39,20 +31,13 @@ class TurnRefused(Exception):
 
 @dataclass(frozen=True)
 class TurnContainers:
-    """What runs agents' turns in containers: ``runtime`` starts and removes them,
-    ``identities`` keep each identity's runtime state they bind, ``slices`` add the agent
-    slice onto ``bootstrap_image``, which runs start from before their habitat is proven,
-    each turn's image is ``held`` from its choice until its container is removed, each
-    container has at most ``memory_mb`` MB of memory when set, and is labelled as a run of the
-    orbit ``orbit_id``."""
+    """What runs agents' turns in containers: ``identities`` keep each identity's runtime
+    state they bind, and ``slices`` add the agent slice onto ``bootstrap_image``, which runs
+    start from before their habitat is proven."""
 
-    runtime: HabitatRuntime
     identities: IdentityStates
     slices: BootstrapSlices
     bootstrap_image: str
-    held: HeldImages = field(default_factory=HeldImages)
-    memory_mb: int | None = DEFAULT_MEMORY_MB
-    orbit_id: str = UNNAMED_ORBIT
 
 
 @dataclass(frozen=True)
@@ -70,12 +55,15 @@ class ContainedTurn:
 
 @dataclass(frozen=True)
 class TurnSite:
-    """Where turns' containers come from: ``containers``, the ``launcher`` of the turn's
-    runtime, which says its home files, ``find_gateway``, which gives the route contained runs
-    reach orbit and every other host by, and ``hold_memory``, which holds each container's
-    memory limit from before it starts until it's removed, holding nothing by default."""
+    """Where turns' containers come from: ``containers``, started at the workspace's ``run``
+    site, which starts and removes them, holds their images, limits their memory and labels
+    them, the ``launcher`` of the turn's runtime, which says its home files, ``find_gateway``,
+    which gives the route contained runs reach orbit and every other host by, and
+    ``hold_memory``, which holds each container's memory limit from before it starts until
+    it's removed, holding nothing by default."""
 
     containers: TurnContainers
+    run: RunSite
     launcher: AgentLauncher
     find_gateway: Callable[[], Awaitable[GatewayRoute]]
     hold_memory: HoldMemory = hold_nothing
@@ -92,7 +80,7 @@ async def enter_turn_container(
     launch reaching orbit at the gateway's URL, in its place's workdir, its variables the
     gateway route's and those keeping its runtime quiet, as :func:`build_turn_env` says; its
     image held from its choice until the container is removed, as it's chosen before the awaits
-    that start it; its memory limited as ``site``'s containers say, that limit held at
+    that start it; its memory limited and its labels as ``site``'s run site says, that limit held at
     ``site``'s gate, waiting for it first, from before the container starts until it's
     removed.
 
@@ -100,24 +88,24 @@ async def enter_turn_container(
     needs one; as the bootstrap slice's build, the identity's state, the gateway or the
     container's start fail, it raises as they do.
     """
-    containers = site.containers
+    containers, run = site.containers, site.run
     image = await _choose_image(turn, containers)
-    with containers.held.hold(image):
+    with run.held.hold(image):
         root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
         route = await site.find_gateway()
         launch = replace(turn.launch, url=route.url)
         binds = (*turn.place.binds, *choose_state_binds(root, turn.runtime, AGENT_HOME))
         agent = launch.agent
         facts = TurnFacts(
-            launch.workspace_id, agent.task_id, agent.role, turn.turn_id, containers.orbit_id
+            launch.workspace_id, agent.task_id, agent.role, turn.turn_id, run.orbit_id
         )
         home_files = site.launcher.build_home_files(launch)
         env = build_turn_env(route.env, turn.runtime)
-        parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb, env)
+        parts = TurnSpecParts(image, binds, home_files, facts, run.memory_mb, env)
         spec = build_turn_spec(parts)
         async with (
-            site.hold_memory(containers.memory_mb),
-            enter_container(containers.runtime, spec) as container_id,
+            site.hold_memory(run.memory_mb),
+            enter_container(run.runtime, spec) as container_id,
         ):
             place = ContainerPlace(container_id, turn.place.workdir)
             container = AgentContainer(container_id=container_id, digest=image)
