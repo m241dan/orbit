@@ -4,13 +4,12 @@ and its home files, on the workspace's run network, reaching orbit through the g
 other host through its proxy, its runtime kept quiet; removed
 once the turn ends, however it ends, so nothing it started outlives it."""
 
-import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
-from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.container_memory import HoldMemory, hold_nothing
 from orbit.agent.application.gateway_link import GatewayRoute
 from orbit.agent.application.held_images import HeldImages
@@ -22,14 +21,13 @@ from orbit.agent.application.ports import (
     IdentityStates,
 )
 from orbit.agent.application.run_mounts import RunPlace
-from orbit.agent.domain.containers import UNNAMED_ORBIT, ContainerSpec
+from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
 from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
 from orbit.agent.domain.run_proxy import build_turn_env
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
-from orbit.execution.cancelling import shielded
 from orbit.protocol import AgentContainer
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
@@ -117,15 +115,13 @@ async def enter_turn_container(
         env = build_turn_env(route.env, turn.runtime)
         parts = TurnSpecParts(image, binds, home_files, facts, containers.memory_mb, env)
         spec = build_turn_spec(parts)
-        runtime = containers.runtime
-        async with site.hold_memory(containers.memory_mb):
-            container_id = await _start(runtime, spec)
-            try:
-                place = ContainerPlace(container_id, turn.place.workdir)
-                container = AgentContainer(container_id=container_id, digest=image)
-                yield replace(launch, place=place), container
-            finally:
-                await clean_up(runtime.stop(container_id))
+        async with (
+            site.hold_memory(containers.memory_mb),
+            enter_container(containers.runtime, spec) as container_id,
+        ):
+            place = ContainerPlace(container_id, turn.place.workdir)
+            container = AgentContainer(container_id=container_id, digest=image)
+            yield replace(launch, place=place), container
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:
@@ -137,15 +133,3 @@ async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:
     if isinstance(start, BootstrapRun):
         return await containers.slices.find_slice(containers.bootstrap_image)
     return start
-
-
-async def _start(runtime: HabitatRuntime, spec: ContainerSpec) -> str:
-    """The id of the container ``runtime`` starts from ``spec``; cancelled meanwhile, it waits
-    for the start to end and removes the container started, so none is left behind."""
-    starting = asyncio.ensure_future(runtime.start(spec))
-    try:
-        return (await shielded(starting)).container_id
-    except asyncio.CancelledError:
-        if not starting.cancelled() and starting.exception() is None:
-            await clean_up(runtime.stop(starting.result().container_id))
-        raise

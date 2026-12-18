@@ -123,8 +123,10 @@ steps, a check set's setup included, so a run of any length asks the gateway onc
 run asks afresh; when the runtime refuses or fails the gateway, every step of that run fails with
 the runtime's message.
 Each container is stopped as its step ends, however it ends; one that won't stop is recorded on
-the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A container
-that can't start fails its step with the runtime's message.
+the span as `orbit.habitat.cleanup_failed` and leaves the step's outcome as it was. A step
+cancelled while its container starts waits for the start, stops the container started and is
+still cancelled, as a turn's container is (`enter_container`, in `cleanups.py`, starts and stops
+both). A container that can't start fails its step with the runtime's message.
 
 The environment check reuse records for each pass is that digest, `digest:<id>` (`host` with
 habitats off), so a pass from another digest, or from the host, is never reused. The recheck

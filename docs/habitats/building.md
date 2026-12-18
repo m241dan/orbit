@@ -138,7 +138,8 @@ the step runner in a `ContainerPlace`, in the checkout, through `run_step_in_con
 are enabled (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's
 container that can't start still fails the phase as `Proof failed:`. The proof stops at the
 first step that fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
-however they end, a cancellation included.
+however they end, a cancellation included; a proof cancelled while a step's container starts
+waits for the start and stops the container started.
 
 A container that won't stop, or a checkout that won't drop, never changes how the build comes
 out: the cleanup is still waited out, a cancellation included, and its runtime's or git's error

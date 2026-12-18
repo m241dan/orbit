@@ -3,8 +3,11 @@ each in a fresh container from the proven slice's digest, on the workspace's run
 the variables sending its traffic through the gateway's proxy, stopped once it ends, or refused
 while the habitat was never proven."""
 
+import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+
+import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.ports import ContainerPlace, HostPlace, RuntimeFailed
@@ -18,7 +21,13 @@ from orbit.agent.domain.step_images import (
 )
 from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
-from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
+from tests.habitat_fakes import (
+    FakeBuildRuntime,
+    FakeCheckouts,
+    GatedStartRuntime,
+    PlacedSteps,
+    StepRun,
+)
 
 MIRROR = "/state/mirrors/w1.git"
 CHECKOUT = "/state/checkouts/w1/coder"
@@ -131,6 +140,21 @@ async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_re
 
     assert outcome == StepPassed("ok")
     assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "podman went away"})]
+
+
+async def test_a_step_cancelled_as_its_container_starts_stops_the_container_started() -> None:
+    runtime, steps = GatedStartRuntime(), PlacedSteps()
+    run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
+    running = asyncio.ensure_future(run(LINT, CHECKOUT, HostPlace()))
+    await asyncio.wait_for(runtime.starting.wait(), 5)
+
+    running.cancel()
+    await asyncio.sleep(0)
+    runtime.gate.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert (steps.runs, runtime.stopped, runtime.running) == ([], ["container-1"], [])
 
 
 async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:

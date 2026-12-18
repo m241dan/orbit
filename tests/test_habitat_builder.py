@@ -68,6 +68,7 @@ from tests.habitat_fakes import (
     SLICE_LINES,
     FakeBuildRuntime,
     FakeCheckouts,
+    GatedStartRuntime,
     PlacedSteps,
     SliceAsked,
     StepRun,
@@ -83,6 +84,7 @@ from tests.habitat_hosts import (
     states,
     tree_tracking,
 )
+from tests.loop_quiet import quiet_within
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -340,6 +342,21 @@ async def test_cancelling_mid_proof_stops_the_container_and_drops_the_checkout()
     await session.close()
 
     assert runtime.running == []
+    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+
+
+async def test_a_proof_cancelled_as_its_container_starts_stops_the_container_started() -> None:
+    runtime, steps = GatedStartRuntime(), PlacedSteps()
+    session, _, checkouts = opening(runtime, steps)
+    await until_marked(session)
+    await asyncio.wait_for(runtime.starting.wait(), 5)
+
+    closing = asyncio.create_task(session.close())
+    await quiet_within(1)
+    runtime.gate.set()
+    await closing
+
+    assert (steps.runs, runtime.stopped, runtime.running) == ([], ["container-1"], [])
     assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
 
 

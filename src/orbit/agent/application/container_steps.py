@@ -11,7 +11,7 @@ from contextlib import AbstractAsyncContextManager, AbstractContextManager, null
 from dataclasses import dataclass, field
 from typing import assert_never
 
-from orbit.agent.application.cleanups import clean_up
+from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import (
@@ -51,14 +51,11 @@ async def run_step_in_container(
     container: StepContainer, step: VerificationStep, run_step: StepRunner
 ) -> StepOutcome:
     """How ``step`` came out, run by ``run_step`` in a fresh ``container``, stopped once it
-    ends. Raises :class:`RuntimeFailed` when the container can't be started."""
-    runtime = container.runtime
-    container_id = (await runtime.start(container.spec)).container_id
-    try:
+    ends, however it ends, as :func:`enter_container` says. Raises :class:`RuntimeFailed` when
+    the container can't be started."""
+    async with enter_container(container.runtime, container.spec) as container_id:
         place = ContainerPlace(container_id, container.checkout)
         return await run_step(step, container.checkout, place)
-    finally:
-        await clean_up(runtime.stop(container_id))
 
 
 async def find_no_env() -> Mapping[str, str]:

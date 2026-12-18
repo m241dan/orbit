@@ -1,6 +1,6 @@
-"""A habitat runtime that builds, slices and runs containers on paper, checkouts that are only
-names, an uploads folder found where it's told, a step runner recording where each proof
-step ran, and a span noting the events recorded on it."""
+"""A habitat runtime that builds, slices and runs containers on paper, and one whose starts wait
+at a gate, checkouts that are only names, an uploads folder found where it's told, a step runner
+recording where each proof step ran, and a span noting the events recorded on it."""
 
 import asyncio
 import contextlib
@@ -263,6 +263,20 @@ def is_removable(image_id: str, image: FakeImage, workspace_id: str, keep: Colle
     the workspace's, isn't kept, and no container uses it."""
     own = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
     return own.items() <= image.labels.items() and image_id not in keep and not image.in_use
+
+
+class GatedStartRuntime(FakeBuildRuntime):
+    """A build runtime whose starts wait for :attr:`gate`, :attr:`starting` set once one does."""
+
+    def __init__(self, start_failure: str | None = None) -> None:
+        super().__init__(start_failure=start_failure)
+        self.gate = asyncio.Event()
+        self.starting = asyncio.Event()
+
+    async def start(self, spec: ContainerSpec) -> StartedContainer:
+        self.starting.set()
+        await self.gate.wait()
+        return await super().start(spec)
 
 
 HOMES = "/state/homes/orbit-agent"

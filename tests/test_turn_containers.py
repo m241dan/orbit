@@ -23,7 +23,6 @@ from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     ContainerPlace,
     MakeUploads,
-    StartedContainer,
 )
 from orbit.agent.application.role_workspace import enter_snapshot_place, place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
@@ -85,6 +84,7 @@ from tests.habitat_fakes import (
     FakeBuildRuntime,
     FakeCheckouts,
     FakeIdentityStates,
+    GatedStartRuntime,
 )
 from tests.scanner_fakes import FakeContainerScanner
 from tests.waiting import eventually
@@ -99,20 +99,6 @@ NONE = start_habitat(WORKSPACE, HabitatOrigin("repository", "Dockerfile", None),
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 CODER_BIND = BindMount(FakeTree.path, FakeTree.path, "writable")
 MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
-
-
-class GatedStartRuntime(FakeBuildRuntime):
-    """A build runtime whose starts wait for :attr:`gate`, :attr:`starting` set once one does."""
-
-    def __init__(self, start_failure: str | None = None) -> None:
-        super().__init__(start_failure=start_failure)
-        self.gate = asyncio.Event()
-        self.starting = asyncio.Event()
-
-    async def start(self, spec: ContainerSpec) -> StartedContainer:
-        self.starting.set()
-        await self.gate.wait()
-        return await super().start(spec)
 
 
 class UnstoppableRuntime(FakeBuildRuntime):
