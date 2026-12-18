@@ -1392,6 +1392,10 @@ class PairStore(Protocol):
         """The messages to ``task`` it hasn't read, in the order they were sent."""
         ...
 
+    async def count_unread_messages(self, task: TaskRef) -> int:
+        """How many messages to ``task`` it hasn't read."""
+        ...
+
     async def mark_messages_read(self, message_ids: list[str]) -> None:
         """Mark the messages ``message_ids`` read, skipping those not kept."""
         ...

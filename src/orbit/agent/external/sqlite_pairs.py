@@ -182,6 +182,16 @@ def list_unread(connection: sqlite3.Connection, task: TaskRef) -> list[PeerMessa
     return [_decode_message(row) for row in rows]
 
 
+def count_unread(connection: sqlite3.Connection, task: TaskRef) -> int:
+    """How many messages in ``connection`` to ``task`` it hasn't read."""
+    row = connection.execute(
+        "SELECT COUNT(*) FROM peer_messages"
+        " WHERE to_workspace_id = ? AND to_session_id = ? AND to_task_id = ? AND read = 0",
+        _write_side(task),
+    ).fetchone()
+    return int(row[0])
+
+
 def mark_read(connection: sqlite3.Connection, message_ids: list[str]) -> None:
     """Mark the messages ``message_ids`` in ``connection`` read, skipping those not there."""
     with transaction(connection):

@@ -497,7 +497,7 @@ class TaskPairs:
 
     async def count_mail(self, task: TaskRef) -> int:
         """How many messages wait for ``task``."""
-        return len(await self._store.list_unread_messages(task))
+        return await self._store.count_unread_messages(task)
 
     async def describe_pairs(self, workspace_id: str) -> PairsRead:
         """The pairs with a side in the workspace ``workspace_id``, each as it now stands, its

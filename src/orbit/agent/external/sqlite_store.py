@@ -536,6 +536,10 @@ class SqliteStore:
         message = f"Couldn't read the peer messages to the task {task.task_id} from"
         return await self._or_raise(message, self._log(sqlite_pairs.list_unread), task)
 
+    async def count_unread_messages(self, task: TaskRef) -> int:
+        message = f"Couldn't count the peer messages to the task {task.task_id} in"
+        return await self._or_raise(message, self._log(sqlite_pairs.count_unread), task)
+
     async def mark_messages_read(self, message_ids: list[str]) -> None:
         message = "Couldn't mark peer messages read in"
         function = self._log(sqlite_pairs.mark_read)

@@ -185,6 +185,22 @@ async def test_unread_messages_list_in_order_until_marked_read(store: SqliteStor
     assert await store.list_unread_messages(replace(PROVIDER, session_id="s2")) == []
 
 
+async def test_unread_messages_count_only_those_to_the_task_not_yet_read(
+    store: SqliteStore,
+) -> None:
+    for message in (
+        make_message("m1", "p1", CONSUMER),
+        make_message("m2", "p1", PROVIDER),
+        make_message("m3", "p1", CONSUMER),
+        make_message("m4", "p1", replace(CONSUMER, task_id="t9")),
+    ):
+        await store.add_peer_message(message)
+    await store.mark_messages_read(["m1"])
+    assert await store.count_unread_messages(CONSUMER) == 1
+    assert await store.count_unread_messages(PROVIDER) == 1
+    assert await store.count_unread_messages(replace(PROVIDER, session_id="s2")) == 0
+
+
 async def test_purging_one_sides_workspace_deletes_its_pairs_and_leaves_another(
     store: SqliteStore, tmp_path: Path
 ) -> None:

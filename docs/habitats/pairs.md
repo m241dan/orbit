@@ -224,8 +224,9 @@ side.
 
 Every Orbit tool reply to a paired coder, `check_peer`'s aside, ends with a line while mail
 waits for its task: `1 peer message waiting: call check_peer.`, `2 peer messages waiting: call
-check_peer.` (`add_mail_waiting`, in `AgentDesk._handle`). When the mail can't be counted, the
-reply goes without it.
+check_peer.` (`add_mail_waiting`, in `AgentDesk._handle`). The mail is counted in the store
+(`PairStore.count_unread_messages`, one `COUNT(*)` in SQLite), without loading it. When the mail
+can't be counted, the reply goes without it.
 
 Mail waits for the task, not the agent: a fix of the task, or a fresh agent on it, reads what
 an earlier agent left unread.

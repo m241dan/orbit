@@ -57,3 +57,14 @@ async def test_counted_mail_lists_after_mail_already_sent(pair_store: PairStore)
         mail("m2", CONSUMER),
     ]
     assert await pair_store.find_pair_of_task(PROVIDER) == replace(PAIR, messages_used=1)
+
+
+async def test_unread_mail_counts_only_unread_mail_to_the_task(pair_store: PairStore) -> None:
+    await pair_store.save_pair(PAIR)
+    for message in (mail("m1", CONSUMER), mail("m2", CONSUMER), mail("m3", PROVIDER)):
+        await pair_store.add_peer_message(message)
+    await pair_store.mark_messages_read(["m1"])
+
+    assert await pair_store.count_unread_messages(CONSUMER) == 1
+    assert await pair_store.count_unread_messages(PROVIDER) == 1
+    assert await pair_store.count_unread_messages(replace(CONSUMER, task_id="t9")) == 0

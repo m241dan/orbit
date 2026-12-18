@@ -45,8 +45,8 @@ class FakePairStore:
     """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
     set, every save of a contract raises it, while ``read_failure`` is, every search for a
     workspace's pairs, while ``pair_failure`` is, every search for a task's pair, while
-    ``mail_failure`` is, every listing of a task's unread mail, and while ``counted_failure``
-    is, every mail kept with its count, keeping neither."""
+    ``mail_failure`` is, every listing or count of a task's unread mail, and while
+    ``counted_failure`` is, every mail kept with its count, keeping neither."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -106,6 +106,9 @@ class FakePairStore:
         if self.mail_failure is not None:
             raise self.mail_failure
         return [message for message, read in self.messages if message.to_task == task and not read]
+
+    async def count_unread_messages(self, task: TaskRef) -> int:
+        return len(await self.list_unread_messages(task))
 
     async def mark_messages_read(self, message_ids: list[str]) -> None:
         self.messages = [
