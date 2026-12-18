@@ -81,7 +81,7 @@ from tests.pair_fakes import (
     serving,
     side,
 )
-from tests.session_builders import saved
+from tests.session_builders import EARLIER, saved
 from tests.waiting import eventually
 
 CONTRACT: dict[str, Any] = {
@@ -863,6 +863,54 @@ async def test_viewing_a_saved_session_while_pairs_cant_be_read_says_why() -> No
 
     assert isinstance(snapshot, Snapshot)
     assert (snapshot.session.id, snapshot.pairs, then) == ("auth", (), [UNREAD_PAIRS])
+    await api.host.close()
+    await client.host.close()
+
+
+UNREAD_EVENTS = ErrorOccurred(
+    code=INTERNAL,
+    message="The conversation's events couldn't be read, so none are shown: database is locked",
+)
+
+
+async def unreadable(session_id: str) -> None:
+    """Fail to read the recent events of the session ``session_id``."""
+    raise ReadFailed("database is locked")
+
+
+async def test_attaching_while_events_and_pairs_cant_be_read_says_why_in_order() -> None:
+    kept = FakeStore()
+    paired = await pairing(api=side("api", store=kept))
+    paired.store.read_failure = ReadFailed("database is locked")
+    kept.on_recent = unreadable
+
+    connection = await joined(paired.plane, "late", host=paired.api.host)
+    snapshot, *then = after_snapshot(await until(connection, lambda event: event == UNREAD_PAIRS))
+
+    assert isinstance(snapshot, Snapshot)
+    assert then == [UNREAD_EVENTS, UNREAD_PAIRS]
+    await paired.close()
+
+
+async def test_viewing_a_saved_session_while_events_and_pairs_cant_be_read_says_why_in_order() -> (
+    None
+):
+    store = FakePairStore()
+    kept = FakeStore()
+    kept.saved = [saved("auth", last_active=EARLIER), saved("latest")]
+    api, client = side("api", store=kept), side("client")
+    plane = await serving(store, api, client)
+    store.read_failure = ReadFailed("database is locked")
+    kept.on_recent = unreadable
+    connection = connect(plane)
+    await say(connection, "late", HELLO)
+
+    await say(connection, "late-attach", attach_to(api.host, "auth"))
+    snapshot, *then = after_snapshot(await until(connection, lambda event: event == UNREAD_PAIRS))
+
+    assert isinstance(snapshot, Snapshot)
+    assert (snapshot.session.id, snapshot.active) == ("auth", False)
+    assert then == [UNREAD_EVENTS, UNREAD_PAIRS]
     await api.host.close()
     await client.host.close()
 
