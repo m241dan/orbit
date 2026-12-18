@@ -66,6 +66,7 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedWaiting
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
@@ -646,11 +647,18 @@ class WorkLane:
             self._tree_lock if where == "worktree" else nullcontext()
         )
         try:
-            async with guard, place_for(where, self._desk, keep) as place:
+            contract = await self._find_contract(task_id)
+            async with guard, place_for(where, self._desk, keep, contract=contract) as place:
                 await self._note_start(task_id)
                 return await self._run_prepared(task_id, place)
         finally:
             self._starts.pop(task_id, None)
+
+    async def _find_contract(self, task_id: str) -> Contract | None:
+        """The contract task ``task_id``'s containers mount, while it's a side of a working
+        pair, or fixes one; none otherwise."""
+        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        return None if pairing is None else pairing.contract
 
     def _has_wait(self, task_id: str) -> bool:
         """Whether task ``task_id`` waited for the habitat, so it reruns on the work it left."""

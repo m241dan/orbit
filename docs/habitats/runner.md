@@ -37,7 +37,8 @@ answers every open connection, closes them and removes the socket.
 
 - `--socket PATH`, required: the Unix socket it serves on.
 - `--checkouts DIR`, `--homes DIR`, `--mirrors DIR`, `--workspaces DIR`, `--contracts DIR`, each
-  optional: the roots containers may bind from. Each is resolved to its real path; one that isn't
+  optional: the roots containers may bind from; a paired task's contract is bound from orbit's
+  `<state>/contracts`, which `--contracts` names. Each is resolved to its real path; one that isn't
   a directory exits with status 2, `--checkouts <dir> isn't a directory.` A runner given none
   allows no binds.
 - `--id ID`, default `local`: the runner's id, the value of the `orbit.runner` label on every

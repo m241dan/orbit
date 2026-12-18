@@ -1,7 +1,8 @@
 """Role workspaces while habitats are enabled, against real throwaway repositories: each a
 checkout of the workspace's mirror bound at its own path, with the mirror bound read-only, a
 run's own checkout dropped after it, however it ends; or none, working in an empty workroom among
-the checkouts, bound at ``/work`` and dropped after it the same way."""
+the checkouts, bound at ``/work`` and dropped after it the same way; a paired task's contract's
+files written once and bound read-only."""
 
 import asyncio
 import os
@@ -9,15 +10,17 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import ContractFilesFailed, TreeFailed
 from orbit.agent.application.role_workspace import place_for, workspace_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.mounts import NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
+from orbit.agent.domain.mounts import CONTRACT_TARGET, NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runner_rules import SpecAccepted, check_spec
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.contract_files import ContractFiles
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
@@ -50,7 +53,14 @@ class Habitats:
         self.checkouts_dir = state / "checkouts" / "ws1"
         self.temp_dirs = FakeTempDirs()
         self.events: list[Event] = []
-        mounts = RunMounts("ws1", checkouts, self.mirror, lambda: make_uploads(str(repo)))
+        self.contracts = state / "contracts"
+        mounts = RunMounts(
+            "ws1",
+            checkouts,
+            self.mirror,
+            lambda: make_uploads(str(repo)),
+            ContractFiles(self.contracts).write,
+        )
         self.desk = desk_for(
             self.publish, tree=tree, root=str(repo), temp_dirs=self.temp_dirs, mounts=mounts
         )
@@ -259,6 +269,24 @@ async def test_the_planner_binds_no_uploads_through_a_symlinked_orbit_folder(
     assert place.uploads is None
 
 
+CONTRACT = Contract("c1", "p1", 2, "GET /items.", {"api/openapi.yaml": "openapi: 3.1.0\n"}, (), ())
+"""A pair's contract, at its second version."""
+
+
+async def test_a_paired_runs_contract_files_are_written_and_bound_read_only(
+    habitats: Habitats,
+) -> None:
+    async with place_for("worktree", habitats.desk, contract=CONTRACT) as place:
+        directory = habitats.contracts / "c1" / "2"
+        assert place.binds[-1] == BindMount(str(directory), CONTRACT_TARGET, "read-only")
+        assert (directory / "api" / "openapi.yaml").read_text() == "openapi: 3.1.0\n"
+
+
+async def test_a_run_mounting_no_contract_binds_none(habitats: Habitats) -> None:
+    place = await entered("worktree", habitats)
+    assert not [bind for bind in place.binds if bind.target == CONTRACT_TARGET]
+
+
 async def test_a_runs_checkouts_and_workrooms_are_numbered_from_one_count(
     habitats: Habitats,
 ) -> None:
@@ -383,6 +411,13 @@ async def test_a_workroom_that_cant_be_made_fails_with_nothing_to_drop() -> None
         async with place_for("none", Faked(checkouts).desk):
             pass
     assert (checkouts.calls, checkouts.workrooms, checkouts.dropped) == ([], [], [])
+
+
+async def test_a_paired_run_where_no_contracts_are_written_fails() -> None:
+    faked = Faked(FakeCheckouts())
+    with pytest.raises(ContractFilesFailed, match="can't write a pair's contract"):
+        async with place_for("snapshot", faked.desk, contract=CONTRACT):
+            pass
 
 
 async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:

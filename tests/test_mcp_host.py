@@ -344,6 +344,17 @@ async def test_a_habitat_need_passes_its_needs_and_reason() -> None:
     ]
 
 
+async def test_peer_mail_passes_its_text_and_a_check_passes_nothing() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("send_to_peer", {"text": "Does /v1/items page?"})
+        await client.call_tool("check_peer", {})
+    assert handler.calls == [
+        ("tok-1", "send_to_peer", {"text": "Does /v1/items page?"}),
+        ("tok-1", "check_peer", {}),
+    ]
+
+
 async def test_a_page_fetch_passes_its_url() -> None:
     handler = RecordingHandler()
     async with serving(handler) as url, connected(url) as client:

@@ -1,10 +1,11 @@
 ---
 type: concept
 title: A run's mounts
-description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, and throwaway checkouts dropped after each run.
+description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, and throwaway checkouts dropped after each run.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/run_mounts.py
+  - src/orbit/agent/external/contract_files.py
 ---
 
 # A run's mounts
@@ -28,7 +29,9 @@ and the workspace's id to logical mounts:
 | `none` | no checkout: the run works in an empty workroom among the checkouts, bound at `/work` | writable |
 
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
-read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A runtime's state for the agent's
+read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A
+coder's run on a side of a working [paired task](pairs.md), or a fix of one, also mounts its
+pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRACT_TARGET`). A runtime's state for the agent's
 identity is a mount too (`RuntimeStateMount`), added as each turn's container starts, when its
 runtime is known; its binds are `choose_state_binds`' (see
 [An identity's runtime state](identity.md)).
@@ -74,11 +77,21 @@ runtime is known; its binds are `choose_state_binds`' (see
   `/work/.orbit-uploads`, sits beneath it. With habitats off, a `none` run still works in a
   temporary directory in the system's.
 
-`RunMounts` only makes and drops the checkouts and the workroom, and finds the
-uploads folder. Which binds those give and where the run works are Domain rules:
+- A contract mount's files are written once per version, by `ContractFiles` (in
+  `orbit.agent.external.contract_files`), to `<state>/contracts/<contract-id>/<version>/`, so
+  under a runner's `--contracts` root: staged in a directory of their own beside it and moved in
+  whole, never over a version already written, which is left as it is; a file path that would
+  leave the directory, or a contract's directory that lies through a symlink, fails the run with
+  `ContractFilesFailed`, as a checkout that can't be made does. The directory is bound read-only
+  at `/work/.orbit-contract` in the turn's container, and the run's step containers bind it there
+  too (`find_contract_binds`, `add_step_binds`), so its checks read the contract where its agent
+  does. A `RunMounts` given nothing to write contracts with fails such a run.
+
+`RunMounts` only makes and drops the checkouts and the workroom, finds the
+uploads folder and writes the contract's files. Which binds those give and where the run works are Domain rules:
 `place_mounts` (in `orbit.agent.domain.mounts`) takes the logical mounts and the host paths
-they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's and, for a
-run without a checkout, its workroom's) and returns the container's workdir and
+they were made at (`MountPaths`: the checkouts', the mirror's, the uploads folder's, for a
+run without a checkout its workroom's, and for a paired run its contract's) and returns the container's workdir and
 binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n>`, and its workroom,
 `workroom-<n>` (`WORKROOM`). The numbers come from one count, kept by the `NumberedCheckouts`
 `RunMounts` holds (`NumberedCheckouts.number`), so no two of a workspace's runs share a name for

@@ -274,6 +274,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """CREATE INDEX peer_messages_to
             ON peer_messages (to_workspace_id, to_session_id, to_task_id, read)""",
     ),
+    (
+        # When each peer message was sent, as its reader is told. Nothing sent one before, so
+        # the default dates no message a reader sees.
+        "ALTER TABLE peer_messages ADD COLUMN sent_at TEXT NOT NULL"
+        " DEFAULT '1970-01-01T00:00:00+00:00'",
+    ),
 )
 
 

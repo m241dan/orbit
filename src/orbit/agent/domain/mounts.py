@@ -1,7 +1,7 @@
 """What a run's container mounts, before anything is made for it: checkouts of the workspace's
-mirror, an identity's runtime state, and the planner's uploads, chosen from its role's
-workspace; and, once they're made, the binds and working directory they give the container;
-and how an identity's runtime state is laid out, seeded and bound."""
+mirror, an identity's runtime state, the planner's uploads, chosen from its role's workspace,
+and a paired task's contract; and, once they're made, the binds and working directory they give
+the container; and how an identity's runtime state is laid out, seeded and bound."""
 
 import posixpath
 from collections.abc import Mapping, Sequence
@@ -9,11 +9,15 @@ from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.containers import BindMount, MountMode
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 
 UPLOADS_TARGET = "/work/.orbit-uploads"
 """Where the planner's container mounts the repository's uploads folder."""
+
+CONTRACT_TARGET = "/work/.orbit-contract"
+"""Where a paired task's containers mount its pair's contract's files."""
 
 NO_CHECKOUT_WORKDIR = "/work"
 """The working directory, inside the container, of a run that mounts no checkout."""
@@ -63,25 +67,40 @@ class UploadsMount:
     target: str
 
 
-Mount = CheckoutMount | RuntimeStateMount | UploadsMount
+@dataclass(frozen=True)
+class ContractMount:
+    """The files of ``contract``, the version a paired task works to, mounted read-only at
+    ``target``."""
+
+    contract: Contract
+    target: str
+
+
+Mount = CheckoutMount | RuntimeStateMount | UploadsMount | ContractMount
 """Something a run's container mounts."""
 
 
 def choose_mounts(
-    kind: Workspace, commit: str, workspace_id: str, conversational_planner: MountsFor
+    kind: Workspace,
+    commit: str,
+    workspace_id: str,
+    conversational_planner: MountsFor,
+    contract: Contract | None = None,
 ) -> tuple[Mount, ...]:
     """The mounts of a run whose role works in ``kind``, in the workspace ``workspace_id`` at
     ``commit``: the coder's checkout writable for ``worktree``; a checkout at ``commit``
     read-only for ``snapshot`` and ``checkout``, and writable, thrown away after the run, for
     ``copy``; none for ``none``. The planner's conversation also gets the uploads folder at
-    :data:`UPLOADS_TARGET`."""
+    :data:`UPLOADS_TARGET`, and a paired task's run its ``contract``'s files at
+    :data:`CONTRACT_TARGET`."""
     checkouts = _choose_checkouts(kind, commit, workspace_id)
     uploads = (
         (UploadsMount(workspace_id, UPLOADS_TARGET),)
         if conversational_planner == "conversational-planner"
         else ()
     )
-    return (*checkouts, *uploads)
+    contracts = () if contract is None else (ContractMount(contract, CONTRACT_TARGET),)
+    return (*checkouts, *uploads, *contracts)
 
 
 def _choose_checkouts(kind: Workspace, commit: str, workspace_id: str) -> tuple[Mount, ...]:
@@ -97,13 +116,15 @@ def _choose_checkouts(kind: Workspace, commit: str, workspace_id: str) -> tuple[
 class MountPaths:
     """Where a run's mounts were made on the host: ``checkouts``, the path of each checkout
     mount's checkout, in the mounts' order; ``mirror``, the workspace's mirror; ``uploads``,
-    the uploads folder, or none when it isn't found; and ``workroom``, the temporary directory
-    made for a run with no checkout, or none for a run with one."""
+    the uploads folder, or none when it isn't found; ``workroom``, the temporary directory
+    made for a run with no checkout, or none for a run with one; and ``contract``, the
+    directory of its contract's files, or none for a run with no contract mount."""
 
     checkouts: tuple[str, ...]
     mirror: str
     uploads: str | None
     workroom: str | None
+    contract: str | None = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +140,8 @@ def place_mounts(mounts: Sequence[Mount], paths: MountPaths) -> MountPlace:
     temporary directory bound writable at :data:`NO_CHECKOUT_WORKDIR` when it has one, each
     checkout bound at its own path in its mount's mode, the mirror read-only beside them when
     there's one, as their alternates need it, and the uploads folder read-only at each uploads
-    mount's target when it's found, after the temporary directory it's nested in. It works in
+    mount's target when it's found, after the temporary directory it's nested in, and the
+    contract's directory read-only at each contract mount's target when it's made. It works in
     its first checkout, or in :data:`NO_CHECKOUT_WORKDIR` without one."""
     workroom = (
         (BindMount(paths.workroom, NO_CHECKOUT_WORKDIR, "writable"),)
@@ -129,8 +151,9 @@ def place_mounts(mounts: Sequence[Mount], paths: MountPaths) -> MountPlace:
     checkouts = _bind_checkouts(mounts, paths.checkouts)
     mirror = (BindMount(paths.mirror, paths.mirror, "read-only"),) if checkouts else ()
     uploads = _bind_uploads(mounts, paths.uploads)
+    contracts = bind_contract(mounts, paths.contract)
     workdir = paths.checkouts[0] if paths.checkouts else NO_CHECKOUT_WORKDIR
-    return MountPlace(workdir, (*workroom, *checkouts, *mirror, *uploads))
+    return MountPlace(workdir, (*workroom, *checkouts, *mirror, *uploads, *contracts))
 
 
 def _bind_checkouts(mounts: Sequence[Mount], paths: Sequence[str]) -> tuple[BindMount, ...]:
@@ -152,6 +175,24 @@ def _bind_uploads(mounts: Sequence[Mount], folder: str | None) -> tuple[BindMoun
         for mount in mounts
         if isinstance(mount, UploadsMount)
     )
+
+
+def bind_contract(mounts: Sequence[Mount], directory: str | None) -> tuple[BindMount, ...]:
+    """The binds of the contract's ``directory``, read-only at each contract mount's target in
+    ``mounts``; none when it isn't made."""
+    if directory is None:
+        return ()
+    return tuple(
+        BindMount(directory, mount.target, "read-only")
+        for mount in mounts
+        if isinstance(mount, ContractMount)
+    )
+
+
+def find_contract_binds(binds: Sequence[BindMount]) -> tuple[BindMount, ...]:
+    """Those of a run's ``binds`` mounting its contract, at :data:`CONTRACT_TARGET`, which its
+    step containers mount too."""
+    return tuple(bind for bind in binds if bind.target == CONTRACT_TARGET)
 
 
 WORKROOM = "workroom"

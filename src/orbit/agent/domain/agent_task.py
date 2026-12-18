@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.verification import (
     VerificationStep,
@@ -140,9 +141,15 @@ def read_progress_note(arguments: Mapping[str, Any]) -> str:
     return read_text(arguments, "note")
 
 
-def task_brief(task: TaskSpec, steps: Sequence[str] = (), max_checks: int = 0) -> str:
+def task_brief(
+    task: TaskSpec,
+    steps: Sequence[str] = (),
+    max_checks: int = 0,
+    pairing: Pairing | None = None,
+) -> str:
     """The reply to ``get_task``: the task, the verification ``steps`` its work must pass, and
-    how to report back. With ``max_checks``, the agent may run that many steps itself."""
+    how to report back. With ``max_checks``, the agent may run that many steps itself; with a
+    ``pairing``, its task's place in a working pair, it ends with :func:`word_pair_brief`."""
     brief = (
         f"{task.prompt}\n\n"
         "When you have finished, call complete_task with a one-line summary of what you did;"
@@ -158,6 +165,8 @@ def task_brief(task: TaskSpec, steps: Sequence[str] = (), max_checks: int = 0) -
                 " before complete_task, with no other tool calls in between: orbit then counts"
                 " those passes and doesn't run those checks again."
             )
+    if pairing is not None:
+        brief += f"\n\n{word_pair_brief(pairing.contract, pairing.side)}"
     return brief
 
 
@@ -174,12 +183,15 @@ class AgentTask:
         self.proposals = 0  # Habitats proposed and taken on by orbit.
         self.summaries: list[str] = []  # One per claim orbit accepted, in order.
 
-    def get_task(self, steps: Sequence[str] = (), can_check: bool = False) -> str:
-        """The task, naming the verification ``steps`` its work must pass, and whether the agent
-        ``can_check`` them itself."""
+    def get_task(
+        self, steps: Sequence[str] = (), can_check: bool = False, pairing: Pairing | None = None
+    ) -> str:
+        """The task, naming the verification ``steps`` its work must pass, whether the agent
+        ``can_check`` them itself, and, for a paired task, its ``pairing``."""
         if self.phase == "assigned":
             self.phase = "working"
-        return task_brief(self.task, steps, self.limits.max_checks if can_check else 0)
+        max_checks = self.limits.max_checks if can_check else 0
+        return task_brief(self.task, steps, max_checks, pairing)
 
     def claim_done(self, summary: str) -> Claim:
         if self.phase != "working":

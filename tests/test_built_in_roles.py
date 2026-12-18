@@ -82,6 +82,8 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "report_progress",
                 "give_up",
                 "needs_habitat",
+                "send_to_peer",
+                "check_peer",
             ),
             "workspace": "shell",
             "web": True,

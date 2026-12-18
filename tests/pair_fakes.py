@@ -1,5 +1,5 @@
-"""An in-memory stand-in for the store of pairs of tasks, and the workspaces served whose planner
-proposes them."""
+"""An in-memory stand-in for the store of pairs of tasks, the workspaces served whose planner
+proposes them, and a pair proposed between two of them."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -7,13 +7,31 @@ from itertools import count
 from typing import Any
 
 from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
-from orbit.agent.application.ports import ReadFailed, StorageFailed
+from orbit.agent.application.ports import ReadFailed, Reply, StorageFailed
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.storage_halt import StorageErrorKind
-from tests.agent_fakes import FakeStore, ScriptedLauncher, habitat_detecting_of, session_for
+from orbit.protocol import (
+    PLANNER,
+    Command,
+    CommandAccepted,
+    CommandRefused,
+    Event,
+    SendMessage,
+    TurnFinished,
+)
+from tests.agent_fakes import (
+    Call,
+    FakeStore,
+    Script,
+    ScriptedLauncher,
+    habitat_detecting_of,
+    session_for,
+)
+from tests.connection_helpers import joined, received, say, until
 from tests.habitat_fakes import SLICE_ID
 from tests.habitat_hosts import ON, tree_tracking
 from tests.waiting import eventually
@@ -21,8 +39,8 @@ from tests.waiting import eventually
 
 class FakePairStore:
     """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
-    set, every save of a contract raises it, and while ``read_failure`` is, every search for a
-    workspace's pairs."""
+    set, every save of a contract raises it, while ``read_failure`` is, every search for a
+    workspace's pairs, and while ``mail_failure`` is, every listing of a task's unread mail."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -30,6 +48,7 @@ class FakePairStore:
         self.messages: list[tuple[PeerMessage, bool]] = []
         self.failure: StorageFailed | None = None
         self.read_failure: ReadFailed | None = None
+        self.mail_failure: ReadFailed | None = None
 
     async def save_pair(self, pair: TaskPair) -> None:
         self.pairs[pair.id] = pair
@@ -68,6 +87,8 @@ class FakePairStore:
         self.messages.append((message, False))
 
     async def list_unread_messages(self, task: TaskRef) -> list[PeerMessage]:
+        if self.mail_failure is not None:
+            raise self.mail_failure
         return [message for message, read in self.messages if message.to_task == task and not read]
 
     async def mark_messages_read(self, message_ids: list[str]) -> None:
@@ -120,21 +141,20 @@ def side(
     store: FakeStore | None = None,
     **options: Any,
 ) -> Side:
-    """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile,
-    keeping ``habitat`` as its habitat, proven unless given, with ``habitats`` on unless given,
-    in ``store``, a new one unless given, its sessions ``<id>-1``, ``<id>-2`` and so on, and the
-    ``options`` :func:`session_for` takes."""
+    """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile
+    unless the ``options`` give one, keeping ``habitat`` as its habitat, proven unless given,
+    with ``habitats`` on unless given, in ``store``, a new one unless given, its sessions
+    ``<id>-1``, ``<id>-2`` and so on, and the ``options`` :func:`session_for` takes."""
     store = store or FakeStore()
     numbers = count(1)
     store.habitat_kept = habitat or habitat_of(workspace_id)
     host, _, launcher = session_for(
-        tree=tree_tracking("Dockerfile", "src/main.py"),
         store=store,
         workspace_id=workspace_id,
         workspace=f"/src/{workspace_id}",
         new_id=lambda: f"{workspace_id}-{next(numbers)}",
         habitats=habitats,
-        **options,
+        **{"tree": tree_tracking("Dockerfile", "src/main.py"), **options},
     )
     return Side(host, launcher)
 
@@ -148,3 +168,115 @@ async def serving(pairs: FakePairStore | None, *sides: Side) -> ControlPlane:
     hosts = [each.host for each in sides]
     await eventually(lambda: not any(habitat_detecting_of(host).running for host in hosts), poll=0)
     return plane
+
+
+CONTRACT: dict[str, Any] = {
+    "text": "GET /items returns a list.",
+    "files": {"api/openapi.yaml": "openapi: 3.1.0\n"},
+    "services": [
+        {
+            "workspace": "this",
+            "command": ["uv", "run", "serve"],
+            "port": 8000,
+            "ready": "http://localhost:8000/health",
+        }
+    ],
+    "steps": [{"workspace": "other", "command": ["npm", "test"], "env": {"API": "8000"}}],
+}
+PROPOSAL: dict[str, Any] = {
+    "other_workspace": "client",
+    "contract": CONTRACT,
+    "this_task": {"title": "Serve the items", "prompt": "Add GET /items."},
+    "other_task": {"title": "List the items", "prompt": "Call GET /items."},
+}
+
+
+def proposes(
+    replies: list[Reply], then: Callable[[], None] = lambda: None, **changes: Any
+) -> Script:
+    """A planner's turn proposing :data:`PROPOSAL` with ``changes``, its reply going to
+    ``replies``, doing ``then`` before it ends."""
+
+    async def turn(call: Call) -> Any:
+        replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))
+        then()
+        return "completed"
+
+    return turn
+
+
+@dataclass
+class Pairing:
+    """``api``, whose planner proposed, and ``client``, served together by ``plane`` keeping
+    pairs in ``store``, each with a connection attached, the planner's ``replies`` and what
+    reached each connection as it proposed."""
+
+    api: Side
+    client: Side
+    store: FakePairStore
+    api_connection: SessionConnection
+    client_connection: SessionConnection
+    replies: list[Reply]
+    api_events: list[Event]
+    client_events: list[Event]
+    plane: ControlPlane
+
+    @property
+    def pair(self) -> TaskPair:
+        """The one pair kept."""
+        [kept] = self.store.pairs.values()
+        return kept
+
+    async def close(self) -> None:
+        await self.api.host.close()
+        await self.client.host.close()
+
+
+def is_finished(event: Event) -> bool:
+    """Whether ``event`` ends a turn."""
+    return isinstance(event, TurnFinished)
+
+
+async def pairing(
+    *,
+    client: Side | None = None,
+    api: Side | None = None,
+    store: FakePairStore | None = None,
+    keeps_pairs: bool = True,
+    **changes: Any,
+) -> Pairing:
+    """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
+    default both with proven habitats, once the turn has ended; a planner of ``api`` given its
+    turns already takes those instead."""
+    store = store or FakePairStore()
+    replies: list[Reply] = []
+    api = api or side("api")
+    other = client or side("client")
+    api.launcher.planner_turns = api.launcher.planner_turns or [proposes(replies, **changes)]
+    plane = await serving(store if keeps_pairs else None, api, other)
+    api_connection = await joined(plane, host=api.host, read=True)
+    client_connection = await joined(plane, host=other.host, read=True)
+    await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
+    api_events = await until(api_connection, is_finished)
+    client_events = await received(client_connection)
+    return Pairing(
+        api,
+        other,
+        store,
+        api_connection,
+        client_connection,
+        replies,
+        api_events,
+        client_events,
+        plane,
+    )
+
+
+async def outcome_of(connection: SessionConnection, command: Command) -> Event:
+    """The outcome of ``command`` sent on ``connection``."""
+    await say(connection, "it", command)
+
+    def answers(event: Event) -> bool:
+        return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == "it"
+
+    return (await until(connection, answers))[-1]

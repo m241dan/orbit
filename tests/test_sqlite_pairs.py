@@ -3,6 +3,7 @@ them, and deleted with a workspace either side of a pair is in."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ from tests.store_views import database
 
 PROVIDER = TaskRef("api", "s1", "t1")
 CONSUMER = TaskRef("client", "s1", "t7")
+SENT_AT = datetime(2026, 12, 18, 9, 30, tzinfo=UTC)
 
 
 def make_pair(
@@ -57,9 +59,11 @@ def make_contract(pair_id: str, version: int) -> Contract:
 
 
 def make_message(message_id: str, pair_id: str, to_task: TaskRef) -> PeerMessage:
-    """The mail ``message_id`` of the pair ``pair_id`` to ``to_task`` from the other side."""
+    """The mail ``message_id`` of the pair ``pair_id`` to ``to_task`` from the other side, sent
+    at :data:`SENT_AT`."""
     from_task = PROVIDER if to_task == CONSUMER else CONSUMER
-    return PeerMessage(message_id, pair_id, from_task, to_task, "mail", f"Message {message_id}")
+    text = f"Message {message_id}"
+    return PeerMessage(message_id, pair_id, from_task, to_task, "mail", text, SENT_AT)
 
 
 async def test_a_pair_saved_is_loaded_whole_after_reopening(state: Path) -> None:

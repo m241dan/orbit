@@ -1,6 +1,6 @@
 """The mounts a run's role workspace chooses: the coder's checkout writable, a checkout at the
-commit read-only or writable, none, and the planner's uploads beside them; and the binds of an
-identity's runtime state."""
+commit read-only or writable, none, the planner's uploads beside them, and a paired task's
+contract; and the binds of an identity's runtime state."""
 
 import pytest
 
@@ -8,20 +8,24 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     CODER,
+    CONTRACT_TARGET,
     NO_CHECKOUT_WORKDIR,
     UPLOADS_TARGET,
     CheckoutMount,
+    ContractMount,
     Mount,
     MountPaths,
     MountPlace,
     UploadsMount,
     choose_mounts,
     choose_state_binds,
+    find_contract_binds,
     find_identity_root,
     find_state_layout,
     name_checkout,
     place_mounts,
 )
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 
 UPLOADS = UploadsMount("ws1", UPLOADS_TARGET)
@@ -120,6 +124,37 @@ def test_a_run_with_no_checkout_binds_the_uploads_beneath_its_temporary_director
     assert place_mounts((UPLOADS,), MountPaths((), MIRROR, FOLDER, WORKROOM)) == MountPlace(
         NO_CHECKOUT_WORKDIR, (WORKROOM_BIND, BindMount(FOLDER, UPLOADS_TARGET, "read-only"))
     )
+
+
+CONTRACT = Contract("c1", "p1", 2, "GET /items.", {}, (), ())
+CONTRACT_DIRECTORY = "/state/contracts/c1/2"
+CONTRACT_BIND = BindMount(CONTRACT_DIRECTORY, CONTRACT_TARGET, "read-only")
+
+
+def test_a_paired_coder_mounts_its_contract_after_its_checkout() -> None:
+    assert choose_mounts("worktree", "abc", "ws1", "other-run", CONTRACT) == (
+        CheckoutMount("ws1", "abc", CODER, "writable"),
+        ContractMount(CONTRACT, CONTRACT_TARGET),
+    )
+
+
+def test_a_contracts_directory_is_bound_read_only_at_the_contract_target() -> None:
+    mounts = choose_mounts("worktree", "abc", "ws1", "other-run", CONTRACT)
+    paths = MountPaths((CODERS,), MIRROR, None, None, CONTRACT_DIRECTORY)
+
+    place = place_mounts(mounts, paths)
+
+    assert place.binds == (BindMount(CODERS, CODERS, "writable"), MIRROR_BIND, CONTRACT_BIND)
+    assert find_contract_binds(place.binds) == (CONTRACT_BIND,)
+
+
+def test_a_contract_mount_binds_nothing_while_its_directory_isnt_made() -> None:
+    mounts = (ContractMount(CONTRACT, CONTRACT_TARGET),)
+
+    place = place_mounts(mounts, MountPaths((), MIRROR, None, WORKROOM))
+
+    assert place.binds == (WORKROOM_BIND,)
+    assert find_contract_binds(place.binds) == ()
 
 
 def test_a_runs_checkout_is_named_for_its_target_and_numbered() -> None:

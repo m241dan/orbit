@@ -12,6 +12,7 @@ from typing import Protocol
 import typer
 
 from orbit.agent import (
+    CONTRACTS_DIR,
     AddressingRuntime,
     Agents,
     BootstrapSlices,
@@ -19,6 +20,7 @@ from orbit.agent import (
     ConfigError,
     Configuring,
     ContainerSpawner,
+    ContractFiles,
     ControlPlane,
     CredentialsFile,
     DirectoryCopies,
@@ -546,7 +548,8 @@ def _place_tree(
     they hold, with the checkouts their habitat is built in, if ``habitats`` are enabled and
     they work in one, each run's workspace made from checkouts of the mirror and the uploads
     folder, made in their root when it's missing, bound only while it's a real directory there,
-    so a folder the first upload would make later is bound from the start, and each of their
+    so a folder the first upload would make later is bound from the start, a paired task's
+    contract's files written in the state directory's ``contracts``, and each of their
     turns running in a fresh container ``runtime`` starts, from the bootstrap image ``habitats``
     name until the habitat is proven, binding the runtime state kept in the state directory and
     seeded from orbit's own user's home, reaching orbit through ``runtime``'s gateway as
@@ -561,7 +564,14 @@ def _place_tree(
     checkouts = GitCheckouts(store.ledger.state_dir, lambda _: mirror)
     tree = CheckoutCoderTree(agents.tree, mirror, checkouts, store.workspace_id)
     root = agents.root
-    mounts = RunMounts(store.workspace_id, checkouts, str(mirror.path), lambda: make_uploads(root))
+    contracts = ContractFiles(store.ledger.state_dir / CONTRACTS_DIR)
+    mounts = RunMounts(
+        store.workspace_id,
+        checkouts,
+        str(mirror.path),
+        lambda: make_uploads(root),
+        contracts.write,
+    )
     remote_host = find_remote_host(read_origin_url(root) or "")
     policy = GatewayPolicy(habitats, remote_host, "" if reports is None else reports.token)
     gateway = GatewayLink(runtime, habitats.mcp_upstream_host, store.workspace_id, policy)

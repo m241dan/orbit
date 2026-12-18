@@ -162,16 +162,17 @@ class StepImages:
         host; each in a fresh container from its digest, mounting its checkout as ``mode``
         says, with the variables ``env`` finds, by default found once for this runner, a
         container that can't start or whose variables can't be found failing the step with the
-        runtime's message; or failing every step with the refusal's message."""
+        runtime's message, and mounting the image's binds beside its checkout; or failing
+        every step with the refusal's message."""
         match image:
             case HostSteps():
                 return run_step
             case StepsRefused(message=message):
                 return _refuse_steps(message)
-            case DigestSteps(digest=digest):
+            case DigestSteps():
                 assert self._site is not None  # Only a site's images have digests.
                 run_env = self.make_run_env() if env is None else env
-                return _run_from_digest(self._site, digest, mode, run_env, run_step)
+                return _run_from_digest(self._site, image, mode, run_env, run_step)
             case unexpected:
                 assert_never(unexpected)
 
@@ -198,12 +199,12 @@ def _refuse_steps(message: str) -> StepRunner:
 
 
 def _run_from_digest(
-    site: ContainerSite, digest: str, mode: MountMode, env: RunEnv, run_step: StepRunner
+    site: ContainerSite, image: DigestSteps, mode: MountMode, env: RunEnv, run_step: StepRunner
 ) -> StepRunner:
-    """``run_step``, running each step in a fresh container at ``site`` from ``digest``,
-    mounting its checkout, the root it's given, as ``mode`` says, with the variables ``env``
-    finds, once for the run; a container that can't start, or whose variables can't be found,
-    fails the step with the runtime's message."""
+    """``run_step``, running each step in a fresh container at ``site`` from ``image``'s
+    digest, mounting its checkout, the root it's given, as ``mode`` says, and ``image``'s
+    binds, with the variables ``env`` finds, once for the run; a container that can't start,
+    or whose variables can't be found, fails the step with the runtime's message."""
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
@@ -211,7 +212,7 @@ def _run_from_digest(
         try:
             variables = await env.find()
             step_run = StepRun(site.workspace_id, run_site.orbit_id, run_site.memory, variables)
-            spec = build_step_spec(step_run, digest, mounts)
+            spec = build_step_spec(step_run, image.digest, mounts, image.binds)
             container = StepContainer(run_site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)
         except RuntimeFailed as error:

@@ -136,6 +136,11 @@ class TreeFailed(Exception):
     """Git, or the coder's tree, failed, as the message says."""
 
 
+class ContractFilesFailed(TreeFailed):
+    """The files of a pair's contract couldn't be written for its task's run, as the message
+    says; its run fails as it would for want of its checkout."""
+
+
 class HostFailed(Exception):
     """A server orbit runs, such as the host agents reach it through, couldn't serve, as the
     message says."""
@@ -719,6 +724,10 @@ class IdentityStates(Protocol):
         :class:`IdentityStateFailed` when it can't be."""
         ...
 
+
+WriteContract = Callable[[Contract], Awaitable[str]]
+"""The directory holding the files of a version of a pair's contract, written once, never over
+files already written. Raises :class:`ContractFilesFailed` when they can't be written."""
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The path of the workspace's uploads folder, made now if it's missing, if it's a real

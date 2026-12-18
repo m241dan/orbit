@@ -7,6 +7,7 @@ two versions of its contract."""
 import difflib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
 
@@ -143,7 +144,7 @@ class TaskPair:
 class PeerMessage:
     """The message ``id`` of the pair ``pair_id``, from the task ``from_task`` to ``to_task``:
     ``mail`` to the other side, or a ``contract_request`` to the planner that owns the pair,
-    saying ``text``."""
+    saying ``text``, sent at ``sent_at``."""
 
     id: str
     pair_id: str
@@ -151,6 +152,7 @@ class PeerMessage:
     to_task: TaskRef
     kind: PeerMessageKind
     text: str
+    sent_at: datetime
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from orbit.agent.application.role_copies import fresh_copy
 from orbit.agent.application.run_mounts import MountSite, RunPlace, enter_temp_dir
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.domain.mounts import MountsFor, choose_mounts
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
 
 NO_COPIES = "This workspace can't make copies for a role whose workspace is copy."
@@ -30,13 +31,18 @@ async def workspace_for(
 
 @asynccontextmanager
 async def place_for(
-    where: Workspace, desk: AgentDesk, keep: bool = False, mounts_for: MountsFor = "other-run"
+    where: Workspace,
+    desk: AgentDesk,
+    keep: bool = False,
+    mounts_for: MountsFor = "other-run",
+    contract: Contract | None = None,
 ) -> AsyncIterator[RunPlace]:
     """The place an agent whose role works ``where`` runs in with ``desk``'s agents, for the run
-    ``mounts_for`` says.
+    ``mounts_for`` says, of a paired task working to ``contract``, if given.
 
     While habitats are enabled, it's the checkouts of the workspace's mirror the role's mounts
-    name, with their binds, as :meth:`RunMounts.materialize` makes them. Otherwise it's the one
+    name, with their binds, the contract's files among them, as :meth:`RunMounts.materialize`
+    makes them. Otherwise it's the one
     directory, with no binds: the coder's tree, readied for a task, keeping the changes left in
     it if ``keep``; a fresh snapshot of the base commit, dropped on the way out; the workspace's
     root, the user's checkout; a new empty temporary directory, removed on the way out; or a
@@ -53,7 +59,8 @@ async def place_for(
         async with _enter_directory(where, desk, keep) as path:
             yield RunPlace(path, path, ())
         return
-    chosen = choose_mounts(where, await tree.base_commit(), mounts.workspace_id, mounts_for)
+    commit = await tree.base_commit()
+    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, contract)
     site = MountSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, keep) as place:
         yield place

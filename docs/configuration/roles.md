@@ -23,7 +23,7 @@ Built in, every one with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
-| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up`, `needs_habitat` | yes | default / `shell` | `code-style`, `security` |
+| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up`, `needs_habitat`, `send_to_peer`, `check_peer` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
 | `planner` | `propose_task`, `propose_paired_task`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
@@ -61,10 +61,13 @@ The `habitat-builder` writes and fixes the habitat's Dockerfile, in a throwaway 
 project, in its own `habitat` lane, unverified and never merged: it ends its task by proposing
 the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)).
 
-The coder's `needs_habitat` and the planner's `propose_paired_task` are granted only while
-habitats are enabled: with them off, no role has them, whatever its `tools.orbit` says (see
-[Habitat needs](../habitats/needs.md) and [Paired tasks](../habitats/pairs.md)). Only the planner
-answers `propose_paired_task`; another conversational role naming it can't use it.
+The coder's `needs_habitat`, `send_to_peer` and `check_peer` and the planner's
+`propose_paired_task` are granted only while habitats are enabled: with them off, no role has
+them, whatever its `tools.orbit` says (see [Habitat needs](../habitats/needs.md) and
+[Paired tasks](../habitats/pairs.md)). Only the planner answers `propose_paired_task`; another
+conversational role naming it can't use it. `send_to_peer` and `check_peer` are granted only to
+an agent whose task is a side of a working pair, or fixes one; every other agent goes without
+them.
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
 [Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes

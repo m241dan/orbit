@@ -19,6 +19,7 @@ from orbit.agent.domain.step_images import (
     DigestSteps,
     HostSteps,
     StepsRefused,
+    add_step_binds,
     build_step_spec,
     choose_step_image,
     find_environment,
@@ -72,3 +73,34 @@ def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirr
         {WORKSPACE_LABEL: "w1", STARTED_BY_LABEL: "chat-0123456789abcdef"},
     )
     assert spec.memory == convert_megabytes(4096)
+
+
+CONTRACT_BIND = BindMount("/state/contracts/c1/2", "/work/.orbit-contract", "read-only")
+
+
+def test_steps_from_a_digest_gain_the_binds_added_after_their_own() -> None:
+    other = BindMount("/x", "/y", "read-only")
+    image = add_step_binds(DigestSteps("sha256:a", (other,)), (CONTRACT_BIND,))
+
+    assert image == DigestSteps("sha256:a", (other, CONTRACT_BIND))
+    assert find_environment(image) == "digest:sha256:a"
+
+
+def test_steps_on_the_host_or_refused_or_given_no_binds_are_left_as_they_are() -> None:
+    refused = StepsRefused(NOT_READY_MESSAGE)
+    assert add_step_binds(HostSteps(), (CONTRACT_BIND,)) == HostSteps()
+    assert add_step_binds(refused, (CONTRACT_BIND,)) == refused
+    assert add_step_binds(DigestSteps("sha256:a"), ()) == DigestSteps("sha256:a")
+
+
+def test_a_step_container_mounts_its_extra_binds_after_the_checkout_and_mirror() -> None:
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    run = StepRun("w1", "chat-0123456789abcdef", None, {})
+
+    spec = build_step_spec(run, "sha256:a", mounts, (CONTRACT_BIND,))
+
+    assert spec.binds == (
+        BindMount("/c/coder", "/c/coder", "overlay"),
+        BindMount("/m/w1.git", "/m/w1.git", "read-only"),
+        CONTRACT_BIND,
+    )

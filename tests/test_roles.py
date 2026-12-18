@@ -189,6 +189,8 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "report_progress",
         "give_up",
         "needs_habitat",
+        "send_to_peer",
+        "check_peer",
     }
     reviewer = BUILT_IN_ROLES["reviewer"]
     assert not reviewer.verify and reviewer.workspace_level == "read"

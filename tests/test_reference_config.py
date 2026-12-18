@@ -351,8 +351,8 @@ def test_built_in_tables_show_shipped_values() -> None:
     assert '# workspace = "shell"' in tools_table("coder")
     assert '# workspace = "read"' in tools_table("planner")
     assert "# web = true" in tools_table("coder")
-    coder_tools = '"get_task", "complete_task", "run_check", "report_progress", "give_up"'
-    assert f'# orbit = [{coder_tools}, "needs_habitat"]' in tools_table("coder")
+    shown = "# orbit: 8 of orbit's own; orbit config show roles.coder.tools.orbit lists them"
+    assert shown in tools_table("coder")
     assert "# merge = true" in coder
     assert '# runtime = "claude"' in coder
     assert '# model = "opus"' in table("drift-reviewer")

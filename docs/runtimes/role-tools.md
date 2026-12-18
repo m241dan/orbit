@@ -19,7 +19,9 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   [Roles](../configuration/roles.md)); left out of a role of your own, `get_task`,
   `complete_task`, `report_progress` and `give_up`. Every role also has `read_skill`, which it
   mustn't list. The coder's `needs_habitat` is granted only while habitats are enabled; with
-  them off, no role has it (see [Habitat needs](../habitats/needs.md)). `fetch_page` comes with
+  them off, no role has it (see [Habitat needs](../habitats/needs.md)). Its `send_to_peer` and
+  `check_peer` are granted only to an agent whose task is a side of a working pair, or fixes
+  one, while habitats are enabled (see [Paired tasks](../habitats/pairs.md#peer-mail)). `fetch_page` comes with
   `web`: while habitats are enabled, every role with web access is granted it, in place of its
   runtime's own page fetching, and with them off no role has it (see
   [Fetching pages](../habitats/network.md#fetching-pages)); a role mustn't list it either.

@@ -4,8 +4,9 @@ found, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
 A pair is one row, keyed by its id, each side's workspace, session and task in columns of their
 own; a contract one row per version, its files, services and steps as JSON; a message one row,
-kept in the order it was sent, with a ``read`` flag set once its task has read it. None belongs
-to a single workspace, so :func:`delete_of_workspace` deletes those with a side in one by name."""
+kept in the order it was sent, with when it was sent and a ``read`` flag set once its task has
+read it. None belongs to a single workspace, so :func:`delete_of_workspace` deletes those with a
+side in one by name."""
 
 import json
 import sqlite3
@@ -51,6 +52,7 @@ _MESSAGE_COLUMNS = (
     "to_task_id",
     "kind",
     "text",
+    "sent_at",
 )
 _PAIR = TypeAdapter(TaskPair)
 _CONTRACT = TypeAdapter(Contract)
@@ -179,6 +181,7 @@ def add_message(connection: sqlite3.Connection, message: PeerMessage) -> None:
                 *_write_side(message.to_task),
                 message.kind,
                 message.text,
+                message.sent_at.isoformat(),
             ),
         )
 
@@ -260,6 +263,7 @@ def _decode_message(row: tuple[Any, ...]) -> PeerMessage:
         "to_task": _read_side(values, "to"),
         "kind": values["kind"],
         "text": values["text"],
+        "sent_at": values["sent_at"],
     }
     return _validate(_MESSAGE, fields, f"the peer message {values['id']}")
 

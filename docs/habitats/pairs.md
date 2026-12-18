@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the peer messages their sides send, contract_revisions, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, contract_revisions, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
   - src/orbit/agent/domain/pair_proposals.py
+  - src/orbit/agent/domain/peer_mail.py
   - src/orbit/agent/application/task_pairs.py
   - src/orbit/agent/external/sqlite_pairs.py
 ---
@@ -15,7 +16,8 @@ When one repository's change can't pass its checks without another's, such as an
 client, a pair of tasks splits the work between them, one task in each workspace, which land
 together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). So far the
 planner proposes pairs, and they're accepted, removed and their contracts edited as drafts;
-their agents get no contract or mail yet, and nothing integrates or lands them together.
+while a pair works, its coders get its contract and send each other mail through orbit; nothing
+integrates or lands them together yet.
 
 ## Proposing a pair
 
@@ -171,19 +173,72 @@ after the first version: the change that would reach it escalates the pair rathe
 applied. `is_spent(pair, contract_revisions)` is true once `revisions_used + 1` reaches the
 limit, so by default two revisions apply and the third escalates; with 1, the first does.
 
+## Paired coders
+
+A coder whose task is a side of a `working` pair, or fixes one, is that side's coder. Its
+task's place in the pair (`Pairing`, in `orbit.agent.domain.peer_mail`: the pair, its task, its
+side, `provider` or `consumer`, and the contract's latest version) is found as each agent is
+launched (`find_pairing`). A fix's place is that of the task its chain of fixes started from
+(`find_first_fixed`), so a fix's agent works to the same contract and reads the same mail.
+`PeerMail` (in `orbit.agent.application.task_pairs`), one per workspace host, finds it through
+the control plane's `TaskPairs`, in the workspace's open session; the desk keeps it for the
+agent while it runs.
+
+Its `get_task` brief ends with a section on the pair (`word_pair_brief`, appended by
+`task_brief`): which side it works on and which lands first, the contract's text and version,
+that the contract's files are at `/work/.orbit-contract/`, read-only, the peer tools, to call
+`check_peer` before `complete_task`, and to send questions about the interface itself to the
+planner with `request_contract_change` rather than settle them with the other side. Its turn's
+container, and each of its steps' containers, bind the contract's files read-only at
+`/work/.orbit-contract`, written once per version to `<state>/contracts/<contract-id>/<version>/`
+(see [A run's mounts](mounts.md)); neither side can change them, and neither container binds
+the other side's checkout or mirror.
+
+A coder whose task is in no working pair has none of this: its brief, tools and replies are as
+they were.
+
+## Peer mail
+
+A paired coder is granted `send_to_peer(text)` and `check_peer()`, besides its role's other
+tools; every other agent goes without them, its launch, its tool listing and its calls alike
+(`AgentDesk.grant_tools`), and with habitats off no role has them. Neither waits for the other
+side.
+
+- `send_to_peer` stores a `mail` message for the other side's task, cut at 8 KB
+  (`write_mail`), adds one to the pair's `messages_used`, and tells both workspaces'
+  connections with `PeerMessageSent` and `PairChanged`, each logged in both sessions. It
+  replies `Sent; the other side reads it with check_peer.`, adding `It was over 8 KB, so only its
+  start was kept.` for a cut one. A blank text is refused (`send_to_peer needs a text to send.`),
+  as is mail once the pair no longer works (`Your task's pair no longer works, so the message
+  wasn't sent.`); neither is kept or counted. Messages are counted one at a time, so two sides
+  sending at once both count.
+- `check_peer` returns the messages waiting for its task, oldest first, each headed with its
+  side and when it was sent (`From the provider side, at 2026-12-18 09:30:05 UTC:`), and marks
+  them read; `No peer messages.` when none wait.
+
+Every Orbit tool reply to a paired coder, `check_peer`'s aside, ends with a line while mail
+waits for its task: `1 peer message waiting: call check_peer.`, `2 peer messages waiting: call
+check_peer.` (`add_mail_waiting`, in `AgentDesk._handle`). When the mail can't be counted, the
+reply goes without it.
+
+Mail waits for the task, not the agent: a fix of the task, or a fresh agent on it, reads what
+an earlier agent left unread.
+
 ## Peer messages
 
 A peer message (`PeerMessage`) has an `id`, its `pair_id`, the task it's `from_task` and the
 one it's `to_task` (each a `TaskRef`), its `kind`, `mail` to the other side or a
-`contract_request` to the planner that owns the pair (`PeerMessageKind`), and its `text`.
+`contract_request` to the planner that owns the pair (`PeerMessageKind`), its `text`, and
+when it was sent, `sent_at`.
 `cut_message` keeps a text within 8 KB in UTF-8 (`PEER_MESSAGE_BYTES`), cutting a longer one at
 a whole character and ending it `[… cut]`. A message waits for its task, not an agent, until
 it's marked read.
 
 ## Storage
 
-Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migration 22 adds,
-and migration 23 gives each side's session, of a pair and of a message, a column of its own:
+Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migration 22 adds;
+migration 23 gives each side's session, of a pair and of a message, a column of its own, and
+migration 24 gives each message when it was sent, `sent_at`:
 `task_pairs`, one row per pair, each side's workspace and task in columns of their own;
 `contracts`, one row per version, keyed by `(id, version)`, its files, services and steps as
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The

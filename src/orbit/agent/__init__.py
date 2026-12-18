@@ -176,6 +176,7 @@ from orbit.agent.external.config_init import (
     update_user_config,
 )
 from orbit.agent.external.container_spawner import ContainerSpawner
+from orbit.agent.external.contract_files import CONTRACTS_DIR, ContractFiles
 from orbit.agent.external.control_plane import ControlPlaneServer, ListenFailed
 from orbit.agent.external.credentials_file import CredentialsFile
 from orbit.agent.external.directories import resolve_config_dir, resolve_state_dir
@@ -253,6 +254,7 @@ __all__ = [
     "CA_DAYS",
     "CERTIFICATE_DAYS",
     "CLAUDE",
+    "CONTRACTS_DIR",
     "INVALID_CONFIG",
     "KIRO",
     "LIMIT_KEYS",
@@ -288,6 +290,7 @@ __all__ = [
     "Configuring",
     "ContainerPlace",
     "ContainerSpawner",
+    "ContractFiles",
     "ControlPlane",
     "ControlPlaneServer",
     "CredentialsFile",

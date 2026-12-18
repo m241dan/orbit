@@ -1,10 +1,12 @@
 """Pairs of tasks across two workspaces a control plane serves: proposed by one workspace's
-planner as a draft on each side's board, accepted or removed together, and their contract
-changed while they're drafts."""
+planner as a draft on each side's board, accepted or removed together, their contract changed
+while they're drafts, and the mail their sides' coders send each other while they work."""
 
+import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
@@ -45,6 +47,15 @@ from orbit.agent.domain.pairs import (
     TaskRef,
     diff_contracts,
     read_contract,
+)
+from orbit.agent.domain.peer_mail import (
+    Pairing,
+    describe_message,
+    find_first_fixed,
+    find_pairing,
+    word_mail,
+    word_sent,
+    write_mail,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.roles import Role, disabled_note
@@ -102,8 +113,17 @@ FindSide = Callable[[str], PairSide | NoOpenSession | None]
 
 
 def _make_id() -> str:
-    """A fresh id for a pair or a contract."""
+    """A fresh id for a pair, a contract or a peer message."""
     return uuid.uuid4().hex
+
+
+def _read_clock() -> datetime:
+    """The time now, in UTC."""
+    return datetime.now(UTC)
+
+
+PAIR_GONE = "Your task's pair no longer works, so the message wasn't sent."
+"""The refusal of mail sent once the sender's pair stopped working."""
 
 
 class TaskPairs:
@@ -118,14 +138,23 @@ class TaskPairs:
     removes the other and gives the pair up (:meth:`note_removed`); the other is left alone
     once its workspace has opened another session than the one its draft was added in. While a
     pair is a draft, ``EditContract`` makes a new version of its contract
-    (:meth:`edit_contract`)."""
+    (:meth:`edit_contract`). While it works, its sides' coders send each other mail
+    (:meth:`send_mail`), each sent at the time ``now`` reads, and read what waits for their
+    task (:meth:`read_mail`)."""
 
     def __init__(
-        self, store: PairStore, find_side: FindSide, new_id: Callable[[], str] = _make_id
+        self,
+        store: PairStore,
+        find_side: FindSide,
+        new_id: Callable[[], str] = _make_id,
+        now: Callable[[], datetime] = _read_clock,
     ) -> None:
         self._store = store
         self._find_side = find_side
         self._new_id = new_id
+        self._now = now
+        # One message counted at a time, so two sides sending at once both count.
+        self._counting = asyncio.Lock()
 
     async def propose(
         self, owner_workspace: str, planner_role: str, arguments: Mapping[str, Any]
@@ -305,6 +334,45 @@ class TaskPairs:
         await self._publish(pair, changed)
         await self._tell(pair, edited.version)
 
+    async def find_pairing(self, task: TaskRef) -> Pairing | None:
+        """``task``'s place in the pair it's a side of, with its contract's latest version,
+        while the pair works; none otherwise."""
+        pair = await self._store.find_pair_of_task(task)
+        if pair is None:
+            return None
+        contract = await self._store.load_latest_contract(pair.contract_id)
+        assert contract is not None  # A pair is kept after its contract's first version.
+        return find_pairing(pair, task, contract)
+
+    async def send_mail(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
+        """Send ``text`` from ``pairing``'s task to its pair's other side, cut to 8 KB, counting
+        it on the pair and telling both sides with ``PeerMessageSent`` and ``PairChanged``;
+        returns the reply saying so, or why it's refused: the pair no longer works."""
+        async with self._counting:
+            pair = await self._store.load_pair(pairing.pair.id)
+            if pair is None or pair.state != "working":
+                return ArgumentsRefused(PAIR_GONE)
+            sent_at = self._now()
+            message, counted = write_mail(
+                replace(pairing, pair=pair), text, self._new_id(), sent_at
+            )
+            await self._store.add_peer_message(message)
+            await self._store.save_pair(counted)
+        await self._publish(counted, describe_message(message))
+        await self._tell(counted, await self._find_version(counted))
+        return word_sent(message, text)
+
+    async def read_mail(self, pairing: Pairing) -> str:
+        """The messages waiting for ``pairing``'s task, oldest first, each with when and from
+        which side it was sent, marked read; "No peer messages." for none."""
+        messages = await self._store.list_unread_messages(pairing.task)
+        await self._store.mark_messages_read([message.id for message in messages])
+        return word_mail(messages, pairing.pair)
+
+    async def count_mail(self, task: TaskRef) -> int:
+        """How many messages wait for ``task``."""
+        return len(await self._store.list_unread_messages(task))
+
     async def describe_pairs(self, workspace_id: str) -> PairsRead:
         """The pairs with a side in the workspace ``workspace_id``, each as it now stands, its
         contract at its latest version, in the order they were first kept; none if they can't
@@ -474,3 +542,59 @@ class PairDrafts:
 
 NO_PAIR_DRAFTS = PairDrafts("", lambda: "", lambda: None)
 """The drafts of a workspace with no pairs."""
+
+
+def _find_nothing_fixed(task_id: str) -> str | None:
+    """No task that task ``task_id`` fixes: it fixes none."""
+    return None
+
+
+class PeerMail:
+    """The mail of the paired tasks of the workspace ``workspace_id``, in the session
+    ``session_id`` gives as open, as the pairs ``pairs`` gives, if any, keep it. A task fixing
+    another, as ``find_fixed`` says by id, has the place of the first task of its chain of
+    fixes in its pair, so a fix's agent reads and sends that task's mail."""
+
+    def __init__(
+        self,
+        workspace_id: str,
+        session_id: Callable[[], str],
+        pairs: Callable[[], TaskPairs | None],
+        find_fixed: Callable[[str], str | None] = _find_nothing_fixed,
+    ) -> None:
+        self._workspace_id = workspace_id
+        self._session_id = session_id
+        self._pairs = pairs
+        self._find_fixed = find_fixed
+
+    async def find_pairing(self, task_id: str) -> Pairing | None:
+        """The place of task ``task_id``, or the task its chain of fixes started from, in the
+        pair it's a side of, while that works; none otherwise, or with no pairs."""
+        pairs = self._pairs()
+        if pairs is None:
+            return None
+        first = find_first_fixed(task_id, self._find_fixed)
+        return await pairs.find_pairing(TaskRef(self._workspace_id, self._session_id(), first))
+
+    async def send(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
+        """Send ``text`` from ``pairing``'s task to the other side, as
+        :meth:`TaskPairs.send_mail` does; refused once there are no pairs."""
+        pairs = self._pairs()
+        if pairs is None:
+            return ArgumentsRefused(PAIR_GONE)
+        return await pairs.send_mail(pairing, text)
+
+    async def read(self, pairing: Pairing) -> str:
+        """The mail waiting for ``pairing``'s task, read, as :meth:`TaskPairs.read_mail` says;
+        none once there are no pairs."""
+        pairs = self._pairs()
+        return word_mail((), pairing.pair) if pairs is None else await pairs.read_mail(pairing)
+
+    async def count(self, pairing: Pairing) -> int:
+        """How many messages wait for ``pairing``'s task; none once there are no pairs."""
+        pairs = self._pairs()
+        return 0 if pairs is None else await pairs.count_mail(pairing.task)
+
+
+NO_PEER_MAIL = PeerMail("", lambda: "", lambda: None)
+"""The mail of a workspace with no pairs."""

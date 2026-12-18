@@ -37,6 +37,7 @@ from orbit.agent.application.ports import (
     ProposePair,
     Publish,
     ReadChecks,
+    ReadFailed,
     Reply,
     RuntimeFailed,
     TakeProposal,
@@ -48,6 +49,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.skill_delivery import SkillDelivery
+from orbit.agent.application.task_pairs import NO_PEER_MAIL, PeerMail
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
 from orbit.agent.application.turn_containers import (
@@ -64,13 +66,21 @@ from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
+from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
-from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, READ_SKILL
+from orbit.agent.domain.tools import (
+    CHECK_PEER,
+    FETCH_PAGE,
+    ORBIT_TOOLS,
+    PEER_TOOLS,
+    READ_SKILL,
+    SEND_TO_PEER,
+)
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
 from orbit.protocol import (
@@ -380,6 +390,12 @@ class AgentDesk:
         self.draft_removed: Callable[[str], Awaitable[None]] = _note_no_draft_removed
         # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
         self.withheld: frozenset[str] = frozenset()
+        # The mail of the workspace's paired tasks, which finds each task's place in its pair;
+        # none until the host's is given.
+        self.peer_mail: PeerMail = NO_PEER_MAIL
+        # The place in a working pair of each running agent's task, by agent id, as found when
+        # it was last launched; an agent whose task is in none isn't here.
+        self._pairings: dict[str, Pairing] = {}
         # The report tools as an agent in the role named calls them; none without a store.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
         # The tools that read the session's task list; none until given.
@@ -509,6 +525,7 @@ class AgentDesk:
         role = self.agents.roles[agent.role]
         model = self.agents.launch_model(agent.role, settings.model)
         url = await self.url()
+        await self._find_pairing(agent, role)
         own = role.launch_settings(settings).model_copy(update={"model": model})
         launch = AgentLaunch(
             agent,
@@ -517,13 +534,28 @@ class AgentDesk:
             own,
             cwd,
             self._instructions(agent, role),
-            self.grant_tools(role),
+            self.grant_tools(role, agent.id),
             self._workspace_id,
             self.session(),
             process_tag=self.agents.new_process_tag(),
         )
         self._launches[agent.id] = launch
         return launch
+
+    async def _find_pairing(self, agent: Agent, role: Role) -> None:
+        """Note ``agent``'s task's place in a working pair, as :attr:`peer_mail` finds it, if
+        ``role`` may be granted the peer tools here; forget any it had otherwise."""
+        peers = PEER_TOOLS & set(role.granted_tools) - self.withheld
+        pairing = await self.peer_mail.find_pairing(agent.task_id) if peers else None
+        if pairing is None:
+            self._pairings.pop(agent.id, None)
+        else:
+            self._pairings[agent.id] = pairing
+
+    def find_pairing(self, agent_id: str) -> Pairing | None:
+        """The place of agent ``agent_id``'s task in a working pair, as found when it was last
+        launched; none if it's in none, or the agent isn't running."""
+        return self._pairings.get(agent_id)
 
     def _instructions(self, agent: Agent, role: Role) -> str:
         """What ``agent``, in ``role``, is told: what its skills' delivery says, then, for the
@@ -589,23 +621,52 @@ class AgentDesk:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""
         return None if agent_id is None else self._launches.get(agent_id)
 
-    def grant_tools(self, role: Role) -> tuple[str, ...]:
-        """The orbit tools an agent in ``role`` may call here: its role's, but those
-        :attr:`withheld`."""
-        return tuple(tool for tool in role.granted_tools if tool not in self.withheld)
+    def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
+        """The orbit tools an agent in ``role``, agent ``agent_id`` if given, may call here: its
+        role's, but those :attr:`withheld`, and the peer tools unless its task is a side of a
+        working pair."""
+        withheld = self.withheld | (
+            frozenset() if self.find_pairing(agent_id or "") else PEER_TOOLS
+        )
+        return tuple(tool for tool in role.granted_tools if tool not in withheld)
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         """The tools the desk answers for an agent in the role named ``role``, agent ``agent_id``
         once it's opened: ``read_skill``, as its skills' delivery answers it, in the role it has
-        at each call, the report tools, the tools that read the session's task list and
-        ``fetch_page``, while there are pages to fetch."""
+        at each call, the report tools, the tools that read the session's task list,
+        ``fetch_page``, while there are pages to fetch, and the peer tools, while its task is a
+        side of a working pair."""
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)
         return {
             READ_SKILL: read_skill,
             **self.report_tools(role),
             **self.task_list_tools,
             **self._fetch_tools(agent_id),
+            **self._build_peer_tools(agent_id),
         }
+
+    def _build_peer_tools(self, agent_id: str | None) -> dict[str, Tool]:
+        """``send_to_peer`` and ``check_peer`` as agent ``agent_id`` calls them, while its
+        task is a side of a working pair; none otherwise."""
+        pairing = self.find_pairing(agent_id or "")
+        if pairing is None:
+            return {}
+        return {
+            SEND_TO_PEER: partial(self._send_to_peer, pairing),
+            CHECK_PEER: partial(self._check_peer, pairing),
+        }
+
+    async def _send_to_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
+        """The reply to a ``send_to_peer`` call with ``arguments`` from ``pairing``'s task."""
+        text = read_peer_text(arguments)
+        if isinstance(text, ArgumentsRefused):
+            return refuse_arguments(text)
+        sent = await self.peer_mail.send(pairing, text)
+        return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
+
+    async def _check_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
+        """The reply to a ``check_peer`` call from ``pairing``'s task: its mail, read."""
+        return Reply(await self.peer_mail.read(pairing))
 
     def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
         """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's
@@ -686,6 +747,7 @@ class AgentDesk:
         self._delivery.close(agent.id)
         self._announced.discard(agent.id)
         self._spent.pop(agent.id, None)
+        self._pairings.pop(agent.id, None)
 
     @contextmanager
     def traced(self, agent: Agent, parent: Span) -> Iterator[AgentProcess]:
@@ -723,7 +785,7 @@ class AgentDesk:
         if agent is None:
             return ToolListing(ORBIT_TOOLS)
         role = self.agents.roles[agent.role]
-        return ToolListing(self.grant_tools(role), await self._proxied_tools(agent))
+        return ToolListing(self.grant_tools(role, agent.id), await self._proxied_tools(agent))
 
     async def _proxied_tools(self, agent: Agent) -> tuple[ProxiedTool, ...]:
         """The proxied tools ``agent``'s role allows; none without a proxy, or if listing them
@@ -764,7 +826,9 @@ class AgentDesk:
         self, agent: Agent, tool: str, arguments: dict[str, Any], request: Span
     ) -> Reply:
         """The answer to ``agent``'s call to ``tool``, publishing the call and the reply and
-        recording on ``request``, the call's span, whether the reply is an error."""
+        recording on ``request``, the call's span, whether the reply is an error. An Orbit
+        tool's reply to an agent whose task is a side of a working pair ends saying how many
+        peer messages wait for it, if any do, but ``check_peer``'s."""
         request_id = uuid.uuid4().hex
         await self.publish(
             AgentRequest(agent_id=agent.id, request_id=request_id, tool=tool, arguments=arguments)
@@ -774,6 +838,7 @@ class AgentDesk:
         reply = STOPPED_HANDLING  # Unless it's answered: a cancelled call is still replied to.
         try:
             reply = await self._request(agent, tool, arguments)
+            reply = await self._add_mail_waiting(agent, tool, reply)
         finally:
             del self._requests[request_id]
             request.set_attributes({AttributeKey.REQUEST_ERROR: reply.is_error})
@@ -787,6 +852,19 @@ class AgentDesk:
                 )
             )
         return reply
+
+    async def _add_mail_waiting(self, agent: Agent, tool: str, reply: Reply) -> Reply:
+        """``reply`` to ``agent``'s call to ``tool``, ending with the line saying how many peer
+        messages wait for its task, as :meth:`_handle` says; as it is if none wait, or they
+        can't be counted."""
+        pairing = self.find_pairing(agent.id)
+        if pairing is None or tool not in ORBIT_TOOLS or tool == CHECK_PEER:
+            return reply
+        try:
+            waiting = await self.peer_mail.count(pairing)
+        except ReadFailed:
+            return reply
+        return replace(reply, text=add_mail_waiting(reply.text, waiting))
 
     async def _request(self, agent: Agent, tool: str, arguments: dict[str, Any]) -> Reply:
         """The answer to ``agent``'s call, once published."""

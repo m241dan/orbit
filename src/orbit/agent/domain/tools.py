@@ -32,6 +32,8 @@ FINISH_GOAL = "finish_goal"
 PROPOSE_HABITAT = "propose_habitat"
 NEEDS_HABITAT = "needs_habitat"
 FETCH_PAGE = "fetch_page"
+SEND_TO_PEER = "send_to_peer"
+CHECK_PEER = "check_peer"
 
 DRAFT_TOOLS = (LIST_DRAFTS, READ_DRAFT, EDIT_DRAFT, REMOVE_DRAFT, MOVE_DRAFT, FINISH_GOAL)
 """The tools a role that proposes tasks is granted for its drafts, and to say its goal is done."""
@@ -58,10 +60,16 @@ ORBIT_TOOLS = (
     PROPOSE_HABITAT,
     NEEDS_HABITAT,
     FETCH_PAGE,
+    SEND_TO_PEER,
+    CHECK_PEER,
 )
 """Every tool orbit's MCP server offers agents."""
 
-HABITAT_TOOLS = frozenset({NEEDS_HABITAT, FETCH_PAGE, PROPOSE_PAIRED_TASK})
+PEER_TOOLS = frozenset({SEND_TO_PEER, CHECK_PEER})
+"""The tools a coder is granted only while its task is a side of a working pair: without one,
+its grant goes without them."""
+
+HABITAT_TOOLS = frozenset({NEEDS_HABITAT, FETCH_PAGE, PROPOSE_PAIRED_TASK, *PEER_TOOLS})
 """The tools granted only while habitats are enabled: with them off, every role's grant goes
 without them."""
 

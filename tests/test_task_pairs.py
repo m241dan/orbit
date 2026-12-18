@@ -3,8 +3,6 @@ pair with ``client``, a draft on each board, kept with its contract and told to 
 or removing either draft does the same to both; the refusals of a proposal; and ``EditContract``
 on a draft pair, and refused once it works."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 from orbit.agent import ControlPlane
@@ -35,7 +33,6 @@ from orbit.protocol import (
     PLANNER_ORIGIN,
     UNKNOWN,
     AcceptTask,
-    Command,
     CommandAccepted,
     CommandRefused,
     ContractChanged,
@@ -51,7 +48,6 @@ from orbit.protocol import (
     SendMessage,
     Snapshot,
     TaskSpec,
-    TurnFinished,
 )
 from orbit.protocol.pairs import (
     CONTRACT_INVALID,
@@ -73,36 +69,23 @@ from tests.agent_fakes import (
 from tests.connection_helpers import joined, received, say, until
 from tests.habitat_hosts import detection_of
 from tests.pair_fakes import (
+    CONTRACT,
     FakePairStore,
     HeldPairStore,
+    Pairing,
     Side,
     failing_storage,
     habitat_of,
+    is_finished,
+    outcome_of,
+    pairing,
+    proposes,
     serving,
     side,
 )
 from tests.session_builders import EARLIER, saved
 from tests.waiting import eventually
 
-CONTRACT: dict[str, Any] = {
-    "text": "GET /items returns a list.",
-    "files": {"api/openapi.yaml": "openapi: 3.1.0\n"},
-    "services": [
-        {
-            "workspace": "this",
-            "command": ["uv", "run", "serve"],
-            "port": 8000,
-            "ready": "http://localhost:8000/health",
-        }
-    ],
-    "steps": [{"workspace": "other", "command": ["npm", "test"], "env": {"API": "8000"}}],
-}
-PROPOSAL: dict[str, Any] = {
-    "other_workspace": "client",
-    "contract": CONTRACT,
-    "this_task": {"title": "Serve the items", "prompt": "Add GET /items."},
-    "other_task": {"title": "List the items", "prompt": "Call GET /items."},
-}
 EDITED = EditContract(
     pair_id="unset",
     text="GET /items returns a page.",
@@ -116,96 +99,6 @@ EDITED = EditContract(
     ),
     steps=(ContractStep(workspace="client", command=("npm", "test")),),
 )
-
-
-def proposes(
-    replies: list[Reply], then: Callable[[], None] = lambda: None, **changes: Any
-) -> Script:
-    """A planner's turn proposing :data:`PROPOSAL` with ``changes``, its reply going to
-    ``replies``, doing ``then`` before it ends."""
-
-    async def turn(call: Call) -> Any:
-        replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))
-        then()
-        return "completed"
-
-    return turn
-
-
-@dataclass
-class Pairing:
-    """``api``, whose planner proposed, and ``client``, served together by ``plane`` keeping
-    pairs in ``store``, each with a connection attached, the planner's ``replies`` and what
-    reached each connection as it proposed."""
-
-    api: Side
-    client: Side
-    store: FakePairStore
-    api_connection: SessionConnection
-    client_connection: SessionConnection
-    replies: list[Reply]
-    api_events: list[Event]
-    client_events: list[Event]
-    plane: ControlPlane
-
-    @property
-    def pair(self) -> TaskPair:
-        """The one pair kept."""
-        [kept] = self.store.pairs.values()
-        return kept
-
-    async def close(self) -> None:
-        await self.api.host.close()
-        await self.client.host.close()
-
-
-def _finished(event: Event) -> bool:
-    return isinstance(event, TurnFinished)
-
-
-async def pairing(
-    *,
-    client: Side | None = None,
-    api: Side | None = None,
-    store: FakePairStore | None = None,
-    keeps_pairs: bool = True,
-    **changes: Any,
-) -> Pairing:
-    """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
-    default both with proven habitats, once the turn has ended; a planner of ``api`` given its
-    turns already takes those instead."""
-    store = store or FakePairStore()
-    replies: list[Reply] = []
-    api = api or side("api")
-    other = client or side("client")
-    api.launcher.planner_turns = api.launcher.planner_turns or [proposes(replies, **changes)]
-    plane = await serving(store if keeps_pairs else None, api, other)
-    api_connection = await joined(plane, host=api.host, read=True)
-    client_connection = await joined(plane, host=other.host, read=True)
-    await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
-    api_events = await until(api_connection, _finished)
-    client_events = await received(client_connection)
-    return Pairing(
-        api,
-        other,
-        store,
-        api_connection,
-        client_connection,
-        replies,
-        api_events,
-        client_events,
-        plane,
-    )
-
-
-async def outcome_of(connection: SessionConnection, command: Command) -> Event:
-    """The outcome of ``command`` sent on ``connection``."""
-    await say(connection, "it", command)
-
-    def answers(event: Event) -> bool:
-        return isinstance(event, CommandAccepted | CommandRefused) and event.command_id == "it"
-
-    return (await until(connection, answers))[-1]
 
 
 def pairs_changed(events: list[Event]) -> list[PairChanged]:
@@ -311,7 +204,7 @@ async def test_the_planner_removing_its_paired_draft_removes_both_and_gives_the_
     paired = await pairing(api=api)
 
     await say(paired.api_connection, "drop", SendMessage(agent=PLANNER, text="Drop it."))
-    await until(paired.api_connection, _finished)
+    await until(paired.api_connection, is_finished)
 
     assert not replies[-1].is_error
     assert board_of(paired.api.host).tasks == ()
@@ -571,7 +464,7 @@ async def test_a_closing_side_has_no_open_session_and_is_refused() -> None:
     await client.host.close()
 
     await say(connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
-    await until(connection, _finished)
+    await until(connection, is_finished)
 
     assert replies == [Reply(word_proposal_refusal(NO_OPEN_SESSION, "client"), is_error=True)]
     await api.host.close()

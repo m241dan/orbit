@@ -36,8 +36,9 @@
 - [Paired tasks](pairs.md): pairs of tasks in two workspaces that land together, proposed by
   the planner with `propose_paired_task`, accepted and removed together and their contract
   edited with `EditContract` while they're drafts, their versioned contract and how it's checked,
-  their peer messages, `contract_revisions`, and how they're stored and deleted when either
-  side's workspace is purged.
+  the contract in each paired coder's brief and mounted read-only, the mail its coders send with
+  `send_to_peer` and read with `check_peer`, `contract_revisions`, and how they're stored and
+  deleted when either side's workspace is purged.
 - [Habitat needs](needs.md): the coder's `needs_habitat`, granted only while habitats are on,
   which pauses the work lane until the habitat is proven anew, asks the builder, and reruns the
   task on the work it left.

@@ -3,7 +3,8 @@ they name, made for the run or the coder's own, each bound at its own path, with
 read-only beside them, as their alternates need it, or for a run with none an empty workroom made
 among the checkouts, under a root the runner binds from, bound writable at ``/work``; and the
 uploads folder, made if it's missing, bound read-only while it's a real directory in the
-workspace; the run's own checkouts and workroom dropped once it ends, however it ends."""
+workspace; a paired task's contract's files, written once per version, bound read-only; the
+run's own checkouts and workroom dropped once it ends, however it ends."""
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -14,23 +15,35 @@ from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
+    ContractFilesFailed,
     MakeUploads,
     Publish,
     TempDirs,
     TreeFailed,
+    WriteContract,
 )
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
     CODER,
     WORKROOM,
     CheckoutMount,
+    ContractMount,
     Mount,
     MountPaths,
     UploadsMount,
     place_mounts,
 )
+from orbit.agent.domain.pairs import Contract
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import GIT_FAILED, ErrorOccurred
+
+NO_CONTRACTS = "This workspace can't write a pair's contract for its run."
+"""Why a run mounting a contract fails where no contracts are written."""
+
+
+async def _write_no_contract(contract: Contract) -> str:
+    """Refuse to write ``contract``'s files: nothing writes them here."""
+    raise ContractFilesFailed(NO_CONTRACTS)
 
 
 @dataclass(frozen=True)
@@ -56,8 +69,9 @@ class MountSite:
 
 class RunMounts:
     """Makes the mounts of runs in the workspace ``workspace_id``: its checkouts made by
-    ``checkouts`` from its mirror at ``mirror``, and its uploads folder where ``uploads`` makes
-    it, made if it's missing, as each run that mounts it starts.
+    ``checkouts`` from its mirror at ``mirror``, its uploads folder where ``uploads`` makes
+    it, made if it's missing, as each run that mounts it starts, and a paired task's contract's
+    files where ``contracts`` writes them; without it, a run mounting a contract fails.
 
     Each run's own checkout is named for its kind and numbered, ``snapshot-3``, and the workroom
     of a run with none ``workroom-3``, from the count of one :class:`NumberedCheckouts`, one
@@ -65,12 +79,18 @@ class RunMounts:
     """
 
     def __init__(
-        self, workspace_id: str, checkouts: Checkouts, mirror: str, uploads: MakeUploads
+        self,
+        workspace_id: str,
+        checkouts: Checkouts,
+        mirror: str,
+        uploads: MakeUploads,
+        contracts: WriteContract = _write_no_contract,
     ) -> None:
         self.workspace_id = workspace_id
         self._checkouts = checkouts
         self._mirror = mirror
         self._make_uploads = uploads
+        self._write_contract = contracts
         self._names = NumberedCheckouts(checkouts, workspace_id)
 
     @asynccontextmanager
@@ -84,12 +104,14 @@ class RunMounts:
         container's workdir and dropped on the way out. Its workdir
         and binds are as :func:`place_mounts` says, and the place names where the run reads the
         uploads folder, made first if it's missing, so that one a later upload stores into is the
-        one bound; when it's a symlink or lies through one, it isn't bound at all. Runtime state
-        is bound by whatever knows the runtime.
+        one bound; when it's a symlink or lies through one, it isn't bound at all. A contract
+        mount's files are written first, if no earlier run wrote them. Runtime state is bound by
+        whatever knows the runtime.
 
         Making a checkout or a workroom raises :class:`TreeFailed` as the tree or the checkouts
-        do. A failure to drop a run's checkout or workroom is published rather than raised, so
-        the run's result, or its exception, stands.
+        do, and writing a contract's files :class:`ContractFilesFailed`. A failure to drop a
+        run's checkout or workroom is published rather than raised, so the run's result, or its
+        exception, stands.
         """
         async with AsyncExitStack() as stack:
             checkouts = await self._enter_checkouts(stack, mounts, site, keep)
@@ -99,7 +121,8 @@ class RunMounts:
                 if checkouts
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
-            paths = MountPaths(checkouts, self._mirror, uploads, workroom)
+            contract = await self._write_contract_for(mounts)
+            paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract)
             place = place_mounts(mounts, paths)
             # A run on the host reads the uploads where they're stored; one in a container reads
             # them at the bind's target, UPLOADS_TARGET, as the planner words its prompt.
@@ -124,6 +147,12 @@ class RunMounts:
         directory in the workspace."""
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)
         return await self._make_uploads() if wanted else None
+
+    async def _write_contract_for(self, mounts: Sequence[Mount]) -> str | None:
+        """The directory of the contract's files ``mounts`` mount, written if no earlier run
+        wrote them; none when they mount none."""
+        contract = next((mount for mount in mounts if isinstance(mount, ContractMount)), None)
+        return None if contract is None else await self._write_contract(contract.contract)
 
     @asynccontextmanager
     async def _enter(self, mount: CheckoutMount, site: MountSite, keep: bool) -> AsyncIterator[str]:

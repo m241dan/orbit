@@ -935,6 +935,8 @@ ORBIT_DENIED = (
     "mcp__orbit__propose_habitat",
     "mcp__orbit__needs_habitat",
     "mcp__orbit__fetch_page",
+    "mcp__orbit__send_to_peer",
+    "mcp__orbit__check_peer",
 )
 """Orbit's other tools, which that agent is denied."""
 
@@ -989,7 +991,8 @@ def test_tool_rules_with_fetch_page_granted_deny_web_fetch_at_every_level(
     tools = ("get_task", "complete_task", FETCH_PAGE)
     rules = tool_rules(Settings(workspace_level=level, web=web), tools)
     assert rules.allowed == (*ORBIT_ALLOWED, "mcp__orbit__fetch_page", *allowed)
-    assert rules.denied == (*ORBIT_DENIED[:-1], *denied)
+    others = tuple(tool for tool in ORBIT_DENIED if tool != "mcp__orbit__fetch_page")
+    assert rules.denied == (*others, *denied)
 
 
 async def test_a_launch_granted_fetch_page_denies_web_fetch_and_allows_fetch_page(

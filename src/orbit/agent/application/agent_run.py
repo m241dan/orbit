@@ -77,10 +77,16 @@ from orbit.agent.domain.habitat_waits import (
     word_waiting_reason,
 )
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
+from orbit.agent.domain.mounts import find_contract_binds
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.step_images import HostSteps, StepImage, find_environment
+from orbit.agent.domain.step_images import (
+    HostSteps,
+    StepImage,
+    add_step_binds,
+    find_environment,
+)
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
     DISMISS_FINDING,
@@ -299,7 +305,9 @@ class AgentRun:
             return ended("error", error(message))
         self._root = root
         if self._verifier is not None:
-            self._image = self._verifier.images.choose_image()
+            # A paired task's steps read its contract where its agent does.
+            binds = () if place is None else find_contract_binds(place.binds)
+            self._image = add_step_binds(self._verifier.images.choose_image(), binds)
         with self._hold_image():
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
             try:
@@ -607,7 +615,8 @@ class AgentRun:
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()
         steps = [step.name for step in self._visible_steps()]
-        return Reply(self._work.get_task(steps, self.role.runs_checks))
+        pairing = self._desk.find_pairing(self.agent.id)
+        return Reply(self._work.get_task(steps, self.role.runs_checks, pairing))
 
     async def _complete_task(self, arguments: dict[str, Any]) -> Reply:
         # Admitted before any refusal: the stream reports every call's start, refused or not.

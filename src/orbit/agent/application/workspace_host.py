@@ -110,7 +110,13 @@ from orbit.agent.application.takeover import (
     Takeover,
 )
 from orbit.agent.application.task_list import build_task_list_tools
-from orbit.agent.application.task_pairs import NoOpenSession, PairDrafts, PairSide, TaskPairs
+from orbit.agent.application.task_pairs import (
+    NoOpenSession,
+    PairDrafts,
+    PairSide,
+    PeerMail,
+    TaskPairs,
+)
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
@@ -795,8 +801,8 @@ class WorkspaceHost:
         publishing as :meth:`_publish_agents` does, tracing with their telemetry, holding the
         agents' calls that need approval among the session's, answering the tools that read
         its task list and telling the session's outbox what's known of its agents, its contained
-        turns starting at the host's run site; none without agents. With habitats off, no role
-        is granted the habitat's tools."""
+        turns starting at the host's run site, its paired tasks' mail kept by the control plane's
+        pairs; none without agents. With habitats off, no role is granted the habitat's tools."""
         if agents is None:
             return None
         desk = AgentDesk(
@@ -810,8 +816,16 @@ class WorkspaceHost:
         desk.container_memory = lambda: self.container_memory
         desk.propose_pair = self._propose_pair
         desk.draft_removed = self._make_pair_drafts().note_removed
+        desk.peer_mail = PeerMail(
+            self._workspace_id, lambda: self._keeper.id, lambda: self.task_pairs, self._find_fixed
+        )
         self._events.find_agent = desk.describe
         return desk
+
+    def _find_fixed(self, task_id: str) -> str | None:
+        """The task that task ``task_id`` of the session's board was added to fix, if any."""
+        state = self._board.find(task_id)
+        return None if state is None else state.fixes
 
     async def _propose_pair(
         self, role: str, arguments: Mapping[str, Any]
