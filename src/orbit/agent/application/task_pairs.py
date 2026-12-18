@@ -18,11 +18,13 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
     ESCALATED_REASON,
+    REQUEST_GONE,
     ChangeRequest,
     Escalated,
     EscalationEnds,
     Revised,
     SideEnd,
+    check_requestable,
     check_revisable,
     name_revision_workspaces,
     read_revision,
@@ -163,10 +165,6 @@ def _make_id() -> str:
 def _read_clock() -> datetime:
     """The time now, in UTC."""
     return datetime.now(UTC)
-
-
-REQUEST_GONE = "Your task's pair no longer works, so the request wasn't sent."
-"""The refusal of a contract change asked for once the asker's pair stopped working."""
 
 
 class TaskPairs:
@@ -413,8 +411,10 @@ class TaskPairs:
         the owner as a ``Notice`` and heard by its planner in a turn of its own; returns the
         reply saying so, or why it's refused: the pair no longer works."""
         pair = await self._store.load_pair(pairing.pair.id)
-        if pair is None or pair.state != "working":
-            return ArgumentsRefused(REQUEST_GONE)
+        refusal = check_requestable(pair)
+        if refusal is not None:
+            return ArgumentsRefused(refusal)
+        assert pair is not None  # check_requestable refuses a missing pair.
         latest = await self._store.load_latest_contract(pair.contract_id)
         assert latest is not None  # A pair is kept after its contract's first version.
         asked = replace(pairing, pair=pair, contract=latest)

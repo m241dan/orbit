@@ -34,6 +34,9 @@ CHANGE_REQUESTED = "Sent to the planner; carry on with what you can."
 NO_CHANGE = "request_contract_change needs the change you ask for and the reason for it."
 """The refusal of a ``request_contract_change`` call with no change or no reason."""
 
+REQUEST_GONE = "Your task's pair no longer works, so the request wasn't sent."
+"""The refusal of a contract change asked for once the asker's pair stopped working."""
+
 NO_PAIR_ID = "revise_contract needs the id of the pair whose contract it changes."
 """The refusal of a ``revise_contract`` call with no pair id."""
 
@@ -125,6 +128,12 @@ def read_change_request(arguments: Mapping[str, Any]) -> ChangeRequest | Argumen
     if not change or not reason:
         return ArgumentsRefused(NO_CHANGE)
     return ChangeRequest(change, reason)
+
+
+def check_requestable(pair: TaskPair | None) -> str | None:
+    """Why a change to ``pair``'s contract, the asker's pair as just loaded, can't be asked
+    for: :data:`REQUEST_GONE` when there's no pair or it no longer works; none if it can."""
+    return None if pair is not None and pair.state == "working" else REQUEST_GONE
 
 
 def word_change_request(pairing: Pairing, request: ChangeRequest) -> str:

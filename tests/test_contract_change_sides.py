@@ -13,7 +13,6 @@ import pytest
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.task_pairs import (
-    REQUEST_GONE,
     PeerMail,
     TaskPairs,
     give_up_nothing,
@@ -22,6 +21,7 @@ from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
     ESCALATED_REASON,
     NO_PAIR_ID,
+    REQUEST_GONE,
     ChangeRequest,
     EscalationEnds,
     word_contract_change,

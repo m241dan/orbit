@@ -12,6 +12,7 @@ from orbit.agent.domain.contract_changes import (
     NO_PAIR_ID,
     PAIR_ESCALATED,
     PAIR_NOT_LIVE,
+    REQUEST_GONE,
     UNKNOWN_PAIR,
     ChangeRequest,
     Escalated,
@@ -21,6 +22,7 @@ from orbit.agent.domain.contract_changes import (
     RevisionRefusal,
     SideEnd,
     add_contract_change,
+    check_requestable,
     check_revisable,
     find_side_end,
     name_revision_workspaces,
@@ -142,6 +144,26 @@ def test_only_the_owner_revises_a_working_or_integrating_pair(
     pair: TaskPair | None, owner: str, refusal: str | None
 ) -> None:
     assert check_revisable(pair, owner) == refusal
+
+
+@pytest.mark.parametrize(
+    ("pair", "refusal"),
+    [
+        (None, REQUEST_GONE),
+        (PAIR, None),
+        (replace(PAIR, state="draft"), REQUEST_GONE),
+        (replace(PAIR, state="integrating"), REQUEST_GONE),
+        (replace(PAIR, state="ready"), REQUEST_GONE),
+        (replace(PAIR, state="landing"), REQUEST_GONE),
+        (replace(PAIR, state="landed"), REQUEST_GONE),
+        (replace(PAIR, state="escalated"), REQUEST_GONE),
+        (replace(PAIR, state="given_up"), REQUEST_GONE),
+    ],
+)
+def test_only_a_working_pair_takes_a_change_request(
+    pair: TaskPair | None, refusal: str | None
+) -> None:
+    assert check_requestable(pair) == refusal
 
 
 def test_a_revision_makes_the_next_version_and_counts_it() -> None:
