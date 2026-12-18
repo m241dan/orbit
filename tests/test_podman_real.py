@@ -383,6 +383,20 @@ async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outsi
         await runner.stop_pod(started.pod_id)
 
 
+async def test_prune_removes_the_unlabelled_pod_holding_labelled_containers(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    # The pod carries no test label, so only the containers' ``Pod`` field leads prune to it.
+    spec = make_spec(test_podman)
+    started = await runner.start_pod([spec, spec], {})
+
+    await runner.prune({TEST_LABEL: test_podman.run_id})
+
+    assert await runner.list_containers({}) == []
+    with pytest.raises(ContainerRefused):
+        await runner.stop_pod(started.pod_id)
+
+
 TURN = f"{AGENT_HOME}/.claude/projects/turn"
 """Where :data:`WRITE_TURN` writes, through Claude's state bind of its projects."""
 
