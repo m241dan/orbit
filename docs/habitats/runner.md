@@ -183,7 +183,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   loop by `orbit.agent.external.meminfo`'s `read_memory_capacity` through
   `orbit.agent.domain.runner_memory`'s parsers. Answered `{"frame": "capacity", "memory_mb":
   N}`, N at least 1, or `failed` when neither file can be read. The gate on containers' memory
-  limits asks it once (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+  limits asks it at the first hold, and again at each later hold while it couldn't be read,
+  every container passing meanwhile (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.
@@ -351,8 +352,9 @@ as the command starts, or raised inside the block (the runner answers an exec's 
 the process is waited on), becomes an `OSError` with its message, so callers report it as a start
 failure, as they do on the host. The habitat proof runs `setup` and the task checks in container
 places (see [Building a habitat](building.md)), and so do a task's verification, `run_check`, the
-recheck and named sets (see [In the habitat](../verification/steps.md#in-the-habitat)); only
-agents' runs still ask for a `HostPlace`.
+recheck and named sets (see [In the habitat](../verification/steps.md#in-the-habitat)), and
+an agent's turn runs in a `ContainerPlace` of its own (see [How a turn runs in a
+container](runs.md)), and in a `HostPlace` only with habitats off.
 
 Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
 `The runner couldn't carry out the request: <Podman's message>`, or, when nothing accepts a
