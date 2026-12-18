@@ -6,9 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
-
-def _unwatched() -> None:
-    """Note a change no one watches."""
+from orbit.execution import ignore_change
 
 
 @dataclass(eq=False)
@@ -40,7 +38,7 @@ class Slots:
     it does while a holder waits to run alone or runs alone. ``changed`` is called whenever the
     line changes, so positions in it may have."""
 
-    def __init__(self, limit: int = 0, changed: Callable[[], None] = _unwatched) -> None:
+    def __init__(self, limit: int = 0, changed: Callable[[], None] = ignore_change) -> None:
         self._limit = limit
         self.changed = changed
         self._taken = 0

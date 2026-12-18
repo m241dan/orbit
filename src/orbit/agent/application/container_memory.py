@@ -19,15 +19,12 @@ from orbit.agent.domain.memory import (
     count_passing,
     is_passing_at_once,
 )
+from orbit.execution import ignore_change
 from orbit.tracing import SpanEventName, current_span
 
 HoldMemory = Callable[[int | None], AbstractAsyncContextManager[None]]
 """Holds a container's memory limit, in MB, or none for no limit, for a block, waiting for it
 first, as :meth:`ContainerMemory.hold` does for one run."""
-
-
-def _note_nothing() -> None:
-    """Note a change no one watches."""
 
 
 @asynccontextmanager
@@ -63,7 +60,7 @@ class ContainerMemory:
     or stops waiting, or the memory the waiting are shown free changes."""
 
     def __init__(
-        self, find_capacity: FindCapacity | None = None, changed: Callable[[], None] = _note_nothing
+        self, find_capacity: FindCapacity | None = None, changed: Callable[[], None] = ignore_change
     ) -> None:
         self._find_capacity = find_capacity
         self.changed = changed

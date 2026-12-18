@@ -21,6 +21,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.usage_limits import RuntimeStop, clears_outage
+from orbit.execution import ignore_change
 from orbit.execution.side_by_side import SideBySide
 from orbit.protocol import PLANNER_LANE, WORK_LANE, BusyChanged, BusyLane, Event
 
@@ -43,10 +44,6 @@ def is_always_ready(role: str | None) -> bool:
 
 def unposted(event: Event) -> None:
     """Posts ``event`` nowhere."""
-
-
-def _unwatched() -> None:
-    """Note an end no one watches."""
 
 
 class RuntimePauses(Protocol):
@@ -154,7 +151,7 @@ class LaneRunner:
         self._work = work or LaneWork(self._next_in_lane, self.run_in_workspace)
         self._background = Background(lane, parts.desk.publish)
         self._background.ended = self._ended
-        self._stopped: Callable[[], None] = _unwatched
+        self._stopped: Callable[[], None] = ignore_change
         # The run's slots, while it runs.
         self._slots: SideBySide[str] | None = None
         self._busy = False  # The lane was last shown busy.

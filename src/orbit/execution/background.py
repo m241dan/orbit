@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 
 type OnCrash = Callable[[Exception], Awaitable[None]]
@@ -12,10 +13,6 @@ type OnCrash = Callable[[Exception], Awaitable[None]]
 
 type StartTask = Callable[[Coroutine[Any, Any, None]], asyncio.Task[None]]
 """Makes the work's task, in the context the caller chooses."""
-
-
-def _unwatched() -> None:
-    """Note an end no one watches."""
 
 
 class Background:
@@ -29,7 +26,7 @@ class Background:
         self._start_task = start_task
         self._task: asyncio.Task[None] | None = None
         self._closed = False
-        self.ended: Callable[[], None] = _unwatched
+        self.ended: Callable[[], None] = ignore_change
 
     @property
     def running(self) -> bool:

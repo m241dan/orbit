@@ -60,6 +60,7 @@ from orbit.agent.domain.merge_holds import (
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_report
+from orbit.execution import ignore_change
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -72,10 +73,6 @@ from orbit.protocol import (
 type _Read = Literal["unread", "read"]
 """Whether the holds kept have been read since the last restore began: none is saved until they
 have, so holds started without them can't replace those kept."""
-
-
-def _unwatched() -> None:
-    """Note a change no one watches."""
 
 
 @dataclass(frozen=True)
@@ -122,8 +119,8 @@ class MergeHolds:
         self._passed: dict[str, str] = {}  # Set name -> the commit it last passed on.
         self._saving = asyncio.Lock()  # Saves once at a time, so the newest is written last.
         self._loading = asyncio.Lock()  # Reads the holds kept once at a time, the newest last.
-        self.changed: Callable[[], None] = _unwatched
-        self.released: Callable[[], None] = _unwatched
+        self.changed: Callable[[], None] = ignore_change
+        self.released: Callable[[], None] = ignore_change
 
     @property
     def held(self) -> bool:

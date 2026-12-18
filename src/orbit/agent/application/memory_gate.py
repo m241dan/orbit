@@ -15,6 +15,7 @@ from orbit.agent.domain.memory import (
     convert_to_shown_memory,
     is_short_of_memory,
 )
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -23,10 +24,6 @@ from orbit.execution.sleeping import Sleep, sleep_for
 def _unread() -> int | None:
     """Read no free memory: it can't be read."""
     return None
-
-
-def _unwatched() -> None:
-    """Note a change no one watches."""
 
 
 def _find_unlimited() -> ContainerMemory:
@@ -69,7 +66,7 @@ class MemoryGate:
         self,
         read: ReadAvailableMemory = _unread,
         sleep: Sleep = sleep_for,
-        changed: Callable[[], None] = _unwatched,
+        changed: Callable[[], None] = ignore_change,
     ) -> None:
         self._read = read
         self._sleep = sleep

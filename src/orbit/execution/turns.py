@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 
 type OnBusy = Callable[[bool], None]
@@ -32,10 +33,6 @@ def crash_of(task: asyncio.Task[object]) -> BaseException | None:
     return task.exception()
 
 
-def _unwatched() -> None:
-    """Note an end no one watches."""
-
-
 class TurnSlot:
     """Runs one turn at a time. A second turn is refused with ``refusal``, unless the turn
     running has a refusal of its own. ``on_busy`` hears the slot is busy once a turn runs, and
@@ -57,7 +54,7 @@ class TurnSlot:
         self._start_task = start_task
         self._turn: asyncio.Task[object] | None = None
         # Called once the slot is free again, after on_busy, to start what waits.
-        self.freed: Callable[[], None] = _unwatched
+        self.freed: Callable[[], None] = ignore_change
 
     @property
     def running(self) -> bool:

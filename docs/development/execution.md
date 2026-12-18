@@ -13,6 +13,10 @@ covers:
 the backend, the TUI and the CLI can all use them. It imports no orbit package, and neither the
 backend's domain nor the protocol imports it (see [Code types](code-types.md)).
 
+The package itself exports `ignore_change`, which does nothing: the one default for a callback
+told of changes no one watches, such as `Slots`' `changed`, `Background.ended`, `TurnSlot.freed`
+and the backend's `ContainerMemory`, `MemoryGate`, merge holds, lane runner and verifier.
+
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
   which cancels a task and waits for it to end, a cancellation meant for the caller going on;
   `stop_all(tasks)`, which cancels each and waits for all, raising none of their outcomes;

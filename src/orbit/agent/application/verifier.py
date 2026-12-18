@@ -46,6 +46,7 @@ from orbit.agent.domain.verification import (
     show_status,
     skip_reason,
 )
+from orbit.execution import ignore_change
 from orbit.protocol import (
     Notice,
     TaskSpec,
@@ -68,10 +69,6 @@ from orbit.tracing import (
 T = TypeVar("T")
 
 _NO_TELEMETRY = NoTelemetry()
-
-
-def _unwatched() -> None:
-    """Note a change no one watches."""
 
 
 Failure = tuple[VerificationStep, str]
@@ -257,7 +254,7 @@ class Verifier:
         self.seat: CheckSeat = UNCAPPED
         self.images: StepImages = HOST_IMAGES
         # Called once the steps changed, as a reloaded config sets them, and are reported.
-        self.steps_changed: Callable[[], None] = _unwatched
+        self.steps_changed: Callable[[], None] = ignore_change
 
     @property
     def task_checks(self) -> tuple[VerificationStep, ...]:
