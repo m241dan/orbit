@@ -1,8 +1,9 @@
 """``TaskPairs`` over sides made by hand: an owner with no open session, a side no longer served
 as its pair is accepted or removed, a pair that isn't a draft, a draft already gone, also as
-its pair is checked before it's accepted, and a side with no coder."""
+its pair is checked before it's accepted, a side with no coder, and the other side's gates
+closing between the check and the accept."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.desk import AgentDesk
@@ -16,10 +17,11 @@ from orbit.agent.domain.pair_proposals import (
     PairProposed,
     word_proposal_refusal,
 )
-from orbit.agent.domain.pairs import TaskRef
+from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note
-from orbit.protocol import CODER, PLANNER, Event, PairChanged
+from orbit.agent.domain.run_images import refuse_unready
+from orbit.protocol import CODER, PLANNER, ErrorOccurred, Event, PairChanged
 from tests.agent_fakes import ROLES, agents_for
 from tests.pair_fakes import FakePairStore
 
@@ -33,8 +35,8 @@ PROPOSAL = {
 
 @dataclass
 class HandSide:
-    """A side made by hand: its board, the events it published and the roles whose lanes were
-    kicked."""
+    """A side made by hand: its board, the events it published, the roles whose lanes were
+    kicked, and whether its habitat is ``ready``."""
 
     workspace_id: str
     session_id: str = "s1"
@@ -42,6 +44,7 @@ class HandSide:
     events: list[Event] = field(default_factory=list)
     kicked: list[str] = field(default_factory=list)
     roles: Mapping[str, Role] = field(default_factory=lambda: ROLES)
+    ready: bool = True
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -57,7 +60,7 @@ class HandSide:
             self.publish,
             self.roles,
             self.kicked.append,
-            lambda _: True,
+            lambda _: self.ready,
         )
 
 
@@ -75,9 +78,23 @@ class Served:
         return None if found is None else found.side()
 
 
-async def proposed() -> tuple[TaskPairs, FakePairStore, Served, PairProposed]:
+class HeldPairStore(FakePairStore):
+    """Pairs kept in memory, where finding a task's pair first does ``meanwhile``, if set, as
+    though something changed while the search was awaited."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meanwhile: Callable[[], None] | None = None
+
+    async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
+        if self.meanwhile is not None:
+            self.meanwhile()
+        return await super().find_pair_of_task(task)
+
+
+async def proposed() -> tuple[TaskPairs, HeldPairStore, Served, PairProposed]:
     """``api`` and ``client`` served by hand, with the pair ``api``'s planner proposed."""
-    store, served = FakePairStore(), Served(HandSide("api"), HandSide("client"))
+    store, served = HeldPairStore(), Served(HandSide("api"), HandSide("client"))
     pairs = TaskPairs(store, served.find, iter(("p1", "c1")).__next__)
     made = await pairs.propose("api", PLANNER, PROPOSAL)
     assert isinstance(made, PairProposed)
@@ -209,3 +226,79 @@ async def test_pairs_that_cant_be_read_are_described_as_none() -> None:
     store.read_failure = ReadFailed("database is locked")
 
     assert await pairs.describe_pairs("api") == ()
+
+
+def disable_coder(side: HandSide) -> None:
+    """Disable ``side``'s coder."""
+    side.roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
+
+
+async def accept_with_client_changed_meanwhile(
+    change: Callable[[HandSide], None],
+) -> tuple[HeldPairStore, Served, PairProposed]:
+    """``api``'s draft of the pair checked and accepted, ``change`` made to ``client`` after the
+    check, while the pair is looked up to be worked."""
+    pairs, store, served, made = await proposed()
+    this_task = TaskRef("api", "s1", made.this_task)
+    await pairs.check_accept(this_task)
+    served.sides["api"].board.accept(made.this_task)
+    store.meanwhile = lambda: change(served.sides["client"])
+
+    await pairs.note_accepted(this_task)
+
+    return store, served, made
+
+
+async def test_the_other_sides_coder_disabled_after_the_check_leaves_its_draft_and_the_pair() -> (
+    None
+):
+    store, served, made = await accept_with_client_changed_meanwhile(disable_coder)
+
+    client = served.sides["client"]
+    assert client.board.get(made.other_task).status == "draft"
+    assert client.kicked == []
+    assert store.pairs["p1"].state == "draft"
+    told = served.sides["api"].events[-1]
+    assert isinstance(told, ErrorOccurred)
+    assert told.message == (
+        "The paired task in workspace 'client' can't be accepted: " + disabled_note(CODER)
+    )
+
+
+async def test_the_other_sides_habitat_unready_after_the_check_leaves_its_draft_and_the_pair() -> (
+    None
+):
+    def unready(side: HandSide) -> None:
+        side.ready = False
+
+    store, served, made = await accept_with_client_changed_meanwhile(unready)
+
+    client = served.sides["client"]
+    assert client.board.get(made.other_task).status == "draft"
+    assert client.kicked == []
+    assert store.pairs["p1"].state == "draft"
+    told = served.sides["api"].events[-1]
+    assert isinstance(told, ErrorOccurred)
+    assert told.code == refuse_unready().code
+    assert "workspace 'client'" in told.message
+
+
+async def test_nothing_changing_after_the_check_accepts_both_and_works_the_pair() -> None:
+    store, served, made = await accept_with_client_changed_meanwhile(lambda _: None)
+
+    assert served.sides["client"].board.get(made.other_task).status == "pending"
+    assert served.sides["client"].kicked == [CODER]
+    assert store.pairs["p1"].state == "working"
+    assert isinstance(served.sides["client"].events[-1], PairChanged)
+
+
+async def test_the_other_session_closing_after_the_check_leaves_its_draft_and_works_the_pair() -> (
+    None
+):
+    pairs, store, served, made = await proposed()
+    store.meanwhile = lambda: served.closing.add("client")
+
+    await pairs.note_accepted(TaskRef("api", "s1", made.this_task))
+
+    assert served.sides["client"].board.get(made.other_task).status == "draft"
+    assert store.pairs["p1"].state == "working"

@@ -53,6 +53,7 @@ from orbit.protocol import (
     PAIRED_ORIGIN,
     ContractChanged,
     EditContract,
+    ErrorOccurred,
     Event,
     PairChanged,
     TaskSpec,
@@ -111,10 +112,11 @@ class TaskPairs:
     the planner and the other's ``paired``, the pair a draft, its contract at version 1, and
     ``PairChanged`` published into both sides' open sessions. Accepting either draft accepts the
     other and has the pair work (:meth:`note_accepted`), once the other is found able to be
-    accepted (:meth:`check_accept`); removing either removes the other and
-    gives the pair up (:meth:`note_removed`); the other is left alone once its workspace has
-    opened another session than the one its draft was added in. While a pair is a draft,
-    ``EditContract`` makes a new version of its contract (:meth:`edit_contract`)."""
+    accepted (:meth:`check_accept`), and checked again as it's accepted; removing either
+    removes the other and gives the pair up (:meth:`note_removed`); the other is left alone
+    once its workspace has opened another session than the one its draft was added in. While a
+    pair is a draft, ``EditContract`` makes a new version of its contract
+    (:meth:`edit_contract`)."""
 
     def __init__(
         self, store: PairStore, find_side: FindSide, new_id: Callable[[], str] = _make_id
@@ -237,16 +239,24 @@ class TaskPairs:
     async def note_accepted(self, task: TaskRef) -> None:
         """Have the pair whose draft ``task`` was just accepted work, accepting its other side's
         draft too if that side's session is still open, and tell both sides; nothing unless
-        ``task`` is a side of a draft pair."""
+        ``task`` is a side of a draft pair. If the other side's draft can no longer be accepted
+        there, as its gates changed since :meth:`check_accept`, it stays a draft, the pair stays
+        a draft, and ``task``'s side is told why with ``ErrorOccurred``."""
         pair = await self._store.find_pair_of_task(task)
         working = None if pair is None else accept_pair(pair)
         if working is None:
             return
-        await self._store.save_pair(working)
         other = find_other_side(working, task)
+        # The other side is found afresh after the last await, and its draft accepted with no
+        # await between, so its gates are those it has as it's accepted.
         side = self._find_open_side(other)
         if side is not None:
-            await _accept_draft(side, other.task_id)
+            refused = await _accept_draft(side, other.task_id)
+            if refused is not None:
+                message = word_other_side_refusal(side.workspace_id, refused.message)
+                await self._publish_to(task, ErrorOccurred(code=refused.code, message=message))
+                return
+        await self._store.save_pair(working)
         await self._tell(working, await self._find_version(working))
 
     async def note_removed(self, task: TaskRef) -> None:
@@ -317,9 +327,13 @@ class TaskPairs:
     async def _publish(self, pair: TaskPair, event: Event) -> None:
         """Publish ``event`` into the open session of each side of ``pair`` still served."""
         for ref in (pair.provider, pair.consumer):
-            side = self._find_side(ref.workspace_id)
-            if isinstance(side, PairSide):
-                await side.publish(event)
+            await self._publish_to(ref, event)
+
+    async def _publish_to(self, ref: TaskRef, event: Event) -> None:
+        """Publish ``event`` into the open session of ``ref``'s workspace, if it's served."""
+        side = self._find_side(ref.workspace_id)
+        if isinstance(side, PairSide):
+            await side.publish(event)
 
 
 def _has_side_in(pair: TaskPair, workspace_id: str) -> bool:
@@ -383,19 +397,27 @@ def _find_draft_role(side: PairSide, task_id: str) -> tuple[PairSide, str] | Non
     return side, draft.task.role
 
 
-async def _accept_draft(side: PairSide, task_id: str) -> None:
-    """Accept ``side``'s task ``task_id`` if it's still a draft, kicking off its role's lane."""
+async def _accept_draft(side: PairSide, task_id: str) -> Refused | None:
+    """Accept ``side``'s task ``task_id`` if it's still a draft, kicking off its role's lane;
+    returns why it's refused, leaving it a draft, if its role is disabled or its habitat isn't
+    ready for it, as ``check_role_work`` says."""
 
-    def accept(board: TaskBoard) -> str | None:
+    def accept(board: TaskBoard) -> str | Refused | None:
         state = board.find(task_id)
         if state is None or state.status != "draft":
             return None
+        try:
+            check_role_work(side.roles, state.task.role, side.ready)
+        except Refused as refused:
+            return refused
         board.accept(task_id)
         return state.task.role
 
-    role = await side.tasks.change(accept)
-    if role is not None:
-        side.kick(role)
+    accepted = await side.tasks.change(accept)
+    if isinstance(accepted, str):
+        side.kick(accepted)
+        return None
+    return accepted
 
 
 async def _remove_draft(side: PairSide, task_id: str) -> None:

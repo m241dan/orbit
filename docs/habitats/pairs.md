@@ -74,6 +74,15 @@ other side's code and names its workspace, as in `The paired task in workspace '
 be accepted: coder is disabled in this project's configuration.`, and the `auto` depth,
 accepting the planner's drafts, meets it as any refusal and leaves both drafts for you.
 
+That check comes before the accepting side's own draft is accepted, and the other side's gates
+can change while that is saved and the pair looked up: its coder disabled, or its habitat
+rebuilding. So they're checked again as the other side's draft is accepted. If that refuses,
+the accepting side's draft stays accepted, as it already is, but the other side's stays a draft,
+its lane isn't kicked, and the pair stays a `draft`, neither saved `working` nor told as
+changed; the accepting side's open session gets `ErrorOccurred` with the refusal's code and the
+same words, naming the other workspace. Accepting or removing the other side's draft later
+works the pair or gives it up as usual.
+
 The pair is the owner's planner's to decide on, so only the accepting side's depth counts: at
 the `auto` depth, the owner accepts the other side's draft with its own, whatever depth the
 other workspace's planner is at. The other side's draft is orbit's own, with origin `paired`, not
