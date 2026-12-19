@@ -10,7 +10,8 @@ lane tells the pair again that its work is parked once they lift, and a pair tol
 check and landing still run checks and lands again once that refusal sends it back to working.
 A side that landed stays landed. A check or landing that fails, as when git or the store does,
 sends the pair back to working too, the failure told to both sides, and its check runs again
-after a backoff once both its sides' work is still parked, a few times at most; and a pair a
+after a backoff once both its sides' work is still parked, a few times at most, a failure of
+the retry's own steps counting as one more failed try; and a pair a
 restart left integrating, ready or landing works again, its check run again once both its sides'
 work is parked or landed. A pair escalated while its check runs, as a contract revision can
 escalate one integrating, is moved no further: nothing lands, no fix is given and its check
@@ -287,12 +288,28 @@ class PairLandings:
     ) -> Literal["rerun", "stopped"]:
         """Recover ``pair`` from ``error``, as :meth:`_recover` does, having run again
         ``retries`` times, and check and land it again once that has it integrating: whether it
-        ran again."""
-        rearmed = await self._recover(pair, error, retries)
+        ran again. A failure of git or the store while it recovers counts as one more failed
+        try, as :meth:`_recover_failed` says."""
+        try:
+            rearmed = await self._recover(pair, error, retries)
+        except (TreeFailed, StoreFailed) as failed:
+            return await self._recover_failed(pair, failed, retries)
         if rearmed is None:
             return "stopped"
         await self._check_and_land(rearmed, retries + 1)
         return "rerun"
+
+    async def _recover_failed(
+        self, pair: TaskPair, error: TreeFailed | StoreFailed, retries: int
+    ) -> Literal["rerun", "stopped"]:
+        """Recover ``pair`` from ``error``, which failed its recovery after it had run again
+        ``retries`` times, as one more failed try, as :meth:`_recover_and_rerun` does; once its
+        tries were spent already, ``error`` is only recorded on the job's span, as the notice
+        saying it won't run again may not have gone out, and it doesn't run again."""
+        if find_pair_job_retry_delay(retries) is not None:
+            return await self._recover_and_rerun(pair, error, retries + 1)
+        current_span().error(word_pair_job_given_up(str(error), retries + 1), error)
+        return "stopped"
 
     async def _integrate_again(self, pair: TaskPair) -> TaskPair | None:
         """``pair``, as it's kept now, integrating again, as :meth:`_integrate` does, if its

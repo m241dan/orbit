@@ -2,14 +2,15 @@
 pod a check runs in, failing where it can't start, where a service exits or can't be spawned,
 and running each step with its variables; the order a pair's sides land in when a side isn't
 served, doesn't land, conflicts on a moved base or fails its check again; a landing refused for
-a hold or a halt landing once a side is noted parked while its job runs; a pair escalated
+a hold or a halt landing once a side is noted parked while its job runs; a retry whose store
+fails counted as one more failed try; a pair escalated
 meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
 lane as a pair's side, refusing a place in a pod it can't give; and a check, cancelled or closed
 mid-flight, still removing its pod, and a side's place in a pod holding its check slot, memory
 and image until it leaves, however it does."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
@@ -78,7 +79,16 @@ from orbit.agent.domain.verification import (
 )
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import Event, Notice, PairState
-from orbit.tracing import AttributeKey, NoSpan, NoTelemetry, SpanName, Telemetry, use_span
+from orbit.tracing import (
+    AttributeKey,
+    Attributes,
+    NoSpan,
+    NoTelemetry,
+    Span,
+    SpanName,
+    Telemetry,
+    use_span,
+)
 from tests.agent_fakes import ROLES, FakeTree, checking, desk_for, session_for
 from tests.habitat_fakes import (
     Answer,
@@ -111,6 +121,31 @@ class ErrorSpan(NoSpan):
 
     def error(self, message: str, exception: BaseException | None = None) -> None:
         self.errors.append(message)
+
+
+@dataclass(frozen=True, eq=False)
+class EndedErrorSpan(ErrorSpan):
+    """A span noting each error recorded on it, and ``ended`` set once it ends."""
+
+    ended: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def end(self) -> None:
+        self.ended.set()
+
+
+class ErrorTelemetry(NoTelemetry):
+    """Telemetry starting each span as an :class:`EndedErrorSpan`, kept in ``started``."""
+
+    def __init__(self) -> None:
+        self.started: list[EndedErrorSpan] = []
+
+    def start(
+        self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
+    ) -> EndedErrorSpan:
+        """A span called ``name``, kept in :attr:`started`."""
+        span = EndedErrorSpan(name)
+        self.started.append(span)
+        return span
 
 
 class CommandSteps:
@@ -771,6 +806,128 @@ async def test_closing_the_landings_during_a_retrys_backoff_starts_no_check() ->
     assert await quiet_within(1.0)
 
     assert landed.states == ["integrating", "ready", "landing", "working"]
+
+
+class ArmedSleeps(Sleeps):
+    """Backoffs, each noted as :class:`Sleeps` notes them, the first calling ``arm`` first."""
+
+    def __init__(self, arm: Callable[[], None]) -> None:
+        super().__init__()
+        self.arm = arm
+
+    async def __call__(self, duration: timedelta) -> None:
+        if not self.durations:
+            self.arm()
+        await super().__call__(duration)
+
+
+class PairUnloaded(FakePairStore):
+    """Pairs whose next loads raise the next of :attr:`load_failures`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.load_failures: list[ReadFailed] = []
+
+    async def load_pair(self, pair_id: str) -> TaskPair | None:
+        if self.load_failures:
+            raise self.load_failures.pop(0)
+        return await super().load_pair(pair_id)
+
+
+LOCKED = ReadFailed("database is locked")
+"""A store's failure to read."""
+
+
+async def test_a_retry_whose_store_fails_to_load_once_checks_again_later_and_lands() -> None:
+    store = PairUnloaded()
+    sleeps = ArmedSleeps(lambda: store.load_failures.append(LOCKED))
+    landed = await landings_of(store, sleeps)
+    landed.api.failures = [GIT_FAILED]
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.states == [
+        *("integrating", "ready", "landing", "working"),
+        *("integrating", "ready", "landing", "landed"),
+    ]
+    assert landed.events == [
+        Notice(message=word_pair_job_failed("git merge failed")),
+        Notice(message=word_pair_job_failed("database is locked")),
+    ]
+    assert sleeps.durations == list(PAIR_JOB_RETRY_DELAYS[:2])
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+
+
+async def test_a_retry_whose_store_fails_to_save_once_checks_again_later_and_lands() -> None:
+    store = IntegratingUnsaved()
+    sleeps = ArmedSleeps(lambda: store.integrating_failures.append(failing_storage()))
+    landed = await landings_of(store, sleeps)
+    landed.api.failures = [GIT_FAILED]
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.states == [
+        *("integrating", "ready", "landing", "working"),
+        *("integrating", "ready", "landing", "landed"),
+    ]
+    assert landed.events == [
+        Notice(message=word_pair_job_failed("git merge failed")),
+        Notice(message=word_pair_job_failed("disk full")),
+    ]
+    assert sleeps.durations == list(PAIR_JOB_RETRY_DELAYS[:2])
+
+
+async def test_a_retry_whose_store_fails_to_save_every_time_works_on_telling_both() -> None:
+    store = IntegratingUnsaved()
+    sleeps = ArmedSleeps(lambda: store.integrating_failures.extend([failing_storage()] * 10))
+    landed = await landings_of(store, sleeps)
+    tries = len(PAIR_JOB_RETRY_DELAYS) + 1
+    landed.api.failures = [GIT_FAILED]
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    assert await quiet_within(1.0)
+
+    assert landed.state == "working"
+    assert landed.events == [
+        Notice(message=word_pair_job_failed("git merge failed")),
+        *[Notice(message=word_pair_job_failed("disk full"))] * (tries - 2),
+        Notice(message=word_pair_job_given_up("disk full", tries)),
+    ]
+    assert sleeps.durations == list(PAIR_JOB_RETRY_DELAYS)
+    assert landed.api.parked == {"1"}
+
+
+async def test_a_retry_whose_store_keeps_failing_ends_its_job_recording_it_on_its_span() -> None:
+    telemetry, store = ErrorTelemetry(), PairUnloaded()
+    sleeps = ArmedSleeps(lambda: store.load_failures.extend([LOCKED] * 10))
+    landed = await landings_of(store, sleeps, telemetry)
+    landed.api.failures = [GIT_FAILED]
+    reported: list[dict[str, Any]] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _, context: reported.append(context))
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    assert await quiet_within(1.0)
+
+    loop.set_exception_handler(None)
+    assert reported == []
+    assert landed.state == "working"
+    assert landed.events == [Notice(message=word_pair_job_failed("git merge failed"))]
+    assert sleeps.durations == [PAIR_JOB_RETRY_DELAYS[0]]
+    [span] = telemetry.started
+    assert span.ended.is_set()
+    tries = len(PAIR_JOB_RETRY_DELAYS) + 1
+    assert span.errors == [
+        word_pair_job_failed("git merge failed"),
+        *[word_pair_job_failed("database is locked")] * (tries - 2),
+        *[word_pair_job_given_up("database is locked", tries)] * 2,
+    ]
 
 
 class ContractUnread(FakePairStore):

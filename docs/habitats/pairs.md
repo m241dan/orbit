@@ -453,11 +453,14 @@ keep it `integrating` again after a hold or a halt lifted, stays there and is to
 side's work that fails to land stays parked, even once its commits
 were brought back onto the tree, and the check runs again by itself, in the same job, after a
 backoff of 10 seconds, then 30, then 2 minutes (`PAIR_JOB_RETRY_DELAYS`), once both sides' work
-is still parked, or landed. When the last of those tries fails too, the pair stays `working`
+is still parked, or landed. A store or git failure during a retry's own steps, as when the
+store can't load the pair after the backoff or keep it `integrating` again, counts as one more
+failed try, told and backed off the same way. When the last of those tries fails too, the pair stays `working`
 and both workspaces are told so: `The pair's integration check or landing failed 4 times, so the
 pair works on; its check runs again once a side's work parks again: <error>`
 (`word_pair_job_given_up`); its check runs again once its lane tells the pair it's parked again,
-as when the side's lane is released. A pair that may no longer move back to `working`, as once
+as when the side's lane is released. If the store fails even as that last notice would go
+out, the failure is recorded on the span and the job ends, the pair left as it is. A pair that may no longer move back to `working`, as once
 it's escalated meanwhile, isn't told and doesn't run again. A cancelled check or landing, as
 when orbit closes, ends as it is, its backoff included.
 
