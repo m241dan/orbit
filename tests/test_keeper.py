@@ -24,7 +24,12 @@ from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.storage_halt import StorageHalt
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
-from orbit.agent.domain.sessions import OPEN_UNDELETABLE, OPEN_UNRENAMABLE, SessionRecord
+from orbit.agent.domain.sessions import (
+    OPEN_UNDELETABLE,
+    OPEN_UNRENAMABLE,
+    SavedParked,
+    SessionRecord,
+)
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.external.session_locks import SessionLocks
@@ -129,6 +134,17 @@ async def test_a_session_with_a_task_is_saved_as_it_is() -> None:
     assert record.role_settings == {"planner": Settings(model="opus")}
     assert record.conversations == {"planner": on_claude("c1")}
     assert record.tasks == (TASK,) and record.reviews == reviews and record.spent == SPENT
+
+
+async def test_a_sessions_paired_work_parked_is_saved_with_it() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    parked = SavedParked(
+        task_id="1", pair_id="p1", state=TASK, start="a1", tip="a2", base="b1", ref="refs/x"
+    )
+    await save(keeper, replace(WITH_TASK, parked=(parked,)))
+    [record] = store.saved
+    assert record.parked == (parked,)
 
 
 async def test_a_session_that_spent_more_is_saved_again() -> None:

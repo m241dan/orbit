@@ -215,17 +215,21 @@ def side(
     """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile
     unless the ``options`` give one, keeping ``habitat`` as its habitat, proven unless given,
     with ``habitats`` on unless given, in ``store``, a new one unless given, its sessions
-    ``<id>-1``, ``<id>-2`` and so on, and the ``options`` :func:`session_for` takes."""
+    ``<id>-1``, ``<id>-2`` and so on unless the ``options`` give their ``new_id``, and the
+    ``options`` :func:`session_for` takes."""
     store = store or FakeStore()
     numbers = count(1)
     store.habitat_kept = habitat or habitat_of(workspace_id)
+    defaults: dict[str, Any] = {
+        "tree": tree_tracking("Dockerfile", "src/main.py"),
+        "new_id": lambda: f"{workspace_id}-{next(numbers)}",
+    }
     host, _, launcher = session_for(
         store=store,
         workspace_id=workspace_id,
         workspace=f"/src/{workspace_id}",
-        new_id=lambda: f"{workspace_id}-{next(numbers)}",
         habitats=habitats,
-        **{"tree": tree_tracking("Dockerfile", "src/main.py"), **options},
+        **{**defaults, **options},
     )
     return Side(host, launcher)
 

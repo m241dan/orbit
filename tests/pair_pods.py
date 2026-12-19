@@ -102,7 +102,16 @@ def pod_side(
     ``runtime``, its Lint check and integration steps through ``steps``, its merges noted in
     ``landings``, its contracts' files under ``/state/contracts``, with the other ``options``
     :func:`side` takes."""
-    tree, store = SideTree(workspace_id, landings), FakeStore()
+    return pod_side_on(SideTree(workspace_id, landings), FakeStore(), runtime, steps, **options)
+
+
+def pod_side_on(
+    tree: SideTree, store: FakeStore, runtime: FakeBuildRuntime, steps: PlacedSteps, **options: Any
+) -> PodSide:
+    """The workspace ``tree`` is named for, its coder working in ``tree`` and its sessions kept
+    in ``store``, served as :func:`pod_side` serves it, as a restart serves it again on the
+    tree and store it had."""
+    workspace_id = tree.workspace_id
     mirror = f"/state/mirrors/{workspace_id}.git"
 
     async def write_contract(contract: Contract) -> str:

@@ -14,11 +14,12 @@ from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.switcher import SessionSwitcher, SwitchParts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
+from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.activity import TASKS_RUNNING, Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
-from orbit.agent.domain.sessions import SavedWaiting, SessionRecord
+from orbit.agent.domain.sessions import SavedParked, SavedWaiting, SessionRecord
 from orbit.protocol import (
     BUSY,
     PLANNER,
@@ -37,7 +38,7 @@ from orbit.protocol import (
     Usage,
     WorkspaceEntry,
 )
-from tests.agent_fakes import FakeHalt, FakeStore, Ticks
+from tests.agent_fakes import FakeHalt, FakeStore, Ticks, desk_for, stepless
 from tests.connection_helpers import emptied
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -93,20 +94,27 @@ async def nothing() -> None:
 
 
 def switcher_for(
-    store: FakeStore, held: Held, *, picking: bool = False, pinned: tuple[str, ...] = ()
+    store: FakeStore,
+    held: Held,
+    *,
+    picking: bool = False,
+    pinned: tuple[str, ...] = (),
+    working: bool = False,
 ) -> tuple[SessionSwitcher, asyncio.Queue[Event], Tasks]:
-    """A switcher of a session without agents saved in ``store``, its settings ``held``."""
+    """A switcher of a session without agents saved in ``store``, its settings ``held``, with
+    a work lane that runs nothing if ``working``."""
     events: asyncio.Queue[Event] = asyncio.Queue()
     ids = (f"session-{n}" for n in count(1))
     keeper = SessionKeeper(store, events.put, FakeHalt(), NewSessions(Ticks(), lambda: next(ids)))
     tasks = Tasks(TaskBoard(), events.put)
     seats = ConversationSeats(None, tasks, events, SeatHooks(nothing, keeper.use, tuple))
+    work = WorkLane(desk_for(events.put), tasks, stepless(tasks), Beside()) if working else None
     parts = SwitchParts(
         keeper,
         tasks,
         seats,
         None,
-        None,
+        work,
         lambda: held.activity,
         held.snapshot,
         held.entry,
@@ -285,6 +293,28 @@ async def test_without_a_work_lane_the_opened_work_waiting_is_saved_back() -> No
     switcher, _, _ = switcher_for(store, Held(Settings()))
     await switcher.handle(ActivateSession(session="auth"))
     assert switcher.contents().waiting == waiting
+
+
+PARKED = SavedParked(
+    task_id="1",
+    pair_id="p1",
+    state=TaskState(id="1", task=TaskSpec(prompt="Add A."), status="completed"),
+    start="a1",
+    tip="a2",
+    base="b1",
+    subjects=("Add A",),
+    ref="refs/orbit/set-aside/a2",
+)
+"""Task 1's work, parked for the pair p1 as a session saves it."""
+
+
+@pytest.mark.parametrize("working", [False, True])
+async def test_the_opened_paired_work_parked_is_saved_back(working: bool) -> None:
+    store = FakeStore()
+    store.saved = [saved(tasks=(PARKED.state,), parked=(PARKED,))]
+    switcher, _, _ = switcher_for(store, Held(Settings()), working=working)
+    await switcher.handle(ActivateSession(session="auth"))
+    assert switcher.contents().parked == (PARKED,)
 
 
 async def test_tasks_added_before_a_session_is_picked_carry_over() -> None:
