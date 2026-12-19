@@ -1624,6 +1624,9 @@ def test_the_containerfile_header_says_how_to_build_the_runner_image() -> None:
 
 PODMAN_REMOTE = "/usr/local/bin/podman-remote"
 PINNED_SHA256 = re.compile(r"^ARG PODMAN_REMOTE_SHA256_(?P<arch>AMD64|ARM64)=[0-9a-f]{64}$", re.M)
+CHECKSUM_CHECK = 'echo "${checksum} ${work}/${package}" | sha256sum -c -'
+"""The podman-remote install's check of the download against this machine's pinned sha256, on
+one line."""
 
 
 def podman_remote_install(containerfile: str) -> str:
@@ -1633,11 +1636,14 @@ def podman_remote_install(containerfile: str) -> str:
 
 
 def checks_podman_remote_before_installing(install: str) -> bool:
-    """Whether ``install`` downloads podman-remote's pinned release and checks it against a pinned
-    sha256 before installing it."""
+    """Whether ``install`` downloads podman-remote's pinned release and checks it against the
+    sha256 pinned for its architecture before installing it."""
     downloaded = install.find("releases/download/v${PODMAN_REMOTE_VERSION}/")
-    checked, installed = install.find("sha256sum -c"), install.find(PODMAN_REMOTE)
-    pinned = all(f"${{PODMAN_REMOTE_SHA256_{arch}}}" in install for arch in ("AMD64", "ARM64"))
+    checked, installed = install.find(CHECKSUM_CHECK), install.find(PODMAN_REMOTE)
+    pinned = all(
+        f'arch={arch.lower()}; checksum="${{PODMAN_REMOTE_SHA256_{arch}}}"' in install
+        for arch in ("AMD64", "ARM64")
+    )
     return pinned and -1 < downloaded < checked < installed
 
 
@@ -1661,6 +1667,14 @@ def test_the_toolchain_checks_podman_remote_against_its_pinned_sha256_before_ins
         ("| sha256sum -c -; \\\n    tar", "; \\\n    tar"),
         ('${PODMAN_REMOTE_SHA256_AMD64}" ;;', '$(cat /tmp/sum)" ;;'),
         ("/download/v${PODMAN_REMOTE_VERSION}/", "/latest/download/"),
+        (
+            'echo "${checksum}  ${work}',
+            'echo "$(sha256sum "${work}/${package}" | cut -d\' \' -f1)  ${work}',
+        ),
+        (
+            'AMD64}" ;; \\\n        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_ARM64}',
+            'ARM64}" ;; \\\n        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_AMD64}',
+        ),
     ],
 )
 def test_an_unpinned_or_unchecked_podman_remote_is_caught(old: str, new: str) -> None:
