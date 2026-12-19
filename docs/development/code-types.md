@@ -47,7 +47,7 @@ get it, with where new ports, adapters, messages and tests go.
 - `orbit.agent.external` is the only place that turns HTML into Markdown, with markdownify and
   BeautifulSoup (`bs4`), through `page_fetcher`.
 - Only `orbit.agent.external` and `orbit.cli` import the runner's modules (`runner_wire`,
-  `runner_server`, `runner_client`, `podman_runner`); the rest reach it through `HabitatRuntime`.
+  `runner_server`, `runner_client`, `podman_runner`, `gateway_wire`); the rest reach it through `HabitatRuntime`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
   imports no orbit package but `orbit.wording`; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
   `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
