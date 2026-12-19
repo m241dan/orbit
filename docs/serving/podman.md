@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running the stack on podman
-description: How the compose stack runs under podman and podman-compose 1.3, its supported runtime, with keep-id under rootless podman, the podman-compose quirks the files work around, healthchecks and reboots, and Ubuntu's AppArmor profile for pasta.
+description: How the compose stack runs under rootless podman and podman-compose 1.3, its supported runtime, why it refuses rootful podman, keep-id, the podman-compose quirks the files work around, healthchecks and reboots, and Ubuntu's AppArmor profile for pasta.
 covers:
   - deploy/compose.yaml
   - deploy/setup.sh
@@ -12,20 +12,36 @@ covers:
 # Running the stack on podman
 
 The compose stack in `deploy/` (see [Hosting in a container](container.md)) is supported on
-podman with podman-compose 1.3 or later, rootless or rootful, and only there: `setup.sh` runs
+rootless podman with podman-compose 1.3 or later, and only there: `setup.sh` runs
 podman-compose, and the image builds from `deploy/Containerfile`, with `.containerignore`
 keeping secrets out of its context.
+
+## Rootless only
+
+The `runner` service's options are safe and correct only where its root is your user:
+`userns_mode: host`, `SYS_ADMIN`, `NET_ADMIN` and `SYS_PTRACE`, an unmasked, writable `/proc`, and
+`orbit runner --owner-id 0`. Under rootful podman its root would be the host's root, with those
+capabilities and a writable `/proc/sys`, so a process escaping an agent's container would be the
+host's root; the volumes it shares with orbit (`orbit-checkouts`, `orbit-homes`, `orbit-mirrors`
+and `orbit-contracts`), which it mounts first, would be root's, where orbit, running as your
+`UID`, can't make checkouts; and `--owner-id 0` would run agents as the real root.
+
+So the stack refuses rootful podman twice. `setup.sh` asks `podman info` whether podman is
+rootless and, unless it is, stops before writing, building or starting anything, saying
+`podman isn't rootless` and to run it as your own user rather than with `sudo`. And the runner's
+entrypoint, `/usr/local/bin/orbit-runner-start`, refuses to start when its `/proc/self/uid_map` is
+the identity map, `0 0 4294967295`, which only a rootful container has, so a `podman-compose up`
+run by hand under rootful podman stops there too, saying `refusing to start under rootful
+podman`.
 
 ## Your user in the container
 
 Rootless podman maps the container's user ids onto subordinate ids of yours that aren't you. The
 repository and `deploy/orbit-config`, both yours, would then be root's in the container, and orbit,
-running as your `UID`, couldn't write a worktree or its token there. So `setup.sh` asks
-`podman info` whether podman is rootless and, if it is, adds `PODMAN_USERNS=keep-id` to
-`deploy/.env`, once. podman-compose hands podman every `PODMAN_` variable in `.env`, and keep-id
+running as your `UID`, couldn't write a worktree or its token there. So `setup.sh` adds
+`PODMAN_USERNS=keep-id` to `deploy/.env`, once. podman-compose hands podman every `PODMAN_` variable in `.env`, and keep-id
 maps your user onto the same id in the container, the one the image's orbit user was built with.
-Files orbit writes, in your projects or `orbit-config`, are then yours on the host. Rootful podman
-needs none of this, and `setup.sh` leaves it out there.
+Files orbit writes, in your projects or `orbit-config`, are then yours on the host.
 
 ### The runner outside keep-id
 

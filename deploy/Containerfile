@@ -21,8 +21,9 @@
 #   /opt/orbit, at the paths it has in the final image.
 # - orbit-runner: `orbit runner`, the one process holding Podman, on Podman's own image with
 #   orbit's bundle and launcher, the isolation spike S1 found its Podman needs, and an entry script
-#   that enables cgroup controllers for the containers it starts. It runs as root inside, which is
-#   the host's user in the default rootless namespace. Build it with --target orbit-runner:
+#   that refuses rootful podman and enables cgroup controllers for the containers it starts. It
+#   runs as root inside, which is the host's user in the default rootless namespace. Build it with
+#   --target orbit-runner:
 #     podman build --target orbit-runner -t localhost/orbit-runner:latest .
 # - web-assets: the web app, built on node from web/ into /opt/orbit-web/assets.
 # - web: `orbit web` alone, the relay serving the web app to browsers and carrying their
@@ -177,11 +178,14 @@ RUN rm -f /usr/local/bin/orbit \
 RUN mkdir -p /etc/containers/containers.conf.d \
     && printf '[containers]\nnetns="bridge"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
 
-# S1's cgroup step, as the container starts: its processes move out of its cgroup's root, a
-# process that's gone by then left alone, so the cpu, memory and pids controllers can be enabled
-# for the containers the runner starts. Then `orbit runner`, given the container's command.
+# The entry refuses to start when its uid_map (ORBIT_RUNNER_UID_MAP, /proc/self/uid_map unless
+# tests name another) is the identity map: under rootful podman, where its root, with SYS_ADMIN and
+# an unmasked /proc, would be the host's root. Then S1's cgroup step, as the container starts: its
+# processes move out of its cgroup's root, a process that's gone by then left alone, so the cpu,
+# memory and pids controllers can be enabled for the containers the runner starts. Then
+# `orbit runner`, given the container's command.
 RUN rm -f /usr/local/bin/orbit-runner-start \
-    && printf '#!/bin/sh\nset -eu\nmkdir -p /sys/fs/cgroup/init\nfor p in $(cat /sys/fs/cgroup/cgroup.procs); do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done\necho "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control\nexec orbit runner "$@"\n' > /usr/local/bin/orbit-runner-start \
+    && printf '#!/bin/sh\nset -eu\nread -r inside outside count < "${ORBIT_RUNNER_UID_MAP:-/proc/self/uid_map}"\nif [ "$inside $outside $count" = "0 0 4294967295" ]; then echo "orbit-runner: refusing to start under rootful podman, as its root would be the host root; run the stack under rootless podman (docs/serving/podman.md)" >&2; exit 1; fi\nmkdir -p /sys/fs/cgroup/init\nfor p in $(cat /sys/fs/cgroup/cgroup.procs); do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done\necho "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control\nexec orbit runner "$@"\n' > /usr/local/bin/orbit-runner-start \
     && chmod 755 /usr/local/bin/orbit-runner-start
 
 # The runner's own Podman storage, a volume of its own.

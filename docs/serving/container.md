@@ -22,7 +22,7 @@ own files: `deploy/Containerfile` makes an image of `orbit serve`, `deploy/compo
 over TLS behind nginx, beside the observability stack its telemetry goes to (see
 [The observability stack](../telemetry/observability-stack.md)), and `deploy/setup.sh` makes
 everything they need that the repository mustn't hold. It runs on podman with podman-compose 1.3
-or later, rootless included (see [Running the stack on podman](podman.md)). The image holds no
+or later, rootless only (see [Rootless only](podman.md#rootless-only)): rootful, its runner would be the host's root. The image holds no
 credential: Claude's and Kiro's logins, the token, the certificates and their keys live in
 volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, keys and `.git` out
 of the build, and the web app's `node_modules`, test output and local build
@@ -68,8 +68,9 @@ The Containerfile has nine stages:
   the same `/usr/local/bin/orbit` launcher as the final stage, bakes in S1's isolation override
   as `/etc/containers/containers.conf.d/90-isolated.conf` (`netns="bridge"`, `userns=""`, and
   private IPC, UTS and cgroup namespaces with cgroups enabled), and starts with
-  `/usr/local/bin/orbit-runner-start`, which moves the container's processes out of its cgroup's
-  root, enables the cpu, memory and pids controllers, and runs `orbit runner` with the
+  `/usr/local/bin/orbit-runner-start`, which refuses to start when its `/proc/self/uid_map` is
+  the identity map of rootful podman (see [Rootless only](podman.md#rootless-only)), moves the
+  container's processes out of its cgroup's root, enables the cpu, memory and pids controllers, and runs `orbit runner` with the
   container's command. Its Podman storage, `/var/lib/containers`, is a volume. It runs as root
   inside, the host's user in the default rootless namespace. Build it with
   `podman build --target orbit-runner -t localhost/orbit-runner:latest .`.
@@ -251,12 +252,13 @@ tunnels, `localhost` is all a client needs, and it's always there:
 deploy/setup.sh
 ```
 
-It stops, writing nothing, without podman-compose, or unless `~/.gitconfig` holds `user.name` and `user.email`, as `orbit serve` stops with
+It stops, writing nothing, without podman-compose, under podman that isn't rootless (see
+[Rootless only](podman.md#rootless-only)), or unless `~/.gitconfig` holds `user.name` and `user.email`, as `orbit serve` stops with
 status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 
 1. writes `deploy/.env` from `deploy/.env.example` with your user and group ids (`id -u`, `id -g`),
    so the image is built and run with them, and `ORBIT_PROJECTS=~/orbit-projects`, readable by you
-   alone, and under rootless podman adds `PODMAN_USERNS=keep-id` (see
+   alone, and adds `PODMAN_USERNS=keep-id` (see
    [Your user in the container](podman.md#your-user-in-the-container)); then makes the projects
    folder, readable by you alone, stopping if `ORBIT_PROJECTS` isn't an absolute path. An older
    `.env` without `ORBIT_PROJECTS` gets it added;
@@ -314,8 +316,7 @@ podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/or
     --entrypoint /opt/orbit-tools/bin/claude localhost/orbit-tools:latest auth login
 ```
 
-Under rootful podman, leave out `--userns keep-id`, as `deploy/.env` sets no `PODMAN_USERNS`
-there; a stack whose compose project isn't `deploy` (`COMPOSE_PROJECT_NAME`) names its volume
+A stack whose compose project isn't `deploy` (`COMPOSE_PROJECT_NAME`) names its volume
 `<project>_claude-login`. setup.sh prints this command, with your ids, user namespace and
 project, when it finds Claude logged out. There's no browser on the server, so it prints
 `If the browser didn't open, visit: https://…` and waits at `Paste code here if prompted >`: open
@@ -466,7 +467,9 @@ Publish it on `127.0.0.1` alone: the web app has no login.
   Grafana's sign-up and its own reporting are off, and nginx hides its version.
 - orbit's agents can't reach the telemetry stores, which ask for no credential, and the stores
   can't reach beyond the stack (see [Services and networks](#services-and-networks)).
-- Under rootless podman, a process escaping a container is you, unprivileged, not root.
+- The stack runs under rootless podman alone, and refuses rootful podman in `setup.sh` and the
+  runner's entrypoint (see [Rootless only](podman.md#rootless-only)), so a process escaping a
+  container is you, unprivileged, not root.
 - The repository holds no secret, and `.env`, `grafana.env` and `orbit-config/` are readable by
   you alone.
 

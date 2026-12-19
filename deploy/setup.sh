@@ -5,11 +5,12 @@
 #   deploy/setup.sh                                  # a certificate for this machine's name
 #   deploy/setup.sh orbit.example.lan 192.168.1.20   # and the names other machines reach it by
 #
-# It stops, writing nothing, without podman-compose, or unless ~/.gitconfig holds your commit
-# identity, which orbit commits as. Then it:
+# It stops, writing nothing, without podman-compose, under rootful podman (the stack is rootless
+# only: rootful, the runner would be the host's root with SYS_ADMIN), or unless ~/.gitconfig holds
+# your commit identity, which orbit commits as. Then it:
 # 1. writes .env from .env.example with your user and group ids and ~/orbit-projects as the folder
-#    of projects orbit may serve, readable by you alone, and under rootless podman
-#    PODMAN_USERNS=keep-id, so your user is the container's; then makes the projects folder;
+#    of projects orbit may serve, readable by you alone, and PODMAN_USERNS=keep-id, so your user
+#    is the container's; then makes the projects folder;
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
 #    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
@@ -46,6 +47,14 @@ command -v podman-compose >/dev/null \
     || fail "podman-compose isn't installed: install podman and podman-compose 1.3 or later, such as with" \
         "sudo apt install podman podman-compose"
 
+# The stack runs under rootless podman alone. The runner's options (userns_mode: host, SYS_ADMIN,
+# an unmasked /proc, --owner-id 0) make its root your user there; rootful, they'd make it the
+# host's root, so an escape from an agent's container would be the host's root, and the volumes
+# it shares with orbit would be root's, where orbit, as your user, can't make checkouts.
+[ "$(podman info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" = true ] \
+    || fail "podman isn't rootless: the stack runs under rootless podman alone, as a rootful runner would be the host's root." \
+        "Run setup.sh as your own user, not with sudo, with rootless podman; see docs/serving/podman.md."
+
 identity_fix=(
     "git config --file ~/.gitconfig user.name 'Your Name'"
     "git config --file ~/.gitconfig user.email you@example.com"
@@ -81,8 +90,7 @@ esac
 # Rootless podman maps the container's ids onto ids of your own that aren't you, so the
 # repository and orbit-config, yours, would be root's in the container; keep-id makes your user
 # the container's, as the image's orbit user is.
-if [ "$(podman info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" = true ] \
-    && ! grep -q '^PODMAN_USERNS=' .env; then
+if ! grep -q '^PODMAN_USERNS=' .env; then
     printf '\n# Rootless podman: your user is the container'"'"'s (setup.sh).\nPODMAN_USERNS=keep-id\n' >> .env
     say "Set PODMAN_USERNS=keep-id in .env for rootless podman, so orbit owns the repository it serves."
 fi

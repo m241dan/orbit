@@ -25,7 +25,7 @@
 # which orbit serve would make on first start, so that orbit-web can mount it; config.toml names
 # this orbit as the remote `local`, which the TUI joins by. Nothing secret is in this file: .env
 # holds your settings and any Claude credential, and grafana.env Grafana's admin password, both kept out of git and
-# the image. Under rootless podman, setup.sh also puts PODMAN_USERNS=keep-id in .env, which
+# the image. The stack is rootless podman's alone, and setup.sh also puts PODMAN_USERNS=keep-id in .env, which
 # podman-compose hands podman, so your user is the container's: orbit then owns the repository and
 # orbit-config.
 #

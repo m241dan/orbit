@@ -1665,7 +1665,29 @@ def does_cgroup_step(script: str) -> bool:
         CGROUP_MOVE,
         'echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control',
     ]
-    return lines[:2] == ["#!/bin/sh", "set -eu"] and lines[2:5] == step
+    return lines[:2] == ["#!/bin/sh", "set -eu"] and lines[-4:-1] == step
+
+
+def rootless_check(script: str) -> str:
+    """The entry ``script`` up to its cgroup step, ending with ``echo started`` in its place, so
+    a test can run its check alone."""
+    lines = script.splitlines()
+    return "\n".join([*lines[: lines.index("mkdir -p /sys/fs/cgroup/init")], "echo started\n"])
+
+
+def run_rootless_check(tmp_path: Path, uid_map: str) -> subprocess.CompletedProcess[str]:
+    """A run of the runner entry's check, reading ``uid_map`` as its own uid map."""
+    script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
+    (tmp_path / "uid_map").write_text(uid_map)
+    (tmp_path / "check").write_text(rootless_check(script))
+    return subprocess.run(
+        ["sh", str(tmp_path / "check")],
+        env={"ORBIT_RUNNER_UID_MAP": str(tmp_path / "uid_map")},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
 
 
 def test_the_runner_stage_builds_on_the_podman_image_the_test_podman_pins() -> None:
@@ -1702,6 +1724,31 @@ def test_the_runner_entry_script_does_s1s_cgroup_step_then_execs_orbit_runner() 
     script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
     assert does_cgroup_step(script)
     assert script.splitlines()[-1] == 'exec orbit runner "$@"'
+
+
+def test_the_runner_entry_refuses_to_start_on_the_identity_map_of_rootful_podman(
+    tmp_path: Path,
+) -> None:
+    run = run_rootless_check(tmp_path, "         0          0 4294967295\n")
+    assert run.returncode == 1
+    assert run.stdout == ""
+    assert "rootful podman" in run.stderr
+    assert "docs/serving/podman.md" in run.stderr
+
+
+def test_the_runner_entry_starts_on_a_rootless_map_of_the_owners_user_and_subordinate_ids(
+    tmp_path: Path,
+) -> None:
+    run = run_rootless_check(
+        tmp_path, "         0       1000          1\n         1     100000      65536\n"
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == "started\n"
+
+
+def test_the_runner_entry_reads_proc_self_uid_map_unless_told_otherwise() -> None:
+    script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
+    assert '"${ORBIT_RUNNER_UID_MAP:-/proc/self/uid_map}"' in rootless_check(script)
 
 
 @pytest.mark.parametrize(

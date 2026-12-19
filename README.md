@@ -71,8 +71,8 @@ overview](docs/tasks/overview-command.md)).
 
 `deploy/` holds everything to run orbit as a server in containers, behind nginx, with a full
 observability backend: an OpenTelemetry Collector, Tempo for traces, Prometheus for metrics, Loki
-for logs and Grafana over all three, with an Orbit dashboard. It runs under podman-compose, rootless
-podman included. nginx is the only way in, and it listens on the server's loopback alone, so you
+for logs and Grafana over all three, with an Orbit dashboard. It runs under podman-compose on rootless
+podman alone: setup.sh and the runner refuse rootful podman, where the runner would be root. nginx is the only way in, and it listens on the server's loopback alone, so you
 reach the stack from your own machine through SSH. The repository
 holds no secret: `deploy/setup.sh` makes the token's directory, the certificates and Grafana's
 password on the server, in files git and the image both ignore.
@@ -95,8 +95,8 @@ git clone <repository-url> orbit && cd orbit/deploy
 `setup.sh` writes `deploy/.env` (your user and group ids, and `ORBIT_PROJECTS`, the folder of
 projects orbit may serve, `~/orbit-projects`, which it makes), `deploy/grafana.env` (a random
 Grafana admin password) and `deploy/orbit-config/config.toml` (TLS on port 7433, telemetry to the
-collector, and the TUI's remote, from `config.example.toml`), all readable by you alone. Under
-rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
+collector, and the TUI's remote, from `config.example.toml`), all readable by you alone. It
+also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
 and orbit can write your projects. Then it builds the images, starts the runner, which runs every
 agent and check in a Podman of its own, makes a CA and the server's certificate in
 `deploy/orbit-config/certs`, and loads the images agents run on into the runner with
@@ -150,7 +150,7 @@ with the stack up:
 Log in once, with your Claude subscription; the login is kept in the `claude-login` volume. The
 orbit image holds no `claude`, so it runs from the `orbit-tools` image setup.sh builds, as the
 orbit service's user with its volume (setup.sh prints this command, fitted to your stack, when
-Claude isn't logged in; under rootful podman, leave out `--userns keep-id`):
+Claude isn't logged in):
 
 ```sh
 podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/orbit \

@@ -50,7 +50,8 @@ answers every open connection, closes them and removes the socket.
   Podman call. Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its
   Podman sees them; mapped containers run their user as it (see [Mapped
-  containers](#mapped-containers)). 0 for a rootful runner. A negative or non-numeric one exits
+  containers](#mapped-containers)). 0 for a runner whose root is the owner's user, as in the
+  compose stack's runner container, in the default rootless namespace. A negative or non-numeric one exits
   with status 2.
 - `--gateway-image REF`, optional: the image its gateway runs `orbit egress` from (see [The
   gateway](gateway.md)); without it, every `gateway` request is refused.
@@ -72,7 +73,9 @@ answers every open connection, closes them and removes the socket.
 `quay.io/podman/stable:v5.6`, with orbit's bundle and `orbit` launcher. Spike S1's findings are
 baked in: a containers.conf drop-in turns the image's shared namespaces and disabled cgroups back
 into isolation, or `--memory` and `--pids-limit` would be accepted and not applied, and its
-entrypoint, `/usr/local/bin/orbit-runner-start`, moves the container's processes out of its
+entrypoint, `/usr/local/bin/orbit-runner-start`, refuses to start when its `/proc/self/uid_map`
+(or the file `ORBIT_RUNNER_UID_MAP` names) is the identity map, `0 0 4294967295`, of a rootful
+container (see [Rootless only](../serving/podman.md#rootless-only)), then moves the container's processes out of its
 cgroup's root and enables the cpu, memory and pids controllers before it execs `orbit runner`
 with the container's command, so the options above follow the image name. Podman's storage,
 `/var/lib/containers`, is a volume. It runs as root inside, which is the host's user when the

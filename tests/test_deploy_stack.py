@@ -1171,13 +1171,6 @@ def test_setup_says_how_to_log_claude_in_with_the_tools_image_when_it_isnt(sandb
     assert f"podman run --rm -it {claude_run()} auth login" in run.output
 
 
-def test_setup_runs_claude_without_a_user_namespace_under_rootful_podman(sandbox: Path) -> None:
-    (sandbox / "rootless").write_text("false")
-    run = run_setup(sandbox)
-    rootful = claude_run().replace(" --userns keep-id", "")
-    assert run.podman[-1] == f"podman run --rm {rootful} auth status"
-
-
 def test_setup_runs_claude_with_the_volumes_of_the_compose_project_named(sandbox: Path) -> None:
     run = run_setup(sandbox, project="mine")
     assert "-v mine_claude-login:/home/orbit/.claude" in run.podman[-1]
@@ -1326,11 +1319,17 @@ def test_setup_maps_this_user_once_however_often_it_runs(sandbox: Path) -> None:
     assert len(re.findall(r"^PODMAN_USERNS=", (run.deploy / ".env").read_text(), re.M)) == 1
 
 
-def test_setup_leaves_the_user_namespace_to_rootful_podman(sandbox: Path) -> None:
-    (sandbox / "rootless").write_text("false")
+@pytest.mark.parametrize("rootless", ["false", ""])
+def test_setup_refuses_podman_that_isnt_rootless_writing_building_and_starting_nothing(
+    sandbox: Path, rootless: str
+) -> None:
+    (sandbox / "rootless").write_text(rootless)
     run = run_setup(sandbox)
-    assert run.status == 0, run.output
-    assert "PODMAN_USERNS" not in set_keys((run.deploy / ".env").read_text())
+    assert run.status != 0
+    assert "podman isn't rootless" in run.output
+    assert "docs/serving/podman.md" in run.output
+    assert not (run.deploy / ".env").exists()
+    assert (run.compose, run.podman) == ([], [])
 
 
 def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
