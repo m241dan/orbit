@@ -28,6 +28,7 @@ from orbit.telemetry.metrics import DECISION_KEYS, TOOL_CALL_KEYS
 from orbit.telemetry.otel import SEVERITIES
 from orbit.telemetry.settings import load_telemetry
 from orbit.tracing import AttributeKey
+from tests.claude_login import CLAUDE_RUN
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = ROOT / "deploy"
@@ -1117,12 +1118,6 @@ def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sand
 
 TOOLS_BUILD = (
     "podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile .."
-)
-CLAUDE_RUN = (
-    "--user {ids} --userns keep-id --tmpfs /home/orbit"
-    " -e HOME=/home/orbit -e CLAUDE_CONFIG_DIR=/home/orbit/.claude"
-    " -v deploy_claude-login:/home/orbit/.claude"
-    " --entrypoint /opt/orbit-tools/bin/claude localhost/orbit-tools:latest"
 )
 
 

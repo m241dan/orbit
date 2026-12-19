@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from orbit.agent.domain.server import ServerSettings
+from tests.claude_login import CLAUDE_RUN
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTAINERFILE = (ROOT / "deploy" / "Containerfile").read_text()
@@ -411,8 +412,10 @@ def runs_a_tool_in_orbit(text: str) -> bool:
 
 
 def deploy_texts() -> dict[str, str]:
-    """The text of each doc under ``docs/serving/`` and each file in ``deploy/``, by its path."""
+    """The text of the root README, each doc under ``docs/serving/`` and each file in
+    ``deploy/``, by its path."""
     paths = [
+        ROOT / "README.md",
         *SERVING.glob("*.md"),
         *(path for path in (ROOT / "deploy").rglob("*") if path.is_file()),
     ]
@@ -451,6 +454,109 @@ def test_setup_checks_claudes_login_with_the_tools_image_and_orbits_claude_volum
 
 def test_no_deploy_file_or_serving_doc_runs_an_agent_cli_in_the_orbit_service() -> None:
     assert [path for path, text in deploy_texts().items() if runs_a_tool_in_orbit(text)] == []
+
+
+def test_the_orbit_service_guard_scans_the_root_readme() -> None:
+    assert deploy_texts()["README.md"] == (ROOT / "README.md").read_text()
+
+
+TOOLS_IMAGE = "localhost/orbit-tools:latest"
+LOGIN_DOCS = {"README.md": (ROOT / "README.md").read_text(), "container.md": CONTAINER_DOC}
+
+
+def shell_commands(text: str) -> list[list[str]]:
+    """The commands in ``text``'s ``sh`` blocks, each joined across backslash continuations and
+    split as the shell would."""
+    blocks = re.findall(r"^```sh\n(.*?)^```", text, re.M | re.S)
+    return [
+        shlex.split(line, comments=True)
+        for block in blocks
+        for line in block.replace("\\\n", " ").splitlines()
+        if line.strip()
+    ]
+
+
+def tools_runs(text: str, tool: str) -> list[list[str]]:
+    """The options, up to and including the image, of each ``podman run`` of the orbit-tools
+    image's ``tool`` in ``text``'s shell blocks."""
+    return [
+        command[2 : command.index(TOOLS_IMAGE) + 1]
+        for command in shell_commands(text)
+        if command[:2] == ["podman", "run"]
+        and TOOLS_IMAGE in command
+        and f"/opt/orbit-tools/bin/{tool}" in command
+    ]
+
+
+def without_identity(options: list[str]) -> list[str]:
+    """``options`` without ``--rm``, ``-it``, and ``--user`` and ``--userns`` with their values,
+    which differ between setup.sh's command and the docs'."""
+    return [
+        option
+        for previous, option in zip(["", *options], options, strict=False)
+        if option not in {"--rm", "-it", "--user", "--userns"}
+        and previous not in {"--user", "--userns"}
+    ]
+
+
+def volume_targets(options: list[str]) -> dict[str, str]:
+    """The path each volume in ``options``' ``-v`` mounts is mounted at, by its name without the
+    ``deploy_`` project prefix."""
+    return {
+        source.removeprefix("deploy_"): target
+        for previous, mount in zip(["", *options], options, strict=False)
+        if previous == "-v"
+        for source, target in [mount.split(":")[:2]]
+    }
+
+
+SETUP_CLAUDE_OPTIONS = without_identity(shlex.split(CLAUDE_RUN.format(ids="1000:1000")))
+"""setup.sh's options for the orbit-tools image's claude, apart from its user."""
+
+
+@pytest.mark.parametrize("doc", LOGIN_DOCS)
+def test_each_docs_claude_login_carries_setups_options(doc: str) -> None:
+    runs = tools_runs(LOGIN_DOCS[doc], "claude")
+    assert runs
+    assert [without_identity(run) for run in runs] == [SETUP_CLAUDE_OPTIONS] * len(runs)
+
+
+@pytest.mark.parametrize(
+    ("written", "drifted"),
+    [
+        ("--tmpfs /home/orbit", "--tmpfs /tmp"),
+        ("-e HOME=/home/orbit", "-e HOME=/root"),
+        ("CLAUDE_CONFIG_DIR=/home/orbit/.claude", "CLAUDE_CONFIG_DIR=/home/orbit/claude"),
+        ("deploy_claude-login:/home/orbit/.claude", "deploy_claude-login:/root/.claude"),
+        (
+            "--entrypoint /opt/orbit-tools/bin/claude",
+            "--entrypoint claude /opt/orbit-tools/bin/claude",
+        ),
+    ],
+)
+def test_a_docs_claude_login_drifting_from_setups_options_is_caught(
+    written: str, drifted: str
+) -> None:
+    runs = tools_runs(CONTAINER_DOC.replace(written, drifted), "claude")
+    assert [without_identity(run) for run in runs] != [SETUP_CLAUDE_OPTIONS]
+
+
+def orbit_volume_targets() -> dict[str, str]:
+    """The path the orbit service mounts each named volume at, by the volume's name."""
+    return {short["source"]: short["target"] for short in SHORT_MOUNT.finditer(COMPOSE)}
+
+
+def test_the_container_docs_kiro_login_mounts_its_volumes_where_the_orbit_service_does() -> None:
+    runs = tools_runs(CONTAINER_DOC, "kiro-cli")
+    expected = {name: orbit_volume_targets()[name] for name in ("kiro-login", "kiro-home")}
+    assert runs
+    assert [volume_targets(run) for run in runs] == [expected] * len(runs)
+
+
+def test_a_kiro_login_mount_drifting_from_the_orbit_service_is_caught() -> None:
+    drifted = CONTAINER_DOC.replace("deploy_kiro-home:/home/orbit/.kiro", "deploy_kiro-home:/kiro")
+    run = tools_runs(drifted, "kiro-cli")[0]
+    assert volume_targets(run)["kiro-home"] != orbit_volume_targets()["kiro-home"]
 
 
 def test_the_container_doc_no_longer_says_agents_run_in_the_orbit_container() -> None:
