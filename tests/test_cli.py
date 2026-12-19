@@ -1213,6 +1213,7 @@ def test_a_read_only_chat_labels_its_runs_with_an_id_no_lock_holder_shares(
     assert session._run_site is not None
     assert session._run_site.orbit_id == parts.orbit_id == plane.orbit_id != holder
     assert plane.prune_containers is None
+    assert plane.configure_registries is None
 
 
 def test_two_read_only_chats_label_their_runs_with_ids_of_their_own(

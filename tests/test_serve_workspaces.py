@@ -38,8 +38,10 @@ from orbit.agent import (
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.domain.containers import ContainerSpec, label_run, name_orbit
+from orbit.agent.domain.habitat_settings import ImageSettings
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
+from orbit.agent.domain.registries_conf import build_registry_plan
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
 from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_backend
@@ -722,11 +724,25 @@ async def start_and_close(plane: ControlPlane) -> None:
     await plane.close()
 
 
+def habitats_config(enabled: bool) -> str:
+    """A user config with habitats ``enabled`` or not, in ``mirrors-only`` with a mirror."""
+    return (
+        f'[habitats]\nenabled = {str(enabled).lower()}\nnetwork = "mirrors-only"\n'
+        '[images]\nmirrors = { "docker.io" = ["mirror.lan"] }\n'
+    )
+
+
+REGISTRIES = build_registry_plan(
+    ImageSettings(mirrors={"docker.io": ("mirror.lan",)}), "mirrors-only"
+)
+"""The registries :func:`habitats_config`'s ``[images]`` makes the runtime's."""
+
+
 @pytest.mark.parametrize(("enabled", "pruned"), [(True, True), (False, False)])
-def test_serving_removes_its_previous_runs_containers_only_when_habitats_are_enabled(
+def test_serving_removes_its_previous_runs_containers_and_sets_registries_only_with_habitats(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, pruned: bool
 ) -> None:
-    config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    config_dir = user_config(tmp_path, habitats_config(enabled))
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     state = tmp_path / "state"
@@ -737,6 +753,7 @@ def test_serving_removes_its_previous_runs_containers_only_when_habitats_are_ena
 
     own = label_run(name_orbit("serve", str(state)))
     assert runtime.prunes == ([own] if pruned else [])
+    assert runtime.registries == ([REGISTRIES] if pruned else [])
 
 
 def build_run(orbit_id: str) -> ContainerSpec:
@@ -761,11 +778,11 @@ def start_chat(tmp_path: Path, root: Path) -> None:
         chat.lock.close()
 
 
-def test_a_chat_removes_only_its_own_previous_runs_containers_as_it_starts(
+def test_a_chat_removes_only_its_own_previous_runs_containers_and_sets_registries_as_it_starts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, other = directory(tmp_path, "first"), directory(tmp_path, "second")
-    user_config(tmp_path, "[habitats]\nenabled = true\n")
+    user_config(tmp_path, habitats_config(True))
     state = tmp_path / "state"
     runtime = FakeBuildRuntime()
     runtime.started = [
@@ -780,14 +797,15 @@ def test_a_chat_removes_only_its_own_previous_runs_containers_as_it_starts(
     assert runtime.prunes == [label_run(name_chat_at(state, root))]
     assert "own" not in runtime.running
     assert {"other chat", "serve"} <= set(runtime.running)
+    assert runtime.registries == [REGISTRIES]
 
 
 @pytest.mark.parametrize(("enabled", "held"), [(True, True), (False, False)])
-def test_a_chat_removes_no_containers_without_habitats_or_the_workspace_lock(
+def test_a_chat_removes_no_containers_and_sets_no_registries_without_habitats_or_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, held: bool
 ) -> None:
     root = directory(tmp_path)
-    user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    user_config(tmp_path, habitats_config(enabled))
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     lock = WorkspaceLock(orbit_dir(str(root)))
@@ -798,6 +816,7 @@ def test_a_chat_removes_no_containers_without_habitats_or_the_workspace_lock(
         lock.close()
 
     assert owner is None and runtime.prunes == []
+    assert runtime.registries == []
 
 
 def test_chats_on_one_state_directory_in_other_workspaces_have_other_ids(tmp_path: Path) -> None:
