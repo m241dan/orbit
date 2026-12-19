@@ -60,9 +60,9 @@ from tests.agent_fakes import (
     Stop,
     Ticks,
     agent_exited,
-    agents_for,
     all_of,
     board,
+    build_host,
     chats,
     claims_done,
     events_until,
@@ -149,8 +149,9 @@ LEFTOVER = "2 commits on orbit/coder not yet merged into main."
 def starting(**session: Any) -> WorkspaceHost:
     """A session started without the list of sessions, whose coder's tree has a leftover;
     ``session`` goes to :class:`HostParts`."""
-    agents, _ = agents_for(tree=FakeTree(leftovers=(LEFTOVER,)))
-    return WorkspaceHost(HostParts(agents=agents, store=FakeStore(), clock=Ticks(), **session))
+    parts = {"store": FakeStore(), "clock": Ticks(), **session}
+    host, _ = build_host(tree=FakeTree(leftovers=(LEFTOVER,)), parts=parts)
+    return host
 
 
 async def test_a_session_started_without_the_list_is_snapshot_before_the_leftovers() -> None:

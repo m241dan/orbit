@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     statuses,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 
 adds_the_flag = partial(claims_done, summary="Add the --fast flag")
@@ -231,7 +232,11 @@ async def test_a_listener_cancelled_while_leftovers_are_found_still_starts_the_b
     tree = SlowTree("2 commits on orbit/coder not yet merged into main.")
     steps = Steps(True)
     session, _, _ = session_for(
-        verification=verified(steps), tree=tree, check_at_startup=True, usage=no_usage
+        verification=verified(steps),
+        tree=tree,
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        usage=no_usage,
     )
     first = asyncio.ensure_future(anext(payloads(session)))
     await tree.asked.wait()
@@ -257,7 +262,11 @@ async def test_a_listener_cancelled_after_close_doesnt_start_the_background(
         monkeypatch.setattr(part, "start", recorded(part.start, name, started))
     tree = SlowTree("2 commits on orbit/coder not yet merged into main.")
     session, _, _ = session_for(
-        verification=verified(Steps(True)), tree=tree, check_at_startup=True, usage=no_usage
+        verification=verified(Steps(True)),
+        tree=tree,
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        usage=no_usage,
     )
     first = asyncio.ensure_future(anext(payloads(session)))
     await tree.asked.wait()
@@ -274,7 +283,10 @@ async def test_listening_first_after_close_doesnt_start_the_background(
     for part, name in ((StartupCheck, "startup"), (UsageMonitor, "usage")):
         monkeypatch.setattr(part, "start", recorded(part.start, name, started))
     session, _, _ = session_for(
-        verification=verified(Steps(True)), check_at_startup=True, usage=no_usage
+        verification=verified(Steps(True)),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        usage=no_usage,
     )
     await session.close()
     listening = asyncio.ensure_future(listen(payloads(session), []))

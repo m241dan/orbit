@@ -99,6 +99,7 @@ from tests.agent_fakes import (
     tasks_of,
     turns_of,
 )
+from tests.habitat_path import HOST_PATH, prove_habitat
 from tests.loop_quiet import quiet_within
 from tests.server_fakes import TASK
 from tests.store_views import fill_up, open_view
@@ -199,6 +200,7 @@ class FullDisk:
 async def full_disk(tmp_path: Path) -> AsyncIterator[FullDisk]:
     state = tmp_path / "state"
     store = await open_view(state, tmp_path)
+    await store.save_habitat(prove_habitat(store.workspace_id, None, ()))
     started = asyncio.Event()
     fallback = FallbackFiles(state, store.workspace_id, tmp_path / ".orbit")
     session, _, _ = session_for(waiting_agent(started), store=store, fallback=fallback)
@@ -414,7 +416,11 @@ async def test_halting_cancels_the_startup_check() -> None:
     store = FakeStore()
     store.append_failure = "disk full"
     session, _, _ = session_for(
-        verification=checked(steps), tree=FakeTree(), check_at_startup=True, store=store
+        verification=checked(steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        store=store,
     )
     await halt_error(session)
     startup = startup_of(session)
@@ -778,7 +784,11 @@ async def test_resuming_does_not_run_the_startup_check_the_halt_cancelled() -> N
     store = FakeStore()
     store.append_failure = "disk full"
     session, _, _ = session_for(
-        verification=checked(steps), tree=FakeTree(), check_at_startup=True, store=store
+        verification=checked(steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        store=store,
     )
     await halt_error(session)
     startup = startup_of(session)
@@ -796,7 +806,11 @@ async def test_resuming_does_not_run_the_startup_check_the_halt_cancelled() -> N
 async def test_the_startup_check_does_not_start_on_a_halted_session() -> None:
     steps = Steps(True)
     session, _, _ = session_for(
-        verification=checked(steps), tree=FakeTree(), check_at_startup=True, store=FakeStore()
+        verification=checked(steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        store=FakeStore(),
     )
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     session.start_background()
@@ -811,7 +825,11 @@ async def halted_check(steps: Steps) -> WorkspaceHost:
     """A session that checks ``steps`` at startup, halted, its halting done, before anything
     started."""
     session, _, _ = session_for(
-        verification=checked(steps), tree=FakeTree(), check_at_startup=True, store=FakeStore()
+        verification=checked(steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        store=FakeStore(),
     )
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await settled()
@@ -857,7 +875,11 @@ async def test_resuming_does_not_start_the_startup_check_again_while_it_runs() -
     steps = Steps(True, True)
     steps.gate = asyncio.Event()
     session, _, _ = session_for(
-        verification=checked(steps), tree=FakeTree(), check_at_startup=True, store=FakeStore()
+        verification=checked(steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        store=FakeStore(),
     )
     session.start_background()
     await eventually(lambda: steps.runs)

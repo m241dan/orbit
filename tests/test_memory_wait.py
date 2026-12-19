@@ -12,7 +12,7 @@ import itertools
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
+from orbit.agent import ControlPlane, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import (
@@ -35,8 +35,18 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import STEP, TRIGGERS, Call, FakeTree, Script, Steps, agents_for, board_of
+from tests.agent_fakes import (
+    STEP,
+    TRIGGERS,
+    Call,
+    FakeTree,
+    Script,
+    Steps,
+    board_of,
+    build_host,
+)
 from tests.connection_helpers import joined, say, taken
+from tests.habitat_path import HOST_PATH
 from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
 from tests.plane_fakes import FakeSource, idle, payloads
 from tests.waiting import eventually
@@ -64,17 +74,17 @@ class Started:
 def workspace(steps: Steps, *scripts: Script) -> WorkspaceHost:
     """The host of the workspace ``a``, whose tasks run through agents playing ``scripts`` and
     are verified by ``STEP``, played by ``steps``, its sessions ``a-1``, ``a-2`` and so on."""
-    agents, _ = agents_for(*scripts, root="/src/a", tokens="a-token", task_checks=(STEP,))
     ids = iter(range(1, 10))
-    return WorkspaceHost(
-        HostParts(
-            agents=agents,
-            workspace="/src/a",
-            workspace_id="a",
-            new_id=lambda: f"a-{next(ids)}",
-            verification=Verification(steps),
-        )
+    parts = {
+        "workspace": "/src/a",
+        "workspace_id": "a",
+        "new_id": lambda: f"a-{next(ids)}",
+        "verification": Verification(steps),
+    }
+    host, _ = build_host(
+        *scripts, root="/src/a", tokens="a-token", task_checks=(STEP,), parts=parts
     )
+    return host
 
 
 def gated(
@@ -266,20 +276,25 @@ def background_workspace(
     """The host of the workspace ``a``, with no agents' runs scripted, working in a tree, whose
     task checks are ``STEP``, played by ``steps``, as are its named sets' steps, checking at
     startup if ``check_at_startup``; ``options`` go to :func:`agents_for`, such as ``sets``."""
-    agents, _ = agents_for(
-        root="/src/a", tokens="a-token", task_checks=(STEP,), tree=FakeTree(), **options
-    )
     ids = itertools.count(1)
-    return WorkspaceHost(
-        HostParts(
-            agents=agents,
-            workspace="/src/a",
-            workspace_id="a",
-            new_id=lambda: f"a-{next(ids)}",
-            verification=Verification(steps),
-            check_at_startup=check_at_startup,
-        )
+    parts = {
+        "workspace": "/src/a",
+        "workspace_id": "a",
+        "new_id": lambda: f"a-{next(ids)}",
+        "verification": Verification(steps),
+        "check_at_startup": check_at_startup,
+        # The startup check, which the habitat's proof replaces, runs on the host path.
+        **({"habitats": HOST_PATH} if check_at_startup else {}),
+    }
+    host, _ = build_host(
+        root="/src/a",
+        tokens="a-token",
+        task_checks=(STEP,),
+        tree=FakeTree(),
+        parts=parts,
+        **options,
     )
+    return host
 
 
 def background_waits(host: WorkspaceHost) -> tuple[MemoryWait, ...]:

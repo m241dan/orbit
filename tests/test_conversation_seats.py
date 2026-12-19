@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent import ControlPlane, WorkspaceHost
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks
@@ -48,6 +48,7 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     Ticks,
     agents_for,
+    build_host,
     chats,
     events_until,
     gated_planner,
@@ -94,12 +95,9 @@ def talking(
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """A session whose agents have ``roles``, :data:`TALKING` unless given, saved in ``store``,
     if given, as ``session-1`` then ``session-2`` and so on."""
-    agents, launcher = agents_for(roles=TALKING if roles is None else roles)
     ids = iter(f"session-{n}" for n in range(1, 100))
-    host = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids))
-    )
-    return host, launcher
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
+    return build_host(roles=TALKING if roles is None else roles, parts=parts)
 
 
 async def talk(session: WorkspaceHost, agent: str, lane: str) -> list[Event]:
@@ -415,10 +413,8 @@ def moved(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher, ScriptedLa
     host = FakeHost()
     fake = ScriptedLauncher(host)
     roles = {**TALKING, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"runtime": FAKE})}
-    agents, claude = agents_for(roles=roles, host=host, launchers={FAKE: fake})
-    session = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: "session-1")
-    )
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: "session-1"}
+    session, claude = build_host(roles=roles, host=host, launchers={FAKE: fake}, parts=parts)
     return session, claude, fake
 
 

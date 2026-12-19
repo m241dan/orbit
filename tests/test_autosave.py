@@ -57,6 +57,7 @@ from tests.agent_fakes import (
     suggests,
     super_every,
 )
+from tests.habitat_path import HOST_PATH
 from tests.server_fakes import TASK
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -139,6 +140,7 @@ async def test_the_startup_checks_fix_draft_saves_the_session() -> None:
         verification=checking((lint,), Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         store=store,
     )
     await events_until(session, agent_exited("startup-check"))
@@ -199,7 +201,8 @@ async def test_the_review_state_and_the_repositorys_super_count_are_saved() -> N
 async def test_the_files_a_super_review_samples_are_saved_with_the_count() -> None:
     store = FakeStore(count=1)
     tree = FakeTree()
-    tree.tracked["c1"] = ["a.py", "README.md"]
+    # With the habitat's Dockerfile, which the base tracks too (docs/habitats/records.md).
+    tree.tracked["c1"] = ["a.py", "README.md", "Dockerfile"]
     session, _, _ = session_for(
         claims_done,
         *LENSES,

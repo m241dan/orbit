@@ -59,7 +59,7 @@ from tests.agent_fakes import (
     Checking,
     FakeTree,
     Steps,
-    agents_for,
+    build_host,
     chats,
     checking,
     close,
@@ -75,6 +75,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -115,11 +116,9 @@ async def test_a_prompt_starts_a_turn_of_the_planner() -> None:
 
 
 async def test_agents_are_launched_for_the_hosts_workspace_in_its_open_session() -> None:
-    agents, launcher = agents_for()
+    parts = {"workspace_id": "workspace-1", "new_id": lambda: "session-7"}
+    session, launcher = build_host(parts=parts)
     launcher.planner_turns = [chats]
-    session = WorkspaceHost(
-        HostParts(agents=agents, workspace_id="workspace-1", new_id=lambda: "session-7")
-    )
     await send(session, SendMessage(agent=PLANNER, text="hello"))
     await collect_run(session)
 
@@ -342,6 +341,7 @@ def full_session() -> WorkspaceHost:
         verification=checking((STEP,), Steps()),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         usage=no_usage,
         review=True,
     )

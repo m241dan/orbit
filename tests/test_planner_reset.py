@@ -52,7 +52,6 @@ from tests.agent_fakes import (
     session_for,
     steps_chat,
     with_orbit_tools,
-    without_habitat_tools,
 )
 from tests.loop_quiet import quiet_within
 from tests.session_builders import on_claude, opened, saved, store_with, switching
@@ -146,6 +145,7 @@ async def test_a_reset_rereads_the_planners_role() -> None:
             "move_draft",
             "finish_goal",
             "consult",
+            "fetch_page",  # Habitats on, it's granted fetch_page (docs/habitats/network.md).
             "read_skill",
         ),
     )
@@ -168,7 +168,7 @@ async def test_an_invalid_config_keeps_the_planners_role_but_still_resets() -> N
     fresh = launcher.launches[-1]
     assert (fresh.agent.id, fresh.tools) == (
         "agent-2",
-        without_habitat_tools(ROLES["planner"].granted_tools),
+        ROLES["planner"].granted_tools,  # Habitats on, with the habitat's tools.
     )
     await session.close()
 

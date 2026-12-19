@@ -54,6 +54,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import quiet
+from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 SNAPSHOT = "/work/review-HEAD"
@@ -76,7 +77,9 @@ async def test_the_steps_run_in_a_set_up_snapshot_of_the_base_and_pass() -> None
     steps = Steps(True, True, True)
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
-    session, _, _ = session_for(verification=checked(steps), tree=tree, check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
+    )
 
     events = await until_checked(session)
 
@@ -106,7 +109,10 @@ async def test_it_runs_every_task_check_whatever_their_paths() -> None:
         VerificationStep("Tests", ("pytest",), paths=("src/**",)),
     )
     session, _, _ = session_for(
-        verification=checking(narrowed, steps), tree=FakeTree(), check_at_startup=True
+        verification=checking(narrowed, steps),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
     )
 
     await until_checked(session)
@@ -123,6 +129,7 @@ async def test_a_failing_step_adds_a_draft_task_to_fix_it() -> None:
         verification=checked(steps),
         tree=tree,
         check_at_startup=True,
+        habitats=HOST_PATH,
         roles={**ROLES, CODER: coder},
     )
 
@@ -145,7 +152,9 @@ async def test_a_failing_setup_is_the_failing_check() -> None:
     steps = Steps(False)
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
-    session, _, _ = session_for(verification=checked(steps), tree=tree, check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
+    )
 
     events = await until_checked(session)
 
@@ -158,7 +167,7 @@ async def test_a_failing_setup_is_the_failing_check() -> None:
 async def test_with_agents_but_no_tree_it_runs_in_the_workspaces_directory() -> None:
     steps = Steps(True, True)
     session, _, _ = session_for(
-        verification=checked(steps), check_at_startup=True, root="/src/project"
+        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH, root="/src/project"
     )
 
     await until_checked(session)
@@ -198,7 +207,9 @@ async def test_cancelling_its_agent_stops_it() -> None:
     steps = Steps(True)
     steps.gate = asyncio.Event()
     tree = FakeTree()
-    session, _, _ = session_for(verification=checked(steps), tree=tree, check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
+    )
     events: list[Event] = []
     async for event in payloads(session):
         events.append(event)
@@ -226,7 +237,9 @@ async def test_cancelling_it_while_setting_up_leaves_the_steps_pending() -> None
     steps.gate = asyncio.Event()
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
-    session, _, _ = session_for(verification=checked(steps), tree=tree, check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
+    )
     events: list[Event] = []
     async for event in payloads(session):
         events.append(event)
@@ -246,7 +259,9 @@ async def test_cancelling_it_while_setting_up_leaves_the_steps_pending() -> None
 async def test_closing_the_session_stops_it() -> None:
     steps = Steps(True)
     steps.gate = asyncio.Event()
-    session, _, _ = session_for(verification=checked(steps), check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH
+    )
     async for event in payloads(session):
         if event == titled("running", "pending"):
             break
@@ -271,7 +286,7 @@ async def test_a_snapshot_that_cannot_be_dropped_leaves_the_failure_reported() -
     tree = FakeTree()
     tree.failures["drop"] = TreeFailed("git worktree remove failed")
     session, _, _ = session_for(
-        verification=checked(Steps(False)), tree=tree, check_at_startup=True
+        verification=checked(Steps(False)), tree=tree, check_at_startup=True, habitats=HOST_PATH
     )
 
     events = await until_checked(session)
@@ -294,7 +309,9 @@ async def test_a_snapshot_git_cannot_make_is_reported() -> None:
             raise TreeFailed("git worktree failed: no commits")
 
     steps = Steps()
-    session, _, _ = session_for(verification=checked(steps), tree=Broken(), check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=Broken(), check_at_startup=True, habitats=HOST_PATH
+    )
 
     events = await until_checked(session)
 
@@ -323,6 +340,7 @@ async def test_tasks_run_while_it_does_and_take_the_panel_over() -> None:
         verification=checking((LINT, STEP), runner),
         tree=tree,
         check_at_startup=True,
+        habitats=HOST_PATH,
     )
 
     # The task runs to the end while the startup check waits on its first step.
@@ -345,7 +363,9 @@ async def test_a_crash_is_reported_and_closing_still_stops_the_host(
         raise ValueError("bug")
 
     monkeypatch.setattr(triggers_module, "failure_report", broken)
-    session, host, launcher = session_for(verification=checked(Steps(False)), check_at_startup=True)
+    session, host, launcher = session_for(
+        verification=checked(Steps(False)), check_at_startup=True, habitats=HOST_PATH
+    )
     launcher.planner_turns.append(chats)
     await send(session, SendMessage(agent=PLANNER, text="Hello."))  # Starts the host.
     events: list[Event] = []

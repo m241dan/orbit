@@ -35,6 +35,7 @@ from tests.agent_fakes import (
     board_of,
     checking,
     claims_done,
+    counted_on,
     events_until,
     greeted,
     holds_of,
@@ -81,6 +82,7 @@ async def test_held_work_waits_unreviewed_lands_beneath_the_fix_and_the_rest_onc
     sets, holds = parts_of(session)
     await start(session, "Add A.", "Add B.")
     await eventually(lambda: status(session, "1")() == "running")
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: holds.held and len(board_of(session).tasks) == 3)
 
@@ -142,6 +144,7 @@ async def test_a_set_failing_after_each_fix_stops_queuing_fixes_at_the_limit() -
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     for fixes in (1, 2, 3):
         await run_fix(session, fixes)
@@ -171,6 +174,7 @@ async def test_with_two_sets_holding_work_lands_only_once_both_pass() -> None:
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     sets.run("soak", "nightly")
     await eventually(lambda: len(board_of(session).tasks) == 2)
@@ -203,6 +207,7 @@ async def test_a_hold_is_kept_across_closing_and_reopening() -> None:
     )
     sets, _ = parts_of(session)
     await greeted(session)  # Reads the holds kept, without which none is saved.
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: store.holds == (Hold("stress", "base", "Stress tests", FAILED, 1),))
     await session.close()
@@ -279,6 +284,7 @@ async def test_work_waiting_across_a_restart_lands_and_is_reviewed_once_the_hold
     sets, holds = parts_of(session)
     await eventually(lambda: holds.held)
     assert (await snapshot_of(session)).waiting_to_merge == ("1", "2")
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: len(reviews(session)) == 2)
     shown = await snapshot_of(session)
@@ -350,6 +356,7 @@ async def test_work_waiting_lands_as_its_set_passes_though_the_holds_kept_are_un
     sets, holds = parts_of(session)
     await eventually(lambda: any(isinstance(event, ErrorOccurred) for event in seen.events))
     assert not holds.is_known
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: len(seen.merged()) == 2)
     seen.close()
@@ -409,6 +416,7 @@ async def test_a_switch_keeps_the_work_waiting_with_the_session_left_until_it_op
     await eventually(lambda: len(board_of(session).tasks) == 1)
     assert (await snapshot_of(session)).waiting_to_merge == ("1",) and seen.merged() == []
 
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: len(seen.merged()) == 1)
     seen.close()

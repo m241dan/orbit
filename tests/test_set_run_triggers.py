@@ -32,12 +32,14 @@ from tests.agent_fakes import (
     ACCEPTED,
     LINT,
     TRIGGERS,
+    WORKSPACE,
     FakeStore,
     FakeTree,
     Steps,
     agent_exited,
     checking,
     claims_done,
+    counted_on,
     events_until,
     halt_of,
     resume_storage,
@@ -51,11 +53,14 @@ from tests.agent_fakes import (
     start,
     step_outcome,
 )
+from tests.habitat_fakes import CHECKOUTS
 from tests.waiting import eventually
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
-SNAPSHOT = "/work/review-base"
+SNAPSHOT = f"{CHECKOUTS}/{WORKSPACE}/set-slow"
+"""Where a set's run runs: in a checkout of the base made from the mirror, not a snapshot of the
+repository, as habitats are on (docs/verification/steps.md#in-the-habitat)."""
 CHECKER = RunningAgent(agent_id="set-slow", role="checker", task_id="startup")
 
 
@@ -127,7 +132,7 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
     assert started_checkers(events) == [
         AgentStarted(agent_id="set-slow", role="checker", task_id="startup")
     ]
-    assert tree.snapshots == ["base"]
+    assert tree.snapshots == []
     assert [root for name, root in zip(steps.runs, steps.roots, strict=True) if name != "Lint"] == [
         SNAPSHOT
     ]
@@ -204,8 +209,10 @@ def gated_snapshot() -> tuple[asyncio.Event, Any]:
     return gate, runner
 
 
-def running_sets(session: WorkspaceHost) -> SetRuns:
-    """The session's runs of the named sets, once slow's is running."""
+async def running_sets(session: WorkspaceHost) -> SetRuns:
+    """The session's runs of the named sets, once slow's is running, run once the session has
+    opened, its habitat detected, as a set's steps run from its slice (docs/habitats/runs.md)."""
+    await counted_on(session)
     sets = sets_of(session)
     assert sets is not None
     sets.run("slow", "slow")
@@ -215,7 +222,7 @@ def running_sets(session: WorkspaceHost) -> SetRuns:
 async def test_cancelling_a_sets_agent_stops_its_run() -> None:
     _, runner = gated_snapshot()
     session, _, _ = session_for(**with_slow(runner), tree=FakeTree())
-    sets = running_sets(session)
+    sets = await running_sets(session)
     await eventually(lambda: sets.agents)
     await send(session, CancelAgent(agent_id="set-slow"))
     events = await events_until(session, agent_exited("set-slow"))
@@ -232,7 +239,7 @@ async def test_cancelling_a_sets_agent_stops_its_run() -> None:
 async def test_the_snapshot_shows_a_sets_run_until_a_task_takes_the_panel_over() -> None:
     gate, runner = gated_snapshot()
     session, _, _ = session_for(claims_done, **with_slow(runner), tree=FakeTree())
-    sets = running_sets(session)
+    sets = await running_sets(session)
     await eventually(lambda: sets.agents)
     shown = await snapshot_of(session)
     assert (shown.steps, shown.steps_title) == (
@@ -258,7 +265,7 @@ async def test_the_snapshot_carries_a_failing_sets_output_as_its_panel_does() ->
         return step_outcome(step != MUTATION, "3 mutants survived")
 
     session, _, _ = session_for(**with_slow(survived), tree=FakeTree())
-    running_sets(session)
+    await running_sets(session)
     events = await events_until(session, agent_exited("set-slow"))
     shown = await snapshot_of(session)
     await session.close()
@@ -278,7 +285,7 @@ async def test_a_set_fired_while_halted_runs_once_resumed() -> None:
     session, _, _ = session_for(**with_slow(steps), tree=FakeTree(), store=FakeStore())
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await settled()
-    running_sets(session)
+    await running_sets(session)
     await settled()
     assert steps.runs == []
 

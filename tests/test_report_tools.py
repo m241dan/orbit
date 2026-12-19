@@ -30,6 +30,7 @@ from tests.agent_fakes import (
     session_for,
     with_orbit_tools,
 )
+from tests.habitat_path import HOST_PATH
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
@@ -114,7 +115,8 @@ async def test_a_role_without_the_report_tools_is_refused_them() -> None:
 
 async def test_without_a_store_no_role_has_the_report_tools() -> None:
     heard: list[Reply] = []
-    session, _, launcher = session_for(roles=REPORTING)
+    # Only habitats off runs without a store, the habitat path keeping its record in one.
+    session, _, launcher = session_for(roles=REPORTING, habitats=HOST_PATH)
     launcher.planner_turns = [calls(heard, ("list_reports", {}))]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))

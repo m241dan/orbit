@@ -554,6 +554,7 @@ class WorkspaceHost:
         self._sleep = parts.sleep
         self._copy_keeper = Background("copies", self._events.put)
         self._detecting = Background("habitat detection", self._events.put)
+        self._detection_started = False  # Whether the habitat's detection has been started.
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
         self._lane = self._review_lane()
@@ -728,9 +729,13 @@ class WorkspaceHost:
     def _is_habitat_ready(self, role: str | None) -> bool:
         """Whether work of ``role``, or of every role but those exempt when none is named, may
         start, as :func:`~orbit.agent.domain.run_images.check_habitat_ready` says of the
-        habitat's record; always while habitats are off."""
+        habitat's record; always while habitats are off, and until the habitat's detection
+        starts, as on a read-only orbit, whose work is queued and judged as it runs once
+        this orbit owns the repository and has detected it."""
         detection = self._habitat
-        return detection is None or check_habitat_ready(role, detection.record) is None
+        if detection is None or not self._detection_started:
+            return True
+        return check_habitat_ready(role, detection.record) is None
 
     async def _wait_changed(self) -> None:
         """Publish the work lane's pause and save the session, as its wait for the habitat
@@ -1808,9 +1813,17 @@ class WorkspaceHost:
         elif isinstance(command, TakeOwnership):
             await self._handover.answer(command, command_id)
         else:
+            await self._wait_habitat_detected()
             self._switcher.stay()
             return await self._commands.handle(command, command_id)
         return HANDLED
+
+    async def _wait_habitat_detected(self) -> None:
+        """Wait until the habitat's first detection has ended, if it has started, so a work
+        command sent as the workspace opens is judged by the habitat stored, not refused for
+        want of a record not yet read."""
+        if self._habitat is not None and self._detection_started:
+            await self._habitat.wait_detected()
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         """Carry out ``command``, sending ``connection`` alone the list or the report it asks
@@ -1952,11 +1965,15 @@ class WorkspaceHost:
     async def _reread_saved(self) -> None:
         """Read the repository's saved super review count and the holds on merges kept again,
         now this orbit owns it: the orbit that owned it may have counted on, or started or
-        lifted holds, since they were read."""
+        lifted holds, since they were read; and detect its habitat, waiting for the first
+        detection to end, so the work queued meanwhile is judged by the habitat stored."""
         if self._lane is not None:
             await self._review_count.recount_on(self._lane.planner)
         if self._holds is not None:
             await self._holds.restore()
+        if self._habitat is not None:
+            self._start_detection(self._habitat)
+            await self._habitat.wait_detected()
 
     async def _save(self) -> None:
         """Save the session, if it's used, as it is now."""
@@ -2087,7 +2104,18 @@ class WorkspaceHost:
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
         if self._habitat is not None:
-            self._detecting.start(self._open_habitat(self._habitat))
+            self._start_detection(self._habitat)
+
+    def _start_detection(self, detection: HabitatDetection) -> None:
+        """Start opening the habitat ``detection`` owns, then its build if it's due, once; the
+        waits for its first detection end as that work stops, even if closing stops it before
+        it starts, or closed already, it never starts."""
+        if self._detection_started:
+            return
+        self._detection_started = True
+        self._detecting.ended = detection.stop_waiting
+        if not self._detecting.start(self._open_habitat(detection)):
+            detection.stop_waiting()
 
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         """Open the habitat ``detection`` owns, through its proposals, which build it, if

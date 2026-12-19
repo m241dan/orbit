@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.merge_pass import COUNTED_OUTCOMES
@@ -69,9 +69,9 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     Ticks,
-    agents_for,
     board,
     board_of,
+    build_host,
     checking,
     claims_done,
     gives_up,
@@ -1134,13 +1134,10 @@ def reopening(
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """A session saved in ``store`` reviewing by lens with ``triggers``, whose tasks run
     through agents playing ``scripts``."""
-    agents, launcher = agents_for(
-        *scripts, tree=FakeTree(), review=True, roles=LENS_ROLES, triggers=triggers
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: "session-1"}
+    return build_host(
+        *scripts, tree=FakeTree(), review=True, roles=LENS_ROLES, triggers=triggers, parts=parts
     )
-    host = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: "session-1")
-    )
-    return host, launcher
 
 
 async def test_a_review_saved_mid_way_fans_in_with_its_findings_once_its_last_lens_ends() -> None:

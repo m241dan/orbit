@@ -31,7 +31,7 @@ from tests.habitat_fakes import (
     PlacedSteps,
     Spawned,
 )
-from tests.habitat_hosts import LINT, ON, BaseTracking
+from tests.habitat_hosts import LINT, ON
 from tests.pair_fakes import Side, side
 
 SERVICE = ("uv", "run", "serve")
@@ -44,7 +44,7 @@ STEP = "step 1 (npm test)"
 """What the proposed contract's one integration step, run on the consumer's side, is called."""
 
 
-class SideTree(BaseTracking):
+class SideTree(FakeTree):
     """The coder's tree of the workspace ``workspace_id``, tracking a Dockerfile and a source
     file, whose copies are named for it, each merge it makes appended to ``landings`` and
     moving the base of the tree :attr:`moves`, if set, as another workspace's landing would;

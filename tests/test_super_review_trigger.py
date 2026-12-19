@@ -32,6 +32,7 @@ from tests.agent_fakes import (
     FakeTree,
     board,
     claims_done,
+    counted_on,
     events_until,
     lane_of,
     refused,
@@ -204,6 +205,7 @@ async def test_ctrl_g_queues_a_super_review_at_once_and_starts_the_count_again()
 async def test_ctrl_g_with_the_super_review_moved_to_manual_runs_it_through_the_lane() -> None:
     moved = TRIGGERS[SUPER_REVIEW].model_copy(update={"on": "manual", "every": None, "when": {}})
     session = reviewing(triggers=unreviewed({**TRIGGERS, SUPER_REVIEW: moved}))
+    await counted_on(session)
     lane_of(session).planner.counts = {SUPER_REVIEW: 4}
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await events_until(session, lambda event: isinstance(event, CommandAccepted))
@@ -218,6 +220,7 @@ async def test_ctrl_g_with_the_super_review_moved_to_manual_runs_it_through_the_
 async def test_ctrl_g_with_the_super_review_trigger_disabled_is_refused_queuing_nothing() -> None:
     off = TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
     session = reviewing(triggers={**TRIGGERS, SUPER_REVIEW: off})
+    await counted_on(session)
     lane_of(session).planner.counts = {SUPER_REVIEW: 4}
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await events_until(session, lambda event: isinstance(event, CommandRefused))
@@ -235,6 +238,7 @@ async def test_ctrl_g_with_the_super_review_trigger_disabled_is_refused_queuing_
 async def test_a_super_review_asked_of_the_lane_with_its_trigger_disabled_queues_nothing() -> None:
     off = TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
     session = reviewing(triggers={**TRIGGERS, SUPER_REVIEW: off})
+    await counted_on(session)
     lane_of(session).planner.counts = {SUPER_REVIEW: 4}
     await lane_of(session).super_review()
     await settled()

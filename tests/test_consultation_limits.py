@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.consultations import word_consultant_held
 from orbit.agent.application.conversation_seats import ConversationSeats
@@ -48,6 +48,7 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     Ticks,
     agents_for,
+    build_host,
     chats,
     events_until,
     halt_of,
@@ -130,7 +131,7 @@ async def holding(
 async def test_consultations_under_the_limit_run_and_one_past_it_is_held() -> None:
     session, launcher, heard, _ = await holding()
     snapshot = await snapshot_of(session)
-    await eventually(lambda: len(launcher.launches) >= 2)
+    await eventually(lambda: len(launcher.launches) >= 2 and len(heard) == 2)
     await session.close()
 
     assert heard == [Reply(ASKED.format(1)), held(2)]
@@ -386,12 +387,9 @@ async def test_allowing_once_leaves_the_askers_other_held_consultations_held() -
 def holding_host(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """A session saved in ``store``, as ``session-1`` and so on, whose planner may consult the
     experimenter once an hour."""
-    agents, launcher = agents_for(roles=LIMITED)
     ids = iter(f"session-{n}" for n in range(1, 100))
-    host = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids))
-    )
-    return host, launcher
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
+    return build_host(roles=LIMITED, parts=parts)
 
 
 def second_turn_ends() -> Callable[[Event], bool]:

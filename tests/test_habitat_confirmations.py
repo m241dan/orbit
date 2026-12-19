@@ -42,6 +42,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import builder_tasks, built, opening, tree_tracking
+from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 CONFIRM_HOST = ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",))
@@ -153,7 +154,7 @@ async def test_without_checkouts_to_build_in_nothing_awaits_a_confirmation() -> 
 
 
 async def test_with_habitats_off_a_confirmation_is_refused_saying_how_to_enable_them() -> None:
-    session, _, _ = session_for(workspace_id="w1")
+    session, _, _ = session_for(workspace_id="w1", habitats=HOST_PATH)
 
     events = await answer_to(session, CONFIRM_HOST)
 

@@ -93,6 +93,7 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 from tests.task_clocks import NOW
 from tests.waiting import eventually
 
@@ -171,7 +172,9 @@ async def test_with_habitats_off_a_step_lacking_a_program_goes_back_to_the_agent
         return "completed"
 
     missing = StepFailed("sh: 1: protoc: not found\n", 127)
-    session, _, launcher = session_for(fixes_once, verification=verified(Steps(missing, True)))
+    session, _, launcher = session_for(
+        fixes_once, verification=verified(Steps(missing, True)), habitats=HOST_PATH
+    )
     events = await asyncio.wait_for(run(session), 5)
 
     assert len(launcher.launches) == 1

@@ -39,6 +39,7 @@ from tests.agent_fakes import (
     super_every,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 
 LIBRARY = SkillLibrary(
     skills={
@@ -131,6 +132,7 @@ async def test_the_startup_checks_fix_task_names_no_skills() -> None:
         verification=checked(Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         skill_library=LIBRARY,
     )
     events = await events_until(session, agent_exited("startup-check"))

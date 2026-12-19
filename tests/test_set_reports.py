@@ -41,6 +41,7 @@ from tests.agent_fakes import (
     settled,
     start,
 )
+from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "mutation")
@@ -324,6 +325,7 @@ async def test_the_startup_check_failing_raises_no_set_finished() -> None:
         tree=FakeTree(),
         review=True,
         check_at_startup=True,
+        habitats=HOST_PATH,
         triggers={**triggers, "startup-fix": fix_off},
     )
     events = await events_until(session, agent_exited("startup-check"))

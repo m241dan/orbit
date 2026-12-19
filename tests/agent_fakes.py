@@ -27,20 +27,26 @@ from orbit.agent import (
     VerificationStep,
     WorkspaceHost,
 )
+from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.gateway_link import GatewayLink
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.handshake import Handshake, HostGreeting
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.merge_holds import MergeHolds
+from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     AgentLaunch,
     CallHandler,
     CoderTree,
     CopyChanges,
+    HabitatRuntime,
     HostFailed,
     LockLeft,
     Merge,
+    PageRefused,
     Place,
     Publish,
     ReadFailed,
@@ -62,12 +68,15 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewLane
+from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import Schedules
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.storage_halt import Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_commands import WorkCommands
 from orbit.agent.application.work_lane import WorkLane
@@ -79,9 +88,11 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitat_settings import HabitatConfig
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.page_fetching import FetchedPage
+from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.replay import (
     LogBounds,
@@ -191,6 +202,9 @@ from orbit.protocol import (
     replace_task,
 )
 from orbit.protocol.attachments import AttachmentKind
+from tests.habitat_fakes import FakeCheckouts, FakeIdentityStates
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR, LOCAL_UPSTREAM, prove_habitat
+from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -1129,7 +1143,9 @@ class FakeTree:
         self.changes = list(changes)  # The files changed after a commit changed doesn't name.
         self.asked_changed: list[tuple[str, str]] = []  # Those changed_files() was asked for.
         self.asked_shown: list[tuple[str, ...]] = []  # The commits show() was asked for.
-        self.tracked: dict[str, list[str]] = {}  # Commit -> the files tracked at it.
+        # Commit -> the files tracked at it; a commit it doesn't name tracks what the base does,
+        # as a commit that adds or removes no file would.
+        self.tracked: dict[str, list[str]] = {}
         # The commit and paths of each call to find_tracked(), in order.
         self.asked_found: list[tuple[str, frozenset[str]]] = []
         self.files: dict[tuple[str, str], str] = {}  # (Commit, path) -> its text there.
@@ -1232,7 +1248,7 @@ class FakeTree:
 
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")
-        return self.tracked.get(commit, [])
+        return self.tracked.get(commit, self.tracked.get(self.base, []))
 
     async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
         self.asked_found.append((commit, frozenset(paths)))
@@ -1242,7 +1258,8 @@ class FakeTree:
 
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         self._fail("read_blob_ids")
-        return {path: f"blob:{commit}:{path}" for path in self.tracked.get(commit, [])}
+        tracked = self.tracked.get(commit, self.tracked.get(self.base, []))
+        return {path: f"blob:{commit}:{path}" for path in tracked}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))
@@ -1440,10 +1457,24 @@ def checks_for(
 
 
 def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
-    """A desk publishing with ``publish``, whose agents play ``scripts``, one per launch;
-    ``options`` go to :func:`agents_for`."""
-    agents, _ = agents_for(*scripts, **options)
-    return AgentDesk(agents, publish)
+    """A desk publishing with ``publish``, whose agents play ``scripts``, one per launch, on
+    the habitat path, as :mod:`tests.habitat_path` describes it, unless ``options`` name their
+    ``habitats``, as a test that sets them up itself, or opts out, does; the other ``options``
+    go to :func:`agents_for`."""
+    if "habitats" in options:
+        given = {name: value for name, value in options.items() if name != "habitats"}
+        agents, _ = agents_for(*scripts, **given)
+        return AgentDesk(agents, publish)
+    runtime = LocalRuntime()
+    checkouts = HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
+    tree = options.get("tree")
+    housed = {} if tree is None else house_agents(WORKSPACE, runtime, checkouts, options)
+    agents, _ = agents_for(*scripts, **{**options, **housed})
+    desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
+    record = prove_habitat(WORKSPACE, None, track_dockerfile(tree))
+    desk.habitat_record = lambda: record
+    desk.run_site = RunSite(runtime)
+    return desk
 
 
 HOST_OPTIONS = frozenset(field.name for field in fields(HostParts)) - {"agents"}
@@ -1469,8 +1500,9 @@ def session_for(
     The other ``options`` go to :func:`agents_for`, and so to :class:`Agents`, such as
     ``limits``, ``tree`` or ``roles`` (:data:`ROLES` unless given).
     """
-    given = {name: value for name, value in options.items() if name in HOST_OPTIONS}
-    agent_options = {name: value for name, value in options.items() if name not in HOST_OPTIONS}
+    on_path = {**options, **place_on_habitat_path(options)}
+    given = {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
+    agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
     checks, host_options = split_checking(given)
     agents, launcher = agents_for(*scripts, reviewers=reviewers, **{**checks, **agent_options})
     defaults: dict[str, Any] = {
@@ -1483,6 +1515,123 @@ def session_for(
     if usage is not None:
         served(session, usage)
     return session, launcher.host, launcher
+
+
+def build_host(
+    *scripts: Script, parts: Mapping[str, Any], **options: Any
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
+    """A host built from the :class:`HostParts` ``parts``, its agents playing ``scripts``, as
+    :func:`agents_for` makes them with ``options``, both on the habitat path, as
+    :func:`session_for`'s are, and the launcher playing them, for a test that builds its host's
+    parts itself."""
+    agent_options, host_options = split_on_habitat_path({**options, **parts})
+    agents, launcher = agents_for(*scripts, **agent_options)
+    return WorkspaceHost(HostParts(agents=agents, **host_options)), launcher
+
+
+def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The options for :func:`agents_for` and those for :class:`HostParts` that ``options``
+    come to on the habitat path, as :func:`place_on_habitat_path` puts them there, for a
+    builder that makes its host itself."""
+    on_path = {**options, **place_on_habitat_path(options)}
+    agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
+    return agent_options, {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
+
+
+def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
+    """The host options that put a host :func:`session_for` builds with ``options`` on the
+    habitat path, as :mod:`tests.habitat_path` describes it: none when they name its
+    ``habitats``, as a test that sets them up itself, or opts out, does; else habitats on,
+    their runtime and checkouts or the local stand-in runtime and checkouts that are only
+    names, and a store, theirs or a fresh one, keeping the workspace's habitat proven, unless
+    it keeps one already, its tree, if a fake one, tracking the habitat's Dockerfile."""
+    if "habitats" in options:
+        return {}
+    workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
+    given_runtime = options.get("habitat_runtime")
+    runtime: HabitatRuntime = LocalRuntime() if given_runtime is None else given_runtime
+    given_checkouts = options.get("habitat_checkouts")
+    checkouts = (
+        HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
+        if given_checkouts is None
+        else given_checkouts
+    )
+    host = {
+        "habitats": LOCAL_HABITATS,
+        "habitat_runtime": runtime,
+        "habitat_checkouts": checkouts,
+        "store": keep_proven(workspace_id, options),
+    }
+    if options.get("tree") is None:  # As orbit houses only agents working in a tree.
+        return host
+    return {**host, **house_agents(workspace_id, runtime, checkouts, options)}
+
+
+def keep_proven(workspace_id: str, options: Mapping[str, Any]) -> SessionStore:
+    """The store among ``options``, or a fresh one, keeping the workspace ``workspace_id``'s
+    habitat proven, as their ``habitat_config`` and tree detect it, unless it keeps one already
+    or isn't a fake one; the tree, if a fake one, tracking the habitat's Dockerfile."""
+    given = options.get("store")
+    store = given if given is not None else FakeStore(workspace_id=workspace_id)
+    files = track_dockerfile(options.get("tree"))
+    if isinstance(store, FakeStore) and store.habitat_kept is None:
+        store.habitat_kept = prove_habitat(workspace_id, options.get("habitat_config"), files)
+    return store
+
+
+def house_agents(
+    workspace_id: str,
+    runtime: HabitatRuntime,
+    checkouts: HabitatCheckouts,
+    options: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The agent options :func:`agents_for` takes, among ``options`` or made afresh, that run
+    the workspace ``workspace_id``'s agents' turns in containers ``runtime`` starts, each run's
+    workspace made from ``checkouts`` and its pair's contract, if any, placed in the state
+    directory, reaching orbit through its gateway from a host on a port
+    of its own, and fetching pages with ``fetch_page``, refused, as orbit does with habitats
+    on."""
+    housed = {
+        "host": PortedHost(),
+        "mounts": RunMounts(
+            workspace_id, checkouts.checkouts, checkouts.mirror, find_no_uploads, place_contract
+        ),
+        "gateway": GatewayLink(runtime, LOCAL_UPSTREAM, workspace_id),
+        "containers": TurnContainers(
+            FakeIdentityStates(),
+            BootstrapSlices(runtime, LOCAL_HABITATS.tools_image, {}),
+            LOCAL_HABITATS.bootstrap_image,
+        ),
+        "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
+    }
+    return {name: options.get(name, made) for name, made in housed.items()}
+
+
+async def place_contract(contract: Contract) -> str:
+    """Where a version of ``contract`` has its files, as the state directory keeps them."""
+    return f"/state/contracts/{contract.id}/{contract.version}"
+
+
+async def find_no_uploads() -> str | None:
+    """No uploads folder."""
+    return None
+
+
+async def refuse_pages(url: str, blocked: Collection[str]) -> FetchedPage:
+    """Refuse every page, as no test reaches the internet."""
+    raise PageRefused(f"The tests fetch no pages, {url} included.")
+
+
+def track_dockerfile(tree: object) -> list[str]:
+    """The files ``tree`` tracks at its base, having made it track a root ``Dockerfile`` there
+    unless it tracks one already, as a repository whose habitat was proven does, if it's a fake
+    one; none otherwise."""
+    if not isinstance(tree, FakeTree):
+        return []
+    tracked = tree.tracked.get(tree.base, [])
+    held = any(name in tracked for name in ROOT_DOCKERFILES)
+    tree.tracked[tree.base] = tracked if held else [*tracked, "Dockerfile"]
+    return tree.tracked[tree.base]
 
 
 def split_checking(
@@ -1805,6 +1954,15 @@ async def greeted(session: Session | Backend) -> None:
     """Greet ``session``, if it's a :data:`Backend` that hasn't been."""
     if isinstance(session, WorkspaceHost | ControlPlane) and not _handshake_of(session).welcomed:
         await greet(session)
+
+
+async def counted_on(session: WorkspaceHost) -> None:
+    """Greet ``session``, then wait until it has counted on from the review count its store
+    keeps and detected its habitat, so a count the test gives its review planner afterwards
+    stands, and a failure it gives its tree is met by what the test does next."""
+    await greeted(session)
+    await eventually(lambda: not session._count_loader.running, poll=0)
+    await eventually(lambda: not session._detecting.running, poll=0)
 
 
 def nothing_queued(session: Backend) -> bool:

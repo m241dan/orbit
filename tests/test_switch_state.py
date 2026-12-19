@@ -41,6 +41,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.habitat_path import HOST_PATH
 from tests.server_fakes import TASK
 
 OPEN = "session-1"
@@ -152,7 +153,9 @@ async def test_activating_while_only_the_startup_check_runs_is_accepted_and_idle
     store, gate = saved_earlier(), asyncio.Event()
     steps = Steps(True, True)
     steps.gate = gate
-    session, _, _ = session_for(verification=checked(steps), check_at_startup=True, store=store)
+    session, _, _ = session_for(
+        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH, store=store
+    )
     await greet(session)
     watch = Watch(session)
     await watch.until(lambda e: isinstance(e, AgentStarted) and e.agent_id == "startup-check")

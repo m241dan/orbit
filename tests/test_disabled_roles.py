@@ -89,6 +89,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import say, taken
+from tests.habitat_path import HOST_PATH
 from tests.plane_fakes import payloads
 
 CODE = TaskSpec(prompt="Add a flag.")
@@ -401,6 +402,7 @@ async def test_a_failing_startup_check_adds_no_draft_while_the_coder_is_disabled
         verification=checked(Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         roles=disabling(CODER),
     )
     events = await events_until(session, agent_exited("startup-check"))

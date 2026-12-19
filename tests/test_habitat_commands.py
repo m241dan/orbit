@@ -39,6 +39,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import built, opening, states, tree_tracking
+from tests.habitat_path import HOST_PATH
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -62,7 +63,7 @@ def outcomes(events: list[Event]) -> list[Event]:
 
 
 async def test_with_habitats_off_a_build_is_refused_saying_how_to_enable_them() -> None:
-    session, _, _ = session_for(workspace_id="w1")
+    session, _, _ = session_for(workspace_id="w1", habitats=HOST_PATH)
 
     events = await answer_to(session, BUILD_W1)
 

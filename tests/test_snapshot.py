@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import published
+from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 
@@ -184,7 +185,9 @@ async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
 async def test_while_the_startup_check_runs_it_is_a_running_agent_with_the_panel() -> None:
     steps = Steps(True)
     steps.gate = asyncio.Event()
-    session, _, _ = session_for(verification=checking((STEP,), steps), check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checking((STEP,), steps), check_at_startup=True, habitats=HOST_PATH
+    )
     await greet(session)
     await eventually(lambda: steps.runs, poll=0)
     snapshot = await snapshot_of(session)

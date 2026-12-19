@@ -32,7 +32,15 @@ from orbit.protocol import (
     TurnEndReason,
     WorkspaceCloning,
 )
-from tests.agent_fakes import HELLO, LOCK_RETRY, Call, Script, ScriptedLauncher, agents_for
+from tests.agent_fakes import (
+    HELLO,
+    LOCK_RETRY,
+    Call,
+    Script,
+    ScriptedLauncher,
+    agents_for,
+    split_on_habitat_path,
+)
 from tests.connection_helpers import say, taken
 
 
@@ -88,16 +96,19 @@ def agent_workspace(
     through agents playing ``scripts`` and reviews through ``reviewers``, one per launch, with
     the launcher that plays them; its turns' usage is recorded in ``ledger``, if given.
     ``options`` go to :func:`agents_for`, the agents working in the workspace unless they name
-    another ``root``."""
-    options = {"root": f"/src/{name}", **options}
-    agents, launcher = agents_for(*scripts, reviewers=reviewers, tokens=f"{name}-token", **options)
+    another ``root``, on the habitat path, as :func:`~tests.agent_fakes.session_for`'s do."""
+    given = {"root": f"/src/{name}", **options, "workspace_id": name}
+    agent_options, host_options = split_on_habitat_path(given)
+    agents, launcher = agents_for(
+        *scripts, reviewers=reviewers, tokens=f"{name}-token", **agent_options
+    )
     host = WorkspaceHost(
         HostParts(
             agents=agents,
             workspace=f"/src/{name}",
-            workspace_id=name,
             new_id=lambda: f"{name}-1",
             ledger=ledger,
+            **host_options,
         )
     )
     return host, launcher

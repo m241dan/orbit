@@ -62,6 +62,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import published
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -254,7 +255,10 @@ async def test_a_version_1_hello_is_refused_and_ends_the_stream() -> None:
 async def test_the_startup_check_and_usage_monitor_wait_for_the_first_attach() -> None:
     steps, source = Steps(True), Source(UsageReport(LIMITS))
     session, _, _ = session_for(
-        verification=checking((STEP,), steps), check_at_startup=True, usage=source
+        verification=checking((STEP,), steps),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        usage=source,
     )
     await send_as(session, HELLO_ID, HELLO)
     await quiet_within(0.05)
@@ -269,7 +273,10 @@ async def test_the_startup_check_and_usage_monitor_wait_for_the_first_attach() -
 async def test_closing_a_session_never_greeted_stops_cleanly() -> None:
     steps, source = Steps(True), Source(UsageReport(LIMITS))
     session, host, _ = session_for(
-        verification=checking((STEP,), steps), check_at_startup=True, usage=source
+        verification=checking((STEP,), steps),
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        usage=source,
     )
     await session.close()
 

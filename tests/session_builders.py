@@ -28,8 +28,10 @@ from tests.agent_fakes import (
     checking,
     send,
     split_checking,
+    split_on_habitat_path,
     until_marked,
 )
+from tests.habitat_path import HOST_PATH
 
 YESTERDAY = datetime(2026, 10, 16, 18, 2, tzinfo=UTC)
 
@@ -65,15 +67,15 @@ def switching(
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """A session saved in ``store``, as ``session-1`` then ``session-2`` and so on, whose tasks
     run through agents playing ``scripts``, reviewing them if ``reviews``, in ``tree`` (a new
-    :class:`FakeTree` unless given); ``session`` goes to :class:`HostParts`."""
+    :class:`FakeTree` unless given), on the habitat path, as
+    :func:`~tests.agent_fakes.session_for`'s are; ``session`` goes to :class:`HostParts`."""
     tree = (tree or FakeTree()) if reviews else None
     checks, host_options = split_checking(session)
-    agents, launcher = agents_for(*scripts, tree=tree, review=reviews, **checks)
+    on_path, housed = split_on_habitat_path({**host_options, "store": store, "tree": tree})
+    agents, launcher = agents_for(*scripts, review=reviews, **checks, **on_path)
     ids = iter(f"session-{n}" for n in range(1, 100))
     built = WorkspaceHost(
-        HostParts(
-            agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids), **host_options
-        )
+        HostParts(agents=agents, clock=Ticks(), new_id=lambda: next(ids), **housed)
     )
     return built, launcher
 
@@ -106,6 +108,7 @@ def failing_startup(
         verification=checking((lint,), steps),
         check_at_startup=True,
         pick_session=picking,
+        habitats=HOST_PATH,  # The startup check, which the habitat's proof replaces.
     )
     return session
 

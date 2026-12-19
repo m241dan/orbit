@@ -71,7 +71,6 @@ from tests.agent_fakes import (
     steps_chat,
     until_idle,
     with_orbit_tools,
-    without_habitat_tools,
 )
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -91,7 +90,7 @@ async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> 
     assert second.agent.id == "agent-1"  # The same conversation, resumed.
     assert second.prompt == "Thanks."
     assert (
-        first.tools == without_habitat_tools(ROLES["planner"].granted_tools)
+        first.tools == ROLES["planner"].granted_tools  # Habitats on, with the habitat's tools.
         and first.cwd == "/src/project"
     )
     drafts = board(events)

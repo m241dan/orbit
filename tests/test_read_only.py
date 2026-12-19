@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     startup_of,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 
 OWNER = WorkspaceOwner(pid=42)
@@ -166,7 +167,7 @@ async def test_the_planner_still_answers_a_read_only_session() -> None:
 
 async def test_a_read_only_session_runs_no_startup_check() -> None:
     session, _, _ = session_for(
-        verification=verified(Steps(True)), check_at_startup=True, owner=OWNER
+        verification=verified(Steps(True)), check_at_startup=True, habitats=HOST_PATH, owner=OWNER
     )
     await greeted(session)
     assert startup_of(session) is None

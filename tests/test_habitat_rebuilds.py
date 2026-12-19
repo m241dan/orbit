@@ -56,7 +56,7 @@ from tests.agent_fakes import (
     until_marked,
 )
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
-from tests.habitat_hosts import built, opening, states
+from tests.habitat_hosts import ON, built, opening, states
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -257,7 +257,7 @@ async def rebuilding(
     rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config))
     board = Tasks(TaskBoard(), seen)
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
-    desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW)
+    desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW, habitats=ON)
     verification = checking((), PlacedSteps())
     verifier = Verifier(verification.verification, lambda: (), board, seen, tree)
     tracing = TaskTracing(telemetry if telemetry is not None else NoTelemetry())

@@ -33,6 +33,7 @@ from tests.agent_fakes import (
     statuses,
 )
 from tests.connection_helpers import quiet
+from tests.habitat_path import HOST_PATH
 
 CODE = TaskSpec(prompt="Add a flag.")
 
@@ -44,7 +45,11 @@ def notes(events: list[Event]) -> list[str]:
 
 async def test_opening_without_steps_queues_nothing_and_says_how_to_set_them_up() -> None:
     session, _, launcher = session_for(
-        claims_done, verification=no_steps(), tree=FakeTree(), check_at_startup=True
+        claims_done,
+        verification=no_steps(),
+        tree=FakeTree(),
+        check_at_startup=True,
+        habitats=HOST_PATH,
     )
     events = await quiet(payloads(session))
     await session.close()
@@ -60,6 +65,7 @@ async def test_opening_with_steps_queues_nothing() -> None:
         verification=checked(Steps(True, True)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
     )
     await events_until(session, agent_exited("startup-check"))
     await settled()
@@ -87,7 +93,7 @@ async def test_without_steps_a_triggered_super_review_runs_in_its_lane_with_no_w
 
 
 async def test_given_no_verification_opening_starts_nothing_and_runs_run() -> None:
-    session, _, launcher = session_for(claims_done, check_at_startup=True)
+    session, _, launcher = session_for(claims_done, check_at_startup=True, habitats=HOST_PATH)
     events = await run(session, CODE)
     await session.close()
 

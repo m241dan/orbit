@@ -4,7 +4,7 @@ check's and a named set's, each with its command, place, root and environment.""
 import asyncio
 from functools import partial
 
-from orbit.agent.application.ports import HostPlace
+from orbit.agent.application.ports import ContainerPlace, HostPlace
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.verification import CheckSet, VerificationStep
@@ -21,6 +21,7 @@ from tests.agent_fakes import (
     run,
     session_for,
 )
+from tests.habitat_path import HOST_PATH
 from tests.spawner_fakes import PassingSpawner, Spawn
 from tests.waiting import eventually
 
@@ -40,12 +41,35 @@ def assert_started(spawns: list[Spawn], commands: list[tuple[str, ...]], root: s
     ] == [STREAMS] * len(spawns)
 
 
-async def test_a_tasks_checks_start_through_the_spawner_on_the_host_in_the_tree() -> None:
+async def test_a_tasks_checks_start_through_the_spawner_each_in_a_container_of_its_own() -> None:
     spawner = PassingSpawner()
     tree = FakeTree()
     verification = checking((LINT, STEP), build_step_runner(spawner))
     session, _, _ = session_for(
         partial(claims_done, summary="Add it"), verification=verification, tree=tree
+    )
+
+    await run(session)
+
+    # In the habitat, a step gets only NO_COLOR beside its image's variables
+    # (docs/verification/steps.md#in-the-habitat).
+    assert [spawn.command for spawn in spawner.spawns] == [LINT.command, STEP.command]
+    first, second = (spawn.place for spawn in spawner.spawns)
+    assert isinstance(first, ContainerPlace) and isinstance(second, ContainerPlace)
+    assert (first.cwd, second.cwd) == (tree.path, tree.path)
+    assert first.container_id != second.container_id
+    assert [spawn.options.env for spawn in spawner.spawns] == [{"NO_COLOR": "1"}] * 2
+
+
+async def test_with_habitats_off_a_tasks_checks_start_through_the_spawner_on_the_host() -> None:
+    spawner = PassingSpawner()
+    tree = FakeTree()
+    verification = checking((LINT, STEP), build_step_runner(spawner))
+    session, _, _ = session_for(
+        partial(claims_done, summary="Add it"),
+        verification=verification,
+        tree=tree,
+        habitats=HOST_PATH,
     )
 
     await run(session)
@@ -56,7 +80,9 @@ async def test_a_tasks_checks_start_through_the_spawner_on_the_host_in_the_tree(
 async def test_the_startup_checks_steps_start_through_the_spawner_in_its_snapshot() -> None:
     spawner = PassingSpawner()
     verification = checking((LINT, STEP), build_step_runner(spawner))
-    session, _, _ = session_for(verification=verification, tree=FakeTree(), check_at_startup=True)
+    session, _, _ = session_for(
+        verification=verification, tree=FakeTree(), check_at_startup=True, habitats=HOST_PATH
+    )
 
     await events_until(session, agent_exited("startup-check"))
 

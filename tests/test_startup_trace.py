@@ -36,6 +36,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.habitat_path import HOST_PATH
 from tests.telemetry_helpers import Traced, traceparent_of
 
 
@@ -63,7 +64,11 @@ def steps_of(traced: Traced, parent: ReadableSpan) -> list[ReadableSpan]:
 def traced_session(traced: Traced, steps: Steps, tree: FakeTree) -> WorkspaceHost:
     """A session checking ``steps`` at startup in ``tree``, traced by ``traced``."""
     session, _, _ = session_for(
-        verification=checked(steps), tree=tree, check_at_startup=True, telemetry=traced.telemetry
+        verification=checked(steps),
+        tree=tree,
+        check_at_startup=True,
+        habitats=HOST_PATH,
+        telemetry=traced.telemetry,
     )
     return session
 
@@ -127,6 +132,7 @@ async def test_a_failing_check_adds_no_fix_while_the_coder_is_disabled() -> None
         verification=checked(Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         telemetry=traced.telemetry,
         roles={**ROLES, CODER: coder},
     )

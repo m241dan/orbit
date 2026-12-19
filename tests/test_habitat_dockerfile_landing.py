@@ -52,6 +52,7 @@ from tests.agent_fakes import (
     verifier_of,
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
+from tests.habitat_hosts import ON
 from tests.history_tree import ROOT, HistoryTree
 from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
@@ -151,7 +152,9 @@ async def landing(
     board = Tasks(TaskBoard(), seen)
     count = len(changes) if queued is None else queued
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(count)]
-    desk = desk_for(seen, *([claims_done] * len(changes)), tree=tree, triggers=NO_REVIEW)
+    desk = desk_for(
+        seen, *([claims_done] * len(changes)), tree=tree, triggers=NO_REVIEW, habitats=ON
+    )
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(
         board, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun

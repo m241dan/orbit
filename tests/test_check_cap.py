@@ -7,7 +7,7 @@ import asyncio
 import itertools
 from typing import Any
 
-from orbit.agent import ControlPlane, HostParts, Verification, WorkspaceHost
+from orbit.agent import ControlPlane, Verification, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.activity import CheckPlace
 from orbit.agent.domain.triggers import Trigger
@@ -31,11 +31,12 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     Steps,
-    agents_for,
     board_of,
+    build_host,
     claims_done,
 )
 from tests.connection_helpers import joined, say, taken
+from tests.habitat_path import HOST_PATH
 from tests.plane_fakes import idle, payloads
 from tests.waiting import eventually
 
@@ -48,19 +49,24 @@ def checked_workspace(
     and so on, checking at startup if ``check_at_startup``; ``options`` go to
     :func:`agents_for`, such as ``tree`` or ``sets``."""
     ids = itertools.count(1)
-    agents, _ = agents_for(
-        *scripts, root=f"/src/{name}", tokens=f"{name}-token", task_checks=(STEP,), **options
+    parts = {
+        "workspace": f"/src/{name}",
+        "workspace_id": name,
+        "new_id": lambda: f"{name}-{next(ids)}",
+        "verification": Verification(steps),
+        "check_at_startup": check_at_startup,
+        # The startup check, which the habitat's proof replaces, runs on the host path.
+        **({"habitats": HOST_PATH} if check_at_startup else {}),
+    }
+    host, _ = build_host(
+        *scripts,
+        root=f"/src/{name}",
+        tokens=f"{name}-token",
+        task_checks=(STEP,),
+        parts=parts,
+        **options,
     )
-    return WorkspaceHost(
-        HostParts(
-            agents=agents,
-            workspace=f"/src/{name}",
-            workspace_id=name,
-            new_id=lambda: f"{name}-{next(ids)}",
-            verification=Verification(steps),
-            check_at_startup=check_at_startup,
-        )
-    )
+    return host
 
 
 def gated(*results: bool) -> tuple[Steps, asyncio.Event]:

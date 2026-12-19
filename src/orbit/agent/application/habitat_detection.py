@@ -1,6 +1,7 @@
 """Detecting a workspace's habitat as it opens: finding its Dockerfile at the base commit,
 keeping the record saved when it still holds, and telling the frontends when it changes."""
 
+import asyncio
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 
@@ -55,6 +56,8 @@ class HabitatDetection:
     def __init__(self, parts: DetectionParts) -> None:
         self._parts = parts
         self._record: HabitatRecord | None = None
+        # Set once the first detection has ended, however, or what would run it has stopped.
+        self._detected = asyncio.Event()
         # How the proposal awaiting the owner, if any, is shown beside a record.
         self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
         # What acts on each record published, such as the work lane's wait for the habitat.
@@ -98,6 +101,18 @@ class HabitatDetection:
                 await self._detect(span)
             except (TreeFailed, StoreFailed) as exc:
                 span.error(f"The habitat couldn't be detected: {exc}", exc)
+            finally:
+                self._detected.set()
+
+    async def wait_detected(self) -> None:
+        """Wait until the first detection has ended, however it ended, so the record it read or
+        detected, if any, is held, or until :meth:`stop_waiting` is called."""
+        await self._detected.wait()
+
+    def stop_waiting(self) -> None:
+        """End the waits for the first detection, as what would run it has stopped, whether it
+        ran or not."""
+        self._detected.set()
 
     async def _detect(self, span: Span) -> None:
         """Detect the habitat, recording on ``span`` what it found and whether it changed.

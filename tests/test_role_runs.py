@@ -6,7 +6,7 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.agent_task import NO_STEPS
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.tools import HABITAT_TOOLS
+from orbit.agent.domain.tools import PEER_TOOLS
 from orbit.protocol import (
     CODER,
     NOT_CONFIGURED,
@@ -35,6 +35,7 @@ from tests.agent_fakes import (
     statuses,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 
 
 async def review(session: WorkspaceHost) -> list[Event]:
@@ -54,8 +55,11 @@ async def test_an_agent_is_launched_with_its_roles_instructions_and_tools() -> N
     await asyncio.wait_for(run(session), 5)
     [launch] = launcher.launches
     assert launch.instructions == ROLES["coder"].instructions
-    granted = tuple(tool for tool in ROLES["coder"].tools.orbit if tool not in HABITAT_TOOLS)
-    assert launch.tools == (*granted, "read_skill")
+    # Habitats on, the habitat's tools are granted too, but the peer tools, as its task is in
+    # no working pair (docs/habitats/needs.md, docs/habitats/pairs.md).
+    granted = tuple(tool for tool in ROLES["coder"].granted_tools if tool not in PEER_TOOLS)
+    assert launch.tools == granted
+    assert {"needs_habitat", "fetch_page", "read_skill"} <= set(granted)
 
 
 async def test_with_habitats_off_a_coder_isnt_granted_needs_habitat() -> None:
@@ -66,7 +70,7 @@ async def test_with_habitats_off_a_coder_isnt_granted_needs_habitat() -> None:
         return "completed"
 
     replies: list[Reply] = []
-    session, _, launcher = session_for(asks)
+    session, _, launcher = session_for(asks, habitats=HOST_PATH)
     events = await asyncio.wait_for(run(session), 5)
     [launch] = launcher.launches
     assert "needs_habitat" in ROLES["coder"].tools.orbit

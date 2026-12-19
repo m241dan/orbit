@@ -27,10 +27,12 @@ from tests.agent_fakes import (
     Steps,
     checking,
     claims_done,
+    counted_on,
     send,
     session_for,
     start,
 )
+from tests.habitat_path import HOST_PATH
 from tests.merge_hold_helpers import NO_REVIEW, SOAK, STRESS, Seen, SetSteps, parts_of, status
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
 from tests.waiting import eventually
@@ -62,6 +64,7 @@ async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> 
         read_checks=read,
         triggers=NO_REVIEW,
         check_at_startup=True,
+        habitats=HOST_PATH,
     )
     seen = Seen(session)
     await start(session, "Set up the checks.")  # Lands unverified, as no step is configured.
@@ -104,6 +107,7 @@ async def test_a_startup_check_running_as_the_steps_change_runs_again_over_the_n
         read_checks=ScriptedChecks(configured(LINT)),
         triggers=NO_REVIEW,
         check_at_startup=True,
+        habitats=HOST_PATH,
     )
     seen = Seen(session)
     await asyncio.wait_for(steps.held.wait(), 5)
@@ -157,6 +161,7 @@ async def test_the_hold_of_a_set_a_landing_removes_is_released() -> None:
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: holds.held)
 
@@ -181,6 +186,7 @@ async def test_a_landing_changing_only_the_sets_runs_and_holds_the_new_ones_with
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: holds.held)
 

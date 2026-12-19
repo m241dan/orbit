@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from orbit.agent import WorkspaceHost
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -28,9 +28,12 @@ from orbit.protocol import (
 from orbit.tracing import SpanEventName, SpanName
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
+    WORKSPACE,
+    FakeStore,
     FakeTree,
     board,
     claims_done,
+    counted_on,
     events_until,
     files,
     lane_of,
@@ -62,6 +65,8 @@ BUNDLE = {
 }
 """A docs bundle: three concepts, a plan, an unreadable file and the index."""
 UNREADABLE = "- docs/bad.md (unreadable: its front matter has no type)"
+SAMPLED = {"docs/a.md": 1, "docs/b.md": 2}
+"""The concepts sampled before, by the number of the review that last sampled each."""
 
 
 def knowledge_every(every: int, **others: Trigger) -> dict[str, Trigger]:
@@ -76,8 +81,9 @@ def sweep_every(every: int) -> Trigger:
 
 
 def bundled(tree: FakeTree, commit: str, bundle: Mapping[str, str] = BUNDLE) -> None:
-    """Have ``commit`` in ``tree`` track ``bundle``, its texts by path, and the code."""
-    tree.tracked[commit] = [*bundle, "src/a.py", "src/b.py"]
+    """Have ``commit`` in ``tree`` track ``bundle``, its texts by path, the code and the
+    habitat's Dockerfile, which a repository whose habitat is proven tracks."""
+    tree.tracked[commit] = [*bundle, "src/a.py", "src/b.py", "Dockerfile"]
     tree.files |= {(commit, path): text for path, text in bundle.items()}
 
 
@@ -104,6 +110,14 @@ def session(*scripts: Any, triggers: Mapping[str, Trigger], **options: Any) -> W
     return host
 
 
+def stored(count: SuperReviewCount) -> FakeStore:
+    """A store keeping ``count`` as the repository's, which a session counts on from as it
+    starts."""
+    store = FakeStore(workspace_id=WORKSPACE)
+    store.count = count
+    return store
+
+
 async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_in_turn() -> None:
     tree = FakeTree()
     bundled(tree, "c1")
@@ -115,8 +129,8 @@ async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_i
         tree=tree,
         triggers=knowledge_every(1),
         review_limits=ReviewLimits(knowledge_sample=1),
+        store=stored(SuperReviewCount(knowledge=KnowledgeCount({}, 3, SAMPLED))),
     )
-    lane_of(host).planner.knowledge = KnowledgeCount({}, 3, {"docs/a.md": 1, "docs/b.md": 2})
     events = await land(host, [], "one")
     [first] = knowledge_tasks(events)
     assert first.origin == KNOWLEDGE and first.task.prompt == (
@@ -130,7 +144,8 @@ async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_i
         f"{SINCE}\n- Change A\n\n{FILES}\n- src/a.py\n\n"
         f"{TOUCHED}\n- docs/a.md\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/b.md"
     )
-    assert tree.asked_changed == [("c1", "c2")]
+    # Each landing's habitat check asks what it changed since the base (docs/habitats/records.md).
+    assert tree.asked_changed == [("base", "c1"), ("base", "c2"), ("c1", "c2")]
     assert tree.asked_read == [("c1", tuple(BUNDLE)), ("c2", tuple(BUNDLE))]
     knowledge = lane_of(host).planner.knowledge
     assert knowledge == KnowledgeCount(
@@ -173,8 +188,13 @@ async def test_a_knowledge_review_lists_the_concepts_whose_globs_match_a_changed
 async def test_a_knowledge_review_moves_none_of_the_super_reviews_count() -> None:
     tree = FakeTree()
     bundled(tree, "c1")
-    host = session(claims_done, claims_done, tree=tree, triggers=knowledge_every(1))
-    lane_of(host).planner.last_super_commit = "s0"
+    host = session(
+        claims_done,
+        claims_done,
+        tree=tree,
+        triggers=knowledge_every(1),
+        store=stored(SuperReviewCount(last_super_commit="s0")),
+    )
     await land(host, [], "one")
     count = lane_of(host).planner.super_count
     assert (count.last_super_commit, count.super_reviews, count.sampled) == ("s0", 0, {})
@@ -196,6 +216,7 @@ async def test_a_super_review_after_knowledge_reviews_lists_every_commit_since_i
         triggers=knowledge_every(1, **{SUPER_REVIEW: super_review}),
         review_limits=ReviewLimits(super_sample=5, knowledge_sample=1),
     )
+    await counted_on(host)
     planner = lane_of(host).planner
     planner.last_super_commit = "s0"
     events = await land(host, [], "one")
@@ -218,6 +239,7 @@ async def test_bundle_present_holds_a_knowledge_review_back_until_the_commit_has
     bundled(tree, "c1", without_index)
     bundled(tree, "c2")
     host = session(*[claims_done] * 3, tree=tree, triggers=knowledge_every(2))
+    await counted_on(host)
     lane_of(host).planner.counts = {KNOWLEDGE: 1}
     events = await land(host, [], "one")
     assert knowledge_tasks(events) == []
@@ -229,9 +251,17 @@ async def test_bundle_present_holds_a_knowledge_review_back_until_the_commit_has
     assert lane_of(host).planner.counts == {KNOWLEDGE: 0}
 
 
+class UnlistedOnceMerged(FakeTree):
+    """A tree whose files git can't list once its work has merged: what a landing's habitat
+    check lists before it merges is listed (docs/habitats/records.md)."""
+
+    async def integrate(self) -> Merge:
+        self.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
+        return await super().integrate()
+
+
 async def test_a_knowledge_review_fires_though_git_cannot_list_what_its_commit_tracks() -> None:
-    tree = FakeTree()
-    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
+    tree = UnlistedOnceMerged()
     host = session(claims_done, claims_done, tree=tree, triggers=knowledge_every(1))
     events = await land(host, [], "one")
     [review] = knowledge_tasks(events)
@@ -326,6 +356,7 @@ async def test_a_knowledge_sweep_fires_after_fifty_landings_listing_every_concep
     tree = FakeTree()
     bundled(tree, "c1")
     host = session(claims_done, claims_done, tree=tree, triggers={SWEEP: SHIPPED_TRIGGERS[SWEEP]})
+    await counted_on(host)
     planner = lane_of(host).planner
     planner.counts = {SWEEP: 49}
     events = await land(host, [], "one")
@@ -344,7 +375,9 @@ async def test_bundle_present_holds_a_knowledge_sweep_back_without_the_index() -
     host = session(claims_done, tree=tree, triggers={SWEEP: sweep_every(1)})
     events = await land(host, [], "one")
     assert knowledge_tasks(events) == []
-    assert lane_of(host).planner.counts == {SWEEP: 1}  # Held back, it stays due.
+    # Held back, it stays due; the count the store keeps, read as the session opened, counts
+    # no super review (docs/habitats/records.md: the habitat path keeps a store).
+    assert lane_of(host).planner.counts == {SWEEP: 1, SUPER_REVIEW: 0}
 
 
 async def test_after_a_sweep_the_next_knowledge_review_samples_and_lists_as_without_it() -> None:
@@ -358,10 +391,11 @@ async def test_after_a_sweep_the_next_knowledge_review_samples_and_lists_as_with
         tree=tree,
         triggers=knowledge_every(2, **{SWEEP: sweep_every(1)}),
         review_limits=ReviewLimits(knowledge_sample=1),
+        store=stored(SuperReviewCount(knowledge=KnowledgeCount({KNOWLEDGE: "c0"}, 3, SAMPLED))),
     )
+    await counted_on(host)
     planner = lane_of(host).planner
     planner.counts = {KNOWLEDGE: 0, SWEEP: 0}
-    planner.knowledge = KnowledgeCount({KNOWLEDGE: "c0"}, 3, {"docs/a.md": 1, "docs/b.md": 2})
     events = await land(host, [], "one")
     assert planner.knowledge == KnowledgeCount(
         {KNOWLEDGE: "c0", SWEEP: "c1"}, 3, {"docs/a.md": 1, "docs/b.md": 2}
@@ -385,6 +419,7 @@ async def test_a_knowledge_review_fired_by_hand_reviews_the_base_and_restarts_on
     tree = FakeTree()
     bundled(tree, tree.base)
     host = session(claims_done, tree=tree, triggers=SHIPPED_TRIGGERS)
+    await counted_on(host)
     planner = lane_of(host).planner
     planner.counts = {KNOWLEDGE: 4, SWEEP: 7, SUPER_REVIEW: 3}
     planner.super_count = SuperReviewCount(3, "s0", 2, {"src/a.py": 1})
@@ -408,6 +443,7 @@ async def test_a_knowledge_sweep_fired_by_hand_lists_every_concept_at_the_base()
     tree = FakeTree()
     bundled(tree, tree.base)
     host = session(claims_done, tree=tree, triggers={SWEEP: SHIPPED_TRIGGERS[SWEEP]})
+    await counted_on(host)
     planner = lane_of(host).planner
     planner.counts = {SWEEP: 12}
     await send(host, FireTrigger(trigger=SWEEP))
@@ -423,6 +459,7 @@ async def test_a_knowledge_sweep_fired_by_hand_lists_every_concept_at_the_base()
 async def test_a_disabled_knowledge_review_fired_by_hand_is_refused_and_queues_nothing() -> None:
     off = SHIPPED_TRIGGERS[KNOWLEDGE].model_copy(update={"enabled": False})
     host = session(tree=FakeTree(), triggers={KNOWLEDGE: off})
+    await counted_on(host)
     lane_of(host).planner.counts = {KNOWLEDGE: 4}
     await send(host, FireTrigger(trigger=KNOWLEDGE))
     events = await events_until(host, of_type(CommandRefused))
@@ -439,6 +476,7 @@ async def test_a_knowledge_review_asked_of_the_lane_with_its_trigger_disabled_qu
     off = SHIPPED_TRIGGERS[KNOWLEDGE].model_copy(update={"enabled": False})
     tree = FakeTree()
     host = session(tree=tree, triggers={KNOWLEDGE: off})
+    await counted_on(host)
     lane_of(host).planner.counts = {KNOWLEDGE: 4}
     await lane_of(host).knowledge_review(KNOWLEDGE)
     await settled()
@@ -459,8 +497,9 @@ async def test_without_reviews_a_knowledge_review_is_refused() -> None:
 
 async def test_a_knowledge_review_by_hand_is_skipped_when_the_base_commit_cannot_be_read() -> None:
     tree = FakeTree()
-    tree.failures["base_commit"] = TreeFailed("git rev-parse failed: unknown revision")
     host = session(tree=tree, triggers={KNOWLEDGE: SHIPPED_TRIGGERS[KNOWLEDGE]})
+    await counted_on(host)
+    tree.failures["base_commit"] = TreeFailed("git rev-parse failed: unknown revision")
     lane_of(host).planner.counts = {KNOWLEDGE: 4}
     await send(host, FireTrigger(trigger=KNOWLEDGE))
     events = await events_until(host, of_type(ErrorOccurred))

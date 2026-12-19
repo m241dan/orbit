@@ -103,6 +103,7 @@ from tests.agent_fakes import (
     verified,
     verifier_of,
 )
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
 
@@ -485,7 +486,9 @@ def step_fixer(root: Path) -> Callable[[Call], Awaitable[TurnEndReason]]:
 async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -> None:
     steps = tuple(file_step(tmp_path / name, name) for name in ("lint", "types", "tests"))
     session, _, launcher = session_for(
-        step_fixer(tmp_path), verification=checking(steps, build_step_runner(HostSpawner()))
+        step_fixer(tmp_path),
+        verification=checking(steps, build_step_runner(HostSpawner())),
+        habitats=HOST_PATH,  # Its steps run through the host's spawner.
     )
     events = await asyncio.wait_for(run(session), 10)
 

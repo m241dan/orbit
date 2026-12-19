@@ -49,6 +49,7 @@ from tests.agent_fakes import (
     claims_done,
     desk_for,
 )
+from tests.habitat_path import HOST_PATH
 from tests.lane_fakes import WITH_SECURITY, Gate, audit, no_work, running
 from tests.waiting import eventually
 
@@ -109,7 +110,7 @@ class Lane:
     ) -> LaneRunner:
         """A runner of the lane whose agents play ``scripts``, in ``tree`` if given, running
         ``work`` if given; :attr:`stopped` is set whenever it stops."""
-        desk = desk_for(self.publish, *scripts, tree=tree, roles=WITH_SECURITY)
+        desk = desk_for(self.publish, *scripts, tree=tree, roles=WITH_SECURITY, habitats=HOST_PATH)
         runner = LaneRunner("security", {"security"}, self.parts(desk), work)
         runner.on_stopped(self.stopped.set)
         return runner

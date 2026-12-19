@@ -47,6 +47,7 @@ from tests.agent_fakes import (
     agents_for,
     attach_to,
     chats,
+    split_on_habitat_path,
 )
 from tests.batch_fakes import FakeBatchStore
 from tests.connection_helpers import say, taken
@@ -68,23 +69,25 @@ def batch_host(
     ``<name>-2`` and so on and kept in a store of its own holding the sessions ``saved``,
     those ``elsewhere`` open in another orbit, read-only if another ``owner`` owns it, its
     repository's ``lock`` tried every :data:`LOCK_RETRY` to take it over, and its launcher."""
-    agents, launcher = agents_for(root=f"/src/{name}", tokens=f"{name}-token")
-    launcher.planner_turns = [chats] * TURNS
-    numbers = itertools.count(1)
-    store = FakeStore()
+    store = FakeStore(workspace_id=name)
     store.saved.extend(saved)
     store.elsewhere.update(elsewhere)
+    agent_options, host_options = split_on_habitat_path(
+        {"root": f"/src/{name}", "workspace_id": name, "store": store}
+    )
+    agents, launcher = agents_for(tokens=f"{name}-token", **agent_options)
+    launcher.planner_turns = [chats] * TURNS
+    numbers = itertools.count(1)
     host = WorkspaceHost(
         HostParts(
             agents=agents,
             workspace=f"/src/{name}",
-            workspace_id=name,
             new_id=lambda: f"{name}-{next(numbers)}",
             owner=owner,
             lock=lock,
             lock_retry=LOCK_RETRY,
-            store=store,
             clock=Ticks(),
+            **host_options,
         )
     )
     return host, launcher
@@ -94,16 +97,18 @@ def coderless_host(name: str) -> WorkspaceHost:
     """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, whose coder role
     is disabled, so it refuses every task for it."""
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
-    agents, _ = agents_for(root=f"/src/{name}", tokens=f"{name}-token", roles=roles)
+    agent_options, host_options = split_on_habitat_path(
+        {"root": f"/src/{name}", "workspace_id": name, "roles": roles}
+    )
+    agents, _ = agents_for(tokens=f"{name}-token", **agent_options)
     numbers = itertools.count(1)
     return WorkspaceHost(
         HostParts(
             agents=agents,
             workspace=f"/src/{name}",
-            workspace_id=name,
             new_id=lambda: f"{name}-{next(numbers)}",
-            store=FakeStore(),
             clock=Ticks(),
+            **host_options,
         )
     )
 

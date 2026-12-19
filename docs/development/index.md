@@ -12,3 +12,5 @@
 - [Execution](execution.md): `orbit.execution`'s helpers for how work runs.
 - [Profiling](profiling.md): `--profile` and the logs of a blocked event loop.
 - [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` says over ACP for the tests.
+- [Tests on the habitat path](habitat-path-tests.md): `LocalRuntime`, the shared factories
+  building with habitats on, and the opt-out for tests of host-path code.

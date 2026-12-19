@@ -8,6 +8,7 @@ from typing import Any, Literal
 import pytest
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
@@ -52,6 +53,7 @@ from tests.agent_fakes import (
     REVIEW,
     ROLES,
     TRIGGERS,
+    WORKSPACE,
     Call,
     FakeTree,
     Script,
@@ -61,6 +63,7 @@ from tests.agent_fakes import (
     board,
     board_of,
     claims_done,
+    counted_on,
     events_until,
     files,
     gives_up,
@@ -78,6 +81,8 @@ from tests.agent_fakes import (
     super_every,
     verified,
 )
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
+from tests.habitat_path import HOST_PATH, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -128,7 +133,7 @@ def latest_board(events: list[Event]) -> tuple[TaskState, ...]:
 
 
 async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_turn() -> None:
-    tree = FakeTree()
+    tree, checkouts = FakeTree(), FakeCheckouts()
     session, _, launcher = session_for(
         claims_done,
         claims_done,
@@ -136,6 +141,7 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
         reviewers=(suggests("Add tests", "Rename x"), suggests()),
         tree=tree,
         review=True,
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
@@ -154,10 +160,13 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
     assert suggestion.task.prompt == "Add tests\n\nPlease add tests."
     assert suggestion.task.settings.tool_access == "full"  # The coder role's default.
     assert batch_review.task.prompt.startswith("Review the 2 commits made for review batch-1")
-    assert tree.snapshots == ["c1", "c3"]
-    assert tree.dropped == ["/work/review-c1", "/work/review-c3"]
+    # Each review works in a checkout of its commit made from the mirror, dropped after
+    # (docs/habitats/mounts.md).
+    first, second = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1", f"{CHECKOUTS}/{WORKSPACE}/snapshot-2"
+    assert checkouts.made == [(first, "c1"), (second, "c3")]
+    assert checkouts.dropped == [first, second] and tree.snapshots == []
     review_launches = [la for la in launcher.launches if la.agent.role == "reviewer"]
-    assert [la.cwd for la in review_launches] == ["/work/review-c1", "/work/review-c3"]
+    assert [la.cwd for la in review_launches] == [first, second]
 
 
 async def coder_prompts_once_filed_at(place: Literal["next", "end"]) -> list[str]:
@@ -335,7 +344,9 @@ async def test_a_crashing_reviewer_still_has_its_snapshot_dropped() -> None:
         raise RuntimeError("reviewer fell over")
 
     tree = FakeTree()
-    session, _, _ = session_for(claims_done, reviewers=(crashes,), tree=tree, review=True)
+    session, _, _ = session_for(
+        claims_done, reviewers=(crashes,), tree=tree, review=True, habitats=HOST_PATH
+    )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.status for t in board(events)] == ["completed", "error"]
@@ -345,7 +356,9 @@ async def test_a_crashing_reviewer_still_has_its_snapshot_dropped() -> None:
 async def test_a_snapshot_that_cannot_be_dropped_leaves_the_review_completed() -> None:
     tree = FakeTree()
     tree.failures["drop"] = TreeFailed("git worktree remove failed")
-    session, _, _ = session_for(claims_done, reviewers=(suggests(),), tree=tree, review=True)
+    session, _, _ = session_for(
+        claims_done, reviewers=(suggests(),), tree=tree, review=True, habitats=HOST_PATH
+    )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.status for t in board(events)] == ["completed", "completed"]
@@ -405,7 +418,9 @@ async def test_closing_stops_a_running_review() -> None:
         raise AssertionError("unreachable")
 
     tree = FakeTree()
-    session, _, _ = session_for(claims_done, reviewers=(endless,), tree=tree, review=True)
+    session, _, _ = session_for(
+        claims_done, reviewers=(endless,), tree=tree, review=True, habitats=HOST_PATH
+    )
     await start(session)
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
@@ -545,7 +560,9 @@ async def test_a_review_queued_while_another_waits_is_not_told_of_that_review() 
     assert "Review commit" not in reviews[1].split("\n", 1)[1]
 
 
-def super_reviewing_every_two(gate: asyncio.Event, tree: FakeTree) -> WorkspaceHost:
+def super_reviewing_every_two(
+    gate: asyncio.Event, tree: FakeTree, checkouts: FakeCheckouts
+) -> WorkspaceHost:
     """A session in ``tree`` whose super review is due every two of the user's commits, whose
     first commit's review waits for ``gate``, and whose super review's Style lens raises a
     finding its merge pass files, that suggestion's batch then reviewed by Style."""
@@ -571,6 +588,7 @@ def super_reviewing_every_two(gate: asyncio.Event, tree: FakeTree) -> WorkspaceH
         tree=tree,
         review=True,
         triggers=super_every(2),
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
     )
     return session
 
@@ -586,8 +604,8 @@ def lenses_of(tasks: Sequence[TaskState]) -> list[tuple[str, str, str | None]]:
 
 async def test_every_so_many_of_the_users_commits_the_whole_codebase_is_super_reviewed() -> None:
     gate = asyncio.Event()
-    tree = FakeTree()
-    session = super_reviewing_every_two(gate, tree)
+    tree, checkouts = FakeTree(), FakeCheckouts()
+    session = super_reviewing_every_two(gate, tree, checkouts)
     events = await _landed_two_while_the_first_review_waited(session, gate)
     seen = _roles_seen(events)
     assert not seen & set(SUPER_LENS_REVIEWERS)  # Due at c2, but a review was pending.
@@ -602,17 +620,22 @@ async def test_every_so_many_of_the_users_commits_the_whole_codebase_is_super_re
     ]
     [suggestion] = [t for t in tasks if t.batch]
     assert (suggestion.origin, suggestion.round) == ("super-merge-pass", 1)
-    assert "c3" in tree.snapshots
+    # Its lenses work in checkouts of c3 made from the mirror (docs/habitats/mounts.md).
+    assert "c3" in [commit for _, commit in checkouts.made]
 
 
 async def test_a_super_review_can_be_asked_for_before_any_task_ran() -> None:
     # The coder's tree doesn't exist yet, so its head can't be read; the base's commit can.
-    tree = FakeTree()
-    session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    tree, checkouts = FakeTree(), FakeCheckouts()
+    session, _, _ = session_for(
+        *LENSES, tree=tree, review=True, habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR)
+    )
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.task.role for t in board(events)] == list(SUPER_LENS_REVIEWERS)
-    assert tree.snapshots == [tree.base] * len(SUPER_LENS_REVIEWERS) and tree.prepared == []
+    # Its lenses work in checkouts of the base made from the mirror (docs/habitats/mounts.md).
+    made = [commit for _, commit in checkouts.made]
+    assert made == [tree.base] * len(SUPER_LENS_REVIEWERS) and tree.prepared == []
     assert not any(isinstance(e, ErrorOccurred) for e in events)
 
 
@@ -675,19 +698,22 @@ async def test_a_super_review_due_lists_the_commits_since_the_last() -> None:
         review=True,
         triggers=super_every(1),
     )
+    await counted_on(session)
     lane_of(session).planner.last_super_commit = "s0"
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert super_task(events).task.prompt.endswith(f"{SINCE_SUPER}\n- Add D\n\n{FILES}\n- d.py")
     # Up to the commit it reviews, not the base's; c1's own review asks up to the base's.
     assert tree.asked_since == [("s0", "c1"), ("c1", None)]
-    assert tree.asked_changed == [("s0", "c1")]
+    # The landing's habitat check asks what it changed since the base (docs/habitats/records.md).
+    assert tree.asked_changed == [("base", "c1"), ("s0", "c1")]
     assert lane_of(session).planner.last_super_commit == "c1"
 
 
 async def test_a_super_review_with_nothing_landed_since_the_last_lists_no_commits() -> None:
     tree = FakeTree()
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
     lane_of(session).planner.last_super_commit = "s1"
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -706,6 +732,7 @@ async def test_a_super_review_whose_commits_since_cannot_be_listed_is_queued_wit
     tree.changed["s1"] = ["d.py"]
     tree.failures[method] = TreeFailed("git failed: bad revision")
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
     lane_of(session).planner.last_super_commit = "s1"
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -750,6 +777,7 @@ async def test_a_super_review_samples_no_file_changed_since_the_last() -> None:
     tree.changed["s1"] = ["src/a.py"]
     tree.tracked[tree.base] = TRACKED
     session, _, _ = session_for(*LENSES, tree=tree, review=True, skill_mappings=SRC)
+    await counted_on(session)
     lane_of(session).planner.last_super_commit = "s1"
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -778,8 +806,9 @@ async def test_a_super_review_whose_tracked_files_cannot_be_listed_has_no_sample
     tree = FakeTree()
     tree.since["s1"] = ["Add D"]
     tree.tracked[tree.base] = TRACKED
-    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
     lane_of(session).planner.last_super_commit = "s1"
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -795,6 +824,7 @@ async def test_a_super_review_whose_commits_since_cannot_be_listed_still_samples
     tree.tracked[tree.base] = ["src/a.py"]
     tree.failures["landed_since"] = TreeFailed("git log failed: bad revision")
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
     lane_of(session).planner.last_super_commit = "s1"
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -812,6 +842,7 @@ async def test_successive_super_reviews_sample_the_files_sampled_longest_ago() -
         review_limits=ReviewLimits(super_sample=1),
     )
     sampled = {"src/a.py": 1, "src/b.cpp": 3}
+    await counted_on(session)
     lane_of(session).planner.super_count = SuperReviewCount(super_reviews=3, sampled=sampled)
     events: list[Event] = []
     prompts: list[str] = []
@@ -829,6 +860,7 @@ async def test_a_super_review_forgets_the_sampled_files_no_longer_tracked() -> N
     tree = FakeTree()
     tree.tracked[tree.base] = ["src/a.py"]
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
     lane_of(session).planner.super_count = SuperReviewCount(super_reviews=1, sampled={"gone.py": 1})
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     await asyncio.wait_for(settle(session), 10)
@@ -837,8 +869,9 @@ async def test_a_super_review_forgets_the_sampled_files_no_longer_tracked() -> N
 
 async def test_a_super_review_whose_tracked_files_cannot_be_listed_keeps_the_record() -> None:
     tree = FakeTree()
-    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
     lane_of(session).planner.super_count = SuperReviewCount(super_reviews=1, sampled={"a.py": 1})
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     await asyncio.wait_for(settle(session), 10)
@@ -848,8 +881,9 @@ async def test_a_super_review_whose_tracked_files_cannot_be_listed_keeps_the_rec
 
 async def test_a_super_review_is_skipped_when_the_base_commit_cannot_be_read() -> None:
     tree = FakeTree()
-    tree.failures["base_commit"] = TreeFailed("git rev-parse failed: unknown revision")
     session, _, _ = session_for(*LENSES, tree=tree, review=True)
+    await counted_on(session)
+    tree.failures["base_commit"] = TreeFailed("git rev-parse failed: unknown revision")
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session, until=_errored), 10)
     message = "Super review skipped: git rev-parse failed: unknown revision"
@@ -988,14 +1022,20 @@ async def test_a_review_ending_as_the_session_closes_starts_no_work(
 
 
 class _HeldTree(FakeTree):
-    """A coder tree whose head, once work is committed, is read only after ``release``."""
+    """A coder tree whose head, once work is merged, is read only after ``release``: what the
+    landing's habitat check reads before it merges is read at once (docs/habitats/records.md)."""
 
     def __init__(self) -> None:
         super().__init__()
         self.heading, self.release = asyncio.Event(), asyncio.Event()
+        self.merged = asyncio.Event()
+
+    async def integrate(self) -> Merge:
+        self.merged.set()
+        return await super().integrate()
 
     async def head(self) -> str:
-        if self.commits:
+        if self.merged.is_set():
             self.heading.set()
             await self.release.wait()
         return await super().head()
@@ -1170,7 +1210,12 @@ async def test_a_snapshot_that_fails_errors_the_review_and_the_next_review_still
     tree = FakeTree()
     tree.failures["snapshot"] = TreeFailed("git worktree add failed: no space left")
     session, _, _ = session_for(
-        claims_done, claims_done, reviewers=(suggests(),), tree=tree, review=True
+        claims_done,
+        claims_done,
+        reviewers=(suggests(),),
+        tree=tree,
+        review=True,
+        habitats=HOST_PATH,
     )
     await start(session, "one", "two")
     events = await asyncio.wait_for(settle(session), 10)
@@ -1306,7 +1351,8 @@ async def test_a_batch_review_is_told_what_landed_since_its_last_commit() -> Non
 
 async def test_a_review_of_a_commit_samples_no_files() -> None:
     tree = FakeTree()
-    tree.tracked["c1"] = TRACKED
+    # With the habitat's Dockerfile, which the base tracks too (docs/habitats/records.md).
+    tree.tracked["c1"] = [*TRACKED, "Dockerfile"]
     session, _, _ = session_for(claims_done, reviewers=(suggests(),), tree=tree, review=True)
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
@@ -1422,7 +1468,7 @@ async def test_a_project_review_triggers_review_cant_be_edited_and_starts_as_que
 async def test_an_unexpected_error_in_the_review_lane_is_reported() -> None:
     tree = FakeTree()
     tree.failures["snapshot"] = ValueError("the lane tripped")
-    session, _, _ = session_for(claims_done, tree=tree, review=True)
+    session, _, _ = session_for(claims_done, tree=tree, review=True, habitats=HOST_PATH)
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     message = "The review lane stopped on an unexpected error: the lane tripped"

@@ -5,6 +5,7 @@ through ``super-fix-review``, with Bugs and Tests; and a task a session saved wa
 ``super-reviewer`` is cancelled as it opens."""
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 from orbit.agent import WorkspaceHost
@@ -56,8 +57,13 @@ from tests.task_rows_helpers import reread
 SUPER_TASKS = [(role, SUPER_REVIEW, None, "completed") for role in SUPER_LENS_REVIEWERS]
 """The three lens tasks a super review queues, as they end."""
 
-ONE_ROUND = ReviewLimits(rounds=1)
-"""Review limits pausing review after round 1, so a super review's batch isn't reviewed."""
+ONE_AT_A_TIME = ReviewLimits(slots=1)
+"""Review limits running one review at a time, so the lenses play their scripts in the order
+they're queued, rather than as their runs happen to start."""
+
+ONE_ROUND = replace(ONE_AT_A_TIME, rounds=1)
+"""Review limits pausing review after round 1, so a super review's batch isn't reviewed, running
+one review at a time."""
 
 
 def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
@@ -149,6 +155,7 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
         claims_done,  # Tests,
         claims_done,  # and Drift.
         reviewers=(files("Share the parser", ["F1"], []),),
+        review_limits=ONE_AT_A_TIME,
     )
     tasks = await super_reviewed(session)
 

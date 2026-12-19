@@ -48,6 +48,7 @@ from orbit.tracing import SpanName
 from tests.agent_fakes import (
     OWNER,
     ROLES,
+    WORKSPACE,
     Call,
     FakeLock,
     FakeTree,
@@ -71,8 +72,13 @@ from tests.agent_fakes import (
     snapshot_of,
     turns_of,
 )
+from tests.habitat_fakes import CHECKOUTS
 from tests.lane_fakes import SECURITY, WITH_SECURITY, audit
 from tests.telemetry_helpers import Traced
+
+SNAPSHOT = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
+"""Where a role working on a snapshot runs: in a checkout of the base made from the mirror
+(docs/habitats/mounts.md)."""
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
@@ -151,7 +157,7 @@ async def test_a_task_in_a_lane_of_its_own_starts_at_once_beside_a_coder_task() 
     }
     assert [(la.agent.role, la.cwd) for la in launcher.launches] == [
         ("coder", "/work/coder"),
-        ("security", "/work/review-base"),
+        ("security", SNAPSHOT),
     ]
     held.let("security")
     events = await events_until(session, idle("security"))
@@ -453,9 +459,7 @@ async def test_the_review_lane_runs_the_other_roles_in_its_lane() -> None:
     )
     await send(session, AddTask(task=AUDIT))
     await events_until(session, idle("review"))
-    assert [(la.agent.role, la.cwd) for la in launcher.launches] == [
-        ("auditor", "/work/review-base")
-    ]
+    assert [(la.agent.role, la.cwd) for la in launcher.launches] == [("auditor", SNAPSHOT)]
     assert state_of(session, "1").status == "completed"
     await session.close()
 

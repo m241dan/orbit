@@ -56,6 +56,7 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
+from tests.habitat_path import HOST_PATH
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -259,7 +260,9 @@ async def test_cancelled_while_it_waits_to_run_again_it_runs_nothing_more() -> N
 
 async def test_the_startup_check_reports_a_step_killed_every_time_as_its_failure() -> None:
     steps = Steps(True, KILLED, KILLED, KILLED)
-    session, _, _ = session_for(verification=checked(steps), check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH
+    )
 
     events = await events_until(session, agent_exited("startup-check"))
     await session.close()

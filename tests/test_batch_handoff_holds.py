@@ -6,7 +6,7 @@ that fails to land counts failed, however its session's state is told meanwhile.
 import itertools
 from datetime import UTC, datetime
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.outbox import TRANSCRIPT_LENGTH
 from orbit.agent.application.ports import Merge, ReadFailed
 from orbit.agent.domain.merge_holds import Hold
@@ -26,8 +26,8 @@ from tests.agent_fakes import (
     FakeStore,
     ScriptedLauncher,
     Ticks,
-    agents_for,
     board_of,
+    build_host,
     chats,
     checking,
     claims_done,
@@ -61,7 +61,16 @@ def hub_host(
     its stress set, which holds merges, passing when run, and its launcher, whose ``coders``
     each claim their task done."""
     checks = checking((LINT,), steps or SetSteps(stress=[True]))
-    agents, launcher = agents_for(
+    numbers = itertools.count(1)
+    parts = {
+        "workspace": "/src/hub",
+        "workspace_id": "hub",
+        "new_id": lambda: f"hub-{next(numbers)}",
+        "store": store,
+        "clock": Ticks(),
+        "verification": checks.verification,
+    }
+    host, launcher = build_host(
         *[claims_done] * coders,
         root="/src/hub",
         tokens="hub-token",
@@ -69,20 +78,9 @@ def hub_host(
         sets=(STRESS,),
         triggers=NO_REVIEW,
         tree=tree,
+        parts=parts,
     )
     launcher.planner_turns = [chats] * TURNS
-    numbers = itertools.count(1)
-    host = WorkspaceHost(
-        HostParts(
-            agents=agents,
-            workspace="/src/hub",
-            workspace_id="hub",
-            new_id=lambda: f"hub-{next(numbers)}",
-            store=store,
-            clock=Ticks(),
-            verification=checks.verification,
-        )
-    )
     return host, launcher
 
 

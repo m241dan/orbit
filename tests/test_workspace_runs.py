@@ -1,7 +1,10 @@
 """Each task runs in its role's workspace: a role working in none in an empty temporary directory
 gone once its task ends, however it does; one in the checkout in the workspace's root; one on a
 snapshot in a fresh snapshot of the base, dropped after; the built-in roles where they always
-have. The planner keeps one such directory for its whole conversation, gone once it ends."""
+have. The planner keeps one such directory for its whole conversation, gone once it ends.
+
+The tests of where roles work on the host run with habitats off; with them on, every run works in
+checkouts of the mirror (docs/habitats/mounts.md)."""
 
 import asyncio
 from typing import Any
@@ -85,6 +88,7 @@ from tests.habitat_hosts import (
     proven_store,
     tree_tracking,
 )
+from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 
@@ -102,7 +106,7 @@ def sketch(prompt: str = "Sketch it.") -> TaskSpec:
 async def test_a_role_working_in_none_runs_in_a_temporary_directory_gone_after_its_task() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
     session, _, launcher = session_for(
-        claims_done, roles=sketcher("none"), tree=tree, temp_dirs=temp_dirs
+        claims_done, roles=sketcher("none"), tree=tree, temp_dirs=temp_dirs, habitats=HOST_PATH
     )
     await send(session, AddTask(task=sketch()))
     events = await events_until(session, idle("sketch"))
@@ -181,7 +185,12 @@ async def test_with_habitats_a_task_whose_workroom_cant_be_made_ends_in_error() 
 async def test_a_role_working_in_the_checkout_runs_in_the_workspaces_root() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
     session, _, launcher = session_for(
-        claims_done, roles=sketcher("checkout"), tree=tree, root="/src/app", temp_dirs=temp_dirs
+        claims_done,
+        roles=sketcher("checkout"),
+        tree=tree,
+        root="/src/app",
+        temp_dirs=temp_dirs,
+        habitats=HOST_PATH,
     )
     await send(session, AddTask(task=sketch()))
     await events_until(session, idle("sketch"))
@@ -193,7 +202,7 @@ async def test_a_role_working_in_the_checkout_runs_in_the_workspaces_root() -> N
 async def test_a_role_on_a_snapshot_gets_a_fresh_one_of_the_base_dropped_after_its_run() -> None:
     tree = FakeTree()
     session, _, launcher = session_for(
-        claims_done, claims_done, roles=sketcher("snapshot"), tree=tree
+        claims_done, claims_done, roles=sketcher("snapshot"), tree=tree, habitats=HOST_PATH
     )
     for prompt in ("First.", "Second."):
         await send(session, AddTask(task=sketch(prompt)))
@@ -207,7 +216,12 @@ async def test_a_role_on_a_snapshot_gets_a_fresh_one_of_the_base_dropped_after_i
 async def test_a_role_working_in_none_in_the_work_lane_runs_there_and_lands_nothing() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
     session, _, launcher = session_for(
-        claims_done, claims_done, roles=sketcher("none", "work"), tree=tree, temp_dirs=temp_dirs
+        claims_done,
+        claims_done,
+        roles=sketcher("none", "work"),
+        tree=tree,
+        temp_dirs=temp_dirs,
+        habitats=HOST_PATH,
     )
     await send(session, AddTask(task=sketch()))
     await send(session, AddTask(task=TaskSpec(prompt="Code it.")))
@@ -226,7 +240,9 @@ async def test_a_role_working_in_none_in_the_work_lane_runs_there_and_lands_noth
 
 async def test_coder_tasks_run_in_the_coders_tree_and_the_planner_in_the_checkout() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
-    session, _, launcher = session_for(claims_done, tree=tree, root="/src/app", temp_dirs=temp_dirs)
+    session, _, launcher = session_for(
+        claims_done, tree=tree, root="/src/app", temp_dirs=temp_dirs, habitats=HOST_PATH
+    )
     launcher.planner_turns = [chats]
     await plan(session, "Plan it.")
     await send(session, AddTask(task=TaskSpec(prompt="Code it.")))
@@ -321,7 +337,7 @@ async def test_a_reset_reads_the_planners_workspace_again() -> None:
 
 async def test_a_planner_on_a_snapshot_keeps_one_snapshot_until_closed() -> None:
     tree = FakeTree()
-    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree)
+    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, habitats=HOST_PATH)
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan it.")
     await plan(session, "And then?")
@@ -334,7 +350,7 @@ async def test_a_planner_on_a_snapshot_keeps_one_snapshot_until_closed() -> None
 async def test_a_planners_snapshot_left_over_at_close_is_reported_not_raised() -> None:
     tree = FakeTree()
     tree.failures["drop"] = TreeFailed("worktree locked")
-    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree)
+    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, habitats=HOST_PATH)
     launcher.planner_turns = [chats]
     await plan(session, "Plan it.")
     await session.close()
@@ -418,7 +434,9 @@ async def reviewed(
 ) -> list[str]:
     """Where a reviewing session's agents, playing ``scripts`` or, as reviewers, ``reviewers``,
     ran ``task``, which the user added, with ``options`` for :func:`session_for`."""
-    session, _, launcher = session_for(*scripts, reviewers=reviewers, review=True, **options)
+    session, _, launcher = session_for(
+        *scripts, reviewers=reviewers, review=True, habitats=HOST_PATH, **options
+    )
     await send(session, AddTask(task=task))
     await events_until(session, idle("review"))
     await session.close()

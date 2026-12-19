@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import Reply, StoreFailed
@@ -53,6 +53,7 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     Ticks,
     agents_for,
+    build_host,
     chats,
     events_until,
     halt_of,
@@ -475,12 +476,9 @@ async def test_cancelling_the_consulted_turn_tells_the_asker_it_was_cancelled() 
 def consulting_host(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """A session saved in ``store``, as ``session-1`` and so on, whose planner consults the
     experimenter."""
-    agents, launcher = agents_for(roles=CONSULTING)
     ids = iter(f"session-{n}" for n in range(1, 100))
-    host = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids))
-    )
-    return host, launcher
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
+    return build_host(roles=CONSULTING, parts=parts)
 
 
 PENDING = SavedConsultation(number=1, asker=PLANNER, consultant=EXPERIMENTER, title="Check X")
@@ -616,11 +614,9 @@ async def test_a_switch_saves_the_consultations_left_pending_as_switched_away_fr
         **CONSULTING,
         PLANNER: CONSULTING_PLANNER.model_copy(update={"consult_limit_per_hour": 1}),
     }
-    agents, launcher = agents_for(roles=roles)
     ids = iter(f"session-{n}" for n in range(1, 100))
-    session = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids))
-    )
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
+    session, launcher = build_host(roles=roles, parts=parts)
     launcher.planner_turns = [consults("Check W", "Check X", heard=[]), chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1", 2))  # The reply to "Check W" heard.
@@ -642,11 +638,9 @@ async def pending_while(
         **CONSULTING,
         PLANNER: CONSULTING_PLANNER.model_copy(update={"consult_limit_per_hour": 1}),
     }
-    agents, launcher = agents_for(roles=roles)
     ids = iter(f"session-{n}" for n in range(1, 100))
-    session = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids))
-    )
+    parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
+    session, launcher = build_host(roles=roles, parts=parts)
     launcher.planner_turns = [consults("Check W", "Check X", heard=[]), chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1", 2))

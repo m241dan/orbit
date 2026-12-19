@@ -32,6 +32,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import quiet
+from tests.habitat_path import HOST_PATH
 
 HELLO = Trigger(
     on="session_started", role=CODER, prompt="Say hello", when={"verification": "configured"}
@@ -60,6 +61,7 @@ async def test_with_the_startup_check_trigger_disabled_opening_runs_nothing() ->
         verification=checked(steps),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         triggers=switched_off("startup-check"),
     )
     events = await quiet(payloads(session))
@@ -74,6 +76,7 @@ async def test_with_the_startup_fix_trigger_disabled_a_failing_step_adds_no_draf
         verification=checked(Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         triggers=switched_off("startup-fix"),
     )
     events = await events_until(session, agent_exited("startup-check"))
@@ -104,6 +107,7 @@ async def test_opening_queues_the_task_of_the_project_trigger_taking_its_verific
         verification=verification_for(state),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         triggers=triggers,
     )
     [changed] = [
@@ -117,7 +121,7 @@ async def test_opening_queues_the_task_of_the_project_trigger_taking_its_verific
 
 
 async def test_without_steps_opening_runs_no_check() -> None:
-    session, _, _ = session_for(tree=FakeTree(), check_at_startup=True)
+    session, _, _ = session_for(tree=FakeTree(), check_at_startup=True, habitats=HOST_PATH)
     events = await quiet(payloads(session))
     await session.close()
 
@@ -130,6 +134,7 @@ async def test_switching_sessions_runs_neither_the_check_nor_the_project_trigger
         verification=checked(steps),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         store=FakeStore(),
         triggers={**TRIGGERS, "hello": HELLO},
     )
@@ -150,6 +155,7 @@ async def test_a_read_only_session_raises_no_session_started() -> None:
         verification=checked(Steps(True, True)),
         tree=FakeTree(),
         check_at_startup=True,
+        habitats=HOST_PATH,
         owner=OWNER,
         triggers={**TRIGGERS, "hello": HELLO},
     )

@@ -72,6 +72,7 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import EARLIER, stored, workspace
 from tests.connection_helpers import envelopes, joined, received, say
+from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.session_builders import OPEN, store_logging
 
@@ -301,7 +302,9 @@ async def test_a_connection_made_once_the_control_plane_closed_ends_and_ignores_
 async def test_the_startup_check_runs_once_for_the_first_connection_only() -> None:
     steps = Steps(True, True)
     tree = FakeTree()
-    session, _, _ = session_for(verification=checked(steps), tree=tree, check_at_startup=True)
+    session, _, _ = session_for(
+        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
+    )
     await events_until(session, agent_exited("startup-check"))
 
     later = await joined(session, "later")

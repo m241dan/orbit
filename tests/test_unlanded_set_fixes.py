@@ -16,6 +16,7 @@ from tests.agent_fakes import (
     board_of,
     checking,
     claims_done,
+    counted_on,
     gives_up,
     greeted,
     send,
@@ -57,6 +58,7 @@ async def held_session(
     seen = Seen(session)
     await greeted(session)  # Reads the holds kept, without which none is saved.
     sets, _ = parts_of(session)
+    await counted_on(session)  # The habitat is detected, so the set's steps run.
     sets.run("stress", "nightly")
     await eventually(lambda: len(board_of(session).tasks) == 1 and not turns_of(session).running)
     return session, store, seen

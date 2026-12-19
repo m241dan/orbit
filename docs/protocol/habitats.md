@@ -121,3 +121,13 @@ The reason is `HABITAT_NOT_READY` (`habitat-not-ready`), a `WorkRefusal` in
 there; the backend's `refuse_unready`, in `orbit.agent.domain.run_images`, uses them, and a
 verification step that can't run for want of a proven habitat fails with the same words. With
 habitats off, nothing is refused for it.
+
+The habitat is judged by the record its detection holds, which the workspace's first detection
+reads from the store as the orbit owning the repository opens it. A work command sent before that
+detection has ended waits for it, so one sent as the workspace opens, as `orbit overview` sends
+its task right after attaching, is judged by the habitat stored rather than refused for a record
+not read yet. A read-only orbit detects no habitat, so it judges none: its work is taken, and
+`RunTasks` queued until it owns the repository, as without habitats. Taking the repository over
+starts the detection and waits for its first to end, with the super review count and the merge
+holds read again, before the work queued runs, which is judged then. A detection that closing
+stops, before or after it starts, ends those waits too.
