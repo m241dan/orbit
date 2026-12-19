@@ -3,8 +3,8 @@
 Everything to run orbit as a server with podman-compose, behind nginx, beside a full
 observability stack:
 
-- `Containerfile` builds an image of `orbit serve` from this repository, on its own `toolchain` stage
-  or on the image the `BASE_IMAGE` build argument names.
+- `Containerfile` builds an image of `orbit serve` from this repository: orbit alone on Chainguard's
+  `wolfi-base`, from the registry the `CHAINGUARD_REGISTRY` build argument names.
 - `compose.yaml` runs it over TLS with your projects folder, orbit's config and state, Claude
   Code's login and your git identity mounted in; nginx, the one way in, publishing orbit, Grafana and
   OTLP over HTTP on the host's loopback alone; and the OpenTelemetry Collector, Tempo,
@@ -36,5 +36,5 @@ through it, and the docs say how it works: [Hosting in a container](../docs/serv
 [Running the stack on podman](../docs/serving/podman.md) and
 [The observability stack](../docs/telemetry/observability-stack.md).
 
-`smoke.sh`, run by hand, builds the image on several bases and checks that orbit runs on each: see
+`smoke.sh`, run by hand, builds the image and checks that orbit runs in it: see
 [The container smoke test](../docs/serving/smoke-test.md).

@@ -31,5 +31,4 @@
   logging Claude in, connecting the TUI on the server or over SSH, and what it protects.
 - [Running the stack on podman](podman.md): rootless podman and podman-compose, what they do
   differently, reboots, and Ubuntu's AppArmor profile for pasta.
-- [Orbit on your own image](own-image.md): orbit's layer on a developer image of your own.
 - [The container smoke test](smoke-test.md): `deploy/smoke.sh`.

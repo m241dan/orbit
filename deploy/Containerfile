@@ -8,12 +8,13 @@
 #   web-assets builds on.
 # - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS from node,
 #   with the system libraries Playwright's headless Chromium needs for the web app's browser
-#   tests), the default base of the final stage.
-# - orbit-tools: the tools orbit brings to any base, pinned and checked: the Claude Code and Kiro
-#   CLIs its roles run on, and uv.
+#   tests), the source of Orbit's own habitat.
+# - orbit-tools: the tools orbit brings to any habitat, pinned and checked: the Claude Code and
+#   Kiro CLIs its roles run on, and uv.
 # - bootstrap: the image the planner runs in before its repository's habitat is proven, and the
-#   habitat builder always, once the agent slice is added: Wolfi with git and CA certificates,
-#   nothing else. Build it with --target bootstrap, tagged as [habitats] bootstrap_image names it:
+#   habitat builder always, once the agent slice is added: Wolfi with git, CA certificates, shadow
+#   and posix-libc-utils, nothing else. Build it with --target bootstrap, tagged as
+#   [habitats] bootstrap_image names it:
 #     podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
@@ -21,11 +22,12 @@
 # - web: `orbit web` alone, the relay serving the web app to browsers and carrying their
 #   WebSockets to a control plane, on Debian with orbit's bundle and the web app's assets; build it
 #   with --target web (deploy/compose.yaml's orbit-web service does).
-# - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH, each of
-#   orbit's tools the base has none of its own of, and orbit's user, directories and environment.
-#   BASE_IMAGE names the image that supplies the toolchains: the toolchain stage by default, or
-#   your own glibc Linux developer image with --build-arg BASE_IMAGE=...
-ARG BASE_IMAGE=toolchain
+# - the final stage: orbit alone on Wolfi, with git, /opt/orbit copied in, an `orbit` launcher on
+#   PATH, and orbit's user, directories and environment. It holds no toolchain and no agent
+#   runtime: agents and checks run in habitats.
+# CHAINGUARD_REGISTRY names the registry the Wolfi stages pull Chainguard's images from:
+# cgr.dev/chainguard, or a mirror carrying them with --build-arg CHAINGUARD_REGISTRY=...
+ARG CHAINGUARD_REGISTRY=cgr.dev/chainguard
 
 FROM node:24-bookworm-slim AS node
 
@@ -101,11 +103,13 @@ RUN set -eu; \
 # The same uv orbit is built with, static, for the agents' checks in repositories that use it.
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /opt/orbit-tools/bin/uv
 
-FROM cgr.dev/chainguard/wolfi-base AS bootstrap
+FROM ${CHAINGUARD_REGISTRY}/wolfi-base:latest AS bootstrap
 
-# Only git and CA certificates, and shadow's useradd for the agent slice's user step: the slice
-# adds orbit's tools, and the habitat builder works out the rest of a repository's habitat.
-RUN apk add --no-cache git ca-certificates shadow
+# Only git and CA certificates, and shadow's useradd and posix-libc-utils' getent for the agent
+# slice's user step: the slice adds orbit's tools, and the habitat builder works out the rest of
+# a repository's habitat. wolfi-base has /usr/local but no /usr/local/bin, where tools go.
+RUN apk add --no-cache git ca-certificates shadow posix-libc-utils \
+    && install -d /usr/local/bin
 
 FROM debian:bookworm-slim AS orbit-bundle
 
@@ -169,40 +173,26 @@ EXPOSE 8433
 # such as --connect, --ca and --token-file, are the command.
 ENTRYPOINT ["/opt/orbit/.venv/bin/python", "-I", "-m", "orbit", "web", "--listen", "0.0.0.0:8433", "--assets", "/opt/orbit-web/assets"]
 
-FROM ${BASE_IMAGE}
+FROM ${CHAINGUARD_REGISTRY}/wolfi-base:latest
 
 # The orbit user's ids, which should match the owner of the mounted repository.
 ARG UID=1000
 ARG GID=1000
 
-# The base may end as a user of its own: the setup runs as root. It runs no package manager, and
-# its shell steps are POSIX sh, as the base may have no bash.
-USER root
+# git for the repositories orbit keeps, shadow's groupadd and useradd and posix-libc-utils' getent
+# for orbit's user, and CA certificates. wolfi-base has /usr/local but no /usr/local/bin.
+RUN apk add --no-cache git shadow posix-libc-utils ca-certificates \
+    && install -d /usr/local/bin
 
-# Only orbit's launcher goes on PATH: orbit's Python stays private, so it never shadows the
-# base's. It runs isolated (-I), so the base's PYTHONPATH and PYTHONHOME can't reach it, while
-# they stay in the environment of the agents orbit starts. The launcher replaces any orbit the
-# base has.
+# Only orbit's launcher goes on PATH: orbit's Python stays private, and runs isolated (-I), so no
+# PYTHONPATH or PYTHONHOME can reach it.
 COPY --from=orbit-bundle /opt/orbit /opt/orbit
-RUN /opt/orbit/.venv/bin/python -I -c '' \
-    || { echo "orbit's layer needs a glibc Linux base image" >&2; exit 1; }
 RUN rm -f /usr/local/bin/orbit \
     && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
     && chmod 755 /usr/local/bin/orbit
 
-# Each of orbit's tools goes on PATH only where the base has none of its own there, whatever its
-# version: the base's own copy wins. Kiro's three binaries go together, as kiro-cli runs the other
-# two. The tools stage is mounted rather than copied, so a tool the base has adds nothing.
-RUN --mount=type=bind,from=orbit-tools,source=/opt/orbit-tools/bin,target=/tmp/orbit-tools \
-    { command -v claude >/dev/null || cp /tmp/orbit-tools/claude /usr/local/bin/; } \
-    && { command -v kiro-cli >/dev/null || cp /tmp/orbit-tools/kiro-cli \
-        /tmp/orbit-tools/kiro-cli-chat /tmp/orbit-tools/kiro-cli-term /usr/local/bin/; } \
-    && { command -v uv >/dev/null || cp /tmp/orbit-tools/uv /usr/local/bin/; }
-
-# A user and a group the base already has with the build's ids are reused, or `orbit` is made.
-# Either way HOME is /home/orbit, and a reused user's passwd entry is left as it is.
-RUN { command -v groupadd && command -v useradd; } >/dev/null \
-    || { echo "orbit's layer needs groupadd and useradd in the base image (shadow-utils or passwd)" >&2; exit 1; }
+# A user and a group with the build's ids are reused, or `orbit` is made. Either way HOME is
+# /home/orbit, and a reused user's passwd entry is left as it is.
 RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
     && { getent passwd "${UID}" >/dev/null \
         || useradd --uid "${UID}" --gid "${GID}" --no-create-home --home-dir /home/orbit \
@@ -225,5 +215,5 @@ EXPOSE 7433
 # Every workspace added before, by --add or a frontend, which the store remembers; arguments
 # after the image name, such as --add PATH, add more.
 ENTRYPOINT ["orbit", "serve"]
-# Cleared, so a base's own CMD isn't passed to orbit as arguments.
+# Cleared, so the base's own CMD isn't passed to orbit as arguments.
 CMD []

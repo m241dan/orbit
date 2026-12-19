@@ -99,8 +99,9 @@ collector, and the TUI's remote, from `config.example.toml`), all readable by yo
 rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
 and orbit can write your projects. Then it builds the image and makes a CA and the server's
 certificate in `deploy/orbit-config/certs`. Run it again whenever you like: it keeps what's there
-and makes only what's missing. `ORBIT_BASE_IMAGE` in `.env` puts orbit on a developer image of
-your own (see [Orbit on your own image](docs/serving/own-image.md)).
+and makes only what's missing. The image is orbit alone on Wolfi, with no toolchain: agents run in
+habitats. `ORBIT_CHAINGUARD_REGISTRY` in `.env` pulls its base from a registry carrying
+Chainguard's images, such as a company mirror, instead of `cgr.dev/chainguard`.
 
 ### 2. Bring your projects, and your sessions
 

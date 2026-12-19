@@ -23,9 +23,9 @@ DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
 CONTAINERIGNORE = (ROOT / ".containerignore").read_text()
 SERVING = ROOT / "docs" / "serving"
 CONTAINER_DOC = (SERVING / "container.md").read_text()
-OWN_IMAGE_DOC = (SERVING / "own-image.md").read_text()
 SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
+ENV_EXAMPLE = (ROOT / "deploy" / ".env.example").read_text()
 WEB_PACKAGE = json.loads((ROOT / "web" / "package.json").read_text())
 
 SHORT_MOUNT = re.compile(
@@ -333,8 +333,8 @@ def test_compose_builds_the_image_from_the_containerfile() -> None:
 
 def test_the_smoke_script_builds_and_runs_with_podman() -> None:
     smoke = SMOKE.read_text()
-    assert "podman build -f deploy/Containerfile" in smoke
-    assert '"$image" --add /workspace' in smoke
+    assert 'podman build -f deploy/Containerfile -t "$image" .' in smoke
+    assert 'podman run --rm --entrypoint orbit "$1" --help' in smoke
     assert not re.search(r"\bdocker\b(?!\.io)", smoke, re.I)
 
 
@@ -344,29 +344,57 @@ def test_the_deploy_readme_points_at_the_container_docs() -> None:
     assert "\n# Hosting in a container\n" in CONTAINER_DOC
 
 
-def test_the_final_stage_builds_on_the_base_image_argument() -> None:
-    assert stages(CONTAINERFILE)[-1].base == "${BASE_IMAGE}"
+WOLFI_BASE = "${CHAINGUARD_REGISTRY}/wolfi-base:latest"
+
+
+def test_the_final_stage_builds_on_wolfi_from_the_chainguard_registry_argument() -> None:
+    assert stages(CONTAINERFILE)[-1].base == WOLFI_BASE
 
 
 def test_a_final_stage_on_a_fixed_base_is_caught() -> None:
-    edited = CONTAINERFILE.replace("FROM ${BASE_IMAGE}\n", "FROM python:3.14-slim\n")
+    edited = CONTAINERFILE.replace(f"FROM {WOLFI_BASE}\n\n", "FROM python:3.14-slim\n\n")
+    assert edited != CONTAINERFILE
     assert stages(edited)[-1].base == "python:3.14-slim"
 
 
-def test_the_base_image_defaults_to_the_toolchain_stage() -> None:
-    assert global_argument(CONTAINERFILE, "BASE_IMAGE") == "toolchain"
-    assert "toolchain" in stage_names(CONTAINERFILE)
+def test_the_chainguard_registry_defaults_to_chainguards_own() -> None:
+    assert global_argument(CONTAINERFILE, "CHAINGUARD_REGISTRY") == "cgr.dev/chainguard"
 
 
-def test_a_base_image_argument_declared_inside_a_stage_is_caught() -> None:
-    edited = CONTAINERFILE.replace("ARG BASE_IMAGE=toolchain\n", "").replace(
-        "FROM ${BASE_IMAGE}\n", "FROM ${BASE_IMAGE}\nARG BASE_IMAGE=toolchain\n"
+def test_a_chainguard_registry_argument_declared_inside_a_stage_is_caught() -> None:
+    declared = "ARG CHAINGUARD_REGISTRY=cgr.dev/chainguard\n"
+    edited = CONTAINERFILE.replace(declared, "").replace(
+        f"FROM {WOLFI_BASE}\n\n", f"FROM {WOLFI_BASE}\n{declared}\n"
     )
-    assert global_argument(edited, "BASE_IMAGE") is None
+    assert global_argument(edited, "CHAINGUARD_REGISTRY") is None
 
 
 def test_a_containerfile_without_a_stage_has_its_arguments_global() -> None:
-    assert global_argument("ARG BASE_IMAGE=toolchain\n", "BASE_IMAGE") == "toolchain"
+    assert global_argument("ARG CHAINGUARD_REGISTRY=mirror\n", "CHAINGUARD_REGISTRY") == "mirror"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "deploy/Containerfile",
+        "deploy/compose.yaml",
+        "deploy/.env.example",
+        "deploy/smoke.sh",
+        "deploy/setup.sh",
+        "deploy/README.md",
+        "README.md",
+        "docs/serving/container.md",
+        "docs/serving/smoke-test.md",
+        "docs/serving/index.md",
+        "docs/development/web-frontend.md",
+    ],
+)
+def test_no_base_image_argument_is_left(path: str) -> None:
+    assert "BASE_IMAGE" not in (ROOT / path).read_text()
+
+
+def test_the_own_image_concept_is_gone() -> None:
+    assert not (SERVING / "own-image.md").exists()
 
 
 def test_the_final_stage_copies_orbit_from_the_bundle_stage() -> None:
@@ -439,21 +467,25 @@ def test_a_symlink_from_the_venv_onto_path_is_caught() -> None:
     assert links(stages(edited)[-1].body) == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
 
 
-def test_compose_passes_the_base_image_from_its_own_variable() -> None:
-    assert build_argument(COMPOSE, "BASE_IMAGE") == "${ORBIT_BASE_IMAGE:-toolchain}"
+REGISTRY_ARGUMENT = "${ORBIT_CHAINGUARD_REGISTRY:-cgr.dev/chainguard}"
 
 
-def test_a_base_image_compose_doesnt_pass_is_caught() -> None:
-    edited = COMPOSE.replace('        BASE_IMAGE: "${ORBIT_BASE_IMAGE:-toolchain}"\n', "")
-    assert build_argument(edited, "BASE_IMAGE") is None
+def test_compose_passes_the_chainguard_registry_from_its_own_variable() -> None:
+    assert build_argument(COMPOSE, "CHAINGUARD_REGISTRY") == REGISTRY_ARGUMENT
+    assert build_argument(COMPOSE, "BASE_IMAGE") is None
+
+
+def test_a_chainguard_registry_compose_doesnt_pass_is_caught() -> None:
+    edited = COMPOSE.replace(f'        CHAINGUARD_REGISTRY: "{REGISTRY_ARGUMENT}"\n', "")
+    assert build_argument(edited, "CHAINGUARD_REGISTRY") is None
+
+
+def test_the_env_example_names_the_chainguard_registry_commented() -> None:
+    assert "\n# ORBIT_CHAINGUARD_REGISTRY=cgr.dev/chainguard\n" in ENV_EXAMPLE
 
 
 INSTRUCTION = re.compile(r"^(?P<keyword>[A-Z]+)\s+(?P<arguments>(?:.*\\\n)*.*)$", re.M)
 PACKAGE_MANAGER = re.compile(r"\b(?:apt-get|apt|dnf|yum|apk)\b")
-GLIBC_MESSAGE = "orbit's layer needs a glibc Linux base image"
-USERADD_MESSAGE = (
-    "orbit's layer needs groupadd and useradd in the base image (shadow-utils or passwd)"
-)
 
 
 @dataclass(frozen=True)
@@ -474,18 +506,6 @@ def instructions(body: str) -> list[Instruction]:
 def final_instructions(containerfile: str) -> list[Instruction]:
     """The instructions of the last stage of ``containerfile``."""
     return instructions(stages(containerfile)[-1].body)
-
-
-def setup_user(body: str) -> str:
-    """The user the stage ``body`` sets before its first ``RUN`` or ``COPY``, or nothing."""
-    users = [
-        step.arguments
-        for step in itertools.takewhile(
-            lambda step: step.keyword not in {"RUN", "COPY"}, instructions(body)
-        )
-        if step.keyword == "USER"
-    ]
-    return users[-1] if users else ""
 
 
 def final_user(body: str) -> str:
@@ -512,15 +532,6 @@ def step_after(steps: list[Instruction], keyword: str, arguments: str) -> Instru
     return found[0] if found else None
 
 
-def test_the_final_stage_sets_up_as_root() -> None:
-    assert setup_user(stages(CONTAINERFILE)[-1].body) == "root"
-
-
-def test_a_final_stage_setting_up_as_the_bases_user_is_caught() -> None:
-    edited = CONTAINERFILE.replace("USER root\n", "")
-    assert setup_user(stages(edited)[-1].body) == ""
-
-
 def test_the_final_stage_ends_as_the_build_ids() -> None:
     assert final_user(stages(CONTAINERFILE)[-1].body) == "${UID}:${GID}"
 
@@ -534,40 +545,8 @@ def test_a_stage_without_a_user_has_none() -> None:
     assert final_user("RUN true\n") == ""
 
 
-def test_glibc_is_checked_right_after_orbit_is_copied() -> None:
-    check = step_after(
-        final_instructions(CONTAINERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
-    )
-    assert check is not None
-    assert check.keyword == "RUN"
-    assert f"{PRIVATE_PYTHON} -I -c ''" in check.arguments
-    assert GLIBC_MESSAGE in check.arguments
-
-
-def test_a_glibc_check_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = CONTAINERFILE.replace(f"{PRIVATE_PYTHON} -I -c ''", f"{PRIVATE_PYTHON} -c ''")
-    assert edited != CONTAINERFILE
-    check = step_after(
-        final_instructions(edited), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
-    )
-    assert check is not None
-    assert f"{PRIVATE_PYTHON} -I -c ''" not in check.arguments
-
-
-def test_a_missing_glibc_check_is_caught() -> None:
-    edited = CONTAINERFILE.replace(GLIBC_MESSAGE, "")
-    assert GLIBC_MESSAGE not in stages(edited)[-1].body
-
-
 def test_a_step_never_followed_has_nothing_after_it() -> None:
     assert step_after(final_instructions(CONTAINERFILE), "EXPOSE", "8080") is None
-
-
-def test_the_final_stage_fails_without_groupadd_and_useradd() -> None:
-    final = stages(CONTAINERFILE)[-1].body
-    assert USERADD_MESSAGE in final
-    assert "command -v groupadd" in final
-    assert "command -v useradd" in final
 
 
 def test_the_final_stage_reuses_a_user_and_group_with_the_build_ids() -> None:
@@ -585,7 +564,6 @@ USER_FALLBACK = re.compile(
 INSTALL_DIRECTORY = re.compile(
     r"\binstall -d (?P<options>(?:-\S+ \S+ )*)(?P<paths>[^-&;|}][^&;|}]*)"
 )
-FAILURE_BRANCH = re.compile(r"\|\| \{ (?P<branch>[^}]*)\}")
 BUILD_IDS = {"-o": '"${UID}"', "-g": '"${GID}"'}
 PRIVATE_DIRECTORIES = [
     "/home/orbit/.config/orbit",
@@ -638,15 +616,6 @@ def final_directory_options(containerfile: str) -> dict[str, dict[str, str]]:
     }
 
 
-def exits_on_failure(command: str, message: str) -> bool:
-    """Whether ``command``'s ``|| { ... }`` branch with ``message`` ends with ``exit 1``."""
-    return any(
-        [piece.strip() for piece in found["branch"].split(";") if piece.strip()][-1] == "exit 1"
-        for found in FAILURE_BRANCH.finditer(command)
-        if message in found["branch"]
-    )
-
-
 def test_the_final_stage_makes_the_group_and_user_only_when_getent_finds_none() -> None:
     assert any(falls_back_to_creating(command) for command in final_commands(CONTAINERFILE))
 
@@ -690,27 +659,6 @@ def test_directories_owned_by_the_name_orbit_are_caught() -> None:
     assert all(options[path] != {"-m": "700", **BUILD_IDS} for path in PRIVATE_DIRECTORIES)
 
 
-def test_the_glibc_check_exits_when_orbits_python_cant_run() -> None:
-    check = step_after(
-        final_instructions(CONTAINERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
-    )
-    assert check is not None
-    assert exits_on_failure(one_line(check.arguments), GLIBC_MESSAGE)
-
-
-def test_the_groupadd_and_useradd_check_exits_when_either_is_missing() -> None:
-    assert any(
-        exits_on_failure(command, USERADD_MESSAGE) for command in final_commands(CONTAINERFILE)
-    )
-
-
-@pytest.mark.parametrize("message", [GLIBC_MESSAGE, USERADD_MESSAGE])
-def test_a_check_that_carries_on_past_its_message_is_caught(message: str) -> None:
-    edited = CONTAINERFILE.replace(f'{message}" >&2; exit 1; }}', f'{message}" >&2; }}')
-    assert edited != CONTAINERFILE
-    assert not any(exits_on_failure(command, message) for command in final_commands(edited))
-
-
 def test_git_trusts_no_directory_as_orbits_user_owns_the_projects_it_works_in() -> None:
     assert "safe.directory" not in CONTAINERFILE
     assert environment_value(CONTAINERFILE, "GIT_CONFIG_COUNT") is None
@@ -725,31 +673,41 @@ def test_a_git_config_at_build_time_is_caught() -> None:
     assert "git config --system" in stages(edited)[-1].body
 
 
-def test_only_the_toolchain_tools_and_bootstrap_stages_run_a_package_manager() -> None:
+def test_only_the_toolchain_tools_bootstrap_and_final_stages_run_a_package_manager() -> None:
     using = [stage.name for stage in stages(CONTAINERFILE) if runs_package_manager(stage.body)]
-    assert using == ["toolchain", "orbit-tools", "bootstrap"]
+    assert using == ["toolchain", "orbit-tools", "bootstrap", ""]
 
 
-APK_ADD = re.compile(r"^apk add --no-cache (?P<packages>[\w. -]+)$")
-BOOTSTRAP_PACKAGES = {"git", "ca-certificates", "shadow"}
+APK_ADD = re.compile(r"^apk add --no-cache (?P<packages>[\w. -]+?) && install -d /usr/local/bin$")
+BOOTSTRAP_PACKAGES = {"git", "ca-certificates", "shadow", "posix-libc-utils"}
 """What the bootstrap stage installs: git, CA certificates and the user tools the agent slice's
-user step uses."""
+user step uses, shadow's useradd and posix-libc-utils' getent."""
+FINAL_PACKAGES = {"git", "shadow", "posix-libc-utils", "ca-certificates"}
+"""What the final stage installs: git, the user tools its user step uses, and CA certificates."""
 
 
-def bootstrap_packages(containerfile: str) -> set[str] | None:
-    """The packages ``containerfile``'s ``bootstrap`` stage installs, if its only ``RUN`` is
-    one ``apk add --no-cache``; none if it runs anything else, or nothing."""
-    runs = [
-        one_line(step.arguments)
-        for step in instructions(named_stage(containerfile, "bootstrap").body)
-        if step.keyword == "RUN"
-    ]
+def stage_runs(body: str) -> list[str]:
+    """The commands of each ``RUN`` in the stage ``body``, each on one line."""
+    return [one_line(step.arguments) for step in instructions(body) if step.keyword == "RUN"]
+
+
+def apk_packages(body: str) -> set[str] | None:
+    """The packages the stage ``body`` installs, if its one ``RUN`` calling a package manager is
+    an ``apk add --no-cache`` that then makes ``/usr/local/bin``; none otherwise."""
+    runs = [run for run in stage_runs(body) if PACKAGE_MANAGER.search(run)]
     found = APK_ADD.match(runs[0]) if len(runs) == 1 else None
     return set(found["packages"].split()) if found else None
 
 
-def test_the_bootstrap_stage_is_based_on_wolfi() -> None:
-    assert named_stage(CONTAINERFILE, "bootstrap").base == "cgr.dev/chainguard/wolfi-base"
+def bootstrap_packages(containerfile: str) -> set[str] | None:
+    """The packages ``containerfile``'s ``bootstrap`` stage installs, if its only ``RUN`` is
+    its ``apk add``; none if it runs anything else, or nothing."""
+    body = named_stage(containerfile, "bootstrap").body
+    return apk_packages(body) if len(stage_runs(body)) == 1 else None
+
+
+def test_the_bootstrap_stage_is_based_on_wolfi_from_the_chainguard_registry() -> None:
+    assert named_stage(CONTAINERFILE, "bootstrap").base == WOLFI_BASE
 
 
 def test_the_bootstrap_stage_installs_only_git_ca_certificates_and_the_user_tools() -> None:
@@ -759,16 +717,41 @@ def test_the_bootstrap_stage_installs_only_git_ca_certificates_and_the_user_tool
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ("git ca-certificates shadow", "git ca-certificates shadow curl"),
-        ("RUN apk add --no-cache", "RUN apk add"),
+        ("shadow posix-libc-utils \\", "shadow posix-libc-utils curl \\"),
+        ("RUN apk add --no-cache git ca-certificates", "RUN apk add git ca-certificates"),
+        ("\n    && install -d /usr/local/bin\n\nFROM debian", "\n\nFROM debian"),
         (
-            "RUN apk add --no-cache git ca-certificates shadow\n",
-            "RUN apk add --no-cache git ca-certificates shadow\nRUN rm -rf /tmp\n",
+            "install -d /usr/local/bin\n\nFROM debian",
+            "install -d /usr/local/bin\nRUN rm -rf /tmp\n\nFROM debian",
         ),
     ],
 )
 def test_a_bootstrap_stage_installing_more_or_running_more_is_caught(old: str, new: str) -> None:
-    assert bootstrap_packages(CONTAINERFILE.replace(old, new)) != BOOTSTRAP_PACKAGES
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert bootstrap_packages(edited) != BOOTSTRAP_PACKAGES
+
+
+def test_the_final_stage_installs_only_git_the_user_tools_and_ca_certificates() -> None:
+    assert apk_packages(stages(CONTAINERFILE)[-1].body) == FINAL_PACKAGES
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("posix-libc-utils ca-certificates \\", "posix-libc-utils ca-certificates nodejs \\"),
+        ("git shadow posix-libc-utils ca-certificates", "git shadow ca-certificates"),
+        (
+            "ca-certificates \\\n    && install -d /usr/local/bin\n\n# Only",
+            "ca-certificates\n\n# Only",
+        ),
+        ("CMD []\n", "CMD []\nRUN apk add --no-cache python-3.14\n"),
+    ],
+)
+def test_a_final_stage_installing_more_or_less_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert apk_packages(stages(edited)[-1].body) != FINAL_PACKAGES
 
 
 def test_the_containerfile_header_says_how_to_build_the_bootstrap_image() -> None:
@@ -785,22 +768,17 @@ def test_the_containerfile_header_says_how_to_build_the_bootstrap_image() -> Non
         "RUN apk add git",
     ],
 )
-def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
-    assert runs_package_manager(stages(f"{CONTAINERFILE}{line}\n")[-1].body)
+def test_a_package_manager_in_the_web_stage_is_caught(line: str) -> None:
+    edited = CONTAINERFILE.replace(
+        "FROM debian:bookworm-slim AS web\n", f"FROM debian:bookworm-slim AS web\n{line}\n"
+    )
+    assert runs_package_manager(named_stage(edited, "web").body)
 
 
 TOOLS_BIN = "/opt/orbit-tools/bin"
-TOOLS_MOUNT = "/tmp/orbit-tools"
-TOOLS_RUN = f"--mount=type=bind,from=orbit-tools,source={TOOLS_BIN},target={TOOLS_MOUNT}"
 TOOLS_INSTALL = re.compile(rf"install -D -m 755 -t {re.escape(TOOLS_BIN)} (?P<files>[^&;|]+)")
-ADDED_WHEN_MISSING = re.compile(
-    r"\{ command -v (?P<tool>[\w-]+) >/dev/null \|\| cp (?P<files>[^;}]+) /usr/local/bin/; \}"
-)
-ORBIT_TOOLS = {
-    "claude": {"claude"},
-    "kiro-cli": {"kiro-cli", "kiro-cli-chat", "kiro-cli-term"},
-    "uv": {"uv"},
-}
+KIRO_BINARIES = {"kiro-cli", "kiro-cli-chat", "kiro-cli-term"}
+FROM_SOURCE = re.compile(r"\bfrom=(?P<source>[^\s,]+)")
 UV_IMAGE = re.compile(
     r"^COPY --from=ghcr\.io/astral-sh/uv:(?P<version>\S+) /uv (?P<target>\S+)$", re.M
 )
@@ -836,31 +814,12 @@ def checks_before_installing(install: str) -> bool:
     return "/manifest.json" in install and -1 < checked < installed
 
 
-def tools_runs(containerfile: str) -> list[str]:
-    """Each ``RUN`` in ``containerfile``'s last stage that mounts ``orbit-tools``, on one line."""
-    return [
-        one_line(step.arguments)
+def final_sources(containerfile: str) -> set[str]:
+    """The stages and images ``containerfile``'s last stage copies or mounts anything from."""
+    return {
+        found["source"]
         for step in final_instructions(containerfile)
-        if step.keyword == "RUN" and step.arguments.startswith(TOOLS_RUN)
-    ]
-
-
-def mounted_files(paths: str) -> set[str]:
-    """The names of the files among ``paths`` that come from the mounted ``orbit-tools`` stage."""
-    return {
-        posixpath.basename(path) for path in paths.split() if path.startswith(f"{TOOLS_MOUNT}/")
-    }
-
-
-def tools_added(containerfile: str) -> dict[str, set[str]]:
-    """The files the last stage copies from ``orbit-tools`` for each tool the base lacks, by tool.
-
-    Only files from the mounted ``orbit-tools`` stage count, and only in the ``RUN`` that mounts it.
-    """
-    return {
-        found["tool"]: mounted_files(found["files"])
-        for run in tools_runs(containerfile)
-        for found in ADDED_WHEN_MISSING.finditer(run)
+        for found in FROM_SOURCE.finditer(step.arguments)
     }
 
 
@@ -874,7 +833,7 @@ def test_the_tools_stage_pins_claude_and_kiro_as_build_arguments() -> None:
 
 def test_the_tools_stage_installs_claude_and_kiros_binaries_in_its_bin_directory() -> None:
     assert installed_tools(tool_install(CONTAINERFILE, "claude-code-releases")) == {"claude"}
-    assert installed_tools(tool_install(CONTAINERFILE, "kiro-cli")) == ORBIT_TOOLS["kiro-cli"]
+    assert installed_tools(tool_install(CONTAINERFILE, "kiro-cli")) == KIRO_BINARIES
 
 
 def test_the_tools_stage_takes_kiros_static_musl_build_on_both_architectures() -> None:
@@ -970,36 +929,21 @@ def test_the_toolchain_cleans_apts_lists_and_npms_cache_with_chromiums_libraries
     assert "rm -rf /var/lib/apt/lists/* /root/.npm" in found[0]
 
 
-def test_the_final_stage_adds_each_tool_only_where_the_base_has_none_of_its_own() -> None:
-    assert tools_added(CONTAINERFILE) == ORBIT_TOOLS
+def test_the_final_stage_takes_only_orbits_bundle_from_another_stage() -> None:
+    assert final_sources(CONTAINERFILE) == {"orbit-bundle"}
 
 
 @pytest.mark.parametrize(
-    ("old", "new", "missing"),
+    "line",
     [
-        (" || cp ", "; cp ", "claude"),
-        ("command -v uv >/dev/null || ", "", "uv"),
-        ("from=orbit-tools,", "from=toolchain,", "kiro-cli"),
+        "RUN --mount=type=bind,from=orbit-tools,source=/opt/orbit-tools/bin,target=/tmp/t "
+        "cp /tmp/t/claude /tmp/t/kiro-cli /tmp/t/uv /usr/local/bin/",
+        "COPY --from=toolchain /usr/local/bin/node /usr/local/bin/node",
+        "COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv",
     ],
 )
-def test_a_tool_copied_regardless_or_never_is_caught(old: str, new: str, missing: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert missing not in tools_added(edited)
-
-
-def test_kiros_binaries_copied_apart_are_caught() -> None:
-    edited = CONTAINERFILE.replace(f"{TOOLS_MOUNT}/kiro-cli-chat ", "")
-    assert edited != CONTAINERFILE
-    assert tools_added(edited)["kiro-cli"] == {"kiro-cli", "kiro-cli-term"}
-
-
-def test_the_final_stage_mounts_the_tools_rather_than_copying_them_into_a_layer() -> None:
-    assert "COPY --from=orbit-tools" not in stages(CONTAINERFILE)[-1].body
-
-
-def test_the_own_image_doc_builds_the_tools_stage_under_its_own_name() -> None:
-    assert "--target orbit-tools -t orbit-tools ." in OWN_IMAGE_DOC
+def test_a_runtime_or_toolchain_in_the_final_stage_is_caught(line: str) -> None:
+    assert final_sources(f"{CONTAINERFILE}{line}\n") != {"orbit-bundle"}
 
 
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
@@ -1013,111 +957,15 @@ def test_a_kept_base_command_is_caught() -> None:
     assert Instruction("CMD", "[]") not in final_instructions(edited)
 
 
-OWN_CONTAINERFILE = re.compile(
-    r"^## Adding orbit in your own Containerfile\n.*?^```containerfile\n(?P<body>.*?)^```$",
-    re.M | re.S,
-)
-
-
-def own_containerfile_example(doc: str) -> str:
-    """The Containerfile ``doc`` shows for adding orbit to an image of your own."""
-    found = OWN_CONTAINERFILE.search(doc)
-    assert found, "the doc has no example of adding orbit in your own Containerfile"
-    return found["body"]
-
-
-def checks_base(step: Instruction) -> bool:
-    """Whether ``step`` is one of the final stage's checks that the base can take orbit's layer.
-
-    The docs' own-Containerfile example leaves these out on purpose: its base is the reader's.
-    """
-    return step.keyword == "RUN" and (
-        f"{PRIVATE_PYTHON} -I -c ''" in step.arguments
-        or "command -v groupadd && command -v useradd" in step.arguments
-    )
-
-
-def example_steps(doc: str) -> list[Instruction]:
-    """The instructions of ``doc``'s own-Containerfile example, leaving out its ``FROM``."""
-    return instructions(stages(own_containerfile_example(doc))[-1].body)
-
-
-def repeated_steps(containerfile: str) -> list[Instruction]:
-    """The final stage instructions of ``containerfile`` the example repeats: all but its checks."""
-    return [step for step in final_instructions(containerfile) if not checks_base(step)]
-
-
-def test_the_smoke_script_runs_each_of_orbits_tools_on_every_base() -> None:
-    smoke = SMOKE.read_text()
-    assert 'for tool in claude kiro-cli uv; do "$tool" --version' in smoke
-    assert 'check_tools "$image" || return 1' in smoke
-
-
 def test_the_smoke_script_is_executable() -> None:
     assert SMOKE.is_file()
     assert os.access(SMOKE, os.X_OK)
 
 
-def test_the_docs_document_the_smoke_script_and_the_base_image_variable() -> None:
+def test_the_docs_document_the_smoke_script_and_the_registry_variable() -> None:
     assert "deploy/smoke.sh" in SMOKE_DOC
-    assert "ORBIT_BASE_IMAGE" in OWN_IMAGE_DOC
+    assert "ORBIT_CHAINGUARD_REGISTRY" in CONTAINER_DOC
     assert "smoke.sh" in DEPLOY_README
-
-
-def test_the_own_containerfile_example_repeats_the_final_stage_but_its_base_checks() -> None:
-    assert example_steps(OWN_IMAGE_DOC) == repeated_steps(CONTAINERFILE)
-
-
-def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
-    checks = [step for step in final_instructions(CONTAINERFILE) if checks_base(step)]
-    assert [step.keyword for step in checks] == ["RUN", "RUN"]
-    assert GLIBC_MESSAGE in checks[0].arguments
-    assert USERADD_MESSAGE in checks[1].arguments
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("CMD []\n", ""),
-        (" /home/orbit/.claude\n", "\n"),
-        ("USER ${UID}:${GID}\n", ""),
-        ("USER root\n", ""),
-        ("WORKDIR /home/orbit\n", ""),
-        ("EXPOSE 7433\n", "EXPOSE 8080\n"),
-        ("ARG GID=1000\n", ""),
-        ('["orbit", "serve"]', '["orbit", "serve", "--add", "/repo"]'),
-        ("> /usr/local/bin/orbit", "> /usr/bin/orbit"),
-        ("    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n", ""),
-    ],
-)
-def test_an_own_containerfile_example_drifting_from_the_final_stage_is_caught(
-    old: str, new: str
-) -> None:
-    edited = OWN_IMAGE_DOC.replace(old, new, 1)
-    assert edited != OWN_IMAGE_DOC
-    assert example_steps(edited) != repeated_steps(CONTAINERFILE)
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        (" /home/orbit/.claude\n", " /home/orbit/.claude /home/orbit/.cache\n"),
-        (
-            "    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n",
-            "    ORBIT_EXTRA=1 \\\n    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n",
-        ),
-        ("CMD []\n", "CMD []\nRUN true\n"),
-    ],
-)
-def test_a_final_stage_step_the_example_lacks_is_caught(old: str, new: str) -> None:
-    edited = CONTAINERFILE.replace(old, new)
-    assert edited != CONTAINERFILE
-    assert example_steps(OWN_IMAGE_DOC) != repeated_steps(edited)
-
-
-def test_a_doc_without_the_own_containerfile_example_is_reported() -> None:
-    with pytest.raises(AssertionError, match="your own Containerfile"):
-        own_containerfile_example("# Hosting in a container\n")
 
 
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
@@ -1406,7 +1254,7 @@ def stage_steps(containerfile: str, name: str, keyword: str) -> list[str]:
 def test_the_web_stages_come_before_the_final_stage_which_stays_the_default_target() -> None:
     names = [stage.name for stage in stages(CONTAINERFILE)]
     assert names[-3:] == ["web-assets", "web", ""]
-    assert stages(CONTAINERFILE)[-1].base == "${BASE_IMAGE}"
+    assert stages(CONTAINERFILE)[-1].base == WOLFI_BASE
 
 
 def test_the_web_assets_install_the_locked_packages_before_copying_the_app() -> None:
@@ -1513,3 +1361,43 @@ def test_the_smoke_stack_check_defaults_to_8433_without_a_web_port(tmp_path: Pat
 def test_the_smoke_stack_check_ignores_a_commented_web_port(tmp_path: Path) -> None:
     calls = run_smoke_stack(tmp_path, "# ORBIT_WEB_PORT=9433\n", {})
     assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
+
+
+def test_the_smoke_script_builds_the_image_and_runs_orbit_help_in_it(tmp_path: Path) -> None:
+    deploy = tmp_path / "repo" / "deploy"
+    deploy.mkdir(parents=True)
+    shutil.copy(SMOKE, deploy / "smoke.sh")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    calls = tmp_path / "podman.log"
+    (tools / "podman").write_text(f'#!/bin/sh\necho "$*" >> {shlex.quote(str(calls))}\n')
+    (tools / "podman").chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(deploy / "smoke.sh")],
+        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert calls.read_text().splitlines() == [
+        "build -f deploy/Containerfile -t orbit-smoke:latest .",
+        "run --rm --entrypoint orbit orbit-smoke:latest --help",
+        "image rm orbit-smoke:latest",
+    ]
+    assert result.stdout.splitlines()[-1] == "PASS image"
+
+
+def test_the_smoke_script_refuses_an_unknown_mode_with_its_usage(tmp_path: Path) -> None:
+    deploy = tmp_path / "repo" / "deploy"
+    deploy.mkdir(parents=True)
+    shutil.copy(SMOKE, deploy / "smoke.sh")
+    result = subprocess.run(
+        ["bash", str(deploy / "smoke.sh"), "docker.io/library/ubuntu:24.04"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert "usage: deploy/smoke.sh [stack]" in result.stderr

@@ -1,28 +1,21 @@
 ---
 type: concept
 title: The container smoke test
-description: deploy/smoke.sh, which builds the image on several bases and checks that orbit runs on each, or checks the running stack's web app through nginx.
+description: deploy/smoke.sh, which builds orbit's image and checks that orbit runs in it, or checks the running stack's web app through nginx.
 covers:
   - deploy/smoke.sh
 ---
 
 # The container smoke test
 
-`deploy/smoke.sh`, run by hand from the repository's top level with podman, builds the image on
-the default base, `docker.io/library/ubuntu:24.04` and
-`mcr.microsoft.com/devcontainers/base:ubuntu`, or on the bases you name (`default` meaning the
-`toolchain` stage), each named in full with its registry, as podman resolves a short name only
-through its aliases. On each it checks that `orbit --help`
-runs, that `claude`, `kiro-cli` and `uv` each run (the base's own or the ones orbit adds), that the
-base's `python3`, if any, isn't orbit's under `/opt/orbit`, and, on a base without
-git, that `orbit serve --add /workspace` on a throwaway repository exits with status 2 and the hint
-to install git. It prints `PASS` or `FAIL` per base, exits non-zero if any failed, and removes the
-`orbit-smoke:*` images it built unless `KEEP=1`:
+`deploy/smoke.sh`, run by hand from the repository's top level with podman, builds orbit's
+image from `deploy/Containerfile` as `orbit-smoke:latest` and checks that `orbit --help` runs in
+it. It prints `PASS image` or `FAIL image`, exits non-zero on a failure, and removes the image it
+built unless `KEEP=1`:
 
 ```sh
 deploy/smoke.sh
-deploy/smoke.sh default my-dev:latest
-KEEP=1 deploy/smoke.sh docker.io/library/ubuntu:24.04
+KEEP=1 deploy/smoke.sh
 deploy/smoke.sh stack
 ```
 
@@ -34,7 +27,9 @@ the web app's container joins (see
 [The web app's container](container.md#the-web-apps-container)). The port is the one compose
 publishes the web app on: `ORBIT_WEB_PORT` from the environment, else the last
 `ORBIT_WEB_PORT=` line of `deploy/.env` (read, not sourced, so a commented-out line doesn't
-count), else 8433. It passes or fails on the same
-`PASS`/`FAIL` line as a base.
+count), else 8433. It prints `PASS stack` or `FAIL stack`. Any other argument is refused with
+its usage and status 2.
 
-The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements.
+The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements, and
+the [images and compose plan](../plans/00088-feature-images-and-compose.md) why the per-base
+runs ended.

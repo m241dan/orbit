@@ -19,17 +19,19 @@ the two roles that work without one.
 
 ## The bootstrap stage
 
-`deploy/Containerfile`'s `bootstrap` stage is `cgr.dev/chainguard/wolfi-base` with
-`apk add --no-cache git ca-certificates shadow`, nothing else: git and CA certificates for the
-planner's and the habitat builder's work, and shadow's `useradd` for the agent slice's user step
-(see [The agent slice](runner.md#the-agent-slice)). The slice adds orbit's tools, as onto any habitat. Nothing
+`deploy/Containerfile`'s `bootstrap` stage is `wolfi-base:latest`, from the registry the
+`CHAINGUARD_REGISTRY` build argument names (`cgr.dev/chainguard` by default), with
+`apk add --no-cache git ca-certificates shadow posix-libc-utils` and `/usr/local/bin` made,
+nothing else: git and CA certificates for the planner's and the habitat builder's work, and
+shadow's `useradd` and posix-libc-utils' `getent` for the agent slice's user step (see
+[The agent slice](runner.md#the-agent-slice)). The slice adds orbit's tools, as onto any habitat. Nothing
 publishes it yet, so build it locally, tagged as `[habitats] bootstrap_image` names it by default:
 
 ```sh
 podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 ```
 
-`tests/test_deploy.py` holds the stage on Wolfi's base, installing only those three packages.
+`tests/test_deploy.py` holds the stage on Wolfi's base, installing only those four packages.
 
 ## The run image
 

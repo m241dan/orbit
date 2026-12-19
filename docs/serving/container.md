@@ -30,14 +30,14 @@ The Containerfile has eight stages:
 
 - `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `toolchain` copies Node
   and npm from and `web-assets` builds on.
-- `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
-  npm, copied from `node`, and the system libraries Playwright's headless Chromium needs, for the web app's browser
-  tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
+- `toolchain`, the toolchains the agents work with, the source of Orbit's own habitat: Python
+  3.14, git, curl and Node.js LTS with npm, copied from `node`, and the system libraries
+  Playwright's headless Chromium needs, for the web app's browser tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
   root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
   `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
   libraries go in: the browser itself goes in each user's `~/.cache/ms-playwright`, which the
   worktree setup fills.
-- `orbit-tools`, the tools orbit brings to any base, in `/opt/orbit-tools/bin`: Claude Code's
+- `orbit-tools`, the tools orbit brings to any habitat, in `/opt/orbit-tools/bin`: Claude Code's
   native build, pinned by the `CLAUDE_CODE_VERSION` build argument and checked against the sha256
   its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with
   `kiro-cli-chat` and `kiro-cli-term`), pinned by `KIRO_CLI_VERSION` at the version orbit's Kiro
@@ -45,8 +45,9 @@ The Containerfile has eight stages:
   gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; and the
   same uv orbit is built with.
 - `bootstrap`, the image the planner runs in before its repository's habitat is proven, and the
-  habitat builder always, once the agent slice is added: `cgr.dev/chainguard/wolfi-base` with
-  git, CA certificates and shadow's `useradd`, nothing else. Build it with
+  habitat builder always, once the agent slice is added: `wolfi-base:latest` from the
+  `CHAINGUARD_REGISTRY` registry with git, CA certificates, shadow's `useradd` and
+  posix-libc-utils' `getent`, and `/usr/local/bin` made, nothing else. Build it with
   `podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy` (see
   [The bootstrap image](../habitats/bootstrap.md#the-bootstrap-stage)).
 - `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
@@ -65,36 +66,31 @@ The Containerfile has eight stages:
   --assets /opt/orbit-web/assets` on orbit's private Python, exposing 8433, and the flags joining
   a control plane are its command (see [The web app's container](#the-web-apps-container)). Build
   it with `--target web`; it holds no credential either.
-- the final stage, the default target, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
-  writes `/usr/local/bin/orbit`, a `/bin/sh` launcher running `/opt/orbit/.venv/bin/python -I -m
-  orbit`, adds each of orbit's tools the base has none of its own of, and adds orbit's user,
+- the final stage, the default target, the `orbit` image: `wolfi-base:latest` from the registry
+  the `CHAINGUARD_REGISTRY` build argument names, with git, shadow, posix-libc-utils and CA
+  certificates from Wolfi, which copies `/opt/orbit` in, writes `/usr/local/bin/orbit`, a
+  `/bin/sh` launcher running `/opt/orbit/.venv/bin/python -I -m orbit`, and adds orbit's user,
   directories and environment.
 
-`BASE_IMAGE` defaults to `toolchain`, so a plain build has the toolchains and all of orbit's tools.
-Orbit runs on its own private Python under `/opt/orbit`, whatever the base: only its launcher goes
-on `PATH`, so the agents' `python` and the tools their checks run are the base's, not orbit's. Orbit's Python
-runs isolated (`-I`) in the launcher, the glibc check and the healthchecks, so a `PYTHONPATH` or
-`PYTHONHOME` the base sets can't shadow orbit's locked packages or stop its interpreter, while
-the agents orbit starts still see them. Compose passes
-`BASE_IMAGE` from `ORBIT_BASE_IMAGE` (in `deploy/.env` or the shell), defaulting to `toolchain`;
-setting it to a developer image of your own, one that supplies git and your toolchains, puts orbit
-on top of that instead (see [Orbit on your own image](own-image.md)).
+The `orbit` image is orbit alone: it holds no toolchain and none of the tools agents run on, no
+`claude`, `kiro-cli` or `uv`, as agents and checks run in habitats (see
+[Habitats](../habitats/index.md)). `CHAINGUARD_REGISTRY` defaults to `cgr.dev/chainguard`, as
+does the `bootstrap` stage's, which pulls the same `wolfi-base`. Compose passes it from
+`ORBIT_CHAINGUARD_REGISTRY` (in `deploy/.env` or the shell), so a registry carrying Chainguard's
+images, such as a company mirror, can stand in for Chainguard's own. Images on a public base pull
+`:latest`.
 
-The final stage works on any glibc Linux base, and runs no package manager on it. It puts
-`claude`, `kiro-cli` (with `kiro-cli-chat` and `kiro-cli-term`, together) and `uv` in
-`/usr/local/bin`, each only where the base has none of its own on `PATH`: a base's own copy is
-used, whatever its version. It mounts the `orbit-tools` stage for this rather than copying it in,
-so a tool the base already has adds nothing to the image. It can't add git, which the base must
-supply. It sets up as root, even when the base
-ends as a user of its own, and ends as the build's `UID` and `GID`. A user the base already has
-with that `UID` is reused, as is a group with that `GID`, with their entries left as they are;
-otherwise it makes `orbit` for either. Either way `HOME` is `/home/orbit`, with orbit's
-directories under it owned by those ids, and the projects it's given are owned by them too, so
-git trusts them as they are. Its entrypoint is a plain `orbit serve`, serving every workspace its
-store remembers. The base's own `ENTRYPOINT`, `CMD`, `HOME`, `ORBIT_*` variables and
-`/usr/local/bin/orbit` are replaced by orbit's. The build stops with `orbit's layer needs a glibc
-Linux base image` on a base orbit's Python can't run on, such as Alpine, and with `orbit's layer
-needs groupadd and useradd in the base image (shadow-utils or passwd)` on one without those.
+Orbit runs on its own private Python under `/opt/orbit`: only its launcher goes on `PATH`. Orbit's
+Python runs isolated (`-I`) in the launcher and the healthchecks, so a `PYTHONPATH` or
+`PYTHONHOME` in the environment can't shadow orbit's locked packages or stop its interpreter. The
+final stage makes `/usr/local/bin`, which `wolfi-base` lacks, uses shadow's `groupadd` and
+`useradd` and posix-libc-utils' `getent` for its user step, and ends as the build's `UID` and
+`GID`. A user the base already has with that `UID` is reused, as is a group with that `GID`, with
+their entries left as they are; otherwise it makes `orbit` for either. Either way `HOME` is
+`/home/orbit`, with orbit's directories under it owned by those ids, and the projects it's given
+are owned by them too, so git trusts them as they are. Its entrypoint is a plain `orbit serve`,
+serving every workspace its store remembers, and its `CMD` is cleared, so `wolfi-base`'s isn't
+passed to orbit.
 
 ## Services and networks
 
@@ -505,4 +501,5 @@ volume, with the stack down, with `podman volume import deploy_<volume> <volume>
 The [health checks and container hosting plan](../plans/00012-feature-health-and-container.md) records
 why the image holds no credential and what each mount is for, and the
 [layered image plan](../plans/00048-feature-layered-image.md) why orbit is built in a stage of its
-own and laid on a base you choose.
+own, and the [images and compose plan](../plans/00088-feature-images-and-compose.md) why the
+`orbit` image is orbit alone on Wolfi.

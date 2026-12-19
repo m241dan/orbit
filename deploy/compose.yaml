@@ -78,9 +78,9 @@ services:
       args:
         UID: "${UID:-1000}"
         GID: "${GID:-1000}"
-        # The image that supplies the toolchain: the Containerfile's own toolchain stage, or your
-        # developer image, set as ORBIT_BASE_IMAGE in .env or the shell.
-        BASE_IMAGE: "${ORBIT_BASE_IMAGE:-toolchain}"
+        # The registry orbit's Wolfi base comes from, ORBIT_CHAINGUARD_REGISTRY in .env or the
+        # shell: Chainguard's own, or a mirror carrying its images.
+        CHAINGUARD_REGISTRY: "${ORBIT_CHAINGUARD_REGISTRY:-cgr.dev/chainguard}"
     image: orbit
     # The host user that owns the repository, so the commits orbit makes are theirs.
     user: "${UID:-1000}:${GID:-1000}"
