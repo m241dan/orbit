@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, the pair-integration hold that parks each side's verified work, the integration check in a pod of both sides' containers, the fixes a failing check gives both sides, the landing order, provider first, what re-arms a refused landing, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, the pair-integration hold that parks each side's verified work, the integration check in a pod of both sides' containers, the fixes a failing check gives both sides, the landing order, provider first, what re-arms a refused landing or a failed check or landing, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
   - src/orbit/agent/domain/pair_proposals.py
@@ -443,9 +443,15 @@ A check or landing that fails on the way, as when git or the store fails, sends 
 `working`, the failure recorded on the span current, and both workspaces get a `Notice`: `The
 pair's integration check or landing failed, so the pair works on: <error>`
 (`word_pair_job_failed`). A side's work that fails to land stays parked, even once its commits
-were brought back onto the tree, and the check runs again once its lane tells the pair it's
-parked again, as when the side's lane is released. A cancelled check or landing, as when orbit
-closes, ends as it is.
+were brought back onto the tree, and the check runs again by itself, in the same job, after a
+backoff of 10 seconds, then 30, then 2 minutes (`PAIR_JOB_RETRY_DELAYS`), once both sides' work
+is still parked, or landed. When the last of those tries fails too, the pair stays `working`
+and both workspaces are told so: `The pair's integration check or landing failed 4 times, so the
+pair works on; its check runs again once a side's work parks again: <error>`
+(`word_pair_job_given_up`); its check runs again once its lane tells the pair it's parked again,
+as when the side's lane is released. A pair that may no longer move back to `working`, as once
+it's escalated meanwhile, isn't told and doesn't run again. A cancelled check or landing, as
+when orbit closes, ends as it is, its backoff included.
 
 A restart stops every check and landing, so a pair can be saved `integrating`, `ready` or
 `landing`, which nothing would move it out of. Once the control plane has opened every

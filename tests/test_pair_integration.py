@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import Any, Literal
 
 import pytest
@@ -36,6 +37,7 @@ from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
     LANDING_HELD,
+    PAIR_JOB_RETRY_DELAYS,
     POD_START,
     IntegrationFailed,
     Rebase,
@@ -49,6 +51,7 @@ from orbit.agent.domain.pair_integration import (
     word_landing_fix,
     word_no_pod_side,
     word_pair_job_failed,
+    word_pair_job_given_up,
     word_side_gone,
 )
 from orbit.agent.domain.pairs import (
@@ -65,6 +68,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.execution.sleeping import Sleep
 from orbit.protocol import Event, Notice, PairState
 from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import ROLES, FakeTree, checking, desk_for, session_for
@@ -293,7 +297,7 @@ class FakeLane:
     """A side's lane whose paired tasks ``parked`` land, unless :attr:`reasons` gives why the
     next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
     taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
-    :attr:`refusal` is set, its landing raising :attr:`failure` once if set, and doing
+    :attr:`refusal` is set, each landing raising the next of :attr:`failures`, and doing
     :attr:`on_refuse`, if set, before it says why it didn't land, keeping the task parked
     unless :attr:`refused_work` drops it, as a refused merge does, and its rebase waiting for
     :attr:`gate` while set; each landing, fix and place is noted."""
@@ -308,7 +312,7 @@ class FakeLane:
         self.landed: list[str] = []
         self.fixes: list[tuple[str, str]] = []
         self.on_land: Callable[[], None] = lambda: None
-        self.failure: TreeFailed | None = None
+        self.failures: list[TreeFailed] = []
         self.gate: asyncio.Event | None = None
         self.on_refuse: Callable[[], Awaitable[None]] | None = None
         self.refused_work: Literal["kept", "dropped"] = "kept"
@@ -330,9 +334,8 @@ class FakeLane:
         return self.rebases.pop(0) if self.rebases else "unmoved"
 
     async def land(self, task_id: str) -> str | None:
-        failure, self.failure = self.failure, None
-        if failure is not None:
-            raise failure
+        if self.failures:
+            raise self.failures.pop(0)
         reason = self.reasons.pop(0) if self.reasons else None
         if reason is None:
             self.parked.discard(task_id)
@@ -382,9 +385,9 @@ class Landings:
         )
 
 
-async def landings_of(store: FakePairStore | None = None) -> Landings:
+async def landings_of(store: FakePairStore | None = None, sleep: Sleep = no_wait) -> Landings:
     """:data:`PAIR`'s landings, kept in ``store``, a fresh one unless given, both sides parked,
-    every pod command answered as ready."""
+    every pod command answered as ready, waiting with ``sleep``."""
     store, runtime = store or FakePairStore(), FakeBuildRuntime()
     runtime.answers = answering()
     await store.save_pair(PAIR)
@@ -404,7 +407,7 @@ async def landings_of(store: FakePairStore | None = None) -> Landings:
         publishing.set()
         await published.wait()
 
-    landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, no_wait)
+    landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, sleep)
     return Landings(landings, store, api, client, served, states, events, publishing, published)
 
 
@@ -600,16 +603,114 @@ async def test_a_pair_refused_landing_for_a_hold_with_no_side_noted_parked_works
     assert landed.api.reasons == [LANDING_HELD]
 
 
-async def test_a_landing_failing_in_git_sends_the_pair_back_to_working_telling_both() -> None:
-    landed = await landings_of()
-    landed.api.failure = TreeFailed("git merge failed")
+class Sleeps:
+    """A sleep that waits out none of each duration, noting it, and lets others run once, or,
+    while :attr:`gate` is set, waits for it."""
 
-    await landed.park()
+    def __init__(self) -> None:
+        self.durations: list[timedelta] = []
+        self.gate: asyncio.Event | None = None
 
-    assert landed.states[-1] == "working"
+    async def __call__(self, duration: timedelta) -> None:
+        self.durations.append(duration)
+        await (asyncio.sleep(0) if self.gate is None else self.gate.wait())
+
+
+GIT_FAILED = TreeFailed("git merge failed")
+"""A landing's failure in git."""
+
+
+async def test_a_landing_failing_in_git_once_works_on_telling_both_then_integrates_and_lands() -> (
+    None
+):
+    sleeps = Sleeps()
+    landed = await landings_of(sleep=sleeps)
+    landed.api.failures = [GIT_FAILED]
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.states == [
+        *("integrating", "ready", "landing", "working"),
+        *("integrating", "ready", "landing", "landed"),
+    ]
     assert landed.events == [Notice(message=word_pair_job_failed("git merge failed"))]
-    assert landed.api.landed == landed.client.landed == []
+    assert sleeps.durations == [PAIR_JOB_RETRY_DELAYS[0]]
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+
+
+async def test_a_landing_failing_every_time_works_on_after_its_last_retry_telling_both() -> None:
+    sleeps = Sleeps()
+    landed = await landings_of(sleep=sleeps)
+    tries = len(PAIR_JOB_RETRY_DELAYS) + 1
+    landed.api.failures = [GIT_FAILED] * (tries + 1)
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    assert await quiet_within(1.0)
+
+    assert landed.state == "working"
+    assert landed.states.count("integrating") == tries
+    assert landed.events == [
+        *[Notice(message=word_pair_job_failed("git merge failed"))] * (tries - 1),
+        Notice(message=word_pair_job_given_up("git merge failed", tries)),
+    ]
+    assert sleeps.durations == list(PAIR_JOB_RETRY_DELAYS)
     assert landed.api.parked == {"1"}
+    assert landed.api.landed == landed.client.landed == []
+
+
+async def test_a_pair_whose_sides_work_is_parked_no_more_after_the_backoff_isnt_integrated() -> (
+    None
+):
+    sleeps = Sleeps()
+    sleeps.gate = asyncio.Event()
+    landed = await landings_of(sleep=sleeps)
+    landed.api.failures = [GIT_FAILED]
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: sleeps.durations)
+
+    landed.client.parked.clear()
+    sleeps.gate.set()
+    assert await quiet_within(1.0)
+
+    assert landed.states == ["integrating", "ready", "landing", "working"]
+
+
+async def test_a_pair_escalated_while_its_failing_landing_runs_isnt_integrated_again() -> None:
+    sleeps = Sleeps()
+    landed = await landings_of(sleep=sleeps)
+    landed.client.gate = asyncio.Event()
+    landed.client.failures = [GIT_FAILED]
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landing")
+
+    await landed.store.save_pair(replace(PAIR, state="escalated"))
+    landed.client.gate.set()
+    assert await quiet_within(1.0)
+
+    assert landed.state == "escalated"
+    assert (sleeps.durations, landed.events) == ([], [])
+    assert landed.states.count("integrating") == 1
+
+
+async def test_closing_the_landings_during_a_retrys_backoff_starts_no_check() -> None:
+    sleeps = Sleeps()
+    sleeps.gate = asyncio.Event()
+    landed = await landings_of(sleep=sleeps)
+    landed.api.failures = [GIT_FAILED]
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: sleeps.durations)
+
+    await landed.landings.close()
+    sleeps.gate.set()
+    assert await quiet_within(1.0)
+
+    assert landed.states == ["integrating", "ready", "landing", "working"]
 
 
 async def test_a_pair_a_restart_left_integrating_works_again_and_lands() -> None:
@@ -740,7 +841,7 @@ async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
     landed = await landings_of()
     landed.client.gate = asyncio.Event()
     landed.client.rebases = rebases
-    landed.client.failure = failure
+    landed.client.failures = [] if failure is None else [failure]
     await landed.landings.note_parked(API)
     await landed.landings.note_parked(CLIENT)
     await eventually(lambda: landed.state == "landing")

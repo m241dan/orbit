@@ -27,6 +27,11 @@ READY_TRIES = 120
 """How many times the check asks whether a service is ready before it fails, one
 :data:`READY_POLL` apart."""
 
+PAIR_JOB_RETRY_DELAYS = (timedelta(seconds=10), timedelta(seconds=30), timedelta(minutes=2))
+"""How long a pair whose check or landing failed, as when git or the store did, waits before its
+check runs again, by how many times it ran again since its last park; it runs again no more once
+they're spent."""
+
 POD_START = "the pod's start"
 """Where an integration check fails when its pod can't start."""
 
@@ -148,6 +153,23 @@ def word_pair_job_failed(error: str) -> str:
     """The notice saying the pair's integration check or landing failed for ``error``, such as
     git's or the store's, so the pair works on."""
     return f"The pair's integration check or landing failed, so the pair works on: {error}"
+
+
+def find_pair_job_retry_delay(retries: int) -> timedelta | None:
+    """How long a pair whose check or landing failed waits before its check runs again, having
+    run again ``retries`` times since its last park; none once :data:`PAIR_JOB_RETRY_DELAYS`
+    are spent."""
+    return PAIR_JOB_RETRY_DELAYS[retries] if retries < len(PAIR_JOB_RETRY_DELAYS) else None
+
+
+def word_pair_job_given_up(error: str, tries: int) -> str:
+    """The notice saying the pair's integration check or landing failed for ``error`` for the
+    last of its ``tries``, so the pair works on and its check runs again only once a side's work
+    parks again."""
+    return (
+        f"The pair's integration check or landing failed {tries} times, so the pair works on; "
+        f"its check runs again once a side's work parks again: {error}"
+    )
 
 
 def word_pairs_not_reopened(error: str) -> str:

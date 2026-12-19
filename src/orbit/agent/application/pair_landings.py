@@ -9,14 +9,17 @@ land, as after a conflict or a failed recheck; a halt or a hold on merges needs 
 lane tells the pair again that its work is parked once they lift, and a pair told so while its
 check and landing still run checks and lands again once that refusal sends it back to working.
 A side that landed stays landed. A check or landing that fails, as when git or the store does,
-sends the pair back to working too, the failure told to both sides; and a pair a restart left
-integrating, ready or landing works again, its check run again once both its sides' work is
-parked or landed. A pair escalated while its check runs, as a contract revision can escalate one
-integrating, is moved no further: nothing lands and no fix is given."""
+sends the pair back to working too, the failure told to both sides, and its check runs again
+after a backoff once both its sides' work is still parked, a few times at most; and a pair a
+restart left integrating, ready or landing works again, its check run again once both its sides'
+work is parked or landed. A pair escalated while its check runs, as a contract revision can
+escalate one integrating, is moved no further: nothing lands, no fix is given and its check
+doesn't run again."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
+from datetime import timedelta
 from functools import partial
 from typing import Protocol
 
@@ -28,6 +31,7 @@ from orbit.agent.domain.pair_integration import (
     POD_START,
     IntegrationFailed,
     Rebase,
+    find_pair_job_retry_delay,
     is_mended_by_fix,
     move_pair,
     reopen_pair,
@@ -36,6 +40,7 @@ from orbit.agent.domain.pair_integration import (
     word_landing_failed,
     word_landing_fix,
     word_pair_job_failed,
+    word_pair_job_given_up,
     word_side_gone,
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
@@ -200,18 +205,23 @@ class PairLandings:
         lane = self._find_lane(ref)
         return ref in self._landed or (lane is not None and lane.is_parked(ref.task_id))
 
-    async def _check_and_land(self, pair: TaskPair) -> None:
+    async def _check_and_land(self, pair: TaskPair, retries: int = 0) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
         failed, as :meth:`_check_then_land` does; a failure of git or the store on the way is
-        recorded on the span and sends the pair back to working, as :meth:`_recover` does. A
-        landing refused for a halt or a hold while a side was noted parked meanwhile, as its
-        lane does once they lift, checks and lands again, as :meth:`_integrate_again` says."""
+        recorded on the span and sends the pair back to working, as :meth:`_recover` does,
+        and the check runs again, as :meth:`_integrate_later` says, having run again
+        ``retries`` times since the pair last integrated from a park. A landing refused for a
+        halt or a hold while a side was noted parked meanwhile, as its lane does once they
+        lift, checks and lands again, as :meth:`_integrate_again` says."""
         self._noted.discard(pair.id)
         self._held.discard(pair.id)
         try:
             await self._check_then_land(pair)
         except (TreeFailed, StoreFailed) as error:
-            await self._recover(pair, error)
+            rearmed = await self._recover(pair, error, retries)
+            if rearmed is not None:
+                await self._check_and_land(rearmed, retries + 1)
+                return
         again = await self._integrate_again(pair)
         if again is not None:
             await self._check_and_land(again)
@@ -226,14 +236,33 @@ class PairLandings:
             kept = await self._store.load_pair(pair.id)
             return await self._integrate(pair if kept is None else kept)
 
-    async def _recover(self, pair: TaskPair, error: TreeFailed | StoreFailed) -> None:
-        """Send ``pair`` back to working after its check or landing failed with ``error``, which
-        is recorded on the span and told to both sides, unless the pair may no longer move
-        there, as once it's escalated."""
-        message = word_pair_job_failed(str(error))
+    async def _recover(
+        self, pair: TaskPair, error: TreeFailed | StoreFailed, retries: int
+    ) -> TaskPair | None:
+        """``pair`` integrating again, as :meth:`_integrate_later` says, after its check or
+        landing failed with ``error``, having run again ``retries`` times: ``error`` is recorded
+        on the span, and the pair sent back to working and told so, the last notice saying it
+        won't run again by itself. None, and the pair moved no further, if it may no longer
+        move to working, as once it's escalated, or it won't run again."""
+        delay = find_pair_job_retry_delay(retries)
+        message = (
+            word_pair_job_failed(str(error))
+            if delay is not None
+            else word_pair_job_given_up(str(error), retries + 1)
+        )
         current_span().error(message, error)
-        if await self._move(pair, "working") is not None:
-            await self._publish(pair, Notice(message=message))
+        if await self._move(pair, "working") is None:
+            return None
+        await self._publish(pair, Notice(message=message))
+        return None if delay is None else await self._integrate_later(pair, delay)
+
+    async def _integrate_later(self, pair: TaskPair, delay: timedelta) -> TaskPair | None:
+        """``pair``, as it's kept after ``delay``, integrating again, as :meth:`_integrate`
+        does, once both its sides' work is still parked, or landed; none otherwise."""
+        await self._sleep(delay)
+        async with self._moving:
+            kept = await self._store.load_pair(pair.id)
+            return await self._integrate(pair if kept is None else kept)
 
     async def _check_then_land(self, pair: TaskPair) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
