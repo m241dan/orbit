@@ -41,7 +41,11 @@ class Crew:
         cancelled meanwhile, this is cancelled once they have ended."""
         self._closed = True
         while self._tasks:
-            await stop_all(tuple(self._tasks))
+            ended = tuple(self._tasks)
+            await stop_all(ended)
+            # Dropped here, as waiting for tasks already ended may never yield to the event loop,
+            # so the callbacks that drop them would never run.
+            self._tasks.difference_update(ended)
 
     def _hold(self, task: asyncio.Task[Any]) -> None:
         """Hold ``task`` till it ends; cancel it if closed."""

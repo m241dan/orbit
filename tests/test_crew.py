@@ -209,3 +209,18 @@ async def test_close_cancelled_meanwhile_still_stops_its_members_and_is_cancelle
     await asyncio.wait({closing})
 
     assert closing.cancelled() and member_ended.is_set()
+
+
+async def test_close_ends_while_an_ended_members_done_callbacks_have_yet_to_run() -> None:
+    crew = Crew()
+
+    async def tracked() -> None:
+        crew.track()
+
+    task = asyncio.create_task(tracked())
+    await asyncio.sleep(0)
+    assert task.done() and len(crew) == 1
+
+    await crew.close()
+
+    assert len(crew) == 0
