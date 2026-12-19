@@ -419,7 +419,10 @@ it's marked read.
 
 Pairs are kept in the [SQLite store](../storage/sqlite-store.md), in tables migration 22 adds;
 migration 23 gives each side's session, of a pair and of a message, a column of its own, and
-migration 24 gives each message when it was sent, `sent_at`:
+migration 24 gives each message when it was sent, `sent_at`, and migration 25 indexes each
+pair by each side (`task_pairs_provider`, `task_pairs_consumer`) and contracts and messages by
+their pair (`contracts_pair`, `peer_messages_pair`), so finding a task's pair and deleting a
+workspace's pairs read no other rows:
 `task_pairs`, one row per pair, each side's workspace and task in columns of their own;
 `contracts`, one row per version, keyed by `(id, version)`, its files, services and steps as
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The

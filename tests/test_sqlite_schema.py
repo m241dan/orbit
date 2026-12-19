@@ -12,7 +12,7 @@ import pytest
 
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
-from orbit.agent.external import sqlite_log, sqlite_schema
+from orbit.agent.external import sqlite_log, sqlite_pairs, sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
@@ -638,3 +638,68 @@ async def test_a_page_of_shown_events_is_read_by_seq_on_the_primary_key(state: P
         "SEARCH events USING INDEX sqlite_autoindex_events_1 "
         "(workspace_id=? AND session_id=? AND seq<?)"
     ]
+
+
+PAIR_INDEXES = {
+    "task_pairs_provider",
+    "task_pairs_consumer",
+    "contracts_pair",
+    "peer_messages_pair",
+}
+PAIR_OF_TASK = sqlite_pairs._select_pairs(sqlite_pairs._OF_TASK) + " ORDER BY rowid"
+PAIR_OF_TASK_PLAN = [
+    "MULTI-INDEX OR",
+    "INDEX 1",
+    "SEARCH task_pairs USING INDEX task_pairs_provider"
+    " (provider_workspace_id=? AND provider_session_id=? AND provider_task_id=?)",
+    "INDEX 2",
+    "SEARCH task_pairs USING INDEX task_pairs_consumer"
+    " (consumer_workspace_id=? AND consumer_session_id=? AND consumer_task_id=?)",
+    "USE TEMP B-TREE FOR ORDER BY",
+]
+
+
+def index_names(state: Path) -> set[str]:
+    """The names of the indexes created in the store's database in ``state``, leaving out
+    SQLite's own."""
+    with database(state) as connection:
+        rows = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
+        ).fetchall()
+    return {str(name) for (name,) in rows}
+
+
+async def test_a_version_24_database_upgrades_to_index_pair_sides_and_pair_ids(
+    monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:24])
+        sqlite_schema.open_database(state / "orbit.db").close()
+    assert not PAIR_INDEXES & index_names(state)
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            len(MIGRATIONS),
+        )
+    assert index_names(state) >= PAIR_INDEXES
+
+
+async def test_a_new_database_finds_a_tasks_pair_by_the_side_indexes(state: Path) -> None:
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        rows = connection.execute(
+            f"EXPLAIN QUERY PLAN {PAIR_OF_TASK}", {"workspace": "w", "session": "s", "task": "t"}
+        ).fetchall()
+    assert [str(detail) for (*_, detail) in rows] == PAIR_OF_TASK_PLAN
+
+
+async def test_deleting_a_workspaces_pairs_finds_their_contracts_and_messages_by_pair_id(
+    state: Path,
+) -> None:
+    await (await SqliteStore.open(state)).close()
+    for table, index in (("contracts", "contracts_pair"), ("peer_messages", "peer_messages_pair")):
+        deleted = f"DELETE FROM {table} WHERE pair_id IN ({sqlite_pairs._OF_WORKSPACE})"
+        with database(state) as connection:
+            rows = connection.execute(f"EXPLAIN QUERY PLAN {deleted}", {"workspace": "w"})
+            (_, _, _, first), *_ = rows.fetchall()
+        assert first == f"SEARCH {table} USING COVERING INDEX {index} (pair_id=?)"

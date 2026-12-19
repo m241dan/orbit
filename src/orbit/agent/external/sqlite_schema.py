@@ -280,6 +280,17 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE peer_messages ADD COLUMN sent_at TEXT NOT NULL"
         " DEFAULT '1970-01-01T00:00:00+00:00'",
     ),
+    (
+        # Each pair by each of its sides, so finding a task's pair, on every start, landing, fix
+        # and paired agent's call, reads no other pairs; and contracts and peer messages by their
+        # pair, so deleting a workspace's pairs reads none of the others'.
+        """CREATE INDEX task_pairs_provider
+            ON task_pairs (provider_workspace_id, provider_session_id, provider_task_id)""",
+        """CREATE INDEX task_pairs_consumer
+            ON task_pairs (consumer_workspace_id, consumer_session_id, consumer_task_id)""",
+        "CREATE INDEX contracts_pair ON contracts (pair_id)",
+        "CREATE INDEX peer_messages_pair ON peer_messages (pair_id)",
+    ),
 )
 
 

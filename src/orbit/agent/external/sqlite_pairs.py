@@ -62,6 +62,11 @@ _STEPS = TypeAdapter(tuple[IntegrationStep, ...])
 _OF_WORKSPACE = """SELECT id FROM task_pairs
     WHERE owner_workspace_id = :workspace OR provider_workspace_id = :workspace
     OR consumer_workspace_id = :workspace"""
+# Each side found by its own index, task_pairs_provider or task_pairs_consumer.
+_OF_TASK = """(provider_workspace_id = :workspace AND provider_session_id = :session
+    AND provider_task_id = :task)
+    OR (consumer_workspace_id = :workspace AND consumer_session_id = :session
+    AND consumer_task_id = :task)"""
 
 
 class UndecodablePair(Exception):
@@ -100,13 +105,7 @@ def find_pair_of_task(connection: sqlite3.Connection, task: TaskRef) -> TaskPair
     """The pair in ``connection`` that ``task`` is a side of, if there is one, the first saved
     if there are more. Raises :class:`UndecodablePair` if its row isn't a valid pair."""
     row = connection.execute(
-        _select_pairs(
-            "(provider_workspace_id = :workspace AND provider_session_id = :session"
-            " AND provider_task_id = :task)"
-            " OR (consumer_workspace_id = :workspace AND consumer_session_id = :session"
-            " AND consumer_task_id = :task)"
-        )
-        + " ORDER BY rowid",
+        _select_pairs(_OF_TASK) + " ORDER BY rowid",
         {"workspace": task.workspace_id, "session": task.session_id, "task": task.task_id},
     ).fetchone()
     return None if row is None else _decode_pair(row)
