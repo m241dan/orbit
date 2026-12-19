@@ -611,6 +611,25 @@ async def test_a_pair_noted_parked_before_its_refused_landing_sends_it_to_workin
     assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
 
 
+async def test_a_pair_noted_parked_while_its_conflicting_landing_is_refused_waits_for_a_fix() -> (
+    None
+):
+    landed = await landings_of()
+    landed.client.reasons = [LANDING_CONFLICT]
+
+    async def release() -> None:
+        await landed.landings.note_parked(API)
+
+    landed.client.on_refuse = release
+
+    await landed.park()
+    await landed.landings.close()
+
+    assert landed.state == "working"
+    assert landed.states == ["integrating", "ready", "landing", "working"]
+    assert landed.client.fixes == [("7", word_landing_fix(LANDING_CONFLICT))]
+
+
 async def test_a_pair_refused_landing_for_a_hold_with_no_side_noted_parked_works_on() -> None:
     landed = await landings_of()
     landed.api.reasons = [LANDING_HELD, LANDING_HELD]
