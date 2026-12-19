@@ -2,7 +2,6 @@
 serves TLS, and what its run file says while it does."""
 
 import hashlib
-import ipaddress
 import re
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
@@ -13,10 +12,9 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
-from orbit.agent.domain.hosts import HIGHEST_PORT
+from orbit.agent.domain.hosts import HIGHEST_PORT, parse_written_address
 from orbit.protocol import DEFAULT_MAX_MESSAGE_MB
-from orbit.protocol.transport import LOCALHOST, netloc
-from orbit.protocol.transport import is_loopback as is_loopback
+from orbit.protocol.transport import LOCALHOST, is_loopback, netloc
 
 DEFAULT_MAX_CODERS = 4
 """How many coders ``orbit serve`` runs at once across its workspaces unless told otherwise."""
@@ -311,22 +309,15 @@ def _named(candidate: str, names: Iterable[str]) -> bool:
 
 def _covers(name: str, candidate: str) -> bool:
     """Whether the certificate name ``name`` covers ``candidate``: the same address, the same
-    hostname in any case, or a wildcard ``*.`` standing for its first label."""
-    address, wanted = _address(name), _address(candidate)
+    hostname in any case, or a wildcard ``*.`` standing for its first label. Addresses compare
+    as written, so an IPv4-mapped name doesn't cover its IPv4 form, as TLS matching doesn't."""
+    address, wanted = parse_written_address(name), parse_written_address(candidate)
     if address is not None or wanted is not None:
         return address == wanted
     name, candidate = name.lower(), candidate.lower()
     if name.startswith("*."):
         return candidate.partition(".")[2] == name[2:]
     return name == candidate
-
-
-def _address(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """``host`` as an IP address; ``None`` if it's a hostname."""
-    try:
-        return ipaddress.ip_address(host)
-    except ValueError:
-        return None
 
 
 class LocalTls(BaseModel):

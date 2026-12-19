@@ -24,21 +24,29 @@ def is_host_name(host: str) -> bool:
 
 def is_host_or_address(host: str) -> bool:
     """Whether ``host`` is a host name or an IP address."""
+    return parse_written_address(host) is not None or is_host_name(host)
+
+
+def is_host_name_or_ipv4(host: str) -> bool:
+    """Whether ``host`` is a host name or an IPv4 address, written as one: IPv6 addresses,
+    IPv4-mapped ones included, are not."""
+    return isinstance(parse_written_address(host), ipaddress.IPv4Address) or is_host_name(host)
+
+
+def parse_written_address(text: str) -> IPAddress | None:
+    """The address ``text`` names, as written, an IPv4-mapped one kept IPv6; none when it isn't
+    an address."""
     try:
-        ipaddress.ip_address(host)
+        return ipaddress.ip_address(text)
     except ValueError:
-        return is_host_name(host)
-    return True
+        return None
 
 
 def parse_address(text: str) -> IPAddress | None:
     """The address ``text`` names, the IPv4 one it carries if it's IPv4-mapped IPv6; none when
     it isn't an address."""
-    try:
-        address = ipaddress.ip_address(text)
-    except ValueError:
-        return None
-    return unwrap_ipv4_mapped(address)
+    address = parse_written_address(text)
+    return None if address is None else unwrap_ipv4_mapped(address)
 
 
 def unwrap_ipv4_mapped(address: IPAddress) -> IPAddress:

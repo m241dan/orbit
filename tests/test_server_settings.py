@@ -10,11 +10,11 @@ from orbit.agent.domain.server import (
     LocalTls,
     RunningServer,
     ServerSettings,
-    is_loopback,
     local_candidates,
     local_hostname,
 )
 from orbit.agent.external.user_config import read_server
+from orbit.protocol.transport import is_loopback
 
 
 def test_without_a_file_the_server_defaults_apply(tmp_path: Path) -> None:
@@ -213,6 +213,8 @@ def test_a_local_client_connects_by_a_name_the_certificate_gives(
         ("orbit.example.lan", ("*.lan", "*.other.lan")),
         ("example.lan", ("*.example.lan",)),
         ("127.0.0.1", ()),
+        ("127.0.0.1", ("::ffff:127.0.0.1",)),
+        ("::1", ("::ffff:127.0.0.1",)),
     ],
 )
 def test_a_certificate_naming_no_local_name_gives_no_hostname(

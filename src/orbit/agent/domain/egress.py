@@ -12,7 +12,13 @@ from enum import Enum
 from urllib.parse import SplitResult, urlsplit
 
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.hosts import HIGHEST_PORT, is_host_name, is_port, parse_address
+from orbit.agent.domain.hosts import (
+    HIGHEST_PORT,
+    is_host_name,
+    is_host_name_or_ipv4,
+    is_port,
+    parse_address,
+)
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.protocol.transport import wrap_host
 
@@ -391,17 +397,9 @@ def _read_connect_host(request_line: str) -> str | None:
         return None
     named, _, port = parts[1].rpartition(":")
     host = _fold_host(named)
-    if port != str(HTTPS_PORT) or not _is_connect_host(host):
+    if port != str(HTTPS_PORT) or not is_host_name_or_ipv4(host):
         return None
     return host
-
-
-def _is_connect_host(host: str) -> bool:
-    """Whether ``host`` is a host name or an IPv4 address."""
-    try:
-        return isinstance(ipaddress.ip_address(host), ipaddress.IPv4Address)
-    except ValueError:
-        return is_host_name(host)
 
 
 def find_client_network(

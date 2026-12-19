@@ -10,9 +10,11 @@ from orbit.agent.domain.egress import is_mcp_loopback, parse_listen, parse_upstr
 from orbit.agent.domain.habitat_settings import HabitatSettings, check_host_names, load_habitats
 from orbit.agent.domain.hosts import (
     is_host_name,
+    is_host_name_or_ipv4,
     is_host_or_address,
     is_port,
     parse_address,
+    parse_written_address,
     unwrap_ipv4_mapped,
 )
 from orbit.agent.domain.runner_networks import GatewayAccepted, GatewayTarget, check_gateway
@@ -136,6 +138,29 @@ def test_an_address_parses_to_itself_unwrapped_if_ipv4_mapped(text: str, address
 @pytest.mark.parametrize("text", ["orbit.lan", "", "10.0.0.256"])
 def test_anything_but_an_address_parses_to_none(text: str) -> None:
     assert parse_address(text) is None
+    assert parse_written_address(text) is None
+
+
+@pytest.mark.parametrize("text", ["10.0.0.1", "::1", "::ffff:127.0.0.1"])
+def test_a_written_address_parses_to_itself_even_if_ipv4_mapped(text: str) -> None:
+    assert parse_written_address(text) == ip_address(text)
+
+
+@pytest.mark.parametrize(
+    ("host", "verdict"),
+    [
+        ("orbit.lan", True),
+        ("93.184.216.34", True),
+        ("::1", False),
+        ("::ffff:93.184.216.34", False),
+        ("bad_host!", False),
+        ("", False),
+    ],
+)
+def test_only_host_names_and_ipv4_addresses_are_host_names_or_ipv4(
+    host: str, verdict: bool
+) -> None:
+    assert is_host_name_or_ipv4(host) is verdict
 
 
 @pytest.mark.parametrize(
