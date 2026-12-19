@@ -3,12 +3,13 @@
 #   podman build -f deploy/Containerfile -t orbit .
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
-# Eight stages:
+# Nine stages:
 # - node: Node.js alone (node:24-bookworm-slim), which toolchain copies Node and npm from and
 #   web-assets builds on.
 # - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS from node,
 #   with the system libraries Playwright's headless Chromium needs for the web app's browser
-#   tests), the source of Orbit's own habitat.
+#   tests, and a pinned, checked podman-remote for the tests that need a real Podman), the source
+#   of Orbit's own habitat.
 # - orbit-tools: the tools orbit brings to any habitat, pinned and checked: the Claude Code and
 #   Kiro CLIs its roles run on, and uv.
 # - bootstrap: the image the planner runs in before its repository's habitat is proven, and the
@@ -18,6 +19,11 @@
 #     podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
+# - orbit-runner: `orbit runner`, the one process holding Podman, on Podman's own image with
+#   orbit's bundle and launcher, the isolation spike S1 found its Podman needs, and an entry script
+#   that enables cgroup controllers for the containers it starts. It runs as root inside, which is
+#   the host's user in the default rootless namespace. Build it with --target orbit-runner:
+#     podman build --target orbit-runner -t localhost/orbit-runner:latest .
 # - web-assets: the web app, built on node from web/ into /opt/orbit-web/assets.
 # - web: `orbit web` alone, the relay serving the web app to browsers and carrying their
 #   WebSockets to a control plane, on Debian with orbit's bundle and the web app's assets; build it
@@ -47,6 +53,28 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 # ~/.cache/ms-playwright, which the worktree setup fills.
 RUN npm exec --yes -- playwright@1.65.2 install-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
+
+# podman-remote, the static build from Podman's releases, for the tests that need a real Podman:
+# pinned at the minor version of the Podman it talks to (the runner's quay.io/podman/stable), and
+# checked against the sha256 pinned here for this machine before it's installed; raise them
+# together with --build-arg.
+ARG PODMAN_REMOTE_VERSION=5.6.2
+ARG PODMAN_REMOTE_SHA256_AMD64=a602b2e0a671f130032bdb2120d02d931d97a400ced1777d3594e49d28d9d50a
+ARG PODMAN_REMOTE_SHA256_ARM64=0fd581e3eca585ca248be1ac254e56688b55387d92efe919bb6833b6db3e825b
+RUN set -eu; \
+    case "$(uname -m)" in \
+        x86_64) arch=amd64; checksum="${PODMAN_REMOTE_SHA256_AMD64}" ;; \
+        aarch64) arch=arm64; checksum="${PODMAN_REMOTE_SHA256_ARM64}" ;; \
+        *) echo "There's no podman-remote for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    work="$(mktemp -d)"; \
+    package="podman-remote-static-linux_${arch}.tar.gz"; \
+    curl -fsSL "https://github.com/containers/podman/releases/download/v${PODMAN_REMOTE_VERSION}/${package}" \
+        -o "${work}/${package}"; \
+    echo "${checksum}  ${work}/${package}" | sha256sum -c -; \
+    tar -xzf "${work}/${package}" -C "${work}"; \
+    install -m 755 "${work}/bin/podman-remote-static-linux_${arch}" /usr/local/bin/podman-remote; \
+    rm -rf "${work}"
 
 FROM python:3.14-slim AS orbit-tools
 
@@ -134,6 +162,34 @@ COPY pyproject.toml uv.lock /opt/orbit/src/
 RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14 && rm -rf /root/.cache/uv
 COPY . /opt/orbit/src
 RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14 && rm -rf /root/.cache/uv
+
+FROM quay.io/podman/stable:v5.6 AS orbit-runner
+
+# Orbit's bundle and the same launcher as the final stage's.
+COPY --from=orbit-bundle /opt/orbit /opt/orbit
+RUN rm -f /usr/local/bin/orbit \
+    && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
+    && chmod 755 /usr/local/bin/orbit
+
+# Spike S1's isolation (docs/plans/00070-spike-s1-nested-podman.md): the image's containers.conf
+# turns cgroups off and shares the outer namespaces, so this drop-in turns them back on, or
+# --memory and --pids-limit would be accepted and not applied.
+RUN mkdir -p /etc/containers/containers.conf.d \
+    && printf '[containers]\nnetns="bridge"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
+
+# S1's cgroup step, as the container starts: its processes move out of its cgroup's root, a
+# process that's gone by then left alone, so the cpu, memory and pids controllers can be enabled
+# for the containers the runner starts. Then `orbit runner`, given the container's command.
+RUN rm -f /usr/local/bin/orbit-runner-start \
+    && printf '#!/bin/sh\nset -eu\nmkdir -p /sys/fs/cgroup/init\nfor p in $(cat /sys/fs/cgroup/cgroup.procs); do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done\necho "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control\nexec orbit runner "$@"\n' > /usr/local/bin/orbit-runner-start \
+    && chmod 755 /usr/local/bin/orbit-runner-start
+
+# The runner's own Podman storage, a volume of its own.
+VOLUME /var/lib/containers
+# The flags of `orbit runner`, such as --socket and its roots, are the command.
+ENTRYPOINT ["/usr/local/bin/orbit-runner-start"]
+# Cleared, so the base's own CMD isn't passed to orbit runner as arguments.
+CMD []
 
 FROM node AS web-assets
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -64,6 +64,23 @@ answers every open connection, closes them and removes the socket.
   it, up to the root, sets, as a limit on an ancestor binds it too; else, where every one says
   `max` or can't be read, the machine's `MemTotal` from `/proc/meminfo`. One that isn't a positive number, such as
   `0`, exits with status 2.
+
+## Packaging
+
+`deploy/Containerfile`'s `orbit-runner` target packages the runner (see
+[Hosting in a container](../serving/container.md)): Podman's own image,
+`quay.io/podman/stable:v5.6`, with orbit's bundle and `orbit` launcher. Spike S1's findings are
+baked in: a containers.conf drop-in turns the image's shared namespaces and disabled cgroups back
+into isolation, or `--memory` and `--pids-limit` would be accepted and not applied, and its
+entrypoint, `/usr/local/bin/orbit-runner-start`, moves the container's processes out of its
+cgroup's root and enables the cpu, memory and pids controllers before it execs `orbit runner`
+with the container's command, so the options above follow the image name. Podman's storage,
+`/var/lib/containers`, is a volume. It runs as root inside, which is the host's user when the
+container runs in the default rootless namespace.
+
+```bash
+podman build --target orbit-runner -t localhost/orbit-runner:latest .
+```
 
 ## The socket
 

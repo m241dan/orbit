@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1401,3 +1402,173 @@ def test_the_smoke_script_refuses_an_unknown_mode_with_its_usage(tmp_path: Path)
     )
     assert result.returncode == 2
     assert "usage: deploy/smoke.sh [stack]" in result.stderr
+
+
+PODMAN_IMAGE = "quay.io/podman/stable:v5.6"
+HABITAT_DEV = (ROOT / "deploy" / "compose.habitat-dev.yaml").read_text()
+RUNNER_START = "/usr/local/bin/orbit-runner-start"
+ISOLATED_CONF = "/etc/containers/containers.conf.d/90-isolated.conf"
+S1_ISOLATION = {
+    "containers": {
+        "netns": "bridge",
+        "userns": "",
+        "ipcns": "private",
+        "utsns": "private",
+        "cgroupns": "private",
+        "cgroups": "enabled",
+    }
+}
+"""Spike S1's override of the Podman image's containers.conf, turning isolation back on."""
+CGROUP_MOVE = (
+    "for p in $(cat /sys/fs/cgroup/cgroup.procs); "
+    'do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done'
+)
+WRITTEN_FILE = re.compile(r"printf '(?P<text>[^']*)' > (?P<path>/etc/\S+)")
+
+
+def runner_stage(containerfile: str) -> str:
+    """The instructions of ``containerfile``'s ``orbit-runner`` stage."""
+    return named_stage(containerfile, "orbit-runner").body
+
+
+def written_files(body: str) -> dict[str, str]:
+    """The text each ``RUN`` in the stage ``body`` writes with ``printf`` under ``/etc``, by
+    path."""
+    return {
+        found["path"]: found["text"].replace("\\n", "\n")
+        for run in stage_runs(body)
+        for found in WRITTEN_FILE.finditer(run)
+    }
+
+
+def isolation_override(containerfile: str) -> dict[str, object]:
+    """The settings the runner stage's containers.conf drop-in holds, or none when it writes
+    none."""
+    text = written_files(runner_stage(containerfile)).get(ISOLATED_CONF)
+    return tomllib.loads(text) if text is not None else {}
+
+
+def does_cgroup_step(script: str) -> bool:
+    """Whether the entry ``script`` moves every process out of the cgroup's root, leaving alone
+    one that's gone, then enables the cpu, memory and pids controllers, stopping on any error."""
+    lines = script.splitlines()
+    step = [
+        "mkdir -p /sys/fs/cgroup/init",
+        CGROUP_MOVE,
+        'echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control',
+    ]
+    return lines[:2] == ["#!/bin/sh", "set -eu"] and lines[2:5] == step
+
+
+def test_the_runner_stage_builds_on_the_podman_image_the_test_podman_pins() -> None:
+    assert named_stage(CONTAINERFILE, "orbit-runner").base == PODMAN_IMAGE
+    assert re.search(rf"^    image: {re.escape(PODMAN_IMAGE)}\s", HABITAT_DEV, re.M)
+
+
+def test_the_runner_stage_copies_orbits_bundle_and_launcher() -> None:
+    assert stage_steps(CONTAINERFILE, "orbit-runner", "COPY") == [
+        "--from=orbit-bundle /opt/orbit /opt/orbit"
+    ]
+    assert launchers(runner_stage(CONTAINERFILE))["/usr/local/bin/orbit"] == ORBIT_LAUNCHER
+
+
+def test_the_runner_stage_bakes_in_exactly_s1s_isolation_override() -> None:
+    assert isolation_override(CONTAINERFILE) == S1_ISOLATION
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('\\ncgroups="enabled"\\n', "\\n"),
+        ('netns="bridge"', 'netns="host"'),
+        ("/90-isolated.conf\n", "/90-other.conf\n"),
+    ],
+)
+def test_a_missing_or_changed_isolation_setting_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert isolation_override(edited) != S1_ISOLATION
+
+
+def test_the_runner_entry_script_does_s1s_cgroup_step_then_execs_orbit_runner() -> None:
+    script = launchers(runner_stage(CONTAINERFILE))[RUNNER_START]
+    assert does_cgroup_step(script)
+    assert script.splitlines()[-1] == 'exec orbit runner "$@"'
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("\\nset -eu\\n", "\\n"),
+        ("2>/dev/null || true; done", "; done"),
+        ("+cpu +memory +pids", "+cpu +pids"),
+    ],
+)
+def test_an_entry_script_without_the_whole_cgroup_step_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert not does_cgroup_step(launchers(runner_stage(edited))[RUNNER_START])
+
+
+def test_the_runner_stage_starts_with_its_entry_script_as_root_keeping_podmans_storage() -> None:
+    [entrypoint] = stage_steps(CONTAINERFILE, "orbit-runner", "ENTRYPOINT")
+    assert json.loads(entrypoint) == [RUNNER_START]
+    assert stage_steps(CONTAINERFILE, "orbit-runner", "VOLUME") == ["/var/lib/containers"]
+    assert stage_steps(CONTAINERFILE, "orbit-runner", "CMD") == ["[]"]
+    assert final_user(runner_stage(CONTAINERFILE)) == ""
+
+
+def test_the_containerfile_header_says_how_to_build_the_runner_image() -> None:
+    build = "podman build --target orbit-runner -t localhost/orbit-runner:latest ."
+    assert build in CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
+
+
+PODMAN_REMOTE = "/usr/local/bin/podman-remote"
+PINNED_SHA256 = re.compile(r"^ARG PODMAN_REMOTE_SHA256_(?P<arch>AMD64|ARM64)=[0-9a-f]{64}$", re.M)
+
+
+def podman_remote_install(containerfile: str) -> str:
+    """The ``toolchain`` stage's ``RUN`` that installs podman-remote, on one line, or nothing."""
+    runs = stage_runs(named_stage(containerfile, "toolchain").body)
+    return next((run for run in runs if PODMAN_REMOTE in run), "")
+
+
+def checks_podman_remote_before_installing(install: str) -> bool:
+    """Whether ``install`` downloads podman-remote's pinned release and checks it against a pinned
+    sha256 before installing it."""
+    downloaded = install.find("releases/download/v${PODMAN_REMOTE_VERSION}/")
+    checked, installed = install.find("sha256sum -c"), install.find(PODMAN_REMOTE)
+    pinned = all(f"${{PODMAN_REMOTE_SHA256_{arch}}}" in install for arch in ("AMD64", "ARM64"))
+    return pinned and -1 < downloaded < checked < installed
+
+
+def test_the_toolchain_pins_podman_remote_at_the_runners_minor_version() -> None:
+    body = named_stage(CONTAINERFILE, "toolchain").body
+    version = re.search(r"^ARG PODMAN_REMOTE_VERSION=(\d+\.\d+)\.\d+$", body, re.M)
+    assert version
+    assert PODMAN_IMAGE.endswith(f":v{version[1]}")
+    assert {found["arch"] for found in PINNED_SHA256.finditer(body)} == {"AMD64", "ARM64"}
+
+
+def test_the_toolchain_checks_podman_remote_against_its_pinned_sha256_before_installing_it() -> (
+    None
+):
+    assert checks_podman_remote_before_installing(podman_remote_install(CONTAINERFILE))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("| sha256sum -c -; \\\n    tar", "; \\\n    tar"),
+        ('${PODMAN_REMOTE_SHA256_AMD64}" ;;', '$(cat /tmp/sum)" ;;'),
+        ("/download/v${PODMAN_REMOTE_VERSION}/", "/latest/download/"),
+    ],
+)
+def test_an_unpinned_or_unchecked_podman_remote_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert not checks_podman_remote_before_installing(podman_remote_install(edited))
+
+
+def test_a_toolchain_without_podman_remote_has_no_install() -> None:
+    assert podman_remote_install("FROM python:3.14-slim AS toolchain\nRUN true\n") == ""

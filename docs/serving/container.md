@@ -26,7 +26,7 @@ volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, key
 of the build, and the web app's `node_modules`, test output and local build
 (`src/orbit/web/assets`) too.
 
-The Containerfile has eight stages:
+The Containerfile has nine stages:
 
 - `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `toolchain` copies Node
   and npm from and `web-assets` builds on.
@@ -36,7 +36,11 @@ The Containerfile has eight stages:
   root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
   `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
   libraries go in: the browser itself goes in each user's `~/.cache/ms-playwright`, which the
-  worktree setup fills.
+  worktree setup fills. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
+  tests that need a real Podman: Podman's static release, pinned by `PODMAN_REMOTE_VERSION` at the
+  minor version of the runner's Podman, downloaded with curl and checked against the sha256 the
+  `PODMAN_REMOTE_SHA256_AMD64` or `PODMAN_REMOTE_SHA256_ARM64` build argument pins for this
+  machine before it's installed, so a mismatch fails the build.
 - `orbit-tools`, the tools orbit brings to any habitat, in `/opt/orbit-tools/bin`: Claude Code's
   native build, pinned by the `CLAUDE_CODE_VERSION` build argument and checked against the sha256
   its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with
@@ -56,6 +60,17 @@ The Containerfile has eight stages:
   `[telemetry]` can be turned on in the container (see [Turning telemetry on](../telemetry/turning-on.md)). The Python and the locked dependencies are installed in layers of their own
   before the checkout is copied, so a rebuild after an edit or a `git pull` reinstalls only
   orbit, until `pyproject.toml` or `uv.lock` changes.
+- `orbit-runner`, the `orbit-runner` image: `orbit runner`, the one process holding Podman (see
+  [The runner](../habitats/runner.md#packaging)), on `quay.io/podman/stable:v5.6`, the Podman image
+  spike S1 proved, pinned as the test Podman's is. It copies `/opt/orbit` from `orbit-bundle` with
+  the same `/usr/local/bin/orbit` launcher as the final stage, bakes in S1's isolation override
+  as `/etc/containers/containers.conf.d/90-isolated.conf` (`netns="bridge"`, `userns=""`, and
+  private IPC, UTS and cgroup namespaces with cgroups enabled), and starts with
+  `/usr/local/bin/orbit-runner-start`, which moves the container's processes out of its cgroup's
+  root, enables the cpu, memory and pids controllers, and runs `orbit runner` with the
+  container's command. Its Podman storage, `/var/lib/containers`, is a volume. It runs as root
+  inside, the host's user in the default rootless namespace. Build it with
+  `podman build --target orbit-runner -t localhost/orbit-runner:latest .`.
 - `web-assets`, the web app, built on the `node` stage: `npm ci` from
   `web/package.json` and `web/package-lock.json` alone, in a layer of its own that stays cached
   until they change, without Playwright's browser, which only the browser tests need; then `web/`
