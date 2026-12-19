@@ -22,11 +22,10 @@ observability stack:
   orbit's config, `.env` and `grafana.env`.
 
 ```sh
-deploy/setup.sh                # once
+deploy/setup.sh                # once; it prints how to log Claude in, from the orbit-tools image
 git clone <url> ~/orbit-projects/<name>   # each project; then add it in the TUI's Workspaces dialog
 deploy/import-state.sh         # optional: your own orbit's sessions, before adding projects
 cd deploy && podman-compose up -d
-podman-compose exec orbit claude auth login            # once
 podman-compose exec orbit orbit chat --remote local    # the TUI, on the server
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server   # from your machine: orbit and Grafana
 ```

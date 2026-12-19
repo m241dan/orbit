@@ -398,6 +398,66 @@ def test_the_own_image_concept_is_gone() -> None:
     assert not (SERVING / "own-image.md").exists()
 
 
+SETUP = (ROOT / "deploy" / "setup.sh").read_text()
+
+
+def runs_a_tool_in_orbit(text: str) -> bool:
+    """Whether ``text`` runs ``claude`` or ``kiro-cli`` in the orbit service, with
+    podman-compose's ``exec`` or ``run --entrypoint``."""
+    return bool(
+        re.search(r"\bexec\s+(?:-\S+\s+)*orbit\s+(?:claude|kiro-cli)\b", text)
+        or re.search(r"--entrypoint\s+(?:claude|kiro-cli)\s+orbit\b", text)
+    )
+
+
+def deploy_texts() -> dict[str, str]:
+    """The text of each doc under ``docs/serving/`` and each file in ``deploy/``, by its path."""
+    paths = [
+        *SERVING.glob("*.md"),
+        *(path for path in (ROOT / "deploy").rglob("*") if path.is_file()),
+    ]
+    return {
+        str(path.relative_to(ROOT)): path.read_text()
+        for path in paths
+        if path.suffix in {".md", ".sh", ".yaml", ".example", ""} and path.name != "Containerfile"
+    }
+
+
+def test_setup_runs_neither_agent_cli_in_the_orbit_service() -> None:
+    assert not runs_a_tool_in_orbit(SETUP)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "podman-compose run --rm --no-deps --entrypoint claude orbit auth status",
+        "podman-compose run --rm --no-deps --entrypoint kiro-cli orbit login",
+        "podman-compose exec orbit claude auth login",
+        "podman-compose exec -T orbit kiro-cli whoami",
+    ],
+)
+def test_running_an_agent_cli_in_the_orbit_service_is_caught(line: str) -> None:
+    assert runs_a_tool_in_orbit(line)
+
+
+def test_setup_checks_claudes_login_with_the_tools_image_and_orbits_claude_volume() -> None:
+    check = SETUP[SETUP.index("claude_run=(") :]
+    assert "tools_image=localhost/orbit-tools:latest" in SETUP
+    assert '--entrypoint /opt/orbit-tools/bin/claude "$tools_image"' in check
+    assert '-v "${project}_claude-login:/home/orbit/.claude"' in check
+    assert 'podman run --rm "${claude_run[@]}" auth status' in check
+    assert "podman run --rm -it ${claude_run[*]} auth login" in check
+
+
+def test_no_deploy_file_or_serving_doc_runs_an_agent_cli_in_the_orbit_service() -> None:
+    assert [path for path, text in deploy_texts().items() if runs_a_tool_in_orbit(text)] == []
+
+
+def test_the_container_doc_no_longer_says_agents_run_in_the_orbit_container() -> None:
+    assert "agents run inside the orbit container" not in " ".join(CONTAINER_DOC.lower().split())
+    assert "Agents and checks run in habitats, not in the orbit container" in CONTAINER_DOC
+
+
 def test_the_final_stage_copies_orbit_from_the_bundle_stage() -> None:
     assert "orbit-bundle" in stage_names(CONTAINERFILE)
     final = stages(CONTAINERFILE)[-1].body

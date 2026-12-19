@@ -220,8 +220,11 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    server's certificate and key to `deploy/orbit-config/certs`. `orbit` is the name `orbit-web`
    joins orbit by inside the stack, `wss://orbit:7433/`, and checks the certificate against, so
    the certificate must hold it;
-6. asks `claude auth status` in the image whether Claude is logged in, unless `deploy/.env` sets
-   `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, and if it isn't, says how to log in.
+6. builds the `orbit-tools` image, `localhost/orbit-tools:latest` (its stage is above), which
+   habitats copy the agents' tools from, and, unless `deploy/.env` sets `ANTHROPIC_API_KEY`
+   or `CLAUDE_CODE_OAUTH_TOKEN`, asks its `claude auth status`, run as the orbit service's user
+   with the `claude-login` volume at `/home/orbit/.claude`, whether Claude is logged in, and if it
+   isn't, prints the command that logs in (see below). The `orbit` image has no `claude` to ask.
 
 Run again, it keeps every file it finds, so your edits stay, and makes only what's missing,
 saying so when an older `config.toml` lacks `[telemetry]` or `[remotes.local]`; with
@@ -234,32 +237,46 @@ certificate, so the host needs no openssl. If orbit can't read it, setup.sh show
 says `orbit-web` can't join orbit until the certificate names `orbit`, and carries on.
 
 Agents reach Claude in one of three ways. Log in once, with your Claude subscription, into the
-`claude-login` volume, which keeps it across restarts and rebuilds:
+`claude-login` volume, which keeps it across restarts and rebuilds. The `orbit` image holds no
+`claude`, so the login runs in the `orbit-tools` image setup.sh builds, as the orbit service's
+user, with its `HOME` and the volume at the path the orbit service mounts it, with the stack up
+or down:
 
 ```sh
 cd deploy
-podman-compose exec orbit claude auth login     # with the stack up
-podman-compose run --rm --no-deps --entrypoint claude orbit auth login   # with it down
+podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/orbit \
+    -e HOME=/home/orbit -e CLAUDE_CONFIG_DIR=/home/orbit/.claude \
+    -v deploy_claude-login:/home/orbit/.claude \
+    --entrypoint /opt/orbit-tools/bin/claude localhost/orbit-tools:latest auth login
 ```
 
-There's no browser on the server, so it prints `If the browser didn't open, visit: https://…` and
-waits at `Paste code here if prompted >`: open the URL on your own machine, sign in, and paste the
-code it shows back. `claude auth login --console` bills an Anthropic Console account instead, and
-`podman-compose exec orbit claude auth status` says whether it's logged in. Or put
+Under rootful podman, leave out `--userns keep-id`, as `deploy/.env` sets no `PODMAN_USERNS`
+there; a stack whose compose project isn't `deploy` (`COMPOSE_PROJECT_NAME`) names its volume
+`<project>_claude-login`. setup.sh prints this command, with your ids, user namespace and
+project, when it finds Claude logged out. There's no browser on the server, so it prints
+`If the browser didn't open, visit: https://…` and waits at `Paste code here if prompted >`: open
+the URL on your own machine, sign in, and paste the code it shows back. `auth login --console`
+bills an Anthropic Console account instead, and the same command with `auth status` says whether
+it's logged in. Or put
 `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token` run on any
 machine logged in to Claude, in `deploy/.env`.
 
 Roles on Kiro (see [Running agents on Kiro](../runtimes/kiro.md)) need the Kiro CLI logged in
-too, once, into the `kiro-login` volume, which keeps it across restarts and rebuilds:
+too, once, into the `kiro-login` volume, which keeps it across restarts and rebuilds; it runs from
+the `orbit-tools` image the same way, with `kiro-login` and `kiro-home` at the orbit service's
+paths:
 
 ```sh
 cd deploy
-podman-compose exec orbit kiro-cli login --use-device-flow     # with the stack up
-podman-compose run --rm --no-deps --entrypoint kiro-cli orbit login --use-device-flow   # with it down
+podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/orbit \
+    -e HOME=/home/orbit \
+    -v deploy_kiro-login:/home/orbit/.local/share/kiro-cli -v deploy_kiro-home:/home/orbit/.kiro \
+    --entrypoint /opt/orbit-tools/bin/kiro-cli localhost/orbit-tools:latest login --use-device-flow
 ```
 
 The device flow suits a server with no browser: it prints a URL and a code to enter there from
-your own machine. `podman-compose exec orbit kiro-cli whoami` says whether it's logged in.
+your own machine. The same command with `whoami` in place of `login --use-device-flow` says
+whether it's logged in.
 
 Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
 uses the token setup.sh made in `deploy/orbit-config/token`; `podman-compose logs orbit` shows
@@ -401,10 +418,12 @@ What it doesn't protect:
   ports. orbit still wants the token and Grafana its password, but OTLP over HTTP asks for no
   credential, so anyone on the host can write telemetry; remove its `ports:` line from `nginx` if
   that matters.
-- The agents run inside the orbit container as the same user as `orbit serve`, so they can read
-  and change the control plane's own files, the token, the certificates' keys, the store, Claude's
-  login and any credential in `deploy/.env`, like the rest of the container. The container keeps
-  them from your host, not from orbit's agents.
+- Agents and checks run in habitats, not in the orbit container (see
+  [Habitats](../habitats/index.md)), but the orbit container holds what they're given: Claude's
+  and Kiro's logins, which seed each identity's own (see
+  [An identity's runtime state](../habitats/identity.md)), and any credential in `deploy/.env`, in its
+  environment. A flaw in `orbit serve` reaches those, the token, the certificates' keys and the
+  store, and an agent can read, and send, the login its run is given.
 - The agents can reach the internet through `edge`, as they need Claude and git remotes; what they
   can read, they could send.
 - The agents of every project the stack serves share the container, the store and Claude's login:

@@ -109,6 +109,9 @@ services:
       # podman-compose makes a missing bind source as an empty directory.
       - ./orbit-config:/home/orbit/.config/orbit
       - orbit-state:/home/orbit/.local/state/orbit
+      # Claude's login. The image holds no claude or kiro-cli: logins run in the orbit-tools image,
+      # as this service's user with these volumes at these paths (setup.sh, and
+      # docs/serving/container.md).
       - claude-login:/home/orbit/.claude
       # Kiro's login and conversations, and the agent configs and settings orbit and Kiro write.
       - kiro-login:/home/orbit/.local/share/kiro-cli
@@ -121,7 +124,7 @@ services:
     networks: [edge, control]
     # No depends_on: orbit's exporter retries until the collector is up, and podman-compose 1.3
     # makes even `run --no-deps` require the services named there, which would stop setup.sh's
-    # one-off `orbit certs` and `claude auth` runs.
+    # one-off `orbit token` and `orbit certs` runs.
     # /readyz asked with orbit's own Python, as the base may have no curl, isolated (-I) from the
     # base's PYTHONPATH and PYTHONHOME, and the certificate unchecked, as with curl -k. One shell
     # command (CMD-SHELL) rather than a CMD list, whose quoting podman-compose 1.3 mangles; the

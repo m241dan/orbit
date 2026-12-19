@@ -34,7 +34,7 @@ than all in one pod.
 podman-compose 1.3 departs from the Compose specification in ways the files work around:
 
 - `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on none, and
-  `setup.sh`'s one-off `orbit certs` and `claude auth` runs work before the stack is up. orbit's
+  `setup.sh`'s one-off `orbit token` and `orbit certs` runs work before the stack is up. orbit's
   exporter retries until the collector is up.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.

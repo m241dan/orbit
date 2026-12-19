@@ -138,10 +138,16 @@ those running, and starts only those it was given.
 
 ### 4. Give the agents Claude
 
-Log in once, with your Claude subscription; the login is kept in a volume:
+Log in once, with your Claude subscription; the login is kept in the `claude-login` volume. The
+orbit image holds no `claude`, so it runs from the `orbit-tools` image setup.sh builds, as the
+orbit service's user with its volume (setup.sh prints this command, fitted to your stack, when
+Claude isn't logged in; under rootful podman, leave out `--userns keep-id`):
 
 ```sh
-podman-compose exec orbit claude auth login
+podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/orbit \
+    -e HOME=/home/orbit -e CLAUDE_CONFIG_DIR=/home/orbit/.claude \
+    -v deploy_claude-login:/home/orbit/.claude \
+    --entrypoint /opt/orbit-tools/bin/claude localhost/orbit-tools:latest auth login
 ```
 
 It prints a URL and waits at `Paste code here if prompted >`: open the URL on your own machine,

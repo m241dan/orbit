@@ -875,8 +875,13 @@ TOKEN_ENSURE = "podman-compose run --rm --no-deps --entrypoint orbit orbit token
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
-    info*) printf '%s\\n' "$PODMAN_ROOTLESS" ;;
+    info*) printf '%s\\n' "$PODMAN_ROOTLESS" ; exit 0 ;;
 esac
+printf '%s %s\\n' "${0##*/}" "$*" >> "$PODMAN_LOG"
+case "$*" in
+    *"$PODMAN_FAIL"*) [ -n "$PODMAN_FAIL" ] && exit 1 ;;
+esac
+exit 0
 """
 
 SETUP_TOOLS = (
@@ -900,12 +905,14 @@ SETUP_TOOLS = (
 @dataclass(frozen=True)
 class SetupRun:
     """A run of ``setup.sh`` in a copy of ``deploy/``: its directory, exit status and output, and
-    the podman-compose commands it ran, one per line, each led by the tool's name."""
+    the podman-compose commands and the podman commands but ``podman info`` it ran, one per line,
+    each led by the tool's name."""
 
     deploy: Path
     status: int
     output: str
     compose: list[str]
+    podman: list[str]
 
 
 def install(sandbox: Path, name: str, script: str) -> None:
@@ -938,16 +945,29 @@ def sandbox(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
+def logged_calls(log: Path) -> list[str]:
+    """The commands a stand-in wrote to ``log``, one per line, none when it wrote none."""
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def run_setup(
+    sandbox: Path, *names: str, failing: str = "", podman_failing: str = "", project: str = ""
+) -> SetupRun:
     """Run ``setup.sh`` in ``sandbox`` with ``names``, podman-compose failing the commands that
-    hold ``failing``, when given."""
+    hold ``failing`` and podman those that hold ``podman_failing``, when given, and
+    ``COMPOSE_PROJECT_NAME`` set to ``project`` when given."""
     log = sandbox / "compose.log"
     log.unlink(missing_ok=True)
+    podman_log = sandbox / "podman.log"
+    podman_log.unlink(missing_ok=True)
     environment = {
         "HOME": str(sandbox / "home"),
         "PATH": str(sandbox / "bin"),
         "COMPOSE_LOG": str(log),
         "COMPOSE_FAIL": failing,
+        "PODMAN_LOG": str(podman_log),
+        "PODMAN_FAIL": podman_failing,
+        **({"COMPOSE_PROJECT_NAME": project} if project else {}),
         "PODMAN_ROOTLESS": (sandbox / "rootless").read_text(),
         "GIT_CONFIG_NOSYSTEM": "1",
     }
@@ -961,9 +981,12 @@ def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
         timeout=30,
         check=False,
     )
-    calls = log.read_text().splitlines() if log.exists() else []
     return SetupRun(
-        sandbox / "deploy", finished.returncode, finished.stdout + finished.stderr, calls
+        sandbox / "deploy",
+        finished.returncode,
+        finished.stdout + finished.stderr,
+        logged_calls(log),
+        logged_calls(podman_log),
     )
 
 
@@ -1092,20 +1115,59 @@ def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sand
     )
 
 
-def test_setup_checks_claudes_login_last(sandbox: Path) -> None:
+TOOLS_BUILD = (
+    "podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile .."
+)
+CLAUDE_RUN = (
+    "--user {ids} --userns keep-id --tmpfs /home/orbit"
+    " -e HOME=/home/orbit -e CLAUDE_CONFIG_DIR=/home/orbit/.claude"
+    " -v deploy_claude-login:/home/orbit/.claude"
+    " --entrypoint /opt/orbit-tools/bin/claude localhost/orbit-tools:latest"
+)
+
+
+def claude_run() -> str:
+    """The options ``setup.sh`` runs the orbit-tools image's claude with, for this user under
+    rootless podman."""
+    return CLAUDE_RUN.format(ids=f"{os.getuid()}:{os.getgid()}")
+
+
+def test_setup_builds_the_tools_image_before_checking_claudes_login(sandbox: Path) -> None:
     run = run_setup(sandbox)
-    assert run.compose[-1] == (
-        "podman-compose run --rm --no-deps --entrypoint claude orbit auth status"
-    )
+    assert run.podman[0] == TOOLS_BUILD
+
+
+def test_setup_checks_claudes_login_last_in_the_tools_image_with_orbits_volume(
+    sandbox: Path,
+) -> None:
+    run = run_setup(sandbox)
+    assert run.podman[-1] == f"podman run --rm {claude_run()} auth status"
     assert "podman-compose up -d" in run.output
 
 
-def test_setup_says_how_to_log_claude_in_when_it_isnt(sandbox: Path) -> None:
+def test_setup_never_runs_claude_in_the_orbit_image(sandbox: Path) -> None:
+    run = run_setup(sandbox, podman_failing="auth status")
+    assert not [call for call in run.compose if "claude" in call or "auth" in call]
+
+
+def test_setup_says_how_to_log_claude_in_with_the_tools_image_when_it_isnt(sandbox: Path) -> None:
     (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    run = run_setup(sandbox, failing="auth status")
+    run = run_setup(sandbox, podman_failing="auth status")
     assert run.status == 0, run.output
-    assert "claude orbit auth login" in run.output
+    assert f"podman run --rm -it {claude_run()} auth login" in run.output
+
+
+def test_setup_runs_claude_without_a_user_namespace_under_rootful_podman(sandbox: Path) -> None:
+    (sandbox / "rootless").write_text("false")
+    run = run_setup(sandbox)
+    rootful = claude_run().replace(" --userns keep-id", "")
+    assert run.podman[-1] == f"podman run --rm {rootful} auth status"
+
+
+def test_setup_runs_claude_with_the_volumes_of_the_compose_project_named(sandbox: Path) -> None:
+    run = run_setup(sandbox, project="mine")
+    assert "-v mine_claude-login:/home/orbit/.claude" in run.podman[-1]
 
 
 def test_setup_skips_the_login_check_given_a_credential(sandbox: Path) -> None:
@@ -1113,7 +1175,7 @@ def test_setup_skips_the_login_check_given_a_credential(sandbox: Path) -> None:
     env = sandbox / "deploy" / ".env"
     env.write_text(env.read_text() + "ANTHROPIC_API_KEY=sk-ant-test\n")
     run = run_setup(sandbox)
-    assert not [call for call in run.compose if "auth status" in call]
+    assert not [call for call in run.podman if "auth status" in call]
 
 
 def test_setup_says_how_to_add_the_local_remote_to_a_config_without_it(sandbox: Path) -> None:
@@ -1165,7 +1227,7 @@ def test_setup_carries_on_saying_so_when_orbit_cant_keep_the_names(sandbox: Path
     run = run_setup(sandbox, failing="certs server --keep")
     assert run.status == 0, run.output
     assert "orbit-web can't join orbit unless" in run.output
-    assert run.compose[-1].endswith("auth status")
+    assert run.podman[-1].endswith("auth status")
 
 
 def test_setup_stops_without_a_git_identity(sandbox: Path) -> None:

@@ -22,7 +22,10 @@
 #    keeping the CA, and with none given, `orbit certs server --keep orbit` reissues a server
 #    certificate from before orbit-web, without `orbit` among its names, with every name it has
 #    plus `orbit`, and leaves one that names `orbit` as it is;
-# 6. checks that Claude is logged in, unless .env holds a credential, and says how otherwise.
+# 6. builds the orbit-tools image, localhost/orbit-tools:latest, which holds Claude Code and the
+#    Kiro CLI, as the orbit image holds neither, and checks with its claude, as orbit's user with
+#    the claude-login volume, that Claude is logged in, unless .env holds a credential, and says
+#    how otherwise.
 # See docs/serving/container.md.
 set -euo pipefail
 
@@ -138,10 +141,24 @@ else
             "reissue it with deploy/setup.sh and the names it should hold."
 fi
 
+# The orbit image holds no claude: it runs from the orbit-tools image, which holds Claude Code and
+# the Kiro CLI in /opt/orbit-tools/bin, as orbit's user, in orbit's user namespace, with the
+# claude-login volume at the path the orbit service mounts it, so the login is the one agents use.
+tools_image=localhost/orbit-tools:latest
+say "Building the orbit-tools image, which logins run in and habitats copy agents' tools from…"
+podman build --target orbit-tools -t "$tools_image" -f Containerfile ..
+
+project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
+user="$(sed -n 's/^UID=//p' .env | tail -1):$(sed -n 's/^GID=//p' .env | tail -1)"
+userns=$(sed -n 's/^PODMAN_USERNS=//p' .env | tail -1)
+claude_run=(--user "$user" ${userns:+--userns "$userns"} --tmpfs /home/orbit
+    -e HOME=/home/orbit -e CLAUDE_CONFIG_DIR=/home/orbit/.claude
+    -v "${project}_claude-login:/home/orbit/.claude"
+    --entrypoint /opt/orbit-tools/bin/claude "$tools_image")
 if ! grep -qE '^(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=.' .env \
-    && ! podman-compose run --rm --no-deps --entrypoint claude orbit auth status >/dev/null 2>&1; then
-    say "" "Claude isn't logged in. Log in once, into the claude-login volume:" \
-        "  podman-compose run --rm --no-deps --entrypoint claude orbit auth login" \
+    && ! podman run --rm "${claude_run[@]}" auth status >/dev/null 2>&1; then
+    say "" "Claude isn't logged in. Log in once, into the claude-login volume, with the orbit-tools image's claude:" \
+        "  podman run --rm -it ${claude_run[*]} auth login" \
         "or put ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from \`claude setup-token\`, in deploy/.env."
 fi
 
