@@ -12,6 +12,7 @@ from typing import Annotated
 import typer
 
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.runner_auth import check_auth_file
 from orbit.agent.domain.runner_networks import (
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
@@ -193,9 +194,23 @@ def start_runner(
 
 def _find_auth_file(auth_file: Path | None) -> str | None:
     """The registry logins Podman reads, --auth-file, ``auth_file``, when it's a file holding
-    something; none otherwise, as for compose's default, ``/dev/null``."""
-    if auth_file is None or not auth_file.is_file() or auth_file.stat().st_size == 0:
+    something; none otherwise, as for compose's default, ``/dev/null``.
+
+    Exits with status 2 if its group or others can read or write it, or write to the directory
+    it's really in.
+    """
+    if auth_file is None or not auth_file.is_file():
         return None
+    file_stat = auth_file.stat()
+    if file_stat.st_size == 0:
+        return None
+    directory = os.path.dirname(os.path.realpath(auth_file))
+    reason = check_auth_file(
+        str(auth_file), file_stat.st_mode, directory, os.stat(directory).st_mode
+    )
+    if reason is not None:
+        typer.echo(reason, err=True)
+        raise typer.Exit(2)
     return str(auth_file)
 
 

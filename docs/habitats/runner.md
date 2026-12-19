@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/external/runner_client.py
   - src/orbit/agent/external/container_spawner.py
   - src/orbit/agent/domain/runner_rules.py
+  - src/orbit/agent/domain/runner_auth.py
   - src/orbit/agent/external/podman_runner.py
   - src/orbit/agent/domain/containers.py
   - src/orbit/agent/domain/runner_memory.py
@@ -52,6 +53,8 @@ answers every open connection, closes them and removes the socket.
 - `--auth-file PATH`, optional: registry logins for Podman. When it's a file holding something,
   every Podman call gets `REGISTRY_AUTH_FILE=PATH`; an empty one, such as `/dev/null`, a
   directory or a missing path sets nothing (see [Image registries](images.md#the-auth-file)).
+  A file holding something that its group or others can read or write, or in a directory they
+  can write to, exits with status 2, naming the path and its mode in octal (`check_auth_file`).
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its
   Podman sees them; mapped containers run their user as it (see [Mapped
   containers](#mapped-containers)). 0 for a runner whose root is the owner's user, as in the

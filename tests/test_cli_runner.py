@@ -187,6 +187,7 @@ def test_an_auth_file_holding_logins_is_the_one_podman_reads(
 ) -> None:
     auth = tmp_path / "auth.json"
     auth.write_text('{"auths": {}}')
+    auth.chmod(0o600)
 
     result = runner.invoke(
         app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
@@ -196,13 +197,51 @@ def test_an_auth_file_holding_logins_is_the_one_podman_reads(
     assert recording.auth_files == [str(auth)]
 
 
-@pytest.mark.parametrize("made", ["empty", "missing", "directory"])
+@pytest.mark.parametrize("mode", [0o644, 0o640])
+def test_an_auth_file_others_can_read_stops_the_runner_by_path_and_mode(
+    mode: int, tmp_path: Path, recording: Runner
+) -> None:
+    auth = tmp_path / "auth.json"
+    auth.write_text('{"auths": {}}')
+    auth.chmod(mode)
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+    )
+
+    assert result.exit_code == 2
+    assert str(auth) in result.output
+    assert f"mode {mode:04o}" in result.output
+    assert recording.sockets == []
+
+
+def test_an_auth_file_in_a_directory_others_can_write_stops_the_runner(
+    tmp_path: Path, recording: Runner
+) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    auth = shared / "auth.json"
+    auth.write_text('{"auths": {}}')
+    auth.chmod(0o600)
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+    )
+
+    assert result.exit_code == 2
+    assert f"{shared}, mode 0777" in result.output
+    assert recording.sockets == []
+
+
+@pytest.mark.parametrize("made", ["empty", "missing", "directory", "dev-null"])
 def test_an_auth_file_that_holds_nothing_names_none(
     made: str, tmp_path: Path, recording: Runner
 ) -> None:
-    auth = tmp_path / "auth.json"
+    auth = Path(os.devnull) if made == "dev-null" else tmp_path / "auth.json"
     if made == "empty":
         auth.write_text("")
+        auth.chmod(0o666)
     if made == "directory":
         auth.mkdir()
 
