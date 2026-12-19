@@ -31,10 +31,13 @@ As `orbit serve` starts with habitats enabled, once it has pruned its previous r
 (see [How a turn runs in a container](runs.md#a-previous-orbits-containers)), it renders
 `[images]`, in `[habitats] network`'s mode (see [Network modes](network.md)), into a
 `registries.conf.d` drop-in for the runner's Podman, `render_registries_conf` in
-`orbit.agent.domain.registries_conf`, and sends it in a `configure_registries` request (see
-[The runner](runner.md#the-wire)). An in-process `orbit chat` holding its workspace's lock does
-the same. The runner writes it, whole, to `/etc/containers/registries.conf.d/90-orbit.conf`,
-replacing the one there, which Podman reads on its next pull.
+`orbit.agent.domain.registries_conf`. It sends the runner not the drop-in but its plan,
+`build_registry_plan`: each registry's mirrors and, in `mirrors-only`, the registries blocked, in a
+`configure_registries` request (see [The runner](runner.md#the-wire)). An in-process `orbit
+chat` holding its workspace's lock does the same. The runner checks every name in it, renders
+the same drop-in from it, `render_registry_plan`, and writes it, whole, to
+`/etc/containers/registries.conf.d/90-orbit.conf`, replacing the one there, which Podman reads
+on its next pull.
 
 The drop-in uses `registries.conf` version 2's keys alone. For each public registry in
 `mirrors`, in order, a `[[registry]]` with its `location`, and a `[[registry.mirror]]` for each

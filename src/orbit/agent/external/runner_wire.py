@@ -235,11 +235,12 @@ class CapacityRequest(_Closed):
 
 
 class ConfigureRegistriesRequest(_Closed):
-    """Write ``text`` as the runner's Podman's ``registries.conf.d`` drop-in, replacing the one
-    there."""
+    """Render the runner's Podman's ``registries.conf.d`` drop-in from the ``mirrors`` of each
+    public registry, in order, and the registries ``blocked``, replacing the one there."""
 
     request: Literal["configure_registries"]
-    text: str
+    mirrors: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    blocked: tuple[str, ...] = ()
 
 
 Request = Annotated[

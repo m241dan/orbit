@@ -5,11 +5,15 @@ It uses ``registries.conf`` version 2's keys alone: a ``[[registry]]`` table per
 ``location``, its ``blocked`` flag and its ``[[registry.mirror]]`` tables, each a ``location``
 tried in order before the registry's own. Podman matches a ``[[registry]]`` by a prefix of the
 image's name, the longest winning, and has no catch-all prefix, so ``mirrors-only`` blocks the
-well-known public registries by name."""
+well-known public registries by name.
 
-from collections.abc import Iterable
+The runner renders the drop-in itself, from a :class:`RegistryPlan` it checks, so no request
+can put any other key in it."""
 
-from orbit.agent.domain.habitat_settings import ImageSettings, NetworkMode
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+from orbit.agent.domain.habitat_settings import ImageSettings, NetworkMode, check_registry_names
 
 DROP_IN_HEADER = (
     "# Orbit's registries, rendered from [images] in its user config as orbit serve starts;"
@@ -30,14 +34,49 @@ WELL_KNOWN_REGISTRIES = (
 """The public registries ``mirrors-only`` blocks unless ``[images]`` names them."""
 
 
-def render_registries_conf(images: ImageSettings, mode: NetworkMode) -> str:
-    """The drop-in for ``images``: a ``[[registry]]`` for each public registry with mirrors,
-    its mirrors in order, and in ``mirrors-only`` ``mode`` one blocking each well-known public
-    registry ``images`` doesn't name; just its header when there are none."""
+@dataclass(frozen=True)
+class RegistryPlan:
+    """What the drop-in says: the ``mirrors`` of each public registry, tried in order before
+    it, and the registries ``blocked``, in order."""
+
+    mirrors: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    blocked: tuple[str, ...] = ()
+
+
+def build_registry_plan(images: ImageSettings, mode: NetworkMode) -> RegistryPlan:
+    """The plan for ``images``: its mirrors, and in ``mirrors-only`` ``mode`` each well-known
+    public registry ``images`` doesn't name blocked."""
     blocked = find_blocked_registries(images) if mode == "mirrors-only" else ()
+    return RegistryPlan(dict(images.mirrors), blocked)
+
+
+def check_registry_plan(plan: RegistryPlan) -> RegistryPlan:
+    """``plan``, if every registry and mirror it names is ``host[:port][/path]``, without a
+    scheme, as ``[images]`` requires.
+
+    Raises ``ValueError`` naming the first that isn't.
+    """
+    check_registry_names(
+        (
+            *(name for registry, mirrors in plan.mirrors.items() for name in (registry, *mirrors)),
+            *plan.blocked,
+        )
+    )
+    return plan
+
+
+def render_registries_conf(images: ImageSettings, mode: NetworkMode) -> str:
+    """The drop-in for ``images`` in ``mode``, :func:`render_registry_plan` of its plan."""
+    return render_registry_plan(build_registry_plan(images, mode))
+
+
+def render_registry_plan(plan: RegistryPlan) -> str:
+    """The drop-in for ``plan``: a ``[[registry]]`` for each public registry with mirrors, its
+    mirrors in order, then one blocking each registry blocked; just its header when there are
+    none."""
     tables = [
-        *(_render_mirrored(registry, mirrors) for registry, mirrors in images.mirrors.items()),
-        *(_render_blocked(registry) for registry in blocked),
+        *(_render_mirrored(registry, mirrors) for registry, mirrors in plan.mirrors.items()),
+        *(_render_blocked(registry) for registry in plan.blocked),
     ]
     return "\n\n".join([DROP_IN_HEADER, *tables]) + "\n"
 
@@ -78,7 +117,6 @@ def _render_blocked(registry: str) -> str:
 
 
 def _quote(text: str) -> str:
-    """``text``, a registry ``[images]`` checked holds no control character, as a TOML basic
-    string."""
+    """``text``, a registry checked to hold no control character, as a TOML basic string."""
     escaped = text.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'

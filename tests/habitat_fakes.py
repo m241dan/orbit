@@ -26,6 +26,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
@@ -156,7 +157,7 @@ class FakeBuildRuntime:
     while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
     asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
     set, when it raises with it. Its capacity is :attr:`memory_capacity`, at first
-    :data:`FAKE_CAPACITY`. Each drop-in it's asked to make its registries is recorded in
+    :data:`FAKE_CAPACITY`. Each registry plan it's asked to make its registries is recorded in
     :attr:`registries`, unless :attr:`registries_failure` is set, when it raises with it. It
     runs no commands, until :attr:`answers` is set: each it's asked
     to spawn then, recorded in :attr:`spawned`, comes out as that says, those running killed as
@@ -183,7 +184,7 @@ class FakeBuildRuntime:
         self.network_failure: str | None = None
         self.removed_networks: list[str] = []
         self.memory_capacity = FAKE_CAPACITY
-        self.registries: list[str] = []
+        self.registries: list[RegistryPlan] = []
         self.registries_failure: str | None = None
         self.slice_gate: asyncio.Event | None = None
         self.images: dict[str, FakeImage] = {}
@@ -310,10 +311,10 @@ class FakeBuildRuntime:
     async def find_capacity(self) -> Memory:
         return self.memory_capacity
 
-    async def configure_registries(self, text: str) -> None:
+    async def configure_registries(self, plan: RegistryPlan) -> None:
         if self.registries_failure is not None:
             raise RuntimeFailed(self.registries_failure)
-        self.registries.append(text)
+        self.registries.append(plan)
 
     async def remove_network(self, workspace_id: str) -> None:
         await asyncio.sleep(0)  # Removing it takes a while, as asking Podman does.

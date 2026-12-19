@@ -14,6 +14,7 @@ from orbit.agent.application.egress_refusals import (
 )
 from orbit.agent.application.ports import RuntimeFailed, StartedContainer, StartedPod
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec, RunNetwork
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
@@ -22,6 +23,7 @@ from tests.telemetry_helpers import Traced
 
 TURN_LABELS = {WORKSPACE_LABEL: "w1", TASK_LABEL: "T7", ROLE_LABEL: "coder"}
 TURN_SPEC = ContainerSpec("slice", "root", (), {}, RunNetwork("w1"), None, None, TURN_LABELS)
+PLAN = RegistryPlan({"docker.io": ("m.example.com",)})
 
 
 def test_a_noted_container_is_found_at_its_address_until_forgotten() -> None:
@@ -104,7 +106,7 @@ async def test_the_runtime_passes_everything_else_on() -> None:
     await runtime.remove_network("w1")
     capacity = await runtime.find_capacity()
     url = await runtime.ensure_gateway(GatewayTarget("orbit", 1, "w1"))
-    await runtime.configure_registries("# registries\n")
+    await runtime.configure_registries(PLAN)
 
     assert [info.id for info in listed] == ["container-1"]
     assert (built, sliced) == (fake.habitat_id, fake.slice_id)
@@ -112,7 +114,7 @@ async def test_the_runtime_passes_everything_else_on() -> None:
     assert fake.removed_networks == ["w1"]
     assert capacity == fake.memory_capacity
     assert url == fake.gateway_url
-    assert fake.registries == ["# registries\n"]
+    assert fake.registries == [PLAN]
     with pytest.raises(RuntimeFailed):
         await runtime.list_processes("container-1")
     with pytest.raises(RuntimeFailed):

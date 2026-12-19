@@ -258,8 +258,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   N}`, N at least 1, or `failed` when neither file can be read. The gate on containers' memory
   limits asks it at the first hold, and again at each later hold while it couldn't be read,
   every container passing meanwhile (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
-- `configure_registries`: `text`, a `registries.conf.d` drop-in. The runner writes it, whole,
-  through a temporary file beside it, readable by all, to its own Podman's
+- `configure_registries`: `mirrors`, each public registry's mirrors in order (`{"docker.io":
+  ["mirror.example.com/docker"]}`), and `blocked`, the registries to block, in order, both empty
+  by default. The runner checks every registry and mirror is `host[:port][/path]` without a
+  scheme, as `[images]` requires (`orbit.agent.domain.registries_conf`'s `check_registry_plan`),
+  and refuses the first that isn't, naming it, writing nothing. It renders the drop-in itself,
+  `render_registry_plan`, so only `location`, `[[registry.mirror]]` locations and `blocked` can
+  reach the file, never `insecure`, `[aliases]`, a `prefix` rewrite or credential helpers. It
+  writes it, whole, through a temporary file beside it, readable by all, to its own Podman's
   `/etc/containers/registries.conf.d/90-orbit.conf`, making the directory if it's missing, and
   answers `done`, or `failed`, `Can't write <path>: …`. A runner given `--podman-url` refuses it:
   `This runner reaches a remote Podman and can't change its registries.` `orbit serve` sends it
@@ -412,7 +418,8 @@ Each refusal's reason names the field or value at fault:
   name, when its pool has no /24 left, or when a network with other labels holds the name of its
   egress or run network;
 - a `remove_network` when the runner's id or the workspace id isn't such a word;
-- a `configure_registries` when the runner reaches a remote Podman (`--podman-url`);
+- a `configure_registries` naming a registry or mirror that isn't `host[:port][/path]` without
+  a scheme, or when the runner reaches a remote Podman (`--podman-url`);
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label. Before an `exec`, `stop` or `processes` the runner asks Podman for that one container
   (`podman ps --all --format json --filter id=<container_id> --filter
@@ -443,8 +450,9 @@ longer than the client's `limit` in pieces of that length. `remove_images(worksp
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
 `remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
 `find_capacity()` returns the memory the runtime can give containers, a `Memory` made from the
-MB a `capacity` request answers. `configure_registries(text)` makes `text`, a
-`registries.conf.d` drop-in, the runtime's registries, a `configure_registries` request.
+MB a `capacity` request answers. `configure_registries(plan)` makes `plan`, a
+`RegistryPlan` of each registry's mirrors and those blocked, the runtime's registries, a
+`configure_registries` request.
 `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
 `upstream_port`, `workspace_id`, `egress` and `report_token`), readies the gateway, tells its
 proxy what that workspace's runs may reach, and returns the MCP URL runs on its run network reach

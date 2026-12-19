@@ -28,6 +28,7 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.purging import Purged, PurgeLosses
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -586,9 +587,9 @@ class HabitatRuntime(Protocol):
         """
         ...
 
-    async def configure_registries(self, text: str) -> None:
-        """Make ``text``, a ``registries.conf.d`` drop-in, the registries the runtime's images
-        are pulled through, in place of those it set before.
+    async def configure_registries(self, plan: RegistryPlan) -> None:
+        """Make the registries ``plan`` says, each registry's mirrors and those blocked, the
+        registries the runtime's images are pulled through, in place of those it set before.
 
         Raises :class:`RuntimeFailed` when it's refused, as when the runtime can't change its
         registries, fails or the runtime doesn't answer.

@@ -25,6 +25,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_egress, encode_mirrors
@@ -280,13 +281,16 @@ class RunnerClient:
         answer = await self._ask(CapacityRequest(request="capacity"), CapacityFrame)
         return convert_megabytes(answer.memory_mb)
 
-    async def configure_registries(self, text: str) -> None:
-        """Have the runner write ``text`` as its Podman's ``registries.conf.d`` drop-in.
+    async def configure_registries(self, plan: RegistryPlan) -> None:
+        """Have the runner render ``plan`` as its Podman's ``registries.conf.d`` drop-in and
+        write it.
 
-        Raises ``RuntimeFailed`` when the runner refuses it, as when it reaches a remote
-        Podman, fails to write it or doesn't answer.
+        Raises ``RuntimeFailed`` when the runner refuses it, as when it names what isn't a
+        registry or the runner reaches a remote Podman, fails to write it or doesn't answer.
         """
-        request = ConfigureRegistriesRequest(request="configure_registries", text=text)
+        request = ConfigureRegistriesRequest(
+            request="configure_registries", mirrors=dict(plan.mirrors), blocked=plan.blocked
+        )
         await self._ask(request, DoneFrame)
 
     async def _ask_built(

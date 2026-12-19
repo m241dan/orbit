@@ -77,6 +77,7 @@ from orbit.agent import (
     WorkspaceOwner,
     WorkspaceUnavailable,
     build_refusal_reports,
+    build_registry_plan,
     build_step_runner,
     copies_folder,
     file_names,
@@ -98,7 +99,6 @@ from orbit.agent import (
     read_origin_url,
     read_planner_depths,
     read_storage,
-    render_registries_conf,
     top_level,
     write_workspace_tree,
 )
@@ -432,8 +432,8 @@ def choose_registries(
     none without a runtime."""
     if runtime is None:
         return None
-    text = render_registries_conf(user.images, user.habitats.network)
-    return functools.partial(runtime.configure_registries, text)
+    plan = build_registry_plan(user.images, user.habitats.network)
+    return functools.partial(runtime.configure_registries, plan)
 
 
 def _note_run_addresses(

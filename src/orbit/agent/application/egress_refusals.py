@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
@@ -140,9 +141,9 @@ class AddressingRuntime:
         ``target``."""
         return await self._runtime.ensure_gateway(target)
 
-    async def configure_registries(self, text: str) -> None:
-        """Make ``text`` the runtime's registries, as the runtime does."""
-        await self._runtime.configure_registries(text)
+    async def configure_registries(self, plan: RegistryPlan) -> None:
+        """Make the registries ``plan`` says the runtime's, as the runtime does."""
+        await self._runtime.configure_registries(plan)
 
 
 def record_refused_host(

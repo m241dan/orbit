@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from orbit.agent.external.processes import HostSpawner
@@ -184,6 +185,6 @@ class FakeHabitatRuntime:
         """Refuse to ready a gateway."""
         raise RuntimeFailed("the fake runtime runs no gateway")
 
-    async def configure_registries(self, text: str) -> None:
+    async def configure_registries(self, plan: RegistryPlan) -> None:
         """Refuse to set the registries."""
         raise RuntimeFailed("the fake runtime sets no registries")

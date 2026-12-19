@@ -2,8 +2,8 @@
 ``PodmanRunner`` with exactly one outcome; an ``exec`` keeps its connection for the session,
 relaying stdin, the end of stdin and signals to the command, and its output back as frames, and
 a ``build`` or ``add_slice`` relays the build's output as frames before its outcome, and a
-``configure_registries`` writes its Podman's ``registries.conf.d`` drop-in, unless that Podman
-is remote."""
+``configure_registries`` renders its Podman's ``registries.conf.d`` drop-in from the registries
+and mirrors it names, once checked, and writes it, unless that Podman is remote."""
 
 import asyncio
 import contextlib
@@ -19,6 +19,11 @@ from typing import assert_never
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.registries_conf import (
+    RegistryPlan,
+    check_registry_plan,
+    render_registry_plan,
+)
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import decode_egress
@@ -327,7 +332,20 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             return await _answer_removal(request, podman_runner)
 
 
-async def _configure_registries(text: str, registries: Registries) -> Outcome:
+async def _configure_registries(
+    request: ConfigureRegistriesRequest, registries: Registries
+) -> Outcome:
+    """The outcome of writing the drop-in ``request`` plans as ``registries``', rendered here
+    and written whole, off the loop: done, refused naming a registry or mirror that isn't
+    ``host[:port][/path]`` or for a remote Podman, or failed when it can't be written."""
+    try:
+        plan = check_registry_plan(RegistryPlan(request.mirrors, request.blocked))
+    except ValueError as error:
+        return RefusedFrame(reason=str(error))
+    return await _write_registries(render_registry_plan(plan), registries)
+
+
+async def _write_registries(text: str, registries: Registries) -> Outcome:
     """The outcome of writing ``text`` as ``registries``' drop-in, whole, off the loop: done,
     refused for a remote Podman, or failed when it can't be written."""
     match registries:
@@ -388,8 +406,8 @@ async def _answer_host(
     match request:
         case CapacityRequest():
             return await _answer_capacity(served.find_capacity)
-        case ConfigureRegistriesRequest(text=text):
-            return await _configure_registries(text, served.registries)
+        case ConfigureRegistriesRequest():
+            return await _configure_registries(request, served.registries)
         case _:
             assert_never(request)
 

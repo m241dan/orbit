@@ -8,7 +8,7 @@ import os
 import signal
 import stat
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ import pytest
 
 from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
+from orbit.agent.domain.registries_conf import RegistryPlan, render_registry_plan
 from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
@@ -30,6 +31,7 @@ from orbit.agent.external.runner_server import (
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
+from tests.registry_keys import find_drop_in_keys
 from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
 
@@ -816,11 +818,17 @@ async def test_stopping_another_runners_pod_is_refused(tmp_path: Path) -> None:
     assert "'theirs'" in frame["reason"]
 
 
-DROP_IN_TEXT = '[[registry]]\nlocation = "docker.io"\n'
-"""A drop-in a ``configure_registries`` carries."""
-
-CONFIGURE = {"request": "configure_registries", "text": DROP_IN_TEXT}
+CONFIGURE = {
+    "request": "configure_registries",
+    "mirrors": {"docker.io": ["mirror.example.com/docker", "m2:5000"]},
+    "blocked": ["quay.io"],
+}
 """A ``configure_registries`` request."""
+
+DROP_IN_TEXT = render_registry_plan(
+    RegistryPlan({"docker.io": ("mirror.example.com/docker", "m2:5000")}, ("quay.io",))
+)
+"""The drop-in the runner renders for :data:`CONFIGURE`."""
 
 
 async def test_configure_registries_writes_the_drop_in_whole_and_answers_done(
@@ -877,6 +885,70 @@ async def test_a_drop_in_that_cant_be_written_fails_naming_its_path(tmp_path: Pa
 
     assert frame["frame"] == "failed"
     assert frame["message"].startswith(f"Can't write {drop_in}: ")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "https://m.example.com",
+        "m.example.com insecure",
+        "m.example.com\ninsecure = true",
+        'm.example.com"',
+        "m.example.com]",
+    ],
+)
+@pytest.mark.parametrize(
+    "where",
+    [
+        lambda name: {"mirrors": {name: ["m.example.com"]}},
+        lambda name: {"mirrors": {"docker.io": ["m.example.com", name]}},
+        lambda name: {"blocked": ["quay.io", name]},
+    ],
+)
+async def test_configure_registries_naming_what_isnt_a_registry_is_refused_writing_nothing(
+    tmp_path: Path, name: str, where: Callable[[str], dict[str, object]]
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        [frame] = await ask(socket_path, encode({"request": "configure_registries", **where(name)}))
+
+    assert frame["frame"] == "refused"
+    assert repr(name) in frame["reason"]
+    assert not drop_in.exists()
+
+
+async def test_configure_registries_carrying_drop_in_text_is_refused_writing_nothing(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+    request = {"request": "configure_registries", "text": "[[registry]]\ninsecure = true\n"}
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        [frame] = await ask(socket_path, encode(request))
+
+    assert frame["frame"] == "refused"
+    assert not drop_in.exists()
+
+
+async def test_the_drop_in_the_runner_writes_holds_only_locations_mirrors_and_blocked(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        await ask(socket_path, encode(CONFIGURE))
+
+    assert find_drop_in_keys(drop_in.read_text()) == {
+        "registry",
+        "registry.location",
+        "registry.mirror",
+        "registry.mirror.location",
+        "registry.blocked",
+    }
 
 
 def test_by_default_the_runner_writes_podmans_own_drop_in() -> None:

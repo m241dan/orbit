@@ -4,6 +4,8 @@ validation."""
 import tomllib
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import (
@@ -15,8 +17,13 @@ from orbit.agent.domain.habitat_settings import (
 from orbit.agent.domain.registries_conf import (
     DROP_IN_HEADER,
     WELL_KNOWN_REGISTRIES,
+    RegistryPlan,
+    build_registry_plan,
+    check_registry_plan,
     render_registries_conf,
+    render_registry_plan,
 )
+from tests.registry_keys import ALLOWED_KEYS, find_drop_in_keys
 
 DOCKER_MIRROR = ImageSettings(mirrors={"docker.io": ("mirror.example.com/docker", "m2:5000")})
 
@@ -79,6 +86,67 @@ def test_mirrors_only_with_no_names_blocks_every_well_known_registry() -> None:
 
     assert registries == [
         {"location": registry, "blocked": True} for registry in WELL_KNOWN_REGISTRIES
+    ]
+
+
+def test_the_plan_outside_mirrors_only_holds_the_mirrors_and_blocks_nothing() -> None:
+    assert build_registry_plan(DOCKER_MIRROR, "open") == RegistryPlan(
+        {"docker.io": ("mirror.example.com/docker", "m2:5000")}
+    )
+
+
+def test_the_plan_in_mirrors_only_blocks_the_well_known_registries_not_named() -> None:
+    plan = build_registry_plan(DOCKER_MIRROR, "mirrors-only")
+
+    assert plan.blocked == tuple(
+        registry for registry in WELL_KNOWN_REGISTRIES if registry not in {"docker.io", "cgr.dev"}
+    )
+
+
+@pytest.mark.parametrize("mode", ["open", "allow-list", "mirrors-only"])
+def test_images_render_as_the_plan_they_make_renders(mode: NetworkMode) -> None:
+    assert render_registries_conf(DOCKER_MIRROR, mode) == render_registry_plan(
+        build_registry_plan(DOCKER_MIRROR, mode)
+    )
+
+
+def test_a_plan_of_registries_passes_its_check() -> None:
+    plan = RegistryPlan({"docker.io": ("m.example.com:5000/docker",)}, ("quay.io",))
+
+    assert check_registry_plan(plan) == plan
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        RegistryPlan({"https://docker.io": ("m.example.com",)}),
+        RegistryPlan({"docker.io": ("m.example.com", "https://docker.io")}),
+        RegistryPlan(blocked=("quay.io", "https://docker.io")),
+    ],
+)
+def test_a_plan_naming_what_isnt_a_registry_fails_its_check_naming_it(plan: RegistryPlan) -> None:
+    with pytest.raises(ValueError, match=r"^'https://docker\.io' isn't a registry"):
+        check_registry_plan(plan)
+
+
+_NAMES = st.text(st.characters(codec="ascii"), max_size=12).filter(is_registry_name)
+
+
+@given(
+    mirrors=st.dictionaries(_NAMES, st.lists(_NAMES, max_size=3).map(tuple), max_size=3),
+    blocked=st.lists(_NAMES, max_size=3).map(tuple),
+)
+def test_a_checked_plan_renders_to_locations_mirrors_and_blocked_alone(
+    mirrors: dict[str, tuple[str, ...]], blocked: tuple[str, ...]
+) -> None:
+    plan = check_registry_plan(RegistryPlan(mirrors, blocked))
+
+    rendered = render_registry_plan(plan)
+
+    assert find_drop_in_keys(rendered) <= ALLOWED_KEYS
+    assert [registry["location"] for registry in tomllib.loads(rendered).get("registry", [])] == [
+        *mirrors,
+        *blocked,
     ]
 
 

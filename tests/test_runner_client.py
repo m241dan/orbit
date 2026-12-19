@@ -33,8 +33,18 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.egress import EgressList, GatewayAllowances, NetworkEgress
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
-from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
+from orbit.agent.domain.habitat_settings import (
+    HabitatSettings,
+    ImageSettings,
+    NetworkMode,
+    find_memory_limit,
+)
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.registries_conf import (
+    RegistryPlan,
+    build_registry_plan,
+    render_registries_conf,
+)
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import (
     build_home_file_arguments,
@@ -237,14 +247,32 @@ async def test_a_runner_that_cant_find_its_capacity_fails_saying_so(tmp_path: Pa
             await RunnerClient(socket_path).find_capacity()
 
 
-async def test_configure_registries_has_the_runner_write_its_drop_in(tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode", ["allow-list", "mirrors-only"])
+async def test_configure_registries_has_the_runner_write_the_drop_in_images_render_to(
+    tmp_path: Path, mode: NetworkMode
+) -> None:
     runner, _ = make_runner(tmp_path, {})
     socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+    images = ImageSettings(mirrors={"docker.io": ("mirror.example.com/docker", "m2:5000")})
 
     async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
-        await RunnerClient(socket_path).configure_registries("# orbit's registries\n")
+        await RunnerClient(socket_path).configure_registries(build_registry_plan(images, mode))
 
-    assert drop_in.read_text() == "# orbit's registries\n"
+    assert drop_in.read_text() == render_registries_conf(images, mode)
+
+
+async def test_configure_registries_naming_what_isnt_a_registry_fails_with_its_refusal(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+    plan = RegistryPlan({"docker.io": ("https://m.example.com",)})
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        with pytest.raises(RuntimeFailed, match=r"'https://m\.example\.com' isn't a registry"):
+            await RunnerClient(socket_path).configure_registries(plan)
+
+    assert not drop_in.exists()
 
 
 async def test_configure_registries_on_a_remote_podmans_runner_fails_with_its_refusal(
@@ -255,7 +283,7 @@ async def test_configure_registries_on_a_remote_podmans_runner_fails_with_its_re
 
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match=f"^The runner refused: {REMOTE_REGISTRIES}$"):
-            await RunnerClient(socket_path).configure_registries("# orbit's registries\n")
+            await RunnerClient(socket_path).configure_registries(RegistryPlan())
 
 
 @pytest.mark.parametrize(("memory_mb", "limits"), [(4096, [["--memory", "4096m"]]), (0, [])])

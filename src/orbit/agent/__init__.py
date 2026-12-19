@@ -112,7 +112,7 @@ from orbit.agent.domain.habitat_settings import (
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
-from orbit.agent.domain.registries_conf import render_registries_conf
+from orbit.agent.domain.registries_conf import build_registry_plan
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
@@ -420,6 +420,7 @@ __all__ = [
     "add_roles",
     "add_skills",
     "build_refusal_reports",
+    "build_registry_plan",
     "build_step_runner",
     "bundle_directory",
     "certificate_lines",
@@ -478,7 +479,6 @@ __all__ = [
     "read_user_config",
     "read_version",
     "refuse_outdated",
-    "render_registries_conf",
     "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",

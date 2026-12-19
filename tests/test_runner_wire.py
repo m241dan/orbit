@@ -244,16 +244,38 @@ def test_a_remove_network_request_names_its_workspace_alone() -> None:
     assert isinstance(refused, RefusedFrame) and "force" in refused.reason
 
 
-def test_a_configure_registries_request_carries_its_text_alone() -> None:
-    line = b'{"request": "configure_registries", "text": "# none\\n"}'
+def test_a_configure_registries_request_round_trips_its_mirrors_and_blocked_in_order() -> None:
+    request = ConfigureRegistriesRequest(
+        request="configure_registries",
+        mirrors={"quay.io": ("m.example.com",), "docker.io": ("m2:5000/docker", "m3")},
+        blocked=("ghcr.io", "gcr.io"),
+    )
 
-    assert parse_request(line) == ConfigureRegistriesRequest(
-        request="configure_registries", text="# none\n"
-    )
-    refused = parse_request(
-        b'{"request": "configure_registries", "text": "", "path": "/etc/containers/x.conf"}'
-    )
-    assert isinstance(refused, RefusedFrame) and "path" in refused.reason
+    parsed = parse_request(request.model_dump_json().encode())
+
+    assert parsed == request
+    assert isinstance(parsed, ConfigureRegistriesRequest)
+    assert list(parsed.mirrors) == ["quay.io", "docker.io"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        '"text": "insecure = true"',
+        '"insecure": true',
+        '"aliases": {"x": "docker.io/x"}',
+        '"credential_helpers": ["evil"]',
+        '"mirrors": {"docker.io": [{"location": "m", "insecure": true}]}',
+        '"mirrors": {"docker.io": "m"}',
+        '"blocked": [{"location": "docker.io", "blocked": false}]',
+    ],
+)
+def test_a_configure_registries_request_carries_nothing_but_mirrors_and_blocked(
+    fields: str,
+) -> None:
+    refused = parse_request(f'{{"request": "configure_registries", {fields}}}'.encode())
+
+    assert isinstance(refused, RefusedFrame)
 
 
 def test_a_capacity_request_carries_nothing_more() -> None:

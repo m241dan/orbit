@@ -11,7 +11,7 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.containers import name_orbit
 from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
-from orbit.agent.domain.registries_conf import render_registries_conf
+from orbit.agent.domain.registries_conf import RegistryPlan, build_registry_plan
 from orbit.agent.domain.storage import StorageSettings
 from orbit.cli.backend import UserConfig, choose_registries
 from orbit.tracing import SpanName
@@ -20,7 +20,7 @@ from tests.telemetry_helpers import Traced
 
 SERVE = name_orbit("serve", "/home/me/.local/state/orbit")
 
-DROP_IN = '[[registry]]\nlocation = "docker.io"\n'
+DROP_IN = RegistryPlan(blocked=("docker.io",))
 
 REFUSAL = "The runner refused: This runner reaches a remote Podman and can't change its registries."
 
@@ -37,9 +37,9 @@ class OrderedRuntime(FakeBuildRuntime):
         self.asked.append("prune")
         await super().prune(labels)
 
-    async def configure_registries(self, text: str) -> None:
+    async def configure_registries(self, plan: RegistryPlan) -> None:
         self.asked.append("registries")
-        await super().configure_registries(text)
+        await super().configure_registries(plan)
 
 
 async def test_starting_makes_the_drop_in_the_runtimes_registries_after_the_prune() -> None:
@@ -94,7 +94,7 @@ async def test_the_cli_gives_the_runtime_the_users_images_in_its_network_mode(
     assert configure is not None
     await configure()
 
-    assert runtime.registries == [render_registries_conf(images, "mirrors-only")]
+    assert runtime.registries == [build_registry_plan(images, "mirrors-only")]
 
 
 def test_without_a_runtime_the_cli_sets_no_registries(tmp_path: Path) -> None:
