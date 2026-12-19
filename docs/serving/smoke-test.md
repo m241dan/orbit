@@ -44,9 +44,11 @@ what failed:
    see in the log. It waits up to `SMOKE_TASK_TIMEOUT` seconds, 1800 (half an hour) by default,
    for the batch to finish, then requires `orbit batch status smoke-<time>` to say the
    repository is `done`. A timeout, a failed batch or a repository that isn't done fails it.
-4. No container labelled `orbit.started-by=serve` may be left running in the runner
-   (`podman-compose exec runner podman ps --filter label=orbit.started-by=serve -q` prints
-   nothing).
+4. No container whose `orbit.started-by` label names an `orbit serve`, a value such as
+   `serve-0123456789abcdef`, may be left running in the runner: it lists the runner's containers
+   carrying the label (`podman ps --filter label=orbit.started-by`, with each one's id and
+   label value) and fails naming those whose value starts with `serve-`. A `chat-…` container
+   isn't counted.
 
 The habitat's build and checks, the planner and the coder all run, so `stack` can take the
 better part of an hour on a first run. It prints `PASS stack` or `FAIL stack`. Any other argument

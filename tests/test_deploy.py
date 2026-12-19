@@ -1485,6 +1485,8 @@ esac
 """A stand-in podman: each service healthy, and the runner as ``STANDIN_RUNNER`` says."""
 
 STANDIN_COMPOSE = """#!/bin/sh
+LABEL=orbit.started-by
+LISTING="podman ps --filter label=$LABEL --format {{.ID}} {{index .Labels \\"$LABEL\\"}}"
 echo "$(basename "$PWD") $*" >> "$STANDIN_LOGS/compose.log"
 case "$*" in
     *"sh -c"*) cat >> "$STANDIN_LOGS/written.log" ;;
@@ -1495,13 +1497,15 @@ case "$*" in
     *"batch status"*)
         echo 'smoke-1 · finished · 1 done'
         echo "/projects/orbit · stage 1/1 Smoke test · ${STANDIN_STATE:-done} · phase 1" ;;
-    *"podman ps"*) printf '%s' "${STANDIN_LEFTOVER:-}" ;;
+    *"$LISTING") printf '%s' "${STANDIN_LEFTOVER:-}" ;;
 esac
 """
 """A stand-in podman-compose, logging each call with the directory it ran in and what it was
 given to write: the habitat builds with ``STANDIN_BUILD``'s status, the batch starts with
 ``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, its repository is in
-``STANDIN_STATE``, and the runner's containers are ``STANDIN_LEFTOVER``."""
+``STANDIN_STATE``, and the runner's containers labelled ``orbit.started-by`` are
+``STANDIN_LEFTOVER``'s lines of an id and that label's value, listed only for the key-only filter
+and format a real runner would answer."""
 
 
 @dataclass(frozen=True)
@@ -2387,7 +2391,10 @@ def test_the_smoke_stack_check_proves_the_habitat_runs_a_task_and_checks_the_run
         r"exec -T orbit orbit batch start /tmp/orbit-smoke-\d+/batch\.toml --follow", calls[3]
     )
     assert re.fullmatch(r"exec -T orbit orbit batch status smoke-\d+", calls[4])
-    assert calls[5] == "exec -T runner podman ps --filter label=orbit.started-by=serve -q"
+    assert calls[5] == (
+        "exec -T runner podman ps --filter label=orbit.started-by"
+        ' --format {{.ID}} {{index .Labels "orbit.started-by"}}'
+    )
     assert all(call.startswith("deploy ") for call in ran.composed)
 
 
@@ -2463,6 +2470,23 @@ def test_the_smoke_stack_task_waits_half_an_hour_by_default() -> None:
 
 
 def test_the_smoke_stack_check_fails_on_containers_left_in_the_runner(tmp_path: Path) -> None:
-    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": "0123abcd"})
+    leftover = "0123abcd serve-0123456789abcdef\n4567cdef chat-0123456789abcdef\n"
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": leftover})
     assert ran.status == 1
-    assert "left running in the runner: 0123abcd" in ran.errors
+    assert "left running in the runner: 0123abcd\n" in ran.errors
+
+
+def test_the_smoke_stack_check_names_every_container_serve_left(tmp_path: Path) -> None:
+    leftover = "0123abcd serve-0123456789abcdef\n89abcdef serve-fedcba9876543210\n"
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": leftover})
+    assert ran.status == 1
+    assert "left running in the runner: 0123abcd 89abcdef\n" in ran.errors
+
+
+def test_the_smoke_stack_check_passes_with_only_a_chats_containers_in_the_runner(
+    tmp_path: Path,
+) -> None:
+    leftover = "4567cdef chat-0123456789abcdef\n"
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": leftover})
+    assert ran.status == 0, ran.errors
+    assert "PASS stack" in ran.output

@@ -150,7 +150,7 @@ run_task() {
 # Checks the runner is up, proves the habitat of SMOKE_REPOSITORY, runs one task in it and checks
 # nothing orbit serve started is left running in the runner.
 check_habitat() {
-    local projects repository leftover
+    local projects repository listed leftover
     projects=$(setting ORBIT_PROJECTS '')
     repository=${SMOKE_REPOSITORY:-${projects:+$projects/orbit}}
     case $repository in
@@ -165,8 +165,12 @@ check_habitat() {
     compose exec -T orbit orbit habitat build "$repository" \
         || { echo "orbit habitat build $repository didn't prove its habitat" >&2; return 1; }
     run_task "$repository" || return 1
-    leftover=$(compose exec -T runner podman ps --filter label=orbit.started-by=serve -q) \
+    # orbit serve's id is serve-<hash>, and a label=key=value filter matches the whole value.
+    listed=$(compose exec -T runner podman ps --filter label=orbit.started-by \
+        --format '{{.ID}} {{index .Labels "orbit.started-by"}}') \
         || { echo "couldn't list the runner's containers" >&2; return 1; }
+    leftover=$(printf '%s\n' "$listed" \
+        | awk '$2 ~ /^serve-/ { printf "%s%s", separator, $1; separator = " " }')
     if [ -n "$leftover" ]; then
         echo "containers orbit serve started are left running in the runner: $leftover" >&2
         return 1
