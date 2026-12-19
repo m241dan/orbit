@@ -3,7 +3,9 @@ pod a check runs in, failing where it can't start, where a service exits or can'
 and running each step with its variables; the order a pair's sides land in when a side isn't
 served, doesn't land, conflicts on a moved base or fails its check again; a pair escalated
 meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
-lane as a pair's side, refusing a place in a pod it can't give."""
+lane as a pair's side, refusing a place in a pod it can't give; and a check, cancelled or closed
+mid-flight, still removing its pod, and a side's place in a pod holding its check slot, memory
+and image until it leaves, however it does."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
@@ -12,7 +14,8 @@ from dataclasses import dataclass, field, replace
 
 import pytest
 
-from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.pair_landings import IntegrationRefused, PairLandings
@@ -25,6 +28,7 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
@@ -70,7 +74,7 @@ from tests.habitat_fakes import (
 )
 from tests.loop_quiet import quiet_within
 from tests.pair_fakes import FakePairStore, GatedPairStore, habitat_of
-from tests.pair_pods import answering, no_wait
+from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.waiting import eventually
 
 API = TaskRef("api", "s1", "1")
@@ -245,6 +249,38 @@ async def test_a_service_the_runtime_cant_spawn_fails_the_check_naming_it() -> N
     )
 
     assert failed == IntegrationFailed("service serve", "api", "the fake runtime runs no commands")
+
+
+async def test_a_check_cancelled_while_it_waits_for_a_service_still_removes_its_pod() -> None:
+    runtime = GatedProbes()
+    check = asyncio.create_task(
+        IntegrationPod(runtime, {}, no_wait).run(pod_sides(runtime, CommandSteps()), CONTRACT)
+    )
+    await eventually(lambda: any(is_probe(each) for each in runtime.spawned))
+
+    check.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await check
+    assert runtime.stopped_pods == ["pod-1"]
+
+
+async def test_a_check_cancelled_again_while_its_pod_is_removed_still_removes_it() -> None:
+    runtime = GatedProbes()
+    runtime.stop_gate.clear()
+    check = asyncio.create_task(
+        IntegrationPod(runtime, {}, no_wait).run(pod_sides(runtime, CommandSteps()), CONTRACT)
+    )
+    await eventually(lambda: any(is_probe(each) for each in runtime.spawned))
+    check.cancel()
+    await eventually(lambda: runtime.stopping == ["pod-1"])
+
+    check.cancel()
+    runtime.stop_gate.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await check
+    assert runtime.stopped_pods == ["pod-1"]
 
 
 # The landing order
@@ -504,6 +540,20 @@ async def test_reopening_leaves_a_pair_whose_check_and_landing_run_here_alone() 
     assert "working" not in landed.states
 
 
+async def test_closing_the_landings_mid_check_removes_the_checks_pod() -> None:
+    landed = await landings_of()
+    runtime = GatedProbes()
+    landed.api.runtime = landed.client.runtime = runtime
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: any(is_probe(each) for each in runtime.spawned))
+
+    await landed.landings.close()
+
+    assert runtime.stopped_pods == ["pod-1"]
+    assert landed.api.landed == landed.client.landed == []
+
+
 def pairs_over(landed: Landings) -> TaskPairs:
     """The pairs kept in ``landed``'s store, over its sides' lanes while they're served."""
 
@@ -643,6 +693,85 @@ async def test_a_side_whose_contract_files_cant_be_written_takes_no_place_in_a_p
     assert refused.value.reason == "disk full"
     assert tree.copied == []
     await asyncio.sleep(0)
+
+
+LIMIT = convert_megabytes(512)
+"""The memory limit of a side's check, all the memory there is."""
+
+
+@dataclass(frozen=True)
+class Seated:
+    """A side's lane in ``parking``, whose ``seat`` is at one check slot, ``slots``, holding
+    :data:`LIMIT` of ``memory``'s :data:`LIMIT`, its step images ``images``."""
+
+    parking: PairParking
+    seat: CheckSeat
+    slots: CheckSlots
+    memory: ContainerMemory
+    images: StepImages
+
+
+def seated() -> Seated:
+    """A side's lane whose seat and memory a second check would wait for."""
+    tree = FakeTree()
+    site = ContainerSite(
+        RunSite(FakeBuildRuntime()), "api", "/m", lambda: habitat_of("api"), FakeCheckouts()
+    )
+
+    async def write(contract: Contract) -> str:
+        return "/state/contracts/k1/1"
+
+    async def find_capacity() -> Memory:
+        return LIMIT
+
+    slots, memory, images = CheckSlots(1), ContainerMemory(find_capacity), StepImages(site)
+    seat = CheckSeat(
+        lambda: slots, "api", lambda: BACKGROUND, containers=lambda: memory, limit=LIMIT
+    )
+    parts = PodParts(tree, images, seat, write, PlacedSteps())
+    parking = PairParking("api", lane_of(tree), parts, lambda role: None)
+    return Seated(parking, seat, slots, memory, images)
+
+
+async def wait_behind(side: Seated) -> list[asyncio.Task[None]]:
+    """Another check waiting for ``side``'s seat and another container waiting for its
+    memory, once both are in line."""
+
+    async def take_seat() -> None:
+        async with side.seat.hold("2"):
+            pass
+
+    async def take_memory() -> None:
+        async with side.memory.hold("api", "other", None, LIMIT):
+            pass
+
+    waiting = [asyncio.create_task(take_seat()), asyncio.create_task(take_memory())]
+    await eventually(lambda: side.slots.waiting == 1 and side.memory.find_waits("api", "other"))
+    return waiting
+
+
+async def test_a_side_in_a_pod_holds_its_slot_memory_and_image_until_it_leaves() -> None:
+    side = seated()
+
+    async with side.parking.enter_pod_side("1", CONTRACT):
+        waiting = await wait_behind(side)
+        assert not any(each.done() for each in waiting)
+        assert side.images.held
+
+    await asyncio.wait_for(asyncio.gather(*waiting), 5)
+    assert side.images.held == frozenset()
+
+
+async def test_a_side_leaving_a_pod_by_an_error_frees_its_slot_memory_and_image() -> None:
+    side = seated()
+
+    with pytest.raises(RuntimeError):
+        async with side.parking.enter_pod_side("1", CONTRACT):
+            waiting = await wait_behind(side)
+            raise RuntimeError("the check broke")
+
+    await asyncio.wait_for(asyncio.gather(*waiting), 5)
+    assert side.images.held == frozenset()
 
 
 def test_a_workspace_whose_agents_work_in_no_tree_has_no_lane_for_its_pairs() -> None:

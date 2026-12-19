@@ -1,11 +1,12 @@
 """Paired sides whose integration checks run in a fake runtime's pods: each side's coder works in
 a tree that copies its work out under the side's own name and notes where it lands, its steps
 and the pod's run through a step runner answering by name, and the commands spawned in the pod
-answered as a test says; coders that only finish; a sleep that doesn't wait; and a
-workspace's mail whose chosen tasks are sides of a working pair."""
+answered as a test says, or held at their probes by a gate; coders that only finish; a sleep
+that doesn't wait; and a workspace's mail whose chosen tasks are sides of a working pair."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
@@ -13,7 +14,7 @@ from typing import Any
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import Merge, Replay, Restore
+from orbit.agent.application.ports import Merge, Replay, Restore, RunningProcess
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.task_pairs import PeerMail
 from orbit.agent.application.turn_containers import TurnContainers
@@ -142,6 +143,34 @@ def answering(*, ready: bool = True) -> Answers:
 def is_probe(spawned: Spawned) -> bool:
     """Whether ``spawned`` asks whether a service is ready."""
     return spawned.command[0] == "sh"
+
+
+class GatedProbes(FakeBuildRuntime):
+    """A fake runtime answering commands as :func:`answering` does, each probe of a service's
+    readiness, once spawned and recorded, held until :attr:`gate` is set, and each pod's
+    removal, once noted in :attr:`stopping`, held while :attr:`stop_gate`, at first set, isn't."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.answers = answering()
+        self.gate = asyncio.Event()
+        self.stop_gate = asyncio.Event()
+        self.stop_gate.set()
+        self.stopping: list[str] = []
+
+    async def stop_pod(self, pod_id: str) -> None:
+        self.stopping.append(pod_id)
+        await self.stop_gate.wait()
+        await super().stop_pod(pod_id)
+
+    @asynccontextmanager
+    async def spawn(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[RunningProcess]:
+        async with super().spawn(container_id, command, cwd, env) as process:
+            if is_probe(self.spawned[-1]):
+                await self.gate.wait()
+            yield process
 
 
 def finishes(summary: str, gate: asyncio.Event | None = None) -> Script:
