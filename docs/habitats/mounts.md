@@ -31,10 +31,9 @@ and the workspace's id to logical mounts:
 The planner's conversation also mounts the repository's uploads folder, `.orbit/uploads/`,
 read-only at `/work/.orbit-uploads`, whatever its kind; no other conversational role's does. A
 coder's run on a side of a working [paired task](pairs.md), or a fix of one, also mounts its
-pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRACT_TARGET`). A runtime's state for the agent's
-identity is a mount too (`RuntimeStateMount`), added as each turn's container starts, when its
-runtime is known; its binds are `choose_state_binds`' (see
-[An identity's runtime state](identity.md)).
+pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRACT_TARGET`). Each turn's
+container, once its runtime is known, also binds that runtime's state for the agent's identity,
+the paths `choose_state_binds` gives (see [An identity's runtime state](identity.md)).
 
 ## Making them
 
