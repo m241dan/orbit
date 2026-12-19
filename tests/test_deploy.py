@@ -538,7 +538,8 @@ def test_a_docs_claude_login_drifting_from_setups_options_is_caught(
     written: str, drifted: str
 ) -> None:
     runs = tools_runs(CONTAINER_DOC.replace(written, drifted), "claude")
-    assert [without_identity(run) for run in runs] != [SETUP_CLAUDE_OPTIONS]
+    assert runs
+    assert any(without_identity(run) != SETUP_CLAUDE_OPTIONS for run in runs)
 
 
 def orbit_volume_targets() -> dict[str, str]:
@@ -555,8 +556,10 @@ def test_the_container_docs_kiro_login_mounts_its_volumes_where_the_orbit_servic
 
 def test_a_kiro_login_mount_drifting_from_the_orbit_service_is_caught() -> None:
     drifted = CONTAINER_DOC.replace("deploy_kiro-home:/home/orbit/.kiro", "deploy_kiro-home:/kiro")
-    run = tools_runs(drifted, "kiro-cli")[0]
-    assert volume_targets(run)["kiro-home"] != orbit_volume_targets()["kiro-home"]
+    runs = tools_runs(drifted, "kiro-cli")
+    expected = orbit_volume_targets()["kiro-home"]
+    assert runs
+    assert any(volume_targets(run)["kiro-home"] != expected for run in runs)
 
 
 def test_the_container_doc_no_longer_says_agents_run_in_the_orbit_container() -> None:
