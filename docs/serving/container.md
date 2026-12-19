@@ -237,10 +237,15 @@ a host that reaches only a mirror builds them too; takes orbit's as
 `podman-compose build orbit` left it; and loads each with
 `podman save <image> | podman-compose exec -T runner podman load`, stopping on the first that
 fails, and saying so first if the runner isn't up or orbit's image was never built. Each load
-moves a `latest` tag, leaving the image it named dangling in `runner-storage`, so once all three
-have loaded it runs `podman-compose exec -T runner podman image prune -f`, which removes the
-dangling images only, keeping every image a container or kept habitat uses, so the runner's
-storage doesn't grow with each rebuild. setup.sh runs it; run it again after each rebuild:
+moves a `latest` tag, leaving the image it named behind in `runner-storage`, so before the loads
+it asks the runner for the id each of the three tags names
+(`podman image inspect --format '{{.Id}}'`, none on a first load), and once all three have loaded
+it removes, with `podman-compose exec -T runner podman rmi`, each old id the tag no longer names,
+so the runner's storage doesn't grow with each rebuild. An old image a container still uses fails
+its `rmi` and stays, and the script carries on; a load that fails stops it before any removal. It
+never runs `podman image prune`: the habitat images and slice bases the runner builds are
+untagged, so a prune would remove every one no container is running, and the next task on that
+habitat would fail until it was rebuilt. setup.sh runs it; run it again after each rebuild:
 
 ```sh
 podman-compose build && podman-compose up -d && deploy/load-images.sh

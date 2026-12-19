@@ -5,8 +5,8 @@
 # the habitat builder run on. It builds the last two first, pulling Chainguard's images from the
 # registry ORBIT_CHAINGUARD_REGISTRY in .env names, or cgr.dev/chainguard, as compose.yaml builds
 # orbit's, and takes orbit's as `podman-compose build orbit` left it. Run it from anywhere, with
-# the runner up, after setup.sh and after each rebuild; it then prunes the images the loads left
-# dangling in the runner:
+# the runner up, after setup.sh and after each rebuild; it then removes from the runner the images
+# the loads replaced, and no other:
 #
 #   deploy/load-images.sh
 #
@@ -44,11 +44,30 @@ podman build --target orbit-tools -t localhost/orbit-tools:latest --build-arg "$
 podman build --target bootstrap -t localhost/orbit-bootstrap:latest --build-arg "$registry_arg" \
     -f Containerfile ..
 
-for image in localhost/orbit:latest localhost/orbit-tools:latest localhost/orbit-bootstrap:latest; do
+# The id of the image a tag names in the runner, or nothing when it names none yet.
+runner_image_id() {
+    podman-compose exec -T runner podman image inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+images=(localhost/orbit:latest localhost/orbit-tools:latest localhost/orbit-bootstrap:latest)
+declare -A previous=()
+for image in "${images[@]}"; do
+    previous[$image]=$(runner_image_id "$image")
+done
+
+for image in "${images[@]}"; do
     printf 'Loading %s into the runner…\n' "$image"
     podman save "$image" | podman-compose exec -T runner podman load
 done
-# Each load moves the latest tags, leaving the images they named dangling in runner-storage; prune
-# only those, so images that containers or kept habitats use stay.
-podman-compose exec -T runner podman image prune -f
+
+# Each load moves a latest tag, leaving the image it named behind in runner-storage; remove only
+# those. Not `podman image prune`: the habitat images and slice bases the runner builds are untagged
+# too, and pruning would take every one no container is running. An old image a container still
+# uses fails its rmi and stays.
+for image in "${images[@]}"; do
+    old=${previous[$image]}
+    if [ -n "$old" ] && [ "$old" != "$(runner_image_id "$image")" ]; then
+        podman-compose exec -T runner podman rmi "$old" >/dev/null 2>&1 || true
+    fi
+done
 printf '%s\n' "Loaded orbit's images into the runner."

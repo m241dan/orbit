@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1997,6 +1998,15 @@ printf '%s %s\\n' "${0##*/}" "$*" >> "$LOAD_LOG"
 case "$*" in
     *"$LOAD_FAIL"*) [ -n "$LOAD_FAIL" ] && exit 1 ;;
 esac
+case "$*" in
+    *"image inspect"*)
+        for image; do :; done
+        ids=$LOAD_BEFORE
+        grep -q 'podman load$' "$LOAD_LOG" && ids=$LOAD_AFTER
+        id=$(sed -n "s|^$image ||p" "$ids")
+        [ -n "$id" ] || exit 125
+        printf '%s\n' "$id" ;;
+esac
 exit 0
 """
 
@@ -2011,37 +2021,65 @@ class LoadRun:
     commands: list[str]
 
 
-def run_load_images(tmp_path: Path, failing: str = "", env: str | None = None) -> LoadRun:
+def run_load_images(
+    tmp_path: Path,
+    failing: str = "",
+    env: str | None = None,
+    before: Mapping[str, str] | None = None,
+    after: Mapping[str, str] | None = None,
+) -> LoadRun:
     """Run ``load-images.sh`` from a copy of ``deploy/`` with stand-ins for podman and
     podman-compose, those holding ``failing`` failing when it's given, and ``env`` as its
-    ``.env`` when given."""
+    ``.env`` when given. The runner's ``image inspect`` answers each image's id from ``before``
+    until a load has run and from ``after`` once one has, failing for an image missing there."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     shutil.copy2(LOAD_IMAGES, deploy / LOAD_IMAGES.name)
     if env is not None:
         (deploy / ".env").write_text(env)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    for name in ("podman", "podman-compose"):
-        (bin_dir / name).write_text(LOAD_STAND_IN)
-        (bin_dir / name).chmod(0o755)
-    for tool in ("dirname", "cat", "sed", "tail"):
-        found = shutil.which(tool)
-        assert found is not None, tool
-        (bin_dir / tool).symlink_to(found)
+    bin_dir = make_load_bin(tmp_path)
     log = tmp_path / "load.log"
+    log.touch()
+    write_image_ids(tmp_path / "before.ids", before or {})
+    write_image_ids(tmp_path / "after.ids", after or {})
     bash = shutil.which("bash")
     assert bash is not None
     finished = subprocess.run(
         [bash, str(deploy / LOAD_IMAGES.name)],
-        env={"PATH": str(bin_dir), "LOAD_LOG": str(log), "LOAD_FAIL": failing},
+        env={
+            "PATH": str(bin_dir),
+            "LOAD_LOG": str(log),
+            "LOAD_FAIL": failing,
+            "LOAD_BEFORE": str(tmp_path / "before.ids"),
+            "LOAD_AFTER": str(tmp_path / "after.ids"),
+        },
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
     )
-    commands = log.read_text().splitlines() if log.exists() else []
+    commands = log.read_text().splitlines()
     return LoadRun(finished.returncode, finished.stdout + finished.stderr, commands)
+
+
+def make_load_bin(tmp_path: Path) -> Path:
+    """The ``bin`` directory under ``tmp_path`` holding the podman and podman-compose stand-ins
+    and the tools ``load-images.sh`` and they use, made for the run."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("podman", "podman-compose"):
+        (bin_dir / name).write_text(LOAD_STAND_IN)
+        (bin_dir / name).chmod(0o755)
+    for tool in ("dirname", "cat", "sed", "tail", "grep"):
+        found = shutil.which(tool)
+        assert found is not None, tool
+        (bin_dir / tool).symlink_to(found)
+    return bin_dir
+
+
+def write_image_ids(path: Path, ids: Mapping[str, str]) -> None:
+    """Write ``ids`` to ``path`` as the stand-in reads them: an image and its id on each line."""
+    path.write_text("".join(f"{image} {image_id}\n" for image, image_id in ids.items()))
 
 
 def test_the_load_images_script_is_executable_and_strict() -> None:
@@ -2110,22 +2148,80 @@ def test_load_images_stops_when_a_load_fails(tmp_path: Path) -> None:
     assert len([command for command in run.commands if command.endswith("podman load")]) == 1
 
 
-PRUNE = "podman-compose exec -T runner podman image prune -f"
+OLD_IDS = {image: f"old-{index}" for index, image in enumerate(LOADED_IMAGES)}
+NEW_IDS = {image: f"new-{index}" for index, image in enumerate(LOADED_IMAGES)}
 
 
-def test_load_images_prunes_the_runners_dangling_images_after_all_three_loads(
+def removals(run: LoadRun) -> list[str]:
+    """The ``rmi`` commands ``run`` ran through the runner, in order."""
+    return [command for command in run.commands if " podman rmi " in command]
+
+
+def test_load_images_never_prunes_the_runners_images(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
+    assert run.status == 0, run.output
+    assert not [command for command in run.commands if "prune" in command]
+
+
+def test_load_images_removes_through_the_runner_the_images_the_loads_replaced(
     tmp_path: Path,
 ) -> None:
-    run = run_load_images(tmp_path)
+    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
     assert run.status == 0, run.output
-    assert run.commands[-1] == PRUNE
-    assert run.commands.count(PRUNE) == 1
+    assert removals(run) == [
+        f"podman-compose exec -T runner podman rmi {image_id}" for image_id in OLD_IDS.values()
+    ]
+    last_load = max(
+        index for index, command in enumerate(run.commands) if command.endswith("podman load")
+    )
+    assert run.commands.index(removals(run)[0]) > last_load
 
 
-def test_load_images_prunes_nothing_when_a_load_fails(tmp_path: Path) -> None:
-    run = run_load_images(tmp_path, failing="podman load")
+def test_load_images_asks_the_runner_for_each_images_id_before_and_after_the_loads(
+    tmp_path: Path,
+) -> None:
+    run = run_load_images(tmp_path, before=OLD_IDS, after=NEW_IDS)
+    inspects = [command for command in run.commands if "image inspect" in command]
+    assert inspects == [
+        f"podman-compose exec -T runner podman image inspect --format {{{{.Id}}}} {image}"
+        for image in LOADED_IMAGES * 2
+    ]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ({}, NEW_IDS),
+        (OLD_IDS, OLD_IDS),
+    ],
+    ids=["first load", "unchanged"],
+)
+def test_load_images_removes_nothing_when_no_tag_moved(
+    tmp_path: Path, before: dict[str, str], after: dict[str, str]
+) -> None:
+    run = run_load_images(tmp_path, before=before, after=after)
+    assert run.status == 0, run.output
+    assert removals(run) == []
+
+
+def test_load_images_removes_only_the_image_whose_tag_moved(tmp_path: Path) -> None:
+    tools = "localhost/orbit-tools:latest"
+    run = run_load_images(tmp_path, before=OLD_IDS, after=OLD_IDS | {tools: NEW_IDS[tools]})
+    assert run.status == 0, run.output
+    assert removals(run) == [f"podman-compose exec -T runner podman rmi {OLD_IDS[tools]}"]
+
+
+def test_load_images_carries_on_when_a_replaced_image_is_still_in_use(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="podman rmi", before=OLD_IDS, after=NEW_IDS)
+    assert run.status == 0, run.output
+    assert len(removals(run)) == len(LOADED_IMAGES)
+    assert "Loaded orbit's images into the runner." in run.output
+
+
+def test_load_images_removes_nothing_when_a_load_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="podman load", before=OLD_IDS, after=NEW_IDS)
     assert run.status != 0
-    assert PRUNE not in run.commands
+    assert removals(run) == []
 
 
 HABITAT_DEV_SERVICES = yaml.safe_load(HABITAT_DEV)["services"]
