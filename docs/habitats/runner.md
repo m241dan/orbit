@@ -54,8 +54,10 @@ answers every open connection, closes them and removes the socket.
   every Podman call gets `REGISTRY_AUTH_FILE` set to PATH with its symlinks resolved, the file
   checked; an empty one, such as `/dev/null`, a directory or a missing path sets nothing (see
   [Image registries](images.md#the-auth-file)). A file holding something that its group or
-  others can read or write, or in a directory they can write to after symlinks, exits with
-  status 2, naming the path and its mode in octal (`check_auth_file`), and so does a path the
+  others can read or write, or under any directory of its real path, from `/` down, that they
+  can write to without the sticky bit, or whose file or any such directory is owned by anyone
+  but the runner's uid or root, exits with status 2, naming the path, the offending real path
+  and what to do (`check_auth_file`, given each step's `PathEntry`), and so does a path the
   runner can't stat for any reason but its not existing, naming the reason
   (`word_unreadable_auth_file`).
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its

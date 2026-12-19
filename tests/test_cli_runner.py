@@ -303,6 +303,28 @@ def test_an_auth_file_in_a_directory_others_can_write_stops_the_runner(
     assert recording.sockets == []
 
 
+def test_an_auth_file_under_a_directory_others_can_write_stops_the_runner(
+    tmp_path: Path, recording: Runner
+) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    private = shared / "private"
+    private.mkdir(mode=0o700)
+    auth = private / "auth.json"
+    auth.write_text('{"auths": {}}')
+    auth.chmod(0o600)
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+    )
+
+    assert result.exit_code == 2
+    assert str(auth) in result.output
+    assert f"{os.path.realpath(shared)}, mode 0777" in result.output
+    assert recording.sockets == []
+
+
 @pytest.mark.parametrize("made", ["empty", "missing", "directory", "dev-null"])
 def test_an_auth_file_that_holds_nothing_names_none(
     made: str, tmp_path: Path, recording: Runner

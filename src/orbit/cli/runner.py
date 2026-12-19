@@ -7,13 +7,17 @@ import os
 import stat
 from collections.abc import Callable
 from ipaddress import IPv4Network
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated
 
 import typer
 
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from orbit.agent.domain.runner_auth import check_auth_file, word_unreadable_auth_file
+from orbit.agent.domain.runner_auth import (
+    PathEntry,
+    check_auth_file,
+    word_unreadable_auth_file,
+)
 from orbit.agent.domain.runner_networks import (
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
@@ -199,8 +203,10 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
     ``/dev/null``, or a path that doesn't exist.
 
     Podman gets the resolved path, so it reads exactly the file checked, never a symlink others
-    could repoint. Exits with status 2 if the runner can't stat it, or if its group or others can
-    read or write it, or write to the directory it's really in.
+    could repoint, and every directory up that path is checked too, as ssh checks
+    ``authorized_keys``. Exits with status 2 if the runner can't stat it, if its group or others
+    can read or write it, if they can write to any directory up its real path that lacks the
+    sticky bit, or if anyone but the runner or root owns the file or one of those directories.
     """
     if auth_file is None:
         return None
@@ -208,14 +214,24 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
     file_stat = _read_auth_file_status(str(auth_file), resolved)
     if file_stat is None or not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size == 0:
         return None
-    directory = os.path.dirname(resolved)
-    reason = check_auth_file(
-        str(auth_file), file_stat.st_mode, directory, os.stat(directory).st_mode
-    )
+    reason = check_auth_file(str(auth_file), _read_path_status(resolved), os.getuid())
     if reason is not None:
         typer.echo(reason, err=True)
         raise typer.Exit(2)
     return resolved
+
+
+def _read_path_status(resolved: str) -> tuple[PathEntry, ...]:
+    """The mode and owner of each directory of the real path ``resolved``, from ``/`` down, and
+    then of the file itself."""
+    steps = (*reversed(PurePosixPath(resolved).parents), PurePosixPath(resolved))
+    return tuple(_read_step_status(str(step)) for step in steps)
+
+
+def _read_step_status(path: str) -> PathEntry:
+    """The mode and owner of ``path``."""
+    status = os.stat(path)
+    return PathEntry(path, status.st_mode, status.st_uid)
 
 
 def _read_auth_file_status(given: str, resolved: str) -> os.stat_result | None:

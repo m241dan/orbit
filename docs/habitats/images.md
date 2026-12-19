@@ -87,12 +87,17 @@ path for every Podman call, so Podman reads exactly the file it checked; an empt
 
 The file holds registry tokens, so keep it owner-only (`chmod 600`). A file holding something
 that its group or others can read or write stops `orbit runner` with status 2, naming its path
-and mode in octal, and so does one in a directory, after symlinks, its group or others can write
-to, through which they could swap it. A path the runner can't stat for any reason but its not
+and mode in octal. Like ssh with `authorized_keys`, the runner also checks every directory of the
+file's real path from `/` down: one its group or others can write to stops it, naming that
+directory and its mode, unless it has the sticky bit, as `/tmp` does (`chmod go-w` or
+`chmod +t` it), since through it they could rename a directory below and put their own file in
+its place; and the file or any of those directories owned by anyone but the runner's uid or root
+stops it too, naming the owner's uid (`chown` it), since that user could rewrite it. A path the runner can't stat for any reason but its not
 existing, such as one under a directory it can't search, stops it with status 2 too, naming the
 path and the reason, rather than starting with no logins. `/dev/null`, an empty file and a
 missing one are never checked. Inside compose that directory is the mount point `/run/orbit-auth`, which the container
-runtime creates owned by root and not writable by others, so the check holds it there; the host
+runtime creates owned by root and not writable by others, and rootless Podman maps you, the
+file's owner on the host, to the runner's root, so the check holds there; the host
 directory holding `ORBIT_REGISTRIES_AUTH` isn't seen through a single-file bind mount, so keep it
 writable by you alone too. `ORBIT_REGISTRIES_AUTH` is the one setting saying
 where the logins are: the compose stack can't read orbit's user config, so `[images]` has no
