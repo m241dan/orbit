@@ -21,7 +21,12 @@ from orbit.agent.domain.runner_networks import (
 from orbit.agent.domain.runner_rules import PodmanForTests, check_test_podman
 from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
-from orbit.agent.external.runner_server import serve_runner
+from orbit.agent.external.runner_server import (
+    LocalRegistries,
+    Registries,
+    RemoteRegistries,
+    serve_runner,
+)
 from orbit.cli.errors import exit_on
 
 SocketOption = Annotated[
@@ -66,7 +71,19 @@ PodmanOption = Annotated[
 ]
 PodmanUrlOption = Annotated[
     str | None,
-    typer.Option("--podman-url", metavar="URL", help="Pass --url URL to every Podman call."),
+    typer.Option(
+        "--podman-url",
+        metavar="URL",
+        help="Pass --url URL to every Podman call; that Podman's registries are then left alone.",
+    ),
+]
+AuthFileOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--auth-file",
+        metavar="PATH",
+        help="Registry logins for Podman, its REGISTRY_AUTH_FILE, when the file isn't empty.",
+    ),
 ]
 
 OwnerIdOption = Annotated[
@@ -145,12 +162,15 @@ def start_runner(
     memory_mb: MemoryOption = None,
     test_socket: TestSocketOption = None,
     test_scratch: TestScratchOption = None,
+    auth_file: AuthFileOption = None,
 ) -> None:
     """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
 
     Containers may bind only from the root directories given, and inside them; with none, no
     binds. With --test-socket and --test-scratch, the check containers that ask for it, and
-    only those, get that test Podman. Ctrl+C stops it, removing the socket.
+    only those, get that test Podman. Orbit serve sets the registries of its own Podman, in
+    /etc/containers/registries.conf.d/90-orbit.conf, but not a remote one's, --podman-url's.
+    Ctrl+C stops it, removing the socket.
     """
     _check_runner_id(runner_id)
     roots = _resolve_roots(
@@ -165,9 +185,18 @@ def start_runner(
     gateway = GatewaySettings(gateway_image, _parse_run_subnets(run_subnets))
     test_podman = _resolve_test_podman(test_socket, test_scratch)
     command = (podman, *(("--url", podman_url) if podman_url else ()))
-    settings = RunnerSettings(owner_id, gateway, test_podman)
+    settings = RunnerSettings(owner_id, gateway, test_podman, _find_auth_file(auth_file))
     podman_runner = PodmanRunner(command, runner_id, roots, settings)
-    _serve(socket, podman_runner, _choose_capacity(memory_mb))
+    registries = RemoteRegistries() if podman_url else LocalRegistries()
+    _serve(socket, podman_runner, _choose_capacity(memory_mb), registries)
+
+
+def _find_auth_file(auth_file: Path | None) -> str | None:
+    """The registry logins Podman reads, --auth-file, ``auth_file``, when it's a file holding
+    something; none otherwise, as for compose's default, ``/dev/null``."""
+    if auth_file is None or not auth_file.is_file() or auth_file.stat().st_size == 0:
+        return None
+    return str(auth_file)
 
 
 def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:
@@ -242,10 +271,14 @@ def _resolve_roots(given: dict[str, Path | None]) -> list[str]:
 
 
 def _serve(
-    socket: Path, podman_runner: PodmanRunner, find_capacity: Callable[[], Memory | None]
+    socket: Path,
+    podman_runner: PodmanRunner,
+    find_capacity: Callable[[], Memory | None],
+    registries: Registries,
 ) -> None:
     """Serve on ``socket`` through ``podman_runner``, its capacity what ``find_capacity``
-    finds, saying on stdout where once listening, until Ctrl+C.
+    finds and its registries ``registries``, saying on stdout where once listening, until
+    Ctrl+C.
 
     Exits with status 2 if it can't listen on ``socket`` or remove the runner's leftovers.
     """
@@ -264,4 +297,4 @@ def _serve(
         exit_on(PodmanFailed, message=describe_failed),
         contextlib.suppress(KeyboardInterrupt),
     ):
-        asyncio.run(serve_runner(socket, podman_runner, announce, find_capacity))
+        asyncio.run(serve_runner(socket, podman_runner, announce, find_capacity, registries))

@@ -287,12 +287,14 @@ _LISTED_NETWORKS = TypeAdapter(list[_ListedNetwork])
 @dataclass(frozen=True)
 class RunnerSettings:
     """How a runner runs what it starts: mapped containers' user as ``owner_id``, the id that
-    owns its roots as its Podman sees them, its networks and gateway as ``gateway`` says, and
-    the checks' containers that ask for it given ``test_podman``, if any."""
+    owns its roots as its Podman sees them, its networks and gateway as ``gateway`` says, the
+    checks' containers that ask for it given ``test_podman``, if any, and its Podman reading
+    registry logins from ``auth_file``, if any."""
 
     owner_id: int = 0
     gateway: GatewaySettings = field(default_factory=GatewaySettings)
     test_podman: PodmanForTests | None = None
+    auth_file: str | None = None
 
 
 class PodmanRunner:
@@ -313,6 +315,7 @@ class PodmanRunner:
         self._owner_id = settings.owner_id
         self._gateway = settings.gateway
         self._test_podman = settings.test_podman
+        self._auth_file = settings.auth_file
         self._gateway_lock = asyncio.Lock()  # One request at a time changes the gateway.
         # What the gateway's proxy allows each run network, and what was last written into the
         # gateway, none since it last started; both held under the gateway lock.
@@ -497,7 +500,7 @@ class PodmanRunner:
             async with spawned(
                 relay,
                 stop=GroupStop.ALWAYS,
-                env=_build_podman_env(),
+                env=_build_podman_env(self._auth_file),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -678,7 +681,7 @@ class PodmanRunner:
         try:
             async with spawned(
                 command,
-                env=_build_podman_env(),
+                env=_build_podman_env(self._auth_file),
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -974,7 +977,7 @@ class PodmanRunner:
         try:
             async with spawned(
                 command,
-                env=_build_podman_env(),
+                env=_build_podman_env(self._auth_file),
                 stdin=asyncio.subprocess.DEVNULL if given is None else asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -1023,11 +1026,13 @@ def _count(items: Sequence[str]) -> tuple[str, ...]:
     return (str(len(items)), *items)
 
 
-def _build_podman_env() -> dict[str, str]:
-    """Orbit's environment without the variables Podman never gets."""
-    return inherit_variables(
+def _build_podman_env(auth_file: str | None) -> dict[str, str]:
+    """Orbit's environment without the variables Podman never gets, naming ``auth_file`` as
+    the registry logins Podman reads, if given."""
+    inherited = inherit_variables(
         os.environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
     )
+    return inherited if auth_file is None else {**inherited, "REGISTRY_AUTH_FILE": auth_file}
 
 
 def _read_labels(info: ContainerInfo) -> Mapping[str, str]:

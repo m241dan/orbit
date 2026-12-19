@@ -1,7 +1,9 @@
 """The runner's server: a Unix socket, one request a connection, each answered through
 ``PodmanRunner`` with exactly one outcome; an ``exec`` keeps its connection for the session,
 relaying stdin, the end of stdin and signals to the command, and its output back as frames, and
-a ``build`` or ``add_slice`` relays the build's output as frames before its outcome."""
+a ``build`` or ``add_slice`` relays the build's output as frames before its outcome, and a
+``configure_registries`` writes its Podman's ``registries.conf.d`` drop-in, unless that Podman
+is remote."""
 
 import asyncio
 import contextlib
@@ -36,6 +38,7 @@ from orbit.agent.external.runner_wire import (
     CapacityFrame,
     CapacityRequest,
     CloseStdinFrame,
+    ConfigureRegistriesRequest,
     ContainersFrame,
     DoneFrame,
     ExecRequest,
@@ -72,6 +75,7 @@ from orbit.agent.external.runner_wire import (
     parse_request,
     word_too_long,
 )
+from orbit.agent.external.whole_files import write_whole
 from orbit.execution.cancelling import stop_all
 from orbit.execution.crew import Crew
 
@@ -80,6 +84,31 @@ SOCKET_MODE = 0o600
 
 STOPPING = "the runner is stopping"
 """The failure a connection still open when the runner stops is answered with."""
+
+REGISTRIES_DROP_IN = Path("/etc/containers/registries.conf.d/90-orbit.conf")
+"""Where the runner's own Podman reads orbit's registries from."""
+
+REMOTE_REGISTRIES = "This runner reaches a remote Podman and can't change its registries."
+"""Why a ``configure_registries`` is refused by a runner reaching a remote Podman."""
+
+DROP_IN_MODE = 0o644
+"""The drop-in's permissions: Podman, whoever runs it, may read it."""
+
+
+@dataclass(frozen=True)
+class LocalRegistries:
+    """The runner's own Podman, which reads orbit's registries from the drop-in at ``path``."""
+
+    path: Path = REGISTRIES_DROP_IN
+
+
+@dataclass(frozen=True)
+class RemoteRegistries:
+    """A remote Podman, whose registries the runner can't change."""
+
+
+type Registries = LocalRegistries | RemoteRegistries
+"""Whose registries a ``configure_registries`` changes: the runner's own Podman's, or none."""
 
 
 class SocketPathTaken(FileExistsError):
@@ -96,11 +125,13 @@ async def serve_runner(
     podman_runner: PodmanRunner,
     announce: Callable[[str], None],
     find_capacity: Callable[[], Memory | None] = read_memory_capacity,
+    registries: Registries = LocalRegistries(),  # noqa: B008 - frozen, so shared safely.
 ) -> None:
     """Serve requests on a Unix socket at ``socket_path`` through ``podman_runner``, having
     removed its leftovers, and tell ``announce`` the path once listening, answering a
-    ``capacity`` with what ``find_capacity`` finds; runs until cancelled, then answers every
-    open connection, closes them and removes the socket.
+    ``capacity`` with what ``find_capacity`` finds and a ``configure_registries`` by writing
+    ``registries``' drop-in; runs until cancelled, then answers every open connection, closes
+    them and removes the socket.
 
     Raises ``SocketPathTaken`` when ``socket_path`` holds what isn't a socket, ``SocketInUse``
     when another runner listens on it, ``OSError`` when it can't listen, and ``PodmanFailed``
@@ -112,7 +143,8 @@ async def serve_runner(
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         connections.track()
-        await _serve_connection(reader, writer, _Served(podman_runner, find_capacity))
+        served = _Served(podman_runner, find_capacity, registries)
+        await _serve_connection(reader, writer, served)
 
     server = await asyncio.start_unix_server(handle, sock=_bind(socket_path), limit=MAX_LINE)
     try:
@@ -206,10 +238,12 @@ class _Connection:
 
 @dataclass(frozen=True)
 class _Served:
-    """What answers requests: ``podman_runner``, and ``find_capacity`` for a ``capacity``."""
+    """What answers requests: ``podman_runner``, ``find_capacity`` for a ``capacity``, and
+    ``registries`` for a ``configure_registries``."""
 
     podman_runner: PodmanRunner
     find_capacity: Callable[[], Memory | None]
+    registries: Registries
 
 
 async def _serve_connection(
@@ -279,7 +313,13 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             return await _run_exec(request, connection, podman_runner)
         case BuildRequest() | AddSliceRequest():
             return await _run_build(request, connection, podman_runner)
-        case ProcessesRequest() | GatewayRequest() | CapacityRequest() | ListRequest():
+        case (
+            ProcessesRequest()
+            | GatewayRequest()
+            | CapacityRequest()
+            | ListRequest()
+            | ConfigureRegistriesRequest()
+        ):
             return await _answer_found(request, served)
         case StartRequest() | StartPodRequest():
             return await _answer_start(request, podman_runner)
@@ -287,12 +327,42 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             return await _answer_removal(request, podman_runner)
 
 
+async def _configure_registries(text: str, registries: Registries) -> Outcome:
+    """The outcome of writing ``text`` as ``registries``' drop-in, whole, off the loop: done,
+    refused for a remote Podman, or failed when it can't be written."""
+    match registries:
+        case RemoteRegistries():
+            return RefusedFrame(reason=REMOTE_REGISTRIES)
+        case LocalRegistries(path=path):
+            try:
+                await asyncio.to_thread(_write_drop_in, path, text)
+            except OSError as error:
+                return FailedFrame(message=f"Can't write {path}: {error.strerror or error}")
+            return DoneFrame()
+        case _:
+            assert_never(registries)
+
+
+def _write_drop_in(path: Path, text: str) -> None:
+    """Write ``text`` to ``path``, whole, its directory made if it has to be.
+
+    Raises ``OSError`` when it can't.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_whole(path, text, DROP_IN_MODE)
+
+
 async def _answer_found(
-    request: ProcessesRequest | GatewayRequest | CapacityRequest | ListRequest, served: _Served
+    request: ProcessesRequest
+    | GatewayRequest
+    | CapacityRequest
+    | ListRequest
+    | ConfigureRegistriesRequest,
+    served: _Served,
 ) -> Outcome:
     """The outcome of ``request``, one answered with what ``served`` found or readied: the
-    processes listed, the gateway's URL, the memory the runner can give, or the containers
-    listed.
+    processes listed, the gateway's URL, the memory the runner can give, the containers listed,
+    or the registries written.
 
     Raises ``ContainerRefused`` and ``PodmanFailed`` as its Podman runner does.
     """
@@ -304,8 +374,22 @@ async def _answer_found(
             return _build_processes_frame(await podman_runner.list_processes(container_id))
         case GatewayRequest():
             return await _answer_gateway(request, podman_runner)
+        case CapacityRequest() | ConfigureRegistriesRequest():
+            return await _answer_host(request, served)
+        case _:
+            assert_never(request)
+
+
+async def _answer_host(
+    request: CapacityRequest | ConfigureRegistriesRequest, served: _Served
+) -> Outcome:
+    """The outcome of ``request``, one about the runner's host rather than its containers,
+    answered through ``served``: the memory the runner can give, or the registries written."""
+    match request:
         case CapacityRequest():
             return await _answer_capacity(served.find_capacity)
+        case ConfigureRegistriesRequest(text=text):
+            return await _configure_registries(text, served.registries)
         case _:
             assert_never(request)
 

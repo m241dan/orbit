@@ -96,6 +96,9 @@ the user reference config (see [Your own config.toml](../configuration/user-refe
 them commented out at their
 defaults, `mcp_listen` unset and `public_registries` by how many it holds, too long for a line.
 
+The registries the runner's Podman pulls images through, their mirrors and its registry logins
+are the `[images]` table's, beside this one (see [Image registries](images.md)).
+
 ## Invalid settings
 
 An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such as `"yes"`), a

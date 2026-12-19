@@ -8,7 +8,13 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitat_settings import HabitatSettings, load_habitats
+from orbit.agent.domain.habitat_settings import (
+    IMAGE_PATHS,
+    HabitatSettings,
+    ImageSettings,
+    load_habitats,
+    load_images,
+)
 from orbit.agent.domain.layers import Layer, UserRoles, load_user_roles
 from orbit.agent.domain.remotes import REMOTE_PATHS, RemoteSettings, load_remotes
 from orbit.agent.domain.runtimes import load_model_tables
@@ -40,6 +46,17 @@ def read_habitats(config_dir: Path) -> HabitatSettings:
     Raises :class:`ConfigError`, naming the file, if it can't be read or is invalid.
     """
     return read_user_config(config_dir, load_habitats, HabitatSettings())
+
+
+def read_images(config_dir: Path) -> ImageSettings:
+    """The image settings in ``config_dir``'s file over the defaults, their auth file made
+    absolute: ``~`` expanded, and a relative one taken from ``config_dir``; just the defaults
+    without a file.
+
+    Raises :class:`ConfigError`, naming the file, if it can't be read or is invalid.
+    """
+    settings = read_user_config(config_dir, load_images, ImageSettings())
+    return _resolve_paths(settings, IMAGE_PATHS, config_dir)
 
 
 def read_server(config_dir: Path) -> ServerSettings:

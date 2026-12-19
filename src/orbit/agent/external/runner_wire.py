@@ -234,6 +234,14 @@ class CapacityRequest(_Closed):
     request: Literal["capacity"]
 
 
+class ConfigureRegistriesRequest(_Closed):
+    """Write ``text`` as the runner's Podman's ``registries.conf.d`` drop-in, replacing the one
+    there."""
+
+    request: Literal["configure_registries"]
+    text: str
+
+
 Request = Annotated[
     StartRequest
     | StartPodRequest
@@ -248,7 +256,8 @@ Request = Annotated[
     | RemoveImagesRequest
     | RemoveNetworkRequest
     | GatewayRequest
-    | CapacityRequest,
+    | CapacityRequest
+    | ConfigureRegistriesRequest,
     Field(discriminator="request"),
 ]
 """A request, the first line of a connection."""
@@ -329,7 +338,8 @@ class ProcessesFrame(_Closed):
 
 
 class DoneFrame(_Closed):
-    """A ``stop``, ``stop_pod``, ``prune`` or ``remove_network`` was done."""
+    """A ``stop``, ``stop_pod``, ``prune``, ``remove_network`` or ``configure_registries`` was
+    done."""
 
     frame: Literal["done"] = "done"
 

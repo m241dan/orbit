@@ -37,6 +37,7 @@ from orbit.agent.external.runner_wire import (
     CapacityFrame,
     CapacityRequest,
     CloseStdinFrame,
+    ConfigureRegistriesRequest,
     ContainersFrame,
     DoneFrame,
     ExecRequest,
@@ -278,6 +279,15 @@ class RunnerClient:
         """
         answer = await self._ask(CapacityRequest(request="capacity"), CapacityFrame)
         return convert_megabytes(answer.memory_mb)
+
+    async def configure_registries(self, text: str) -> None:
+        """Have the runner write ``text`` as its Podman's ``registries.conf.d`` drop-in.
+
+        Raises ``RuntimeFailed`` when the runner refuses it, as when it reaches a remote
+        Podman, fails to write it or doesn't answer.
+        """
+        request = ConfigureRegistriesRequest(request="configure_registries", text=text)
+        await self._ask(request, DoneFrame)
 
     async def _ask_built(
         self, request: BuildRequest | AddSliceRequest, on_line: Callable[[str], None]

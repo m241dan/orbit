@@ -9,6 +9,7 @@ from orbit.agent.external.runner_wire import (
     BuiltFrame,
     CapacityFrame,
     CapacityRequest,
+    ConfigureRegistriesRequest,
     ExitedFrame,
     GatewayFrame,
     GatewayRequest,
@@ -241,6 +242,18 @@ def test_a_remove_network_request_names_its_workspace_alone() -> None:
     assert parse_request(line) == RemoveNetworkRequest(request="remove_network", workspace_id="w1")
     refused = parse_request(b'{"request": "remove_network", "workspace_id": "w1", "force": true}')
     assert isinstance(refused, RefusedFrame) and "force" in refused.reason
+
+
+def test_a_configure_registries_request_carries_its_text_alone() -> None:
+    line = b'{"request": "configure_registries", "text": "# none\\n"}'
+
+    assert parse_request(line) == ConfigureRegistriesRequest(
+        request="configure_registries", text="# none\n"
+    )
+    refused = parse_request(
+        b'{"request": "configure_registries", "text": "", "path": "/etc/containers/x.conf"}'
+    )
+    assert isinstance(refused, RefusedFrame) and "path" in refused.reason
 
 
 def test_a_capacity_request_carries_nothing_more() -> None:

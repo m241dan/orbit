@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -47,7 +47,11 @@ answers every open connection, closes them and removes the socket.
   gateway](gateway.md#networks)), exits with status 2, `--id '<id>' isn't letters, digits, '_'
   and '.', …`.
 - `--podman PROGRAM`, default `podman`, and `--podman-url URL`, which adds `--url URL` to every
-  Podman call. Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
+  Podman call, and marks that Podman remote, so the runner refuses to change its registries
+  (see [The wire](#the-wire)). Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
+- `--auth-file PATH`, optional: registry logins for Podman. When it's a file holding something,
+  every Podman call gets `REGISTRY_AUTH_FILE=PATH`; an empty one, such as `/dev/null`, a
+  directory or a missing path sets nothing (see [Image registries](images.md#the-auth-file)).
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its
   Podman sees them; mapped containers run their user as it (see [Mapped
   containers](#mapped-containers)). 0 for a runner whose root is the owner's user, as in the
@@ -254,6 +258,12 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   N}`, N at least 1, or `failed` when neither file can be read. The gate on containers' memory
   limits asks it at the first hold, and again at each later hold while it couldn't be read,
   every container passing meanwhile (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+- `configure_registries`: `text`, a `registries.conf.d` drop-in. The runner writes it, whole,
+  through a temporary file beside it, readable by all, to its own Podman's
+  `/etc/containers/registries.conf.d/90-orbit.conf`, making the directory if it's missing, and
+  answers `done`, or `failed`, `Can't write <path>: …`. A runner given `--podman-url` refuses it:
+  `This runner reaches a remote Podman and can't change its registries.` `orbit serve` sends it
+  as it starts (see [Image registries](images.md)).
 
 Images carry the `orbit.runner=<id>` label too; the runner removes only those carrying it, and
 only through `remove_images`.
@@ -402,6 +412,7 @@ Each refusal's reason names the field or value at fault:
   name, when its pool has no /24 left, or when a network with other labels holds the name of its
   egress or run network;
 - a `remove_network` when the runner's id or the workspace id isn't such a word;
+- a `configure_registries` when the runner reaches a remote Podman (`--podman-url`);
 - a `container_id` that isn't one of the runner's own containers, carrying its `orbit.runner`
   label. Before an `exec`, `stop` or `processes` the runner asks Podman for that one container
   (`podman ps --all --format json --filter id=<container_id> --filter
@@ -432,7 +443,9 @@ longer than the client's `limit` in pieces of that length. `remove_images(worksp
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
 `remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
 `find_capacity()` returns the memory the runtime can give containers, a `Memory` made from the
-MB a `capacity` request answers. `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
+MB a `capacity` request answers. `configure_registries(text)` makes `text`, a
+`registries.conf.d` drop-in, the runtime's registries, a `configure_registries` request.
+`ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,
 `upstream_port`, `workspace_id`, `egress` and `report_token`), readies the gateway, tells its
 proxy what that workspace's runs may reach, and returns the MCP URL runs on its run network reach
 Orbit at (see [The gateway](gateway.md)). `RunnerClient`

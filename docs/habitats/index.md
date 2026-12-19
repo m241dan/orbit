@@ -47,6 +47,11 @@
 - [The habitat commands](commands.md): `orbit habitat status`, which prints each served
   workspace's habitat, `orbit habitat build`, which asks for a build and follows it until
   it's proven or broken, and `orbit habitat confirm`, which confirms the change awaiting.
+- [Image registries](images.md): `[images]` in your `config.toml`, `chainguard`, `mirrors` and
+  `auth_file`; the `registries.conf.d` drop-in `orbit serve` has the runner write as it starts,
+  each public registry's mirrors, and in `mirrors-only` the well-known public registries not
+  named blocked; the refusal of a runner reaching a remote Podman; and the registry logins
+  compose mounts into the runner.
 - [The runner](runner.md): `orbit runner`, the one process that talks to Podman: its options, its
   socket and who may open it, the requests it serves, image builds and the agent slice, every
   refusal, and the leftovers it removes as it starts.

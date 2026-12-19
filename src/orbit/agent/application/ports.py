@@ -97,6 +97,11 @@ PruneContainers = Callable[[Mapping[str, str]], Awaitable[None]]
 """Removes every one of the habitat runtime's containers carrying every one of the labels given.
 Raises :class:`RuntimeFailed` when it's refused, fails or the runtime doesn't answer."""
 
+ConfigureRegistries = Callable[[], Awaitable[None]]
+"""Makes the registries the user config's ``[images]`` names the habitat runtime's. Raises
+:class:`RuntimeFailed` when it's refused, as by a runner reaching a remote Podman, fails or the
+runtime doesn't answer."""
+
 PlannerRoleReader = Callable[[], Role | ConfigError]
 """Reads the planner's role from the project's config again: the role, or why the config is
 invalid."""
@@ -448,7 +453,8 @@ class HabitatRuntime(Protocol):
     """Starts containers, alone or together in pods, runs commands in them, lists the processes
     in them, and stops, lists and prunes them; builds images, adds the agent slice to them, and
     removes them; readies the gateway through which runs reach orbit, removes a workspace's run
-    network, and says how much memory it can give containers."""
+    network, says how much memory it can give containers, and sets the registries its images
+    are pulled through."""
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec`` and return it, with its address on its workspace's
@@ -577,6 +583,15 @@ class HabitatRuntime(Protocol):
 
         Raises :class:`RuntimeFailed` when it's refused, as when the runtime runs no gateway,
         fails or the runtime doesn't answer.
+        """
+        ...
+
+    async def configure_registries(self, text: str) -> None:
+        """Make ``text``, a ``registries.conf.d`` drop-in, the registries the runtime's images
+        are pulled through, in place of those it set before.
+
+        Raises :class:`RuntimeFailed` when it's refused, as when the runtime can't change its
+        registries, fails or the runtime doesn't answer.
         """
         ...
 

@@ -183,3 +183,7 @@ class FakeHabitatRuntime:
     async def ensure_gateway(self, target: GatewayTarget) -> str:
         """Refuse to ready a gateway."""
         raise RuntimeFailed("the fake runtime runs no gateway")
+
+    async def configure_registries(self, text: str) -> None:
+        """Refuse to set the registries."""
+        raise RuntimeFailed("the fake runtime sets no registries")

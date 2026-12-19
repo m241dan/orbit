@@ -15,6 +15,7 @@ from orbit.agent.domain.runner_networks import DEFAULT_RUN_SUBNETS, GatewaySetti
 from orbit.agent.domain.runner_rules import PodmanForTests
 from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
+from orbit.agent.external.runner_server import LocalRegistries, Registries, RemoteRegistries
 from orbit.cli import app
 
 runner = CliRunner()
@@ -30,6 +31,8 @@ class Runner:
     sockets: list[Path] = field(default_factory=list)
     capacities: list[Callable[[], Memory | None]] = field(default_factory=list)
     test_podmans: list[PodmanForTests | None] = field(default_factory=list)
+    auth_files: list[str | None] = field(default_factory=list)
+    registries: list[Registries] = field(default_factory=list)
 
     def build(
         self,
@@ -42,6 +45,7 @@ class Runner:
         self.owner_ids.append(settings.owner_id)
         self.gateways.append(settings.gateway)
         self.test_podmans.append(settings.test_podman)
+        self.auth_files.append(settings.auth_file)
         return PodmanRunner(podman, runner_id, roots, settings)
 
     async def serve_runner(
@@ -50,9 +54,11 @@ class Runner:
         podman_runner: PodmanRunner,
         announce: Callable[[str], None],
         find_capacity: Callable[[], Memory | None],
+        registries: Registries,
     ) -> None:
         self.sockets.append(socket_path)
         self.capacities.append(find_capacity)
+        self.registries.append(registries)
         announce(str(socket_path))
 
 
@@ -122,6 +128,8 @@ def test_the_runner_defaults_to_local_podman_with_no_roots(
     assert recording.owner_ids == [0]
     assert recording.gateways == [GatewaySettings(None, DEFAULT_RUN_SUBNETS)]
     assert recording.test_podmans == [None]
+    assert recording.auth_files == [None]
+    assert recording.registries == [LocalRegistries()]
     assert recording.sockets == [socket_path]
     assert result.output == f"orbit runner listening on {socket_path}\n"
 
@@ -160,6 +168,50 @@ def test_the_runner_resolves_its_roots_and_passes_the_podman_url(
             [os.path.realpath(tmp_path / "homes"), os.path.realpath(tmp_path / "real")],
         )
     ]
+
+
+def test_a_runner_reaching_a_remote_podman_leaves_its_registries_alone(
+    tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app,
+        ["runner", "--socket", str(tmp_path / "r.sock"), "--podman-url", "unix:///p.sock"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.registries == [RemoteRegistries()]
+
+
+def test_an_auth_file_holding_logins_is_the_one_podman_reads(
+    tmp_path: Path, recording: Runner
+) -> None:
+    auth = tmp_path / "auth.json"
+    auth.write_text('{"auths": {}}')
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.auth_files == [str(auth)]
+
+
+@pytest.mark.parametrize("made", ["empty", "missing", "directory"])
+def test_an_auth_file_that_holds_nothing_names_none(
+    made: str, tmp_path: Path, recording: Runner
+) -> None:
+    auth = tmp_path / "auth.json"
+    if made == "empty":
+        auth.write_text("")
+    if made == "directory":
+        auth.mkdir()
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.auth_files == [None]
 
 
 def test_the_owner_id_option_reaches_the_podman_runner(tmp_path: Path, recording: Runner) -> None:

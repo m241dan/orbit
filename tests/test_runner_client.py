@@ -46,7 +46,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import parse_allowances
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
-from orbit.agent.external.runner_server import STOPPING
+from orbit.agent.external.runner_server import REMOTE_REGISTRIES, STOPPING, LocalRegistries
 from orbit.agent.external.runner_wire import (
     CHUNK,
     MAX_LINE,
@@ -62,7 +62,7 @@ from orbit.agent.external.runner_wire import (
     parse_client_frame,
 )
 from orbit.execution.cancelling import stop
-from tests.runner_sockets import WAIT, served
+from tests.runner_sockets import WAIT, find_no_capacity, served
 from tests.waiting import eventually, never_awaited
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -235,6 +235,27 @@ async def test_a_runner_that_cant_find_its_capacity_fails_saying_so(tmp_path: Pa
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match="can't tell how much memory it can give"):
             await RunnerClient(socket_path).find_capacity()
+
+
+async def test_configure_registries_has_the_runner_write_its_drop_in(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        await RunnerClient(socket_path).configure_registries("# orbit's registries\n")
+
+    assert drop_in.read_text() == "# orbit's registries\n"
+
+
+async def test_configure_registries_on_a_remote_podmans_runner_fails_with_its_refusal(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match=f"^The runner refused: {REMOTE_REGISTRIES}$"):
+            await RunnerClient(socket_path).configure_registries("# orbit's registries\n")
 
 
 @pytest.mark.parametrize(("memory_mb", "limits"), [(4096, [["--memory", "4096m"]]), (0, [])])

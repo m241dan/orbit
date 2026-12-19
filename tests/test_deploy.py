@@ -1855,6 +1855,8 @@ SHARED_VOLUMES = {
 }
 """The directories orbit and the runner share, at the same paths in both."""
 SOCKET = {"/run/orbit": Mount("volume", "runner-sock")}
+AUTH_FILE = "/run/orbit-auth/auth.json"
+"""Where the runner's Podman finds the registry logins compose mounts."""
 RUNNER_COMMAND = [
     "--socket",
     "/run/orbit/runner.sock",
@@ -1872,6 +1874,8 @@ RUNNER_COMMAND = [
     "0",
     "--gateway-image",
     "localhost/orbit:latest",
+    "--auth-file",
+    "/run/orbit-auth/auth.json",
 ]
 
 
@@ -1913,7 +1917,17 @@ def test_the_runner_mounts_the_shared_directories_its_socket_storage_and_project
     assert runner_mounts(COMPOSE_FILE) == SHARED_VOLUMES | SOCKET | {
         "/var/lib/containers": Mount("volume", "runner-storage"),
         "${ORBIT_PROJECTS}": Mount("bind", "${ORBIT_PROJECTS}", read_only=True),
+        AUTH_FILE: Mount("bind", "${ORBIT_REGISTRIES_AUTH:-/dev/null}", read_only=True),
     }
+
+
+def test_the_runner_reads_registry_logins_from_the_env_files_path_else_nothing() -> None:
+    assert runner_mounts(COMPOSE_FILE)[AUTH_FILE] == Mount(
+        "bind", "${ORBIT_REGISTRIES_AUTH:-/dev/null}", read_only=True
+    )
+    assert RUNNER_COMMAND[-2:] == ["--auth-file", AUTH_FILE]
+    assert AUTH_FILE not in mounts(COMPOSE)
+    assert "# ORBIT_REGISTRIES_AUTH=" in ENV_EXAMPLE
 
 
 def test_the_runner_shares_its_directories_and_socket_at_orbits_own_paths_and_nothing_else() -> (

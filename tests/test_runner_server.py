@@ -20,14 +20,17 @@ from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_server import (
+    DROP_IN_MODE,
+    REMOTE_REGISTRIES,
     STOPPING,
+    LocalRegistries,
     SocketInUse,
     SocketPathTaken,
     serve_runner,
 )
 from orbit.agent.external.runner_wire import CHUNK, MAX_LINE
 from orbit.execution.cancelling import stop
-from tests.runner_sockets import WAIT, ask, encode, read_frames, served
+from tests.runner_sockets import WAIT, ask, encode, find_no_capacity, read_frames, served
 from tests.waiting import eventually
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -811,3 +814,70 @@ async def test_stopping_another_runners_pod_is_refused(tmp_path: Path) -> None:
 
     assert frame["frame"] == "refused"
     assert "'theirs'" in frame["reason"]
+
+
+DROP_IN_TEXT = '[[registry]]\nlocation = "docker.io"\n'
+"""A drop-in a ``configure_registries`` carries."""
+
+CONFIGURE = {"request": "configure_registries", "text": DROP_IN_TEXT}
+"""A ``configure_registries`` request."""
+
+
+async def test_configure_registries_writes_the_drop_in_whole_and_answers_done(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "conf.d" / "90-orbit.conf"
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        before = calls(scenario)
+        frames = await ask(socket_path, encode(CONFIGURE))
+
+    assert frames == [{"frame": "done"}]
+    assert drop_in.read_text() == DROP_IN_TEXT
+    assert stat.S_IMODE(drop_in.stat().st_mode) == DROP_IN_MODE
+    assert [path.name for path in drop_in.parent.iterdir()] == [drop_in.name]
+    assert calls(scenario) == before
+
+
+async def test_configure_registries_replaces_the_drop_in_there(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, drop_in = tmp_path / "r.sock", tmp_path / "90-orbit.conf"
+    drop_in.write_text("# stale\n")
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        await ask(socket_path, encode(CONFIGURE))
+
+    assert drop_in.read_text() == DROP_IN_TEXT
+
+
+async def test_a_runner_reaching_a_remote_podman_refuses_configure_registries(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(CONFIGURE))
+
+    assert frames == [{"frame": "refused", "reason": REMOTE_REGISTRIES}]
+    assert REMOTE_REGISTRIES == (
+        "This runner reaches a remote Podman and can't change its registries."
+    )
+
+
+async def test_a_drop_in_that_cant_be_written_fails_naming_its_path(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path, blocker = tmp_path / "r.sock", tmp_path / "file"
+    blocker.write_text("not a directory")
+    drop_in = blocker / "90-orbit.conf"
+
+    async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
+        [frame] = await ask(socket_path, encode(CONFIGURE))
+
+    assert frame["frame"] == "failed"
+    assert frame["message"].startswith(f"Can't write {drop_in}: ")
+
+
+def test_by_default_the_runner_writes_podmans_own_drop_in() -> None:
+    assert LocalRegistries().path == Path("/etc/containers/registries.conf.d/90-orbit.conf")

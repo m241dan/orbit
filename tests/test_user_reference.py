@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
 from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.server import ServerSettings
@@ -40,6 +40,7 @@ TABLES: dict[str, type[BaseModel]] = {
     "server": ServerSettings,
     "telemetry": TelemetrySettings,
     "habitats": HabitatSettings,
+    "images": ImageSettings,
     "roles": RoleFields,
 }
 EXAMPLES = (
@@ -136,6 +137,8 @@ def test_settings_show_their_defaults_and_unset_ones_say_so() -> None:
     assert "# tool_output_kb = 64" in table("# [storage]")
     assert '# exporter = "none"' in table("# [telemetry]")
     assert "# enabled = false" in table("# [habitats]")
+    assert '# chainguard = ["cgr.dev/chainguard"]' in table("# [images]")
+    assert "# auth_file: unset" in table("# [images]")
     assert table("# [roles]")[1:] == [
         line
         for key in RoleFields.model_fields

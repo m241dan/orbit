@@ -59,7 +59,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST")
+RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST", "REGISTRY_AUTH_FILE")
 
 
 # Starts the command after ``$0`` seconds, as a server-side exec session may.

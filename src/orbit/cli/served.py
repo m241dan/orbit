@@ -31,6 +31,7 @@ from orbit.cli.backend import (
     build_habitat_runtime,
     build_maker,
     build_usage_source,
+    choose_registries,
     load_user_config,
     open_store,
 )
@@ -117,6 +118,7 @@ def serve_workspaces(
                 free_memory=read_available_memory,
                 container_capacity=None if runtime is None else runtime.find_capacity,
                 prune_containers=None if runtime is None else runtime.prune,
+                configure_registries=choose_registries(runtime, user),
                 orbit_id=orbit_id,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,

@@ -42,6 +42,7 @@ from orbit.agent.application.ports import (
     CertificateError,
     ChangedPaths,
     CloneFailed,
+    ConfigureRegistries,
     ContainerPlace,
     HabitatRuntime,
     HostPlace,
@@ -104,12 +105,14 @@ from orbit.agent.domain.config_update import InstructionLines, instructions_sett
 from orbit.agent.domain.egress import find_remote_host
 from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
+    ImageSettings,
     find_memory_limit,
     find_runner_socket,
 )
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
+from orbit.agent.domain.registries_conf import render_registries_conf
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
@@ -240,6 +243,7 @@ from orbit.agent.external.usage_api import UsageApi
 from orbit.agent.external.user_config import (
     USER_CONFIG_FILE,
     read_habitats,
+    read_images,
     read_remotes,
     read_server,
     read_storage,
@@ -287,6 +291,7 @@ __all__ = [
     "ConfigError",
     "ConfigExists",
     "ConfigReport",
+    "ConfigureRegistries",
     "Configuring",
     "ContainerPlace",
     "ContainerSpawner",
@@ -315,6 +320,7 @@ __all__ = [
     "HttpConnector",
     "HttpxPageFetcher",
     "IdentityHomes",
+    "ImageSettings",
     "ImportBlocked",
     "InitRequest",
     "InitResult",
@@ -460,6 +466,7 @@ __all__ = [
     "read_config",
     "read_config_sources",
     "read_habitats",
+    "read_images",
     "read_machine",
     "read_origin_url",
     "read_package_models",
@@ -471,6 +478,7 @@ __all__ = [
     "read_user_config",
     "read_version",
     "refuse_outdated",
+    "render_registries_conf",
     "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",

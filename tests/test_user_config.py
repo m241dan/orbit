@@ -6,12 +6,17 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_limit
+from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings, find_memory_limit
 from orbit.agent.domain.layers import Layer, RoleFields, UserRoles
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.built_in_roles import read_built_in_roles
-from orbit.agent.external.user_config import read_habitats, read_storage, read_user_roles
+from orbit.agent.external.user_config import (
+    read_habitats,
+    read_images,
+    read_storage,
+    read_user_roles,
+)
 from orbit.cli.backend import load_user_config
 
 BUILT_IN_ROLES = read_built_in_roles()
@@ -210,3 +215,24 @@ def test_the_backends_user_config_carries_the_files_habitats(tmp_path: Path) -> 
 
 def test_the_backends_user_config_has_habitats_off_without_a_file(tmp_path: Path) -> None:
     assert load_user_config(tmp_path / "missing").habitats == HabitatSettings()
+
+
+def test_without_a_file_images_are_the_defaults(tmp_path: Path) -> None:
+    assert read_images(tmp_path / "missing") == ImageSettings()
+
+
+def test_the_files_auth_file_is_taken_from_the_config_directory(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text('[images]\nauth_file = "auth.json"\n')
+    assert read_images(tmp_path).auth_file == str(tmp_path / "auth.json")
+
+
+def test_an_invalid_image_setting_names_the_file_and_the_key(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[images]\nchainguard = ["https://cgr.dev"]\n')
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: images.chainguard: "):
+        read_images(tmp_path)
+
+
+def test_the_backends_user_config_carries_the_files_images(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text('[images]\nmirrors = {"docker.io" = ["m.example.com"]}\n')
+    assert load_user_config(tmp_path).images.mirrors == {"docker.io": ("m.example.com",)}

@@ -84,6 +84,8 @@ services:
       - "0"
       - --gateway-image
       - localhost/orbit:latest
+      - --auth-file
+      - /run/orbit-auth/auth.json
       - --test-socket
       - /run/podman-test/podman.sock
       - --test-scratch

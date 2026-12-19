@@ -10,7 +10,7 @@ from typing import Any
 
 from orbit.agent.domain.memory import Memory
 from orbit.agent.external.podman_runner import PodmanRunner
-from orbit.agent.external.runner_server import serve_runner
+from orbit.agent.external.runner_server import Registries, RemoteRegistries, serve_runner
 from orbit.execution.cancelling import stop
 
 WAIT = 10
@@ -27,12 +27,16 @@ async def served(
     socket_path: Path,
     podman_runner: PodmanRunner,
     find_capacity: Callable[[], Memory | None] = find_no_capacity,
+    registries: Registries = RemoteRegistries(),  # noqa: B008 - frozen, so shared safely.
 ) -> AsyncIterator[asyncio.Task[None]]:
     """The runner serving on ``socket_path`` through ``podman_runner``, its capacity what
-    ``find_capacity`` finds, once it listens; stopped when the block ends."""
+    ``find_capacity`` finds and its registries ``registries``, by default a remote Podman's so
+    no test writes the real drop-in, once it listens; stopped when the block ends."""
     listening = asyncio.Event()
     task = asyncio.create_task(
-        serve_runner(socket_path, podman_runner, lambda _: listening.set(), find_capacity)
+        serve_runner(
+            socket_path, podman_runner, lambda _: listening.set(), find_capacity, registries
+        )
     )
     try:
         waiting = asyncio.create_task(listening.wait())

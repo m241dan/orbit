@@ -44,6 +44,7 @@ from orbit.agent.application.pair_landings import LandingParts
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
+    ConfigureRegistries,
     FindCapacity,
     PairStore,
     PruneContainers,
@@ -53,6 +54,7 @@ from orbit.agent.application.ports import (
     UsageLedger,
     UsageSource,
 )
+from orbit.agent.application.registries import set_registries
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
@@ -259,7 +261,8 @@ class PlaneParts:
     ``pairs`` store it keeps pairs of tasks in, the ``sleep`` it waits with, what reads the
     ``free_memory`` its memory gate needs, what finds the ``container_capacity`` its gate on
     containers' limits counts from and what does the ``prune_containers`` that removes the run
-    containers its orbit's previous run left as it starts, while habitats are enabled, the
+    containers its orbit's previous run left as it starts, while habitats are enabled, what does
+    the ``configure_registries`` that makes the user's registries the runtime's then, the
     ``orbit_id`` of that orbit, and the ``telemetry`` and ``gauges`` it traces and reports
     through."""
 
@@ -272,6 +275,7 @@ class PlaneParts:
     free_memory: ReadAvailableMemory = _read_no_memory
     container_capacity: FindCapacity | None = None
     prune_containers: PruneContainers | None = None
+    configure_registries: ConfigureRegistries | None = None
     orbit_id: str = UNNAMED_ORBIT
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
@@ -416,6 +420,7 @@ class ControlPlane:
         self._pairs = self._make_pairs(parts)
         self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
+        self._configure_registries = parts.configure_registries
         self._orbit_id = parts.orbit_id
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
@@ -822,11 +827,14 @@ class ControlPlane:
         opening a session raises, such as ``RuntimeError`` when a store fails. Given
         ``prune_containers``, it first removes the run containers its orbit's previous run left,
         as :func:`remove_leftovers` does, so none survives into this one's runs, leaving other
-        orbits' runs on the same runner running. Once every host's session is open, the pairs
-        with a side in them that a restart left integrating, ready or landing work again, as
-        :meth:`TaskPairs.reopen` does."""
+        orbits' runs on the same runner running; given ``configure_registries``, it then makes
+        the user's registries the runtime's, as :func:`set_registries` does. Once every host's
+        session is open, the pairs with a side in them that a restart left integrating, ready or
+        landing work again, as :meth:`TaskPairs.reopen` does."""
         if self._prune_containers is not None:
             await remove_leftovers(self._prune_containers, self._orbit_id, self._telemetry)
+        if self._configure_registries is not None:
+            await set_registries(self._configure_registries, self._telemetry)
         for host in self.hosts:
             await self._begin(host)
         if self._pairs is not None:

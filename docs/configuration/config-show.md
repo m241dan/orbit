@@ -16,7 +16,7 @@ directory's, or the one `-C PATH` names, picked as `orbit chat` picks it) from t
 files, each value with the layer it came from: the limits, each role field by field, each trigger
 field by field, the verification steps and their sets' tables, the setup, the habitat, the
 `[[skills]]` entries, each MCP server field by field, every skill file, and your `config.toml`'s `[storage]`,
-`[server]`, `[telemetry]` and `[habitats]` (the config directory is `--config-dir`, as for `orbit chat`). It
+`[server]`, `[telemetry]`, `[habitats]` and `[images]` (the config directory is `--config-dir`, as for `orbit chat`). It
 needs no running `orbit serve`, and writes nothing. Each value is a line,
 `<key> = <value>   <layer>`, the value as JSON, with the limits, each role, each trigger, each
 skill's files and each other section in groups of their own:

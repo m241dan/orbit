@@ -1,0 +1,84 @@
+---
+type: concept
+title: Image registries
+description: The [images] table of your config.toml, chainguard, mirrors and auth_file, and how orbit serve renders mirrors into the runner's Podman registries.conf.d drop-in as it starts, through the runner's configure_registries request, blocking the well-known public registries not named in mirrors-only; a runner reaching a remote Podman refuses it; the auth file compose mounts read-only into the runner as REGISTRY_AUTH_FILE.
+covers:
+  - src/orbit/agent/domain/registries_conf.py
+  - src/orbit/agent/application/registries.py
+---
+
+# Image registries
+
+The `[images]` table of your own `config.toml`, beside `[habitats]` (see
+[Habitat settings](settings.md)), says where the runner's Podman pulls images from:
+
+```toml
+[images]
+chainguard = ["cgr.dev/chainguard"]   # the registry prefixes holding Chainguard images, in order
+mirrors = { "docker.io" = ["mirror.example.com/docker"] }   # each public registry's mirrors
+auth_file = "/home/me/.config/containers/auth.json"   # the host path of the registry logins
+```
+
+Every registry it names, a `chainguard` prefix, a `mirrors` key or one of its mirrors, is
+`host[:port][/path]`, a host name with an optional port (1 to 65535) and path, without a scheme;
+anything else, or a registry listing no mirrors, is refused naming the key, as
+`images.mirrors: …`, and the file. `auth_file` is a path, `~` expanded and a relative one taken
+from the config directory, as `[server]`'s are. `orbit config show` lists the table.
+
+## The drop-in
+
+As `orbit serve` starts with habitats enabled, once it has pruned its previous run's containers
+(see [How a turn runs in a container](runs.md#a-previous-orbits-containers)), it renders
+`[images]`, in `[habitats] network`'s mode (see [Network modes](network.md)), into a
+`registries.conf.d` drop-in for the runner's Podman, `render_registries_conf` in
+`orbit.agent.domain.registries_conf`, and sends it in a `configure_registries` request (see
+[The runner](runner.md#the-wire)). An in-process `orbit chat` holding its workspace's lock does
+the same. The runner writes it, whole, to `/etc/containers/registries.conf.d/90-orbit.conf`,
+replacing the one there, which Podman reads on its next pull.
+
+The drop-in uses `registries.conf` version 2's keys alone. For each public registry in
+`mirrors`, in order, a `[[registry]]` with its `location`, and a `[[registry.mirror]]` for each
+mirror, in order, which Podman tries before the registry itself:
+
+```toml
+# Orbit's registries, rendered from [images] in its user config as orbit serve starts; orbit replaces this file.
+
+[[registry]]
+location = "docker.io"
+
+[[registry.mirror]]
+location = "mirror.example.com/docker"
+```
+
+With no `[images]`, outside `mirrors-only`, the drop-in is that comment alone: it names nothing,
+and pulls behave as Podman's own configuration says.
+
+## Blocking in mirrors-only
+
+In `mirrors-only`, the drop-in also blocks pulls from every public registry `[images]` doesn't
+name, a `[[registry]]` with `blocked = true`. Podman matches a `[[registry]]` by a prefix of the
+image's name and has no catch-all, so orbit blocks the well-known public registries by name:
+`docker.io`, `quay.io`, `ghcr.io`, `gcr.io`, `registry.k8s.io`, `mcr.microsoft.com`,
+`public.ecr.aws` and `cgr.dev`, leaving out each whose host a `mirrors` key, a mirror or a
+`chainguard` prefix is on. By default `chainguard` names `cgr.dev/chainguard`, so `cgr.dev` stays
+open; a registry not on the list isn't blocked by the drop-in, and the gateway's proxy keeps runs
+from it as ever.
+
+## A refusal
+
+A runner reaching a remote Podman (`orbit runner --podman-url`) can't change that Podman's
+configuration, so it refuses the request: `This runner reaches a remote Podman and can't change
+its registries.` A refusal, a drop-in the runner can't write (`Can't write <path>: …`), or a
+runner that doesn't answer is recorded on the `orbit.habitat.registries` span (see
+[Spans](../telemetry/spans.md)), and start-up goes on, pulls going through the registries the
+runner's Podman had.
+
+## The auth file
+
+The compose stack mounts `ORBIT_REGISTRIES_AUTH` from `deploy/.env`, a `containers-auth.json` of
+registry logins on the host, read-only into the runner at `/run/orbit-auth/auth.json`, or
+`/dev/null` when it's unset, and passes `--auth-file /run/orbit-auth/auth.json` to `orbit runner`
+(see [Hosting in a container](../serving/container.md#the-runner-service)). When that file holds
+something, the runner sets `REGISTRY_AUTH_FILE` to it for every Podman call; an empty file, as
+`/dev/null` is, or none at all, sets nothing. `[images] auth_file` names the same host path, so
+the configuration says where the logins are; set it to what you set `ORBIT_REGISTRIES_AUTH` to.

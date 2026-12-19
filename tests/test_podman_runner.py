@@ -310,6 +310,28 @@ async def test_podman_never_gets_the_user_namespace_or_container_host_of_orbits_
     assert [call["env"] for call in calls(scenario)] == [{}, {}, {}, {}]
 
 
+async def test_given_an_auth_file_every_podman_call_reads_its_registry_logins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("REGISTRY_AUTH_FILE", raising=False)
+    context = make_context(tmp_path / "root")
+    scenario = tmp_path / "scenario.json"
+    answers = {"run": {"stdout": "abc\n"}, "ps": listing(OWN), "build": {"iid": "sha256:a\n"}}
+    scenario.write_text(json.dumps(answers))
+    podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
+    settings = RunnerSettings(auth_file="/run/orbit-auth/auth.json")
+    runner = PodmanRunner(podman, RUNNER_ID, [str(tmp_path / "root")], settings)
+
+    await runner.start(make_spec())
+    async with runner.exec("own", ["true"], "/", {}) as process:
+        await process.communicate()
+    await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+    assert {call["env"].get("REGISTRY_AUTH_FILE") for call in calls(scenario)} == {
+        "/run/orbit-auth/auth.json"
+    }
+
+
 async def test_exec_runs_the_command_with_the_exec_arguments_relaying_stdin_and_status(
     tmp_path: Path,
 ) -> None:

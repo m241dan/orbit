@@ -104,6 +104,7 @@ async def test_the_runtime_passes_everything_else_on() -> None:
     await runtime.remove_network("w1")
     capacity = await runtime.find_capacity()
     url = await runtime.ensure_gateway(GatewayTarget("orbit", 1, "w1"))
+    await runtime.configure_registries("# registries\n")
 
     assert [info.id for info in listed] == ["container-1"]
     assert (built, sliced) == (fake.habitat_id, fake.slice_id)
@@ -111,6 +112,7 @@ async def test_the_runtime_passes_everything_else_on() -> None:
     assert fake.removed_networks == ["w1"]
     assert capacity == fake.memory_capacity
     assert url == fake.gateway_url
+    assert fake.registries == ["# registries\n"]
     with pytest.raises(RuntimeFailed):
         await runtime.list_processes("container-1")
     with pytest.raises(RuntimeFailed):

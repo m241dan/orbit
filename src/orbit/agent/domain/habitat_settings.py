@@ -1,19 +1,27 @@
-"""Habitat settings: the user config's ``[habitats]`` and a project's ``[habitat]`` table."""
+"""Habitat settings: the user config's ``[habitats]`` and ``[images]``, and a project's
+``[habitat]`` table."""
 
 import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, Strict, ValidationError, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
-from orbit.agent.domain.hosts import is_host_name, is_host_or_address, parse_address
+from orbit.agent.domain.hosts import (
+    HIGHEST_PORT,
+    is_host_name,
+    is_host_or_address,
+    parse_address,
+)
 from orbit.agent.domain.memory import Memory, convert_megabytes
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_REGISTRY = re.compile(r"(?P<host>[^:/]+)(:(?P<port>[0-9]{1,5}))?(?P<path>(/[A-Za-z0-9._-]+)*)")
+"""A registry as ``[images]`` names it: a host, an optional port and an optional path."""
 _UNIX_SCHEME = "unix://"
 
 type NetworkMode = Literal["open", "allow-list", "mirrors-only"]
@@ -178,6 +186,74 @@ class HabitatSettings(BaseModel):
         return image
 
 
+class ImageSettings(BaseModel):
+    """The user config's ``[images]``: the ``chainguard`` registry prefixes holding Chainguard
+    images, in order; the ``mirrors`` of each public registry, tried in order before it; and the
+    ``auth_file`` holding registry logins, the host path the runner's compose service mounts,
+    if any."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    chainguard: tuple[str, ...] = Field(
+        default=("cgr.dev/chainguard",),
+        strict=False,
+        description="The registry prefixes holding Chainguard images, in order.",
+    )
+    mirrors: Mapping[str, Annotated[tuple[str, ...], Strict(False)]] = Field(
+        default_factory=dict,
+        description="Each public registry's mirrors, tried in order before it, such as"
+        ' "docker.io" = ["m.example.com"].',
+    )
+    auth_file: str | None = Field(
+        default=None,
+        description="Registry logins for the runner's Podman: the host path you set as"
+        " ORBIT_REGISTRIES_AUTH in .env.",
+    )
+
+    @field_validator("chainguard")
+    @classmethod
+    def _check_chainguard(cls, prefixes: tuple[str, ...]) -> tuple[str, ...]:
+        return check_registry_names(prefixes)
+
+    @field_validator("mirrors")
+    @classmethod
+    def _check_mirrors(
+        cls, mirrors: Mapping[str, tuple[str, ...]]
+    ) -> Mapping[str, tuple[str, ...]]:
+        for registry, locations in mirrors.items():
+            check_registry_names((registry, *locations))
+            if not locations:
+                raise ValueError(f"{registry!r} lists no mirrors")
+        return mirrors
+
+
+IMAGE_PATHS = ("auth_file",)
+"""The ``[images]`` settings that are paths, taken from the config directory."""
+
+
+def check_registry_names(registries: tuple[str, ...]) -> tuple[str, ...]:
+    """``registries``, if each is a host name with an optional port and path, without a scheme.
+
+    Raises ``ValueError`` naming the first that isn't.
+    """
+    for registry in registries:
+        if not is_registry_name(registry):
+            raise ValueError(
+                f"{registry!r} isn't a registry: a host name with an optional port and path,"
+                " without a scheme"
+            )
+    return registries
+
+
+def is_registry_name(registry: str) -> bool:
+    """Whether ``registry`` is ``host[:port][/path]``, without a scheme."""
+    parts = _REGISTRY.fullmatch(registry)
+    if parts is None or not is_host_name(parts["host"]):
+        return False
+    port = parts["port"]
+    return port is None or 1 <= int(port) <= HIGHEST_PORT
+
+
 def find_memory_limit(settings: HabitatSettings) -> Memory | None:
     """The memory limit of each container a run or check starts, as ``settings`` say; none for
     ``0``, no limit."""
@@ -294,6 +370,26 @@ class _UserConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     habitats: HabitatSettings = HabitatSettings()
+
+
+class _UserImages(BaseModel):
+    """The user config's ``[images]``; the rest is read elsewhere."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    images: ImageSettings = ImageSettings()
+
+
+def load_images(data: dict[str, Any]) -> ImageSettings:
+    """The image settings in ``data``, a user config file's contents, over the defaults; its
+    tables but ``[images]`` are ignored.
+
+    Raises :class:`ConfigError` naming the key if ``[images]`` is invalid.
+    """
+    try:
+        return _UserImages.model_validate(data).images
+    except ValidationError as exc:
+        raise ConfigError(validation_problems(exc)) from None
 
 
 def load_habitats(data: dict[str, Any]) -> HabitatSettings:

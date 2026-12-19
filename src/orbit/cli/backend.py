@@ -2,6 +2,7 @@
 share."""
 
 import asyncio
+import functools
 import secrets
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -18,6 +19,7 @@ from orbit.agent import (
     BootstrapSlices,
     CheckoutCoderTree,
     ConfigError,
+    ConfigureRegistries,
     Configuring,
     ContainerSpawner,
     ContractFiles,
@@ -40,6 +42,7 @@ from orbit.agent import (
     HttpConnector,
     HttpxPageFetcher,
     IdentityHomes,
+    ImageSettings,
     LayeredCredentials,
     LocalZone,
     McpHost,
@@ -90,10 +93,12 @@ from orbit.agent import (
     read_checks,
     read_config,
     read_habitats,
+    read_images,
     read_machine,
     read_origin_url,
     read_planner_depths,
     read_storage,
+    render_registries_conf,
     top_level,
     write_workspace_tree,
 )
@@ -171,17 +176,20 @@ class Directories:
 
 
 _DEFAULT_HABITATS = HabitatSettings()
+_DEFAULT_IMAGES = ImageSettings()
 """The habitat settings of a user config that sets none."""
 
 
 @dataclass(frozen=True)
 class UserConfig:
-    """The user config in ``directory``, with the ``storage`` and ``habitats`` settings it set
-    at startup; the role fields it sets are read again as each workspace is configured."""
+    """The user config in ``directory``, with the ``storage``, ``habitats`` and ``images``
+    settings it set at startup; the role fields it sets are read again as each workspace is
+    configured."""
 
     directory: Path
     storage: StorageSettings
     habitats: HabitatSettings = _DEFAULT_HABITATS
+    images: ImageSettings = _DEFAULT_IMAGES
 
 
 @dataclass(frozen=True)
@@ -291,13 +299,15 @@ def _build_chat_parts(
 ) -> PlaneParts:
     """The parts of the control plane of a chat over ``store`` with the ``user`` config, as
     ``flags`` ask, its runs labelled ``orbit_id``, removing those its previous run left as it
-    starts only while habitats are enabled and it holds ``served``'s lock."""
+    starts, and making the user's registries the runtime's, only while habitats are enabled and
+    it holds ``served``'s lock."""
     runtime = build_habitat_runtime(user.habitats)
     return PlaneParts(
         ledger=store,
         pairs=store,
         container_capacity=None if runtime is None else runtime.find_capacity,
         prune_containers=None if runtime is None or served.owner is not None else runtime.prune,
+        configure_registries=None if served.owner is not None else choose_registries(runtime, user),
         orbit_id=orbit_id,
         telemetry=flags.telemetry,
         gauges=flags.gauges,
@@ -415,6 +425,17 @@ def build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime | None:
     return RunnerClient(Path(find_runner_socket(habitats.runner)))
 
 
+def choose_registries(
+    runtime: HabitatRuntime | None, user: UserConfig
+) -> ConfigureRegistries | None:
+    """What makes the registries ``user``'s ``[images]`` name, in its network mode, ``runtime``'s;
+    none without a runtime."""
+    if runtime is None:
+        return None
+    text = render_registries_conf(user.images, user.habitats.network)
+    return functools.partial(runtime.configure_registries, text)
+
+
 def _note_run_addresses(
     runtime: HabitatRuntime | None, telemetry: Telemetry
 ) -> tuple[HabitatRuntime | None, RefusalReports | None]:
@@ -440,13 +461,14 @@ def build_usage_source(flags: Backend) -> UsageApi | None:
 
 
 def load_user_config(config_dir: Path) -> UserConfig:
-    """The user config in ``config_dir``, with the storage and habitat settings it sets.
+    """The user config in ``config_dir``, with the storage, habitat and image settings it sets.
 
     Exits with status 2 if the file is invalid.
     """
     storage = read_configured(lambda: read_storage(config_dir))
     habitats = read_configured(lambda: read_habitats(config_dir))
-    return UserConfig(config_dir, storage, habitats)
+    images = read_configured(lambda: read_images(config_dir))
+    return UserConfig(config_dir, storage, habitats, images)
 
 
 def open_store(state: Path) -> SqliteStore:

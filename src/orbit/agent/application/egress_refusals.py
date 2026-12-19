@@ -140,6 +140,10 @@ class AddressingRuntime:
         ``target``."""
         return await self._runtime.ensure_gateway(target)
 
+    async def configure_registries(self, text: str) -> None:
+        """Make ``text`` the runtime's registries, as the runtime does."""
+        await self._runtime.configure_registries(text)
+
 
 def record_refused_host(
     telemetry: Telemetry, addresses: RunAddresses, client_address: str, host: str

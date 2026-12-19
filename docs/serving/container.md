@@ -211,14 +211,18 @@ service by hand.
 Its command is `orbit runner --socket /run/orbit/runner.sock` with orbit's roots, `--checkouts`,
 `--homes`, `--mirrors` and `--contracts` under orbit's state directory and `--workspaces` the
 projects folder, `--owner-id 0`, as its root is your user outside, and `--gateway-image
-localhost/orbit:latest`, the image each task's gateway runs on. It reads no `.env`, and its
+localhost/orbit:latest`, the image each task's gateway runs on, and `--auth-file
+/run/orbit-auth/auth.json`, the registry logins mounted below. It reads no `.env`, and its
 `PODMAN_USERNS` is blank, so its Podman gets no user namespace of `.env`'s.
 
 Its mounts are its socket, `runner-sock` at `/run/orbit`, shared with orbit; its Podman's
 storage, `runner-storage` at `/var/lib/containers`; orbit's four shared volumes at orbit's own
 paths, as it binds them into containers by the paths orbit gives; and the projects folder,
-read-only, at its own path, for the planner's uploads. Nothing else of orbit's: no `orbit-state`,
-no `orbit-config` and no login volume.
+read-only, at its own path, for the planner's uploads; and `ORBIT_REGISTRIES_AUTH` from
+`deploy/.env`, a host file of registry logins, read-only at `/run/orbit-auth/auth.json`, or
+`/dev/null` when it's unset, which its Podman reads only when it holds something (see
+[Image registries](../habitats/images.md#the-auth-file)). Nothing else of orbit's: no
+`orbit-state`, no `orbit-config` and no login volume.
 
 It's on `edge` alone: it pulls base images over it, and the gateway it starts for each task
 reaches orbit's MCP server as `orbit` there, as orbit is on `edge` too. Its memory and processes

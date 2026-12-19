@@ -91,6 +91,14 @@
 # Hosts fetch_page refuses, each with every host under it.
 # fetch_blocked = []
 
+# [images]
+# The registry prefixes holding Chainguard images, in order.
+# chainguard = ["cgr.dev/chainguard"]
+# Each public registry's mirrors, tried in order before it, such as "docker.io" = ["m.example.com"].
+# mirrors = {}
+# Registry logins for the runner's Podman: the host path you set as ORBIT_REGISTRIES_AUTH in .env.
+# auth_file: unset
+
 # [roles]
 # The model the role's agents run, an alias or a full id.
 # model: unset

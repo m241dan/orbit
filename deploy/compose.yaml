@@ -196,6 +196,10 @@ services:
       - "0"
       - --gateway-image
       - localhost/orbit:latest
+      # Registry logins, ORBIT_REGISTRIES_AUTH in .env, mounted below; empty, as /dev/null is,
+      # its Podman reads none.
+      - --auth-file
+      - /run/orbit-auth/auth.json
     # No env_file: nothing in .env is the runner's, credentials least of all. .env's keep-id is for
     # podman-compose's own containers; blank, the runner's Podman gets none.
     environment:
@@ -211,6 +215,8 @@ services:
       - orbit-contracts:/home/orbit/.local/state/orbit/contracts
       # The projects folder, read-only, for the planner's uploads.
       - ${ORBIT_PROJECTS}:${ORBIT_PROJECTS}:ro
+      # Registry logins for its Podman, read-only: ORBIT_REGISTRIES_AUTH in .env, else nothing.
+      - ${ORBIT_REGISTRIES_AUTH:-/dev/null}:/run/orbit-auth/auth.json:ro
     # edge alone: it pulls base images over it, and each task's gateway, which it starts, reaches
     # orbit's MCP server as `orbit` there, as orbit is on edge too. No internal network.
     networks: [edge]

@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_update import FOR_EXAMPLE
-from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
 from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.remotes import RemoteSettings
@@ -48,6 +48,7 @@ TABLES: tuple[tuple[str, type[BaseModel]], ...] = (
     ("server", ServerSettings),
     ("telemetry", TelemetrySettings),
     ("habitats", HabitatSettings),
+    ("images", ImageSettings),
     ("roles", RoleFields),
 )
 """The user config's tables of settings, each by its header and the model of its fields."""
@@ -81,11 +82,11 @@ EXAMPLE_SERVER = McpServer(command=("/opt/bin/github-mcp", "stdio"))
 
 
 def render_user_reference() -> str:
-    """The user reference config: a short header; the ``[storage]``, ``[server]``,
-    ``[telemetry]``, ``[habitats]`` and ``[roles]`` tables with each field at its default, unset
-    if it has none; then examples of a built-in role's model, the planner's with its depth, a
-    personal role, an alias of a runtime's models, a remote and an MCP server override.
-    Everything is commented out, each key under its description.
+    """The user reference config: a short header; the ``[storage]``, ``[server]``, ``[telemetry]``,
+    ``[habitats]``, ``[images]`` and ``[roles]`` tables with each field at its default, unset if it
+    has none; then examples of a built-in role's model, the planner's with its depth, a personal
+    role, an alias of a runtime's models, a remote and an MCP server override. Everything is
+    commented out, each key under its description.
     """
     sections = [
         comment_out(USER_HEADER),
