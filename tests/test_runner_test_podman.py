@@ -70,6 +70,23 @@ def test_a_check_given_the_test_podman_gets_its_directories_and_variables() -> N
     assert granted.env == {**SPEC.env, **TEST_ENV}
 
 
+def test_the_test_podmans_variables_override_the_specs_own_by_those_names() -> None:
+    spec = replace(
+        CHECK,
+        env={
+            **SPEC.env,
+            "ORBIT_TEST_CONTAINER_HOST": "unix:///run/orbit/runner.sock",
+            "ORBIT_PODMAN_TESTS": "0",
+        },
+    )
+
+    granted = grant_test_access(spec, TEST_PODMAN)
+
+    assert granted.env["ORBIT_TEST_CONTAINER_HOST"] == "unix:///run/podman-test/podman.sock"
+    assert granted.env["ORBIT_PODMAN_TESTS"] == "1"
+    assert granted.env["HTTPS_PROXY"] == "http://gateway:3128"
+
+
 @pytest.mark.parametrize("kind", ["turn", "other"])
 def test_a_spec_not_a_checks_asking_for_the_test_podman_is_refused(kind: ContainerKind) -> None:
     spec = replace(CHECK, kind=kind)
