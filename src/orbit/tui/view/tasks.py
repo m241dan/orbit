@@ -9,6 +9,7 @@ from rich.text import Text
 
 from orbit.protocol import (
     ACTIVE_STATUSES,
+    PAIR_INTEGRATION,
     WORK_LANE,
     AgentEntry,
     MergeHold,
@@ -237,14 +238,21 @@ def edit_refusal(state: TaskState) -> str | None:
 
 
 def task_list_title(
-    *, held: bool, lane: str | None = None, merge_holds: Sequence[str] = (), findings: int = 0
+    *,
+    held: bool,
+    lane: str | None = None,
+    merge_holds: Sequence[str] = (),
+    findings: int = 0,
+    pairs: Sequence[str] = (),
 ) -> str:
     """The task list's border title, which says which sets, ``merge_holds``, and how many
-    blocking ``findings`` hold merges, if any, when the list is held from following, and the
-    ``lane`` it's narrowed to, if any."""
+    blocking ``findings`` hold merges, if any, which ``pairs`` hold their own work until their
+    integration checks pass, when the list is held from following, and the ``lane`` it's
+    narrowed to, if any."""
     parts = [
         "Task list",
         *([merges_held(merge_holds, findings)] if merge_holds or findings else []),
+        *([word_pairs_waiting(pairs)] if pairs else []),
         *(["held"] if held else []),
         *([lane] if lane is not None else []),
     ]
@@ -259,6 +267,23 @@ def merges_held(sets: Sequence[str], findings: int = 0) -> str:
     blocking = noun(findings, "blocking finding")
     parts = [*([f"{', '.join(sets)} failed"] if sets else []), *([blocking] if findings else [])]
     return f"merges held: {', '.join(parts)}"
+
+
+def word_pairs_waiting(pairs: Sequence[str]) -> str:
+    """What the task list's title says while paired work waits on the integration checks of
+    the ``pairs``: ``pair p1 awaits its integration check``, or for several, joined with
+    commas as :func:`merges_held` joins sets, ``pairs p1, p2 await their integration
+    checks``."""
+    names = ", ".join(pairs)
+    if len(pairs) == 1:
+        return f"pair {names} awaits its integration check"
+    return f"pairs {names} await their integration checks"
+
+
+def is_pair_hold(hold: MergeHold) -> bool:
+    """Whether ``hold`` holds only a paired task's work until its pair's integration check
+    passes, rather than every merge as a failed set's or a blocking finding's hold does."""
+    return hold.reason == PAIR_INTEGRATION
 
 
 def follow_top(
@@ -470,7 +495,15 @@ class TaskBoard:
     @property
     def held_sets(self) -> tuple[str, ...]:
         """The names of the sets holding merges, in the order their holds started."""
-        return tuple(hold.set for hold in self.merge_holds if hold.finding is None)
+        return tuple(
+            hold.set for hold in self.merge_holds if hold.finding is None and not is_pair_hold(hold)
+        )
+
+    @property
+    def held_pairs(self) -> tuple[str, ...]:
+        """The ids of the pairs whose paired work waits on their integration checks, in the
+        order their holds started; they hold no other merges."""
+        return tuple(hold.set for hold in self.merge_holds if is_pair_hold(hold))
 
     @property
     def held_findings(self) -> tuple[str, ...]:
@@ -479,9 +512,9 @@ class TaskBoard:
         return tuple(hold.set for hold in self.merge_holds if hold.finding is not None)
 
     def show_merge_holds(self, holds: Sequence[MergeHold], waiting: Iterable[str]) -> None:
-        """Title the list with the sets and findings whose ``holds`` hold merges, and have the
-        tasks whose
-        work is ``waiting`` for them say so; nothing for the holds and waiting work shown."""
+        """Title the list with the sets and findings whose ``holds`` hold merges and the pairs
+        whose ``holds`` wait on their integration checks, and have the tasks whose work is
+        ``waiting`` for them say so; nothing for the holds and waiting work shown."""
         holds, waiting = tuple(holds), frozenset(waiting)
         if (holds, waiting) == (self.merge_holds, self.waiting_to_merge):
             return
@@ -490,13 +523,14 @@ class TaskBoard:
         self.redraw()
 
     def _show_title(self) -> None:
-        """Title the list with the sets and blocking findings holding merges, whether it's held
-        and the lane it's narrowed to."""
+        """Title the list with the sets and blocking findings holding merges, the pairs waiting
+        on their integration checks, whether it's held and the lane it's narrowed to."""
         title = task_list_title(
             held=not self.following,
             lane=self.lane,
             merge_holds=self.held_sets,
             findings=len(self.held_findings),
+            pairs=self.held_pairs,
         )
         self._view.show_title(title)
 

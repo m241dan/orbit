@@ -60,6 +60,13 @@ work lands as usual. The session's `merge_holds` show it beside the sets' and fi
 with the pair's id as its `set` and the parked commit as its `commit`. While a hold on merges is
 on, a pair's landing in that workspace waits too, sending the pair back to working.
 
+The TUI tells such a hold apart by its reason (`is_pair_hold`, a plain function in
+`orbit.tui.view.tasks`, the reason `PAIR_INTEGRATION` from `orbit.protocol`): it isn't named as
+holding merges, so the task list's title doesn't say `merges held` or `failed` for it, and ctrl+f
+neither shows nor offers to release it, as no release lifts it. The title words it after any
+merges held instead (`word_pairs_waiting`): `Task list · pair p1 awaits its integration check`,
+or `pairs p1, p2 await their integration checks` for several.
+
 ## When the fix doesn't work
 
 Failing again queues another fix, up to `fallback_fixes` fixes in all, and so does a fix that ends
@@ -86,7 +93,7 @@ landing nothing.
 ## Releasing a hold by hand
 
 To release a hold by hand, say a set that's flaky, press `ctrl+f`, shown in the footer only while
-merges are held: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
+a set or a blocking finding holds merges, a pair's hold not counting: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
 bugs-reviewer isn't fixed.` for a blocking finding's hold), `y` releases and `n`/`esc` cancels.
 Releasing lifts every hold, with the notice `Merges resumed by hand; mutation hasn't passed.`, and
 the waiting work lands, in order, as when a hold lifts by itself; the title goes back to `Task

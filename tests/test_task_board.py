@@ -5,7 +5,7 @@ work waiting for them."""
 
 from rich.cells import cell_len
 
-from orbit.protocol import MergeHold, TaskSpec, TaskState, TaskStatus, Usage
+from orbit.protocol import PAIR_INTEGRATION, MergeHold, TaskSpec, TaskState, TaskStatus, Usage
 from orbit.tui.view.common import WAITS_FOR_CHECKS, TaskWait, spinner_frame
 from orbit.tui.view.tasks import TaskBoard, task_label
 from tests.view_fakes import TaskView
@@ -578,6 +578,25 @@ def test_a_held_list_with_merges_held_says_both() -> None:
     tasks.show_merge_holds((STRESS_HOLD, soak), ())
     tasks.hold()
     assert view.title == "Task list · merges held: stress, soak failed · held"
+
+
+PAIR_HOLD = MergeHold(set="p1", commit="c2", reason=PAIR_INTEGRATION)
+
+
+def test_a_pair_hold_alone_says_the_pair_waits_and_holds_no_merges() -> None:
+    tasks, view = started()
+    tasks.show_merge_holds((PAIR_HOLD,), ())
+    assert view.title == "Task list · pair p1 awaits its integration check"
+    assert (tasks.held_sets, tasks.held_findings, tasks.held_pairs) == ((), (), ("p1",))
+
+
+def test_a_pair_hold_beside_a_set_names_only_the_set_as_holding_merges() -> None:
+    tasks, view = started()
+    tasks.show_merge_holds((PAIR_HOLD, STRESS_HOLD), ())
+    assert view.title == (
+        "Task list · merges held: stress failed · pair p1 awaits its integration check"
+    )
+    assert (tasks.held_sets, tasks.held_pairs) == (("stress",), ("p1",))
 
 
 def test_find_gives_the_task_with_an_id_on_the_list() -> None:

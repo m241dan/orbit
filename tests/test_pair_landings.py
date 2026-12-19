@@ -19,11 +19,11 @@ from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
     LANDING_HELD,
-    PAIR_INTEGRATION,
 )
 from orbit.agent.domain.tools import CHECK_PEER
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
+    PAIR_INTEGRATION,
     AddTask,
     MergeHold,
     Notice,

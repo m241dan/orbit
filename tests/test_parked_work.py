@@ -22,10 +22,9 @@ from orbit.agent.domain.pair_integration import (
     LANDING_GONE,
     LANDING_HALTED,
     LANDING_HELD,
-    PAIR_INTEGRATION,
     word_parked_work_kept,
 )
-from orbit.protocol import Event, MergeHold, TaskMerged, TaskSpec
+from orbit.protocol import PAIR_INTEGRATION, Event, MergeHold, TaskMerged, TaskSpec
 from tests.agent_fakes import ROLES, FakeHalt, FakeStore, checking, claims_done, desk_for
 from tests.habitat_fakes import PlacedSteps
 from tests.history_tree import ROOT, HistoryTree

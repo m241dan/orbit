@@ -602,15 +602,16 @@ class Frontend:
     @property
     def merges_held(self) -> bool:
         """Whether sets or findings hold merges in the session viewed, so ctrl+f can release
-        them."""
-        return bool(self._parts.tasks.merge_holds)
+        them; a pair's hold on its own work until its integration check passes isn't one."""
+        tasks = self._parts.tasks
+        return bool(tasks.held_sets or tasks.held_findings)
 
     def release_hold(self) -> None:
         """Ask first, naming the sets that haven't passed and the findings not fixed, so a
         stray key doesn't land work they hold; nothing while merges aren't held."""
         # The backend refuses it if the holds lifted meanwhile.
         tasks = self._parts.tasks
-        if not tasks.merge_holds:
+        if not self.merges_held:
             return
         self._app.confirm(
             RELEASE_TITLE,

@@ -13,11 +13,7 @@ from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import IntegrationStep, ServiceSide, TaskPair
 from orbit.agent.domain.step_images import build_step_spec
-from orbit.protocol import MergeHold, PairState
-
-PAIR_INTEGRATION = "pair-integration"
-"""The reason of the hold on a paired task's landing, until its pair's integration check
-passes."""
+from orbit.protocol import PAIR_INTEGRATION, MergeHold, PairState
 
 Rebase = Literal["unmoved", "rebased", "conflict"]
 """What came of moving a paired task's parked work onto the base: the base hadn't moved since it

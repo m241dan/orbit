@@ -145,6 +145,12 @@ PAUSED_FOR_HABITAT = "habitat"
 lacking what a coder needs."""
 
 
+PAIR_INTEGRATION = "pair-integration"
+"""The reason of the hold on a paired task's landing, until its pair's integration check
+passes: a :class:`~orbit.protocol.models.MergeHold` whose ``set`` is the pair's id. Unlike a
+set's or a finding's, it holds only its pair's work, and no release lifts it."""
+
+
 Disposition = str
 """What came of a command orbit accepted: ``handled``, it was handled; or ``queued_until_owned``,
 it starts work this orbit queued to run once it owns the repository, as it's read-only or

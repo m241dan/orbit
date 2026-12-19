@@ -3,9 +3,11 @@ from rich.text import Text
 
 from orbit.protocol import (
     CODER,
+    PAIR_INTEGRATION,
     REVIEW_ORIGIN,
     REVIEWER,
     AgentEntry,
+    MergeHold,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -30,6 +32,7 @@ from orbit.tui.view.tasks import (
     edit_refusal,
     follow_top,
     in_lane,
+    is_pair_hold,
     lanes_present,
     map_role_skills,
     new_task_row,
@@ -192,6 +195,21 @@ def test_a_task_list_says_blocking_findings_hold_merges_beside_the_sets() -> Non
     assert task_list_title(held=True, findings=2) == (
         "Task list · merges held: blocking findings · held"
     )
+
+
+def test_a_task_list_says_pairs_wait_on_their_integration_checks_apart_from_merges_held() -> None:
+    assert task_list_title(held=False, pairs=("p1",)) == (
+        "Task list · pair p1 awaits its integration check"
+    )
+    assert task_list_title(held=True, merge_holds=("stress",), pairs=("p1", "p2")) == (
+        "Task list · merges held: stress failed · pairs p1, p2 await their integration checks"
+        " · held"
+    )
+
+
+def test_only_a_hold_for_a_pairs_integration_is_a_pair_hold() -> None:
+    assert is_pair_hold(MergeHold(set="p1", commit="c1", reason=PAIR_INTEGRATION))
+    assert not is_pair_hold(MergeHold(set="stress", commit="c1", reason="Stress tests failed"))
 
 
 def test_a_task_list_narrowed_to_a_lane_names_it_in_its_title() -> None:

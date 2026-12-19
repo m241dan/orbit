@@ -4,7 +4,7 @@ waiting for them, and ctrl+f, shown only while merges are held, asking before it
 
 from textual.widgets import Static
 
-from orbit.protocol import MergeHold, ReleaseHold, SessionStateChanged
+from orbit.protocol import PAIR_INTEGRATION, MergeHold, ReleaseHold, SessionStateChanged
 from orbit.tui import OrbitApp
 from orbit.tui.view.confirm import RELEASE_TITLE, RELEASE_YES, release_message
 from orbit.tui.widgets import ConfirmScreen
@@ -20,6 +20,7 @@ HELD = SNAPSHOT.model_copy(
         "waiting_to_merge": ("2",),
     }
 )
+PAIR = MergeHold(set="p1", commit="c2", reason=PAIR_INTEGRATION)
 
 
 def state(session: str = "s1", holds: tuple[MergeHold, ...] = ()) -> SessionStateChanged:
@@ -95,6 +96,35 @@ async def test_releasing_with_merges_not_held_asks_nothing() -> None:
     await shell.feed(SNAPSHOT)
     shell.frontend.release_hold()
     assert shell.app.questions == [] and shell.wire.changes == []
+
+
+async def test_a_pair_hold_alone_holds_no_merges_and_releasing_asks_nothing() -> None:
+    shell = Shell()
+    await shell.feed(HELD.model_copy(update={"merge_holds": (PAIR,), "waiting_to_merge": ()}))
+    assert shell.task_view.title == "Task list · pair p1 awaits its integration check"
+    assert not shell.frontend.merges_held
+    shell.frontend.release_hold()
+    assert shell.app.questions == [] and shell.wire.changes == []
+
+
+async def test_a_pair_hold_beside_a_set_leaves_the_pair_out_of_the_release() -> None:
+    shell = Shell()
+    await shell.feed(HELD.model_copy(update={"merge_holds": (PAIR, STRESS)}))
+    assert shell.frontend.merges_held
+    shell.frontend.release_hold()
+    _, message, _, _ = shell.app.questions[-1]
+    assert message == "stress hasn't passed."
+
+
+async def test_ctrl_f_does_nothing_while_only_a_pair_hold_is_shown() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test() as pilot:
+        await feed_events(session, pilot, HELD.model_copy(update={"merge_holds": (PAIR,)}))
+        assert not app.check_action("release_hold", ())
+        await pilot.press("ctrl+f")
+        assert len(app.screen_stack) == 1
+    assert session.commands == []
 
 
 async def test_ctrl_f_is_hidden_and_does_nothing_while_merges_are_not_held() -> None:
