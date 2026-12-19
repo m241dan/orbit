@@ -44,6 +44,7 @@ from orbit.agent.application.ports import (
     Place,
     Publish,
     ReadFailed,
+    Replay,
     Reply,
     SessionStore,
     SetAside,
@@ -1139,6 +1140,8 @@ class FakeTree:
         self.copy_starts: dict[str, str] = {}
         self.landed: list[tuple[str, str]] = []  # The (checkout, commit) of each land().
         self.set_asides: list[tuple[str, str]] = []  # The (start, end) of each set_aside().
+        self.replayed_aside: list[tuple[str, str]] = []  # The (start, end) of each replay_aside().
+        self.replays: list[Replay] = []  # Scripted answers to replay_aside(); replayed if none.
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1213,6 +1216,11 @@ class FakeTree:
         self.set_asides.append((start, end))
         self._fail("set_aside")
         return SetAside(f"refs/orbit/set-aside/{await self.head()}", "replayed")
+
+    async def replay_aside(self, start: str, end: str) -> Replay:
+        self.replayed_aside.append((start, end))
+        self._fail("bring_back")
+        return self.replays.pop(0) if self.replays else "replayed"
 
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")

@@ -1,0 +1,432 @@
+"""A pair's integration check and landing, piece by piece: the rules and wording of the check, the
+pod a check runs in, failing where it can't start, where a service exits or can't be spawned,
+and running each step with its variables; the order a pair's sides land in when a side isn't
+served, doesn't land, conflicts on a moved base or fails its check again; and a workspace's
+lane as a pair's side, refusing a place in a pod it can't give."""
+
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
+
+import pytest
+
+from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.integration_pod import IntegrationPod, PodSide
+from orbit.agent.application.pair_landings import IntegrationRefused, PairLandings
+from orbit.agent.application.pair_parking import PairParking, PodParts
+from orbit.agent.application.ports import ContractFilesFailed, Place
+from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.task_pairs import NO_PEER_MAIL, PairSide
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.pair_integration import (
+    LANDING_CONFLICT,
+    POD_START,
+    IntegrationFailed,
+    Rebase,
+    build_step_command,
+    start_integrating,
+    word_integration_fix,
+    word_landing_failed,
+    word_no_pod_side,
+    word_side_gone,
+)
+from orbit.agent.domain.pairs import (
+    Contract,
+    IntegrationStep,
+    ServiceSide,
+    TaskPair,
+    TaskRef,
+)
+from orbit.agent.domain.peer_mail import Pairing
+from orbit.agent.domain.verification import (
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
+from orbit.protocol import Event, Notice
+from orbit.tracing import NoSpan, use_span
+from tests.agent_fakes import FakeTree, checking, desk_for, session_for
+from tests.habitat_fakes import (
+    Answer,
+    FakeBuildRuntime,
+    FakeCheckouts,
+    PlacedSteps,
+    Spawned,
+)
+from tests.pair_fakes import FakePairStore, habitat_of
+from tests.pair_pods import answering, no_wait
+from tests.waiting import eventually
+
+API = TaskRef("api", "s1", "1")
+CLIENT = TaskRef("client", "s1", "7")
+SERVICE = ServiceSide("api", ("serve",), 8000, "http://localhost:8000/health")
+STEP = IntegrationStep("client", ("npm", "test"), {})
+CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (SERVICE,), (STEP,))
+PAIR = TaskPair("p1", "api", API, CLIENT, "k1", "working", 0, 0)
+SPEC = ContainerSpec("sha256:slice", "root", (), {}, "none", None, None, {})
+
+
+@dataclass(frozen=True, eq=False)
+class ErrorSpan(NoSpan):
+    """A span noting each error recorded on it."""
+
+    errors: list[str] = field(default_factory=list)
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        self.errors.append(message)
+
+
+class CommandSteps:
+    """A step runner noting each step's command and where it ran, passing every one."""
+
+    def __init__(self) -> None:
+        self.ran: list[tuple[tuple[str, ...], str, Place]] = []
+
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        self.ran.append((step.command, root, place))
+        return StepPassed("ok")
+
+
+def pod_sides(runtime: FakeBuildRuntime, run_step: CommandSteps) -> list[PodSide]:
+    """The api's and the client's places in a pod ``runtime`` runs, their steps run by
+    ``run_step``."""
+    return [PodSide(name, runtime, SPEC, f"/work/{name}", run_step) for name in ("api", "client")]
+
+
+# The rules and wording
+
+
+def test_a_steps_variables_are_set_through_env_after_a_double_dash() -> None:
+    step = IntegrationStep("client", ("npm", "test"), {"API": "8000", "-u": "x"})
+
+    assert build_step_command(step) == ("env", "--", "API=8000", "-u=x", "npm", "test")
+    assert build_step_command(STEP) == ("npm", "test")
+
+
+def test_a_pair_integrates_only_while_it_works_and_both_sides_are_parked() -> None:
+    assert start_integrating(PAIR, (True, False)) is None
+    assert start_integrating(replace(PAIR, state="landing"), (True, True)) is None
+    integrating = start_integrating(PAIR, (True, True))
+    assert integrating is not None
+    assert integrating.state == "integrating"
+
+
+def test_a_failure_before_any_step_ran_names_no_workspace() -> None:
+    failed = IntegrationFailed(POD_START, None, "no runtime")
+
+    assert word_integration_fix(failed, "api").startswith(
+        "The integration check failed at the pod's start: no runtime\n\n"
+    )
+
+
+def test_a_side_not_served_and_one_without_contained_steps_say_which() -> None:
+    assert word_side_gone("api") == "api isn't served with the pair's session open."
+    assert word_no_pod_side("api") == "api runs no steps in containers from a proven habitat."
+    assert word_landing_failed("api", "conflict") == (
+        "The paired work in api didn't land, so the pair works on: conflict"
+    )
+
+
+async def test_mail_with_no_pairs_hears_of_nothing_parked() -> None:
+    pairing = Pairing(PAIR, API, "provider", CONTRACT)
+
+    await NO_PEER_MAIL.note_parked(pairing)
+
+
+# The pod
+
+
+async def test_a_pod_that_cant_start_fails_the_check_before_any_service() -> None:
+    runtime = FakeBuildRuntime(start_failure="podman is gone")
+
+    failed = await IntegrationPod(runtime, {}, no_wait).run(
+        pod_sides(runtime, CommandSteps()), CONTRACT
+    )
+
+    assert failed == IntegrationFailed(POD_START, None, "podman is gone")
+
+
+async def test_a_pod_that_cant_be_removed_is_recorded_on_the_span_after_the_check() -> None:
+    runtime, steps, span = FakeBuildRuntime(stop_failure="busy"), CommandSteps(), ErrorSpan("check")
+    runtime.answers = answering()
+
+    with use_span(span):
+        failed = await IntegrationPod(runtime, {}, no_wait).run(pod_sides(runtime, steps), CONTRACT)
+
+    assert failed is None
+    assert span.errors == ["Couldn't remove the integration pod: busy"]
+    [(command, root, _)] = steps.ran
+    assert (command, root) == (("npm", "test"), "/work/client")
+
+
+async def test_a_service_that_exits_before_it_is_ready_fails_the_check_with_its_output() -> None:
+    runtime = FakeBuildRuntime()
+
+    def exits(spawned: Spawned) -> Answer:
+        return Answer(3, "port in use")
+
+    runtime.answers = exits
+
+    failed = await IntegrationPod(runtime, {}, no_wait).run(
+        pod_sides(runtime, CommandSteps()), CONTRACT
+    )
+
+    assert failed == IntegrationFailed(
+        "service serve", "api", "It exited with status 3 before it was ready:\nport in use"
+    )
+    assert runtime.stopped_pods == ["pod-1"]
+
+
+async def test_a_service_the_runtime_cant_spawn_fails_the_check_naming_it() -> None:
+    runtime = FakeBuildRuntime()
+
+    failed = await IntegrationPod(runtime, {}, no_wait).run(
+        pod_sides(runtime, CommandSteps()), CONTRACT
+    )
+
+    assert failed == IntegrationFailed("service serve", "api", "the fake runtime runs no commands")
+
+
+# The landing order
+
+
+class FakeLane:
+    """A side's lane whose paired tasks ``parked`` land, unless :attr:`reasons` gives why the
+    next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
+    taking a place in a pod through ``runtime``, unless :attr:`refusal` is set; each landing,
+    fix and place is noted."""
+
+    def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
+        self.workspace_id = workspace_id
+        self.runtime = runtime
+        self.parked = set(parked)
+        self.reasons: list[str | None] = []
+        self.rebases: list[Rebase] = []
+        self.refusal: str | None = None
+        self.landed: list[str] = []
+        self.fixes: list[tuple[str, str]] = []
+        self.on_land: Callable[[], None] = lambda: None
+
+    def is_parked(self, task_id: str) -> bool:
+        return task_id in self.parked
+
+    @asynccontextmanager
+    async def enter_pod_side(self, task_id: str, contract: Contract) -> AsyncIterator[PodSide]:
+        if self.refusal is not None:
+            raise IntegrationRefused(self.workspace_id, self.refusal)
+        name = self.workspace_id
+        yield PodSide(name, self.runtime, SPEC, f"/work/{name}", PlacedSteps())
+
+    async def rebase(self, task_id: str) -> Rebase:
+        return self.rebases.pop(0) if self.rebases else "unmoved"
+
+    async def land(self, task_id: str) -> str | None:
+        reason = self.reasons.pop(0) if self.reasons else None
+        if reason is None:
+            self.parked.discard(task_id)
+            self.landed.append(task_id)
+            self.on_land()
+        return reason
+
+    async def queue_fix(self, task_id: str, prompt: str) -> None:
+        self.fixes.append((task_id, prompt))
+
+
+@dataclass
+class Landings:
+    """The landings of :data:`PAIR`, kept in ``store``, its sides' lanes ``api`` and
+    ``client``, found while ``served``, each state it's told in ``states`` and each event
+    published in ``events``."""
+
+    landings: PairLandings
+    store: FakePairStore
+    api: FakeLane
+    client: FakeLane
+    served: dict[str, FakeLane]
+    states: list[str]
+    events: list[Event]
+
+    @property
+    def state(self) -> str:
+        return self.store.pairs[PAIR.id].state
+
+    async def park(self) -> None:
+        """Note both sides parked, and wait for the pair to settle."""
+        await self.landings.note_parked(API)
+        await self.landings.note_parked(CLIENT)
+        await eventually(
+            lambda: self.state in ("working", "landed") and self.states[-1] != "integrating"
+        )
+
+
+async def landings_of() -> Landings:
+    """:data:`PAIR`'s landings, both sides parked, every pod command answered as ready."""
+    store, runtime = FakePairStore(), FakeBuildRuntime()
+    runtime.answers = answering()
+    await store.save_pair(PAIR)
+    await store.save_contract(CONTRACT)
+    api, client = FakeLane("api", runtime, "1"), FakeLane("client", runtime, "7")
+    served = {"api": api, "client": client}
+    states: list[str] = []
+    events: list[Event] = []
+
+    async def tell(pair: TaskPair) -> None:
+        states.append(pair.state)
+
+    async def publish(pair: TaskPair, event: Event) -> None:
+        events.append(event)
+
+    landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, no_wait)
+    return Landings(landings, store, api, client, served, states, events)
+
+
+async def test_a_pair_with_one_side_parked_waits_for_the_other() -> None:
+    landed = await landings_of()
+    landed.client.parked.clear()
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(TaskRef("api", "s1", "unpaired"))
+
+    assert landed.states == []
+    await landed.landings.close()
+
+
+async def test_a_pair_passing_its_check_lands_provider_then_consumer() -> None:
+    landed = await landings_of()
+
+    await landed.park()
+
+    assert landed.states == ["integrating", "ready", "landing", "landed"]
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+
+
+async def test_a_side_refusing_its_place_in_the_pod_gives_both_sides_a_fix() -> None:
+    landed = await landings_of()
+    landed.client.refusal = "client runs no steps in containers."
+
+    await landed.park()
+
+    assert landed.states == ["integrating", "working"]
+    [(task, prompt)] = landed.api.fixes
+    assert task == "1"
+    assert prompt.startswith(
+        "The integration check failed at the pod's start, run in client (the other side): "
+        "client runs no steps in containers."
+    )
+    assert len(landed.client.fixes) == 1
+
+
+async def test_a_provider_that_doesnt_land_sends_the_pair_back_to_working_saying_why() -> None:
+    landed = await landings_of()
+    landed.api.reasons = ["Merges are held."]
+
+    await landed.park()
+
+    assert landed.states[-1] == "working"
+    assert landed.events == [Notice(message=word_landing_failed("api", "Merges are held."))]
+    assert landed.client.landed == []
+
+
+async def test_a_consumer_conflicting_on_its_moved_base_sends_the_pair_back_to_working() -> None:
+    landed = await landings_of()
+    landed.client.rebases = ["conflict"]
+
+    await landed.park()
+
+    assert landed.states[-1] == "working"
+    assert landed.events == [Notice(message=word_landing_failed("client", LANDING_CONFLICT))]
+    assert landed.api.landed == ["1"]
+
+
+async def test_a_consumer_failing_its_check_again_gets_a_fix_once_the_provider_landed() -> None:
+    landed = await landings_of()
+    landed.client.rebases = ["rebased"]
+
+    def close_api() -> None:
+        del landed.served["api"]
+
+    landed.api.on_land = close_api
+
+    await landed.park()
+
+    assert landed.states == ["integrating", "ready", "landing", "integrating", "working"]
+    [(task, prompt)] = landed.client.fixes
+    assert task == "7"
+    assert prompt.startswith("The integration check failed at the pod's start, run in api")
+    assert landed.api.fixes == []
+
+
+async def test_a_pair_whose_consumer_didnt_land_lands_it_alone_once_it_parks_again() -> None:
+    landed = await landings_of()
+    landed.client.reasons = ["Merges are held."]
+    await landed.park()
+    assert landed.api.landed == ["1"]
+
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.api.landed == ["1"]
+    assert landed.client.landed == ["7"]
+
+
+# A workspace's lane as a pair's side
+
+
+def lane_of(tree: FakeTree) -> WorkLane:
+    """A work lane in ``tree`` that runs nothing."""
+    tasks = Tasks(TaskBoard(), no_publish)
+    desk = desk_for(no_publish, tree=tree)
+    verifier = Verifier(
+        checking((), PlacedSteps()).verification, lambda: (), tasks, no_publish, tree
+    )
+    return WorkLane(desk, tasks, verifier, Beside())
+
+
+async def no_publish(event: Event) -> None:
+    """Publish nothing."""
+
+
+async def test_a_side_without_contained_steps_takes_no_place_in_a_pod() -> None:
+    parking = PairParking("api", lane_of(FakeTree()), None, lambda role: None)
+
+    with pytest.raises(IntegrationRefused) as refused:
+        async with parking.enter_pod_side("1", CONTRACT):
+            pass
+
+    assert (refused.value.workspace_id, refused.value.reason) == ("api", word_no_pod_side("api"))
+
+
+async def test_a_side_whose_contract_files_cant_be_written_takes_no_place_in_a_pod() -> None:
+    tree = FakeTree()
+    site = ContainerSite(
+        RunSite(FakeBuildRuntime()), "api", "/m", lambda: habitat_of("api"), FakeCheckouts()
+    )
+
+    async def fail_writing(contract: Contract) -> str:
+        raise ContractFilesFailed("disk full")
+
+    parts = PodParts(tree, StepImages(site), UNCAPPED, fail_writing, PlacedSteps())
+    parking = PairParking("api", lane_of(tree), parts, lambda role: None)
+
+    with pytest.raises(IntegrationRefused) as refused:
+        async with parking.enter_pod_side("1", CONTRACT):
+            pass
+
+    assert refused.value.reason == "disk full"
+    assert tree.copied == []
+    await asyncio.sleep(0)
+
+
+def test_a_workspace_whose_agents_work_in_no_tree_has_no_lane_for_its_pairs() -> None:
+    host, _, _ = session_for()
+
+    side = host.make_pair_side()
+
+    assert isinstance(side, PairSide)
+    assert side.lane is None

@@ -26,6 +26,9 @@ WORKSPACE_LABEL = "orbit.workspace"
 """The label the images and containers a habitat's build makes carry, its value the
 workspace's id."""
 
+PAIR_LABEL = "orbit.pair"
+"""The label of a pair's integration check's pod, its value the pair's id."""
+
 STARTED_BY_LABEL = "orbit.started-by"
 """The label every container orbit starts for a run carries: a turn's, a verification or check
 step's and a proof step's, never the gateway's; its value the id of the orbit that started it,

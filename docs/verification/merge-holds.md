@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Merge holds
-description: How a failing set that holds merges stops work landing on your branch until a fix lands and it passes, and releasing a hold by hand.
+description: How a failing set that holds merges stops work landing on your branch until a fix lands and it passes, a paired task's own pair-integration hold, and releasing a hold by hand.
 covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
@@ -50,6 +50,15 @@ alone, replayed onto the base and verified again there first, so the hold can li
 fails there doesn't merge, and falls back to a fix of its own; a fix that conflicts without the waiting work
 is set aside with it, its merge `conflict`, and the next fix starts from the base (see
 [How work lands](../tasks/landing.md#when-it-cant-be-merged)).
+
+## Paired tasks' holds
+
+A [paired task](../habitats/pairs.md#the-hold)'s verified work is held on its own, with the
+reason `pair-integration`, until its pair passes its integration check: it's parked off the
+coder's tree rather than waiting in it, so it holds only that task, and the workspace's other
+work lands as usual. The session's `merge_holds` show it beside the sets' and findings' holds,
+with the pair's id as its `set` and the parked commit as its `commit`. While a hold on merges is
+on, a pair's landing in that workspace waits too, sending the pair back to working.
 
 ## When the fix doesn't work
 

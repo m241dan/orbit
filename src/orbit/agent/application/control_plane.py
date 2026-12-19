@@ -412,7 +412,7 @@ class ControlPlane:
         self._checks = CheckSlots(changed=self._check_states)
         self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
-        self._pairs = self._make_pairs(parts.pairs)
+        self._pairs = self._make_pairs(parts.pairs, parts.sleep)
         self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
         self._orbit_id = parts.orbit_id
@@ -429,12 +429,13 @@ class ControlPlane:
         self._batches = self._make_batches(workspaces, parts.batches)
         self._runner = self._make_runner(workspaces, parts)
 
-    def _make_pairs(self, store: PairStore | None) -> TaskPairs | None:
+    def _make_pairs(self, store: PairStore | None, sleep: Sleep) -> TaskPairs | None:
         """The pairs of tasks across the workspaces served, kept in ``store``, each workspace
-        found by its id or path; none without a ``store``."""
+        found by its id or path, their integration checks waiting with ``sleep``; none without
+        a ``store``."""
         if store is None:
             return None
-        return TaskPairs(store, _ServedHosts(self._hosts).find_pair_side)
+        return TaskPairs(store, _ServedHosts(self._hosts).find_pair_side, sleep=sleep)
 
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
@@ -945,8 +946,9 @@ class ControlPlane:
 
     async def close(self) -> None:
         """Stop running the batches, then the clones under way, each removing what it cloned,
-        then the usage monitor, if there is one, and the reading of the usage totals, then close
-        every host, which ends the streams of the connections attached to its workspace, then end
+        then the usage monitor, if there is one, and the reading of the usage totals, then the
+        pairs' integration checks and landings, if pairs are kept, then close every host, which
+        ends the streams of the connections attached to its workspace, then end
         the others', then reserve in the mark, if there is one, the ``seq`` still to be reserved;
         each is closed even if stopping one before it fails or the close is cancelled, as
         :func:`close_all` does."""
@@ -972,6 +974,8 @@ class ControlPlane:
             [] if self._usage is None else [self._usage.close]
         )
         stops.append(self._stream.close)
+        if self._pairs is not None:  # Their checks and landings use the hosts' lanes.
+            stops.append(self._pairs.close)
         stops += [host.close for host in self._hosts.values()]
         stops.append(self._end_lobby)
         if self._reservations is not None:

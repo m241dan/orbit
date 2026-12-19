@@ -1,0 +1,231 @@
+"""A paired task's verified work in its workspace's work lane: committed and parked off the
+coder's tree, holding only that task, so the next task lands without it; brought back onto the
+tree to land on the pair's word, to move onto a base that moved, or for a fix of it to work on;
+refused while the session is halted or merges are held, and kept parked when it conflicts or
+doesn't merge."""
+
+import asyncio
+from dataclasses import dataclass, field
+
+from orbit.agent.application.lanes import SessionGate
+from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.ports import Merge
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.endings import WORK_GONE, gave_up
+from orbit.agent.domain.pair_integration import (
+    LANDING_CONFLICT,
+    LANDING_HALTED,
+    LANDING_HELD,
+    PAIR_INTEGRATION,
+)
+from orbit.protocol import Event, MergeHold, TaskMerged, TaskSpec
+from tests.agent_fakes import ROLES, FakeHalt, FakeStore, checking, claims_done, desk_for
+from tests.habitat_fakes import PlacedSteps
+from tests.history_tree import ROOT, HistoryTree
+from tests.merge_hold_helpers import NO_REVIEW, STRESS
+from tests.pair_pods import PairedMail
+
+
+@dataclass
+class Recording:
+    """Publishing that keeps every event."""
+
+    events: list[Event] = field(default_factory=list)
+
+    async def __call__(self, event: Event) -> None:
+        self.events.append(event)
+
+
+class Unchanging(HistoryTree):
+    """A tree whose tasks change nothing, so there's nothing to commit."""
+
+    async def commit(self, message: str) -> bool:
+        return False
+
+
+@dataclass
+class Parking:
+    """A work lane whose first task, of ``task_ids``, is a side of a pair, its tasks each
+    claimed done in ``tree``, with ``mail`` saying which are paired, publishing to ``seen``,
+    and ``halted`` while set."""
+
+    lane: WorkLane
+    tasks: Tasks
+    task_ids: list[str]
+    tree: HistoryTree
+    mail: PairedMail
+    seen: Recording
+    halted: list[bool]
+
+    @property
+    def paired(self) -> str:
+        """The paired task."""
+        return self.task_ids[0]
+
+    async def run(self) -> None:
+        """Run the tasks to their end."""
+        assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
+
+    def merged(self) -> list[str]:
+        """The tasks told of as merged, in order."""
+        merges = (event for event in self.seen.events if isinstance(event, TaskMerged))
+        return [merge.task_id for merge in merges if merge.result == "merged"]
+
+
+def parking(
+    *changes: tuple[str, ...], tree: HistoryTree | None = None, held: bool = False
+) -> Parking:
+    """A lane whose tasks' work each changes the files of one of ``changes``, in turn, in
+    ``tree``, a :class:`HistoryTree` unless given, its first task paired, its merges held
+    while the holds kept are unread if ``held``, with one more claim of done than tasks, for a
+    fix."""
+    seen, halted = Recording(), [False]
+    history = tree or HistoryTree(*changes)
+    tasks = Tasks(TaskBoard(), seen)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
+    desk = desk_for(seen, *([claims_done] * (len(changes) + 1)), tree=history, triggers=NO_REVIEW)
+    mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
+    desk.peer_mail = mail
+    verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, history)
+    store = FakeStore() if held else None
+    parts = HoldParts(tasks, lambda: ROLES, history, seen, store, FakeHalt(), kick_none, rerun)
+    holds = MergeHolds((STRESS,) if held else (), 3, parts)
+    gate = SessionGate(halted=lambda: halted[0])
+    lane = WorkLane(desk, tasks, verifier, Beside(gate=gate, holds=holds))
+    return Parking(lane, tasks, task_ids, history, mail, seen, halted)
+
+
+def kick_none(role: str) -> None:
+    """Run no lane: none starts by itself here."""
+
+
+def rerun(name: str, trigger: str) -> None:
+    """Run no set again: none fails here."""
+
+
+async def test_a_paired_tasks_work_parks_off_the_tree_and_the_next_task_lands_alone() -> None:
+    parked = parking(("src/api.py",), ("README.md",))
+
+    await parked.run()
+
+    assert parked.tree.set_asides == [(ROOT, "c1")]
+    assert parked.lane.is_parked(parked.paired)
+    assert parked.mail.parked == [parked.paired]
+    assert parked.lane.parked_holds == (MergeHold(set="p1", commit="c1", reason=PAIR_INTEGRATION),)
+    assert parked.merged() == [parked.task_ids[1]]
+    assert parked.tree.contents(parked.tree.base) == {"README.md"}
+    assert parked.tasks.board.get(parked.paired).status == "completed"
+
+
+async def test_parked_work_lands_brought_back_onto_the_base_once_the_pair_says() -> None:
+    parked = parking(("src/api.py",), ("README.md",))
+    await parked.run()
+
+    assert await parked.lane.land_parked(parked.paired) is None
+
+    assert parked.tree.replayed_aside == [(ROOT, "c1")]
+    assert parked.tree.contents(parked.tree.base) == {"README.md", "src/api.py"}
+    assert parked.merged() == [parked.task_ids[1], parked.paired]
+    assert not parked.lane.is_parked(parked.paired)
+    assert parked.lane.parked_holds == ()
+    assert parked.lane.find_parked_tip(parked.paired) is None
+
+
+async def test_parked_work_moves_onto_a_base_that_moved_and_parks_there_again() -> None:
+    parked = parking(("src/api.py",), ("README.md",))
+    await parked.run()
+
+    assert await parked.lane.rebase_parked(parked.paired) == "rebased"
+
+    tip = parked.lane.find_parked_tip(parked.paired)
+    assert tip is not None
+    assert parked.tree.ancestry(tip) == ["c2", "c3"]
+    assert parked.tree.tip == parked.tree.base == "c2"
+    assert await parked.lane.rebase_parked(parked.paired) == "unmoved"
+
+
+async def test_parked_work_conflicting_on_the_moved_base_stays_parked_as_it_was() -> None:
+    parked = parking(("src/api.py",), ("README.md",))
+    await parked.run()
+    parked.tree.replays = ["dropped", "dropped"]
+
+    assert await parked.lane.rebase_parked(parked.paired) == "conflict"
+    assert await parked.lane.land_parked(parked.paired) == LANDING_CONFLICT
+
+    assert parked.lane.find_parked_tip(parked.paired) == "c1"
+    assert parked.merged() == [parked.task_ids[1]]
+
+
+async def test_parked_work_that_doesnt_merge_parks_again_saying_why() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    parked.tree.merges = [Merge("blocked", "Your checkout has changes.")]
+
+    reason = await parked.lane.land_parked(parked.paired)
+
+    assert reason == "Your checkout has changes."
+    assert parked.lane.is_parked(parked.paired)
+    assert parked.tree.tip == parked.tree.base == ROOT
+    assert parked.merged() == []
+
+
+async def test_parked_work_doesnt_land_while_the_session_is_halted() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    parked.halted[0] = True
+
+    assert await parked.lane.land_parked(parked.paired) == LANDING_HALTED
+    assert parked.lane.is_parked(parked.paired)
+
+
+async def test_parked_work_doesnt_land_while_merges_may_be_held() -> None:
+    parked = parking(("src/api.py",), held=True)
+    await parked.run()
+
+    assert await parked.lane.land_parked(parked.paired) == LANDING_HELD
+    assert parked.lane.is_parked(parked.paired)
+
+
+async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again() -> None:
+    parked = parking(("src/api.py",), ("src/fix.py",))
+    parked.tasks.board.remove(parked.task_ids[1])
+    await parked.run()
+
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
+    assert fix.task.prompt == "Fix the integration."
+    await parked.run()
+
+    assert parked.tasks.board.get(fix.id).status == "completed"
+    assert parked.tree.replayed_aside == [(ROOT, "c1")]
+    assert parked.mail.parked == [parked.paired, parked.paired]
+    tip = parked.lane.find_parked_tip(parked.paired)
+    assert tip is not None
+    assert len(parked.tree.ancestry(tip)) == 2
+    assert parked.merged() == []
+
+
+async def test_a_fix_whose_parked_work_conflicts_on_the_tree_gives_up_as_its_work_is_gone() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    parked.tree.replays = ["dropped"]
+
+    await parked.run()
+
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
+    assert (fix.status, fix.reason) == ("gave_up", gave_up(WORK_GONE)[0])
+    assert not parked.lane.is_parked(parked.paired)
+
+
+async def test_a_paired_task_that_committed_nothing_parks_no_commits_and_lands_none() -> None:
+    parked = parking((), tree=Unchanging())
+    await parked.run()
+
+    assert parked.tree.set_asides == []
+    assert await parked.lane.land_parked(parked.paired) is None
+    assert parked.tree.replayed_aside == []
+    assert not parked.lane.is_parked(parked.paired)

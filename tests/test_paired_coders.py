@@ -3,8 +3,7 @@ contract, the containers of its turns and its steps mount the contract's files, 
 each other mail through orbit, told on every Orbit tool reply while mail waits; an unpaired coder
 has none of it."""
 
-import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
@@ -37,12 +36,18 @@ from tests.habitat_fakes import (
 )
 from tests.habitat_hosts import LINT, ON, tree_tracking
 from tests.pair_fakes import (
+    ANSWER,
     CONTRACT,
+    QUESTION,
     WAIT,
     FakePairStore,
     Played,
     Side,
+    Talk,
     accept,
+    answers,
+    asks,
+    make_talk,
     outcome_of,
     pairing,
     recording,
@@ -50,56 +55,6 @@ from tests.pair_fakes import (
     wait_for,
 )
 from tests.waiting import eventually
-
-QUESTION = "Does /v1/items page?"
-ANSWER = "Yes, by cursor."
-
-
-@dataclass
-class Talk:
-    """What tells the scripts of a pair's two coders when the other has done its part."""
-
-    asked: asyncio.Event
-    answered: asyncio.Event
-
-
-def make_talk() -> Talk:
-    """A talk neither side has done its part of yet."""
-    return Talk(asyncio.Event(), asyncio.Event())
-
-
-def asks(played: Played, talk: Talk, text: str = QUESTION) -> Script:
-    """The provider's coder: it sends ``text``, waits for the answer, reads it and finishes."""
-
-    async def script(call: Call) -> TurnEndReason:
-        calling = recording(played, call)
-        await calling("get_task")
-        await calling(SEND_TO_PEER, text=text)
-        talk.asked.set()
-        await wait_for(talk.answered)
-        await calling(CHECK_PEER)
-        await calling("complete_task", summary="Served the items.")
-        return "completed"
-
-    return script
-
-
-def answers(played: Played, talk: Talk) -> Script:
-    """The consumer's coder: once asked, it's told mail waits, reads it, and answers."""
-
-    async def script(call: Call) -> TurnEndReason:
-        calling = recording(played, call)
-        await calling("get_task")
-        await wait_for(talk.asked)
-        await calling("report_progress", note="Reading the API.")
-        await calling(CHECK_PEER)
-        await calling("report_progress", note="Answering.")
-        await calling(SEND_TO_PEER, text=ANSWER)
-        talk.answered.set()
-        await calling("complete_task", summary="Listed the items.")
-        return "completed"
-
-    return script
 
 
 def gives_up_once_asked(played: Played, talk: Talk) -> Script:

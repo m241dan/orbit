@@ -1,0 +1,167 @@
+"""A pair's integration check and its landing: the hold that parks each side's verified work
+until the check passes, how each side's container in the check's pod is made, the commands that
+ask whether a service is ready and run a step there, what a failure tells each side, and how the
+pair's state moves as the check runs and its sides land."""
+
+import shlex
+from dataclasses import dataclass, replace
+from datetime import timedelta
+from typing import Literal
+
+from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
+from orbit.agent.domain.mounts import CONTRACT_TARGET
+from orbit.agent.domain.pairs import IntegrationStep, ServiceSide, TaskPair
+from orbit.agent.domain.step_images import build_step_spec
+from orbit.protocol import MergeHold, PairState
+
+PAIR_INTEGRATION = "pair-integration"
+"""The reason of the hold on a paired task's landing, until its pair's integration check
+passes."""
+
+Rebase = Literal["unmoved", "rebased", "conflict"]
+"""What came of moving a paired task's parked work onto the base: the base hadn't moved since it
+parked, it was moved onto the base and parked again there, or it conflicted there and stays
+parked as it was."""
+
+READY_POLL = timedelta(seconds=1)
+"""How long the check waits between asking whether a service is ready."""
+
+READY_TRIES = 120
+"""How many times the check asks whether a service is ready before it fails, one
+:data:`READY_POLL` apart."""
+
+POD_START = "the pod's start"
+"""Where an integration check fails when its pod can't start."""
+
+LANDING_HALTED = "The session is halted, so nothing lands."
+"""Why a paired task's work doesn't land while its session is halted."""
+
+LANDING_HELD = "Merges are held in this workspace, so the paired work waits."
+"""Why a paired task's work doesn't land while a hold on merges is on."""
+
+LANDING_CONFLICT = (
+    "The paired work no longer applies cleanly on the base, so it stays parked under its ref."
+)
+"""Why a paired task's work doesn't land when it conflicts with what landed since it parked."""
+
+_PROBE = (
+    'if command -v curl >/dev/null 2>&1; then exec curl -fsS -o /dev/null "$1"; fi; '
+    'if command -v wget >/dev/null 2>&1; then exec wget -q -O- "$1" >/dev/null; fi; '
+    "exec python3 -c "
+    '"import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=5)" "$1"'
+)
+
+
+@dataclass(frozen=True)
+class IntegrationFailed:
+    """An integration check that failed ``at`` a step or service, run in the workspace
+    ``workspace_id``, none when it failed before either ran, printing ``output``."""
+
+    at: str
+    workspace_id: str | None
+    output: str
+
+
+def build_pod_spec(
+    run: StepRun, digest: str, mounts: ProofMounts, contract: str, binds: tuple[BindMount, ...]
+) -> ContainerSpec:
+    """The container a side runs in in its pair's integration pod: as a verification step's of
+    ``run``'s workspace, from the slice ``digest``, with ``mounts``, then ``binds`` and the
+    contract's ``contract`` directory read-only at :data:`CONTRACT_TARGET`, on no network, as
+    the pod has none."""
+    contract_bind = BindMount(contract, CONTRACT_TARGET, "read-only")
+    spec = build_step_spec(run, digest, mounts, (*binds, contract_bind))
+    return replace(spec, network="none")
+
+
+def build_ready_probe(url: str) -> tuple[str, ...]:
+    """The command asking ``url`` once, from inside a container, exiting 0 if it answers 2xx:
+    through curl, else wget, else Python's urllib, whichever the container has, the URL passed
+    as an argument, never as shell text."""
+    return ("sh", "-c", _PROBE, "ready", url)
+
+
+def build_step_command(step: IntegrationStep) -> tuple[str, ...]:
+    """``step``'s command, run with its variables set through ``env``, after ``--`` so none is
+    read as an option; as it is with none."""
+    if not step.env:
+        return step.command
+    variables = (f"{name}={value}" for name, value in step.env.items())
+    return ("env", "--", *variables, *step.command)
+
+
+def name_step(number: int, step: IntegrationStep) -> str:
+    """What the integration check's step ``number``, from 1, ``step``, is called."""
+    return f"step {number} ({shlex.join(step.command)})"
+
+
+def name_service(service: ServiceSide) -> str:
+    """What the integration check's ``service`` is called."""
+    return f"service {shlex.join(service.command)}"
+
+
+def word_not_ready(service: ServiceSide) -> str:
+    """Why ``service`` failed the check: its ``ready`` URL never answered."""
+    seconds = int(READY_POLL.total_seconds() * READY_TRIES)
+    return f"It didn't answer {service.ready} within {seconds} seconds."
+
+
+def word_service_exit(status: int, output: str) -> str:
+    """Why a service failed the check: it exited with ``status``, printing ``output``."""
+    return f"It exited with status {status} before it was ready:\n{output}"
+
+
+def word_integration_fix(failure: IntegrationFailed, workspace_id: str) -> str:
+    """The prompt of the fix the side in the workspace ``workspace_id`` gets for ``failure``:
+    where it failed, in which workspace and whose side that is, and its output."""
+    return (
+        f"The integration check failed at {failure.at}{_word_where(failure, workspace_id)}: "
+        f"{failure.output}\n\n"
+        "Fix your side's part of it; the other side gets the same failure. Ask the other "
+        "side with send_to_peer if the fix needs both."
+    )
+
+
+def _word_where(failure: IntegrationFailed, workspace_id: str) -> str:
+    """Where ``failure`` ran, told to the side in ``workspace_id``: in which workspace, and
+    whether that's its own side or the other; nothing when it failed before any ran."""
+    if failure.workspace_id is None:
+        return ""
+    whose = "your side" if failure.workspace_id == workspace_id else "the other side"
+    return f", run in {failure.workspace_id} ({whose})"
+
+
+def word_landing_failed(workspace_id: str, reason: str) -> str:
+    """The notice saying the pair's side in ``workspace_id`` didn't land, for ``reason``, so
+    the pair works on."""
+    return f"The paired work in {workspace_id} didn't land, so the pair works on: {reason}"
+
+
+def word_side_gone(workspace_id: str) -> str:
+    """Why a pair's side in ``workspace_id`` takes no part: the workspace isn't served with the
+    pair's session open, or runs no work lane."""
+    return f"{workspace_id} isn't served with the pair's session open."
+
+
+def word_no_pod_side(workspace_id: str) -> str:
+    """Why the side in ``workspace_id`` takes no place in an integration pod: its steps don't
+    run in containers, or its habitat isn't proven."""
+    return f"{workspace_id} runs no steps in containers from a proven habitat."
+
+
+def describe_parked_hold(pair_id: str, commit: str) -> MergeHold:
+    """The hold of a paired task's work parked at ``commit`` until the pair ``pair_id``'s
+    integration check passes, as frontends see a hold on merges: the pair as its set."""
+    return MergeHold(set=pair_id, commit=commit, reason=PAIR_INTEGRATION)
+
+
+def start_integrating(pair: TaskPair, parked: tuple[bool, bool]) -> TaskPair | None:
+    """``pair`` integrating, as both its sides' work is ``parked``, provider's first; none
+    unless it works and both are."""
+    return replace(pair, state="integrating") if pair.state == "working" and all(parked) else None
+
+
+def move_pair(pair: TaskPair, state: PairState) -> TaskPair:
+    """``pair`` in ``state``, as its integration check and landing go on."""
+    return replace(pair, state=state)

@@ -60,6 +60,7 @@ from tests.pair_fakes import (
     Pairing,
     Played,
     Side,
+    UnkeptPairs,
     accept,
     pairing,
     proposes,
@@ -516,7 +517,7 @@ async def test_revising_where_no_control_plane_keeps_pairs_is_refused() -> None:
 
     api = side("api")
     api.launcher.planner_turns = [revises_none]
-    paired = await pairing(api=api, keeps_pairs=False)
+    paired = await pairing(api=api, store=UnkeptPairs())
 
     assert replies == [Reply(PAIRS_UNAVAILABLE, is_error=True)]
     await paired.close()

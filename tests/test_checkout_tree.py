@@ -276,6 +276,47 @@ async def test_commits_that_conflict_without_those_set_aside_are_taken_off_too(
     assert git(repo, "rev-parse", aside.ref) == tip
 
 
+# Bringing commits set aside back, as a paired task's parked work lands or is fixed
+
+
+async def test_commits_set_aside_are_brought_back_onto_a_base_that_moved(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    await tree.prepare(keep=True)
+
+    replay = await tree.replay_aside(base, tip)
+
+    assert replay == "replayed"
+    assert log(path)[:2] == ["Add b", "user's commit"]
+    assert (await tree.integrate()).result == "merged"
+    assert (repo / "b.txt").read_text() == "two\n"
+
+
+async def test_commits_that_conflict_on_their_way_back_leave_the_tree_as_it_was(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "b.txt", "other\n", "user's b")
+    await tree.prepare(keep=True)
+    before = await tree.head()
+
+    replay = await tree.replay_aside(base, tip)
+
+    assert replay == "dropped"
+    assert await tree.head() == before
+    assert git(path, "status", "--porcelain") == ""
+
+
 # The checkout itself
 
 

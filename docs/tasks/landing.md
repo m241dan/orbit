@@ -73,7 +73,10 @@ A commit is reviewed, and counts toward a super review, only once it has merged 
 that stays on `orbit/coder`, whether it couldn't be merged or its base kept moving, is reported to
 review as ended without landing a commit. While a set holds merges (see
 [Merge holds](../verification/merge-holds.md)), verified work waits on `orbit/coder` and is reviewed
-once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
+once it lands. A [paired task](../habitats/pairs.md#the-hold)'s verified work is held with the
+reason `pair-integration`: parked off `orbit/coder` under a set-aside ref until its pair passes
+its integration check, then brought back (`CoderTree.replay_aside`, a cherry-pick that leaves the
+tree as it was when it conflicts) and landed, provider first, and reviewed once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
 [Checks reloaded on landing](../verification/reloading-checks.md)), and, with habitats enabled, one
 that changes the habitat's inputs marks it stale and rebuilds it in the background (see
 [Rebuilds after a landing](../habitats/building.md#rebuilds-after-a-landing)).

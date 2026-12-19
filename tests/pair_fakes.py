@@ -1,5 +1,6 @@
 """An in-memory stand-in for the store of pairs of tasks, the workspaces served whose planner
-proposes them, a pair proposed between two of them, and what records a paired coder's calls."""
+proposes them, a pair proposed between two of them, what records a paired coder's calls, and a
+pair's two coders asking and answering a question through peer mail."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -15,6 +16,8 @@ from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.storage_halt import StorageErrorKind
+from orbit.agent.domain.tools import CHECK_PEER, SEND_TO_PEER
+from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     PLANNER,
     AcceptTask,
@@ -24,6 +27,7 @@ from orbit.protocol import (
     Event,
     RunTasks,
     SendMessage,
+    TurnEndReason,
     TurnFinished,
 )
 from tests.agent_fakes import (
@@ -124,6 +128,10 @@ class FakePairStore:
         ]
 
 
+class UnkeptPairs(FakePairStore):
+    """Pairs a plane doesn't keep: :func:`pairing` serves its sides keeping none."""
+
+
 class HeldPairStore(FakePairStore):
     """Pairs kept in memory, where finding a task's pair first does ``meanwhile``, if set, as
     though something changed while the search was awaited."""
@@ -222,10 +230,12 @@ def side(
     return Side(host, launcher)
 
 
-async def serving(pairs: FakePairStore | None, *sides: Side) -> ControlPlane:
-    """A control plane serving ``sides``, keeping pairs in ``pairs``, if given; returned once
-    started and each side's habitat detected."""
-    parts = PlaneParts() if pairs is None else PlaneParts(pairs=pairs)
+async def serving(
+    pairs: FakePairStore | None, *sides: Side, sleep: Sleep = sleep_for
+) -> ControlPlane:
+    """A control plane serving ``sides``, keeping pairs in ``pairs``, if given, waiting with
+    ``sleep``; returned once started and each side's habitat detected."""
+    parts = PlaneParts(sleep=sleep) if pairs is None else PlaneParts(pairs=pairs, sleep=sleep)
     plane = ControlPlane([each.host for each in sides], parts=parts)
     await plane.start()
     hosts = [each.host for each in sides]
@@ -291,8 +301,8 @@ class Pairing:
         return kept
 
     async def close(self) -> None:
-        await self.api.host.close()
-        await self.client.host.close()
+        """Close the plane, which stops its pairs' checks and landings, then both hosts."""
+        await self.plane.close()
 
 
 def is_finished(event: Event) -> bool:
@@ -305,18 +315,20 @@ async def pairing(
     client: Side | None = None,
     api: Side | None = None,
     store: FakePairStore | None = None,
-    keeps_pairs: bool = True,
+    sleep: Sleep = sleep_for,
     **changes: Any,
 ) -> Pairing:
     """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
-    default both with proven habitats, once the turn has ended; a planner of ``api`` given its
-    turns already takes those instead."""
+    default both with proven habitats, served by a plane keeping pairs in ``store``, a new one
+    unless given, none if it's :class:`UnkeptPairs`, and waiting with ``sleep``, once the turn
+    has ended; a planner of ``api`` given its turns already takes those instead."""
     store = store or FakePairStore()
     replies: list[Reply] = []
     api = api or side("api")
     other = client or side("client")
     api.launcher.planner_turns = api.launcher.planner_turns or [proposes(replies, **changes)]
-    plane = await serving(store if keeps_pairs else None, api, other)
+    kept = None if isinstance(store, UnkeptPairs) else store
+    plane = await serving(kept, api, other, sleep=sleep)
     api_connection = await joined(plane, host=api.host, read=True)
     client_connection = await joined(plane, host=other.host, read=True)
     await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
@@ -384,3 +396,54 @@ async def accept(paired: Pairing) -> None:
     await eventually(lambda: paired.pair.state == "working")
     await outcome_of(paired.api_connection, RunTasks())
     await outcome_of(paired.client_connection, RunTasks())
+
+
+QUESTION = "Does /v1/items page?"
+ANSWER = "Yes, by cursor."
+
+
+@dataclass
+class Talk:
+    """What tells the scripts of a pair's two coders when the other has done its part."""
+
+    asked: asyncio.Event
+    answered: asyncio.Event
+
+
+def make_talk() -> Talk:
+    """A talk neither side has done its part of yet."""
+    return Talk(asyncio.Event(), asyncio.Event())
+
+
+def asks(played: Played, talk: Talk, text: str = QUESTION) -> Script:
+    """The provider's coder: it sends ``text``, waits for the answer, reads it and finishes."""
+
+    async def script(call: Call) -> TurnEndReason:
+        calling = recording(played, call)
+        await calling("get_task")
+        await calling(SEND_TO_PEER, text=text)
+        talk.asked.set()
+        await wait_for(talk.answered)
+        await calling(CHECK_PEER)
+        await calling("complete_task", summary="Served the items.")
+        return "completed"
+
+    return script
+
+
+def answers(played: Played, talk: Talk) -> Script:
+    """The consumer's coder: once asked, it's told mail waits, reads it, and answers."""
+
+    async def script(call: Call) -> TurnEndReason:
+        calling = recording(played, call)
+        await calling("get_task")
+        await wait_for(talk.asked)
+        await calling("report_progress", note="Reading the API.")
+        await calling(CHECK_PEER)
+        await calling("report_progress", note="Answering.")
+        await calling(SEND_TO_PEER, text=ANSWER)
+        talk.answered.set()
+        await calling("complete_task", summary="Listed the items.")
+        return "completed"
+
+    return script

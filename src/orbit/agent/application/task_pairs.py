@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
+from orbit.agent.application.pair_landings import PairLandings, PairLane
 from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -85,6 +86,7 @@ from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import check_role_work
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
+from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -129,8 +131,10 @@ class PairSide:
     exempt when none is named, what has its planner hear a text from orbit in a turn of its
     own (``ask_planner``), what gives up its side's task of a pair, by the pair's id and the
     task's, running or waiting to run, and the fixes of it, for a reason, saying how that
-    ended (``give_up_pair``), and what writes the files of a
-    contract's version for its runs to mount (``write_contract``)."""
+    ended (``give_up_pair``), what writes the files of a
+    contract's version for its runs to mount (``write_contract``), and its work ``lane``, where
+    its paired tasks' work parks until their pairs pass their integration checks, if it runs
+    one."""
 
     workspace_id: str
     session_id: str
@@ -144,6 +148,7 @@ class PairSide:
     ask_planner: Callable[[str], None] = _ask_no_planner
     give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
     write_contract: Callable[[Contract], Awaitable[None]] = _write_no_contract
+    lane: PairLane | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +189,9 @@ class TaskPairs:
     (:meth:`send_mail`), each sent at the time ``now`` reads, read what waits for their
     task (:meth:`read_mail`), and ask the owning planner to change the contract
     (:meth:`request_change`), which it revises (:meth:`revise`) until the pair's changes run
-    out and it's escalated."""
+    out and it's escalated. Once both sides of a working pair have their verified work parked
+    (:meth:`note_parked`), its integration check runs and its sides land, as
+    :class:`PairLandings` says, each pod's services waited on with ``sleep``."""
 
     def __init__(
         self,
@@ -192,11 +199,15 @@ class TaskPairs:
         find_side: FindSide,
         new_id: Callable[[], str] = _make_id,
         now: Callable[[], datetime] = _read_clock,
+        sleep: Sleep = sleep_for,
     ) -> None:
         self._store = store
         self._find_side = find_side
         self._new_id = new_id
         self._now = now
+        self._landings = PairLandings(
+            store, self._find_lane, self._tell_latest, self._publish, sleep
+        )
         # One message or revision counted at a time, so two sides sending at once both count.
         self._counting = asyncio.Lock()
 
@@ -347,6 +358,21 @@ class TaskPairs:
         if side is not None:
             await _remove_draft(side, other.task_id)
         await self._tell(given_up, await self._find_version(given_up))
+
+    async def note_parked(self, task: TaskRef) -> None:
+        """Run the integration check of the pair ``task`` is a side of, once both its sides'
+        work is parked, as :meth:`PairLandings.note_parked` says."""
+        await self._landings.note_parked(task)
+
+    async def close(self) -> None:
+        """Stop every pair's integration check and landing, and wait for them to end."""
+        await self._landings.close()
+
+    def _find_lane(self, task: TaskRef) -> PairLane | None:
+        """The work lane of the side ``task`` is in, served with its session open; none if it
+        isn't, or runs none."""
+        side = self._find_open_side(task)
+        return None if side is None else side.lane
 
     def _find_open_side(self, task: TaskRef) -> PairSide | None:
         """The side ``task`` is in, if its workspace is served with ``task``'s session open."""
@@ -540,6 +566,10 @@ class TaskPairs:
         """The latest version of ``pair``'s contract, 1 if none is kept."""
         latest = await self._store.load_latest_contract(pair.contract_id)
         return 1 if latest is None else latest.version
+
+    async def _tell_latest(self, pair: TaskPair) -> None:
+        """Tell both sides of ``pair`` how it stands, its contract at its latest version."""
+        await self._tell(pair, await self._find_version(pair))
 
     async def _tell(self, pair: TaskPair, contract_version: int) -> None:
         """Tell both sides of ``pair`` how it stands, its contract at ``contract_version``."""
@@ -752,6 +782,13 @@ class PeerMail:
         """How many messages wait for ``pairing``'s task; none once there are no pairs."""
         pairs = self._pairs()
         return 0 if pairs is None else await pairs.count_mail(pairing.task)
+
+    async def note_parked(self, pairing: Pairing) -> None:
+        """Tell the pairs that ``pairing``'s task's verified work is parked, as
+        :meth:`TaskPairs.note_parked` hears it; nothing once there are no pairs."""
+        pairs = self._pairs()
+        if pairs is not None:
+            await pairs.note_parked(pairing.task)
 
     async def request_change(
         self, pairing: Pairing, request: ChangeRequest

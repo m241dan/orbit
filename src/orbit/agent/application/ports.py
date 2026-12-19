@@ -969,6 +969,12 @@ class CoderTree(Protocol):
         ``start``; those are taken off too if they conflict."""
         ...
 
+    async def replay_aside(self, start: str, end: str) -> Replay:
+        """Replay the commits after ``start`` up to ``end``, as :meth:`set_aside` kept them,
+        onto the tree's head; ``dropped``, the tree left as it was, if they don't replay
+        cleanly."""
+        ...
+
     async def tracked_files(self, commit: str) -> list[str]:
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...

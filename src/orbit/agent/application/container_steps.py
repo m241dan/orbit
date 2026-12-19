@@ -127,6 +127,11 @@ class StepImages:
         return choose_step_image(self._site.record())
 
     @property
+    def site(self) -> ContainerSite | None:
+        """Where steps run in containers; none while they run on the host."""
+        return self._site
+
+    @property
     def memory(self) -> Memory | None:
         """The memory limit of each container steps start at the site; none on the host, or
         for no limit."""

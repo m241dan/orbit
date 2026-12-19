@@ -1,0 +1,236 @@
+"""Paired tasks' landings: each side's verified work parks in its workspace's work lane, holding
+only that task; once both sides' work is parked, the pair is ``integrating`` and its integration
+check runs in a pod of both sides' containers. A failure gives each side still parked a fix,
+worded for it, and the pair works on; a pass makes it ``ready``, then ``landing``: the provider
+lands first, then the consumer, its integration check run again first if its work had to move
+onto a base that moved, and the pair is ``landed``. A side that doesn't land sends the pair back
+to working, with the reason told to both sides; a side that landed stays landed."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
+from functools import partial
+from typing import Protocol
+
+from orbit.agent.application.integration_pod import IntegrationPod, PodSide
+from orbit.agent.application.ports import PairStore
+from orbit.agent.domain.containers import PAIR_LABEL
+from orbit.agent.domain.pair_integration import (
+    LANDING_CONFLICT,
+    POD_START,
+    IntegrationFailed,
+    Rebase,
+    move_pair,
+    start_integrating,
+    word_integration_fix,
+    word_landing_failed,
+    word_side_gone,
+)
+from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
+from orbit.execution.keyed_jobs import KeyedJobs
+from orbit.execution.sleeping import Sleep, sleep_for
+from orbit.protocol import Event, Notice, PairState
+from orbit.tracing import no_span
+
+
+class IntegrationRefused(Exception):
+    """The side in the workspace ``workspace_id`` can't take its place in its pair's
+    integration pod, for ``reason``."""
+
+    def __init__(self, workspace_id: str, reason: str) -> None:
+        super().__init__(reason)
+        self.workspace_id = workspace_id
+        self.reason = reason
+
+
+class PairLane(Protocol):
+    """A workspace's work lane as a side of its pairs sees it: where each paired task's verified
+    work parks until its pair's integration check passes, by the task's id."""
+
+    def is_parked(self, task_id: str) -> bool:
+        """Whether task ``task_id``'s work is parked."""
+        ...
+
+    def enter_pod_side(
+        self, task_id: str, contract: Contract
+    ) -> AbstractAsyncContextManager[PodSide]:
+        """Task ``task_id``'s place in its pair's integration pod, bound by ``contract``, for
+        the block: a check slot and its container's memory held, its parked work checked out,
+        or the base it landed on once it has.
+
+        Raises :class:`IntegrationRefused` when it can't have one."""
+        ...
+
+    async def rebase(self, task_id: str) -> Rebase:
+        """Move task ``task_id``'s parked work onto the base if the base moved since it parked,
+        as :meth:`WorkLane.rebase_parked` does."""
+        ...
+
+    async def land(self, task_id: str) -> str | None:
+        """Land task ``task_id``'s parked work; returns why it didn't, none once it did."""
+        ...
+
+    async def queue_fix(self, task_id: str, prompt: str) -> None:
+        """Queue a fix of task ``task_id``'s parked work as ``prompt`` asks, and run its lane if
+        it starts by itself."""
+        ...
+
+
+FindLane = Callable[[TaskRef], PairLane | None]
+"""The lane of the workspace a pair's side is in, served with its session open; none if it
+isn't."""
+
+
+def _ignore_end(pair_id: str, ended: None) -> None:
+    """Hear nothing of a pair's check and landing ending: each tells its own ends."""
+
+
+class PairLandings:
+    """The landings of the pairs kept in ``store``, their sides' lanes found by ``find_lane``,
+    each change of a pair told to both its sides by ``tell`` and each notice by ``publish``,
+    a pod's services waited on with ``sleep``. Each pair's check and landing runs in the
+    background, one at a time per pair, from no span; the sides that landed are remembered
+    while this runs, so a pair sent back to working after its provider landed doesn't land it
+    again."""
+
+    def __init__(
+        self,
+        store: PairStore,
+        find_lane: FindLane,
+        tell: Callable[[TaskPair], Awaitable[None]],
+        publish: Callable[[TaskPair, Event], Awaitable[None]],
+        sleep: Sleep = sleep_for,
+    ) -> None:
+        self._store = store
+        self._find_lane = find_lane
+        self._tell = tell
+        self._publish = publish
+        self._sleep = sleep
+        self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
+        self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
+        self._landed: set[TaskRef] = set()
+
+    async def note_parked(self, task: TaskRef) -> None:
+        """Start the integration check of the pair ``task`` is a side of, the pair integrating,
+        once both its sides' work is parked, or landed; nothing otherwise."""
+        async with self._moving:
+            pair = await self._store.find_pair_of_task(task)
+            integrating = None if pair is None else start_integrating(pair, self._find_parked(pair))
+            if integrating is None:
+                return
+            await self._save(integrating)
+        with no_span():
+            self._jobs.start(integrating.id, partial(self._check_and_land, integrating))
+
+    async def close(self) -> None:
+        """Stop every pair's check and landing, and wait for them to end."""
+        await self._jobs.close()
+
+    def _find_parked(self, pair: TaskPair) -> tuple[bool, bool]:
+        """Whether each of ``pair``'s sides, provider first, has its work parked or landed."""
+        return (self._is_parked(pair.provider), self._is_parked(pair.consumer))
+
+    def _is_parked(self, ref: TaskRef) -> bool:
+        """Whether ``ref``'s work is parked in its lane, or landed."""
+        lane = self._find_lane(ref)
+        return ref in self._landed or (lane is not None and lane.is_parked(ref.task_id))
+
+    async def _check_and_land(self, pair: TaskPair) -> None:
+        """Run ``pair``'s integration check, then land its sides, or give them fixes if it
+        failed."""
+        failed = await self._check(pair)
+        if failed is not None:
+            await self._fail(pair, failed)
+            return
+        await self._land(pair)
+
+    async def _check(self, pair: TaskPair) -> IntegrationFailed | None:
+        """Where ``pair``'s integration check failed, its contract at its latest version; none if
+        it passed."""
+        contract = await self._store.load_latest_contract(pair.contract_id)
+        assert contract is not None  # A pair is kept after its contract's first version.
+        refs = (pair.provider, pair.consumer)
+        try:
+            async with AsyncExitStack() as stack:
+                sides = [
+                    await stack.enter_async_context(self._enter(ref, contract)) for ref in refs
+                ]
+                pod = IntegrationPod(sides[0].runtime, {PAIR_LABEL: pair.id}, self._sleep)
+                return await pod.run(sides, contract)
+        except IntegrationRefused as refused:
+            return IntegrationFailed(POD_START, refused.workspace_id, refused.reason)
+
+    def _enter(self, ref: TaskRef, contract: Contract) -> AbstractAsyncContextManager[PodSide]:
+        """``ref``'s place in its pair's pod, bound by ``contract``. Raises
+        :class:`IntegrationRefused` when its workspace isn't served or it can't have one."""
+        lane = self._find_lane(ref)
+        if lane is None:
+            raise IntegrationRefused(ref.workspace_id, word_side_gone(ref.workspace_id))
+        return lane.enter_pod_side(ref.task_id, contract)
+
+    async def _fail(self, pair: TaskPair, failed: IntegrationFailed) -> None:
+        """Send ``pair`` back to working after its check ``failed``, and give each side still
+        parked a fix, worded for it."""
+        await self._move(pair, "working")
+        for ref in (pair.provider, pair.consumer):
+            lane = self._find_lane(ref)
+            if lane is not None and lane.is_parked(ref.task_id):
+                await lane.queue_fix(ref.task_id, word_integration_fix(failed, ref.workspace_id))
+
+    async def _land(self, pair: TaskPair) -> None:
+        """Land ``pair``, which passed its check, provider first, then the consumer, as
+        :meth:`_land_consumer` does; the pair works on if the provider doesn't land."""
+        await self._move(pair, "ready")
+        await self._move(pair, "landing")
+        provider, consumer = choose_landing_order(pair)
+        if await self._land_side(pair, provider):
+            await self._land_consumer(pair, consumer)
+
+    async def _land_consumer(self, pair: TaskPair, consumer: TaskRef) -> None:
+        """Land ``pair``'s ``consumer``, once the provider landed, its check run again first if
+        its work moved onto a base that moved; the pair is landed once it has."""
+        lane = self._find_lane(consumer)
+        rebase = "unmoved" if lane is None else await lane.rebase(consumer.task_id)
+        if rebase == "conflict":
+            await self._refuse_landing(pair, consumer, LANDING_CONFLICT)
+            return
+        if rebase == "rebased":
+            await self._move(pair, "integrating")
+            failed = await self._check(pair)
+            if failed is not None:
+                await self._fail(pair, failed)
+                return
+            await self._move(pair, "ready")
+            await self._move(pair, "landing")
+        if await self._land_side(pair, consumer):
+            await self._move(pair, "landed")
+
+    async def _land_side(self, pair: TaskPair, ref: TaskRef) -> bool:
+        """Land ``pair``'s side ``ref``, unless it landed already; returns whether it has. One
+        that doesn't sends the pair back to working, saying why."""
+        if ref in self._landed:
+            return True
+        lane = self._find_lane(ref)
+        reason = word_side_gone(ref.workspace_id) if lane is None else await lane.land(ref.task_id)
+        if reason is not None:
+            await self._refuse_landing(pair, ref, reason)
+            return False
+        self._landed.add(ref)
+        return True
+
+    async def _refuse_landing(self, pair: TaskPair, ref: TaskRef, reason: str) -> None:
+        """Send ``pair`` back to working as its side ``ref`` didn't land for ``reason``, which
+        both sides are told."""
+        await self._move(pair, "working")
+        await self._publish(pair, Notice(message=word_landing_failed(ref.workspace_id, reason)))
+
+    async def _move(self, pair: TaskPair, state: PairState) -> None:
+        """Move ``pair``, as it's kept now, to ``state``, and tell both sides."""
+        async with self._moving:
+            kept = await self._store.load_pair(pair.id)
+            await self._save(move_pair(pair if kept is None else kept, state))
+
+    async def _save(self, pair: TaskPair) -> None:
+        """Keep ``pair`` and tell both its sides."""
+        await self._store.save_pair(pair)
+        await self._tell(pair)

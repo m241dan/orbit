@@ -1,13 +1,17 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, the pair-integration hold that parks each side's verified work, the integration check in a pod of both sides' containers, the fixes a failing check gives both sides, the landing order, provider first, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
   - src/orbit/agent/domain/pair_proposals.py
   - src/orbit/agent/domain/peer_mail.py
   - src/orbit/agent/domain/contract_changes.py
   - src/orbit/agent/application/task_pairs.py
+  - src/orbit/agent/domain/pair_integration.py
+  - src/orbit/agent/application/pair_landings.py
+  - src/orbit/agent/application/integration_pod.py
+  - src/orbit/agent/application/pair_parking.py
   - src/orbit/agent/external/sqlite_pairs.py
 ---
 
@@ -15,11 +19,12 @@ covers:
 
 When one repository's change can't pass its checks without another's, such as an API and its
 client, a pair of tasks splits the work between them, one task in each workspace, which land
-together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). So far the
-planner proposes pairs, and they're accepted, removed and their contracts edited as drafts;
-while a pair works, its coders get its contract, send each other mail through orbit and ask the
-planner to change the contract, which it revises until the pair's changes run out and it's
-escalated; nothing integrates or lands them together yet.
+together (see the [Paired tasks plan](../plans/00086-feature-paired-tasks.md)). The planner
+proposes pairs, and they're accepted, removed and their contracts edited as drafts; while a pair
+works, its coders get its contract, send each other mail through orbit and ask the planner to
+change the contract, which it revises until the pair's changes run out and it's escalated. Each
+side's verified work waits, parked, until both sides' has, then an integration check runs both
+habitats together, and the pair lands, provider first.
 
 ## Proposing a pair
 
@@ -314,6 +319,79 @@ and the consumer's task 1 in workspace 'client' wasn't given up, as orbit is ver
 Decide how to go on.` A later run on an escalated pair's task, as the user runs it again, works
 as an unpaired one, without its contract or the peer tools, and the pair's contract can't be
 revised.
+
+## Integration and landing
+
+### The hold
+
+When a coder's task that's a side of a `working` pair, or a fix of one, passes its own
+verification, its work lane doesn't land it: it commits the work and parks it, taking its
+commits off the coder's branch under a set-aside ref (`WorkLane`'s parking, as `CoderTree`'s
+`set_aside` does for refused work), so the next task in that workspace starts without it and
+lands alone. The hold is the task's alone: unpaired tasks land as before, and the workspace's
+own [merge holds](../verification/merge-holds.md) are unchanged. While it's parked, the session's
+`merge_holds` show it with the pair's id as its `set`, the parked tip as its `commit` and the
+reason `pair-integration` (`describe_parked_hold`), and the review lane hears of the task only
+once it lands. Parked work is the open session's: switching sessions forgets it, leaving its
+commits under their ref.
+
+### The integration check
+
+Once both sides' work is parked (or, after a landing that failed partway, the provider's has
+landed), the pair is `integrating` (`start_integrating`), and `PairLandings` runs its check in
+the background, one at a time per pair:
+
+1. Each side holds a check slot of its open session and its container's memory, as a
+   verification step does (`PairParking.enter_pod_side`, through the session's `CheckSeat`), and
+   the digest of its habitat's slice.
+2. A pod with no network is started (`HabitatRuntime.start_pod`, labelled `orbit.pair` with the
+   pair's id) with one container per side, provider first: from its slice, as the mapped user,
+   its parked work copied out of its tree (`CoderTree.copy`) and mounted as an overlay, its
+   mirror read-only, and the contract's files read-only at `/work/.orbit-contract`
+   (`build_pod_spec`). Neither container mounts the other side's checkout.
+3. Each of the contract's services is spawned in its side's container and kept running, then
+   asked, every second up to 120 times, from inside that container, whether its `ready` URL
+   answers 2xx: through `curl -fsS`, else `wget -q -O-`, else Python's `urllib`, the URL passed
+   as an argument (`build_ready_probe`). A service that exits first, or never answers, fails the
+   check.
+4. The steps run in order, each in its side's container through the workspace's step runner, its
+   `env` set through `env --` (`build_step_command`), named `step <n> (<command>)`.
+5. The pod is removed however the check ends, cancelled too; a removal that fails is recorded on
+   the span current.
+
+A side whose workspace isn't served with the pair's session open, whose steps don't run in
+containers or whose habitat isn't proven, or whose contract files or copy can't be made, fails
+the check at `the pod's start`, as a pod that can't start does.
+
+### Fixes
+
+A failing check sends the pair back to `working` and gives each side still parked a fix of its
+parked task, queued as a fix is and its lane kicked if it starts by itself, with the failing
+step's or service's output, worded for the side (`word_integration_fix`): `The integration
+check failed at step 1 (npm test), run in client (your side): <output>`, or `(the other side)`,
+then asking it to fix its own part. As the fix starts, its lane brings the parked work back onto
+the tree (`CoderTree.replay_aside`) for it to fix; a fix whose work conflicts there gives up, its
+work gone from the tree. Its verified work parks again, with the work it fixed, and both sides
+stay held until both have parked again, when the check runs again.
+
+### Landing
+
+A passing check makes the pair `ready`, then `landing` (`PairChanged` each time): the provider's
+work is brought back onto its tree and lands as work waiting for merges does, rechecked after a
+rebase; once it has, the consumer's lands the same way. If the consumer's base moved since its
+work parked, as when an unpaired task landed in its workspace meanwhile, its work is first moved
+onto the base and parked again there (`WorkLane.rebase_parked`), and the pair goes back to
+`integrating` for the check to run again before it lands. When both have landed, the pair is
+`landed`.
+
+A side that doesn't land sends the pair back to `working`, and both workspaces get a `Notice`:
+`The paired work in api didn't land, so the pair works on: <reason>`. The reason is the merge's
+(its work parked again), a landing refused (its work set aside, as refused work is), `Merges are
+held in this workspace, so the paired work waits.`, `The session is halted, so nothing lands.`,
+or, for work that no longer applies on the base, `The paired work no longer applies cleanly on
+the base, so it stays parked under its ref.` If the provider didn't land, the consumer stays
+parked; once the provider has landed it stays landed, as landings in two repositories aren't
+atomic, and the next check after the consumer parks again lands only the consumer.
 
 ## Peer messages
 

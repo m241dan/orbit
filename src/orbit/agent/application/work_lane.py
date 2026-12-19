@@ -23,7 +23,7 @@ first on the work it left.
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Literal
 
@@ -67,7 +67,15 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
+from orbit.agent.domain.pair_integration import (
+    LANDING_CONFLICT,
+    LANDING_HALTED,
+    LANDING_HELD,
+    Rebase,
+    describe_parked_hold,
+)
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedWaiting
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
@@ -85,6 +93,7 @@ from orbit.protocol import (
     GIT_FAILED,
     INVALID,
     ErrorOccurred,
+    MergeHold,
     MergeResult,
     Notice,
     TaskMerged,
@@ -168,6 +177,26 @@ class _Waiting:
         return self.state.id, self.subjects
 
 
+@dataclass(frozen=True)
+class _Parked:
+    """A paired task's verified work, taken off the tree's branch until its pair, ``pair_id``,
+    passes its integration check: the work of the task that ended as ``state``, its commits
+    after ``start`` up to ``tip``, by their ``subjects``, oldest first, parked as the base was
+    at ``base``."""
+
+    pair_id: str
+    state: TaskState
+    start: str
+    tip: str
+    base: str
+    subjects: tuple[str, ...]
+
+    @property
+    def waiting(self) -> _Waiting:
+        """The work as it waits to land, once brought back onto the tree."""
+        return _Waiting(self.state, len(self.subjects), self.subjects)
+
+
 class WorkLane:
     """Runs ``tasks``' tasks through ``desk``'s agents, checked by ``verifier``.
 
@@ -215,6 +244,8 @@ class WorkLane:
         self._habitats = beside.habitats
         self._waits = beside.waits
         self._waiting: list[_Waiting] = []  # The work waiting in the tree, in the order it lands.
+        # Pair side's task id -> its work parked off the tree until its pair's check passes.
+        self._parked: dict[str, _Parked] = {}
         # The work that landed stacked beneath a task's, each with its last commit, if still
         # there, until told of.
         self._stacked: list[tuple[TaskState, str | None]] = []
@@ -246,7 +277,8 @@ class WorkLane:
         started from, of the session left, whose task ids the next one reuses, and take on the
         work the session opened saved ``waiting``, in the order it lands, and its
         ``habitat_wait``, if any, when habitats are enabled. The session left keeps its own work
-        waiting, as it was saved as the switch began, to land once it's open again."""
+        waiting, as it was saved as the switch began, to land once it's open again; its paired
+        work parked is forgotten, kept under the refs it was set aside to."""
         if self._waits is not None:
             self._waits.restore(habitat_wait)
         self._fallbacks = FallbackFixes()
@@ -256,6 +288,7 @@ class WorkLane:
         self._starts.clear()
         self._waiting = [_Waiting(each.state, each.count, each.subjects) for each in waiting]
         self._stacked.clear()
+        self._parked.clear()
 
     async def recheck_habitat(self) -> None:
         """Rerun the task the session opened saved waiting for the habitat, if the habitat was
@@ -624,10 +657,16 @@ class WorkLane:
         one did, which leaves it for a run to start with; and the triggers that it finished."""
         if commit is not None:
             await self._report_landed(state, commit, current_span())
-        elif self._review is not None and state.id not in self.waiting_to_merge:
+        elif self._review is not None and not self._is_held(state.id):
             await self._review.ended(state, stop)
         if self._triggers is not None:
             self._triggers.run(await self._triggers.finished(state))
+
+    def _is_held(self, task_id: str) -> bool:
+        """Whether task ``task_id``'s verified work waits to land: in the tree, for merges to
+        resume, or parked for its pair's integration check; it's told of as it lands."""
+        parked = (each.state.id for each in self._parked.values())
+        return task_id in (*self.waiting_to_merge, *parked)
 
     async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
         """Tell the review lane, which raises ``task_landed``, that the task that ended as
@@ -742,6 +781,10 @@ class WorkLane:
             return outcome
         state = self._board.get(task_id)
         message = _message(state, outcome)
+        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        if pairing is not None:
+            await self._hold_for_pair(state, message, pairing)
+            return outcome
         if self._held_back(state):
             await self._wait(state, message)
             return outcome
@@ -1035,10 +1078,155 @@ class WorkLane:
         fixes = self._board.get(task_id).fixes
         if tree is None or fixes is None:
             return True
+        if not await self._restore_parked(task_id):
+            return False
         # A fix of a task taken off the board fixes what that task fixed, so its task is there;
         # the walk up the chain stops at any task that isn't.
         chain = [self._board.get(fixed) for fixed in self._board.list_fixed(self._board.get(fixes))]
         return await tree.has_changes() or await _has_commit(tree, chain)
+
+    async def _hold_for_pair(self, state: TaskState, message: str, pairing: Pairing) -> None:
+        """Commit the work of the task that is ``state``, a side of ``pairing``'s pair or a fix
+        of one, with ``message``, and park it off the tree's branch until the pair passes its
+        integration check, telling the pair it's parked."""
+        tree = self._desk.agents.tree
+        assert tree is not None  # Only work in the tree lands.
+        await tree.commit(message)
+        done = state.model_copy(update={"status": "completed"})
+        parked = _Parked(pairing.pair.id, done, self._starts[state.id], "", "", ())
+        await self._take_off(tree, pairing.task.task_id, parked)
+        await self._desk.peer_mail.note_parked(pairing)
+
+    async def _take_off(self, tree: CoderTree, task_id: str, parked: _Parked) -> None:
+        """Park ``parked``'s work, the tree's commits since its start, off the tree's branch for
+        the paired task ``task_id``, noting its tip and the base as they are now."""
+        tip = await tree.head()
+        made = await tree.list_commits(parked.start, tip)
+        if made:
+            await tree.set_aside(parked.start, tip)
+        subjects = tuple(commit.subject for commit in made)
+        base = await tree.base_commit()
+        self._parked[task_id] = replace(parked, tip=tip, base=base, subjects=subjects)
+        await self._save_parked()
+
+    async def _save_parked(self) -> None:
+        """Tell the holds that the paired work parked changed, as their views show it, and save
+        the session."""
+        holds = self._holds
+        assert holds is not None  # Work is parked only in the tree, as holds are kept.
+        holds.changed()
+        await self._save()
+
+    async def _restore_parked(self, task_id: str) -> bool:
+        """Bring back onto the tree the paired work task ``task_id``, a fix, fixes, if it's
+        parked, so it's fixed there; returns whether the work is there: not if it conflicts on
+        the tree, as when the base moved since it parked."""
+        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        parked = None if pairing is None else self._parked.pop(pairing.task.task_id, None)
+        if parked is None:
+            return True
+        await self._save_parked()
+        return await self._replay_parked(parked)
+
+    async def _replay_parked(self, parked: _Parked) -> bool:
+        """Bring ``parked``'s commits back onto the tree's head; returns whether they replayed
+        cleanly, as they always do when there are none."""
+        tree = self._desk.agents.tree
+        assert tree is not None  # Only work in the tree is parked.
+        if not parked.subjects:
+            return True
+        return await tree.replay_aside(parked.start, parked.tip) == "replayed"
+
+    def is_parked(self, task_id: str) -> bool:
+        """Whether the work of the paired task ``task_id``, or of a fix of it, is parked until
+        its pair passes its integration check."""
+        return task_id in self._parked
+
+    def find_parked_tip(self, task_id: str) -> str | None:
+        """The commit the work parked for the paired task ``task_id`` ends at; none if none is
+        parked, as once it landed."""
+        parked = self._parked.get(task_id)
+        return None if parked is None else parked.tip
+
+    @property
+    def parked_holds(self) -> tuple[MergeHold, ...]:
+        """The holds of the paired work parked until its pairs pass their integration checks, as
+        frontends see holds on merges, in the order it parked."""
+        return tuple(describe_parked_hold(each.pair_id, each.tip) for each in self._parked.values())
+
+    async def rebase_parked(self, task_id: str) -> Rebase:
+        """Move the work parked for the paired task ``task_id`` onto the base, if the base moved
+        since it parked, and park it again there, once no task works in the tree; returns what
+        came of it."""
+        async with self._tree_lock:
+            tree = self._desk.agents.tree
+            assert tree is not None  # Only work in the tree is parked.
+            parked = self._parked[task_id]
+            if await tree.base_commit() == parked.base:
+                return "unmoved"
+            await tree.prepare(True)
+            before = await tree.head()
+            if not await self._replay_parked(parked):
+                return "conflict"
+            await self._take_off(tree, task_id, replace(parked, start=before))
+            return "rebased"
+
+    async def land_parked(self, task_id: str) -> str | None:
+        """Land the work parked for the paired task ``task_id``, brought back onto the tree,
+        once no task works there, as work waiting lands; returns why it didn't, none once it
+        did. Work that doesn't merge is parked again, but for work whose changes are refused,
+        which is set aside; work that conflicts on the tree stays parked."""
+        async with self._tree_lock:
+            refusal = self._find_landing_refusal()
+            if refusal is not None:
+                return refusal
+            return await self._land_parked(task_id)
+
+    def _find_landing_refusal(self) -> str | None:
+        """Why paired work may not land now: the session is halted, or merges are held, or
+        their holds unread; none if it may."""
+        if self._gate.halted():
+            return LANDING_HALTED
+        holds = self._holds
+        if holds is not None and (holds.held or not holds.is_known):
+            return LANDING_HELD
+        return None
+
+    async def _land_parked(self, task_id: str) -> str | None:
+        """Land the work parked for the paired task ``task_id``, as :meth:`land_parked` does,
+        the tree held."""
+        tree = self._desk.agents.tree
+        assert tree is not None  # Only work in the tree is parked.
+        parked = self._parked[task_id]
+        await tree.prepare(True)
+        before = await tree.head()
+        if not await self._replay_parked(parked):
+            return LANDING_CONFLICT
+        del self._parked[task_id]
+        landing = await self._land_stacked([parked.waiting])
+        await self._report_stacked()
+        merged = landing.result == "merged"
+        if merged or isinstance(landing.failure, Refusal):
+            await self._save_parked()
+        else:
+            await self._take_off(tree, task_id, replace(parked, start=before))
+        return None if merged else _unmerged(landing)[1]
+
+    async def queue_pair_fix(self, task_id: str, prompt: str) -> None:
+        """Add a task fixing the work parked for the paired task ``task_id`` as ``prompt`` asks,
+        as a fix of the task whose work it is, which brings that work back onto the tree as it
+        starts."""
+        failed = self._parked[task_id].state
+        fix = TaskSpec(prompt=prompt, settings=failed.task.settings, skills=failed.task.skills)
+        await self._tasks.change(lambda board: self._add_fix(board, fix, failed.id))
+
+    def _add_fix(self, board: TaskBoard, fix: TaskSpec, fixes: str) -> str:
+        """Add ``fix`` to ``board`` as a fix of task ``fixes``, joining the review lane's batch,
+        if any; returns its id."""
+        fix_id = board.add(fix, fixes=fixes)
+        if self._review is not None:
+            self._review.joined(fix_id)
+        return fix_id
 
     async def _queue_fix(
         self, verifier: Verifier, task_id: str, failure: Failure, before: object
@@ -1066,10 +1254,8 @@ class WorkLane:
         )
 
         def add(board: TaskBoard) -> None:
-            fix_id = board.add(fix, fixes=task_id)
+            fix_id = self._add_fix(board, fix, task_id)
             self._fallbacks.record(fix_id, task_id, step.name, before, failed.fixes)
-            if self._review is not None:
-                self._review.joined(fix_id)
 
         await self._tasks.change(add)
 

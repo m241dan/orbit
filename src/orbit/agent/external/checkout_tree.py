@@ -22,7 +22,7 @@ from collections.abc import Collection, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from orbit.agent.application.ports import CopyChanges, Merge, SetAside, TreeFailed
+from orbit.agent.application.ports import CopyChanges, Merge, Replay, SetAside, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     merge_plan,
@@ -55,6 +55,7 @@ from orbit.agent.external.git_tree import (
     read_git,
     read_tip,
     rebase_onto,
+    replay_commits,
     set_commits_aside,
     set_up_tree,
 )
@@ -178,6 +179,12 @@ class CheckoutCoderTree:
         )
         await self._publish(path, env)
         return aside
+
+    async def replay_aside(self, start: str, end: str) -> Replay:
+        path, env = await self._open()
+        replay = await replay_commits(path, start, end, env)
+        await self._publish(path, env)
+        return replay
 
     async def tracked_files(self, commit: str) -> list[str]:
         return await self._main.tracked_files(commit)

@@ -71,6 +71,66 @@ class SliceAsked:
     labels: Mapping[str, str]
 
 
+@dataclass(frozen=True)
+class Answer:
+    """How a command a fake runtime spawns comes out: it exits with ``status``, at once, or
+    keeps running while that's none, printing ``output``."""
+
+    status: int | None
+    output: str = ""
+
+
+@dataclass(frozen=True)
+class Spawned:
+    """A command a fake runtime was asked to spawn: ``command``, in the container
+    ``container_id``, in ``cwd``, with the variables ``env``."""
+
+    container_id: str
+    command: tuple[str, ...]
+    cwd: str
+    env: Mapping[str, str]
+
+
+Answers = Callable[[Spawned], Answer]
+"""How each command a fake runtime spawns comes out."""
+
+
+class AnsweredProcess:
+    """A process that came out as ``answer`` says: exited, or running until it's killed, as
+    leaving its spawn does."""
+
+    def __init__(self, answer: Answer) -> None:
+        self.answer = answer
+        self.killed = False
+
+    @property
+    def stdin(self) -> None:
+        return None
+
+    @property
+    def stdout(self) -> None:
+        return None
+
+    @property
+    def stderr(self) -> None:
+        return None
+
+    @property
+    def returncode(self) -> int | None:
+        return self.answer.status
+
+    async def wait(self) -> int:
+        assert self.answer.status is not None, "a running process was waited on"
+        return self.answer.status
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        await self.wait()
+        return self.answer.output.encode(), b""
+
+    def send_signal(self, signal: int) -> None:
+        self.killed = True
+
+
 FAKE_CAPACITY = convert_megabytes(16384)
 """The memory a :class:`FakeBuildRuntime` can give containers at first."""
 
@@ -96,7 +156,10 @@ class FakeBuildRuntime:
     while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
     asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
     set, when it raises with it. Its capacity is :attr:`memory_capacity`, at first
-    :data:`FAKE_CAPACITY`. It runs no commands, and lists no processes."""
+    :data:`FAKE_CAPACITY`. It runs no commands, until :attr:`answers` is set: each it's asked
+    to spawn then, recorded in :attr:`spawned`, comes out as that says, those running killed as
+    their spawn is left. It lists no processes; each pod it starts is in :attr:`pods`, with
+    the containers it holds, and each it stops in :attr:`stopped_pods`."""
 
     def __init__(
         self,
@@ -127,6 +190,10 @@ class FakeBuildRuntime:
         self.started: list[tuple[str, ContainerSpec]] = []
         self.stopped: list[str] = []
         self.pods: dict[str, tuple[str, ...]] = {}
+        self.pod_labels: dict[str, Mapping[str, str]] = {}
+        self.stopped_pods: list[str] = []
+        self.answers: Answers | None = None
+        self.spawned: list[Spawned] = []
         self.prunes: list[Mapping[str, str]] = []
         self.prune_failure: str | None = None
 
@@ -151,19 +218,33 @@ class FakeBuildRuntime:
         container_ids = tuple([(await self.start(spec)).container_id for spec in specs])
         pod_id = f"pod-{len(self.pods) + 1}"
         self.pods[pod_id] = container_ids
+        self.pod_labels[pod_id] = dict(labels)
         return StartedPod(pod_id, container_ids)
 
     async def stop_pod(self, pod_id: str) -> None:
         """Stop the pod's containers, as :meth:`stop` does."""
         for container_id in self.pods[pod_id]:
             await self.stop(container_id)
+        self.stopped_pods.append(pod_id)
+
+    def specs_of(self, pod_id: str) -> list[ContainerSpec]:
+        """The specs of the containers the pod ``pod_id`` holds, in order."""
+        started = dict(self.started)
+        return [started[container_id] for container_id in self.pods[pod_id]]
 
     @contextlib.asynccontextmanager
     async def spawn(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
     ) -> AsyncIterator[RunningProcess]:
-        raise RuntimeFailed("the fake runtime runs no commands")
-        yield  # Only so this is a generator.
+        if self.answers is None:
+            raise RuntimeFailed("the fake runtime runs no commands")
+        spawned = Spawned(container_id, tuple(command), cwd, dict(env))
+        self.spawned.append(spawned)
+        process = AnsweredProcess(self.answers(spawned))
+        try:
+            yield process
+        finally:
+            process.send_signal(9)
 
     async def stop(self, container_id: str) -> None:
         await asyncio.sleep(0)  # Stopping takes a while, as asking Podman does.

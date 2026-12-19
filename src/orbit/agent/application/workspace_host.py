@@ -65,6 +65,7 @@ from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.outbox import Outbox, PairsRead, Shown
+from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
@@ -202,6 +203,7 @@ from orbit.protocol import (
     Event,
     History,
     ListReports,
+    MergeHold,
     NewSession,
     Notice,
     RenameSession,
@@ -890,7 +892,30 @@ class WorkspaceHost:
             lambda text: self._seats.planner.deliver(text, None),
             self._give_up_pair,
             self._write_contract,
+            self._make_pair_lane(),
         )
+
+    def _make_pair_lane(self) -> PairParking | None:
+        """This workspace's work lane as a side of its pairs, taking its place in their
+        integration pods where its steps run in containers, mounting its contracts' files and
+        holding a check slot of the open session; none without a work lane in a tree."""
+        work, desk = self._work, self._desk
+        tree = None if desk is None else desk.agents.tree
+        if work is None or desk is None or tree is None:
+            return None
+        mounts = desk.agents.mounts
+        parts = (
+            None
+            if mounts is None
+            else PodParts(
+                tree,
+                self._images,
+                self._make_session_seat(),
+                mounts.write_contract,
+                self._verifier.verification.run_step,
+            )
+        )
+        return PairParking(self._workspace_id, work, parts, self._lanes.kick_for)
 
     async def _give_up_pair(self, pair_id: str, task_id: str, reason: str) -> SideEnd:
         """Give up task ``task_id``, this workspace's side of the pair ``pair_id``, for
@@ -1006,11 +1031,18 @@ class WorkspaceHost:
             self._events.put_nowait,
             lambda: self._turns.paused,
             lambda: self._switcher.spend,
-            lambda: () if self._holds is None else self._holds.views,
+            self._find_hold_views,
             lambda: () if self._work is None else self._work.waiting_to_merge,
             lambda: self._autopilot.note_idle(),
         )
         return SessionStates(parts)
+
+    def _find_hold_views(self) -> tuple[MergeHold, ...]:
+        """The holds on merges, as frontends see them, then those of the paired work parked
+        until its pairs pass their integration checks."""
+        holds = () if self._holds is None else self._holds.views
+        parked = () if self._work is None else self._work.parked_holds
+        return (*holds, *parked)
 
     def _kept_holds(self) -> tuple[MergeHolds, ...]:
         """The holds on merges, as a save resuming retries, if there are any."""

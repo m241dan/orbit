@@ -74,6 +74,7 @@ from tests.pair_fakes import (
     HeldPairStore,
     Pairing,
     Side,
+    UnkeptPairs,
     failing_storage,
     habitat_of,
     is_finished,
@@ -526,7 +527,7 @@ async def test_a_store_that_fails_leaves_neither_draft() -> None:
 
 
 async def test_without_a_store_of_pairs_a_proposal_is_refused() -> None:
-    paired = await pairing(keeps_pairs=False)
+    paired = await pairing(store=UnkeptPairs())
 
     assert paired.replies == [Reply(PAIRS_UNAVAILABLE, is_error=True)]
     await paired.close()
@@ -581,7 +582,7 @@ async def test_editing_an_unknown_pairs_contract_is_refused_as_unknown() -> None
 
 
 async def test_editing_without_a_store_of_pairs_is_refused_as_an_unknown_pair() -> None:
-    paired = await pairing(keeps_pairs=False)
+    paired = await pairing(store=UnkeptPairs())
 
     outcome = await outcome_of(paired.api_connection, EDITED.model_copy(update={"pair_id": "x"}))
 

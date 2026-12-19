@@ -540,6 +540,27 @@ async def _replay_onto(path: Path, start: str, end: str, env: Mapping[str, str] 
     return "dropped"
 
 
+async def replay_commits(
+    path: Path, start: str, end: str, env: Mapping[str, str] | None = None
+) -> Replay:
+    """Replay the commits after ``start`` up to ``end`` onto the tree at ``path``'s ``HEAD``,
+    a commit each, kept even if it comes out empty; if they don't replay cleanly, leave the
+    tree as it was and say they were dropped."""
+    try:
+        pick = await try_git(
+            path, ("cherry-pick", "--keep-redundant-commits", f"{start}..{end}"), env
+        )
+    finally:  # Cancelled or failed too: never leave the tree mid-pick.
+        await shielded(asyncio.ensure_future(_try_abort_pick(path, env)))
+    return "replayed" if pick.ok else "dropped"
+
+
+async def _try_abort_pick(path: Path, env: Mapping[str, str] | None) -> None:
+    """Abort the cherry-pick in progress in ``path``, if there is one; git refuses, harmlessly,
+    when there's none."""
+    await try_git(path, ("cherry-pick", "--abort"), env)
+
+
 async def _abort_rebase_shielded(path: Path, env: Mapping[str, str] | None) -> None:
     """Abort the rebase in progress in ``path``, if there is one, finishing even when
     cancelled, and ignoring failures so the error that stopped it is the one raised."""
@@ -670,6 +691,9 @@ class GitCoderTree:
 
     async def set_aside(self, start: str, end: str) -> SetAside:
         return await set_commits_aside(await self._coder(), start, end)
+
+    async def replay_aside(self, start: str, end: str) -> Replay:
+        return await replay_commits(await self._coder(), start, end)
 
     async def tracked_files(self, commit: str) -> list[str]:
         listed = await read_git(

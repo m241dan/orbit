@@ -14,7 +14,8 @@ ROOT = "base"
 class HistoryTree(FakeTree):
     """A coder tree whose commits change, in turn, the files each of ``changes`` names, its base
     moving to its head as its work merges, fast-forward. Setting commits aside keeps the tip
-    under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says. Every
+    under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says; commits
+    brought back from aside are made again on its tip, unless they're scripted to conflict. Every
     commit tracks the files :attr:`lasting` names, with their text, beside those changed up to
     it, unless :attr:`tracked` or :attr:`files` say otherwise."""
 
@@ -100,6 +101,12 @@ class HistoryTree(FakeTree):
         after = self._between(end, self.tip)
         self.tip = start if self.replay == "dropped" else self._replay(start, after)
         return SetAside(ref, self.replay)
+
+    async def replay_aside(self, start: str, end: str) -> Replay:
+        replay = await super().replay_aside(start, end)
+        if replay == "replayed":
+            self.tip = self._replay(self.tip, self._between(start, end))
+        return replay
 
     def _replay(self, onto: str, commits: Sequence[str]) -> str:
         """The tip of ``commits`` made again, in order, on ``onto``."""
