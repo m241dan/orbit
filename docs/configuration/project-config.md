@@ -73,7 +73,9 @@ and the last breaking it (see [The habitat builder's attempts](../habitats/build
 Beside it, `contract_revisions` (default 3, at least 1) is how many changes a paired task's
 contract may have after its first version, the change that reaches it escalating the pair to
 its owner rather than being applied, so by default two apply and the third escalates (see
-[Paired tasks](../habitats/pairs.md#contract_revisions)); nothing creates pairs yet.
+[Paired tasks](../habitats/pairs.md#contract_revisions)). The planner proposes pairs, with
+`propose_paired_task`, while habitats are enabled (see
+[Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
 
 ## Reading it
 
