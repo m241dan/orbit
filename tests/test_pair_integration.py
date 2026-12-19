@@ -26,13 +26,17 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
+    LANDING_HALTED,
+    LANDING_HELD,
     POD_START,
     IntegrationFailed,
     Rebase,
     build_step_command,
+    is_mended_by_fix,
     start_integrating,
     word_integration_fix,
     word_landing_failed,
+    word_landing_fix,
     word_no_pod_side,
     word_side_gone,
 )
@@ -131,6 +135,13 @@ def test_a_side_not_served_and_one_without_contained_steps_say_which() -> None:
     assert word_landing_failed("api", "conflict") == (
         "The paired work in api didn't land, so the pair works on: conflict"
     )
+
+
+def test_only_a_landing_refused_for_neither_a_halt_nor_a_hold_needs_a_fix() -> None:
+    assert not is_mended_by_fix(LANDING_HALTED)
+    assert not is_mended_by_fix(LANDING_HELD)
+    assert is_mended_by_fix(LANDING_CONFLICT)
+    assert word_landing_fix("conflict").startswith("The paired work didn't land: conflict\n\n")
 
 
 async def test_mail_with_no_pairs_hears_of_nothing_parked() -> None:
@@ -324,16 +335,17 @@ async def test_a_side_refusing_its_place_in_the_pod_gives_both_sides_a_fix() -> 
 
 async def test_a_provider_that_doesnt_land_sends_the_pair_back_to_working_saying_why() -> None:
     landed = await landings_of()
-    landed.api.reasons = ["Merges are held."]
+    landed.api.reasons = [LANDING_HELD]
 
     await landed.park()
 
     assert landed.states[-1] == "working"
-    assert landed.events == [Notice(message=word_landing_failed("api", "Merges are held."))]
+    assert landed.events == [Notice(message=word_landing_failed("api", LANDING_HELD))]
     assert landed.client.landed == []
+    assert landed.api.fixes == landed.client.fixes == []
 
 
-async def test_a_consumer_conflicting_on_its_moved_base_sends_the_pair_back_to_working() -> None:
+async def test_a_consumer_conflicting_on_its_moved_base_gets_a_fix_and_the_pair_works_on() -> None:
     landed = await landings_of()
     landed.client.rebases = ["conflict"]
 
@@ -342,6 +354,8 @@ async def test_a_consumer_conflicting_on_its_moved_base_sends_the_pair_back_to_w
     assert landed.states[-1] == "working"
     assert landed.events == [Notice(message=word_landing_failed("client", LANDING_CONFLICT))]
     assert landed.api.landed == ["1"]
+    assert landed.client.fixes == [("7", word_landing_fix(LANDING_CONFLICT))]
+    assert landed.api.fixes == []
 
 
 async def test_a_consumer_failing_its_check_again_gets_a_fix_once_the_provider_landed() -> None:
@@ -364,7 +378,7 @@ async def test_a_consumer_failing_its_check_again_gets_a_fix_once_the_provider_l
 
 async def test_a_pair_whose_consumer_didnt_land_lands_it_alone_once_it_parks_again() -> None:
     landed = await landings_of()
-    landed.client.reasons = ["Merges are held."]
+    landed.client.reasons = [LANDING_HALTED]
     await landed.park()
     assert landed.api.landed == ["1"]
 

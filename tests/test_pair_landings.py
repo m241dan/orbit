@@ -3,27 +3,35 @@ work parks, held with reason ``pair-integration``, until both have parked; the i
 check then runs in a pod of both sides' containers, starting the provider's service, waiting
 for it to be ready, and running the consumer's step; a pass lands the provider, then the
 consumer, its check run again if its base moved meanwhile; a failure gives both sides a fix and
-lands neither; and an unpaired task lands while the pair is held."""
+lands neither; an unpaired task lands while the pair is held; a landing refused while merges are
+held or the session is halted lands once they lift; and a consumer failing its recheck as it
+lands gets a fix, and lands alone once that parks it again."""
 
 import asyncio
 from dataclasses import dataclass
 
+from orbit.agent.application.ports import Merge, Place
 from orbit.agent.domain.containers import PAIR_LABEL, ContainerSpec
+from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import CONTRACT_TARGET
-from orbit.agent.domain.pair_integration import PAIR_INTEGRATION
+from orbit.agent.domain.pair_integration import LANDING_HALTED, LANDING_HELD, PAIR_INTEGRATION
 from orbit.agent.domain.tools import CHECK_PEER
-from orbit.agent.domain.verification import StepFailed
+from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
     AddTask,
     MergeHold,
+    Notice,
     PairChanged,
+    ReleaseHold,
+    ResumeStorage,
     RunTasks,
     TaskMerged,
     TaskSpec,
 )
-from tests.agent_fakes import FakeStore, Script, board_of
+from tests.agent_fakes import FakeStore, Script, board_of, publish
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
-from tests.habitat_hosts import state_of
+from tests.habitat_hosts import LINT, state_of
+from tests.merge_hold_helpers import FAILED, STRESS
 from tests.pair_fakes import (
     ANSWER,
     QUESTION,
@@ -66,18 +74,30 @@ class Pods:
     client_store: FakeStore
 
 
+HOLD = Hold("stress", "c4", "Stress tests", FAILED, 1)
+"""A hold on ``api``'s merges, its stress tests having failed."""
+
+
 async def paired_pods(
-    api_scripts: list[Script], client_scripts: list[Script], *, ready: bool = True
+    api_scripts: list[Script],
+    client_scripts: list[Script],
+    *,
+    ready: bool = True,
+    steps: PlacedSteps | None = None,
+    held: bool = False,
 ) -> tuple[Pods, Pairing]:
     """``api`` and ``client`` paired by ``api``'s planner, their coders playing the scripts
-    given, their pods' services answering ready unless not ``ready``, served by a plane that
-    doesn't wait between asking."""
-    runtime, steps, landings = FakeBuildRuntime(), PlacedSteps(), list[str]()
+    given, their pods' services answering ready unless not ``ready``, their steps run by
+    ``steps``, a fresh :class:`PlacedSteps` unless given, ``api``'s merges held by
+    :data:`HOLD` if ``held``, served by a plane that doesn't wait between asking."""
+    runtime, landings = FakeBuildRuntime(), list[str]()
+    steps = steps or PlacedSteps()
     runtime.answers = answering(ready=ready)
     api, client = (
-        pod_side("api", runtime, steps, landings),
+        pod_side("api", runtime, steps, landings, sets=(STRESS,) if held else ()),
         pod_side("client", runtime, steps, landings),
     )
+    api.store.holds = (HOLD,) if held else ()
     api.side.launcher.scripts = api_scripts
     client.side.launcher.scripts = client_scripts
     paired = await pairing(api=api.side, client=client.side, sleep=no_wait)
@@ -123,6 +143,45 @@ def mounts_own(spec: ContainerSpec, own: str, other: str, contract_dir: str) -> 
         spec.network,
     )
     return found == ("overlay", "read-only", (CONTRACT_TARGET, "read-only"), [], "none")
+
+
+class PausedStep(PlacedSteps):
+    """Steps run as :class:`PlacedSteps` runs them, but the integration step, which sets
+    :attr:`reached` as it starts, waits for :attr:`go` first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reached = asyncio.Event()
+        self.go = asyncio.Event()
+
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        if step.name == STEP:
+            self.reached.set()
+            await self.go.wait()
+        return await super().__call__(step, root, place)
+
+
+class FailingRecheck(PlacedSteps):
+    """Steps run as :class:`PlacedSteps` runs them, but Lint fails once, the first time it runs
+    after ``api``'s work landed, as ``landings`` says, as a recheck after a rebase does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.landings: list[str] = []
+        self.failed = False
+
+    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+        if step.name == LINT.name and self.landings == ["api"] and not self.failed:
+            self.failed = True
+            return StepFailed("1 lint error")
+        return await super().__call__(step, root, place)
+
+
+def refused(store: FakeStore, notices: str) -> bool:
+    """Whether the pair whose changes ``store`` logs went back to working after it was landing,
+    and a notice saying ``notices`` was logged there."""
+    told = [e.payload.message for e in store.logged if isinstance(e.payload, Notice)]
+    return pair_states(store)[-2:] == ["landing", "working"] and any(notices in m for m in told)
 
 
 async def landed(paired: Pairing) -> None:
@@ -256,4 +315,68 @@ async def test_the_consumers_check_runs_again_when_its_base_moved_after_the_prov
     assert len(pods.runtime.pods) == 2
     assert pods.client_tree.replayed_aside
     assert pair_states(pods.client_store)[-4:] == ["integrating", "ready", "landing", "landed"]
+    await paired.close()
+
+
+async def test_a_landing_refused_while_the_providers_merges_are_held_lands_once_released() -> None:
+    pods, paired = await paired_pods(
+        [finishes("Served the items.")], [finishes("Listed them.")], held=True
+    )
+
+    await accept(paired)
+    await eventually(lambda: refused(pods.client_store, LANDING_HELD), timeout=WAIT)
+    assert pods.landings == []
+    await outcome_of(paired.api_connection, ReleaseHold())
+    await landed(paired)
+
+    assert pods.landings == ["api", "client"]
+    assert fix_prompts(paired, "api") == fix_prompts(paired, "client") == []
+    await paired.close()
+
+
+async def test_a_landing_refused_while_the_providers_session_is_halted_lands_once_lifted() -> None:
+    steps = PausedStep()
+    pods, paired = await paired_pods(
+        [finishes("Served the items.")], [finishes("Listed them.")], steps=steps
+    )
+
+    await accept(paired)
+    await asyncio.wait_for(steps.reached.wait(), WAIT)
+    pods.api_store.append_failure = "disk full"
+    await publish(paired.api.host, Notice(message="n"))
+    await eventually(lambda: paired.api.host.storage_halted)
+    steps.go.set()
+    await eventually(lambda: refused(pods.client_store, LANDING_HALTED), timeout=WAIT)
+    assert pods.landings == []
+    pods.api_store.append_failure = None
+    await outcome_of(paired.api_connection, ResumeStorage())
+    await landed(paired)
+
+    assert pods.landings == ["api", "client"]
+    assert fix_prompts(paired, "api") == fix_prompts(paired, "client") == []
+    await paired.close()
+
+
+async def test_a_consumer_failing_its_recheck_gets_a_fix_and_lands_alone_once_it_parks() -> None:
+    steps = FailingRecheck()
+    pods, paired = await paired_pods(
+        [finishes("Served the items.")],
+        [finishes("Listed them."), finishes("Fixed the lint.")],
+        steps=steps,
+    )
+    steps.landings = pods.landings
+    pods.client_tree.merges = [Merge("rebased")]
+
+    await accept(paired)
+    await eventually(lambda: fix_prompts(paired, "client"), timeout=WAIT)
+
+    [fix] = fix_prompts(paired, "client")
+    assert fix.startswith("The paired work didn't land: Lint failed after rebasing\n\n")
+    assert fix_prompts(paired, "api") == []
+    assert pods.landings == ["api"]
+    await outcome_of(paired.client_connection, RunTasks())
+    await landed(paired)
+
+    assert pods.landings == ["api", "client"]
+    assert merged(pods.api_store) == [paired.pair.provider.task_id]
     await paired.close()

@@ -251,6 +251,7 @@ class WorkLane:
         self._stacked: list[tuple[TaskState, str | None]] = []
         self._tree_lock = asyncio.Lock()  # Held by a task working in the tree, or a landing.
         self._releasing = Background("landing", desk.publish)
+        self._rearming = Background("pair landing", desk.publish)
         self._seated = False  # The run holds a coder's slot, for the task about to run or running.
         # Task id -> the commit it merged into the base, until reported.
         self._landed: dict[str, str] = {}
@@ -320,13 +321,29 @@ class WorkLane:
     def release(self) -> None:
         """Land the work waiting, in the background, as no hold is left, once no task works in
         the tree, unless the session is halted, as lifting the halt does again, or the holds
-        kept are unread, as reading them does, as :meth:`_landable` says."""
-        if self._waiting and not self._gate.halted():
+        kept are unread, as reading them does, as :meth:`_landable` says; and tell the pairs
+        again of the paired work parked, as :meth:`_note_parked_again` does, once it may land."""
+        if self._gate.halted():
+            return
+        if self._waiting:
             self._releasing.start(self._land_waiting())
+        if self._parked and self._find_landing_refusal() is None:
+            self._rearming.start(self._note_parked_again())
 
     async def stop_releasing(self) -> None:
-        """Stop landing the work waiting, if it's landing, and wait for it to stop."""
+        """Stop landing the work waiting, and telling the pairs of the work parked, if either
+        runs, and wait for them to stop."""
         await self._releasing.stop()
+        await self._rearming.stop()
+
+    async def _note_parked_again(self) -> None:
+        """Tell the pair of each paired task whose work is parked, while the pair works, that
+        it's parked, so a pair whose landing a hold or a halt refused checks and lands again."""
+        mail = self._desk.peer_mail
+        for task_id in tuple(self._parked):
+            pairing = await mail.find_pairing(task_id)
+            if pairing is not None:
+                await mail.note_parked(pairing)
 
     def stopped_by_user(self) -> bool:
         """Stop the run going now, as the user asked: cancel the agent's run of its task, which

@@ -4,7 +4,10 @@ check runs in a pod of both sides' containers. A failure gives each side still p
 worded for it, and the pair works on; a pass makes it ``ready``, then ``landing``: the provider
 lands first, then the consumer, its integration check run again first if its work had to move
 onto a base that moved, and the pair is ``landed``. A side that doesn't land sends the pair back
-to working, with the reason told to both sides; a side that landed stays landed."""
+to working, with the reason told to both sides, and gives that side a fix if it needs one to
+land, as after a conflict or a failed recheck; a halt or a hold on merges needs none, as its
+lane tells the pair again that its work is parked once they lift. A side that landed stays
+landed."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -20,10 +23,12 @@ from orbit.agent.domain.pair_integration import (
     POD_START,
     IntegrationFailed,
     Rebase,
+    is_mended_by_fix,
     move_pair,
     start_integrating,
     word_integration_fix,
     word_landing_failed,
+    word_landing_fix,
     word_side_gone,
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
@@ -220,9 +225,19 @@ class PairLandings:
 
     async def _refuse_landing(self, pair: TaskPair, ref: TaskRef, reason: str) -> None:
         """Send ``pair`` back to working as its side ``ref`` didn't land for ``reason``, which
-        both sides are told."""
+        both sides are told, and give ``ref`` a fix, as :meth:`_queue_landing_fix` does."""
         await self._move(pair, "working")
         await self._publish(pair, Notice(message=word_landing_failed(ref.workspace_id, reason)))
+        await self._queue_landing_fix(ref, reason)
+
+    async def _queue_landing_fix(self, ref: TaskRef, reason: str) -> None:
+        """Give the side ``ref`` a fix worded with ``reason``, if its work is still parked and
+        the reason needs one, as a conflict or a failed recheck does, so it parks again; a
+        halt or a hold on merges needs none, as its lane tells the pair it's parked again once
+        they lift."""
+        lane = self._find_lane(ref)
+        if lane is not None and lane.is_parked(ref.task_id) and is_mended_by_fix(reason):
+            await lane.queue_fix(ref.task_id, word_landing_fix(reason))
 
     async def _move(self, pair: TaskPair, state: PairState) -> None:
         """Move ``pair``, as it's kept now, to ``state``, and tell both sides."""

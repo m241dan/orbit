@@ -138,6 +138,22 @@ def word_landing_failed(workspace_id: str, reason: str) -> str:
     return f"The paired work in {workspace_id} didn't land, so the pair works on: {reason}"
 
 
+def is_mended_by_fix(reason: str) -> bool:
+    """Whether a paired side whose work didn't land for ``reason`` needs a fix to land: not
+    for a halt or a hold on merges, as lifting them tries the landing again."""
+    return reason not in (LANDING_HALTED, LANDING_HELD)
+
+
+def word_landing_fix(reason: str) -> str:
+    """The prompt of the fix a paired side gets when its work, parked again, didn't land for
+    ``reason``, such as a conflict on the base or a recheck that failed there."""
+    return (
+        f"The paired work didn't land: {reason}\n\n"
+        "Fix your side's work so it lands on the base as it is now; the pair's integration "
+        "check runs again once it's parked."
+    )
+
+
 def word_side_gone(workspace_id: str) -> str:
     """Why a pair's side in ``workspace_id`` takes no part: the workspace isn't served with the
     pair's session open, or runs no work lane."""

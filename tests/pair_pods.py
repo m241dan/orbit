@@ -8,6 +8,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from typing import Any
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
@@ -85,11 +86,16 @@ class PodSide:
 
 
 def pod_side(
-    workspace_id: str, runtime: FakeBuildRuntime, steps: PlacedSteps, landings: list[str]
+    workspace_id: str,
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    landings: list[str],
+    **options: Any,
 ) -> PodSide:
     """The workspace ``workspace_id`` running its turns, its steps and its pairs' pods through
     ``runtime``, its Lint check and integration steps through ``steps``, its merges noted in
-    ``landings``, its contracts' files under ``/state/contracts``."""
+    ``landings``, its contracts' files under ``/state/contracts``, with the other ``options``
+    :func:`side` takes."""
     tree, store = SideTree(workspace_id, landings), FakeStore()
     mirror = f"/state/mirrors/{workspace_id}.git"
 
@@ -111,6 +117,7 @@ def pod_side(
         gateway=GatewayLink(runtime, "orbit", workspace_id),
         containers=TurnContainers(FakeIdentityStates(), slices, ON.bootstrap_image),
         habitat_runtime=runtime,
+        **options,
     )
     return PodSide(made, tree, store)
 

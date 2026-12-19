@@ -25,8 +25,10 @@ from orbit.protocol import Event, MergeHold, TaskMerged, TaskSpec
 from tests.agent_fakes import ROLES, FakeHalt, FakeStore, checking, claims_done, desk_for
 from tests.habitat_fakes import PlacedSteps
 from tests.history_tree import ROOT, HistoryTree
+from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import NO_REVIEW, STRESS
 from tests.pair_pods import PairedMail
+from tests.waiting import eventually
 
 
 @dataclass
@@ -187,6 +189,36 @@ async def test_parked_work_doesnt_land_while_merges_may_be_held() -> None:
 
     assert await parked.lane.land_parked(parked.paired) == LANDING_HELD
     assert parked.lane.is_parked(parked.paired)
+
+
+async def test_releasing_the_lane_tells_the_pair_again_that_its_work_is_parked() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+
+    parked.lane.release()
+
+    await eventually(lambda: parked.mail.parked == [parked.paired, parked.paired])
+
+
+async def test_releasing_the_lane_while_merges_may_be_held_tells_the_pair_nothing() -> None:
+    parked = parking(("src/api.py",), held=True)
+    await parked.run()
+
+    parked.lane.release()
+
+    assert await quiet_within(1.0)
+    assert parked.mail.parked == [parked.paired]
+
+
+async def test_releasing_the_lane_tells_a_pair_that_no_longer_works_nothing() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    parked.mail.paired.clear()
+
+    parked.lane.release()
+
+    assert await quiet_within(1.0)
+    assert parked.mail.parked == [parked.paired]
 
 
 async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again() -> None:

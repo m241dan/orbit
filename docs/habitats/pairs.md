@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Paired tasks
-description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, the pair-integration hold that parks each side's verified work, the integration check in a pod of both sides' containers, the fixes a failing check gives both sides, the landing order, provider first, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
+description: Pairs of tasks in two workspaces that land together, how the planner proposes one with propose_paired_task and its refusals, accepting and removing both drafts together, editing a draft's contract, their states, the contract each change makes a new version of and how a contract is checked, the contract in each paired coder's brief and mounted read-only, the peer mail its coders send with send_to_peer and read with check_peer, the line saying mail waits, the contract changes a coder asks for with request_contract_change and the planner makes with revise_contract, each side told the diff, contract_revisions and the escalation that stops both sides, the pair-integration hold that parks each side's verified work, the integration check in a pod of both sides' containers, the fixes a failing check gives both sides, the landing order, provider first, what re-arms a refused landing, and how pairs are stored in the SQLite store and deleted when either side's workspace is purged.
 covers:
   - src/orbit/agent/domain/pairs.py
   - src/orbit/agent/domain/pair_proposals.py
@@ -392,6 +392,18 @@ or, for work that no longer applies on the base, `The paired work no longer appl
 the base, so it stays parked under its ref.` If the provider didn't land, the consumer stays
 parked; once the provider has landed it stays landed, as landings in two repositories aren't
 atomic, and the next check after the consumer parks again lands only the consumer.
+
+What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
+
+- A hold on merges or a halt needs no fix. When the side's lane is released, as the last hold
+  on merges lifts or the session's halt does (`WorkLane.release`), and its work may land, it
+  tells the pair again of each paired task whose work is parked, while the pair works
+  (`PeerMail.note_parked`), so the check runs again and the pair lands.
+- Any other reason that leaves the side's work parked, such as a conflict on the base or a
+  recheck that failed there, gives that side a fix, queued as a failing check's is, worded
+  with the reason (`word_landing_fix`): `The paired work didn't land: <reason>`, then asking it
+  to fix its work so it lands on the base as it is now. Its verified work parks again, and the
+  check runs again.
 
 ## Peer messages
 
