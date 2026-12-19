@@ -236,8 +236,11 @@ names, or `cgr.dev/chainguard` when it's unset or blank, as `podman-compose buil
 a host that reaches only a mirror builds them too; takes orbit's as
 `podman-compose build orbit` left it; and loads each with
 `podman save <image> | podman-compose exec -T runner podman load`, stopping on the first that
-fails, and saying so first if the runner isn't up or orbit's image was never built. setup.sh runs
-it; run it again after each rebuild:
+fails, and saying so first if the runner isn't up or orbit's image was never built. Each load
+moves a `latest` tag, leaving the image it named dangling in `runner-storage`, so once all three
+have loaded it runs `podman-compose exec -T runner podman image prune -f`, which removes the
+dangling images only, keeping every image a container or kept habitat uses, so the runner's
+storage doesn't grow with each rebuild. setup.sh runs it; run it again after each rebuild:
 
 ```sh
 podman-compose build && podman-compose up -d && deploy/load-images.sh

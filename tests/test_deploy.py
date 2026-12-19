@@ -2108,3 +2108,21 @@ def test_load_images_stops_when_a_load_fails(tmp_path: Path) -> None:
     run = run_load_images(tmp_path, failing="podman load")
     assert run.status != 0
     assert len([command for command in run.commands if command.endswith("podman load")]) == 1
+
+
+PRUNE = "podman-compose exec -T runner podman image prune -f"
+
+
+def test_load_images_prunes_the_runners_dangling_images_after_all_three_loads(
+    tmp_path: Path,
+) -> None:
+    run = run_load_images(tmp_path)
+    assert run.status == 0, run.output
+    assert run.commands[-1] == PRUNE
+    assert run.commands.count(PRUNE) == 1
+
+
+def test_load_images_prunes_nothing_when_a_load_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="podman load")
+    assert run.status != 0
+    assert PRUNE not in run.commands

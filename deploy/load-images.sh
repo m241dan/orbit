@@ -5,7 +5,8 @@
 # the habitat builder run on. It builds the last two first, pulling Chainguard's images from the
 # registry ORBIT_CHAINGUARD_REGISTRY in .env names, or cgr.dev/chainguard, as compose.yaml builds
 # orbit's, and takes orbit's as `podman-compose build orbit` left it. Run it from anywhere, with
-# the runner up, after setup.sh and after each rebuild:
+# the runner up, after setup.sh and after each rebuild; it then prunes the images the loads left
+# dangling in the runner:
 #
 #   deploy/load-images.sh
 #
@@ -47,4 +48,7 @@ for image in localhost/orbit:latest localhost/orbit-tools:latest localhost/orbit
     printf 'Loading %s into the runner…\n' "$image"
     podman save "$image" | podman-compose exec -T runner podman load
 done
+# Each load moves the latest tags, leaving the images they named dangling in runner-storage; prune
+# only those, so images that containers or kept habitats use stay.
+podman-compose exec -T runner podman image prune -f
 printf '%s\n' "Loaded orbit's images into the runner."
