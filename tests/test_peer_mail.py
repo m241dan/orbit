@@ -7,13 +7,12 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.agent_task import task_brief
-from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PairSideName, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import (
     NO_MAIL,
     NO_TEXT,
     PAIR_GONE,
     Pairing,
-    PairSideName,
     add_mail_waiting,
     describe_message,
     find_first_fixed,

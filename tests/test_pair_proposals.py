@@ -16,7 +16,6 @@ from orbit.agent.domain.pair_proposals import (
     accept_pair,
     alias_sides,
     describe_pair,
-    find_other_side,
     find_side_habitat,
     give_up_pair,
     name_contract_workspaces,
@@ -117,12 +116,6 @@ def test_a_pair_started_is_a_draft_with_its_provider_as_proposed() -> None:
     assert (here.state, here.messages_used, here.revisions_used) == ("draft", 0, 0)
     assert (here.provider, here.consumer) == (API, CLIENT)
     assert (there.provider, there.consumer, there.owner_workspace_id) == (CLIENT, API, "api")
-
-
-def test_the_other_side_of_a_pair_is_the_side_not_given() -> None:
-    pair = start_pair(("p1", "c1"), API, CLIENT, "this")
-    assert find_other_side(pair, API) == CLIENT
-    assert find_other_side(pair, CLIENT) == API
 
 
 def test_a_pair_is_described_as_it_stands_at_its_contracts_version() -> None:

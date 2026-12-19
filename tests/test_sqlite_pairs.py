@@ -11,9 +11,9 @@ import pytest
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.pairs import (
     Contract,
+    IntegrationService,
     IntegrationStep,
     PeerMessage,
-    ServiceSide,
     TaskPair,
     TaskRef,
 )
@@ -52,7 +52,7 @@ def make_contract(pair_id: str, version: int) -> Contract:
         text=f"Version {version}: GET /items returns the items.",
         files={"api/openapi.yaml": "openapi: 3.1.0\n", "README.md": "é\n"},
         services=(
-            ServiceSide("api", ("uv", "run", "serve"), 8000, "http://localhost:8000/health"),
+            IntegrationService("api", ("uv", "run", "serve"), 8000, "http://localhost:8000/health"),
         ),
         steps=(IntegrationStep("client", ("npm", "test"), {"API": "http://localhost:8000"}),),
     )

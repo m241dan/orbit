@@ -2,7 +2,8 @@
 fault, when a pair's contract changes run out, the order its sides land in, how a peer message
 is cut, and the diff between two versions of a contract."""
 
-from typing import Any
+from dataclasses import replace
+from typing import Any, get_args
 
 import pytest
 
@@ -21,16 +22,21 @@ from orbit.agent.domain.pairs import (
     Contract,
     ContractRefused,
     ContractTerms,
+    IntegrationService,
     IntegrationStep,
-    ServiceSide,
+    PairSideName,
     TaskPair,
     TaskRef,
     choose_landing_order,
     cut_message,
     diff_contracts,
+    find_other_side,
     is_spent,
+    is_working,
+    name_side,
     read_contract,
 )
+from orbit.protocol import PairState
 
 WORKSPACES = ("api", "client")
 
@@ -78,7 +84,7 @@ def test_a_valid_contract_is_read_into_its_terms() -> None:
         text="GET /items returns the items.",
         files={"api/openapi.yaml": "openapi: 3.1.0\n"},
         services=(
-            ServiceSide("api", ("uv", "run", "serve"), 8000, "http://localhost:8000/health"),
+            IntegrationService("api", ("uv", "run", "serve"), 8000, "http://localhost:8000/health"),
         ),
         steps=(IntegrationStep("client", ("npm", "test"), {"API": "http://localhost:8000"}),),
     )
@@ -299,6 +305,38 @@ def test_a_pairs_contract_changes_run_out_at_the_change_that_reaches_the_limit(
     limit: int, used: int, spent: bool
 ) -> None:
     assert is_spent(make_pair(used), limit) is spent
+
+
+SIDES = [
+    (state, task, side, other)
+    for state in get_args(PairState)
+    for task, side, other in ((PROVIDER, "provider", CONSUMER), (CONSUMER, "consumer", PROVIDER))
+]
+
+
+@pytest.mark.parametrize(("state", "task", "side", "other"), SIDES)
+def test_a_task_is_named_by_its_side_of_the_pair_in_any_state(
+    state: PairState, task: TaskRef, side: PairSideName, other: TaskRef
+) -> None:
+    assert name_side(replace(make_pair(0), state=state), task) == side
+
+
+@pytest.mark.parametrize(("state", "task", "side", "other"), SIDES)
+def test_the_other_side_of_a_pair_is_the_side_not_given_in_any_state(
+    state: PairState, task: TaskRef, side: PairSideName, other: TaskRef
+) -> None:
+    assert find_other_side(replace(make_pair(0), state=state), task) == other
+
+
+@pytest.mark.parametrize(
+    ("state", "working"), [(state, state == "working") for state in get_args(PairState)]
+)
+def test_a_pair_works_only_in_the_working_state(state: PairState, working: bool) -> None:
+    assert is_working(replace(make_pair(0), state=state)) is working
+
+
+def test_no_pair_isnt_working() -> None:
+    assert not is_working(None)
 
 
 def test_the_provider_lands_before_the_consumer() -> None:

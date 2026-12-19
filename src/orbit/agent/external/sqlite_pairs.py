@@ -16,9 +16,9 @@ from pydantic import TypeAdapter, ValidationError
 
 from orbit.agent.domain.pairs import (
     Contract,
+    IntegrationService,
     IntegrationStep,
     PeerMessage,
-    ServiceSide,
     TaskPair,
     TaskRef,
 )
@@ -57,7 +57,7 @@ _MESSAGE_COLUMNS = (
 _PAIR = TypeAdapter(TaskPair)
 _CONTRACT = TypeAdapter(Contract)
 _MESSAGE = TypeAdapter(PeerMessage)
-_SERVICES = TypeAdapter(tuple[ServiceSide, ...])
+_SERVICES = TypeAdapter(tuple[IntegrationService, ...])
 _STEPS = TypeAdapter(tuple[IntegrationStep, ...])
 _OF_WORKSPACE = """SELECT id FROM task_pairs
     WHERE owner_workspace_id = :workspace OR provider_workspace_id = :workspace

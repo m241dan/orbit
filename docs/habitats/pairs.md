@@ -118,10 +118,12 @@ A pair (`TaskPair`, in `orbit.agent.domain.pairs`) holds:
 - `id`, and `owner_workspace_id`: the workspace whose planner proposed it and decides on it.
 - `provider` and `consumer`: its two tasks, each a `TaskRef` (`workspace_id`, `session_id`,
   `task_id`). The
-  provider lands first, then the consumer (`choose_landing_order`).
+  provider lands first, then the consumer (`choose_landing_order`). `name_side(pair, task)`
+  says which side a task is (`PairSideName`) and `find_other_side(pair, task)` gives the other.
 - `contract_id`: its contract.
 - `state`: `draft`, `working`, `integrating`, `ready`, `landing`, `landed`, `escalated` or
-  `given_up` (`PairState`, in `orbit.protocol`).
+  `given_up` (`PairState`, in `orbit.protocol`). Only a `working` pair (`is_working`) carries
+  its sides' mail and their requests to change its contract.
 - `messages_used` and `revisions_used`: the peer messages its sides sent and the changes made
   to its contract after the first version.
 
@@ -130,7 +132,7 @@ A pair (`TaskPair`, in `orbit.agent.domain.pairs`) holds:
 A contract (`Contract`) is versioned: each change makes a new `version` of the same `id`,
 numbered from 1, kept beside the others. Each version has its prose, `text`; its `files`, by
 path relative to the repository; the `services` its integration check starts
-(`ServiceSide`: the `workspace_id` it runs in, its `command`, program first, its `port` and its
+(`IntegrationService`: the `workspace_id` it runs in, its `command`, program first, its `port` and its
 `ready` URL); and the `steps` it then runs, in order (`IntegrationStep`: `workspace_id`,
 `command` and `env`).
 

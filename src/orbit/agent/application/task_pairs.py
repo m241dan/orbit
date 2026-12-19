@@ -51,7 +51,6 @@ from orbit.agent.domain.pair_proposals import (
     accept_pair,
     alias_sides,
     describe_pair,
-    find_other_side,
     give_up_pair,
     name_contract_workspaces,
     read_pair_proposal,
@@ -69,6 +68,7 @@ from orbit.agent.domain.pairs import (
     TaskPair,
     TaskRef,
     diff_contracts,
+    find_other_side,
     read_contract,
 )
 from orbit.agent.domain.peer_mail import (

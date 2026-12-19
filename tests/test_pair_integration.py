@@ -46,8 +46,8 @@ from orbit.agent.domain.pair_integration import (
 )
 from orbit.agent.domain.pairs import (
     Contract,
+    IntegrationService,
     IntegrationStep,
-    ServiceSide,
     TaskPair,
     TaskRef,
 )
@@ -75,7 +75,7 @@ from tests.waiting import eventually
 
 API = TaskRef("api", "s1", "1")
 CLIENT = TaskRef("client", "s1", "7")
-SERVICE = ServiceSide("api", ("serve",), 8000, "http://localhost:8000/health")
+SERVICE = IntegrationService("api", ("serve",), 8000, "http://localhost:8000/health")
 STEP = IntegrationStep("client", ("npm", "test"), {})
 CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (SERVICE,), (STEP,))
 PAIR = TaskPair("p1", "api", API, CLIENT, "k1", "working", 0, 0)

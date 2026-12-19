@@ -259,11 +259,6 @@ def revise_contract(
     return replace(write_first_contract(pair, terms), version=latest.version + 1)
 
 
-def find_other_side(pair: TaskPair, task: TaskRef) -> TaskRef:
-    """The side of ``pair`` that isn't ``task``."""
-    return pair.consumer if task == pair.provider else pair.provider
-
-
 def describe_pair(pair: TaskPair, contract_version: int) -> PairChanged:
     """The event telling of ``pair`` as it now stands, its contract at ``contract_version``."""
     return PairChanged(

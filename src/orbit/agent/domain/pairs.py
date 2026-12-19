@@ -1,6 +1,7 @@
 """Pairs of tasks, two tasks in two workspaces whose changes land together: the pair, its
 contract, which each change makes a new version of, and the messages its sides send through
-orbit; a ``propose_paired_task`` or ``revise_contract`` call's contract read or refused, when
+orbit; which side a task is, the other side and whether the pair works; a
+``propose_paired_task`` or ``revise_contract`` call's contract read or refused, when
 its changes run out, the order its sides land in, how a message is cut, and the diff between
 two versions of its contract."""
 
@@ -8,7 +9,7 @@ import difflib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self, TypeIs
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -64,6 +65,10 @@ WORKSPACE_BYTES = 256
 
 _CUT = "\n[… cut]"
 
+PairSideName = Literal["provider", "consumer"]
+"""Which side of its pair a task is: the ``provider``, which lands first, or the
+``consumer``."""
+
 
 @dataclass(frozen=True)
 class TaskRef:
@@ -76,7 +81,7 @@ class TaskRef:
 
 
 @dataclass(frozen=True)
-class ServiceSide:
+class IntegrationService:
     """A service a contract's integration check starts before its steps: ``command``, its
     program first, run in the workspace ``workspace_id``'s container, listening on ``port`` and
     ready once its ``ready`` URL answers."""
@@ -104,7 +109,7 @@ class ContractTerms:
 
     text: str
     files: Mapping[str, str] = field(hash=False)
-    services: tuple[ServiceSide, ...]
+    services: tuple[IntegrationService, ...]
     steps: tuple[IntegrationStep, ...]
 
 
@@ -119,7 +124,7 @@ class Contract:
     version: int
     text: str
     files: Mapping[str, str] = field(hash=False)
-    services: tuple[ServiceSide, ...]
+    services: tuple[IntegrationService, ...]
     steps: tuple[IntegrationStep, ...]
 
 
@@ -162,6 +167,23 @@ class ContractRefused:
 
     argument: str
     reason: str
+
+
+def name_side(pair: TaskPair, task: TaskRef) -> PairSideName:
+    """Which side of ``pair`` ``task`` is: the ``provider`` if it's the pair's provider, else
+    the ``consumer``."""
+    return "provider" if task == pair.provider else "consumer"
+
+
+def find_other_side(pair: TaskPair, task: TaskRef) -> TaskRef:
+    """The side of ``pair`` that isn't ``task``."""
+    return pair.consumer if task == pair.provider else pair.provider
+
+
+def is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
+    """Whether there's ``pair`` and it works, so its sides may mail each other and ask for
+    changes to its contract."""
+    return pair is not None and pair.state == "working"
 
 
 def is_spent(pair: TaskPair, contract_revisions: int) -> bool:
@@ -342,7 +364,7 @@ def read_contract(
         text=contract.text,
         files=dict(contract.files),
         services=tuple(
-            ServiceSide(service.workspace, service.command, service.port, service.ready)
+            IntegrationService(service.workspace, service.command, service.port, service.ready)
             for service in contract.services
         ),
         steps=tuple(
@@ -362,7 +384,7 @@ def _refuse(error: ValidationError) -> ContractRefused:
 def _check_workspaces(terms: ContractTerms, workspaces: tuple[str, str]) -> ContractRefused | None:
     """Why ``terms`` are refused if a service or step is in a workspace other than the two
     ``workspaces``; none if each is in one of them."""
-    sides: Sequence[tuple[str, Sequence[ServiceSide | IntegrationStep]]] = (
+    sides: Sequence[tuple[str, Sequence[IntegrationService | IntegrationStep]]] = (
         ("services", terms.services),
         ("steps", terms.steps),
     )

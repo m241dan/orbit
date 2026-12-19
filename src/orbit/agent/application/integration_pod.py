@@ -28,7 +28,7 @@ from orbit.agent.domain.pair_integration import (
     word_not_ready,
     word_service_exit,
 )
-from orbit.agent.domain.pairs import Contract, IntegrationStep, ServiceSide
+from orbit.agent.domain.pairs import Contract, IntegrationService, IntegrationStep
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import shielded
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -109,7 +109,7 @@ class IntegrationPod:
         return None
 
     async def _start_service(
-        self, services: AsyncExitStack, started: _Started, service: ServiceSide
+        self, services: AsyncExitStack, started: _Started, service: IntegrationService
     ) -> IntegrationFailed | None:
         """Start ``service`` in ``started``'s container, kept running in ``services``, and wait
         until it's ready; returns why it failed, none once it's ready."""
@@ -126,7 +126,7 @@ class IntegrationPod:
         return None if ready is None else IntegrationFailed(name, workspace, ready)
 
     async def _wait_ready(
-        self, started: _Started, service: ServiceSide, process: RunningProcess
+        self, started: _Started, service: IntegrationService, process: RunningProcess
     ) -> str | None:
         """Ask whether ``service``, running as ``process``, is ready, from ``started``'s
         container, every :data:`READY_POLL` until it is; returns why it never was: it exited,
@@ -141,7 +141,7 @@ class IntegrationPod:
             await self._sleep(READY_POLL)
         return word_not_ready(service)
 
-    async def _is_ready(self, started: _Started, service: ServiceSide) -> bool:
+    async def _is_ready(self, started: _Started, service: IntegrationService) -> bool:
         """Whether ``service``'s ``ready`` URL answers 2xx, asked once in ``started``'s
         container."""
         probe = build_ready_probe(service.ready)

@@ -10,7 +10,8 @@ from typing import Any, Final, Literal
 
 from orbit.agent.domain.pair_proposals import (
     OTHER_SIDE,
-    THIS_SIDE,
+    SideAddress,
+    alias_sides,
     name_contract_workspaces,
 )
 from orbit.agent.domain.pairs import (
@@ -22,7 +23,9 @@ from orbit.agent.domain.pairs import (
     TaskRef,
     cut_message,
     diff_contracts,
+    find_other_side,
     is_spent,
+    is_working,
 )
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -138,7 +141,7 @@ def read_change_request(arguments: Mapping[str, Any]) -> ChangeRequest | Argumen
 def check_requestable(pair: TaskPair | None) -> str | None:
     """Why a change to ``pair``'s contract, the asker's pair as just loaded, can't be asked
     for: :data:`REQUEST_GONE` when there's no pair or it no longer works; none if it can."""
-    return None if pair is not None and pair.state == "working" else REQUEST_GONE
+    return None if is_working(pair) else REQUEST_GONE
 
 
 def word_change_request(pairing: Pairing, request: ChangeRequest) -> str:
@@ -181,9 +184,13 @@ def name_revision_workspaces(revision: Revision, pair: TaskPair) -> dict[str, An
     """``revision``'s contract with each service's and step's ``workspace`` given as ``this``,
     the owner's, or ``other``, the other side's, replaced by ``pair``'s workspace id it
     names."""
-    owner = pair.owner_workspace_id
-    other = pair.consumer if pair.provider.workspace_id == owner else pair.provider
-    aliases = {THIS_SIDE: owner, OTHER_SIDE: other.workspace_id}
+    owner = (
+        pair.provider if pair.provider.workspace_id == pair.owner_workspace_id else pair.consumer
+    )
+    other = find_other_side(pair, owner)
+    aliases = alias_sides(
+        SideAddress(owner.workspace_id, None), SideAddress(other.workspace_id, None), OTHER_SIDE
+    )
     return name_contract_workspaces(revision.contract, aliases)
 
 

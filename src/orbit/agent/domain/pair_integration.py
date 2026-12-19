@@ -11,7 +11,7 @@ from typing import Literal
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.mounts import CONTRACT_TARGET
-from orbit.agent.domain.pairs import IntegrationStep, ServiceSide, TaskPair
+from orbit.agent.domain.pairs import IntegrationService, IntegrationStep, TaskPair
 from orbit.agent.domain.step_images import build_step_spec
 from orbit.protocol import PAIR_INTEGRATION, MergeHold, PairState
 
@@ -96,12 +96,12 @@ def name_step(number: int, step: IntegrationStep) -> str:
     return f"step {number} ({shlex.join(step.command)})"
 
 
-def name_service(service: ServiceSide) -> str:
+def name_service(service: IntegrationService) -> str:
     """What the integration check's ``service`` is called."""
     return f"service {shlex.join(service.command)}"
 
 
-def word_not_ready(service: ServiceSide) -> str:
+def word_not_ready(service: IntegrationService) -> str:
     """Why ``service`` failed the check: its ``ready`` URL never answered."""
     seconds = int(READY_POLL.total_seconds() * READY_TRIES)
     return f"It didn't answer {service.ready} within {seconds} seconds."

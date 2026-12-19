@@ -4,25 +4,25 @@ sends the other side and reads, and the line telling it mail waits."""
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal, TypeIs
+from typing import Any, TypeIs
 
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import (
     PEER_MESSAGE_BYTES,
     Contract,
+    PairSideName,
     PeerMessage,
     TaskPair,
     TaskRef,
     cut_message,
+    find_other_side,
+    is_working,
+    name_side,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import PeerMessageSent
 from orbit.wording import counted
-
-PairSideName = Literal["provider", "consumer"]
-"""Which side of its pair a task is: the ``provider``, which lands first, or the
-``consumer``."""
 
 NO_MAIL = "No peer messages."
 """What ``check_peer`` says when no message waits."""
@@ -48,15 +48,9 @@ class Pairing:
 def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pairing | None:
     """``task``'s place in ``pair``, bound by ``contract``, while the pair works; none for no
     pair or one that doesn't work."""
-    if not _is_working(pair):
+    if not is_working(pair):
         return None
-    side: PairSideName = "provider" if task == pair.provider else "consumer"
-    return Pairing(pair, task, side, contract)
-
-
-def _is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
-    """Whether there's ``pair`` and it works, so its sides may mail each other."""
-    return pair is not None and pair.state == "working"
+    return Pairing(pair, task, name_side(pair, task), contract)
 
 
 def is_escalated(pair: TaskPair | None) -> TypeIs[TaskPair]:
@@ -108,9 +102,9 @@ def write_mail(
     ``pairing``'s task to the other side of ``pair``, its pair as just loaded, at ``sent_at``,
     and the pair counting it; or :data:`PAIR_GONE` when there's no pair or it no longer
     works."""
-    if not _is_working(pair):
+    if not is_working(pair):
         return ArgumentsRefused(PAIR_GONE)
-    other = pair.consumer if pairing.side == "provider" else pair.provider
+    other = find_other_side(pair, pairing.task)
     message = PeerMessage(
         message_id, pair.id, pairing.task, other, "mail", cut_message(text), sent_at
     )
@@ -152,7 +146,7 @@ def word_mail(messages: Sequence[PeerMessage], pair: TaskPair) -> str:
 
 def _word_message(message: PeerMessage, pair: TaskPair) -> str:
     """``message``, of ``pair``, headed with when and from which side it was sent."""
-    side = "provider" if message.from_task == pair.provider else "consumer"
+    side = name_side(pair, message.from_task)
     when = message.sent_at.strftime("%Y-%m-%d %H:%M:%S %Z").rstrip()
     return f"From the {side} side, at {when}:\n{message.text}"
 
