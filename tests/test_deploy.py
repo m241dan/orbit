@@ -1476,9 +1476,51 @@ def test_the_smoke_script_checks_the_stacks_web_app_through_nginx_once_healthy()
     assert "*'\"wss://orbit:7433/\"'*) ;;" in smoke
 
 
-def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> str:
-    """The URLs ``deploy/smoke.sh stack`` curls, run from a copy of ``deploy/`` beside
-    ``env_file`` as its ``.env``, with stand-in podman and curl and ``environment`` added."""
+STANDIN_PODMAN = """#!/bin/sh
+case "$*" in
+    *service=runner*) echo "${STANDIN_RUNNER-Up 2 minutes}" ;;
+    *) echo 'Up 1 minute (healthy)' ;;
+esac
+"""
+"""A stand-in podman: each service healthy, and the runner as ``STANDIN_RUNNER`` says."""
+
+STANDIN_COMPOSE = """#!/bin/sh
+echo "$(basename "$PWD") $*" >> "$STANDIN_LOGS/compose.log"
+case "$*" in
+    *"sh -c"*) cat >> "$STANDIN_LOGS/written.log" ;;
+    *"habitat build"*) exit "${STANDIN_BUILD:-0}" ;;
+    *"batch start"*)
+        if [ -n "${STANDIN_HANG:-}" ]; then exec sleep "$STANDIN_HANG"; fi
+        exit "${STANDIN_START:-0}" ;;
+    *"batch status"*)
+        echo 'smoke-1 · finished · 1 done'
+        echo "/projects/orbit · stage 1/1 Smoke test · ${STANDIN_STATE:-done} · phase 1" ;;
+    *"podman ps"*) printf '%s' "${STANDIN_LEFTOVER:-}" ;;
+esac
+"""
+"""A stand-in podman-compose, logging each call with the directory it ran in and what it was
+given to write: the habitat builds with ``STANDIN_BUILD``'s status, the batch starts with
+``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, its repository is in
+``STANDIN_STATE``, and the runner's containers are ``STANDIN_LEFTOVER``."""
+
+
+@dataclass(frozen=True)
+class StackRun:
+    """How ``deploy/smoke.sh stack`` ran: its ``status``, its ``output`` and ``errors``, the URLs
+    it curled, the podman-compose calls it made, each after the directory it ran in, and what
+    those calls were given to write."""
+
+    status: int
+    output: str
+    errors: str
+    curled: list[str]
+    composed: list[str]
+    written: str
+
+
+def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> StackRun:
+    """How ``deploy/smoke.sh stack`` ran from a copy of ``deploy/`` beside ``env_file`` as its
+    ``.env``, with stand-in podman, podman-compose and curl and ``environment`` added."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
@@ -1486,24 +1528,51 @@ def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str,
         (deploy / ".env").write_text(env_file)
     tools = tmp_path / "bin"
     tools.mkdir()
-    calls = tmp_path / "curl.log"
-    (tools / "podman").write_text("#!/bin/sh\necho 'Up 1 minute (healthy)'\n")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (tools / "podman").write_text(STANDIN_PODMAN)
+    (tools / "podman-compose").write_text(STANDIN_COMPOSE)
     (tools / "curl").write_text(
-        f'#!/bin/sh\nfor arg; do last=$arg; done\necho "$last" >> {shlex.quote(str(calls))}\n'
+        "#!/bin/sh\nfor arg; do last=$arg; done\n"
+        f'echo "$last" >> {shlex.quote(str(logs / "curl.log"))}\n'
         'echo \'{"control_plane": "wss://orbit:7433/"}\'\n'
     )
-    for tool in ("podman", "curl"):
+    for tool in ("podman", "podman-compose", "curl"):
         (tools / tool).chmod(0o755)
     path = f"{tools}{os.pathsep}{os.environ['PATH']}"
-    clean = {name: value for name, value in os.environ.items() if name != "ORBIT_WEB_PORT"}
-    subprocess.run(
+    unset = {"ORBIT_WEB_PORT", "ORBIT_PROJECTS", "SMOKE_REPOSITORY", "SMOKE_TASK_TIMEOUT"}
+    clean = {name: value for name, value in os.environ.items() if name not in unset}
+    ran = subprocess.run(
         ["bash", str(deploy / "smoke.sh"), "stack"],
-        env={**clean, "PATH": path, **environment},
-        check=True,
+        env={**clean, "PATH": path, "STANDIN_LOGS": str(logs), **environment},
         capture_output=True,
+        text=True,
         timeout=30,
     )
-    return calls.read_text()
+
+    def read(name: str) -> str:
+        return (logs / name).read_text() if (logs / name).exists() else ""
+
+    return StackRun(
+        ran.returncode,
+        ran.stdout,
+        ran.stderr,
+        read("curl.log").splitlines(),
+        read("compose.log").splitlines(),
+        read("written.log"),
+    )
+
+
+SMOKE_PROJECTS = {"ORBIT_PROJECTS": "/projects"}
+"""The projects folder the stack runs below have, as deploy/.env would set it."""
+
+
+def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> str:
+    """The URLs ``deploy/smoke.sh stack`` curls, run as :func:`run_stack` does, with a projects
+    folder, asserting it passes."""
+    ran = run_stack(tmp_path, env_file, {**SMOKE_PROJECTS, **environment})
+    assert ran.status == 0, ran.errors
+    return "".join(f"{url}\n" for url in ran.curled)
 
 
 def test_the_smoke_stack_check_targets_the_web_port_deploy_env_sets(tmp_path: Path) -> None:
@@ -2304,3 +2373,96 @@ def test_a_test_podman_drop_in_back_on_a_network_is_caught(old: str, new: str) -
     edited = HABITAT_DEV.replace(old, new)
     assert edited != HABITAT_DEV
     assert read_test_podman_isolation(edited) != TEST_PODMAN_ISOLATION
+
+
+def test_the_smoke_stack_check_proves_the_habitat_runs_a_task_and_checks_the_runner(
+    tmp_path: Path,
+) -> None:
+    ran = run_stack(tmp_path, "ORBIT_PROJECTS=/projects\n", {})
+    assert ran.status == 0, ran.errors
+    assert "PASS stack" in ran.output
+    calls = [call.removeprefix("deploy ") for call in ran.composed]
+    assert calls[0] == "exec -T orbit orbit habitat build /projects/orbit"
+    assert re.fullmatch(
+        r"exec -T orbit orbit batch start /tmp/orbit-smoke-\d+/batch\.toml --follow", calls[3]
+    )
+    assert re.fullmatch(r"exec -T orbit orbit batch status smoke-\d+", calls[4])
+    assert calls[5] == "exec -T runner podman ps --filter label=orbit.started-by=serve -q"
+    assert all(call.startswith("deploy ") for call in ran.composed)
+
+
+def test_the_smoke_stack_task_is_a_one_stage_batch_over_the_repository(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, SMOKE_PROJECTS)
+    assert ran.written.startswith("/projects/orbit\n")
+    batch = tomllib.loads(ran.written.removeprefix("/projects/orbit\n"))
+    assert batch["repos"] == "repos.txt"
+    [stage] = batch["stages"]
+    assert "'smoke test' to docs/log.md" in stage["goal"]
+
+
+def test_the_smoke_stack_check_takes_the_repository_smoke_repository_names(
+    tmp_path: Path,
+) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "SMOKE_REPOSITORY": "/elsewhere/orbit"})
+    assert ran.composed[0] == "deploy exec -T orbit orbit habitat build /elsewhere/orbit"
+
+
+def test_the_smoke_stack_check_fails_without_a_repository(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {})
+    assert ran.status == 1
+    assert "FAIL stack" in ran.output
+    assert "set SMOKE_REPOSITORY" in ran.errors
+    assert ran.composed == []
+
+
+def test_the_smoke_stack_check_fails_when_the_runner_is_down(tmp_path: Path) -> None:
+    ran = run_stack(
+        tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_RUNNER": "Exited (1) 2 minutes ago"}
+    )
+    assert ran.status == 1
+    assert "the runner isn't up" in ran.errors
+    assert ran.composed == []
+
+
+def test_the_smoke_stack_check_fails_when_the_habitat_isnt_proven(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_BUILD": "1"})
+    assert ran.status == 1
+    assert "orbit habitat build /projects/orbit didn't prove its habitat" in ran.errors
+    assert not [call for call in ran.composed if "batch" in call]
+
+
+def test_the_smoke_stack_check_fails_when_the_batch_fails(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_START": "1"})
+    assert ran.status == 1
+    assert "--follow failed with status 1" in ran.errors
+
+
+def test_the_smoke_stack_check_fails_when_the_task_doesnt_land(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATE": "failed: no plan"})
+    assert ran.status == 1
+    assert "didn't land: orbit batch status" in ran.errors
+
+
+def test_the_smoke_stack_check_stops_waiting_for_the_task_at_its_timeout(tmp_path: Path) -> None:
+    ran = run_stack(
+        tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_HANG": "20", "SMOKE_TASK_TIMEOUT": "1"}
+    )
+    assert ran.status == 1
+    assert "didn't land within 1 seconds (SMOKE_TASK_TIMEOUT)" in ran.errors
+
+
+def test_the_smoke_stack_check_refuses_a_timeout_that_isnt_whole_seconds(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "SMOKE_TASK_TIMEOUT": "30m"})
+    assert ran.status == 1
+    assert "SMOKE_TASK_TIMEOUT must be a whole number of seconds" in ran.errors
+    assert not [call for call in ran.composed if "batch" in call]
+
+
+def test_the_smoke_stack_task_waits_half_an_hour_by_default() -> None:
+    assert "limit=${SMOKE_TASK_TIMEOUT:-1800}" in SMOKE.read_text()
+
+
+def test_the_smoke_stack_check_fails_on_containers_left_in_the_runner(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_LEFTOVER": "0123abcd"})
+    assert ran.status == 1
+    assert "left running in the runner: 0123abcd" in ran.errors

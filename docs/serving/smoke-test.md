@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The container smoke test
-description: deploy/smoke.sh, which builds orbit's image and checks that orbit runs in it, or checks the running stack's web app through nginx.
+description: deploy/smoke.sh, which builds orbit's image and checks that orbit runs in it, or checks the running stack's web app through nginx, proves Orbit's own habitat and runs one task in it.
 covers:
   - deploy/smoke.sh
 ---
@@ -27,8 +27,34 @@ the web app's container joins (see
 [The web app's container](container.md#the-web-apps-container)). The port is the one compose
 publishes the web app on: `ORBIT_WEB_PORT` from the environment, else the last
 `ORBIT_WEB_PORT=` line of `deploy/.env` (read, not sourced, so a commented-out line doesn't
-count), else 8433. It prints `PASS stack` or `FAIL stack`. Any other argument is refused with
-its usage and status 2.
+count), else 8433.
+
+Then it proves the stack runs agents, stopping at the first check that fails with a line saying
+what failed:
+
+1. The `runner` service must be up in `podman ps`.
+2. `orbit habitat build <repository>`, run in the orbit container, must exit 0: the
+   repository's habitat built and proven, its own checks passing in it. The repository is
+   `SMOKE_REPOSITORY`, by default `${ORBIT_PROJECTS}/orbit`, Orbit's own clone in the projects
+   folder, with `ORBIT_PROJECTS` read from the environment or `deploy/.env` as the port is.
+   Without either, it fails before running anything.
+3. That workspace gets one small task through `orbit batch start --follow`, from a one-stage
+   batch named `smoke-<time>` written under `/tmp` in the orbit container: add a line
+   `smoke test` to `docs/log.md` under today's date, a change that lands cleanly and anyone can
+   see in the log. It waits up to `SMOKE_TASK_TIMEOUT` seconds, 1800 (half an hour) by default,
+   for the batch to finish, then requires `orbit batch status smoke-<time>` to say the
+   repository is `done`. A timeout, a failed batch or a repository that isn't done fails it.
+4. No container labelled `orbit.started-by=serve` may be left running in the runner
+   (`podman-compose exec runner podman ps --filter label=orbit.started-by=serve -q` prints
+   nothing).
+
+The habitat's build and checks, the planner and the coder all run, so `stack` can take the
+better part of an hour on a first run. It prints `PASS stack` or `FAIL stack`. Any other argument
+is refused with its usage and status 2.
+
+```sh
+SMOKE_REPOSITORY=/home/you/orbit-projects/orbit SMOKE_TASK_TIMEOUT=3600 deploy/smoke.sh stack
+```
 
 The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements, and
 the [images and compose plan](../plans/00088-feature-images-and-compose.md) why the per-base
