@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- The plan of [Images and compose](plans/00088-feature-images-and-compose.md), step 11 of the Habitat Builder design, is recorded. Behaviour is unchanged.
 - Orbit's own [knowledge review](plans/00087-feature-knowledge-review-every-200.md) fires every 200 commits instead of 10.
 - A [paired task](habitats/pairs.md#failures-and-restarts)'s spans now have a test through the control plane: a plane whose pair store can't read the pairs it reopens on start records the failure on its `orbit.pair.reopen` span, so the plane's pairs are known to trace with its own telemetry. `pair_fakes.serving` takes a `telemetry`, recording nothing unless given, and `pairing` a `Serves` of the sleep and telemetry, in place of its `sleep`. Tests only.
 - A [paired task](habitats/pairs.md#failures-and-restarts)'s retry no longer leaves the pair `working` with both sides parked for good when the store or git fails in the retry's own steps, as moving the pair back to `working`, publishing the notice, or loading and saving it `integrating` after the backoff: `PairLandings` counts such a failure as one more failed try, recorded on the `orbit.pair.integration` span, told and backed off as any other, and gives up with `word_pair_job_given_up` once the tries are spent, where it had escaped to the event loop's handler untold. A failure while giving up is recorded on the span and ends the job.
