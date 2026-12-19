@@ -31,6 +31,8 @@ from orbit.agent.domain.pairs import (
     cut_message,
     diff_contracts,
     find_other_side,
+    find_owner_side,
+    is_escalated,
     is_spent,
     is_working,
     name_side,
@@ -338,6 +340,30 @@ def test_a_pair_works_only_in_the_working_state(state: PairState, working: bool)
 
 def test_no_pair_isnt_working() -> None:
     assert not is_working(None)
+
+
+@pytest.mark.parametrize(
+    ("state", "escalated"), [(state, state == "escalated") for state in get_args(PairState)]
+)
+def test_a_pair_is_escalated_only_in_the_escalated_state(state: PairState, escalated: bool) -> None:
+    assert is_escalated(replace(make_pair(0), state=state)) is escalated
+
+
+def test_no_pair_isnt_escalated() -> None:
+    assert not is_escalated(None)
+
+
+@pytest.mark.parametrize(
+    ("owner_workspace", "owner"),
+    [("api", PROVIDER), ("client", CONSUMER)],
+    ids=["provider", "consumer"],
+)
+def test_the_owner_side_of_a_pair_is_the_side_in_its_owner_workspace(
+    owner_workspace: str, owner: TaskRef
+) -> None:
+    pair = replace(make_pair(0), owner_workspace_id=owner_workspace)
+
+    assert find_owner_side(pair) == owner
 
 
 def test_the_provider_lands_before_the_consumer() -> None:

@@ -9,7 +9,6 @@ from datetime import datetime
 from typing import Any, Final, Literal
 
 from orbit.agent.domain.pair_proposals import (
-    OTHER_SIDE,
     SideAddress,
     alias_sides,
     name_contract_workspaces,
@@ -24,6 +23,8 @@ from orbit.agent.domain.pairs import (
     cut_message,
     diff_contracts,
     find_other_side,
+    find_owner_side,
+    is_escalated,
     is_spent,
     is_working,
     write_contract_version,
@@ -185,12 +186,10 @@ def name_revision_workspaces(revision: Revision, pair: TaskPair) -> dict[str, An
     """``revision``'s contract with each service's and step's ``workspace`` given as ``this``,
     the owner's, or ``other``, the other side's, replaced by ``pair``'s workspace id it
     names."""
-    owner = (
-        pair.provider if pair.provider.workspace_id == pair.owner_workspace_id else pair.consumer
-    )
+    owner = find_owner_side(pair)
     other = find_other_side(pair, owner)
     aliases = alias_sides(
-        SideAddress(owner.workspace_id, None), SideAddress(other.workspace_id, None), OTHER_SIDE
+        SideAddress(owner.workspace_id, None), SideAddress(other.workspace_id, None)
     )
     return name_contract_workspaces(revision.contract, aliases)
 
@@ -201,7 +200,7 @@ def check_revisable(pair: TaskPair | None, owner_workspace: str) -> RevisionRefu
     it can be."""
     if pair is None or pair.owner_workspace_id != owner_workspace:
         return UNKNOWN_PAIR
-    if pair.state == "escalated":
+    if is_escalated(pair):
         return PAIR_ESCALATED
     return None if pair.state in _LIVE else PAIR_NOT_LIVE
 

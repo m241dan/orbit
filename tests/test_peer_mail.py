@@ -17,7 +17,6 @@ from orbit.agent.domain.peer_mail import (
     describe_message,
     find_first_fixed,
     find_pairing,
-    is_escalated,
     read_peer_text,
     word_mail,
     word_mail_waiting,
@@ -61,19 +60,6 @@ def test_a_task_of_a_pair_that_doesnt_work_has_no_pairing(state: PairState) -> N
 
 def test_a_task_of_no_pair_has_no_pairing() -> None:
     assert find_pairing(None, PROVIDER, CONTRACT) is None
-
-
-@pytest.mark.parametrize(
-    ("pair", "escalated"),
-    [
-        (make_pair("escalated"), True),
-        (make_pair("working"), False),
-        (make_pair("given_up"), False),
-        (None, False),
-    ],
-)
-def test_only_an_escalated_pair_is_escalated(pair: TaskPair | None, escalated: bool) -> None:
-    assert is_escalated(pair) is escalated
 
 
 @pytest.mark.parametrize(

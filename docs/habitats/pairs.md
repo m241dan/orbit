@@ -120,11 +120,13 @@ A pair (`TaskPair`, in `orbit.agent.domain.pairs`) holds:
 - `provider` and `consumer`: its two tasks, each a `TaskRef` (`workspace_id`, `session_id`,
   `task_id`). The
   provider lands first, then the consumer (`choose_landing_order`). `name_side(pair, task)`
-  says which side a task is (`PairSideName`) and `find_other_side(pair, task)` gives the other.
+  says which side a task is (`PairSideName`), `find_other_side(pair, task)` gives the other, and
+  `find_owner_side(pair)` the side in the owner's workspace.
 - `contract_id`: its contract.
 - `state`: `draft`, `working`, `integrating`, `ready`, `landing`, `landed`, `escalated` or
   `given_up` (`PairState`, in `orbit.protocol`). Only a `working` pair (`is_working`) carries
-  its sides' mail and their requests to change its contract.
+  its sides' mail and their requests to change its contract; an `escalated` one (`is_escalated`)
+  can't be revised and queues no fixes.
 - `messages_used` and `revisions_used`: the peer messages its sides sent and the changes made
   to its contract after the first version.
 

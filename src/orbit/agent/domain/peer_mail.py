@@ -4,7 +4,7 @@ sends the other side and reads, and the line telling it mail waits."""
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, TypeIs
+from typing import Any
 
 from orbit.agent.domain.mounts import CONTRACT_TARGET
 from orbit.agent.domain.pairs import (
@@ -51,12 +51,6 @@ def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pa
     if not is_working(pair):
         return None
     return Pairing(pair, task, name_side(pair, task), contract)
-
-
-def is_escalated(pair: TaskPair | None) -> TypeIs[TaskPair]:
-    """Whether there's ``pair`` and it's escalated, so no fix of a side's task may run, as it
-    would run unpaired."""
-    return pair is not None and pair.state == "escalated"
 
 
 def find_first_fixed(

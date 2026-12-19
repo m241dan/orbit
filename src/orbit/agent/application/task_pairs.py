@@ -72,13 +72,13 @@ from orbit.agent.domain.pairs import (
     TaskRef,
     diff_contracts,
     find_other_side,
+    is_escalated,
     read_contract,
 )
 from orbit.agent.domain.peer_mail import (
     Pairing,
     describe_message,
     find_pairing,
-    is_escalated,
     word_mail,
     word_sent,
     write_mail,

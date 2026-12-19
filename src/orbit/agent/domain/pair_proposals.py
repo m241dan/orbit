@@ -198,17 +198,19 @@ class SideAddress:
     path: str | None
 
 
-def alias_sides(owner: SideAddress, other: SideAddress, other_name: str) -> dict[str, str]:
+def alias_sides(
+    owner: SideAddress, other: SideAddress, other_name: str | None = None
+) -> dict[str, str]:
     """The id of the workspace each name of a pair's sides names: each side's path, if it has
     one, and id, ``this`` for ``owner``, ``other`` for ``other``, and ``other_name``, as the
-    proposal gave the other workspace, for ``other``."""
+    proposal gave the other workspace, if given, for ``other``."""
     return {
         **{side.path: side.workspace_id for side in (owner, other) if side.path},
         owner.workspace_id: owner.workspace_id,
         other.workspace_id: other.workspace_id,
         THIS_SIDE: owner.workspace_id,
         OTHER_SIDE: other.workspace_id,
-        other_name: other.workspace_id,
+        **({other_name: other.workspace_id} if other_name is not None else {}),
     }
 
 

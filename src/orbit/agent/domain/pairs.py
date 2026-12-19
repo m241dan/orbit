@@ -194,10 +194,21 @@ def find_other_side(pair: TaskPair, task: TaskRef) -> TaskRef:
     return pair.consumer if task == pair.provider else pair.provider
 
 
+def find_owner_side(pair: TaskPair) -> TaskRef:
+    """The side of ``pair`` in the workspace that owns it."""
+    return pair.provider if pair.provider.workspace_id == pair.owner_workspace_id else pair.consumer
+
+
 def is_working(pair: TaskPair | None) -> TypeIs[TaskPair]:
     """Whether there's ``pair`` and it works, so its sides may mail each other and ask for
     changes to its contract."""
     return pair is not None and pair.state == "working"
+
+
+def is_escalated(pair: TaskPair | None) -> TypeIs[TaskPair]:
+    """Whether there's ``pair`` and it's escalated, so no fix of a side's task may run, as it
+    would run unpaired, and its contract may no longer be revised."""
+    return pair is not None and pair.state == "escalated"
 
 
 def is_spent(pair: TaskPair, contract_revisions: int) -> bool:
