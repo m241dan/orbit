@@ -5,7 +5,8 @@ for it to be ready, and running the consumer's step; a pass lands the provider, 
 consumer, its check run again if its base moved meanwhile; a failure gives both sides a fix and
 lands neither; an unpaired task lands while the pair is held; a landing refused while merges are
 held or the session is halted lands once they lift; and a consumer failing its recheck as it
-lands gets a fix, and lands alone once that parks it again."""
+lands gets a fix, and lands alone once that parks it again, as does one whose work conflicts on
+the base the provider moved, its fix working on the conflict."""
 
 import asyncio
 from dataclasses import dataclass
@@ -14,7 +15,12 @@ from orbit.agent.application.ports import Merge, Place
 from orbit.agent.domain.containers import PAIR_LABEL, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import CONTRACT_TARGET
-from orbit.agent.domain.pair_integration import LANDING_HALTED, LANDING_HELD, PAIR_INTEGRATION
+from orbit.agent.domain.pair_integration import (
+    LANDING_CONFLICT,
+    LANDING_HALTED,
+    LANDING_HELD,
+    PAIR_INTEGRATION,
+)
 from orbit.agent.domain.tools import CHECK_PEER
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -379,4 +385,29 @@ async def test_a_consumer_failing_its_recheck_gets_a_fix_and_lands_alone_once_it
 
     assert pods.landings == ["api", "client"]
     assert merged(pods.api_store) == [paired.pair.provider.task_id]
+    await paired.close()
+
+
+async def test_a_consumer_conflicting_on_the_moved_base_gets_a_fix_that_runs_and_lands() -> None:
+    pods, paired = await paired_pods(
+        [finishes("Served the items.")],
+        [finishes("Listed them."), finishes("Resolved the conflict.")],
+    )
+    pods.api_tree.moves = pods.client_tree
+    pods.client_tree.replays = ["dropped"]
+    pods.client_tree.restores = ["applied"]
+
+    await accept(paired)
+    await eventually(lambda: fix_prompts(paired, "client"), timeout=WAIT)
+
+    [fix] = fix_prompts(paired, "client")
+    assert fix.startswith(f"The paired work didn't land: {LANDING_CONFLICT}\n\n")
+    assert pods.landings == ["api"]
+    await outcome_of(paired.client_connection, RunTasks())
+    await landed(paired)
+
+    [fixed] = [state for state in board_of(paired.client.host).tasks if state.fixes is not None]
+    assert fixed.status == "completed"
+    assert len(pods.client_tree.restored_aside) == 1
+    assert pods.landings == ["api", "client"]
     await paired.close()

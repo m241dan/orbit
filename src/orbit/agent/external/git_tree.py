@@ -23,7 +23,14 @@ from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from orbit.agent.application.ports import CopyChanges, Merge, Replay, SetAside, TreeFailed
+from orbit.agent.application.ports import (
+    CopyChanges,
+    Merge,
+    Replay,
+    Restore,
+    SetAside,
+    TreeFailed,
+)
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     MergeStep,
@@ -555,6 +562,29 @@ async def replay_commits(
     return "replayed" if pick.ok else "dropped"
 
 
+async def restore_commits(
+    path: Path, start: str, end: str, env: Mapping[str, str] | None = None
+) -> Restore:
+    """Bring the commits after ``start`` up to ``end`` back onto the tree at ``path``'s
+    ``HEAD``: replayed as :func:`replay_commits` does, if they replay cleanly; or else their
+    changes applied by a three-way merge, not committed, any conflicts marked in the files and
+    left for whoever works there; or, if git can't apply them either, the tree left as it was.
+
+    Raises ``TreeFailed`` with git's message when git can't tell their changes.
+    """
+    if await replay_commits(path, start, end, env) == "replayed":
+        return "replayed"
+    # A patch with git's own prefixes and no tool of the user's between, as git apply reads it.
+    shown = ("diff", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv")
+    prefixes = ("--src-prefix=a/", "--dst-prefix=b/", start, end)
+    patch = _check_git(await try_git(path, (*shown, *prefixes), env), shown).output
+    apply = await try_git(path, ("apply", "--3way", "--allow-empty"), env, patch)
+    if apply.ok:
+        return "applied"
+    conflicts = await read_git(path, "diff", "--name-only", "--diff-filter=U", env=env)
+    return "applied" if conflicts else "refused"
+
+
 async def _try_abort_pick(path: Path, env: Mapping[str, str] | None) -> None:
     """Abort the cherry-pick in progress in ``path``, if there is one; git refuses, harmlessly,
     when there's none."""
@@ -694,6 +724,9 @@ class GitCoderTree:
 
     async def replay_aside(self, start: str, end: str) -> Replay:
         return await replay_commits(await self._coder(), start, end)
+
+    async def restore_aside(self, start: str, end: str) -> Restore:
+        return await restore_commits(await self._coder(), start, end)
 
     async def tracked_files(self, commit: str) -> list[str]:
         listed = await read_git(

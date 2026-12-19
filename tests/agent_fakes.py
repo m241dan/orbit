@@ -46,6 +46,7 @@ from orbit.agent.application.ports import (
     ReadFailed,
     Replay,
     Reply,
+    Restore,
     SessionStore,
     SetAside,
     StepRunner,
@@ -1142,6 +1143,8 @@ class FakeTree:
         self.set_asides: list[tuple[str, str]] = []  # The (start, end) of each set_aside().
         self.replayed_aside: list[tuple[str, str]] = []  # The (start, end) of each replay_aside().
         self.replays: list[Replay] = []  # Scripted answers to replay_aside(); replayed if none.
+        self.restored_aside: list[tuple[str, str]] = []  # The (start, end) of each restore_aside().
+        self.restores: list[Restore] = []  # Scripted answers to restore_aside(); replayed if none.
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1221,6 +1224,11 @@ class FakeTree:
         self.replayed_aside.append((start, end))
         self._fail("bring_back")
         return self.replays.pop(0) if self.replays else "replayed"
+
+    async def restore_aside(self, start: str, end: str) -> Restore:
+        self.restored_aside.append((start, end))
+        self._fail("restore_aside")
+        return self.restores.pop(0) if self.restores else "replayed"
 
     async def tracked_files(self, commit: str) -> list[str]:
         self._fail("tracked_files")

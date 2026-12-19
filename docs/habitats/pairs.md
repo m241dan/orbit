@@ -370,8 +370,12 @@ parked task, queued as a fix is and its lane kicked if it starts by itself, with
 step's or service's output, worded for the side (`word_integration_fix`): `The integration
 check failed at step 1 (npm test), run in client (your side): <output>`, or `(the other side)`,
 then asking it to fix its own part. As the fix starts, its lane brings the parked work back onto
-the tree (`CoderTree.replay_aside`) for it to fix; a fix whose work conflicts there gives up, its
-work gone from the tree. Its verified work parks again, with the work it fixed, and both sides
+the tree (`CoderTree.restore_aside`) for it to fix: its commits replayed as they were, or, where
+they conflict, as when the base moved since it parked, their changes applied by a three-way
+merge, not committed, the conflicts marked in the files for the fix to resolve. The work stays
+parked until it's back on the tree: if git can't bring it back either way, the fix gives up
+before its agent starts, saying the work stays parked and the ref it's kept on
+(`word_parked_work_kept`). Its verified work parks again, with the work it fixed, and both sides
 stay held until both have parked again, when the check runs again.
 
 ### Landing
@@ -402,8 +406,9 @@ What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 - Any other reason that leaves the side's work parked, such as a conflict on the base or a
   recheck that failed there, gives that side a fix, queued as a failing check's is, worded
   with the reason (`word_landing_fix`): `The paired work didn't land: <reason>`, then asking it
-  to fix its work so it lands on the base as it is now. Its verified work parks again, and the
-  check runs again.
+  to fix its work so it lands on the base as it is now. A conflict's fix starts with the
+  conflicts left in the tree, as above, so it resolves them. Its verified work parks again, and
+  the check runs again.
 
 ## Peer messages
 

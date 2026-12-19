@@ -154,6 +154,15 @@ def word_landing_fix(reason: str) -> str:
     )
 
 
+def word_parked_work_kept(ref: str) -> str:
+    """Why a fix of a paired side gives up before its agent starts when the side's parked work
+    couldn't be brought back onto the coder's tree: it stays parked, kept on ``ref``."""
+    return (
+        "The paired work it fixes couldn't be brought back onto the coder's tree; it stays "
+        f"parked, kept on {ref}."
+    )
+
+
 def word_side_gone(workspace_id: str) -> str:
     """Why a pair's side in ``workspace_id`` takes no part: the workspace isn't served with the
     pair's session open, or runs no work lane."""

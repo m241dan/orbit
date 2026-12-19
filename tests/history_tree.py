@@ -3,7 +3,7 @@ parent, so a test can tell which changes reached the base, and which were set as
 
 from collections.abc import Sequence
 
-from orbit.agent.application.ports import Merge, Replay, SetAside
+from orbit.agent.application.ports import Merge, Replay, Restore, SetAside
 from orbit.agent.domain.commits import Commit
 from tests.agent_fakes import FakeTree
 
@@ -15,9 +15,10 @@ class HistoryTree(FakeTree):
     """A coder tree whose commits change, in turn, the files each of ``changes`` names, its base
     moving to its head as its work merges, fast-forward. Setting commits aside keeps the tip
     under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says; commits
-    brought back from aside are made again on its tip, unless they're scripted to conflict. Every
-    commit tracks the files :attr:`lasting` names, with their text, beside those changed up to
-    it, unless :attr:`tracked` or :attr:`files` say otherwise."""
+    brought back from aside are made again on its tip, unless they're scripted to conflict, or,
+    brought back for a fix, to come back as changes not committed or not at all. Every commit
+    tracks the files :attr:`lasting` names, with their text, beside those changed up to it,
+    unless :attr:`tracked` or :attr:`files` say otherwise."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -107,6 +108,12 @@ class HistoryTree(FakeTree):
         if replay == "replayed":
             self.tip = self._replay(self.tip, self._between(start, end))
         return replay
+
+    async def restore_aside(self, start: str, end: str) -> Restore:
+        restore = await super().restore_aside(start, end)
+        if restore == "replayed":
+            self.tip = self._replay(self.tip, self._between(start, end))
+        return restore
 
     def _replay(self, onto: str, commits: Sequence[str]) -> str:
         """The tip of ``commits`` made again, in order, on ``onto``."""

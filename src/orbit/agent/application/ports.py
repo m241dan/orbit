@@ -718,6 +718,12 @@ Replay = Literal["replayed", "dropped"]
 """What came of the commits after those set aside: ``replayed`` where the set aside ones started,
 or ``dropped`` with them, as they conflicted without them."""
 
+Restore = Literal["replayed", "applied", "refused"]
+"""What came of bringing commits set aside back for a fix to work on: ``replayed`` as they
+were; ``applied``, as they didn't replay cleanly, as changes on the tree's head not committed,
+their conflicts marked in its files for the fix to resolve; or ``refused``, the tree left as it
+was, as git couldn't bring them back either way."""
+
 
 @dataclass(frozen=True)
 class SetAside:
@@ -973,6 +979,12 @@ class CoderTree(Protocol):
         """Replay the commits after ``start`` up to ``end``, as :meth:`set_aside` kept them,
         onto the tree's head; ``dropped``, the tree left as it was, if they don't replay
         cleanly."""
+        ...
+
+    async def restore_aside(self, start: str, end: str) -> Restore:
+        """Bring the commits after ``start`` up to ``end``, as :meth:`set_aside` kept them, back
+        onto the tree's head for a fix to work on: replayed if they replay cleanly, or else
+        their changes applied, not committed, with their conflicts left in the files."""
         ...
 
     async def tracked_files(self, commit: str) -> list[str]:

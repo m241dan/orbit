@@ -317,6 +317,94 @@ async def test_commits_that_conflict_on_their_way_back_leave_the_tree_as_it_was(
     assert git(path, "status", "--porcelain") == ""
 
 
+async def test_commits_brought_back_for_a_fix_replay_as_they_were_when_they_can(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    await tree.prepare(keep=True)
+
+    restore = await tree.restore_aside(base, tip)
+
+    assert restore == "replayed"
+    assert log(path)[:2] == ["Add b", "user's commit"]
+    assert git(path, "status", "--porcelain") == ""
+
+
+async def test_commits_conflicting_on_their_way_back_for_a_fix_leave_their_conflicts_to_it(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    (path / "d.txt").write_text("four\n")
+    assert await tree.commit("Add d")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "b.txt", "other\n", "user's b")
+    await tree.prepare(keep=True)
+    before = await tree.head()
+
+    restore = await tree.restore_aside(base, tip)
+
+    assert restore == "applied"
+    assert await tree.head() == before
+    assert "<<<<<<<" in (path / "b.txt").read_text()
+    assert (path / "d.txt").read_text() == "four\n"
+    assert git(path, "diff", "--name-only", "--diff-filter=U") == "b.txt"
+    assert await tree.commit("Resolve b")
+    assert git(path, "status", "--porcelain") == ""
+
+
+async def test_commits_that_apply_cleanly_squashed_come_back_for_a_fix_as_changes(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    (path / "b.txt").write_text("other\n")
+    (path / "d.txt").write_text("four\n")
+    assert await tree.commit("Settle b, add d")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "b.txt", "other\n", "user's b")
+    await tree.prepare(keep=True)
+    before = await tree.head()
+
+    restore = await tree.restore_aside(base, tip)
+
+    assert restore == "applied"
+    assert await tree.head() == before
+    assert (path / "b.txt").read_text() == "other\n"
+    assert (path / "d.txt").read_text() == "four\n"
+    assert git(path, "diff", "--name-only", "--diff-filter=U") == ""
+
+
+async def test_commits_git_cant_bring_back_for_a_fix_leave_the_tree_as_it_was(
+    make_tree: TreeMaker, repo: Path
+) -> None:
+    tree = make_tree(repo)
+    base = git(repo, "rev-parse", "HEAD")
+    path = await committed(tree, "b.txt", "two\n", "Add b")
+    tip = await tree.head()
+    await tree.set_aside(base, tip)
+    commit_file(repo, "b.txt", "other\n", "user's b")
+    await tree.prepare(keep=True)
+    before = await tree.head()
+    (path / "b.txt").write_text("unsaved\n")
+
+    restore = await tree.restore_aside(base, tip)
+
+    assert restore == "refused"
+    assert await tree.head() == before
+    assert (path / "b.txt").read_text() == "unsaved\n"
+    assert git(path, "status", "--porcelain") == "M b.txt"
+
+
 # The checkout itself
 
 

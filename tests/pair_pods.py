@@ -13,7 +13,7 @@ from typing import Any
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import Merge, Replay
+from orbit.agent.application.ports import Merge, Replay, Restore
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.task_pairs import PeerMail
 from orbit.agent.application.turn_containers import TurnContainers
@@ -47,7 +47,7 @@ class SideTree(BaseTracking):
     """The coder's tree of the workspace ``workspace_id``, tracking a Dockerfile and a source
     file, whose copies are named for it, each merge it makes appended to ``landings`` and
     moving the base of the tree :attr:`moves`, if set, as another workspace's landing would;
-    commits brought back from aside count as one more commit of its own."""
+    commits brought back from aside, replayed, count as one more commit of its own."""
 
     def __init__(self, workspace_id: str, landings: list[str]) -> None:
         super().__init__()
@@ -73,6 +73,11 @@ class SideTree(BaseTracking):
         replay = await super().replay_aside(start, end)
         self.agent_commits += 1
         return replay
+
+    async def restore_aside(self, start: str, end: str) -> Restore:
+        restore = await super().restore_aside(start, end)
+        self.agent_commits += int(restore == "replayed")
+        return restore
 
 
 @dataclass(frozen=True)

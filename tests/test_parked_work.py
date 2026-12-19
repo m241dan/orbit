@@ -1,8 +1,8 @@
 """A paired task's verified work in its workspace's work lane: committed and parked off the
 coder's tree, holding only that task, so the next task lands without it; brought back onto the
-tree to land on the pair's word, to move onto a base that moved, or for a fix of it to work on;
-refused while the session is halted or merges are held, and kept parked when it conflicts or
-doesn't merge."""
+tree to land on the pair's word, to move onto a base that moved, or for a fix of it to work on,
+its conflicts left in the tree for the fix, and kept parked if it can't come back; refused while
+the session is halted or merges are held, and kept parked when it conflicts or doesn't merge."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -14,12 +14,13 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.endings import WORK_GONE, gave_up
+from orbit.agent.domain.endings import gave_up
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
     LANDING_HELD,
     PAIR_INTEGRATION,
+    word_parked_work_kept,
 )
 from orbit.protocol import Event, MergeHold, TaskMerged, TaskSpec
 from tests.agent_fakes import ROLES, FakeHalt, FakeStore, checking, claims_done, desk_for
@@ -232,7 +233,7 @@ async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again()
     await parked.run()
 
     assert parked.tasks.board.get(fix.id).status == "completed"
-    assert parked.tree.replayed_aside == [(ROOT, "c1")]
+    assert parked.tree.restored_aside == [(ROOT, "c1")]
     assert parked.mail.parked == [parked.paired, parked.paired]
     tip = parked.lane.find_parked_tip(parked.paired)
     assert tip is not None
@@ -240,17 +241,36 @@ async def test_a_fix_of_parked_work_brings_it_back_to_fix_and_parks_both_again()
     assert parked.merged() == []
 
 
-async def test_a_fix_whose_parked_work_conflicts_on_the_tree_gives_up_as_its_work_is_gone() -> None:
+async def test_a_fix_whose_parked_work_conflicts_on_the_tree_works_on_it_and_parks_again() -> None:
     parked = parking(("src/api.py",))
     await parked.run()
-    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
-    parked.tree.replays = ["dropped"]
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the conflict.")
+    parked.tree.restores = ["applied"]
 
     await parked.run()
 
     [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
-    assert (fix.status, fix.reason) == ("gave_up", gave_up(WORK_GONE)[0])
-    assert not parked.lane.is_parked(parked.paired)
+    assert parked.tasks.board.get(fix.id).status == "completed"
+    assert parked.tree.restored_aside == [(ROOT, "c1")]
+    assert parked.mail.parked == [parked.paired, parked.paired]
+    assert parked.lane.find_parked_tip(parked.paired) not in (None, "c1")
+
+
+async def test_a_fix_whose_parked_work_cant_come_back_gives_up_and_leaves_it_parked() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    parked.tree.restores = ["refused"]
+
+    await parked.run()
+
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
+    kept = word_parked_work_kept("refs/orbit/set-aside/c1")
+    assert (fix.status, fix.reason) == ("gave_up", gave_up(kept)[0])
+    assert "stash" not in kept
+    assert parked.lane.is_parked(parked.paired)
+    assert parked.lane.find_parked_tip(parked.paired) == "c1"
+    assert parked.mail.parked == [parked.paired]
 
 
 async def test_a_paired_task_that_committed_nothing_parks_no_commits_and_lands_none() -> None:
@@ -261,3 +281,16 @@ async def test_a_paired_task_that_committed_nothing_parks_no_commits_and_lands_n
     assert await parked.lane.land_parked(parked.paired) is None
     assert parked.tree.replayed_aside == []
     assert not parked.lane.is_parked(parked.paired)
+
+
+async def test_a_fix_of_parked_work_with_no_commits_brings_none_back_and_runs() -> None:
+    parked = parking((), tree=Unchanging())
+    await parked.run()
+    await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+
+    await parked.run()
+
+    [fix] = [state for state in parked.tasks.board.tasks if state.fixes == parked.paired]
+    assert parked.tasks.board.get(fix.id).status == "completed"
+    assert parked.tree.restored_aside == []
+    assert parked.mail.parked == [parked.paired, parked.paired]

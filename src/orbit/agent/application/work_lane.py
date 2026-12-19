@@ -73,6 +73,7 @@ from orbit.agent.domain.pair_integration import (
     LANDING_HELD,
     Rebase,
     describe_parked_hold,
+    word_parked_work_kept,
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.peer_mail import Pairing
@@ -181,8 +182,8 @@ class _Waiting:
 class _Parked:
     """A paired task's verified work, taken off the tree's branch until its pair, ``pair_id``,
     passes its integration check: the work of the task that ended as ``state``, its commits
-    after ``start`` up to ``tip``, by their ``subjects``, oldest first, parked as the base was
-    at ``base``."""
+    after ``start`` up to ``tip``, by their ``subjects``, oldest first, kept on the ref ``ref``,
+    parked as the base was at ``base``."""
 
     pair_id: str
     state: TaskState
@@ -190,6 +191,7 @@ class _Parked:
     tip: str
     base: str
     subjects: tuple[str, ...]
+    ref: str
 
     @property
     def waiting(self) -> _Waiting:
@@ -725,11 +727,9 @@ class WorkLane:
         """Run task ``task_id``, its workspace readied at ``place``, its root on the host, through
         a new agent and land its work, as :meth:`_run_agent` does."""
         root = place.root
-        withheld = await self._end_withheld_fix(task_id)
-        if withheld is not None:
-            return withheld
-        if not await self._holds_fixed_work(task_id):
-            return ended("gave_up", gave_up(WORK_GONE))
+        unready = await self._end_unready_fix(task_id)
+        if unready is not None:
+            return unready
         await self._move_records(task_id, root)
         task = self._board.get(task_id).task
         verifier = self._verifier
@@ -1070,6 +1070,21 @@ class WorkLane:
         if self._records is not None:
             await self._records.move(task_id, root)
 
+    async def _end_unready_fix(self, task_id: str) -> Outcome | None:
+        """How task ``task_id`` ends before its agent starts, given up, if it's a fix that
+        can't start: withheld, as :meth:`_end_withheld_fix` says; its side's parked work not
+        brought back, as :meth:`_restore_parked` says; or the work it fixes gone from the tree;
+        none if it may start."""
+        withheld = await self._end_withheld_fix(task_id)
+        if withheld is not None:
+            return withheld
+        kept = await self._restore_parked(task_id)
+        if kept is not None:
+            return ended("gave_up", gave_up(word_parked_work_kept(kept)))
+        if not await self._holds_fixed_work(task_id):
+            return ended("gave_up", gave_up(WORK_GONE))
+        return None
+
     async def _end_withheld_fix(self, task_id: str) -> Outcome | None:
         """How task ``task_id`` ends before its agent starts, given up with a notice, if it's a
         fix whose chain of fixes started at a side of an escalated pair, where it would run
@@ -1095,8 +1110,6 @@ class WorkLane:
         fixes = self._board.get(task_id).fixes
         if tree is None or fixes is None:
             return True
-        if not await self._restore_parked(task_id):
-            return False
         # A fix of a task taken off the board fixes what that task fixed, so its task is there;
         # the walk up the chain stops at any task that isn't.
         chain = [self._board.get(fixed) for fixed in self._board.list_fixed(self._board.get(fixes))]
@@ -1110,7 +1123,7 @@ class WorkLane:
         assert tree is not None  # Only work in the tree lands.
         await tree.commit(message)
         done = state.model_copy(update={"status": "completed"})
-        parked = _Parked(pairing.pair.id, done, self._starts[state.id], "", "", ())
+        parked = _Parked(pairing.pair.id, done, self._starts[state.id], "", "", (), "")
         await self._take_off(tree, pairing.task.task_id, parked)
         await self._desk.peer_mail.note_parked(pairing)
 
@@ -1119,11 +1132,10 @@ class WorkLane:
         the paired task ``task_id``, noting its tip and the base as they are now."""
         tip = await tree.head()
         made = await tree.list_commits(parked.start, tip)
-        if made:
-            await tree.set_aside(parked.start, tip)
+        ref = (await tree.set_aside(parked.start, tip)).ref if made else ""
         subjects = tuple(commit.subject for commit in made)
         base = await tree.base_commit()
-        self._parked[task_id] = replace(parked, tip=tip, base=base, subjects=subjects)
+        self._parked[task_id] = replace(parked, tip=tip, base=base, subjects=subjects, ref=ref)
         await self._save_parked()
 
     async def _save_parked(self) -> None:
@@ -1134,16 +1146,34 @@ class WorkLane:
         holds.changed()
         await self._save()
 
-    async def _restore_parked(self, task_id: str) -> bool:
+    async def _restore_parked(self, task_id: str) -> str | None:
         """Bring back onto the tree the paired work task ``task_id``, a fix, fixes, if it's
-        parked, so it's fixed there; returns whether the work is there: not if it conflicts on
-        the tree, as when the base moved since it parked."""
+        parked, so it's fixed there, as it was or, if it conflicts there, as when the base
+        moved since it parked, with its conflicts left for the fix to resolve; it's parked no
+        more once it's there. Returns the ref the work stays parked on if git couldn't bring it
+        back; none otherwise."""
         pairing = await self._desk.peer_mail.find_pairing(task_id)
-        parked = None if pairing is None else self._parked.pop(pairing.task.task_id, None)
+        if pairing is None or self._board.get(task_id).fixes is None:
+            return None
+        paired = pairing.task.task_id
+        parked = self._parked.get(paired)
         if parked is None:
-            return True
+            return None
+        if not await self._restore_commits(parked):
+            return parked.ref
+        del self._parked[paired]
         await self._save_parked()
-        return await self._replay_parked(parked)
+        return None
+
+    async def _restore_commits(self, parked: _Parked) -> bool:
+        """Bring ``parked``'s commits back onto the tree's head for a fix, as
+        :meth:`CoderTree.restore_aside` does; returns whether they're there, as they always are
+        when there are none."""
+        tree = self._desk.agents.tree
+        assert tree is not None  # Only work in the tree is parked.
+        if not parked.subjects:
+            return True
+        return await tree.restore_aside(parked.start, parked.tip) != "refused"
 
     async def _replay_parked(self, parked: _Parked) -> bool:
         """Bring ``parked``'s commits back onto the tree's head; returns whether they replayed

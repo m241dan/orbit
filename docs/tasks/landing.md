@@ -76,7 +76,10 @@ review as ended without landing a commit. While a set holds merges (see
 once it lands. A [paired task](../habitats/pairs.md#the-hold)'s verified work is held with the
 reason `pair-integration`: parked off `orbit/coder` under a set-aside ref until its pair passes
 its integration check, then brought back (`CoderTree.replay_aside`, a cherry-pick that leaves the
-tree as it was when it conflicts) and landed, provider first, and reviewed once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
+tree as it was when it conflicts) and landed; a fix of it brings it back with
+`CoderTree.restore_aside`, which, where the cherry-pick conflicts, applies the work's changes by a
+three-way merge instead, not committed, leaving the conflicts in the files for the fix, and leaves
+the tree as it was only when git can't apply them either, provider first, and reviewed once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
 [Checks reloaded on landing](../verification/reloading-checks.md)), and, with habitats enabled, one
 that changes the habitat's inputs marks it stale and rebuilds it in the background (see
 [Rebuilds after a landing](../habitats/building.md#rebuilds-after-a-landing)).
