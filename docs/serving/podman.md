@@ -5,6 +5,7 @@ description: How the compose stack runs under podman and podman-compose 1.3, its
 covers:
   - deploy/compose.yaml
   - deploy/setup.sh
+  - deploy/start-runner.sh
   - deploy/.env.example
 ---
 
@@ -45,8 +46,10 @@ than all in one pod.
 podman-compose 1.3 departs from the Compose specification in ways the files work around:
 
 - `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on the runner
-  alone, and `setup.sh` starts the runner before its one-off `orbit token` and `orbit certs`
-  runs. orbit's exporter retries until the collector is up.
+  alone, and `setup.sh`, `backup.sh` and `import-state.sh` start the runner, unless it's up,
+  before their one-off runs of orbit, such as `orbit token` and `orbit db backup`, with the
+  `start_runner` they share from `deploy/start-runner.sh`; with the stack down, the runner is
+  left running. orbit's exporter retries until the collector is up.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.
 - It makes a missing bind source as an empty directory of yours, so `setup.sh` makes

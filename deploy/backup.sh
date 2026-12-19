@@ -3,7 +3,8 @@
 # with `orbit db backup` in a one-off container of the orbit image, so it's safe while orbit runs;
 # each of the stack's other volumes as a tar file, with `podman volume export`, the stores that
 # are running stopped while they're written, so their files are whole, and started again after,
-# however it ends; and orbit's config directory, .env and grafana.env. Run it from anywhere, after
+# however it ends; and orbit's config directory, .env and grafana.env. It starts the runner first,
+# unless it's up, as podman-compose requires it for the one-off run. Run it from anywhere, after
 # setup.sh, by hand or on a timer:
 #
 #   deploy/backup.sh                    # into ~/orbit-backups/<time>
@@ -46,6 +47,10 @@ backup="$backups/$(date +%Y%m%dT%H%M%S)"
 mkdir -m 700 "$backup"
 # Every file it writes is yours alone too, as the logins, keys and store in them are secret.
 umask 077
+
+# The runner, which orbit depends on, so podman-compose lets the one-off run below start.
+. ./start-runner.sh
+start_runner "$project"
 
 # orbit's database, written by orbit's user, which is yours, into the backup folder.
 podman-compose run --rm --no-deps -v "$backup:/backup" --entrypoint orbit orbit \

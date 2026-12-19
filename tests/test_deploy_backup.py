@@ -15,6 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "backup.sh"
+HELPER = ROOT / "deploy" / "start-runner.sh"
 
 FAKE_COMPOSE = f"""#!{sys.executable}
 import os, sys
@@ -84,11 +85,13 @@ class BackupRun:
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> Path:
-    """A copy of ``deploy/`` with the backup script and the files setup.sh writes, a home, the
-    stack's state volume holding an ``orbit.db``, and stand-ins on a ``PATH`` of their own."""
+    """A copy of ``deploy/`` with the backup script, its runner helper, and the files setup.sh
+    writes, a home, the stack's state volume holding an ``orbit.db``, and stand-ins on a ``PATH``
+    of their own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     shutil.copy2(SCRIPT, deploy / SCRIPT.name)
+    shutil.copy2(HELPER, deploy / HELPER.name)
     (deploy / "orbit-config").mkdir()
     (deploy / "orbit-config" / "token").write_text("t0ken")
     (deploy / ".env").write_text("UID=1000\n")
@@ -114,7 +117,7 @@ class Stack:
     the commands holding ``failing`` failing, when it's given; ``keep`` is ``KEEP_BACKUPS``, unset
     when ``None``."""
 
-    running: tuple[str, ...] = STORES
+    running: tuple[str, ...] = (*STORES, "runner")
     volumes: tuple[str, ...] = ALL_VOLUMES
     failing: str = ""
     keep: str | None = None
@@ -200,6 +203,20 @@ def test_orbits_database_is_backed_up_with_orbit_in_a_one_off_container(sandbox:
     assert "--rm --no-deps" in orbit
     assert orbit.endswith("--entrypoint orbit orbit db backup /backup/orbit.db")
     assert "orbit-state" not in " ".join(run.commands)  # Its database is the backup's orbit.db.
+
+
+def test_the_runner_is_started_before_the_one_off_run_when_it_isnt_up(sandbox: Path) -> None:
+    run = run_backup(sandbox, stack=Stack(running=()))
+    assert run.status == 0, run.output
+    up = run.commands.index("podman-compose up -d runner")
+    [orbit] = [at for at, c in enumerate(run.commands) if c.startswith("podman-compose run")]
+    assert up < orbit
+
+
+def test_a_runner_already_up_is_left_alone(sandbox: Path) -> None:
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    assert not [c for c in run.commands if c.startswith("podman-compose up")]
 
 
 def test_the_backup_goes_into_the_folder_given_from_where_it_was_run(sandbox: Path) -> None:

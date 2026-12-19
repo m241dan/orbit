@@ -8,6 +8,7 @@ covers:
   - deploy/setup.sh
   - deploy/import-state.sh
   - deploy/backup.sh
+  - deploy/start-runner.sh
   - deploy/load-images.sh
   - deploy/config.example.toml
   - deploy/.env.example
@@ -537,7 +538,8 @@ deploy/import-state.sh /path/to/state   # or another state directory holding orb
 It copies `orbit.db` with `orbit db backup` in a one-off container of the image (see
 [Backing up the store](../storage/backup.md)), so it's safe while that orbit runs. The state
 directory is mounted writable, as SQLite makes a `-shm` file beside the database, but nothing in it
-changes. The stack's orbit is stopped while it copies and started again after, and the stack's own
+changes. The runner, which podman-compose requires for any run of orbit, is started first unless
+it's up, and left running. The stack's orbit is stopped while it copies and started again after, and the stack's own
 database, with its `-wal`, `-shm` and `fallback/`, is set aside in the volume as
 `orbit.db.before-import-<time>` rather than lost; the import replaces it whole.
 
@@ -577,7 +579,8 @@ deploy/backup.sh /path/to/backups   # into /path/to/backups/<time>
 ```
 
 It writes orbit's database as `orbit.db`, with `orbit db backup` in a one-off container of the
-image, so it's safe while orbit runs; each of the stack's other volumes as `<volume>.tar`, with
+image, so it's safe while orbit runs, starting the runner first unless it's up, as
+podman-compose requires it for that run; each of the stack's other volumes as `<volume>.tar`, with
 `podman volume export`, skipping, and saying so, any the stack never made; and `orbit-config/`,
 `.env` and `grafana.env` as `config.tar`. The stores that are running, Grafana, Loki, Tempo and
 Prometheus, stop while their volumes are written, so their files are whole, and start again after,

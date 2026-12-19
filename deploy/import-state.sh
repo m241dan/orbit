@@ -12,6 +12,8 @@
 # nothing in it is changed. The stack's orbit is stopped while it copies and started again after,
 # and the stack's own database, if any, is set aside in the volume as
 # orbit.db.before-import-<time>, with its -wal and -shm files and its fallback/ directory.
+# It starts the runner first, unless it's up, as podman-compose requires it for the one-off run,
+# so with the stack down the runner is left running.
 # See docs/serving/container.md.
 set -euo pipefail
 
@@ -49,6 +51,11 @@ if [ -n "$running" ]; then
     podman-compose stop orbit
     trap 'podman-compose start orbit' EXIT
 fi
+
+# The runner, which orbit depends on, so podman-compose lets the one-off run below start, even
+# with the stack down.
+. ./start-runner.sh
+start_runner "$project"
 
 podman-compose run --rm --no-deps -v "$source_dir:/import" --entrypoint sh orbit -c "$step" sh /import
 

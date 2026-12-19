@@ -134,8 +134,9 @@ services:
     working_dir: ${ORBIT_PROJECTS}
     networks: [edge, control]
     # The runner alone: orbit starts every agent and check through it. podman-compose 1.3 makes
-    # even `run --no-deps` require the services named here, so setup.sh starts the runner before
-    # its one-off `orbit token` and `orbit certs` runs. Not the collector: orbit's exporter
+    # even `run --no-deps` require the services named here, so setup.sh, backup.sh and
+    # import-state.sh start the runner, unless it's up, before their one-off runs of orbit
+    # (start-runner.sh). Not the collector: orbit's exporter
     # retries until it's up.
     depends_on:
       - runner

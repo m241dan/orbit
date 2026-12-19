@@ -13,6 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "import-state.sh"
+HELPER = ROOT / "deploy" / "start-runner.sh"
 
 FAKE_COMPOSE = f"""#!{sys.executable}
 import os, subprocess, sys
@@ -37,11 +38,13 @@ directory as ``ORBIT_STATE_DIR``."""
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
-    ps*) [ -n "$ORBIT_RUNNING" ] && printf '%s\\n' "$ORBIT_RUNNING" ;;
+    ps*service=orbit) [ -n "$ORBIT_RUNNING" ] && printf '%s\\n' "$ORBIT_RUNNING" ;;
+    ps*service=runner) [ -n "$RUNNER_RUNNING" ] && printf '%s\\n' "$RUNNER_RUNNING" ;;
 esac
 exit 0
 """
-"""podman, listing the orbit container's id as running when ``ORBIT_RUNNING`` holds one."""
+"""podman, listing the orbit container's id as running when ``ORBIT_RUNNING`` holds one, and the
+runner's when ``RUNNER_RUNNING`` does."""
 
 FAKE_ORBIT = """#!/bin/sh
 # orbit db backup --state-dir SOURCE TARGET
@@ -69,8 +72,9 @@ class ImportRun:
 
 @dataclass(frozen=True)
 class Sandbox:
-    """A copy of ``deploy/`` with the import script, a home with a state directory holding an
-    ``orbit.db``, the stack's state volume and stand-ins on a ``PATH`` of their own."""
+    """A copy of ``deploy/`` with the import script and its runner helper, a home with a state
+    directory holding an ``orbit.db``, the stack's state volume and stand-ins on a ``PATH`` of
+    their own."""
 
     root: Path
 
@@ -103,6 +107,7 @@ def sandbox(tmp_path: Path) -> Sandbox:
     made = Sandbox(tmp_path)
     made.deploy.mkdir()
     shutil.copy2(SCRIPT, made.deploy / SCRIPT.name)
+    shutil.copy2(HELPER, made.deploy / HELPER.name)
     made.host_state.mkdir(parents=True)
     (made.host_state / "orbit.db").write_text("host")
     made.volume.mkdir()
@@ -118,9 +123,12 @@ def sandbox(tmp_path: Path) -> Sandbox:
     return made
 
 
-def run_import(sandbox: Sandbox, *given: str, running: str = "", failing: str = "") -> ImportRun:
-    """Run the import script in ``sandbox`` with ``given``, the orbit container ``running`` when
-    it's an id, and podman-compose failing the commands that hold ``failing``, when given."""
+def run_import(
+    sandbox: Sandbox, *given: str, running: str = "", runner: str = "runner-id", failing: str = ""
+) -> ImportRun:
+    """Run the import script in ``sandbox`` with ``given``, the orbit container ``running`` and the
+    runner's ``runner`` when each is an id, and podman-compose failing the commands that hold
+    ``failing``, when given."""
     log = sandbox.root / "compose.log"
     log.unlink(missing_ok=True)
     environment = {
@@ -129,6 +137,7 @@ def run_import(sandbox: Sandbox, *given: str, running: str = "", failing: str = 
         "COMPOSE_LOG": str(log),
         "COMPOSE_FAIL": failing,
         "ORBIT_RUNNING": running,
+        "RUNNER_RUNNING": runner,
         "VOLUME": str(sandbox.volume),
     }
     bash = shutil.which("bash")
@@ -224,6 +233,20 @@ def test_import_leaves_a_stopped_orbit_stopped(sandbox: Sandbox) -> None:
     run = run_import(sandbox)
     assert not [call for call in run.compose if " stop " in f"{call} " or " start " in f"{call} "]
     assert "podman-compose up -d" in run.output
+
+
+def test_import_starts_the_runner_before_the_one_off_run_when_it_isnt_up(
+    sandbox: Sandbox,
+) -> None:
+    run = run_import(sandbox, runner="")
+    assert run.status == 0, run.output
+    assert run.compose[0] == "podman-compose up -d runner"
+    assert run.compose[1].startswith("podman-compose run ")
+
+
+def test_import_leaves_a_runner_already_up_alone(sandbox: Sandbox) -> None:
+    run = run_import(sandbox)
+    assert not [call for call in run.compose if call.startswith("podman-compose up")]
 
 
 def test_import_starts_orbit_again_even_when_the_copy_fails(sandbox: Sandbox) -> None:

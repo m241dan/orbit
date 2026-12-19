@@ -128,14 +128,10 @@ fi
 say "Building the orbit and runner images…"
 podman-compose build orbit runner
 
-# The runner, which orbit depends on, so podman-compose lets the one-off runs below start. Only
-# when it isn't up: podman-compose 1.3's `up` of one service takes down a stack whose compose
-# file has changed since it started.
+# The runner, which orbit depends on, so podman-compose lets the one-off runs below start.
 project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
-if [ -z "$(podman ps -q --filter "label=io.podman.compose.project=$project" \
-    --filter "label=com.docker.compose.service=runner")" ]; then
-    podman-compose up -d runner
-fi
+. ./start-runner.sh
+start_runner "$project"
 
 # The token orbit serve would make on first start, made now, before the stack first comes up, as
 # orbit-web mounts it; --no-deps leaves orbit-web, and so its mount, alone.

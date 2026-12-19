@@ -938,7 +938,13 @@ def sandbox(tmp_path: Path) -> Path:
     own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
-    for name in ("setup.sh", "load-images.sh", ".env.example", "config.example.toml"):
+    for name in (
+        "setup.sh",
+        "load-images.sh",
+        "start-runner.sh",
+        ".env.example",
+        "config.example.toml",
+    ):
         shutil.copy2(DEPLOY / name, deploy / name)
     home = tmp_path / "home"
     home.mkdir()
