@@ -1,7 +1,8 @@
 """A pair's integration check and landing, piece by piece: the rules and wording of the check, the
 pod a check runs in, failing where it can't start, where a service exits or can't be spawned,
 and running each step with its variables; the order a pair's sides land in when a side isn't
-served, doesn't land, conflicts on a moved base or fails its check again; and a workspace's
+served, doesn't land, conflicts on a moved base or fails its check again; a pair escalated
+meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
 lane as a pair's side, refusing a place in a pod it can't give."""
 
 import asyncio
@@ -18,7 +19,7 @@ from orbit.agent.application.pair_landings import IntegrationRefused, PairLandin
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.ports import ContractFilesFailed, Place, TreeFailed
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.task_pairs import NO_PEER_MAIL, PairSide
+from orbit.agent.application.task_pairs import NO_PEER_MAIL, PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -33,6 +34,8 @@ from orbit.agent.domain.pair_integration import (
     Rebase,
     build_step_command,
     is_mended_by_fix,
+    move_pair,
+    name_step,
     start_integrating,
     word_integration_fix,
     word_landing_failed,
@@ -50,13 +53,14 @@ from orbit.agent.domain.pairs import (
 )
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.verification import (
+    StepFailed,
     StepOutcome,
     StepPassed,
     VerificationStep,
 )
-from orbit.protocol import Event, Notice
+from orbit.protocol import Event, Notice, PairState
 from orbit.tracing import NoSpan, use_span
-from tests.agent_fakes import FakeTree, checking, desk_for, session_for
+from tests.agent_fakes import ROLES, FakeTree, checking, desk_for, session_for
 from tests.habitat_fakes import (
     Answer,
     FakeBuildRuntime,
@@ -64,7 +68,8 @@ from tests.habitat_fakes import (
     PlacedSteps,
     Spawned,
 )
-from tests.pair_fakes import FakePairStore, habitat_of
+from tests.loop_quiet import quiet_within
+from tests.pair_fakes import FakePairStore, GatedPairStore, habitat_of
 from tests.pair_pods import answering, no_wait
 from tests.waiting import eventually
 
@@ -121,6 +126,42 @@ def test_a_pair_integrates_only_while_it_works_and_both_sides_are_parked() -> No
     integrating = start_integrating(PAIR, (True, True))
     assert integrating is not None
     assert integrating.state == "integrating"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("integrating", "working"),
+        ("integrating", "ready"),
+        ("ready", "landing"),
+        ("ready", "working"),
+        ("landing", "landed"),
+        ("landing", "integrating"),
+        ("landing", "working"),
+    ],
+)
+def test_a_pairs_check_and_landing_move_it_on_as_they_go(
+    before: PairState, after: PairState
+) -> None:
+    assert move_pair(replace(PAIR, state=before), after) == replace(PAIR, state=after)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("escalated", "working"),
+        ("escalated", "ready"),
+        ("escalated", "landed"),
+        ("landed", "working"),
+        ("landed", "integrating"),
+        ("working", "ready"),
+        ("integrating", "landed"),
+    ],
+)
+def test_a_pairs_check_and_landing_move_it_nowhere_they_dont_lead(
+    before: PairState, after: PairState
+) -> None:
+    assert move_pair(replace(PAIR, state=before), after) is None
 
 
 def test_a_failure_before_any_step_ran_names_no_workspace() -> None:
@@ -212,9 +253,9 @@ async def test_a_service_the_runtime_cant_spawn_fails_the_check_naming_it() -> N
 class FakeLane:
     """A side's lane whose paired tasks ``parked`` land, unless :attr:`reasons` gives why the
     next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
-    taking a place in a pod through ``runtime``, unless :attr:`refusal` is set, its landing
-    raising :attr:`failure` once if set, and its rebase waiting for :attr:`gate` while set;
-    each landing, fix and place is noted."""
+    taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
+    :attr:`refusal` is set, its landing raising :attr:`failure` once if set, and its rebase
+    waiting for :attr:`gate` while set; each landing, fix and place is noted."""
 
     def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
         self.workspace_id = workspace_id
@@ -228,6 +269,7 @@ class FakeLane:
         self.on_land: Callable[[], None] = lambda: None
         self.failure: TreeFailed | None = None
         self.gate: asyncio.Event | None = None
+        self.steps = PlacedSteps()
 
     def is_parked(self, task_id: str) -> bool:
         return task_id in self.parked
@@ -237,7 +279,7 @@ class FakeLane:
         if self.refusal is not None:
             raise IntegrationRefused(self.workspace_id, self.refusal)
         name = self.workspace_id
-        yield PodSide(name, self.runtime, SPEC, f"/work/{name}", PlacedSteps())
+        yield PodSide(name, self.runtime, SPEC, f"/work/{name}", self.steps)
 
     async def rebase(self, task_id: str) -> Rebase:
         if self.gate is not None:
@@ -286,9 +328,10 @@ class Landings:
         )
 
 
-async def landings_of() -> Landings:
-    """:data:`PAIR`'s landings, both sides parked, every pod command answered as ready."""
-    store, runtime = FakePairStore(), FakeBuildRuntime()
+async def landings_of(store: FakePairStore | None = None) -> Landings:
+    """:data:`PAIR`'s landings, kept in ``store``, a fresh one unless given, both sides parked,
+    every pod command answered as ready."""
+    store, runtime = store or FakePairStore(), FakeBuildRuntime()
     runtime.answers = answering()
     await store.save_pair(PAIR)
     await store.save_contract(CONTRACT)
@@ -459,6 +502,99 @@ async def test_reopening_leaves_a_pair_whose_check_and_landing_run_here_alone() 
     await eventually(lambda: landed.state == "landed")
 
     assert "working" not in landed.states
+
+
+def pairs_over(landed: Landings) -> TaskPairs:
+    """The pairs kept in ``landed``'s store, over its sides' lanes while they're served."""
+
+    def find_side(workspace_id: str) -> PairSide:
+        tasks = Tasks(TaskBoard(), no_publish)
+        lane = landed.served.get(workspace_id)
+        side = PairSide(workspace_id, "s1", None, "proven", tasks, no_publish, ROLES, *IDLE)
+        return replace(side, lane=lane)
+
+    return TaskPairs(landed.store, find_side, sleep=no_wait)
+
+
+IDLE = (lambda _: None, lambda _: True)
+"""What a side made by hand kicks, and whether its habitat is ready: nothing, and always."""
+
+REVISION = {"pair_id": PAIR.id, "text": "GET /items, paged."}
+"""The arguments of a ``revise_contract`` call revising :data:`PAIR`'s contract."""
+
+
+async def escalate_while_checking(failure: StepFailed | None) -> Landings:
+    """:data:`PAIR`'s landings once it's escalated by a revision while its check's step is
+    held, the step then ending with ``failure``, passing if none, and the loop gone quiet."""
+    landed = await landings_of()
+    pairs = pairs_over(landed)
+    landed.client.steps.gate = asyncio.Event()
+    await pairs.note_parked(API)
+    await pairs.note_parked(CLIENT)
+    await eventually(lambda: landed.client.steps.runs)
+
+    await pairs.revise(PAIR.owner_workspace_id, REVISION, 1)
+    if failure is not None:
+        landed.client.steps.outcomes[name_step(1, STEP)] = failure
+    landed.client.steps.gate.set()
+
+    assert await quiet_within(1.0)
+    return landed
+
+
+async def test_a_pair_escalated_while_its_check_runs_gets_no_fix_when_the_check_fails() -> None:
+    landed = await escalate_while_checking(StepFailed("2 tests failed"))
+
+    assert landed.state == "escalated"
+    assert landed.api.fixes == landed.client.fixes == []
+    assert "working" not in landed.states
+
+
+async def test_a_pair_escalated_while_its_check_runs_lands_nothing_when_the_check_passes() -> None:
+    landed = await escalate_while_checking(None)
+
+    assert landed.state == "escalated"
+    assert landed.api.landed == landed.client.landed == []
+    assert "ready" not in landed.states
+
+
+@pytest.mark.parametrize(
+    ("rebases", "failure"),
+    [(["conflict"], None), (["rebased"], None), ([], TreeFailed("git merge failed"))],
+)
+async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
+    rebases: list[Rebase], failure: TreeFailed | None
+) -> None:
+    landed = await landings_of()
+    landed.client.gate = asyncio.Event()
+    landed.client.rebases = rebases
+    landed.client.failure = failure
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landing")
+
+    await landed.store.save_pair(replace(PAIR, state="escalated"))
+    landed.client.gate.set()
+
+    assert await quiet_within(1.0)
+    assert landed.state == "escalated"
+    assert (landed.client.landed, landed.client.fixes, landed.events) == ([], [], [])
+
+
+async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
+    store = GatedPairStore()
+    landed = await landings_of(store)
+    pairs = pairs_over(landed)
+    revising = asyncio.create_task(pairs.revise(PAIR.owner_workspace_id, REVISION, 3))
+    await eventually(lambda: store.waiting == 1)
+    parking = [asyncio.create_task(pairs.note_parked(ref)) for ref in (API, CLIENT)]
+    assert await quiet_within(1.0)
+
+    store.gate.set()
+    await asyncio.gather(revising, *parking)
+    await eventually(lambda: landed.state == "landed")
+
+    assert store.pairs[PAIR.id].revisions_used == 1
 
 
 # A workspace's lane as a pair's side

@@ -211,6 +211,16 @@ def reopen_pair(pair: TaskPair) -> TaskPair | None:
     return replace(pair, state="working") if stuck else None
 
 
-def move_pair(pair: TaskPair, state: PairState) -> TaskPair:
-    """``pair`` in ``state``, as its integration check and landing go on."""
-    return replace(pair, state=state)
+_MOVES: dict[PairState, frozenset[PairState]] = {
+    "integrating": frozenset({"working", "ready"}),
+    "ready": frozenset({"working", "landing"}),
+    "landing": frozenset({"working", "integrating", "landed"}),
+}
+"""The states a pair's check and landing may move it to, by the state it's in: none out of any
+other, such as ``escalated`` or ``landed``, as nothing the check and landing do moves it there."""
+
+
+def move_pair(pair: TaskPair, state: PairState) -> TaskPair | None:
+    """``pair`` in ``state``, as its integration check and landing go on; none if its check and
+    landing may not move it there from the state it's in, as once it's escalated meanwhile."""
+    return replace(pair, state=state) if state in _MOVES.get(pair.state, ()) else None

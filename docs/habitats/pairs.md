@@ -320,6 +320,13 @@ Decide how to go on.` A later run on an escalated pair's task, as the user runs 
 as an unpaired one, without its contract or the peer tools, and the pair's contract can't be
 revised.
 
+As a pair's contract can be revised while it's `integrating`, a revision can escalate it while
+its check runs. Its check and landing then move it no further (`move_pair` refuses any move out
+of `escalated` or `landed`, or one the check and landing don't make): a failing check gives
+neither side a fix, a passing one lands nothing, and the pair stays `escalated`. A revision loads
+and saves the pair holding the same lock as the check and landing's moves
+(`PairLandings.moving`), as mail counted on the pair does, so neither loses the other's change.
+
 ## Integration and landing
 
 ### The hold

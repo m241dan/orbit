@@ -9,7 +9,9 @@ land, as after a conflict or a failed recheck; a halt or a hold on merges needs 
 lane tells the pair again that its work is parked once they lift. A side that landed stays
 landed. A check or landing that fails, as when git or the store does, sends the pair back to
 working too, the failure told to both sides; and a pair a restart left integrating, ready or
-landing works again, its check run again once both its sides' work is parked or landed."""
+landing works again, its check run again once both its sides' work is parked or landed. A pair
+escalated while its check runs, as a contract revision can escalate one integrating, is moved no
+further: nothing lands and no fix is given."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
@@ -120,6 +122,12 @@ class PairLandings:
         self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
         self._landed: set[TaskRef] = set()
 
+    @property
+    def moving(self) -> asyncio.Lock:
+        """The lock held while a pair is loaded here and saved changed, for whatever else does
+        so to hold too, so neither loses the other's change."""
+        return self._moving
+
     async def note_parked(self, task: TaskRef) -> None:
         """Start the integration check of the pair ``task`` is a side of, the pair integrating,
         once both its sides' work is parked, or landed; nothing otherwise."""
@@ -186,11 +194,12 @@ class PairLandings:
 
     async def _recover(self, pair: TaskPair, error: TreeFailed | StoreFailed) -> None:
         """Send ``pair`` back to working after its check or landing failed with ``error``, which
-        is recorded on the span and told to both sides."""
+        is recorded on the span and told to both sides, unless the pair may no longer move
+        there, as once it's escalated."""
         message = word_pair_job_failed(str(error))
         current_span().error(message, error)
-        await self._move(pair, "working")
-        await self._publish(pair, Notice(message=message))
+        if await self._move(pair, "working") is not None:
+            await self._publish(pair, Notice(message=message))
 
     async def _check_then_land(self, pair: TaskPair) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
@@ -227,8 +236,10 @@ class PairLandings:
 
     async def _fail(self, pair: TaskPair, failed: IntegrationFailed) -> None:
         """Send ``pair`` back to working after its check ``failed``, and give each side still
-        parked a fix, worded for it."""
-        await self._move(pair, "working")
+        parked a fix, worded for it; nothing if the pair may no longer move there, as once it's
+        escalated meanwhile."""
+        if await self._move(pair, "working") is None:
+            return
         for ref in (pair.provider, pair.consumer):
             lane = self._find_lane(ref)
             if lane is not None and lane.is_parked(ref.task_id):
@@ -236,31 +247,39 @@ class PairLandings:
 
     async def _land(self, pair: TaskPair) -> None:
         """Land ``pair``, which passed its check, provider first, then the consumer, as
-        :meth:`_land_consumer` does; the pair works on if the provider doesn't land."""
-        await self._move(pair, "ready")
-        await self._move(pair, "landing")
+        :meth:`_land_consumer` does; the pair works on if the provider doesn't land, and
+        neither lands if the pair may no longer move to landing, as once it's escalated
+        meanwhile."""
+        if await self._move_through(pair, ("ready", "landing")) is None:
+            return
         provider, consumer = choose_landing_order(pair)
         if await self._land_side(pair, provider):
             await self._land_consumer(pair, consumer)
 
     async def _land_consumer(self, pair: TaskPair, consumer: TaskRef) -> None:
         """Land ``pair``'s ``consumer``, once the provider landed, its check run again first if
-        its work moved onto a base that moved; the pair is landed once it has."""
+        its work moved onto a base that moved; the pair is landed once it has. It doesn't land
+        if the pair may no longer move back to landing after that check."""
         lane = self._find_lane(consumer)
         rebase = "unmoved" if lane is None else await lane.rebase(consumer.task_id)
         if rebase == "conflict":
             await self._refuse_landing(pair, consumer, LANDING_CONFLICT)
             return
-        if rebase == "rebased":
-            await self._move(pair, "integrating")
-            failed = await self._check(pair)
-            if failed is not None:
-                await self._fail(pair, failed)
-                return
-            await self._move(pair, "ready")
-            await self._move(pair, "landing")
+        if rebase == "rebased" and await self._recheck(pair) is None:
+            return
         if await self._land_side(pair, consumer):
             await self._move(pair, "landed")
+
+    async def _recheck(self, pair: TaskPair) -> TaskPair | None:
+        """``pair`` landing again after its integration check ran again and passed; none if it
+        failed, as :meth:`_fail` handles, or the pair may no longer move on."""
+        if await self._move(pair, "integrating") is None:
+            return None
+        failed = await self._check(pair)
+        if failed is not None:
+            await self._fail(pair, failed)
+            return None
+        return await self._move_through(pair, ("ready", "landing"))
 
     async def _land_side(self, pair: TaskPair, ref: TaskRef) -> bool:
         """Land ``pair``'s side ``ref``, unless it landed already; returns whether it has. One
@@ -277,8 +296,10 @@ class PairLandings:
 
     async def _refuse_landing(self, pair: TaskPair, ref: TaskRef, reason: str) -> None:
         """Send ``pair`` back to working as its side ``ref`` didn't land for ``reason``, which
-        both sides are told, and give ``ref`` a fix, as :meth:`_queue_landing_fix` does."""
-        await self._move(pair, "working")
+        both sides are told, and give ``ref`` a fix, as :meth:`_queue_landing_fix` does;
+        nothing if the pair may no longer move there."""
+        if await self._move(pair, "working") is None:
+            return
         await self._publish(pair, Notice(message=word_landing_failed(ref.workspace_id, reason)))
         await self._queue_landing_fix(ref, reason)
 
@@ -291,11 +312,24 @@ class PairLandings:
         if lane is not None and lane.is_parked(ref.task_id) and is_mended_by_fix(reason):
             await lane.queue_fix(ref.task_id, word_landing_fix(reason))
 
-    async def _move(self, pair: TaskPair, state: PairState) -> None:
-        """Move ``pair``, as it's kept now, to ``state``, and tell both sides."""
+    async def _move_through(self, pair: TaskPair, states: tuple[PairState, ...]) -> TaskPair | None:
+        """``pair`` moved through each of ``states`` in turn, as :meth:`_move` does; none once a
+        move is refused, the rest not made."""
+        if not states:
+            return pair
+        moved = await self._move(pair, states[0])
+        return None if moved is None else await self._move_through(moved, states[1:])
+
+    async def _move(self, pair: TaskPair, state: PairState) -> TaskPair | None:
+        """``pair``, as it's kept now, moved to ``state``, kept and told to both sides; none,
+        and nothing kept, if its check and landing may not move it there, as :func:`move_pair`
+        says, as once it's escalated meanwhile."""
         async with self._moving:
             kept = await self._store.load_pair(pair.id)
-            await self._save(move_pair(pair if kept is None else kept, state))
+            moved = move_pair(pair if kept is None else kept, state)
+            if moved is not None:
+                await self._save(moved)
+            return moved
 
     async def _save(self, pair: TaskPair) -> None:
         """Keep ``pair`` and tell both its sides."""

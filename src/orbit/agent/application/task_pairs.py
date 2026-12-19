@@ -4,7 +4,6 @@ while they're drafts, the mail their sides' coders send each other while they wo
 to their contract those coders ask the owning planner for, and the revisions it makes, which
 escalate the pair once they run out."""
 
-import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -210,8 +209,9 @@ class TaskPairs:
         self._landings = PairLandings(
             store, self._find_lane, self._tell_latest, self._publish, sleep
         )
-        # One message or revision counted at a time, so two sides sending at once both count.
-        self._counting = asyncio.Lock()
+        # One message or revision counted, or one move of a pair, at a time, so two sides
+        # sending at once both count and a move doesn't lose a revision's count, nor it the move.
+        self._counting = self._landings.moving
 
     async def propose(
         self, owner_workspace: str, planner_role: str, arguments: Mapping[str, Any]
