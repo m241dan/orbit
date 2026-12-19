@@ -17,6 +17,15 @@ import pytest
 import yaml
 
 from orbit.agent.domain.server import ServerSettings
+from orbit.headless.batch_status import word_batch_detail
+from orbit.protocol.batches import (
+    BatchSpec,
+    BatchState,
+    BatchSummary,
+    RepoProgress,
+    RepoState,
+    StageSpec,
+)
 from tests.claude_login import CLAUDE_RUN
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1494,18 +1503,37 @@ case "$*" in
     *"batch start"*)
         if [ -n "${STANDIN_HANG:-}" ]; then exec sleep "$STANDIN_HANG"; fi
         exit "${STANDIN_START:-0}" ;;
-    *"batch status"*)
-        echo 'smoke-1 · finished · 1 done'
-        echo "/projects/orbit · stage 1/1 Smoke test · ${STANDIN_STATE:-done} · phase 1" ;;
+    *"batch status"*) printf '%s\n' "$STANDIN_STATUS" ;;
     *"$LISTING") printf '%s' "${STANDIN_LEFTOVER:-}" ;;
 esac
 """
 """A stand-in podman-compose, logging each call with the directory it ran in and what it was
 given to write: the habitat builds with ``STANDIN_BUILD``'s status, the batch starts with
-``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, its repository is in
-``STANDIN_STATE``, and the runner's containers labelled ``orbit.started-by`` are
+``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, ``orbit batch status`` says
+``STANDIN_STATUS``, and the runner's containers labelled ``orbit.started-by`` are
 ``STANDIN_LEFTOVER``'s lines of an id and that label's value, listed only for the key-only filter
 and format a real runner would answer."""
+
+
+def word_smoke_status(state: BatchState, repo_state: RepoState, reason: str, phase: int) -> str:
+    """What ``orbit batch status`` says of a smoke batch in ``state`` over /projects/orbit, its
+    repository in ``repo_state`` for ``reason`` at ``phase``, in the CLI's own wording."""
+    stage = StageSpec(title="Smoke test", goal="Add 'smoke test' to docs/log.md.")
+    progress = RepoProgress(
+        repo="/projects/orbit",
+        workspace_id="w1",
+        stage=0,
+        state=repo_state,
+        reason=reason,
+        phase=phase,
+    )
+    spec = BatchSpec(name="smoke-1", repos=("/projects/orbit",), stages=(stage,))
+    batch = BatchSummary(name="smoke-1", spec=spec, state=state, repos=(progress,))
+    return "\n".join(word_batch_detail(batch))
+
+
+LANDED_STATUS = word_smoke_status("finished", "done", "", 1)
+"""What ``orbit batch status`` says of a smoke batch whose task landed."""
 
 
 @dataclass(frozen=True)
@@ -1524,7 +1552,8 @@ class StackRun:
 
 def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> StackRun:
     """How ``deploy/smoke.sh stack`` ran from a copy of ``deploy/`` beside ``env_file`` as its
-    ``.env``, with stand-in podman, podman-compose and curl and ``environment`` added."""
+    ``.env``, with stand-in podman, podman-compose and curl, ``orbit batch status`` saying the
+    task landed, and ``environment`` added."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
@@ -1548,7 +1577,13 @@ def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str])
     clean = {name: value for name, value in os.environ.items() if name not in unset}
     ran = subprocess.run(
         ["bash", str(deploy / "smoke.sh"), "stack"],
-        env={**clean, "PATH": path, "STANDIN_LOGS": str(logs), **environment},
+        env={
+            **clean,
+            "PATH": path,
+            "STANDIN_LOGS": str(logs),
+            "STANDIN_STATUS": LANDED_STATUS,
+            **environment,
+        },
         capture_output=True,
         text=True,
         timeout=30,
@@ -2444,8 +2479,26 @@ def test_the_smoke_stack_check_fails_when_the_batch_fails(tmp_path: Path) -> Non
     assert "--follow failed with status 1" in ran.errors
 
 
-def test_the_smoke_stack_check_fails_when_the_task_doesnt_land(tmp_path: Path) -> None:
-    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATE": "failed: no plan"})
+def test_the_smoke_stack_check_passes_when_batch_status_says_the_task_is_done(
+    tmp_path: Path,
+) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": LANDED_STATUS})
+    assert ran.status == 0, ran.errors
+    assert "PASS stack" in ran.output
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        word_smoke_status("finished", "failed", "no plan", 0),
+        word_smoke_status("running", "running", "", 3),
+    ],
+    ids=["failed-with-a-reason", "running-at-a-phase"],
+)
+def test_the_smoke_stack_check_fails_when_batch_status_says_the_task_didnt_land(
+    tmp_path: Path, status: str
+) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": status})
     assert ran.status == 1
     assert "didn't land: orbit batch status" in ran.errors
 
