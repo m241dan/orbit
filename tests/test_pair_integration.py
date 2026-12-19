@@ -28,6 +28,7 @@ from orbit.agent.application.ports import (
     ContractFilesFailed,
     Place,
     ReadFailed,
+    StorageFailed,
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
@@ -87,7 +88,7 @@ from tests.habitat_fakes import (
     Spawned,
 )
 from tests.loop_quiet import quiet_within
-from tests.pair_fakes import FakePairStore, GatedPairStore, habitat_of
+from tests.pair_fakes import FakePairStore, GatedPairStore, failing_storage, habitat_of
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -621,6 +622,28 @@ async def test_a_pair_refused_landing_for_a_hold_with_no_side_noted_parked_works
     assert landed.api.reasons == [LANDING_HELD]
 
 
+async def test_a_pair_noted_parked_as_its_held_landings_job_ends_integrates_and_lands() -> None:
+    landed = await landings_of()
+    landed.api.reasons = [LANDING_HELD]
+    noting: list[asyncio.Task[None]] = []
+
+    async def lift() -> None:
+        noting.append(asyncio.create_task(landed.landings.note_parked(API)))
+
+    landed.api.on_refuse = lift
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.states == [
+        *("integrating", "ready", "landing", "working"),
+        *("integrating", "ready", "landing", "landed"),
+    ]
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+    await asyncio.gather(*noting)
+
+
 class Sleeps:
     """A sleep that waits out none of each duration, noting it, and lets others run once, or,
     while :attr:`gate` is set, waits for it."""
@@ -761,6 +784,70 @@ async def test_a_check_failing_in_the_store_works_on_telling_both_and_keeps_the_
     assert landed.events == [Notice(message=word_pair_job_failed("database is locked"))]
     assert (landed.api.parked, landed.client.parked) == ({"1"}, {"7"})
     assert landed.api.landed == landed.client.landed == []
+
+
+class IntegratingUnsaved(FakePairStore):
+    """Pairs whose next save as integrating raises the next of :attr:`integrating_failures`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.integrating_failures: list[StorageFailed] = []
+
+    async def save_pair(self, pair: TaskPair) -> None:
+        if pair.state == "integrating" and self.integrating_failures:
+            raise self.integrating_failures.pop(0)
+        await super().save_pair(pair)
+
+
+async def fail_integrating_again(sleep: Sleep) -> Landings:
+    """:data:`PAIR`'s landings, waiting with ``sleep``, once its landing was refused for a hold,
+    which lifted while that was told, and the store failed to keep it integrating again."""
+    store = IntegratingUnsaved()
+    landed = await landings_of(store, sleep)
+    landed.api.reasons = [LANDING_HELD]
+    landed.published.clear()
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(landed.publishing.is_set)
+
+    await landed.landings.note_parked(API)
+    store.integrating_failures = [failing_storage()]
+    landed.published.set()
+    return landed
+
+
+async def test_a_pair_failing_in_the_store_as_it_integrates_again_works_on_telling_both() -> None:
+    sleeps = Sleeps()
+    sleeps.gate = asyncio.Event()
+    reported: list[dict[str, Any]] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _, context: reported.append(context))
+    landed = await fail_integrating_again(sleeps)
+    await eventually(lambda: sleeps.durations)
+    landed.client.parked.clear()
+    sleeps.gate.set()
+    assert await quiet_within(1.0)
+    await landed.landings.close()
+
+    loop.set_exception_handler(None)
+    assert landed.state == "working"
+    assert landed.events == [
+        Notice(message=word_landing_failed("api", LANDING_HELD)),
+        Notice(message=word_pair_job_failed("disk full")),
+    ]
+    assert reported == []
+
+
+async def test_a_pair_failing_in_the_store_once_as_it_integrates_again_lands_after_a_backoff() -> (
+    None
+):
+    sleeps = Sleeps()
+    landed = await fail_integrating_again(sleeps)
+
+    await eventually(lambda: landed.state == "landed")
+
+    assert sleeps.durations == [PAIR_JOB_RETRY_DELAYS[0]]
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
 
 
 async def test_a_pair_job_whose_check_fails_in_git_records_the_failure_on_its_own_span() -> None:

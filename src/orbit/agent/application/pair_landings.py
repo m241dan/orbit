@@ -22,7 +22,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import partial
-from typing import Protocol
+from typing import Literal, Protocol
 
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.ports import PairStore, StoreFailed, TreeFailed
@@ -151,8 +151,10 @@ class PairLandings:
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
         self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
         self._landed: set[TaskRef] = set()
-        # The pairs a side was noted parked for while their job ran, and those whose landing
-        # that job saw refused for a halt or a hold.
+        # The pairs whose job still reads notes, set and cleared with the lock held; those a
+        # side was noted parked for while their job read notes, and those whose landing that
+        # job saw refused for a halt or a hold.
+        self._reading: set[str] = set()
         self._noted: set[str] = set()
         self._held: set[str] = set()
 
@@ -169,13 +171,23 @@ class PairLandings:
             pair = await self._store.find_pair_of_task(task)
             if pair is None:
                 return
-            if self._jobs.is_running(pair.id):
+            if pair.id in self._reading:
                 self._noted.add(pair.id)
                 return
             integrating = await self._integrate(pair)
             if integrating is not None:
-                with no_span():
-                    self._jobs.start(pair.id, partial(self._run_job, integrating))
+                self._start_job(integrating)
+
+    def _start_job(self, pair: TaskPair) -> None:
+        """Start ``pair``'s check and landing, reading notes from now on. Called with
+        :attr:`moving` held."""
+        work = partial(self._run_job, pair)
+        with no_span():
+            if not self._jobs.start(pair.id, work):
+                # Its last job read its last note and returned, but isn't forgotten yet.
+                self._jobs.cancel(pair.id)
+                self._jobs.start(pair.id, work)
+        self._reading.add(pair.id)
 
     async def _integrate(self, pair: TaskPair) -> TaskPair | None:
         """``pair`` integrating, kept and told to both sides, once both its sides' work is
@@ -234,8 +246,11 @@ class PairLandings:
         ``orbit.pair.integration`` span carrying its id, started from no span so it starts its
         own trace."""
         span = self._telemetry.start(SpanName.PAIR_INTEGRATION, {AttributeKey.PAIR_ID: pair.id})
-        with span_block(span):
-            await self._check_and_land(pair)
+        try:
+            with span_block(span):
+                await self._check_and_land(pair)
+        finally:
+            self._reading.discard(pair.id)
 
     async def _check_and_land(self, pair: TaskPair, retries: int = 0) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
@@ -244,38 +259,73 @@ class PairLandings:
         and the check runs again, as :meth:`_integrate_later` says, having run again
         ``retries`` times since the pair last integrated from a park. A landing refused for a
         halt or a hold while a side was noted parked meanwhile, as its lane does once they
-        lift, checks and lands again, as :meth:`_integrate_again` says."""
+        lift, checks and lands again, as :meth:`_land_again` says."""
         self._noted.discard(pair.id)
         self._held.discard(pair.id)
         try:
             await self._check_then_land(pair)
         except (TreeFailed, StoreFailed) as error:
-            rearmed = await self._recover(pair, error, retries)
-            if rearmed is not None:
-                await self._check_and_land(rearmed, retries + 1)
+            if await self._recover_and_rerun(pair, error, retries) == "rerun":
                 return
-        again = await self._integrate_again(pair)
+        await self._land_again(pair, retries)
+
+    async def _land_again(self, pair: TaskPair, retries: int) -> None:
+        """Check and land ``pair`` again once :meth:`_integrate_again` has it integrating; the
+        job reads no more notes otherwise. A failure of git or the store on the way is handled
+        as in :meth:`_check_and_land`, having run again ``retries`` times."""
+        try:
+            again = await self._integrate_again(pair)
+        except (TreeFailed, StoreFailed) as error:
+            if await self._recover_and_rerun(pair, error, retries) == "stopped":
+                await self._land_again(pair, retries)
+            return
         if again is not None:
             await self._check_and_land(again)
+
+    async def _recover_and_rerun(
+        self, pair: TaskPair, error: TreeFailed | StoreFailed, retries: int
+    ) -> Literal["rerun", "stopped"]:
+        """Recover ``pair`` from ``error``, as :meth:`_recover` does, having run again
+        ``retries`` times, and check and land it again once that has it integrating: whether it
+        ran again."""
+        rearmed = await self._recover(pair, error, retries)
+        if rearmed is None:
+            return "stopped"
+        await self._check_and_land(rearmed, retries + 1)
+        return "rerun"
 
     async def _integrate_again(self, pair: TaskPair) -> TaskPair | None:
         """``pair``, as it's kept now, integrating again, as :meth:`_integrate` does, if its
         landing was refused for a halt or a hold and a side was noted parked while its job ran,
-        which a lane does once those lift, however late in the job; none otherwise."""
+        which a lane does once those lift, however late in the job, both notes taken; none
+        otherwise, the job reading no more notes from then on, so a later note integrates the
+        pair and starts its job itself."""
+        async with self._moving:
+            integrating = await self._integrate_noted(pair)
+            if integrating is None:
+                self._reading.discard(pair.id)
+            return integrating
+
+    async def _integrate_noted(self, pair: TaskPair) -> TaskPair | None:
+        """``pair`` integrating again, as :meth:`_integrate_again` says, its notes taken; none
+        if it wasn't refused for a halt or a hold and noted parked. Called with :attr:`moving`
+        held."""
         if pair.id not in self._held or pair.id not in self._noted:
             return None
-        async with self._moving:
-            kept = await self._store.load_pair(pair.id)
-            return await self._integrate(pair if kept is None else kept)
+        self._held.discard(pair.id)
+        self._noted.discard(pair.id)
+        kept = await self._store.load_pair(pair.id)
+        return await self._integrate(pair if kept is None else kept)
 
     async def _recover(
         self, pair: TaskPair, error: TreeFailed | StoreFailed, retries: int
     ) -> TaskPair | None:
         """``pair`` integrating again, as :meth:`_integrate_later` says, after its check or
         landing failed with ``error``, having run again ``retries`` times: ``error`` is recorded
-        on the job's span, and the pair sent back to working and told so, the last notice saying it
-        won't run again by itself. None, and the pair moved no further, if it may no longer
-        move to working, as once it's escalated, or it won't run again."""
+        on the job's span, and the pair sent back to working, or left there if it's working
+        already, and told so, the last notice saying it won't run again by itself. None, and the
+        pair moved no further, if it may no longer move to working, as once it's escalated, or
+        it won't run again."""
         delay = find_pair_job_retry_delay(retries)
         message = (
             word_pair_job_failed(str(error))
@@ -283,7 +333,7 @@ class PairLandings:
             else word_pair_job_given_up(str(error), retries + 1)
         )
         current_span().error(message, error)
-        if await self._move(pair, "working") is None:
+        if await self._send_back(pair) is None:
             return None
         await self._publish(pair, Notice(message=message))
         return None if delay is None else await self._integrate_later(pair, delay)
@@ -417,16 +467,33 @@ class PairLandings:
         moved = await self._move(pair, states[0])
         return None if moved is None else await self._move_through(moved, states[1:])
 
+    async def _send_back(self, pair: TaskPair) -> TaskPair | None:
+        """``pair``, as it's kept now, working, as it is already if a step failed after it moved
+        there or before it moved on, or moved there as :meth:`_move` does; none if it may not
+        move there."""
+        async with self._moving:
+            kept = await self._load_kept(pair)
+            return kept if kept.state == "working" else await self._move_kept(kept, "working")
+
     async def _move(self, pair: TaskPair, state: PairState) -> TaskPair | None:
         """``pair``, as it's kept now, moved to ``state``, kept and told to both sides; none,
         and nothing kept, if its check and landing may not move it there, as :func:`move_pair`
         says, as once it's escalated meanwhile."""
         async with self._moving:
-            kept = await self._store.load_pair(pair.id)
-            moved = move_pair(pair if kept is None else kept, state)
-            if moved is not None:
-                await self._save(moved)
-            return moved
+            return await self._move_kept(await self._load_kept(pair), state)
+
+    async def _load_kept(self, pair: TaskPair) -> TaskPair:
+        """``pair`` as it's kept now, or as it is if it isn't kept."""
+        kept = await self._store.load_pair(pair.id)
+        return pair if kept is None else kept
+
+    async def _move_kept(self, kept: TaskPair, state: PairState) -> TaskPair | None:
+        """``kept`` moved to ``state``, kept and told to both sides, as :meth:`_move` does.
+        Called with :attr:`moving` held."""
+        moved = move_pair(kept, state)
+        if moved is not None:
+            await self._save(moved)
+        return moved
 
     async def _save(self, pair: TaskPair) -> None:
         """Keep ``pair`` and tell both its sides."""

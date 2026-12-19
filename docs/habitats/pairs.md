@@ -427,7 +427,9 @@ What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
   the job remembers it, and if its landing was refused for a hold or a halt, however late it
   was told, as while the refusal's notice goes out or before the pair is back at `working`, it
   takes the pair to `integrating` again once it's `working` and runs the check again itself,
-  so a release that comes in between isn't lost.
+  so a release that comes in between isn't lost. The job stops taking notes under the same
+  lock as it decides it's done (`PairLandings.moving`), so a release told after that, even
+  before the job has quite ended, takes the pair to `integrating` and starts its job itself.
 - Any other reason that leaves the side's work parked, such as a conflict on the base or a
   recheck that failed there, gives that side a fix, queued as a failing check's is, worded
   with the reason (`word_landing_fix`): `The paired work didn't land: <reason>`, then asking it
@@ -446,7 +448,9 @@ A check or landing that fails on the way, as when git or the store fails, sends 
 in, which starts its own trace and carries the pair's id (see
 [Spans](../telemetry/spans.md)), and both workspaces get a `Notice`: `The
 pair's integration check or landing failed, so the pair works on: <error>`
-(`word_pair_job_failed`). A side's work that fails to land stays parked, even once its commits
+(`word_pair_job_failed`); a pair that was back at `working` already, as when the store fails to
+keep it `integrating` again after a hold or a halt lifted, stays there and is told the same. A
+side's work that fails to land stays parked, even once its commits
 were brought back onto the tree, and the check runs again by itself, in the same job, after a
 backoff of 10 seconds, then 30, then 2 minutes (`PAIR_JOB_RETRY_DELAYS`), once both sides' work
 is still parked, or landed. When the last of those tries fails too, the pair stays `working`
