@@ -2261,3 +2261,32 @@ def test_a_habitat_dev_runner_command_drifting_from_the_base_is_caught() -> None
         *RUNNER_COMMAND,
         *TEST_PODMAN_OPTIONS,
     ]
+
+
+def read_test_podman_isolation(compose: str) -> dict[str, object]:
+    """The settings the habitat-dev override's test Podman writes to its containers.conf
+    drop-in, or none when it writes none."""
+    script = yaml.safe_load(compose)["services"]["podman-test"]["command"][-1]
+    found = {
+        match["path"]: match["text"].replace("\\n", "\n") for match in WRITTEN_FILE.finditer(script)
+    }
+    text = found.get(ISOLATED_CONF)
+    return tomllib.loads(text) if text is not None else {}
+
+
+TEST_PODMAN_ISOLATION = {"containers": {**S1_ISOLATION["containers"], "netns": "none"}}
+"""S1's override as the test Podman writes it: its containers on no network unless they ask for
+one, so a check's container doesn't reach out past the allow-list by default."""
+
+
+def test_the_test_podmans_containers_get_no_network_by_default() -> None:
+    assert read_test_podman_isolation(HABITAT_DEV) == TEST_PODMAN_ISOLATION
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), [('netns="none"', 'netns="bridge"'), ("/90-isolated.conf\n", "/90-x.conf\n")]
+)
+def test_a_test_podman_drop_in_back_on_a_network_is_caught(old: str, new: str) -> None:
+    edited = HABITAT_DEV.replace(old, new)
+    assert edited != HABITAT_DEV
+    assert read_test_podman_isolation(edited) != TEST_PODMAN_ISOLATION

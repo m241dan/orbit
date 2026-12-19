@@ -90,6 +90,17 @@ tests](../development/setup.md#real-podman-tests)). It refuses `test-podman` on 
 container never sees the socket. The binds are the runner's own: a client still can't send a
 bind outside the roots, and its `binds` are checked as before.
 
+The test Podman sits outside the egress allow-list and is shared across tasks. Its service, the
+development stack's `podman-test` (`deploy/compose.habitat-dev.yaml`), is on `edge` and pulls
+images there, outside the gateway's proxy and any repository's `allowed_hosts`. The containers it
+starts get no network unless they ask for one (its containers.conf drop-in sets `netns="none"`).
+But a container that asks, with `--network bridge` or a network its caller creates, and a build's
+`RUN` steps reach whatever `edge` does, the internet included. Since any code holding the socket
+can ask, that's a default, not a bound. Every check of every task given `test-podman` shares the
+one socket and the one scratch, so one task's check can see and change another's test containers
+and files. So `test_podman` is for Orbit's own repository alone, whose real-Podman tests ask for
+the networks they need by name.
+
 ## Packaging
 
 `deploy/Containerfile`'s `orbit-runner` target packages the runner (see

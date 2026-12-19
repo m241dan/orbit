@@ -292,14 +292,16 @@ async def fetch(
 
 
 def skip_unless_reachable(rig: Rig, image: str, url: str) -> None:
-    """Skip the test unless a container of ``image`` on the test Podman's own network reaches
-    ``url``."""
+    """Skip the test unless a container of ``image`` on the test Podman's bridge network,
+    asked for by name as its containers get none by default, reaches ``url``."""
     reached = podman(
         rig.run,
         "run",
         "--rm",
         "--label",
         f"{TEST_LABEL}={rig.run.run_id}",
+        "--network",
+        "bridge",
         image,
         "curl",
         "-sS",

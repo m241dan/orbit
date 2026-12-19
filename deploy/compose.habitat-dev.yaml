@@ -9,8 +9,16 @@
 # not with orbit: `orbit runner --test-socket --test-scratch` mounts them, at the same paths, into
 # the check containers (verification steps, run_check, proofs) of a repository whose
 # .orbit/config.toml sets `[habitat] test_podman = true`, as Orbit's own does, and into no coder's
-# or reviewer's container. It is bounded by what it can reach, not by a clock: its own storage, its
-# own scratch, 8 GB and 4,096 processes. To wipe it: stop it and remove podman-test-storage.
+# or reviewer's container. It is bounded by its own storage, its own scratch, 8 GB and 4,096
+# processes, not by a clock. To wipe it: stop it and remove podman-test-storage.
+#
+# What it can reach: the service is on edge, which it pulls images through, outside the gateway's
+# proxy and any repository's allowed_hosts. A container it starts gets no network unless it asks
+# for one (netns="none" below); one that asks (--network bridge, or a network the caller creates)
+# and a build's RUN steps reach whatever edge does, the internet included. That's a default, not a
+# bound: anything holding the socket can ask. The socket and the scratch are shared by every check
+# of every task given them, so one task's check can see and change another's test containers and
+# files. So test_podman is for Orbit's own repository alone.
 #
 # The options are the narrowest set spike S1 found (docs/plans/00070-spike-s1-nested-podman.md)
 # plus what user-namespaced containers need (the owner's check in
@@ -19,7 +27,8 @@
 # the container's network namespace. After changing them, the owner recreates the service by
 # hand. S1's two other findings are in its command:
 # the image's containers.conf turns cgroups off and shares the outer namespaces, so a drop-in turns
-# isolation back on, or --memory and --pids-limit would be accepted and not applied; and the
+# isolation back on, or --memory and --pids-limit would be accepted and not applied (its netns is
+# none rather than S1's bridge, so a container joins a network only when asked to); and the
 # container's processes move out of its cgroup's root, so controllers can be enabled for the
 # containers tests start.
 services:
@@ -44,7 +53,7 @@ services:
         for p in $$(cat /sys/fs/cgroup/cgroup.procs); do echo "$$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done
         echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
         mkdir -p /etc/containers/containers.conf.d
-        printf '[containers]\nnetns="bridge"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
+        printf '[containers]\nnetns="none"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
         podman system service --time=0 unix:///run/podman-test/podman.sock &
         wait
     volumes:

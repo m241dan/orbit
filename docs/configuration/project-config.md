@@ -61,6 +61,10 @@ allowed_hosts = ["cdn.playwright.dev"]
   steps, `run_check`s and habitat proofs, never its agents' turns) get the runner's test Podman,
   for tests that need a real Podman (see [The test Podman](../habitats/runner.md#the-test-podman)).
   It's for Orbit's own repository, whose tests drive a Podman; the habitat builder can't set it.
+  It hands the checks a Podman outside the egress allow-list: a container started through it
+  that asks for a network, and its builds, reach the internet past the gateway and
+  `allowed_hosts`. It's shared across tasks too, one socket and one scratch for every check of
+  every task, so one task's check can see and change another's test containers and files.
 
 `dockerfile` and `inputs` are refused, as `[setup] watch` is, when absolute or with a `..` part
 (`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of
