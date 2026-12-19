@@ -12,8 +12,8 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
@@ -45,7 +45,7 @@ def acp_config(
         "Instructions.",
         tools,
         "workspace-1",
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     return build_kiro_acp_agent_config("The rules.", launch)
 

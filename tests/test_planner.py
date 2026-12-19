@@ -104,6 +104,21 @@ async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> 
     assert any(isinstance(e, TurnStarted) and e.agent_id == "agent-1" for e in events)
 
 
+async def test_a_turns_id_comes_from_the_planners_id_source() -> None:
+    published: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        published.append(event)
+
+    agents, launcher = agents_for()
+    launcher.planner_turns = [chats]
+    desk = AgentDesk(agents, publish)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: (), new_id=lambda: "turn-given")
+    assert await chat.answer("Plan it.", Settings()) == "completed"
+    [finished] = [e for e in published if isinstance(e, TurnFinished)]
+    assert finished.turn_id == "turn-given"
+
+
 async def test_the_planner_converses_through_its_roles_runtime() -> None:
     fake = ScriptedLauncher(FakeHost())
     fake.planner_turns = [chats, chats]

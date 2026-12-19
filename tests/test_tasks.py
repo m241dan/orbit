@@ -6,7 +6,7 @@ from datetime import UTC, timedelta, timezone
 
 import pytest
 
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import Tasks, make_id
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import Event, TaskChanged, TasksChanged, TaskSpec, Usage
@@ -299,3 +299,9 @@ async def test_a_wait_for_a_change_ends_once_a_task_of_the_board_is_published() 
     await tasks.add_usage(task_id, USAGE, ignored)
 
     await asyncio.wait_for(waits, 1)
+
+
+def test_the_default_id_maker_makes_fresh_ids_of_32_hex_characters() -> None:
+    first, second = make_id(), make_id()
+    assert len(first) == 32 and set(first) <= set("0123456789abcdef")
+    assert first != second

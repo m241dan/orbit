@@ -17,9 +17,9 @@ from orbit.agent.application.content_trace import (
     record_command,
     record_launch,
 )
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.protocol import AcceptTask, CommandEnvelope, EventEnvelope, Settings, ToolCallFinished
 from orbit.telemetry.otel import otel_telemetry
@@ -39,7 +39,7 @@ LAUNCH = AgentLaunch(
     "",
     (),
     "w",
-    process_tag=make_process_tag(),
+    process_tag=make_id(),
 )
 
 

@@ -5,7 +5,6 @@ sessions, each under its lock.
 """
 
 import asyncio
-import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -19,6 +18,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
 )
 from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.application.tasks import IdMaker, make_id
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
@@ -70,9 +70,6 @@ from orbit.protocol import (
 
 Clock = Callable[[], datetime]
 """The time now, timezone-aware."""
-
-IdMaker = Callable[[], str]
-"""Makes a fresh, unique id."""
 
 Forget = Callable[[str], None]
 """Has the logged events of the session whose id it's given deleted."""
@@ -151,11 +148,6 @@ def local_now() -> datetime:
     return datetime.now().astimezone()
 
 
-def new_session_id() -> str:
-    """A fresh, unique session id."""
-    return uuid.uuid4().hex
-
-
 def _kept(session_id: str) -> None:
     pass
 
@@ -172,7 +164,7 @@ class NewSessions:
     logged of it."""
 
     clock: Clock = local_now
-    new_id: IdMaker = new_session_id
+    new_id: IdMaker = make_id
     forget: Forget = _kept
     catch_up: CatchUp = _counting_on
 

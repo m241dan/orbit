@@ -8,7 +8,6 @@ A call to a proxied tool, one of an MCP server's, goes to the desk's :class:`Too
 """
 
 import asyncio
-import uuid
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -56,6 +55,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.skill_delivery import SkillDelivery
+from orbit.agent.application.tasks import IdMaker, make_id
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
 from orbit.agent.application.turn_containers import (
@@ -189,11 +189,6 @@ async def report_progress(
     return Reply("Noted.")
 
 
-def make_process_tag() -> str:
-    """A fresh tag for the processes of one launch."""
-    return uuid.uuid4().hex
-
-
 @dataclass(frozen=True)
 class Agents:
     """How tasks are run through agents.
@@ -231,7 +226,8 @@ class Agents:
     notes name each runtime, by its name, as its launcher describes it; a runtime without one
     goes by its name. ``uploads`` stores the files messages to the planner carry, in the
     workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
-    process a launch's agent starts carries, a fresh one for each launch, and ``live_processes``
+    process a launch's agent starts carries, a fresh one for each launch, ``new_id`` the id of
+    each call agents make, and ``live_processes``
     lists the live processes carrying a tag, for telling the processes an agent left running;
     without it, that can't be told. ``container_scanner`` makes the scan of a contained run's
     turn's container, every process in it; without it, a contained run's can't be told.
@@ -271,7 +267,8 @@ class Agents:
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
-    new_process_tag: Callable[[], str] = field(default=make_process_tag, kw_only=True)
+    new_process_tag: IdMaker = field(default=make_id, kw_only=True)
+    new_id: IdMaker = field(default=make_id, kw_only=True)
     live_processes: LiveProcesses | None = field(default=None, kw_only=True)
     container_scanner: ContainerScanner | None = field(default=None, kw_only=True)
     mounts: RunMounts | None = field(default=None, kw_only=True)
@@ -866,7 +863,7 @@ class AgentDesk:
         peer messages wait for it, if any do, but ``check_peer``'s, and then, the first time
         after its pair's contract changed, the new version's number and diff; the call is
         answered knowing that version, so ``get_task`` briefs on it."""
-        request_id = uuid.uuid4().hex
+        request_id = self.agents.new_id()
         await self.publish(
             AgentRequest(agent_id=agent.id, request_id=request_id, tool=tool, arguments=arguments)
         )

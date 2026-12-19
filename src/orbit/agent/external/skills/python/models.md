@@ -26,5 +26,5 @@
   callbacks into a frozen `XHooks` dataclass with no-op defaults. Give each optional collaborator
   a null-object default (`NoTelemetry()`), or `None` meaning "not configured". Store
   collaborators in private attributes and expose read-only properties.
-- **Effects** come in as callables with real defaults: `now: Callable[[], datetime] = utc_now`,
-  `new_id: IdMaker = new_session_id`.
+- **Effects** come in as callables with real defaults: `now: Callable[[], datetime] = read_utc_clock`,
+  `new_id: IdMaker = make_id`.

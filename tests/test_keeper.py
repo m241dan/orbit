@@ -19,7 +19,6 @@ from orbit.agent.application.keeper import (
     Opened,
     SessionKeeper,
     local_now,
-    new_session_id,
 )
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.storage_halt import StorageHalt
@@ -100,7 +99,7 @@ async def test_a_new_session_given_a_name_is_named_so_without_its_spaces() -> No
 
 
 def test_by_default_sessions_get_fresh_ids_and_the_local_time() -> None:
-    assert new_session_id() != new_session_id()
+    assert NewSessions().new_id() != NewSessions().new_id()
     assert local_now().utcoffset() is not None
 
 

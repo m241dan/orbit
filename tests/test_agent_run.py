@@ -902,6 +902,26 @@ async def test_a_call_whose_run_closes_while_it_is_published_is_refused() -> Non
     assert (answer.text, answer.is_error) == (reply.text, True)
 
 
+class NotingTarget:
+    async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
+        return Reply("Noted.")
+
+
+async def test_a_calls_request_id_comes_from_the_desks_id_source() -> None:
+    events: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    agents, _ = agents_for(new_id=lambda: "request-given")
+    desk = AgentDesk(agents, publish)
+    agent = desk.open(NotingTarget(), "coder", "1")
+    await desk.handle(agent.token, "report_progress", {})
+    [request] = [e for e in events if isinstance(e, AgentRequest)]
+    [answer] = [e for e in events if isinstance(e, AgentReply)]
+    assert (request.request_id, answer.request_id) == ("request-given", "request-given")
+
+
 class HangingTarget:
     """Answers no call: each is handled until it's cancelled."""
 

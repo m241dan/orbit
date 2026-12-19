@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 
 from orbit.agent import HostSpawner
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
+from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.inherited_env import InheritedVariables, inherit_variables
 from orbit.agent.domain.mounts import AGENT_HOME
@@ -100,7 +100,7 @@ def launch_of(
         TOOLS,
         "workspace-1",
         session_id=session_id,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
 
 

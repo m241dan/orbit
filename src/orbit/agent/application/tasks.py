@@ -2,6 +2,7 @@
 one task changed, so the frontend never shows it stale."""
 
 import asyncio
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -14,10 +15,18 @@ from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskSta
 Changed = Callable[[], Awaitable[None]]
 """Called after a change, to act on it."""
 
+IdMaker = Callable[[], str]
+"""Makes a fresh, unique id."""
+
 
 def read_utc_clock() -> datetime:
-    """The time now, in UTC."""
+    """The time now, in UTC: the application's default clock."""
     return datetime.now(UTC)
+
+
+def make_id() -> str:
+    """A fresh, unique id, 32 hex characters: the application's default id maker."""
+    return uuid.uuid4().hex
 
 
 async def unchanged() -> None:

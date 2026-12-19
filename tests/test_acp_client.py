@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import RunningProcess
+from orbit.agent.application.tasks import make_id
 from orbit.agent.external.acp_client import (
     AcpClosed,
     AcpConnection,
@@ -93,7 +93,7 @@ async def running(
         env=dict(os.environ),
         cwd=str(tmp_path),
         missing_hint="",
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     async with contextlib.AsyncExitStack() as stack:
         process = await started(stack, HostSpawner(), command, asyncio.subprocess.PIPE)

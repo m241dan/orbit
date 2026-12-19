@@ -9,8 +9,8 @@ from typing import Any, get_args
 import pytest
 
 from orbit.agent import ClaudeCliRunner, HostSpawner
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
+from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
@@ -339,7 +339,7 @@ async def run(
         "Plan.",
         ("x",),
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     return [e async for e in runner.converse("t", launch)]
 
@@ -540,7 +540,7 @@ async def test_an_agent_whose_cli_exits_before_reading_its_prompt_crashes_with_i
         "Write code.",
         TOOLS,
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     with pytest.raises(RuntimeError, match=r"^error: unknown option$"):
         [e async for e in runner.run_agent(launch)]
@@ -724,7 +724,7 @@ async def test_runner_reports_a_missing_directory_not_a_missing_cli(tmp_path: Pa
         "Plan.",
         ("x",),
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     with pytest.raises(RuntimeError) as raised:
         [e async for e in runner.converse("t", launch)]
@@ -808,7 +808,7 @@ async def run_agent(
         "Write code.",
         tools,
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     return [e async for e in runner.run_agent(launch)]
 
@@ -1057,7 +1057,7 @@ async def test_an_agent_with_every_orbit_tool_has_only_web_fetch_hidden(tmp_path
         "Code.",
         ORBIT_TOOLS,
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     async for _ in runner.run_agent(launch):
         pass
@@ -1140,7 +1140,7 @@ async def converse(runner: ClaudeCliRunner, prompt: str, agent: Agent = AGENT) -
         "Plan.",
         ("propose_task",),
         WORKSPACE_ID,
-        process_tag=make_process_tag(),
+        process_tag=make_id(),
     )
     return [e async for e in runner.converse("turn-1", launch)]
 
@@ -1204,7 +1204,7 @@ CONTENT_VARIABLES = (
 )
 PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 LAUNCH = AgentLaunch(
-    AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID, process_tag=make_process_tag()
+    AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID, process_tag=make_id()
 )
 
 

@@ -51,11 +51,9 @@ from orbit.agent.application.host_views import (
 from orbit.agent.application.keeper import (
     AlreadyOpen,
     Clock,
-    IdMaker,
     NewSessions,
     SessionKeeper,
     local_now,
-    new_session_id,
 )
 from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, RuntimePauses
 from orbit.agent.application.lanes import Background, SessionGate
@@ -120,7 +118,7 @@ from orbit.agent.application.task_pairs import (
     mount_no_contract,
 )
 from orbit.agent.application.task_trace import TaskTracing
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
@@ -340,7 +338,7 @@ class HostParts:
     workspace_id: str = UNREGISTERED_WORKSPACE
     store: SessionStore | None = None
     clock: Clock = local_now
-    new_id: IdMaker = new_session_id
+    new_id: IdMaker = make_id
     pinned: Collection[str] = ()
     pick_session: bool = False
     name: str | None = None

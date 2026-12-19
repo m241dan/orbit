@@ -16,7 +16,6 @@ kept for the conversation.
 """
 
 import asyncio
-import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractContextManager, AsyncExitStack, nullcontext
 from typing import Any
@@ -28,7 +27,7 @@ from orbit.agent.application.ports import Reply, ResumeFailed, Tool
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, read_goal_summary, refuse_finish_goal
 from orbit.agent.domain.board import (
@@ -128,8 +127,10 @@ class PlannerChat:
         tasks: Tasks,
         step_names: Callable[[], tuple[str, ...]],
         role: str = PLANNER,
+        new_id: IdMaker = make_id,
     ) -> None:
         self._desk = desk
+        self._new_id = new_id
         # The session's copies, which a role working in a copy takes its turns in.
         self.copies: RoleCopies | None = None
         # How it asks the roles it consults, once given.
@@ -314,7 +315,7 @@ class PlannerChat:
 
     async def _answer(self, text: str, settings: Settings) -> TurnEndReason:
         """The turn :meth:`answer` runs on ``text``; returns how it ended."""
-        turn_id = uuid.uuid4().hex
+        turn_id = self._new_id()
         finished: TurnEndReason | None = None  # How it ended, once its TurnFinished is out.
         role = self._desk.agents.roles[self._role]  # Read again on a reset.
         try:

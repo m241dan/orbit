@@ -13,8 +13,8 @@ from typing import Any, ClassVar
 import pytest
 
 from orbit.agent import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch, Spawner, UsageSource
+from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
@@ -248,7 +248,7 @@ AGENT_LAUNCH = AgentLaunch(
     "",
     (),
     "w",
-    process_tag=make_process_tag(),
+    process_tag=make_id(),
 )
 """A launch whose environment shows what the agents a runner the CLI built runs are given."""
 

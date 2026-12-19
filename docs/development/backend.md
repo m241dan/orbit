@@ -124,7 +124,11 @@ to it, asks the domain what follows, drives the ports and publishes its events.
 the frontends see of it: what's in progress in its open session, the session's snapshot and
 the workspace's entry in the catalog. `Tasks` (in
 `tasks`) holds the `TaskBoard`, marks tasks running and finished, and is the one place that
-publishes the board, whole, once its callers have changed it. `WorkLane` (in `work_lane`) is
+publishes the board, whole, once its callers have changed it; beside it are the
+application's default effects, `read_utc_clock` (the time now, in UTC) and `make_id` (a fresh
+32-hex uuid4 id), which every workflow that tells the time or makes ids takes as a parameter's
+default, so tests pass their own, as the planner does for its turn ids and the desk, through its
+`Agents`, for its request ids. `WorkLane` (in `work_lane`) is
 the work lane: it runs the board's tasks one at a time, queues a fix after each failed step
 and lands work that passes, and `WorkTurns` (in `work_turns`) decides when it runs: when the
 user asks (`ctrl+r`), when a review queues work

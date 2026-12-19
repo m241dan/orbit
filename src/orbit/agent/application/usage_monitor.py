@@ -5,11 +5,12 @@ import asyncio
 import time
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import Publish, UsageSource
+from orbit.agent.application.tasks import read_utc_clock
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.usage import (
     UsageFetch,
@@ -28,10 +29,6 @@ Now = Callable[[], datetime]
 """The time now."""
 
 
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
 class UsageMonitor:
     """Fetches usage from ``source`` until closed, publishing every outcome, the last limits
     kept, with ``publish``. ``clock`` times the fetches and ``now`` dates retries."""
@@ -41,7 +38,7 @@ class UsageMonitor:
         source: UsageSource,
         publish: Publish,
         clock: Clock = time.monotonic,
-        now: Now = _utc_now,
+        now: Now = read_utc_clock,
     ) -> None:
         self._source = source
         self._publish = publish

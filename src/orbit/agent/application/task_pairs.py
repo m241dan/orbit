@@ -4,16 +4,15 @@ while they're drafts, the mail their sides' coders send each other while they wo
 to their contract those coders ask the owning planner for, and the revisions it makes, which
 escalate the pair once they run out."""
 
-import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.pair_landings import PairLandings, PairLane
 from orbit.agent.application.ports import MountContract, PairStore, ReadFailed, StoreFailed
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import IdMaker, Tasks, make_id, read_utc_clock
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
@@ -161,16 +160,6 @@ FindSide = Callable[[str], PairSide | NoOpenSession | None]
 """The workspace served of an id or a path, as a pair's side; none if none is served so."""
 
 
-def _make_id() -> str:
-    """A fresh id for a pair, a contract or a peer message."""
-    return uuid.uuid4().hex
-
-
-def _read_clock() -> datetime:
-    """The time now, in UTC."""
-    return datetime.now(UTC)
-
-
 class TaskPairs:
     """The pairs of tasks across the workspaces a control plane serves, kept in ``store``, each
     workspace found as a side by ``find_side`` and each id made by ``new_id``.
@@ -195,8 +184,8 @@ class TaskPairs:
         self,
         store: PairStore,
         find_side: FindSide,
-        new_id: Callable[[], str] = _make_id,
-        now: Callable[[], datetime] = _read_clock,
+        new_id: IdMaker = make_id,
+        now: Callable[[], datetime] = read_utc_clock,
         sleep: Sleep = sleep_for,
     ) -> None:
         self._store = store

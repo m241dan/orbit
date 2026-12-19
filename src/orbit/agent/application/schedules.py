@@ -16,6 +16,7 @@ from orbit.agent.application.failures import ReportedOnce, outcome
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import Publish, SessionStore, StoreFailed
 from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.application.tasks import read_utc_clock
 from orbit.agent.domain.schedules import (
     Firing,
     ScheduleTimes,
@@ -32,18 +33,13 @@ FireScheduled = Callable[[tuple[str, ...]], Awaitable[None]]
 """What fires the ``schedule`` triggers come due, by name, in order."""
 
 
-def _utc_now() -> datetime:
-    """The time now."""
-    return datetime.now(UTC)
-
-
 @dataclass(frozen=True)
 class ScheduleClock:
     """How schedules tell the time: ``now`` tells it, ``sleep`` waits a length of time, and
     ``zone`` is the time zone the triggers' cron expressions are read in, the machine's own as
     orbit runs."""
 
-    now: Callable[[], datetime] = _utc_now
+    now: Callable[[], datetime] = read_utc_clock
     sleep: Sleep = sleep_for
     zone: tzinfo = UTC
 

@@ -4,8 +4,8 @@ recorded, before the session's state is published."""
 
 from dataclasses import dataclass, field
 
-from orbit.agent.application.desk import make_process_tag
 from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.tasks import make_id
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.role_spend import RoleSpend
@@ -28,9 +28,7 @@ COST = Usage(cost_usd=0.5)
 def launch_of(agent_id: str, role: str) -> AgentLaunch:
     """How agent ``agent_id`` was launched in ``role``."""
     agent = Agent(id=agent_id, role=role, task_id="1", token="token")
-    return AgentLaunch(
-        agent, "", "", Settings(), ".", "", (), WORKSPACE, process_tag=make_process_tag()
-    )
+    return AgentLaunch(agent, "", "", Settings(), ".", "", (), WORKSPACE, process_tag=make_id())
 
 
 def turn(agent_id: str | None, usage: Usage | None = COST) -> TurnFinished:
