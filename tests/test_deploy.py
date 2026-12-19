@@ -1424,29 +1424,68 @@ def test_the_smoke_stack_check_ignores_a_commented_web_port(tmp_path: Path) -> N
     assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
 
 
-def test_the_smoke_script_builds_the_image_and_runs_orbit_help_in_it(tmp_path: Path) -> None:
+@dataclass(frozen=True)
+class SmokeRun:
+    """What a run of ``deploy/smoke.sh`` did: its ``result`` and the podman ``calls`` it made."""
+
+    result: subprocess.CompletedProcess[str]
+    calls: list[str]
+
+
+def run_smoke_image(tmp_path: Path, failing: str | None) -> SmokeRun:
+    """The run of ``deploy/smoke.sh`` from a copy of ``deploy/``, with a stand-in podman that logs
+    each call and exits 1 on the subcommand ``failing``, if any."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
     tools = tmp_path / "bin"
     tools.mkdir()
-    calls = tmp_path / "podman.log"
-    (tools / "podman").write_text(f'#!/bin/sh\necho "$*" >> {shlex.quote(str(calls))}\n')
+    log = tmp_path / "podman.log"
+    (tools / "podman").write_text(
+        f'#!/bin/sh\necho "$*" >> {shlex.quote(str(log))}\n'
+        f'[ "$1" != {shlex.quote(failing or "")} ]\n'
+    )
     (tools / "podman").chmod(0o755)
     result = subprocess.run(
         ["bash", str(deploy / "smoke.sh")],
         env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
         timeout=30,
     )
-    assert calls.read_text().splitlines() == [
+    return SmokeRun(result, log.read_text().splitlines())
+
+
+def test_the_smoke_script_builds_the_image_and_runs_orbit_help_in_it(tmp_path: Path) -> None:
+    run = run_smoke_image(tmp_path, None)
+    assert run.result.returncode == 0
+    assert run.calls == [
         "build -f deploy/Containerfile -t orbit-smoke:latest .",
         "run --rm --entrypoint orbit orbit-smoke:latest --help",
         "image rm orbit-smoke:latest",
     ]
-    assert result.stdout.splitlines()[-1] == "PASS image"
+    assert run.result.stdout.splitlines()[-1] == "PASS image"
+
+
+def test_the_smoke_script_fails_and_still_removes_the_image_when_orbit_help_fails(
+    tmp_path: Path,
+) -> None:
+    run = run_smoke_image(tmp_path, "run")
+    assert run.result.returncode == 1
+    assert run.result.stdout.splitlines()[-1] == "FAIL image"
+    assert "orbit --help failed" in run.result.stderr
+    assert run.calls[-1] == "image rm orbit-smoke:latest"
+
+
+def test_the_smoke_script_fails_without_running_or_removing_anything_when_the_build_fails(
+    tmp_path: Path,
+) -> None:
+    run = run_smoke_image(tmp_path, "build")
+    assert run.result.returncode == 1
+    assert run.result.stdout.splitlines()[-1] == "FAIL image"
+    assert "the build failed" in run.result.stderr
+    assert [call for call in run.calls if call.startswith(("run ", "image rm "))] == []
 
 
 def test_the_smoke_script_refuses_an_unknown_mode_with_its_usage(tmp_path: Path) -> None:
