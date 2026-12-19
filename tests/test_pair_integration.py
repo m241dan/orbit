@@ -7,7 +7,8 @@ fails counted as one more failed try; a pair escalated
 meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
 lane as a pair's side, refusing a place in a pod it can't give; and a check, cancelled or closed
 mid-flight, still removing its pod, and a side's place in a pod holding its check slot, memory
-and image until it leaves, however it does."""
+and image until it leaves, however it does, its container asking what its site asks of the
+test Podman."""
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
@@ -1354,6 +1355,52 @@ async def test_a_side_leaving_a_pod_by_an_error_frees_its_slot_memory_and_image(
 
     await asyncio.wait_for(asyncio.gather(*waiting), 5)
     assert side.images.held == frozenset()
+
+
+def parked_side(
+    runtime: FakeBuildRuntime, workspace_id: str, dress: Callable[[ContainerSite], ContainerSite]
+) -> PairParking:
+    """The lane of ``workspace_id``'s side, whose containers ``runtime`` starts at its default
+    site as ``dress`` changes it."""
+    tree = FakeTree()
+    site = ContainerSite(
+        RunSite(runtime), workspace_id, "/m", lambda: habitat_of(workspace_id), FakeCheckouts()
+    )
+
+    async def write(contract: Contract) -> str:
+        return f"/state/contracts/k1/{workspace_id}"
+
+    parts = PodParts(tree, StepImages(dress(site)), UNCAPPED, write, PlacedSteps())
+    return PairParking(workspace_id, lane_of(tree), parts, lambda role: None)
+
+
+async def start_pod_specs(dress: Callable[[ContainerSite], ContainerSite]) -> list[ContainerSpec]:
+    """The specs of the pod a passing integration check starts, both sides' sites their default
+    as ``dress`` changes it."""
+    runtime = FakeBuildRuntime()
+    runtime.answers = answering()
+    api, client = (parked_side(runtime, name, dress) for name in ("api", "client"))
+    async with (
+        api.enter_pod_side("1", CONTRACT) as provider,
+        client.enter_pod_side("7", CONTRACT) as consumer,
+    ):
+        failed = await IntegrationPod(runtime, {}, no_wait).run([provider, consumer], CONTRACT)
+    assert failed is None
+    return [spec for _, spec in runtime.started]
+
+
+async def test_a_checks_pod_containers_get_the_test_podman_their_sites_ask_for() -> None:
+    specs = await start_pod_specs(lambda site: replace(site, test_access="test-podman"))
+
+    assert len(specs) == 2
+    assert all((spec.kind, spec.test_access) == ("check", "test-podman") for spec in specs)
+
+
+async def test_a_checks_pod_containers_get_no_test_podman_by_default() -> None:
+    specs = await start_pod_specs(lambda site: site)
+
+    assert len(specs) == 2
+    assert all((spec.kind, spec.test_access) == ("check", "none") for spec in specs)
 
 
 def test_a_workspace_whose_agents_work_in_no_tree_has_no_lane_for_its_pairs() -> None:
