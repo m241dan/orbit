@@ -95,7 +95,9 @@ class PairParking:
         """The side's place in the pod, its container from ``image``'s digest at ``site``, the
         copy and contract directory ``made`` mounted."""
         checkout, directory = made
-        run = StepRun(self._workspace_id, site.run.orbit_id, site.run.memory)
+        run = StepRun(
+            self._workspace_id, site.run.orbit_id, site.run.memory, test_access=site.test_access
+        )
         mounts = ProofMounts(checkout, site.mirror, "overlay")
         spec = build_pod_spec(run, image.digest, mounts, directory, image.binds)
         return PodSide(self._workspace_id, site.run.runtime, spec, checkout, parts.run_step)

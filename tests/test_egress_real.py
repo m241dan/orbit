@@ -41,7 +41,7 @@ from orbit.agent.domain.runner_networks import (
 )
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.agent.external.mcp_host import McpHost
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner
+from orbit.agent.external.podman_runner import OutputStream, PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.tracing import AttributeKey, SpanName
 from tests.gateway_images import PYTHON, write_gateway_context
@@ -202,7 +202,10 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     )
     pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
     podman_runner = PodmanRunner(
-        run.podman, runner_id, [str(scratch)], 0, GatewaySettings(gateway, pool)
+        run.podman,
+        runner_id,
+        [str(scratch)],
+        RunnerSettings(gateway=GatewaySettings(gateway, pool)),
     )
     socket_path = scratch / "r.sock"
     addresses = RunAddresses()

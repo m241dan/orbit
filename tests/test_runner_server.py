@@ -18,7 +18,7 @@ from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
 from orbit.agent.domain.runner_networks import GatewaySettings
 from orbit.agent.domain.runner_rules import build_slice_dockerfile
-from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_server import (
     STOPPING,
     SocketInUse,
@@ -161,7 +161,9 @@ GATEWAY = {
 async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}})
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
-    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    runner = PodmanRunner(
+        podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
+    )
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):

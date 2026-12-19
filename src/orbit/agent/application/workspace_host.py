@@ -139,6 +139,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
+from orbit.agent.domain.habitat_proofs import choose_test_access
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
@@ -238,7 +239,8 @@ def _choose_step_images(
     """Where verification steps run: in containers from the slice of the habitat ``detection``
     holds, as it holds it when each run starts, started at ``run_site``, mounting their mirror,
     if habitats are enabled and there's a run site and checkouts to build it with, each given
-    the variables ``find_env`` gives; on the host otherwise. The host builds it once, and its
+    the variables ``find_env`` gives and the test Podman if the ``parts``' ``[habitat]`` table
+    asks for it; on the host otherwise. The host builds it once, and its
     verifications and named sets share it."""
     made = parts.habitat_checkouts
     if detection is None or run_site is None or made is None:
@@ -250,6 +252,7 @@ def _choose_step_images(
         lambda: detection.record,
         made.checkouts,
         find_env,
+        choose_test_access(parts.habitat_config),
     )
     return StepImages(site)
 

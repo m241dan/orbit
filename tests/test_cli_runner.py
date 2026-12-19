@@ -12,8 +12,9 @@ from typer.testing import CliRunner
 
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_networks import DEFAULT_RUN_SUBNETS, GatewaySettings
+from orbit.agent.domain.runner_rules import PodmanForTests
 from orbit.agent.external.meminfo import read_memory_capacity
-from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
 from orbit.cli import app
 
 runner = CliRunner()
@@ -28,19 +29,20 @@ class Runner:
     gateways: list[GatewaySettings] = field(default_factory=list)
     sockets: list[Path] = field(default_factory=list)
     capacities: list[Callable[[], Memory | None]] = field(default_factory=list)
+    test_podmans: list[PodmanForTests | None] = field(default_factory=list)
 
     def build(
         self,
         podman: Sequence[str],
         runner_id: str,
         roots: Sequence[str],
-        owner_id: int = 0,
-        gateway: GatewaySettings = GatewaySettings(),  # noqa: B008 - frozen, so shared safely.
+        settings: RunnerSettings = RunnerSettings(),  # noqa: B008 - frozen, so shared safely.
     ) -> PodmanRunner:
         self.built.append((tuple(podman), runner_id, list(roots)))
-        self.owner_ids.append(owner_id)
-        self.gateways.append(gateway)
-        return PodmanRunner(podman, runner_id, roots, owner_id, gateway)
+        self.owner_ids.append(settings.owner_id)
+        self.gateways.append(settings.gateway)
+        self.test_podmans.append(settings.test_podman)
+        return PodmanRunner(podman, runner_id, roots, settings)
 
     async def serve_runner(
         self,
@@ -119,6 +121,7 @@ def test_the_runner_defaults_to_local_podman_with_no_roots(
     assert recording.built == [(("podman",), "local", [])]
     assert recording.owner_ids == [0]
     assert recording.gateways == [GatewaySettings(None, DEFAULT_RUN_SUBNETS)]
+    assert recording.test_podmans == [None]
     assert recording.sockets == [socket_path]
     assert result.output == f"orbit runner listening on {socket_path}\n"
 
@@ -308,3 +311,92 @@ def test_ctrl_c_stops_the_runner_quietly(tmp_path: Path, monkeypatch: pytest.Mon
     result = runner.invoke(app, ["runner", "--socket", str(tmp_path / "r.sock")])
 
     assert result.exit_code == 0
+
+
+def test_the_test_socket_and_scratch_give_the_runner_a_test_podman_at_their_real_paths(
+    tmp_path: Path, recording: Runner
+) -> None:
+    (tmp_path / "real-sock").mkdir()
+    (tmp_path / "sock").symlink_to(tmp_path / "real-sock")
+    (tmp_path / "scratch").mkdir()
+
+    result = runner.invoke(
+        app,
+        [
+            "runner",
+            "--socket",
+            str(tmp_path / "r.sock"),
+            "--test-socket",
+            str(tmp_path / "sock" / "podman.sock"),
+            "--test-scratch",
+            str(tmp_path / "scratch"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.test_podmans == [
+        PodmanForTests(
+            os.path.join(os.path.realpath(tmp_path / "real-sock"), "podman.sock"),
+            os.path.realpath(tmp_path / "scratch"),
+        )
+    ]
+
+
+@pytest.mark.parametrize("option", ["--test-socket", "--test-scratch"])
+def test_a_test_socket_or_scratch_alone_exits_2_asking_for_both(
+    option: str, tmp_path: Path, recording: Runner
+) -> None:
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), option, str(tmp_path)]
+    )
+
+    assert result.exit_code == 2
+    assert "--test-socket and --test-scratch go together: give both or neither." in result.output
+    assert recording.sockets == []
+
+
+def test_a_test_socket_in_a_missing_directory_exits_2_naming_it(
+    tmp_path: Path, recording: Runner
+) -> None:
+    missing = tmp_path / "missing"
+
+    result = runner.invoke(
+        app,
+        [
+            "runner",
+            "--socket",
+            str(tmp_path / "r.sock"),
+            "--test-socket",
+            str(missing / "podman.sock"),
+            "--test-scratch",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert f"--test-socket's directory {missing} isn't a directory." in result.output
+    assert recording.sockets == []
+
+
+def test_a_test_scratch_that_cant_be_mounted_at_its_own_path_exits_2_saying_why(
+    tmp_path: Path, recording: Runner
+) -> None:
+    scratch = tmp_path / "a:b"
+    scratch.mkdir()
+
+    result = runner.invoke(
+        app,
+        [
+            "runner",
+            "--socket",
+            str(tmp_path / "r.sock"),
+            "--test-socket",
+            str(tmp_path / "podman.sock"),
+            "--test-scratch",
+            str(scratch),
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "The test Podman can't be mounted into check containers:" in result.output
+    assert recording.sockets == []

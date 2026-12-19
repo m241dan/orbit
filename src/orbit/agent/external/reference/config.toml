@@ -59,6 +59,8 @@
 # inputs = ["tools/setup-worktree.sh"]
 # Hosts its builds and runs may reach beyond the public registries; each needs the owner's approval.
 # allowed_hosts = ["cdn.playwright.dev"]
+# Mount the runner's test Podman into check containers, for tests needing a real one; Orbit's only.
+# test_podman = false
 
 # The roles agents work in, by name: the built-in ones, and your own.
 

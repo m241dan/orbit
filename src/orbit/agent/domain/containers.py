@@ -19,6 +19,14 @@ Identity = Literal["mapped", "image"]
 """Whom a container runs as: the mapped user, uid and gid 1000 mapped to the owner of the
 runner's roots, or the spec's own user with no maps."""
 
+ContainerKind = Literal["check", "turn", "other"]
+"""What a container orbit starts is for: a check's step (a verification step, ``run_check`` or a
+proof step), an agent's turn, or anything else."""
+
+TestAccess = Literal["none", "test-podman"]
+"""What a container may reach of the runner's test Podman: nothing, or its socket and scratch,
+which the runner gives only a check's container."""
+
 RUNNER_LABEL = "orbit.runner"
 """The label every container a runner starts carries, its value the runner's id."""
 
@@ -86,7 +94,9 @@ class ContainerSpec:
     ``network``, at most ``memory`` of memory and ``cpus`` CPUs when set, and
     ``labels`` beside the runner's own; with the ``identity`` ``"mapped"``, it runs as the
     mapped user instead of ``user``. ``home_files`` maps paths relative to its user's home to
-    the text the runner writes there, as that user, before it answers that it started."""
+    the text the runner writes there, as that user, before it answers that it started. Its
+    ``kind`` says what it's for, and ``test_access`` what of the runner's test Podman it asks
+    for, which the runner gives only a check's container."""
 
     image: str
     user: str
@@ -98,6 +108,8 @@ class ContainerSpec:
     labels: Mapping[str, str]
     identity: Identity = "image"
     home_files: Mapping[str, str] = field(default_factory=dict)
+    kind: ContainerKind = "other"
+    test_access: TestAccess = "none"
 
 
 @dataclass(frozen=True)

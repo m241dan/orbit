@@ -28,6 +28,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Literal, assert_never
@@ -93,6 +94,7 @@ from orbit.agent.domain.runner_rules import (
     ImageRemoval,
     ListedImage,
     ListRefused,
+    PodmanForTests,
     RemovableImage,
     SpecRefused,
     StatsUnreadable,
@@ -123,7 +125,10 @@ from orbit.agent.domain.runner_rules import (
     check_pod,
     check_slice,
     check_spec,
+    check_test_access,
     choose_removable_images,
+    grant_test_access,
+    list_test_sources,
     parse_process_stats,
     read_image_removal,
     select_own,
@@ -279,26 +284,35 @@ _LISTED_NETWORKS = TypeAdapter(list[_ListedNetwork])
 """What ``podman network ls --format json`` prints: a list of networks."""
 
 
+@dataclass(frozen=True)
+class RunnerSettings:
+    """How a runner runs what it starts: mapped containers' user as ``owner_id``, the id that
+    owns its roots as its Podman sees them, its networks and gateway as ``gateway`` says, and
+    the checks' containers that ask for it given ``test_podman``, if any."""
+
+    owner_id: int = 0
+    gateway: GatewaySettings = field(default_factory=GatewaySettings)
+    test_podman: PodmanForTests | None = None
+
+
 class PodmanRunner:
     """Runs the containers of runner ``runner_id`` with the Podman command ``podman`` (such as
     ``("podman",)`` or ``("podman-remote", "--url", URL)``), binding only from the directories
-    ``roots`` and inside them, running mapped containers' user as ``owner_id``, the id that
-    owns the roots as that Podman sees them, and its networks and gateway as ``gateway``
-    says."""
+    ``roots`` and inside them, as ``settings`` say."""
 
     def __init__(
         self,
         podman: Sequence[str],
         runner_id: str,
         roots: Sequence[str],
-        owner_id: int = 0,
-        gateway: GatewaySettings = GatewaySettings(),  # noqa: B008 - frozen, so shared safely.
+        settings: RunnerSettings = RunnerSettings(),  # noqa: B008 - frozen, so shared safely.
     ) -> None:
         self._podman = tuple(podman)
         self._runner_id = runner_id
         self._roots = tuple(os.path.realpath(root) for root in roots)
-        self._owner_id = owner_id
-        self._gateway = gateway
+        self._owner_id = settings.owner_id
+        self._gateway = settings.gateway
+        self._test_podman = settings.test_podman
         self._gateway_lock = asyncio.Lock()  # One request at a time changes the gateway.
         # What the gateway's proxy allows each run network, and what was last written into the
         # gateway, none since it last started; both held under the gateway lock.
@@ -308,7 +322,8 @@ class PodmanRunner:
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec``, give a mapped user the directories the runtime made
         to mount its binds, write its home files into its user's home as that user, and return
-        it, with its address on its workspace's run network, if it's on one.
+        it, with its address on its workspace's run network, if it's on one; a check's spec
+        asking for the test Podman gets it.
 
         Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
         ``PodmanFailed`` when Podman fails or prints no id, or those directories can't be given,
@@ -319,16 +334,16 @@ class PodmanRunner:
         check = check_spec(spec, self._roots, real_sources, self._runner_id)
         if isinstance(check, SpecRefused):
             raise ContainerRefused(check.reason)
+        granted = self._grant_test_access((spec,))[0]
+        sources = {**real_sources, **list_test_sources(self._test_podman)}
         container_id = (
-            await self._run(
-                build_run_arguments(spec, self._runner_id, real_sources, self._owner_id)
-            )
+            await self._run(build_run_arguments(granted, self._runner_id, sources, self._owner_id))
         ).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")
         try:
-            await self._prepare_home(container_id, spec)
-            address = await self._find_address(container_id, spec)
+            await self._prepare_home(container_id, granted)
+            address = await self._find_address(container_id, granted)
         except PodmanFailed:
             with contextlib.suppress(PodmanFailed):
                 await self._run(build_remove_arguments((container_id,)))
@@ -347,6 +362,7 @@ class PodmanRunner:
         having removed the pod and what it started.
         """
         real_sources = self._check_pod(specs, labels)
+        granted = self._grant_test_access(specs)
         create = build_pod_create_arguments(
             specs[0].identity, labels, self._runner_id, self._owner_id
         )
@@ -354,7 +370,9 @@ class PodmanRunner:
         if not pod_id:
             raise PodmanFailed("podman pod create printed no pod id")
         try:
-            container_ids = [await self._start_in_pod(pod_id, spec, real_sources) for spec in specs]
+            container_ids = [
+                await self._start_in_pod(pod_id, spec, real_sources) for spec in granted
+            ]
         except PodmanFailed:
             with contextlib.suppress(PodmanFailed):
                 await self._run(build_pod_remove_arguments((pod_id,)))
@@ -377,16 +395,29 @@ class PodmanRunner:
             raise ContainerRefused(check.reason)
         return real_sources
 
+    def _grant_test_access(self, specs: Sequence[ContainerSpec]) -> tuple[ContainerSpec, ...]:
+        """``specs``, each with the test Podman it asks for, as :func:`grant_test_access` says.
+
+        Raises ``ContainerRefused`` when one asks for it and isn't a check's, or the runner has
+        none.
+        """
+        check = check_test_access(specs, self._test_podman)
+        if isinstance(check, SpecRefused):
+            raise ContainerRefused(check.reason)
+        return tuple(grant_test_access(spec, self._test_podman) for spec in specs)
+
     async def _start_in_pod(
         self, pod_id: str, spec: ContainerSpec, real_sources: Mapping[str, str]
     ) -> str:
         """The id of the container started from ``spec``, its binds mounted from
-        ``real_sources``, in the pod ``pod_id``, its home prepared.
+        ``real_sources`` or, the test Podman's, from their own paths, in the pod ``pod_id``,
+        its home prepared.
 
         Raises ``PodmanFailed`` when Podman fails or prints no id, or its home can't be
         prepared.
         """
-        arguments = build_pod_run_arguments(spec, pod_id, self._runner_id, real_sources)
+        sources = {**real_sources, **list_test_sources(self._test_podman)}
+        arguments = build_pod_run_arguments(spec, pod_id, self._runner_id, sources)
         container_id = (await self._run(arguments)).strip()
         if not container_id:
             raise PodmanFailed("podman run printed no container id")

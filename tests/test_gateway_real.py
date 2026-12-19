@@ -19,7 +19,7 @@ from orbit.agent.domain.runner_networks import (
     name_egress_network,
     name_run_network,
 )
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner
+from orbit.agent.external.podman_runner import OutputStream, PodmanRunner, RunnerSettings
 from tests.gateway_images import PYTHON, write_gateway_context
 from tests.real_podman import TEST_LABEL, PodmanRun, build_env, needs_podman, remove_images
 
@@ -98,7 +98,9 @@ async def gateway_runner(
         BuildSpec(str(context), "Containerfile", None, labels), discard_output
     )
     pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
-    runner = PodmanRunner(test_podman.podman, runner_id, [], 0, GatewaySettings(image, pool))
+    runner = PodmanRunner(
+        test_podman.podman, runner_id, [], RunnerSettings(gateway=GatewaySettings(image, pool))
+    )
     try:
         yield runner, runner_id
     finally:

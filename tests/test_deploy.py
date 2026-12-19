@@ -2126,3 +2126,42 @@ def test_load_images_prunes_nothing_when_a_load_fails(tmp_path: Path) -> None:
     run = run_load_images(tmp_path, failing="podman load")
     assert run.status != 0
     assert PRUNE not in run.commands
+
+
+HABITAT_DEV_SERVICES = yaml.safe_load(HABITAT_DEV)["services"]
+TEST_PODMAN_VOLUMES = {
+    "/run/podman-test": Mount("volume", "podman-test-sock"),
+    "/var/lib/orbit-test": Mount("volume", "podman-test-scratch"),
+}
+"""The test Podman's socket and scratch, which the habitat-dev override shares with the runner."""
+TEST_PODMAN_OPTIONS = [
+    "--test-socket",
+    "/run/podman-test/podman.sock",
+    "--test-scratch",
+    "/var/lib/orbit-test",
+]
+
+
+def test_the_habitat_dev_runner_repeats_the_base_command_and_adds_the_test_podman() -> None:
+    assert HABITAT_DEV_SERVICES["runner"]["command"] == [*RUNNER_COMMAND, *TEST_PODMAN_OPTIONS]
+
+
+def test_the_habitat_dev_runner_mounts_the_test_podmans_socket_and_scratch_alone() -> None:
+    assert runner_mounts(HABITAT_DEV) == TEST_PODMAN_VOLUMES
+
+
+def test_the_habitat_dev_override_gives_orbit_none_of_the_test_podman() -> None:
+    assert "orbit" not in HABITAT_DEV_SERVICES
+    assert "ORBIT_TEST_CONTAINER_HOST" not in HABITAT_DEV
+    assert not {mount.source for mount in mounts(COMPOSE).values()} & {
+        mount.source for mount in TEST_PODMAN_VOLUMES.values()
+    }
+
+
+def test_a_habitat_dev_runner_command_drifting_from_the_base_is_caught() -> None:
+    edited = HABITAT_DEV.replace("      - localhost/orbit:latest\n", "      - localhost/x:1\n")
+    assert edited != HABITAT_DEV
+    assert yaml.safe_load(edited)["services"]["runner"]["command"] != [
+        *RUNNER_COMMAND,
+        *TEST_PODMAN_OPTIONS,
+    ]

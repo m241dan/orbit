@@ -70,10 +70,10 @@ def label_turn(turn: TurnFacts) -> dict[str, str]:
 
 
 def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
-    """The container of ``parts``' turn: from their image, as the mapped user, with their
-    variables and ``HOME`` :data:`AGENT_HOME`, their binds and home files, on the turn's
-    workspace's run network alone, labelled as :func:`label_turn` says, limited to their memory
-    and no CPUs."""
+    """The container of ``parts``' turn: a turn's, never reaching the test Podman, from their
+    image, as the mapped user, with their variables and ``HOME`` :data:`AGENT_HOME`, their binds
+    and home files, on the turn's workspace's run network alone, labelled as :func:`label_turn`
+    says, limited to their memory and no CPUs."""
     return ContainerSpec(
         image=parts.image,
         user=TURN_USER,
@@ -85,4 +85,5 @@ def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
         labels=label_turn(parts.turn),
         identity="mapped",
         home_files=dict(parts.home_files),
+        kind="turn",
     )

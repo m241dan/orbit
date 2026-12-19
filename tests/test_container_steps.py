@@ -119,6 +119,29 @@ async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> No
     assert spec.labels[STARTED_BY_LABEL] == "chat-1"
 
 
+async def test_a_steps_container_is_a_checks_asking_for_its_sites_test_access() -> None:
+    runtime = FakeBuildRuntime()
+    site = ContainerSite(
+        RunSite(runtime), "w1", MIRROR, lambda: PROVEN, FakeCheckouts(), test_access="test-podman"
+    )
+    run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT, HostPlace())
+
+    [(_, spec)] = runtime.started
+    assert (spec.kind, spec.test_access) == ("check", "test-podman")
+
+
+async def test_a_steps_container_asks_for_no_test_podman_by_default() -> None:
+    runtime = FakeBuildRuntime()
+    run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
+
+    await run(LINT, CHECKOUT, HostPlace())
+
+    [(_, spec)] = runtime.started
+    assert (spec.kind, spec.test_access) == ("check", "none")
+
+
 async def test_a_set_up_step_mounts_its_checkout_writable() -> None:
     runtime = FakeBuildRuntime()
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable")

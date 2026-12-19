@@ -150,6 +150,8 @@ target = "toolchain"
 allowed_hosts = ["cdn.playwright.dev"]
 # More paths whose changes rebuild the habitat, beside lockfiles, its Dockerfile and tool versions.
 # inputs = []
+# Mount the runner's test Podman into check containers, for tests needing a real one; Orbit's only.
+test_podman = true
 
 # The roles agents work in, by name: the built-in ones, and your own.
 

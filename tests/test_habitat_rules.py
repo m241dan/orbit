@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from orbit.agent.domain.checks import CONFIG_PATH, Setup
-from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork
+from orbit.agent.domain.containers import BindMount, ContainerSpec, RunNetwork, TestAccess
 from orbit.agent.domain.habitat_inputs import (
     InputBaseline,
     can_change_habitat_inputs,
@@ -24,6 +24,7 @@ from orbit.agent.domain.habitat_proofs import (
     build_proof_spec,
     choose_checkout_modes,
     choose_proof_steps,
+    choose_test_access,
     end_proof,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -834,6 +835,7 @@ def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_
         memory=convert_megabytes(4096),
         cpus=None,
         labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
+        kind="check",
     )
 
 
@@ -841,6 +843,26 @@ def test_a_proof_container_without_a_memory_limit_has_none() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
     run = StepRun("w1", "serve-1", None)
     assert build_proof_spec(run, "sha256:slice", mounts).memory is None
+
+
+def test_a_proof_container_asks_for_the_test_podman_as_its_run_does() -> None:
+    mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
+    run = StepRun("w1", "serve-1", None, test_access="test-podman")
+    assert build_proof_spec(run, "sha256:slice", mounts).test_access == "test-podman"
+
+
+@pytest.mark.parametrize(
+    ("config", "access"),
+    [
+        (None, "none"),
+        (HabitatConfig(), "none"),
+        (HabitatConfig(test_podman=True), "test-podman"),
+    ],
+)
+def test_checks_ask_for_the_test_podman_only_when_the_habitat_table_sets_it(
+    config: HabitatConfig | None, access: TestAccess
+) -> None:
+    assert choose_test_access(config) == access
 
 
 def test_a_failure_names_its_phase_or_step_and_holds_its_output() -> None:

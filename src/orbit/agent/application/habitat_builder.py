@@ -60,6 +60,7 @@ from orbit.agent.domain.habitat_proofs import (
     build_proof_spec,
     choose_checkout_modes,
     choose_proof_steps,
+    choose_test_access,
     end_proof,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -529,11 +530,15 @@ class HabitatBuilder:
     ) -> None:
         """Run ``proof``'s steps in order, each in a container of the slice ``image`` mounting
         a checkout at ``base`` as ``modes`` say, dropped once they end, all with the site's
-        variables, found once first. Raises :class:`_PhaseFailed` for the first that fails, and
+        variables, found once first, and the test Podman if the project's ``[habitat]`` table
+        asks for it. Raises :class:`_PhaseFailed` for the first that fails, and
         :class:`RuntimeFailed` when the variables can't be found."""
         site = self._site
         variables = await site.find_env()
-        run = StepRun(self._parts.workspace_id, site.run.orbit_id, site.run.memory, variables)
+        access = choose_test_access(self._parts.config)
+        run = StepRun(
+            self._parts.workspace_id, site.run.orbit_id, site.run.memory, variables, access
+        )
         async with site.checkouts.enter(base, "proof") as checkout:
             for step, mode in zip(proof.steps, modes, strict=True):
                 mounts = ProofMounts(checkout, site.mirror, mode)

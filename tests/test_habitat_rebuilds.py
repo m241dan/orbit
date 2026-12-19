@@ -638,3 +638,22 @@ async def test_a_host_with_habitats_off_builds_nothing_as_a_task_edits_the_lockf
 
     assert seen == []
     assert runtime.builds == []
+
+
+async def test_a_host_whose_habitat_sets_test_podman_has_its_proofs_and_checks_ask_for_it() -> None:
+    runtime = FakeBuildRuntime()
+    config = HabitatConfig(test_podman=True)
+
+    await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=config)
+
+    started = {(spec.kind, spec.test_access) for _, spec in runtime.started}
+    assert started == {("check", "test-podman")}
+
+
+async def test_a_host_whose_habitat_doesnt_set_test_podman_has_no_check_ask_for_it() -> None:
+    runtime = FakeBuildRuntime()
+
+    await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=HabitatConfig())
+
+    started = {(spec.kind, spec.test_access) for _, spec in runtime.started}
+    assert started == {("check", "none")}

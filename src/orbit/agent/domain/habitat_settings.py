@@ -191,8 +191,9 @@ def find_runner_socket(runner: str) -> str:
 
 class HabitatConfig(BaseModel):
     """A project's ``[habitat]`` table: its habitat's ``dockerfile`` and build stage,
-    ``target``, the ``inputs`` whose changes mean a rebuild, and the ``allowed_hosts`` its
-    builds and runs may reach."""
+    ``target``, the ``inputs`` whose changes mean a rebuild, the ``allowed_hosts`` its
+    builds and runs may reach, and whether its check containers get the runner's test Podman,
+    ``test_podman``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -213,6 +214,11 @@ class HabitatConfig(BaseModel):
         default=(),
         description="Hosts its builds and runs may reach beyond the public registries; each needs"
         " the owner's approval.",
+    )
+    test_podman: bool = Field(
+        default=False,
+        description="Mount the runner's test Podman into check containers, for tests needing a"
+        " real one; Orbit's only.",
     )
 
     @field_validator("dockerfile")

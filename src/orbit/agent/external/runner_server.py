@@ -453,6 +453,8 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
         labels=request.labels,
         identity=request.identity,
         home_files=request.home_files,
+        kind=request.kind,
+        test_access=request.test_access,
     )
 
 

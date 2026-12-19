@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -65,6 +65,30 @@ answers every open connection, closes them and removes the socket.
   it, up to the root, sets, as a limit on an ancestor binds it too; else, where every one says
   `max` or can't be read, the machine's `MemTotal` from `/proc/meminfo`. One that isn't a positive number, such as
   `0`, exits with status 2.
+- `--test-socket PATH` and `--test-scratch DIR`, optional, both or neither: a Podman for tests,
+  its API socket and the scratch directory its tests share with it (see [The test
+  Podman](#the-test-podman)). One alone exits with status 2, `--test-socket and --test-scratch
+  go together: give both or neither.`; so does a socket's directory or a scratch that isn't a
+  directory (`--test-socket's directory <dir> isn't a directory.`), and one that couldn't be
+  bound at its own path, holding `,` or `:` or under `/proc`, `/sys` or `/dev` (`The test Podman
+  can't be mounted into check containers: …`). Both are resolved to their real paths.
+
+## The test Podman
+
+A spec carries its `kind`, which orbit sets: `check` for a verification step's, a `run_check`'s,
+a proof step's or an integration check's container, `turn` for an agent turn's, and `other`, the
+default, for anything else; and its `test_access`, `none`, the default, or `test-podman`. Orbit
+asks for `test-podman` on the check containers of a repository whose `.orbit/config.toml` sets
+`[habitat] test_podman = true` (see [The habitat](../configuration/project-config.md#the-habitat)),
+and never on a turn's. The runner gives a spec asking for it, in a `start` or a `start_pod`, the
+socket's directory and the scratch as writable binds at their own paths, after the spec's own,
+and the variables `ORBIT_TEST_CONTAINER_HOST=unix://<socket>`, `ORBIT_TEST_SCRATCH=<scratch>`,
+`ORBIT_PODMAN_TESTS=1` and `ORBIT_PODMAN_USERNS_TESTS=1`, over any of the spec's by those names,
+so the real-Podman tests run in the check (see [Real-Podman
+tests](../development/setup.md#real-podman-tests)). It refuses `test-podman` on a spec whose
+`kind` isn't `check`, and from a runner given no `--test-socket`, so a coder's or reviewer's
+container never sees the socket. The binds are the runner's own: a client still can't send a
+bind outside the roots, and its `binds` are checked as before.
 
 ## Packaging
 
@@ -111,7 +135,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   network alone, `--network orbit-run-<runner id>-<workspace id>`, with no capability added;
   see [The gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
-  and `home_files` (see [Home files](#home-files)). Answered `{"frame": "started",
+  `home_files` (see [Home files](#home-files)), and `kind` and `test_access` (see [The test
+  Podman](#the-test-podman)). Answered `{"frame": "started",
   "container_id": …, "address": …}` once the home files are written, `address` the container's
   address on its workspace's run network, read with `podman inspect --format '{{(index
   .NetworkSettings.Networks "orbit-run-<runner id>-<workspace id>").IPAddress}}'`, or `null` on
@@ -343,6 +368,10 @@ Each refusal's reason names the field or value at fault:
   directory, or home files holding more than 512 KiB together;
 - a label name, in a `start`, `start_pod`, `list` or `prune`, that is `orbit.runner`, the
   runner's own, or is empty or holds `=`;
+- a spec asking for `test_access` `test-podman` whose `kind` isn't `check` (`only a check's
+  container may reach the test Podman, not a turn's`), or when the runner was given no test
+  Podman (`the runner has no test Podman (--test-socket and --test-scratch)`), in a `start` or a
+  `start_pod`;
 - a `start_pod` with no specs or more than four, a spec whose `network` isn't `none`, the pod's
   being none, specs some mapped and some not, as they share the pod's user namespace, or a spec
   `start` would refuse, for the same reason; nothing reaches Podman then;

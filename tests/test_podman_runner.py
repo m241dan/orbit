@@ -53,6 +53,7 @@ from orbit.agent.external.podman_runner import (
     OutputStream,
     PodmanFailed,
     PodmanRunner,
+    RunnerSettings,
 )
 from tests.waiting import eventually
 
@@ -72,7 +73,9 @@ def make_runner(
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots], owner_id), scenario_path
+    return PodmanRunner(
+        podman, RUNNER_ID, [str(root) for root in roots], RunnerSettings(owner_id)
+    ), scenario_path
 
 
 def calls(scenario_path: Path) -> list[dict[str, Any]]:

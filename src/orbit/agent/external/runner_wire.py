@@ -19,7 +19,13 @@ from pydantic import (
     ValidationError,
 )
 
-from orbit.agent.domain.containers import Identity, MountMode, NetworkPolicy
+from orbit.agent.domain.containers import (
+    ContainerKind,
+    Identity,
+    MountMode,
+    NetworkPolicy,
+    TestAccess,
+)
 from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.agent.domain.runner_rules import MAX_PID, MAX_START_TICKS, check_signal
 from orbit.agent.external.gateway_wire import WireEgress
@@ -84,8 +90,10 @@ class WireSpec(_Closed):
     ``network``, Podman's default one, none, or a workspace's run network alone, at most
     ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given, ``labels`` beside the
     runner's own, and the ``identity`` it runs as, with ``home_files`` written into its user's
-    home before it's answered; the maps of a mapped one are the runner's to choose, so a request
-    can't carry any, and no other network can be named."""
+    home before it's answered, its ``kind`` saying what it's for and ``test_access`` what of the
+    runner's test Podman it asks for; the maps of a mapped one are the runner's to choose, so a
+    request can't carry any, nor binds of the test Podman, and no other network can be
+    named."""
 
     image: str
     user: str
@@ -97,6 +105,8 @@ class WireSpec(_Closed):
     labels: dict[str, str] = Field(default_factory=dict)
     identity: Identity = "image"
     home_files: dict[str, str] = Field(default_factory=dict)
+    kind: ContainerKind = "other"
+    test_access: TestAccess = "none"
 
 
 class StartRequest(WireSpec):

@@ -115,6 +115,21 @@ def test_a_start_request_carries_its_home_files_and_defaults_to_none() -> None:
     assert absent.home_files == {}
 
 
+def test_a_start_request_carries_its_kind_and_test_access_and_defaults_to_neither() -> None:
+    line = (
+        b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+        b' "kind": "check", "test_access": "test-podman"}'
+    )
+
+    given = parse_request(line)
+    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+
+    assert isinstance(given, StartRequest)
+    assert (given.kind, given.test_access) == ("check", "test-podman")
+    assert isinstance(absent, StartRequest)
+    assert (absent.kind, absent.test_access) == ("other", "none")
+
+
 @pytest.mark.parametrize(
     ("line", "named"),
     [

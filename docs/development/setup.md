@@ -90,7 +90,14 @@ same path, the only place the tests bind from. They reach Podman with `podman-re
 `orbit.test=<run id>`, and remove it when they end; the first of a run removes what a crashed
 run left: another run's containers created more than six hours ago, longer than any test run, so
 runs sharing a test Podman never remove each other's live containers. For Orbit's own development, the stack's `podman-test` service
-(`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch. Run them with:
+(`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch, and shares them with the
+`runner` service alone, which it starts with `--test-socket /run/podman-test/podman.sock
+--test-scratch /var/lib/orbit-test`; the `orbit` service gets neither. Orbit's own
+`.orbit/config.toml` sets `[habitat] test_podman = true`, so the runner mounts them into Orbit's
+check containers, with all four variables set, `ORBIT_PODMAN_USERNS_TESTS=1` among them, and the
+real-Podman tests run inside Orbit's own checks (see [The test
+Podman](../habitats/runner.md#the-test-podman)); agents' containers never get them. Run them
+yourself with:
 
 ```sh
 ORBIT_PODMAN_TESTS=1 uv run pytest -m podman -n 2

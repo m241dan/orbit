@@ -18,8 +18,9 @@ from orbit.agent.domain.runner_networks import (
     check_runner_id,
     parse_run_subnets,
 )
+from orbit.agent.domain.runner_rules import PodmanForTests, check_test_podman
 from orbit.agent.external.meminfo import read_memory_capacity
-from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_server import serve_runner
 from orbit.cli.errors import exit_on
 
@@ -107,6 +108,24 @@ MemoryOption = Annotated[
         " cgroup's memory.max, else the machine's memory.",
     ),
 ]
+TestSocketOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--test-socket",
+        metavar="PATH",
+        help="The API socket of a Podman for tests, its directory mounted at its own path into"
+        " the check containers that ask for it, and no others; with --test-scratch.",
+    ),
+]
+TestScratchOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--test-scratch",
+        metavar="DIR",
+        help="The scratch directory the test Podman's tests share with it, mounted at its own"
+        " path beside --test-socket's.",
+    ),
+]
 
 
 def start_runner(
@@ -124,11 +143,14 @@ def start_runner(
     gateway_image: GatewayImageOption = None,
     run_subnets: RunSubnetsOption = str(DEFAULT_RUN_SUBNETS),
     memory_mb: MemoryOption = None,
+    test_socket: TestSocketOption = None,
+    test_scratch: TestScratchOption = None,
 ) -> None:
     """Serve the runner's requests on a Unix socket, the one process that talks to Podman.
 
     Containers may bind only from the root directories given, and inside them; with none, no
-    binds. Ctrl+C stops it, removing the socket.
+    binds. With --test-socket and --test-scratch, the check containers that ask for it, and
+    only those, get that test Podman. Ctrl+C stops it, removing the socket.
     """
     _check_runner_id(runner_id)
     roots = _resolve_roots(
@@ -141,8 +163,10 @@ def start_runner(
         }
     )
     gateway = GatewaySettings(gateway_image, _parse_run_subnets(run_subnets))
+    test_podman = _resolve_test_podman(test_socket, test_scratch)
     command = (podman, *(("--url", podman_url) if podman_url else ()))
-    podman_runner = PodmanRunner(command, runner_id, roots, owner_id=owner_id, gateway=gateway)
+    settings = RunnerSettings(owner_id, gateway, test_podman)
+    podman_runner = PodmanRunner(command, runner_id, roots, settings)
     _serve(socket, podman_runner, _choose_capacity(memory_mb))
 
 
@@ -177,6 +201,31 @@ def _parse_run_subnets(run_subnets: str) -> IPv4Network:
     except ValueError as error:
         typer.echo(f"--run-subnets takes an IPv4 CIDR such as 10.213.0.0/16: {error}", err=True)
         raise typer.Exit(2) from None
+
+
+def _resolve_test_podman(socket: Path | None, scratch: Path | None) -> PodmanForTests | None:
+    """The test Podman whose socket is --test-socket, ``socket``, and whose scratch is
+    --test-scratch, ``scratch``, at their real paths; none when neither is given.
+
+    Exits with status 2 if only one is given, the socket's directory or the scratch isn't a
+    directory, or either can't be mounted at its own path.
+    """
+    if socket is None and scratch is None:
+        return None
+    if socket is None or scratch is None:
+        typer.echo("--test-socket and --test-scratch go together: give both or neither.", err=True)
+        raise typer.Exit(2)
+    socket_directory, real_scratch = _resolve_roots(
+        {"--test-socket's directory": socket.parent, "--test-scratch": scratch}
+    )
+    test_podman = PodmanForTests(os.path.join(socket_directory, socket.name), real_scratch)
+    reasons = check_test_podman(test_podman)
+    if reasons:
+        typer.echo(
+            f"The test Podman can't be mounted into check containers: {reasons[0]}", err=True
+        )
+        raise typer.Exit(2)
+    return test_podman
 
 
 def _resolve_roots(given: dict[str, Path | None]) -> list[str]:

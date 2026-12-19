@@ -27,6 +27,7 @@ from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     BindMount,
     BuildSpec,
+    ContainerKind,
     ContainerSpec,
     RunNetwork,
 )
@@ -43,7 +44,7 @@ from orbit.agent.domain.runner_rules import (
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import parse_allowances
-from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
 from orbit.agent.external.runner_server import STOPPING
 from orbit.agent.external.runner_wire import (
@@ -93,7 +94,9 @@ def make_runner(
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [str(root) for root in roots], owner_id), scenario_path
+    return PodmanRunner(
+        podman, RUNNER_ID, [str(root) for root in roots], RunnerSettings(owner_id)
+    ), scenario_path
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
@@ -151,7 +154,9 @@ async def test_start_on_a_run_network_carries_it(tmp_path: Path) -> None:
 async def test_gateway_returns_the_url_runs_reach_orbit_at(tmp_path: Path) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
-    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    runner = PodmanRunner(
+        podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
+    )
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
@@ -167,7 +172,9 @@ async def test_gateway_hands_the_runner_the_list_and_token_it_writes_into_the_ga
 ) -> None:
     _, scenario = make_runner(tmp_path, {"network ls": {"stdout": "[]"}, "ps": listing()})
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario))
-    runner = PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings("localhost/orbit"))
+    runner = PodmanRunner(
+        podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings("localhost/orbit"))
+    )
     socket_path = tmp_path / "r.sock"
     allowed = EgressList(frozenset({"api.anthropic.com", "mirror.lan"}), frozenset({"mirror.lan"}))
 
@@ -1180,6 +1187,23 @@ async def test_a_start_pod_the_runner_refuses_fails_as_refused(tmp_path: Path) -
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match="a pod's network is none"):
             await RunnerClient(socket_path).start_pod([SPEC], {})
+
+
+@pytest.mark.parametrize(
+    ("kind", "refusal"), [("turn", "only a check's container"), ("check", "no test Podman")]
+)
+async def test_a_spec_asking_for_the_test_podman_carries_its_kind_to_the_runner(
+    tmp_path: Path, kind: ContainerKind, refusal: str
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"run": {"stdout": "abc123\n"}})
+    socket_path = tmp_path / "r.sock"
+    spec = replace(SPEC, kind=kind, test_access="test-podman")
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match=refusal):
+            await RunnerClient(socket_path).start(spec)
+
+    assert [arguments for arguments in calls(scenario) if arguments[0] == "run"] == []
 
 
 async def test_stop_pod_removes_the_pod(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@ from orbit.agent.application.ports import (
     StepRunner,
 )
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.domain.containers import ContainerSpec, MountMode
+from orbit.agent.domain.containers import ContainerSpec, MountMode, TestAccess
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory
@@ -71,7 +71,8 @@ class ContainerSite:
     checkout, from the slice of the habitat whose ``record`` its detection holds now; a run
     that needs a checkout of its own has ``checkouts`` make it from that mirror, and each
     container gets the variables ``find_env`` gives as it starts, those sending its traffic
-    through the gateway's proxy, none by default."""
+    through the gateway's proxy, none by default, and asks for what ``test_access`` says of the
+    runner's test Podman, nothing by default."""
 
     run: RunSite
     workspace_id: str
@@ -79,6 +80,7 @@ class ContainerSite:
     record: Callable[[], HabitatRecord | None]
     checkouts: Checkouts
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
+    test_access: TestAccess = "none"
 
 
 class RunEnv:
@@ -208,15 +210,18 @@ def _run_from_digest(
 ) -> StepRunner:
     """``run_step``, running each step in a fresh container at ``site`` from ``image``'s
     digest, mounting its checkout, the root it's given, as ``mode`` says, and ``image``'s
-    binds, with the variables ``env`` finds, once for the run; a container that can't start,
-    or whose variables can't be found, fails the step with the runtime's message."""
+    binds, with the variables ``env`` finds, once for the run, asking for the site's test
+    access; a container that can't start, or whose variables can't be found, fails the step
+    with the runtime's message."""
 
     async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
         mounts = ProofMounts(root, site.mirror, mode)
         run_site = site.run
         try:
             variables = await env.find()
-            step_run = StepRun(site.workspace_id, run_site.orbit_id, run_site.memory, variables)
+            step_run = StepRun(
+                site.workspace_id, run_site.orbit_id, run_site.memory, variables, site.test_access
+            )
             spec = build_step_spec(step_run, image.digest, mounts, image.binds)
             container = StepContainer(run_site.runtime, spec, root)
             return await run_step_in_container(container, step, run_step)

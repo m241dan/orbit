@@ -22,7 +22,12 @@ from orbit.agent.domain.runner_networks import (
     NetworkRemoval,
     build_allow_write_arguments,
 )
-from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
+from orbit.agent.external.podman_runner import (
+    ContainerRefused,
+    PodmanFailed,
+    PodmanRunner,
+    RunnerSettings,
+)
 from tests.waiting import eventually, never_awaited
 
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
@@ -74,7 +79,9 @@ def make_runner(
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
-    return PodmanRunner(podman, RUNNER_ID, [], 0, GatewaySettings(image, POOL)), scenario_path
+    return PodmanRunner(
+        podman, RUNNER_ID, [], RunnerSettings(gateway=GatewaySettings(image, POOL))
+    ), scenario_path
 
 
 def argvs(scenario_path: Path) -> list[list[str]]:

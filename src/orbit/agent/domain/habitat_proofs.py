@@ -12,8 +12,10 @@ from orbit.agent.domain.containers import (
     ContainerSpec,
     MountMode,
     RunNetwork,
+    TestAccess,
     label_run,
 )
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import cut_failure
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.verification import VerificationStep
@@ -81,20 +83,30 @@ class ProofMounts:
 @dataclass(frozen=True)
 class StepRun:
     """Whose a step's container is: the workspace ``workspace_id``'s, labelled as a run of the
-    orbit ``orbit_id``, with at most ``memory`` of memory when set, and the variables
-    ``env``, those sending its traffic through the gateway's proxy."""
+    orbit ``orbit_id``, with at most ``memory`` of memory when set, the variables ``env``,
+    those sending its traffic through the gateway's proxy, and what of the runner's test
+    Podman it asks for, ``test_access``."""
 
     workspace_id: str
     orbit_id: str
     memory: Memory | None
     env: Mapping[str, str] = field(default_factory=dict)
+    test_access: TestAccess = "none"
+
+
+def choose_test_access(config: HabitatConfig | None) -> TestAccess:
+    """What of the runner's test Podman a check's container of the project whose ``[habitat]``
+    table is ``config`` asks for: its socket and scratch when the table sets ``test_podman``,
+    else nothing."""
+    return "test-podman" if config is not None and config.test_podman else "none"
 
 
 def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> ContainerSpec:
-    """The container a step proving ``run``'s workspace's slice ``image`` runs in: as
-    :data:`PROOF_USER`, with ``mounts``, on the workspace's run network alone, with the image's
-    own environment and ``run``'s variables, at most its memory when set, labelled as a run of
-    its orbit, as :func:`label_run` says, and with the workspace."""
+    """The container a step proving ``run``'s workspace's slice ``image`` runs in: a check's,
+    as :data:`PROOF_USER`, with ``mounts``, on the workspace's run network alone, with the
+    image's own environment and ``run``'s variables, at most its memory when set, labelled as a
+    run of its orbit, as :func:`label_run` says, and with the workspace, asking for the test
+    Podman as ``run`` does."""
     return ContainerSpec(
         image=image,
         user=PROOF_USER,
@@ -107,6 +119,8 @@ def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> Container
         memory=run.memory,
         cpus=None,
         labels={WORKSPACE_LABEL: run.workspace_id, **label_run(run.orbit_id)},
+        kind="check",
+        test_access=run.test_access,
     )
 
 

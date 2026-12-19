@@ -33,7 +33,7 @@ from orbit.agent.domain.runner_networks import (
     name_run_network,
 )
 from orbit.agent.domain.turn_specs import TASK_LABEL
-from orbit.agent.external.podman_runner import OutputStream, PodmanRunner
+from orbit.agent.external.podman_runner import OutputStream, PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.cli.backend import Backend, UserConfig
 from orbit.protocol import (
@@ -233,7 +233,9 @@ async def contained(run: PodmanRun, scratch: Path, hidden: Sequence[Path]) -> As
     gateway = await build_image(builder, scratch / "gateway", "Containerfile", run.run_id)
     pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
     settings = GatewaySettings(gateway, pool)
-    podman_runner = PodmanRunner(run.podman, runner_id, [str(scratch)], OWNER_ID, settings)
+    podman_runner = PodmanRunner(
+        run.podman, runner_id, [str(scratch)], RunnerSettings(OWNER_ID, settings)
+    )
     socket_path = scratch / "r.sock"
     habitats = HabitatSettings(
         enabled=True,

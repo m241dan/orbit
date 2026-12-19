@@ -590,6 +590,8 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
         labels=dict(spec.labels),
         identity=spec.identity,
         home_files=dict(spec.home_files),
+        kind=spec.kind,
+        test_access=spec.test_access,
     )
 
 

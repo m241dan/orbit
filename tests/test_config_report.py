@@ -354,6 +354,7 @@ def test_the_habitat_the_project_file_gives_is_listed_field_by_field() -> None:
         "habitat.target": Setting("x", PROJECT),
         "habitat.inputs": Setting((), DEFAULT),
         "habitat.allowed_hosts": Setting((), DEFAULT),
+        "habitat.test_podman": Setting(False, DEFAULT),
     }
 
 

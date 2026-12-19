@@ -57,14 +57,18 @@ allowed_hosts = ["cdn.playwright.dev"]
   Dockerfile and tool-version files.
 - `allowed_hosts`: hosts the habitat's builds and runs may reach beyond the public registries
   every repository may; each new one needs the owner's approval.
+- `test_podman`, default `false`: whether the repository's check containers (its verification
+  steps, `run_check`s and habitat proofs, never its agents' turns) get the runner's test Podman,
+  for tests that need a real Podman (see [The test Podman](../habitats/runner.md#the-test-podman)).
+  It's for Orbit's own repository, whose tests drive a Podman; the habitat builder can't set it.
 
 `dockerfile` and `inputs` are refused, as `[setup] watch` is, when absolute or with a `..` part
 (`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of
 `allowed_hosts` when it isn't a plain host name of letters, digits, `-` and `.`, with no scheme,
 port or path (`'x.com:443' isn't a host name, without a scheme, port or path`), and an unknown
 key such as `habitat.foo`. Orbit's own file sets `dockerfile = "deploy/Containerfile"`,
-`target = "toolchain"` and `allowed_hosts = ["cdn.playwright.dev"]`, the one host its setup
-downloads from beyond the public registries (Playwright's browsers).
+`target = "toolchain"`, `allowed_hosts = ["cdn.playwright.dev"]`, the one host its setup
+downloads from beyond the public registries (Playwright's browsers), and `test_podman = true`.
 
 Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at least 1; `0` is
 refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals

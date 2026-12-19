@@ -5,9 +5,12 @@
 #   podman-compose -f compose.yaml -f compose.habitat-dev.yaml up -d
 #
 # It isn't the Podman that runs the stack, so nothing a test or an agent does through it can stop
-# Orbit or read Orbit's volumes. It shares nothing with Orbit but its socket and one scratch
-# volume, and is bounded by what it can reach, not by a clock: its own storage, its own scratch,
-# 8 GB and 4,096 processes. To wipe it: stop it and remove podman-test-storage.
+# Orbit or read Orbit's volumes. It shares its socket and one scratch volume with the runner alone,
+# not with orbit: `orbit runner --test-socket --test-scratch` mounts them, at the same paths, into
+# the check containers (verification steps, run_check, proofs) of a repository whose
+# .orbit/config.toml sets `[habitat] test_podman = true`, as Orbit's own does, and into no coder's
+# or reviewer's container. It is bounded by what it can reach, not by a clock: its own storage, its
+# own scratch, 8 GB and 4,096 processes. To wipe it: stop it and remove podman-test-storage.
 #
 # The options are the narrowest set spike S1 found (docs/plans/00070-spike-s1-nested-podman.md)
 # plus what user-namespaced containers need (the owner's check in
@@ -52,14 +55,30 @@ services:
     pids_limit: 4096
     networks: [edge]                       # to pull test images; no other network
     restart: unless-stopped
-  orbit:
-    environment:
-      ORBIT_TEST_CONTAINER_HOST: unix:///run/podman-test/podman.sock
-      # .env's keep-id is for the stack's own podman-compose, and reaches orbit's environment
-      # through env_file; a Podman client there sends it to the test Podman, which then fails to
-      # make an ID-mapped copy of every image (lchown: invalid argument). Blank, it's unset.
-      PODMAN_USERNS: ""
-      ORBIT_TEST_SCRATCH: /var/lib/orbit-test
+  runner:
+    # An override replaces the base command rather than adding to it, so this repeats compose.yaml's
+    # and adds the test Podman's two options.
+    command:
+      - --socket
+      - /run/orbit/runner.sock
+      - --checkouts
+      - /home/orbit/.local/state/orbit/checkouts
+      - --homes
+      - /home/orbit/.local/state/orbit/homes
+      - --mirrors
+      - /home/orbit/.local/state/orbit/mirrors
+      - --contracts
+      - /home/orbit/.local/state/orbit/contracts
+      - --workspaces
+      - ${ORBIT_PROJECTS}
+      - --owner-id
+      - "0"
+      - --gateway-image
+      - localhost/orbit:latest
+      - --test-socket
+      - /run/podman-test/podman.sock
+      - --test-scratch
+      - /var/lib/orbit-test
     volumes:
       - podman-test-sock:/run/podman-test
       - podman-test-scratch:/var/lib/orbit-test

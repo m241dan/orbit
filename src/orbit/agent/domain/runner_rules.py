@@ -5,11 +5,12 @@ container, and the Dockerfile that adds the agent slice to a habitat image."""
 
 import itertools
 import math
+import posixpath
 import re
 import signal
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import assert_never
 
@@ -129,6 +130,90 @@ def _find_spec_reasons(
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
         *_check_home_files(spec.home_files),
     )
+
+
+@dataclass(frozen=True)
+class PodmanForTests:
+    """The runner's test Podman, for checks that need a real one: its API ``socket`` and the
+    ``scratch`` directory its tests share with it, each a real, absolute path."""
+
+    socket: str
+    scratch: str
+
+    @property
+    def socket_directory(self) -> str:
+        """The directory holding the socket, which a check's container mounts."""
+        return posixpath.dirname(self.socket)
+
+
+def check_test_podman(test_podman: PodmanForTests) -> tuple[str, ...]:
+    """Why ``test_podman``'s socket and scratch can't be mounted into a check's container at
+    their own paths, if they can't: each directory as a bind's source and target is checked."""
+    return tuple(
+        reason
+        for directory in (test_podman.socket_directory, test_podman.scratch)
+        for reason in (*_check_source_shape(directory, directory), *_check_target(directory))
+    )
+
+
+def check_test_access(
+    specs: Sequence[ContainerSpec], test_podman: PodmanForTests | None
+) -> SpecCheck:
+    """Whether the runner, with ``test_podman`` (none without one), gives each of ``specs`` the
+    test Podman it asks for: only a check's container may ask, and only of a runner that has
+    one; refused, the reason names the first offender."""
+    reasons = tuple(
+        reason
+        for spec in specs
+        if spec.test_access == "test-podman"
+        for reason in _check_test_access(spec, test_podman)
+    )
+    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+
+
+def _check_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> tuple[str, ...]:
+    """Why ``spec``, asking for the test Podman, is refused it, if it is."""
+    if spec.kind != "check":
+        return (f"only a check's container may reach the test Podman, not a {spec.kind}'s",)
+    if test_podman is None:
+        return ("the runner has no test Podman (--test-socket and --test-scratch)",)
+    return ()
+
+
+def grant_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> ContainerSpec:
+    """``spec`` with the test Podman it asks for, accepted by :func:`check_test_access`: the
+    socket's directory and the scratch mounted writable at their own paths, and the variables
+    pointing the tests at them; ``spec`` itself when it asks for none."""
+    if spec.test_access == "none" or test_podman is None:
+        return spec
+    return replace(
+        spec,
+        binds=(
+            *spec.binds,
+            *(BindMount(source, source, "writable") for source in list_test_sources(test_podman)),
+        ),
+        env={**spec.env, **build_test_env(test_podman)},
+    )
+
+
+def list_test_sources(test_podman: PodmanForTests | None) -> dict[str, str]:
+    """The directories of ``test_podman`` a check's container mounts, each its own real path;
+    none without one."""
+    if test_podman is None:
+        return {}
+    directories = (test_podman.socket_directory, test_podman.scratch)
+    return {directory: directory for directory in directories}
+
+
+def build_test_env(test_podman: PodmanForTests) -> dict[str, str]:
+    """The variables pointing a check's tests at ``test_podman``, and turning on those that
+    need a real Podman, user-namespaced containers included."""
+    return {
+        "ORBIT_TEST_CONTAINER_HOST": f"unix://{test_podman.socket}",
+        "ORBIT_TEST_SCRATCH": test_podman.scratch,
+        "ORBIT_PODMAN_TESTS": "1",
+        "ORBIT_PODMAN_USERNS_TESTS": "1",
+    }
 
 
 MAX_POD_SPECS = 4

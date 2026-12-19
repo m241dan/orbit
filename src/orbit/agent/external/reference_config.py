@@ -57,6 +57,7 @@ EXAMPLE_HABITAT = HabitatConfig(
     target="toolchain",
     inputs=("tools/setup-worktree.sh",),
     allowed_hosts=("cdn.playwright.dev",),
+    test_podman=False,
 )
 """The example of a project's habitat table."""
 EXAMPLE_ROLE = "license-reviewer"

@@ -58,3 +58,9 @@ def test_a_turns_container_is_labelled_with_its_workspace_task_role_turn_and_sta
         ROLE_LABEL: "coder",
         TURN_LABEL: "agent-3",
     }
+
+
+def test_a_turns_container_is_a_turns_and_never_asks_for_the_test_podman() -> None:
+    spec = build_turn_spec(PARTS)
+
+    assert (spec.kind, spec.test_access) == ("turn", "none")
