@@ -35,6 +35,8 @@ class SpanName:
     HABITAT_PRUNE: Final = "orbit.habitat.prune"
     HABITAT_GATEWAY: Final = "orbit.habitat.gateway"
     BATCH_STAGE: Final = "orbit.batch.stage"
+    PAIR_INTEGRATION: Final = "orbit.pair.integration"
+    PAIR_REOPEN: Final = "orbit.pair.reopen"
     MCP_CALL: Final = "orbit.mcp.call"
     EGRESS_REFUSAL: Final = "orbit.egress.refusal"
     TUI_ACTION: Final = "orbit.tui.action"
@@ -188,6 +190,9 @@ class AttributeKey:
     BATCH_NAME: Final = "orbit.batch.name"
     BATCH_STAGE: Final = "orbit.batch.stage"
     BATCH_OUTCOME: Final = "orbit.batch.outcome"
+
+    # Paired tasks.
+    PAIR_ID: Final = "orbit.pair.id"
 
     # The TUI's actions.
     ACTION: Final = "orbit.action"

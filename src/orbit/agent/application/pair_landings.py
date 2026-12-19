@@ -19,6 +19,7 @@ doesn't run again."""
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
+from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import partial
 from typing import Protocol
@@ -47,7 +48,15 @@ from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing
 from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, Notice, PairState
-from orbit.tracing import current_span, no_span
+from orbit.tracing import (
+    AttributeKey,
+    NoTelemetry,
+    SpanName,
+    Telemetry,
+    current_span,
+    no_span,
+    span_block,
+)
 
 
 class IntegrationRefused(Exception):
@@ -98,6 +107,19 @@ FindLane = Callable[[TaskRef], PairLane | None]
 isn't."""
 
 
+@dataclass(frozen=True)
+class LandingParts:
+    """What pairs' checks and landings wait and trace with: the ``sleep`` a pod's services and
+    a retry's backoff wait with, and the ``telemetry`` recording each check and landing."""
+
+    sleep: Sleep = sleep_for
+    telemetry: Telemetry = field(default_factory=NoTelemetry)
+
+
+DEFAULT_LANDING_PARTS = LandingParts()
+"""Landings waiting for real and tracing nothing."""
+
+
 def _ignore_end(pair_id: str, ended: None) -> None:
     """Hear nothing of a pair's check and landing ending: each tells its own ends."""
 
@@ -105,8 +127,9 @@ def _ignore_end(pair_id: str, ended: None) -> None:
 class PairLandings:
     """The landings of the pairs kept in ``store``, their sides' lanes found by ``find_lane``,
     each change of a pair told to both its sides by ``tell`` and each notice by ``publish``,
-    a pod's services waited on with ``sleep``. Each pair's check and landing runs in the
-    background, one at a time per pair, from no span; the sides that landed are remembered
+    a pod's services waited on and traced with ``parts``. Each pair's check and landing runs in
+    the background, one at a time per pair, in an ``orbit.pair.integration`` span of its own
+    that starts its own trace; the sides that landed are remembered
     while this runs, so a pair sent back to working after its provider landed doesn't land it
     again; as a restart forgets them, a pair reopened (:meth:`reopen`) takes a side whose lane
     is served with no work parked for it as landed while the other side's work is parked."""
@@ -117,13 +140,14 @@ class PairLandings:
         find_lane: FindLane,
         tell: Callable[[TaskPair], Awaitable[None]],
         publish: Callable[[TaskPair, Event], Awaitable[None]],
-        sleep: Sleep = sleep_for,
+        parts: LandingParts = DEFAULT_LANDING_PARTS,
     ) -> None:
         self._store = store
         self._find_lane = find_lane
         self._tell = tell
         self._publish = publish
-        self._sleep = sleep
+        self._sleep = parts.sleep
+        self._telemetry = parts.telemetry
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
         self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
         self._landed: set[TaskRef] = set()
@@ -151,7 +175,7 @@ class PairLandings:
             integrating = await self._integrate(pair)
             if integrating is not None:
                 with no_span():
-                    self._jobs.start(pair.id, partial(self._check_and_land, integrating))
+                    self._jobs.start(pair.id, partial(self._run_job, integrating))
 
     async def _integrate(self, pair: TaskPair) -> TaskPair | None:
         """``pair`` integrating, kept and told to both sides, once both its sides' work is
@@ -205,10 +229,18 @@ class PairLandings:
         lane = self._find_lane(ref)
         return ref in self._landed or (lane is not None and lane.is_parked(ref.task_id))
 
+    async def _run_job(self, pair: TaskPair) -> None:
+        """Check and land ``pair``, as :meth:`_check_and_land` does, in an
+        ``orbit.pair.integration`` span carrying its id, started from no span so it starts its
+        own trace."""
+        span = self._telemetry.start(SpanName.PAIR_INTEGRATION, {AttributeKey.PAIR_ID: pair.id})
+        with span_block(span):
+            await self._check_and_land(pair)
+
     async def _check_and_land(self, pair: TaskPair, retries: int = 0) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
         failed, as :meth:`_check_then_land` does; a failure of git or the store on the way is
-        recorded on the span and sends the pair back to working, as :meth:`_recover` does,
+        recorded on the job's span and sends the pair back to working, as :meth:`_recover` does,
         and the check runs again, as :meth:`_integrate_later` says, having run again
         ``retries`` times since the pair last integrated from a park. A landing refused for a
         halt or a hold while a side was noted parked meanwhile, as its lane does once they
@@ -241,7 +273,7 @@ class PairLandings:
     ) -> TaskPair | None:
         """``pair`` integrating again, as :meth:`_integrate_later` says, after its check or
         landing failed with ``error``, having run again ``retries`` times: ``error`` is recorded
-        on the span, and the pair sent back to working and told so, the last notice saying it
+        on the job's span, and the pair sent back to working and told so, the last notice saying it
         won't run again by itself. None, and the pair moved no further, if it may no longer
         move to working, as once it's escalated, or it won't run again."""
         delay = find_pair_job_retry_delay(retries)

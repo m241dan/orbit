@@ -375,7 +375,7 @@ the background, one at a time per pair:
 4. The steps run in order, each in its side's container through the workspace's step runner, its
    `env` set through `env --` (`build_step_command`), named `step <n> (<command>)`.
 5. The pod is removed however the check ends, cancelled too; a removal that fails is recorded on
-   the span current.
+   the pair's `orbit.pair.integration` span.
 
 A side whose workspace isn't served with the pair's session open, whose steps don't run in
 containers or whose habitat isn't proven, or whose contract files or copy can't be made, fails
@@ -440,7 +440,9 @@ its session was switched.`, and isn't moved onto a moved base.
 ### Failures and restarts
 
 A check or landing that fails on the way, as when git or the store fails, sends the pair back to
-`working`, the failure recorded on the span current, and both workspaces get a `Notice`: `The
+`working`, the failure recorded on the `orbit.pair.integration` span each check and landing runs
+in, which starts its own trace and carries the pair's id (see
+[Spans](../telemetry/spans.md)), and both workspaces get a `Notice`: `The
 pair's integration check or landing failed, so the pair works on: <error>`
 (`word_pair_job_failed`). A side's work that fails to land stays parked, even once its commits
 were brought back onto the tree, and the check runs again by itself, in the same job, after a
@@ -460,7 +462,8 @@ workspace's session, each such pair with a side in a workspace served works agai
 saved with their sessions, its check runs again once both sides' work is parked, or landed: a
 side served with no work parked while the other side's is counts as landed, as the provider
 that landed before the restart does, so it isn't landed again. A store that can't read the
-pairs as the plane starts is recorded on the span and leaves them as they are.
+pairs as the plane starts is recorded on the `orbit.pair.reopen` span reopening them runs in, and
+leaves them as they are.
 
 ## Peer messages
 

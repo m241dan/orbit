@@ -150,6 +150,15 @@ span: it goes to log records tied to spans by trace and span id (see
   partway; `stopped` when the batch stopped while its commands were being sent; `stuck` when its
   batch session left `auto` or was lost; or `deleted` when its batch was deleted) (see
   [Running batches](../batches/running-batches.md)).
+- Each [paired task](../habitats/pairs.md#failures-and-restarts)'s integration check and
+  landing, its retries included, is one span, `orbit.pair.integration`, starting its own trace,
+  with the pair's id (`orbit.pair.id`); a check or landing that fails in git or the store marks
+  it failed, with the notice both sides get, and a pod whose removal fails marks it failed too,
+  `Couldn't remove the integration pod: …`.
+- Having the pairs a restart left integrating, ready or landing work again as `orbit serve`
+  starts is one span, `orbit.pair.reopen`; a store that can't read the pairs marks it failed,
+  `Couldn't set working again the pairs a restart left integrating: …`, and leaves them as they
+  are.
 
 Work that runs on in the background links to what started it rather than nesting under it: each
 task's span links to the `RunTasks` command that started its run, or to the review whose

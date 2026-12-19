@@ -16,14 +16,20 @@ from datetime import timedelta
 from typing import Any, Literal
 
 import pytest
+from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
-from orbit.agent.application.pair_landings import IntegrationRefused, PairLandings
+from orbit.agent.application.pair_landings import IntegrationRefused, LandingParts, PairLandings
 from orbit.agent.application.pair_parking import PairParking, PodParts
-from orbit.agent.application.ports import ContractFilesFailed, Place, TreeFailed
+from orbit.agent.application.ports import (
+    ContractFilesFailed,
+    Place,
+    ReadFailed,
+    TreeFailed,
+)
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.task_pairs import PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
@@ -52,6 +58,7 @@ from orbit.agent.domain.pair_integration import (
     word_no_pod_side,
     word_pair_job_failed,
     word_pair_job_given_up,
+    word_pairs_not_reopened,
     word_side_gone,
 )
 from orbit.agent.domain.pairs import (
@@ -70,7 +77,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import Event, Notice, PairState
-from orbit.tracing import NoSpan, use_span
+from orbit.tracing import AttributeKey, NoSpan, NoTelemetry, SpanName, Telemetry, use_span
 from tests.agent_fakes import ROLES, FakeTree, checking, desk_for, session_for
 from tests.habitat_fakes import (
     Answer,
@@ -82,6 +89,7 @@ from tests.habitat_fakes import (
 from tests.loop_quiet import quiet_within
 from tests.pair_fakes import FakePairStore, GatedPairStore, habitat_of
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 API = TaskRef("api", "s1", "1")
@@ -299,8 +307,9 @@ class FakeLane:
     taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
     :attr:`refusal` is set, each landing raising the next of :attr:`failures`, and doing
     :attr:`on_refuse`, if set, before it says why it didn't land, keeping the task parked
-    unless :attr:`refused_work` drops it, as a refused merge does, and its rebase waiting for
-    :attr:`gate` while set; each landing, fix and place is noted."""
+    unless :attr:`refused_work` drops it, as a refused merge does, each place in a pod raising
+    the next of :attr:`pod_failures`, and its rebase waiting for :attr:`gate` while set; each
+    landing, fix and place is noted."""
 
     def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
         self.workspace_id = workspace_id
@@ -313,6 +322,7 @@ class FakeLane:
         self.fixes: list[tuple[str, str]] = []
         self.on_land: Callable[[], None] = lambda: None
         self.failures: list[TreeFailed] = []
+        self.pod_failures: list[TreeFailed] = []
         self.gate: asyncio.Event | None = None
         self.on_refuse: Callable[[], Awaitable[None]] | None = None
         self.refused_work: Literal["kept", "dropped"] = "kept"
@@ -323,6 +333,8 @@ class FakeLane:
 
     @asynccontextmanager
     async def enter_pod_side(self, task_id: str, contract: Contract) -> AsyncIterator[PodSide]:
+        if self.pod_failures:
+            raise self.pod_failures.pop(0)
         if self.refusal is not None:
             raise IntegrationRefused(self.workspace_id, self.refusal)
         name = self.workspace_id
@@ -385,9 +397,14 @@ class Landings:
         )
 
 
-async def landings_of(store: FakePairStore | None = None, sleep: Sleep = no_wait) -> Landings:
+async def landings_of(
+    store: FakePairStore | None = None,
+    sleep: Sleep = no_wait,
+    telemetry: Telemetry | None = None,
+) -> Landings:
     """:data:`PAIR`'s landings, kept in ``store``, a fresh one unless given, both sides parked,
-    every pod command answered as ready, waiting with ``sleep``."""
+    every pod command answered as ready, waiting with ``sleep`` and tracing with ``telemetry``,
+    none unless given."""
     store, runtime = store or FakePairStore(), FakeBuildRuntime()
     runtime.answers = answering()
     await store.save_pair(PAIR)
@@ -407,7 +424,8 @@ async def landings_of(store: FakePairStore | None = None, sleep: Sleep = no_wait
         publishing.set()
         await published.wait()
 
-    landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, sleep)
+    parts = LandingParts(sleep, telemetry or NoTelemetry())
+    landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, parts)
     return Landings(landings, store, api, client, served, states, events, publishing, published)
 
 
@@ -713,6 +731,84 @@ async def test_closing_the_landings_during_a_retrys_backoff_starts_no_check() ->
     assert landed.states == ["integrating", "ready", "landing", "working"]
 
 
+class ContractUnread(FakePairStore):
+    """Pairs whose latest contract can't be read the first time it's asked for, as a store
+    might fail."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.read_failures = [ReadFailed("database is locked")]
+
+    async def load_latest_contract(self, contract_id: str) -> Contract | None:
+        if self.read_failures:
+            raise self.read_failures.pop(0)
+        return await super().load_latest_contract(contract_id)
+
+
+async def test_a_check_failing_in_the_store_works_on_telling_both_and_keeps_the_work_parked() -> (
+    None
+):
+    sleeps = Sleeps()
+    sleeps.gate = asyncio.Event()
+    landed = await landings_of(ContractUnread(), sleeps)
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: sleeps.durations)
+    await landed.landings.close()
+
+    assert landed.state == "working"
+    assert landed.events == [Notice(message=word_pair_job_failed("database is locked"))]
+    assert (landed.api.parked, landed.client.parked) == ({"1"}, {"7"})
+    assert landed.api.landed == landed.client.landed == []
+
+
+async def test_a_pair_job_whose_check_fails_in_git_records_the_failure_on_its_own_span() -> None:
+    traced = Traced()
+    landed = await landings_of(telemetry=traced.telemetry)
+    landed.api.pod_failures = [GIT_FAILED]
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+    await landed.landings.close()
+
+    [span] = traced.spans(SpanName.PAIR_INTEGRATION)
+    assert span.end_time is not None
+    assert dict(span.attributes or {}) == {AttributeKey.PAIR_ID: PAIR.id}
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.status.description == word_pair_job_failed("git merge failed")
+    assert [event.name for event in span.events] == ["exception"]
+
+
+async def test_a_pair_job_that_lands_cleanly_ends_its_own_trace_with_no_error() -> None:
+    traced = Traced()
+    landed = await landings_of(telemetry=traced.telemetry)
+
+    with traced.telemetry.span(SpanName.COMMAND):
+        await landed.park()
+    await landed.landings.close()
+
+    [span] = traced.spans(SpanName.PAIR_INTEGRATION)
+    assert span.parent is None
+    assert dict(span.attributes or {}) == {AttributeKey.PAIR_ID: PAIR.id}
+    assert span.status.status_code is StatusCode.UNSET
+
+
+async def test_reopening_pairs_the_store_cant_read_records_the_failure_on_its_own_span() -> None:
+    traced = Traced()
+    landed = await landings_of()
+    landed.store.read_failure = ReadFailed("database is locked")
+    parts = LandingParts(no_wait, traced.telemetry)
+    pairs = TaskPairs(landed.store, lambda workspace_id: None, parts=parts)
+
+    await pairs.reopen(["api", "client"])
+
+    [span] = traced.spans(SpanName.PAIR_REOPEN)
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.status.description == word_pairs_not_reopened("database is locked")
+
+
 async def test_a_pair_a_restart_left_integrating_works_again_and_lands() -> None:
     landed = await landings_of()
     integrating = replace(PAIR, state="integrating")
@@ -786,7 +882,7 @@ def pairs_over(landed: Landings) -> TaskPairs:
         side = PairSide(workspace_id, "s1", None, "proven", tasks, no_publish, ROLES, *IDLE)
         return replace(side, lane=lane)
 
-    return TaskPairs(landed.store, find_side, sleep=no_wait)
+    return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
 
 
 IDLE = (lambda _: None, lambda _: True)

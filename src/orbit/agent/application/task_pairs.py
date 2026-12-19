@@ -10,7 +10,12 @@ from datetime import datetime
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
-from orbit.agent.application.pair_landings import PairLandings, PairLane
+from orbit.agent.application.pair_landings import (
+    DEFAULT_LANDING_PARTS,
+    LandingParts,
+    PairLandings,
+    PairLane,
+)
 from orbit.agent.application.ports import MountContract, PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id, read_utc_clock
 from orbit.agent.domain.board import TaskBoard
@@ -82,7 +87,6 @@ from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import check_role_work
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
-from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -101,7 +105,7 @@ from orbit.protocol.pairs import (
     find_contract_edit_refusal_code,
     word_contract_edit_refusal,
 )
-from orbit.tracing import current_span
+from orbit.tracing import SpanName, span_block
 
 
 def _ask_no_planner(text: str) -> None:
@@ -186,14 +190,15 @@ class TaskPairs:
         find_side: FindSide,
         new_id: IdMaker = make_id,
         now: Callable[[], datetime] = read_utc_clock,
-        sleep: Sleep = sleep_for,
+        parts: LandingParts = DEFAULT_LANDING_PARTS,
     ) -> None:
         self._store = store
         self._find_side = find_side
         self._new_id = new_id
         self._now = now
+        self._telemetry = parts.telemetry
         self._landings = PairLandings(
-            store, self._find_lane, self._tell_latest, self._publish, sleep
+            store, self._find_lane, self._tell_latest, self._publish, parts
         )
         # One message or revision counted, or one move of a pair, at a time, so two sides
         # sending at once both count and a move doesn't lose a revision's count, nor it the move.
@@ -354,15 +359,16 @@ class TaskPairs:
 
     async def reopen(self, workspace_ids: Iterable[str]) -> None:
         """Have each pair with a side in the workspaces ``workspace_ids`` that a restart left
-        integrating, ready or landing work again, as :meth:`PairLandings.reopen` says; a store
-        that fails meanwhile is recorded on the span, and the pairs it failed on are left as
-        they are."""
-        try:
-            found = [await self._store.find_pairs_of_workspace(each) for each in workspace_ids]
-            kept = [pair for pairs in found for pair in pairs]
-            await self._landings.reopen({pair.id: pair for pair in kept}.values())
-        except StoreFailed as exc:
-            current_span().error(word_pairs_not_reopened(str(exc)), exc)
+        integrating, ready or landing work again, as :meth:`PairLandings.reopen` says, in an
+        ``orbit.pair.reopen`` span; a store that fails meanwhile is recorded on it, and the pairs
+        it failed on are left as they are."""
+        with span_block(self._telemetry.start(SpanName.PAIR_REOPEN)) as span:
+            try:
+                found = [await self._store.find_pairs_of_workspace(each) for each in workspace_ids]
+                kept = [pair for pairs in found for pair in pairs]
+                await self._landings.reopen({pair.id: pair for pair in kept}.values())
+            except StoreFailed as exc:
+                span.error(word_pairs_not_reopened(str(exc)), exc)
 
     async def close(self) -> None:
         """Stop every pair's integration check and landing, and wait for them to end."""

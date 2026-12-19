@@ -40,6 +40,7 @@ from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.application.leftovers import remove_leftovers
 from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.outbox import Seqs
+from orbit.agent.application.pair_landings import LandingParts
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
@@ -412,7 +413,7 @@ class ControlPlane:
         self._checks = CheckSlots(changed=self._check_states)
         self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._containers = ContainerMemory(parts.container_capacity, self._check_states)
-        self._pairs = self._make_pairs(parts.pairs, parts.sleep)
+        self._pairs = self._make_pairs(parts)
         self._container_capacity = parts.container_capacity
         self._prune_containers = parts.prune_containers
         self._orbit_id = parts.orbit_id
@@ -429,13 +430,15 @@ class ControlPlane:
         self._batches = self._make_batches(workspaces, parts.batches)
         self._runner = self._make_runner(workspaces, parts)
 
-    def _make_pairs(self, store: PairStore | None, sleep: Sleep) -> TaskPairs | None:
-        """The pairs of tasks across the workspaces served, kept in ``store``, each workspace
-        found by its id or path, their integration checks waiting with ``sleep``; none without
-        a ``store``."""
-        if store is None:
+    def _make_pairs(self, parts: PlaneParts) -> TaskPairs | None:
+        """The pairs of tasks across the workspaces served, kept in the ``pairs`` store of
+        ``parts``, each workspace found by its id or path, their integration checks waiting with
+        its ``sleep`` and traced with its ``telemetry``; none without a store."""
+        if parts.pairs is None:
             return None
-        return TaskPairs(store, _ServedHosts(self._hosts).find_pair_side, sleep=sleep)
+        landing_parts = LandingParts(sleep=parts.sleep, telemetry=parts.telemetry)
+        find_side = _ServedHosts(self._hosts).find_pair_side
+        return TaskPairs(parts.pairs, find_side, parts=landing_parts)
 
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
