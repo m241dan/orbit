@@ -2,9 +2,10 @@
 # Loads the images agents run on into the runner's own Podman, which holds no image of the host's:
 # localhost/orbit:latest, which each task's gateway runs on; localhost/orbit-tools:latest, the
 # tools orbit adds to every habitat; and localhost/orbit-bootstrap:latest, which the planner and
-# the habitat builder run on. It builds the last two first, and takes orbit's as
-# `podman-compose build orbit` left it. Run it from anywhere, with the runner up, after setup.sh
-# and after each rebuild:
+# the habitat builder run on. It builds the last two first, pulling Chainguard's images from the
+# registry ORBIT_CHAINGUARD_REGISTRY in .env names, or cgr.dev/chainguard, as compose.yaml builds
+# orbit's, and takes orbit's as `podman-compose build orbit` left it. Run it from anywhere, with
+# the runner up, after setup.sh and after each rebuild:
 #
 #   deploy/load-images.sh
 #
@@ -30,8 +31,17 @@ podman-compose exec -T runner podman version >/dev/null 2>&1 \
 podman image exists localhost/orbit:latest \
     || fail "there's no localhost/orbit:latest to load: build it with" "podman-compose build orbit"
 
-podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile ..
-podman build --target bootstrap -t localhost/orbit-bootstrap:latest -f Containerfile ..
+# The registry the Wolfi stages pull Chainguard's images from, as compose.yaml passes it to orbit's.
+registry=""
+if [ -f .env ]; then
+    registry=$(sed -n 's/^ORBIT_CHAINGUARD_REGISTRY=//p' .env | tail -1)
+fi
+registry_arg="CHAINGUARD_REGISTRY=${registry:-cgr.dev/chainguard}"
+
+podman build --target orbit-tools -t localhost/orbit-tools:latest --build-arg "$registry_arg" \
+    -f Containerfile ..
+podman build --target bootstrap -t localhost/orbit-bootstrap:latest --build-arg "$registry_arg" \
+    -f Containerfile ..
 
 for image in localhost/orbit:latest localhost/orbit-tools:latest localhost/orbit-bootstrap:latest; do
     printf 'Loading %s into the runner…\n' "$image"

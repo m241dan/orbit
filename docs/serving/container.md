@@ -228,8 +228,11 @@ are bounded by `ORBIT_RUNNER_MEMORY` (`8g` by default) and `ORBIT_RUNNER_PIDS` (
 The runner's Podman holds no image of the host's, so the images its containers run on must be
 loaded into it: `localhost/orbit:latest`, the gateway's, `localhost/orbit-tools:latest`, the
 tools orbit adds to every habitat, and `localhost/orbit-bootstrap:latest`, the planner's and the
-habitat builder's. `deploy/load-images.sh` builds the last two, takes orbit's as
-`podman-compose build orbit` left it, and loads each with
+habitat builder's. `deploy/load-images.sh` builds the last two, with
+`--build-arg CHAINGUARD_REGISTRY=` the registry `ORBIT_CHAINGUARD_REGISTRY` in `deploy/.env`
+names, or `cgr.dev/chainguard` when it's unset or blank, as `podman-compose build orbit` does, so
+a host that reaches only a mirror builds them too; takes orbit's as
+`podman-compose build orbit` left it; and loads each with
 `podman save <image> | podman-compose exec -T runner podman load`, stopping on the first that
 fails, and saying so first if the runner isn't up or orbit's image was never built. setup.sh runs
 it; run it again after each rebuild:

@@ -1127,7 +1127,8 @@ def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sand
 
 
 TOOLS_BUILD = (
-    "podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile .."
+    "podman build --target orbit-tools -t localhost/orbit-tools:latest"
+    " --build-arg CHAINGUARD_REGISTRY=cgr.dev/chainguard -f Containerfile .."
 )
 
 
@@ -1267,6 +1268,19 @@ def test_setup_loads_the_images_into_the_runner_before_checking_claudes_login(
     saves = [call for call in run.podman if call.startswith("podman save ")]
     assert saves == [f"podman save localhost/{name}:latest" for name in LOADED]
     assert run.podman.index(saves[-1]) < len(run.podman) - 1
+
+
+def test_setup_builds_the_bootstrap_image_from_the_chainguard_mirror_env_names(
+    sandbox: Path,
+) -> None:
+    env = run_setup(sandbox).deploy / ".env"
+    env.write_text(env.read_text() + "ORBIT_CHAINGUARD_REGISTRY=mirror.example.com/chainguard\n")
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert (
+        "podman build --target bootstrap -t localhost/orbit-bootstrap:latest"
+        " --build-arg CHAINGUARD_REGISTRY=mirror.example.com/chainguard -f Containerfile .."
+    ) in run.podman
 
 
 def test_setup_says_to_load_the_images_again_after_each_rebuild(sandbox: Path) -> None:

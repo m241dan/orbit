@@ -1943,6 +1943,8 @@ LOADED_IMAGES = (
     "localhost/orbit-tools:latest",
     "localhost/orbit-bootstrap:latest",
 )
+CHAINGUARD = "cgr.dev/chainguard"
+MIRROR = "mirror.example.com/chainguard"
 LOAD_STAND_IN = """#!/bin/sh
 printf '%s %s\\n' "${0##*/}" "$*" >> "$LOAD_LOG"
 case "$*" in
@@ -1962,18 +1964,21 @@ class LoadRun:
     commands: list[str]
 
 
-def run_load_images(tmp_path: Path, failing: str = "") -> LoadRun:
+def run_load_images(tmp_path: Path, failing: str = "", env: str | None = None) -> LoadRun:
     """Run ``load-images.sh`` from a copy of ``deploy/`` with stand-ins for podman and
-    podman-compose, those holding ``failing`` failing when it's given."""
+    podman-compose, those holding ``failing`` failing when it's given, and ``env`` as its
+    ``.env`` when given."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     shutil.copy2(LOAD_IMAGES, deploy / LOAD_IMAGES.name)
+    if env is not None:
+        (deploy / ".env").write_text(env)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("podman", "podman-compose"):
         (bin_dir / name).write_text(LOAD_STAND_IN)
         (bin_dir / name).chmod(0o755)
-    for tool in ("dirname", "cat"):
+    for tool in ("dirname", "cat", "sed", "tail"):
         found = shutil.which(tool)
         assert found is not None, tool
         (bin_dir / tool).symlink_to(found)
@@ -2002,14 +2007,40 @@ def test_load_images_builds_the_tools_and_bootstrap_images_then_loads_three_into
 ) -> None:
     run = run_load_images(tmp_path)
     assert run.status == 0, run.output
-    builds = [command for command in run.commands if command.startswith("podman build ")]
-    assert builds == [
-        "podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile ..",
-        "podman build --target bootstrap -t localhost/orbit-bootstrap:latest -f Containerfile ..",
+    assert load_builds(run) == [
+        "podman build --target orbit-tools -t localhost/orbit-tools:latest"
+        f" --build-arg CHAINGUARD_REGISTRY={CHAINGUARD} -f Containerfile ..",
+        "podman build --target bootstrap -t localhost/orbit-bootstrap:latest"
+        f" --build-arg CHAINGUARD_REGISTRY={CHAINGUARD} -f Containerfile ..",
     ]
     saves = [command for command in run.commands if command.startswith("podman save ")]
     assert saves == [f"podman save {image}" for image in LOADED_IMAGES]
     assert run.commands.count("podman-compose exec -T runner podman load") == len(LOADED_IMAGES)
+
+
+def load_builds(run: LoadRun) -> list[str]:
+    """The ``podman build`` commands ``run`` ran, in order."""
+    return [command for command in run.commands if command.startswith("podman build ")]
+
+
+@pytest.mark.parametrize(
+    ("env", "registry"),
+    [
+        (f"UID=1000\nORBIT_CHAINGUARD_REGISTRY={MIRROR}\n", MIRROR),
+        (f"ORBIT_CHAINGUARD_REGISTRY={CHAINGUARD}\nORBIT_CHAINGUARD_REGISTRY={MIRROR}\n", MIRROR),
+        ("UID=1000\n# ORBIT_CHAINGUARD_REGISTRY=cgr.dev/chainguard\n", CHAINGUARD),
+        ("ORBIT_CHAINGUARD_REGISTRY=\n", CHAINGUARD),
+        (None, CHAINGUARD),
+    ],
+)
+def test_load_images_builds_from_the_chainguard_registry_env_names_or_chainguards_own(
+    tmp_path: Path, env: str | None, registry: str
+) -> None:
+    run = run_load_images(tmp_path, env=env)
+    assert run.status == 0, run.output
+    builds = load_builds(run)
+    assert len(builds) == 2
+    assert all(f" --build-arg CHAINGUARD_REGISTRY={registry} " in build for build in builds)
 
 
 def test_load_images_fails_clearly_loading_nothing_when_the_runner_is_down(tmp_path: Path) -> None:
