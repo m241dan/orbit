@@ -882,7 +882,15 @@ LOADED = ("orbit", "orbit-tools", "orbit-bootstrap")
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
     info*) printf '%s\\n' "$PODMAN_ROOTLESS" ; exit 0 ;;
-    ps*) printf '%s' "$PODMAN_RUNNING" ; exit 0 ;;
+    ps*)
+        case " $* " in
+            *" --filter label=io.podman.compose.project=$PODMAN_RUNNING "*)
+                case " $* " in
+                    *" --filter label=com.docker.compose.service=runner "*)
+                        [ -n "$PODMAN_RUNNING" ] && printf '0123abcd\\n' ;;
+                esac ;;
+        esac
+        exit 0 ;;
 esac
 printf '%s %s\\n' "${0##*/}" "$*" >> "$PODMAN_LOG"
 case "$*" in
@@ -890,6 +898,10 @@ case "$*" in
 esac
 exit 0
 """
+"""podman, logging each command but ``info`` and ``ps`` and failing those holding
+``PODMAN_FAIL``: ``info`` says whether it's rootless from ``PODMAN_ROOTLESS``, and ``ps`` lists a
+container only when asked for the runner service of the compose project ``PODMAN_RUNNING``
+names, by both labels."""
 
 SETUP_TOOLS = (
     "tail",
@@ -959,6 +971,11 @@ def sandbox(tmp_path: Path) -> Path:
     (tmp_path / "rootless").write_text("true")
     (tmp_path / "running").write_text("")
     return tmp_path
+
+
+def put_runner_up(sandbox: Path, project: str) -> None:
+    """Have the sandbox's podman list a runner up in the compose project ``project``."""
+    (sandbox / "running").write_text(project)
 
 
 def logged_calls(log: Path) -> list[str]:
@@ -1252,11 +1269,27 @@ def test_setup_stops_without_a_gitconfig(sandbox: Path) -> None:
     assert not (run.deploy / ".env").exists()
 
 
-def test_setup_starts_the_runner_unless_it_is_up(sandbox: Path) -> None:
-    (sandbox / "running").write_text("0123abcd\n")
+def test_setup_leaves_the_runner_up_in_the_project_named_by_the_deploy_folder(
+    sandbox: Path,
+) -> None:
+    put_runner_up(sandbox, "deploy")
     run = run_setup(sandbox)
     assert run.status == 0, run.output
     assert run.compose[:2] == [BUILD, TOKEN_ENSURE]
+
+
+def test_setup_leaves_the_runner_up_in_the_compose_project_named(sandbox: Path) -> None:
+    put_runner_up(sandbox, "mine")
+    run = run_setup(sandbox, project="mine")
+    assert run.status == 0, run.output
+    assert run.compose[:2] == [BUILD, TOKEN_ENSURE]
+
+
+def test_setup_starts_the_runner_when_only_another_projects_is_up(sandbox: Path) -> None:
+    put_runner_up(sandbox, "deploy")
+    run = run_setup(sandbox, project="mine")
+    assert run.status == 0, run.output
+    assert run.compose[:3] == [BUILD, START_RUNNER, TOKEN_ENSURE]
 
 
 def test_setup_loads_the_images_into_the_runner_before_checking_claudes_login(
