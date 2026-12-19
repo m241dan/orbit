@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from typing import Any, Literal
 
 import pytest
 
@@ -293,7 +294,8 @@ class FakeLane:
     next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
     taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
     :attr:`refusal` is set, its landing raising :attr:`failure` once if set, and doing
-    :attr:`on_refuse`, if set, before it says why it didn't land, and its rebase waiting for
+    :attr:`on_refuse`, if set, before it says why it didn't land, keeping the task parked
+    unless :attr:`refused_work` drops it, as a refused merge does, and its rebase waiting for
     :attr:`gate` while set; each landing, fix and place is noted."""
 
     def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
@@ -309,6 +311,7 @@ class FakeLane:
         self.failure: TreeFailed | None = None
         self.gate: asyncio.Event | None = None
         self.on_refuse: Callable[[], Awaitable[None]] | None = None
+        self.refused_work: Literal["kept", "dropped"] = "kept"
         self.steps = PlacedSteps()
 
     def is_parked(self, task_id: str) -> bool:
@@ -335,9 +338,15 @@ class FakeLane:
             self.parked.discard(task_id)
             self.landed.append(task_id)
             self.on_land()
-        elif self.on_refuse is not None:
-            await self.on_refuse()
+        else:
+            await self._refuse(task_id)
         return reason
+
+    async def _refuse(self, task_id: str) -> None:
+        if self.refused_work == "dropped":
+            self.parked.discard(task_id)
+        if self.on_refuse is not None:
+            await self.on_refuse()
 
     async def queue_fix(self, task_id: str, prompt: str) -> None:
         self.fixes.append((task_id, prompt))
@@ -458,6 +467,41 @@ async def test_a_consumer_conflicting_on_its_moved_base_gets_a_fix_and_the_pair_
     assert landed.api.landed == ["1"]
     assert landed.client.fixes == [("7", word_landing_fix(LANDING_CONFLICT))]
     assert landed.api.fixes == []
+
+
+async def test_a_side_refused_for_a_fix_mended_reason_with_no_work_parked_gets_no_fix() -> None:
+    landed = await landings_of()
+    landed.client.reasons = [LANDING_CONFLICT]
+    landed.client.refused_work = "dropped"
+
+    await landed.park()
+
+    assert landed.states[-1] == "working"
+    assert landed.events == [Notice(message=word_landing_failed("client", LANDING_CONFLICT))]
+    assert landed.client.fixes == []
+
+
+async def test_a_side_whose_workspace_is_no_longer_served_is_told_and_gets_no_fix() -> None:
+    landed = await landings_of()
+    reported: list[dict[str, Any]] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _, context: reported.append(context))
+
+    def close_client() -> None:
+        del landed.served["client"]
+
+    landed.api.on_land = close_client
+
+    await landed.park()
+    await landed.landings.close()
+
+    loop.set_exception_handler(None)
+    assert landed.states[-1] == "working"
+    assert landed.events == [
+        Notice(message=word_landing_failed("client", word_side_gone("client")))
+    ]
+    assert landed.client.fixes == []
+    assert reported == []
 
 
 async def test_a_consumer_failing_its_check_again_gets_a_fix_once_the_provider_landed() -> None:
