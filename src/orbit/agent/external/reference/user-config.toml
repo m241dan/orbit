@@ -78,8 +78,8 @@
 # mcp_upstream_host = "orbit"
 # The memory limit of each container a run or check starts, in MB; the memory gate counts it.
 # memory_mb = 4096
-# What runs may reach: "open", "allow-list" (what their work needs) or "mirrors-only".
-# network = "open"
+# What runs may reach: "allow-list" (default), "open" or "mirrors-only"; open_network opens some.
+# network = "allow-list"
 # The package registries runs may reach in allow-list, host names.
 # public_registries: 8 of orbit's own; orbit config show habitats.public_registries lists them
 # The mirrors runs may reach in mirrors-only, host names.

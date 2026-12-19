@@ -95,7 +95,7 @@ def test_the_runner_socket_is_the_urls_path() -> None:
 
 def test_the_network_settings_have_their_defaults() -> None:
     settings = load_habitats({})
-    assert settings.network == "open"
+    assert settings.network == "allow-list"
     assert settings.public_registries == (
         "pypi.org",
         "files.pythonhosted.org",

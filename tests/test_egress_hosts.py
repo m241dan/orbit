@@ -102,6 +102,17 @@ def test_a_workspace_kept_open_is_open_in_an_allow_list() -> None:
     assert choose_egress(settings, WORKSPACE, (), None, (CLAUDE,)) == EgressOpen()
 
 
+def test_the_default_network_is_an_allow_list() -> None:
+    settings = HabitatSettings(public_registries=())
+    assert settings.network == "allow-list"
+    assert choose_egress(settings, WORKSPACE, (), None, (CLAUDE,)) == EgressList(CLAUDE_HOSTS)
+
+
+def test_a_workspace_kept_open_by_default_is_open() -> None:
+    settings = HabitatSettings(open_network=(WORKSPACE,))
+    assert choose_egress(settings, WORKSPACE, (), None, (CLAUDE,)) == EgressOpen()
+
+
 def test_a_workspace_kept_open_still_gets_a_list_in_mirrors_only() -> None:
     settings = HabitatSettings(network="mirrors-only", open_network=(WORKSPACE,))
     assert choose_egress(settings, WORKSPACE, (), None, (CLAUDE,)) == EgressList(CLAUDE_HOSTS)

@@ -109,9 +109,9 @@ class HabitatSettings(BaseModel):
     )
 
     network: NetworkMode = Field(
-        default="open",
-        description='What runs may reach: "open", "allow-list" (what their work needs) or'
-        ' "mirrors-only".',
+        default="allow-list",
+        description='What runs may reach: "allow-list" (default), "open" or "mirrors-only";'
+        " open_network opens some.",
     )
     public_registries: tuple[str, ...] = Field(
         default=PUBLIC_REGISTRIES,

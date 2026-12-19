@@ -23,7 +23,7 @@ bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a 
 mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
 memory_mb = 4096   # the memory limit of each run container, in MB; 0 for none
-network = "open"   # what runs may reach: "open", "allow-list" or "mirrors-only"
+network = "allow-list"   # what runs may reach: "allow-list", "open" or "mirrors-only"
 public_registries = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "crates.io",
   "static.crates.io", "proxy.golang.org", "deb.debian.org", "packages.wolfi.dev"]
 mirror_hosts = []   # the mirrors runs may reach in mirrors-only
@@ -75,8 +75,8 @@ a turn or check run waits while the limits held leave less than it of what the r
 (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit, and
 nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them.
 
-`network` says what runs may reach: `open`, by default, anything; `allow-list`, the hosts their
-work needs; `mirrors-only`, the mirrors and the hosts orbit itself needs. `public_registries` are
+`network` says what runs may reach: `allow-list`, by default, the hosts their work needs; `open`,
+anything, which `open_network` gives the workspaces named there in `allow-list`; `mirrors-only`, the mirrors and the hosts orbit itself needs. `public_registries` are
 the package registries runs may reach in `allow-list`, by default PyPI, npm, crates.io, the Go
 proxy, Debian's and Wolfi's; `mirror_hosts` the mirrors they may reach in `mirrors-only`, by
 default none; and `mirror_env` the environment variables naming those mirrors, such as

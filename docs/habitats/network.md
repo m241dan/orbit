@@ -31,11 +31,12 @@ builds it:
 
 | Mode | What runs may reach |
 |---|---|
-| `open`, the default | any host |
-| `allow-list` | the runtimes' hosts, `public_registries`, the habitat's `allowed_hosts` and the `origin` host |
+| `open` | any host |
+| `allow-list`, the default | the runtimes' hosts, `public_registries`, the habitat's `allowed_hosts` and the `origin` host |
 | `mirrors-only` | the runtimes' hosts, `mirror_hosts` and the `origin` host; the registries and the habitat's hosts are left out |
 
-`open_network` lists workspaces, by id, kept `EgressOpen` in `allow-list`; in `mirrors-only` it's
+`open_network` lists workspaces, by id, kept `EgressOpen` in `allow-list`, for repositories whose
+work needs an open network; in `mirrors-only` it's
 ignored, and those workspaces get a list like any other. A repository's own config can't open its
 network: these settings are only the machine's.
 
