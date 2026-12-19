@@ -18,11 +18,11 @@ covers:
 
 `deploy/compose.yaml` runs a whole telemetry backend beside `orbit serve` (see
 [Hosting in a container](../serving/container.md)), configured by the files in
-`deploy/observability/`, each image pinned to a release:
+`deploy/observability/`, each image pinned to a release but the collector's, Chainguard's latest:
 
 | Service | Image | What it does |
 | --- | --- | --- |
-| `otel-collector` | `otel/opentelemetry-collector-contrib` | receives OTLP on 4317 (gRPC) and 4318 (HTTP), and sends spans to Tempo, metrics to Prometheus and logs to Loki |
+| `otel-collector` | `cgr.dev/chainguard/opentelemetry-collector-contrib`, run with `--config` | receives OTLP on 4317 (gRPC) and 4318 (HTTP), and sends spans to Tempo, metrics to Prometheus and logs to Loki |
 | `tempo` | `grafana/tempo` | keeps the spans, and writes span metrics and service graphs to Prometheus |
 | `prometheus` | `prom/prometheus` | takes metrics over OTLP and Tempo's by remote write, and scrapes the stack's own |
 | `loki` | `grafana/loki` | keeps the logs, over OTLP |

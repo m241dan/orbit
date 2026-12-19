@@ -1,13 +1,14 @@
 ---
 type: concept
 title: Hosting in a container
-description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
+description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, the runner service and the volumes it shares with orbit, loading images into it with deploy/load-images.sh, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
   - deploy/setup.sh
   - deploy/import-state.sh
   - deploy/backup.sh
+  - deploy/load-images.sh
   - deploy/config.example.toml
   - deploy/.env.example
   - deploy/nginx/nginx.conf.template
@@ -119,19 +120,27 @@ The compose file runs:
   an hour of quiet. It runs the unprivileged nginx image, as its own user.
 - `orbit`, `orbit serve`, serving the projects you've added from your projects folder, as your
   user (`user: "${UID:-1000}:${GID:-1000}"`, so the commits it makes are yours).
+- `runner`, `orbit runner` from the `orbit-runner` image, the one process holding Podman: every
+  agent, check and habitat build runs in a container it starts, in a Podman of its own, and orbit
+  reaches it on its socket (see [The runner service](#the-runner-service)). orbit depends on it.
 - `orbit-web`, `orbit web` from the Containerfile's `web` stage, serving the web app to browsers
   through nginx and relaying their WebSockets to `orbit` at `wss://orbit:7433/`, as your user too
   (see [The web app's container](#the-web-apps-container)).
 - the observability stack: `otel-collector`, `tempo`, `prometheus`, `loki` and `grafana`.
 
-Each image but orbit's and orbit-web's is pinned to a release and named in full, `docker.io/...`, as podman
-resolves no short name without a registry to search.
+Each image but those built here and the collector's is pinned to a release and named in full,
+`docker.io/...`, as podman resolves no short name without a registry to search. The collector runs
+Chainguard's build, `cgr.dev/chainguard/opentelemetry-collector-contrib:latest`, on its latest tag
+as images on a public base are, with `--config=/etc/otelcol-contrib/config.yaml` passed, as that
+image names no config of its own; the stack's config is mounted there, beside the log archive.
+nginx, Tempo, Loki, Prometheus and Grafana stay on their own images, as spike S6 found no free
+Chainguard image to fit them.
 
 They're joined by four networks, every one internal but `edge`:
 
 | Network | Services | What for |
 | --- | --- | --- |
-| `edge` | `nginx`, `orbit` | the one way out: orbit's agents reach Claude and git remotes, and nginx publishes its ports |
+| `edge` | `nginx`, `orbit`, `runner` | the one way out: agents, in the runner's containers, reach Claude and git remotes, each task's gateway reaches orbit's MCP server as `orbit`, and nginx publishes its ports |
 | `control` | `nginx`, `orbit`, `orbit-web`, `otel-collector` | nginx to orbit and orbit-web, orbit-web to orbit, and orbit's telemetry to the collector |
 | `ui` | `nginx`, `grafana` | nginx to Grafana |
 | `stores` | `otel-collector`, `tempo`, `loki`, `prometheus`, `grafana` | the telemetry pipeline and Grafana's queries |
@@ -154,6 +163,8 @@ orbit's mounts:
 | your projects folder (`ORBIT_PROJECTS` in `deploy/.env`) | the same path | the projects orbit may serve, each added from the TUI (see [Your projects](#your-projects)) |
 | `deploy/orbit-config` | `/home/orbit/.config/orbit` (`ORBIT_CONFIG_DIR`) | `config.toml`, the token and the certificates |
 | the volume `orbit-state` | `/home/orbit/.local/state/orbit` (`ORBIT_STATE_DIR`) | the store and run files, and the clones of workspaces added by URL |
+| the volumes `orbit-checkouts`, `orbit-homes`, `orbit-mirrors` and `orbit-contracts` | `checkouts`, `homes`, `mirrors` and `contracts` under `/home/orbit/.local/state/orbit` | what orbit shares with the runner, at the same paths in both: agents' checkouts, their homes (with the logins habitats use), the mirrors they fetch from, and contracts |
+| the volume `runner-sock` | `/run/orbit` | the runner's socket, `runner.sock`, where `[habitats] runner` looks |
 | the volume `claude-login` | `/home/orbit/.claude` (`CLAUDE_CONFIG_DIR`) | Claude Code's login |
 | the volume `kiro-login` | `/home/orbit/.local/share/kiro-cli` | the Kiro CLI's login and conversations |
 | the volume `kiro-home` | `/home/orbit/.kiro` | the agent configs orbit writes for Kiro's agents, and Kiro's settings and sessions |
@@ -184,6 +195,49 @@ credential for Claude goes there; `deploy/.env.example` lists every variable the
 reads. Grafana's admin password is in `deploy/grafana.env` instead, read by the `grafana` service
 alone, so agents never see it. Both are kept out of git and the image.
 
+## The runner service
+
+`runner` runs `orbit runner` (see [The runner](../habitats/runner.md)) from the `orbit-runner`
+image, holding the one Podman the stack's agents run in, so orbit itself never runs repository
+code. It runs with the options spike S1 and the owner's check proved, and not `privileged`:
+`userns_mode: host`, the default rootless namespace rather than `.env`'s keep-id (see
+[The runner outside keep-id](podman.md#the-runner-outside-keep-id)), `/dev/fuse`,
+`cap_add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]` and
+`security_opt: [unmask=/sys/fs/cgroup, unmask=/proc/*]`. After changing them, recreate the
+service by hand.
+
+Its command is `orbit runner --socket /run/orbit/runner.sock` with orbit's roots, `--checkouts`,
+`--homes`, `--mirrors` and `--contracts` under orbit's state directory and `--workspaces` the
+projects folder, `--owner-id 0`, as its root is your user outside, and `--gateway-image
+localhost/orbit:latest`, the image each task's gateway runs on. It reads no `.env`, and its
+`PODMAN_USERNS` is blank, so its Podman gets no user namespace of `.env`'s.
+
+Its mounts are its socket, `runner-sock` at `/run/orbit`, shared with orbit; its Podman's
+storage, `runner-storage` at `/var/lib/containers`; orbit's four shared volumes at orbit's own
+paths, as it binds them into containers by the paths orbit gives; and the projects folder,
+read-only, at its own path, for the planner's uploads. Nothing else of orbit's: no `orbit-state`,
+no `orbit-config` and no login volume.
+
+It's on `edge` alone: it pulls base images over it, and the gateway it starts for each task
+reaches orbit's MCP server as `orbit` there, as orbit is on `edge` too. Its memory and processes
+are bounded by `ORBIT_RUNNER_MEMORY` (`8g` by default) and `ORBIT_RUNNER_PIDS` (4096) in
+`deploy/.env`, and it restarts unless stopped.
+
+### Loading images into the runner
+
+The runner's Podman holds no image of the host's, so the images its containers run on must be
+loaded into it: `localhost/orbit:latest`, the gateway's, `localhost/orbit-tools:latest`, the
+tools orbit adds to every habitat, and `localhost/orbit-bootstrap:latest`, the planner's and the
+habitat builder's. `deploy/load-images.sh` builds the last two, takes orbit's as
+`podman-compose build orbit` left it, and loads each with
+`podman save <image> | podman-compose exec -T runner podman load`, stopping on the first that
+fails, and saying so first if the runner isn't up or orbit's image was never built. setup.sh runs
+it; run it again after each rebuild:
+
+```sh
+podman-compose build && podman-compose up -d && deploy/load-images.sh
+```
+
 ## Setting it up
 
 `deploy/setup.sh` sets it all up, from the repository's top level or anywhere. Give it the hostnames and IP addresses other machines reach this one by, if any; for SSH
@@ -212,17 +266,23 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    running any container, saying to `rmdir` it, if it finds one there. It stops the same way if
    `deploy/orbit-config/certs/ca.pem`, which `orbit-web` mounts by itself too, is a directory, as
    podman-compose makes it when the stack is brought up before the certificates are made;
-4. builds the image (`podman-compose build orbit`), then runs `orbit token ensure` in it (see
-   [The token](token.md)), which makes the token, readable by you alone, unless one is there, so
-   it exists before the stack first comes up; `--no-deps` leaves `orbit-web` and its mount alone;
+4. builds the orbit and runner images (`podman-compose build orbit runner`) and starts the
+   runner (`podman-compose up -d runner`) unless it's up, as podman-compose 1.3 requires the
+   services orbit depends on even for `run --no-deps`; then runs `orbit token ensure` in orbit's
+   image (see [The token](token.md)), which makes the token, readable by you alone, unless one is
+   there, so it exists before the stack first comes up; `--no-deps` leaves `orbit-web` and its
+   mount alone;
 5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname,
    `orbit` and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the
    server's certificate and key to `deploy/orbit-config/certs`. `orbit` is the name `orbit-web`
    joins orbit by inside the stack, `wss://orbit:7433/`, and checks the certificate against, so
    the certificate must hold it;
-6. builds the `orbit-tools` image, `localhost/orbit-tools:latest` (its stage is above), which
-   habitats copy the agents' tools from, and, unless `deploy/.env` sets `ANTHROPIC_API_KEY`
-   or `CLAUDE_CODE_OAUTH_TOKEN`, asks its `claude auth status`, run as the orbit service's user
+6. runs `deploy/load-images.sh`, which builds the `orbit-tools` image,
+   `localhost/orbit-tools:latest` (its stage is above), which habitats copy the agents' tools
+   from, and the `orbit-bootstrap` image, and loads them and orbit's into the runner (see
+   [Loading images into the runner](#loading-images-into-the-runner));
+7. unless `deploy/.env` sets `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, asks the
+   `orbit-tools` image's `claude auth status`, run as the orbit service's user
    with the `claude-login` volume at `/home/orbit/.claude`, whether Claude is logged in, and if it
    isn't, prints the command that logs in (see below). The `orbit` image has no `claude` to ask.
 
@@ -518,8 +578,10 @@ image, so it's safe while orbit runs; each of the stack's other volumes as `<vol
 `podman volume export`, skipping, and saying so, any the stack never made; and `orbit-config/`,
 `.env` and `grafana.env` as `config.tar`. The stores that are running, Grafana, Loki, Tempo and
 Prometheus, stop while their volumes are written, so their files are whole, and start again after,
-even when the backup fails; the collector holds what arrives meanwhile and sends it on. The
-collector's log archive is plain files outside the volumes already (see
+even when the backup fails; the collector holds what arrives meanwhile and sends it on.
+`orbit-homes` is among the volumes, as agents' logins live there. The checkouts, mirrors and
+contracts orbit shares with the runner, and the runner's storage, are left out: orbit makes them
+again from the projects, and `deploy/load-images.sh` the images. The collector's log archive is plain files outside the volumes already (see
 [The observability stack](../telemetry/observability-stack.md#data-and-retention)).
 
 Run it on a timer from wherever the stack runs, such as a systemd user timer on the host, or a cron

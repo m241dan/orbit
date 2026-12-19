@@ -61,7 +61,9 @@ CONTAINERIGNORE = (ROOT / ".containerignore").read_text().splitlines()
 OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "grafana"}
 STORES = ["tempo", "loki", "prometheus", "grafana"]
 WEB_PORT = 8433
-PULLED = sorted(OBSERVABILITY_SERVICES | {"nginx"})
+PULLED = sorted((OBSERVABILITY_SERVICES - {"otel-collector"}) | {"nginx"})
+"""The images pulled at a pinned release: the collector's is Chainguard's latest (see
+tests/test_deploy.py)."""
 PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
 BRACES = {"{": 1, "}": -1}
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z_][A-Z0-9_]*)")
@@ -221,7 +223,7 @@ def environment(name: str) -> dict[str, str]:
 
 
 def test_compose_runs_orbit_nginx_and_the_observability_stack() -> None:
-    assert set(SERVICES) == {"orbit", "orbit-web", "nginx"} | OBSERVABILITY_SERVICES
+    assert set(SERVICES) == {"orbit", "orbit-web", "runner", "nginx"} | OBSERVABILITY_SERVICES
 
 
 @pytest.mark.parametrize("name", PULLED)
@@ -278,8 +280,8 @@ def test_every_network_but_the_edge_is_internal() -> None:
     assert {name for name, network in NETWORKS.items() if not network.get("internal")} == {"edge"}
 
 
-def test_only_nginx_and_orbit_have_a_way_out() -> None:
-    assert {name for name in SERVICES if "edge" in networks(name)} == {"nginx", "orbit"}
+def test_only_nginx_orbit_and_its_runner_have_a_way_out() -> None:
+    assert {name for name in SERVICES if "edge" in networks(name)} == {"nginx", "orbit", "runner"}
 
 
 def test_every_service_names_its_networks_so_none_joins_the_default_one() -> None:
@@ -471,8 +473,8 @@ def test_a_block_left_open_is_reported() -> None:
         blocks("http { server {", "http")
 
 
-def test_the_orbit_service_depends_on_nothing_so_its_one_off_commands_run_alone() -> None:
-    assert "depends_on" not in SERVICES["orbit"]
+def test_the_orbit_service_depends_on_the_runner_alone_which_setup_starts_first() -> None:
+    assert SERVICES["orbit"]["depends_on"] == ["runner"]
 
 
 def test_the_example_config_names_this_orbit_as_a_remote_the_tui_joins_inside_its_container() -> (
@@ -873,10 +875,14 @@ exit 0
 CERTS_SERVER = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
 KEEP_ORBIT = f"{CERTS_SERVER} --keep orbit"
 TOKEN_ENSURE = "podman-compose run --rm --no-deps --entrypoint orbit orbit token ensure"
+BUILD = "podman-compose build orbit runner"
+START_RUNNER = "podman-compose up -d runner"
+LOADED = ("orbit", "orbit-tools", "orbit-bootstrap")
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
     info*) printf '%s\\n' "$PODMAN_ROOTLESS" ; exit 0 ;;
+    ps*) printf '%s' "$PODMAN_RUNNING" ; exit 0 ;;
 esac
 printf '%s %s\\n' "${0##*/}" "$*" >> "$PODMAN_LOG"
 case "$*" in
@@ -898,6 +904,7 @@ SETUP_TOOLS = (
     "cp",
     "grep",
     "hostname",
+    "bash",
 )
 """The commands ``setup.sh`` runs besides compose and podman, linked into the sandbox so its
 ``PATH`` holds no real podman."""
@@ -906,7 +913,8 @@ SETUP_TOOLS = (
 @dataclass(frozen=True)
 class SetupRun:
     """A run of ``setup.sh`` in a copy of ``deploy/``: its directory, exit status and output, and
-    the podman-compose commands and the podman commands but ``podman info`` it ran, one per line,
+    the podman-compose commands and the podman commands but ``podman info`` and ``podman ps`` it
+    ran, one per line,
     each led by the tool's name."""
 
     deploy: Path
@@ -930,7 +938,7 @@ def sandbox(tmp_path: Path) -> Path:
     own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
-    for name in ("setup.sh", ".env.example", "config.example.toml"):
+    for name in ("setup.sh", "load-images.sh", ".env.example", "config.example.toml"):
         shutil.copy2(DEPLOY / name, deploy / name)
     home = tmp_path / "home"
     home.mkdir()
@@ -943,6 +951,7 @@ def sandbox(tmp_path: Path) -> Path:
     install(tmp_path, "podman-compose", FAKE_COMPOSE)
     install(tmp_path, "podman", FAKE_PODMAN)
     (tmp_path / "rootless").write_text("true")
+    (tmp_path / "running").write_text("")
     return tmp_path
 
 
@@ -970,6 +979,7 @@ def run_setup(
         "PODMAN_FAIL": podman_failing,
         **({"COMPOSE_PROJECT_NAME": project} if project else {}),
         "PODMAN_ROOTLESS": (sandbox / "rootless").read_text(),
+        "PODMAN_RUNNING": (sandbox / "running").read_text(),
         "GIT_CONFIG_NOSYSTEM": "1",
     }
     bash = shutil.which("bash")
@@ -1081,8 +1091,8 @@ def test_setup_has_orbit_make_the_token_after_the_build_and_before_the_certifica
 ) -> None:
     run = run_setup(sandbox)
     assert run.status == 0, run.output
-    assert run.compose[:2] == ["podman-compose build orbit", TOKEN_ENSURE]
-    assert " certs " in run.compose[2]
+    assert run.compose[:3] == [BUILD, START_RUNNER, TOKEN_ENSURE]
+    assert " certs " in run.compose[3]
 
 
 def test_setup_writes_no_token_itself(sandbox: Path) -> None:
@@ -1110,8 +1120,8 @@ def test_setup_stops_when_podman_compose_made_the_ca_a_directory(sandbox: Path) 
 def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
     certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"
-    assert run.compose[0] == "podman-compose build orbit"
-    assert run.compose[2] == (
+    assert run.compose[0] == BUILD
+    assert run.compose[3] == (
         f"{certs} {socket.gethostname()} orbit orbit.example.lan 192.168.1.20"
     )
 
@@ -1129,7 +1139,8 @@ def claude_run() -> str:
 
 def test_setup_builds_the_tools_image_before_checking_claudes_login(sandbox: Path) -> None:
     run = run_setup(sandbox)
-    assert run.podman[0] == TOOLS_BUILD
+    assert run.podman.index(TOOLS_BUILD) < len(run.podman) - 1
+    assert "auth status" in run.podman[-1]
 
 
 def test_setup_checks_claudes_login_last_in_the_tools_image_with_orbits_volume(
@@ -1241,10 +1252,32 @@ def test_setup_stops_without_a_gitconfig(sandbox: Path) -> None:
     assert not (run.deploy / ".env").exists()
 
 
+def test_setup_starts_the_runner_unless_it_is_up(sandbox: Path) -> None:
+    (sandbox / "running").write_text("0123abcd\n")
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert run.compose[:2] == [BUILD, TOKEN_ENSURE]
+
+
+def test_setup_loads_the_images_into_the_runner_before_checking_claudes_login(
+    sandbox: Path,
+) -> None:
+    run = run_setup(sandbox)
+    assert run.compose.count("podman-compose exec -T runner podman load") == 3
+    saves = [call for call in run.podman if call.startswith("podman save ")]
+    assert saves == [f"podman save localhost/{name}:latest" for name in LOADED]
+    assert run.podman.index(saves[-1]) < len(run.podman) - 1
+
+
+def test_setup_says_to_load_the_images_again_after_each_rebuild(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert "deploy/load-images.sh" in run.output.split("After each rebuild")[1]
+
+
 def test_setup_stops_when_the_build_fails(sandbox: Path) -> None:
     run = run_setup(sandbox, failing="build")
     assert run.status != 0
-    assert run.compose == ["podman-compose build orbit"]
+    assert run.compose == [BUILD]
 
 
 def test_setup_says_how_to_run_the_stack_and_its_tui_with_podman_compose(sandbox: Path) -> None:

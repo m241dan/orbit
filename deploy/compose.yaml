@@ -3,8 +3,9 @@
 # docs/telemetry/observability-stack.md. Run it from this directory (deploy/) with podman-compose
 # (see docs/serving/podman.md):
 #
-#   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the image, certificates
-#   podman-compose up -d          # nginx, orbit serve and the stack
+#   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the images, certificates
+#   podman-compose up -d          # nginx, orbit serve, its runner and the stack
+#   ./load-images.sh              # after each rebuild: the images agents run on, into the runner
 #   podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container
 #
 # The TUI runs in the orbit container rather than a service of its own: podman-compose 1.3 runs
@@ -13,8 +14,8 @@
 #
 # nginx is the one way in, publishing orbit (7433), Grafana (3000) and OTLP over HTTP (4318) on the
 # host's loopback alone; reach them from another machine with
-# `ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>`. Only nginx and orbit have a way
-# out; the other networks are internal, so orbit and the agents it runs reach the collector but no
+# `ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>`. Only nginx, orbit and its runner
+# have a way out; the other networks are internal, so orbit and the agents it runs reach the collector but no
 # store, and the stores reach nothing beyond the stack.
 #
 # orbit-config/ (next to this file, chmod 700) is orbit's config directory. setup.sh writes its
@@ -37,8 +38,9 @@ x-podman:
   in_pod: false
 
 networks:
-  # The one network with a way out: orbit's agents reach Claude and git remotes over it, and nginx
-  # publishes the stack's ports from it.
+  # The one network with a way out: orbit's agents, in the runner's containers, reach Claude and
+  # git remotes over it, their gateways reach orbit over it, and nginx publishes the stack's ports
+  # from it.
   edge: {}
   # orbit, orbit-web and nginx, with the collector orbit's telemetry goes to.
   control:
@@ -109,6 +111,15 @@ services:
       # podman-compose makes a missing bind source as an empty directory.
       - ./orbit-config:/home/orbit/.config/orbit
       - orbit-state:/home/orbit/.local/state/orbit
+      # What orbit shares with the runner, at the same paths in both, as the runner binds them into
+      # the containers it starts by the paths orbit gives: checkouts, agents' homes (which hold
+      # the logins habitats use), mirrors and contracts, each a volume of its own over orbit-state.
+      - orbit-checkouts:/home/orbit/.local/state/orbit/checkouts
+      - orbit-homes:/home/orbit/.local/state/orbit/homes
+      - orbit-mirrors:/home/orbit/.local/state/orbit/mirrors
+      - orbit-contracts:/home/orbit/.local/state/orbit/contracts
+      # The runner's socket, where [habitats] runner looks: unix:///run/orbit/runner.sock.
+      - runner-sock:/run/orbit
       # Claude's login. The image holds no claude or kiro-cli: logins run in the orbit-tools image,
       # as this service's user with these volumes at these paths (setup.sh, and
       # docs/serving/container.md).
@@ -122,9 +133,12 @@ services:
     # project to add, `orbit chat --remote local -C <project>`, to have it offered instead.
     working_dir: ${ORBIT_PROJECTS}
     networks: [edge, control]
-    # No depends_on: orbit's exporter retries until the collector is up, and podman-compose 1.3
-    # makes even `run --no-deps` require the services named there, which would stop setup.sh's
-    # one-off `orbit token` and `orbit certs` runs.
+    # The runner alone: orbit starts every agent and check through it. podman-compose 1.3 makes
+    # even `run --no-deps` require the services named here, so setup.sh starts the runner before
+    # its one-off `orbit token` and `orbit certs` runs. Not the collector: orbit's exporter
+    # retries until it's up.
+    depends_on:
+      - runner
     # /readyz asked with orbit's own Python, as the base may have no curl, isolated (-I) from the
     # base's PYTHONPATH and PYTHONHOME, and the certificate unchecked, as with curl -k. One shell
     # command (CMD-SHELL) rather than a CMD list, whose quoting podman-compose 1.3 mangles; the
@@ -135,6 +149,73 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 3
+    restart: unless-stopped
+
+  # `orbit runner`, the one process holding Podman: every agent, check and habitat build runs in a
+  # container it starts, in a Podman of its own, so orbit never runs repository code. The options
+  # are the narrowest set spike S1 and the owner's check found
+  # (docs/plans/00070-spike-s1-nested-podman.md, docs/plans/00071-spike-s4-state-ownership-disk.md),
+  # not privileged: the default rootless namespace rather than .env's keep-id, so its root is your
+  # user, who owns its cgroup and can move processes in it; /dev/fuse for its storage; all of /proc
+  # unmasked, so a user namespace can mount its own proc; SYS_PTRACE, without which Podman is
+  # refused binding a container's network namespace. Its image's entry script does S1's cgroup
+  # step and holds its isolation override. After changing them, recreate the service by hand.
+  #
+  # The images its containers run on, localhost/orbit:latest (the gateway),
+  # localhost/orbit-tools:latest and localhost/orbit-bootstrap:latest, must be in its own Podman:
+  # load-images.sh builds and loads them; run it after every rebuild.
+  runner:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+      target: orbit-runner
+    image: orbit-runner
+    userns_mode: host
+    devices: [/dev/fuse]
+    cap_add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]
+    security_opt:
+      - unmask=/sys/fs/cgroup
+      - unmask=/proc/*
+    # The roots it binds into containers are orbit's own paths, shared below; it runs as root in
+    # here, which is your user outside, so it owns what it makes (--owner-id 0).
+    command:
+      - --socket
+      - /run/orbit/runner.sock
+      - --checkouts
+      - /home/orbit/.local/state/orbit/checkouts
+      - --homes
+      - /home/orbit/.local/state/orbit/homes
+      - --mirrors
+      - /home/orbit/.local/state/orbit/mirrors
+      - --contracts
+      - /home/orbit/.local/state/orbit/contracts
+      - --workspaces
+      - ${ORBIT_PROJECTS}
+      - --owner-id
+      - "0"
+      - --gateway-image
+      - localhost/orbit:latest
+    # No env_file: nothing in .env is the runner's, credentials least of all. .env's keep-id is for
+    # podman-compose's own containers; blank, the runner's Podman gets none.
+    environment:
+      PODMAN_USERNS: ""
+    volumes:
+      - runner-sock:/run/orbit
+      # Its own Podman's storage: the images and containers it holds, rebuildable.
+      - runner-storage:/var/lib/containers
+      # orbit's shared directories, at orbit's paths, and nothing else of orbit's.
+      - orbit-checkouts:/home/orbit/.local/state/orbit/checkouts
+      - orbit-homes:/home/orbit/.local/state/orbit/homes
+      - orbit-mirrors:/home/orbit/.local/state/orbit/mirrors
+      - orbit-contracts:/home/orbit/.local/state/orbit/contracts
+      # The projects folder, read-only, for the planner's uploads.
+      - ${ORBIT_PROJECTS}:${ORBIT_PROJECTS}:ro
+    # edge alone: it pulls base images over it, and each task's gateway, which it starts, reaches
+    # orbit's MCP server as `orbit` there, as orbit is on edge too. No internal network.
+    networks: [edge]
+    # Bounded by what it can hold, not by a clock: ORBIT_RUNNER_MEMORY and ORBIT_RUNNER_PIDS in .env.
+    mem_limit: ${ORBIT_RUNNER_MEMORY:-8g}
+    pids_limit: ${ORBIT_RUNNER_PIDS:-4096}
     restart: unless-stopped
 
   # The web app: `orbit web`, serving it to browsers through nginx and relaying their WebSockets to
@@ -182,7 +263,10 @@ services:
   # three. None publishes a port: nginx passes on OTLP over HTTP and Grafana. Their configuration
   # is in observability/.
   otel-collector:
-    image: docker.io/otel/opentelemetry-collector-contrib:0.164.0
+    # Chainguard's build, on its latest tag (spike S6, docs/plans/00081-spike-s6-chainguard-images.md),
+    # which needs its config named.
+    image: cgr.dev/chainguard/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
     # As your user, so the archive of every log it writes is yours.
     user: "${UID:-1000}:${GID:-1000}"
     volumes:
@@ -270,6 +354,12 @@ services:
 
 volumes:
   orbit-state:
+  orbit-checkouts:
+  orbit-homes:
+  orbit-mirrors:
+  orbit-contracts:
+  runner-sock:
+  runner-storage:
   claude-login:
   kiro-login:
   kiro-home:

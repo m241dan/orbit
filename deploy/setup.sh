@@ -13,7 +13,9 @@
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
 #    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
-# 4. builds the orbit image, and runs `orbit token ensure` in it, making the token in
+# 4. builds the orbit and orbit-runner images and starts the runner, unless it's up, as orbit's
+#    one-off runs need it (podman-compose requires the services orbit depends on); then runs
+#    `orbit token ensure` in orbit's image, making the token in
 #    orbit-config/token unless there's one: orbit-web mounts it alone, so podman-compose mustn't
 #    find it missing when the stack comes up and make a directory there;
 # 5. runs `orbit certs init` in it, for this machine's hostname, `orbit` (the name orbit-web
@@ -22,10 +24,11 @@
 #    keeping the CA, and with none given, `orbit certs server --keep orbit` reissues a server
 #    certificate from before orbit-web, without `orbit` among its names, with every name it has
 #    plus `orbit`, and leaves one that names `orbit` as it is;
-# 6. builds the orbit-tools image, localhost/orbit-tools:latest, which holds Claude Code and the
-#    Kiro CLI, as the orbit image holds neither, and checks with its claude, as orbit's user with
-#    the claude-login volume, that Claude is logged in, unless .env holds a credential, and says
-#    how otherwise.
+# 6. runs load-images.sh, which builds the orbit-tools image, localhost/orbit-tools:latest,
+#    holding Claude Code and the Kiro CLI, as the orbit image holds neither, and the
+#    orbit-bootstrap image, and loads them and orbit's into the runner's own Podman;
+# 7. checks with the orbit-tools image's claude, as orbit's user with the claude-login volume,
+#    that Claude is logged in, unless .env holds a credential, and says how otherwise.
 # See docs/serving/container.md.
 set -euo pipefail
 
@@ -122,8 +125,17 @@ fi
     || fail "orbit-config/certs/ca.pem is a directory, as podman-compose makes a missing bind source: remove it with" \
         "rmdir deploy/orbit-config/certs/ca.pem"
 
-say "Building the orbit image…"
-podman-compose build orbit
+say "Building the orbit and runner images…"
+podman-compose build orbit runner
+
+# The runner, which orbit depends on, so podman-compose lets the one-off runs below start. Only
+# when it isn't up: podman-compose 1.3's `up` of one service takes down a stack whose compose
+# file has changed since it started.
+project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
+if [ -z "$(podman ps -q --filter "label=io.podman.compose.project=$project" \
+    --filter "label=com.docker.compose.service=runner")" ]; then
+    podman-compose up -d runner
+fi
 
 # The token orbit serve would make on first start, made now, before the stack first comes up, as
 # orbit-web mounts it; --no-deps leaves orbit-web, and so its mount, alone.
@@ -141,14 +153,14 @@ else
             "reissue it with deploy/setup.sh and the names it should hold."
 fi
 
+# The images agents run on, built where they need building and loaded into the runner's Podman.
+say "Building the orbit-tools and orbit-bootstrap images and loading them and orbit's into the runner…"
+./load-images.sh
+
 # The orbit image holds no claude: it runs from the orbit-tools image, which holds Claude Code and
 # the Kiro CLI in /opt/orbit-tools/bin, as orbit's user, in orbit's user namespace, with the
 # claude-login volume at the path the orbit service mounts it, so the login is the one agents use.
 tools_image=localhost/orbit-tools:latest
-say "Building the orbit-tools image, which logins run in and habitats copy agents' tools from…"
-podman build --target orbit-tools -t "$tools_image" -f Containerfile ..
-
-project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
 user="$(sed -n 's/^UID=//p' .env | tail -1):$(sed -n 's/^GID=//p' .env | tail -1)"
 userns=$(sed -n 's/^PODMAN_USERNS=//p' .env | tail -1)
 claude_run=(--user "$user" ${userns:+--userns "$userns"} --tmpfs /home/orbit
@@ -169,10 +181,12 @@ say "" "Clone each project orbit is to serve into $projects, such as" \
     "To bring your own orbit's sessions along, run deploy/import-state.sh before adding them."
 
 say "" "Ready. From deploy/:" \
-    "  podman-compose up -d          # nginx, orbit serve and the observability stack" \
+    "  podman-compose up -d          # nginx, orbit serve, its runner and the observability stack" \
     "  podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container" \
     "nginx publishes orbit (7433), Grafana (3000), OTLP (4318) and the web app (8433) on this" \
     "machine's loopback alone. From another machine, forward them over SSH:" \
     "  ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 <this-machine>" \
     "Grafana is then at http://localhost:3000 (admin, with the password in deploy/grafana.env)," \
-    "and the web app at http://localhost:8433/."
+    "and the web app at http://localhost:8433/." \
+    "" "After each rebuild (podman-compose build), load the images agents run on into the runner again:" \
+    "  deploy/load-images.sh"

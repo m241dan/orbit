@@ -63,6 +63,7 @@ ALL_VOLUMES = (
     "claude-login",
     "kiro-login",
     "kiro-home",
+    "orbit-homes",
     "grafana-data",
     "loki-data",
     "tempo-data",
@@ -172,6 +173,15 @@ def test_a_backup_holds_the_database_each_volume_and_the_config(sandbox: Path) -
     with tarfile.open(backup / "config.tar") as config:
         assert set(config.getnames()) >= {"orbit-config/token", ".env", "grafana.env"}
     assert str(backup) in run.output
+
+
+def test_the_volumes_orbit_rebuilds_are_left_out_of_a_backup(sandbox: Path) -> None:
+    rebuildable = ("orbit-checkouts", "orbit-mirrors", "orbit-contracts", "runner-storage")
+    run = run_backup(sandbox, stack=Stack(volumes=(*ALL_VOLUMES, *rebuildable)))
+    assert run.status == 0, run.output
+    backup = find_backup(sandbox / "home" / "orbit-backups")
+    assert not [volume for volume in rebuildable if (backup / f"{volume}.tar").exists()]
+    assert not [command for command in run.commands if any(v in command for v in rebuildable)]
 
 
 def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(sandbox: Path) -> None:

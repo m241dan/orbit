@@ -97,8 +97,10 @@ projects orbit may serve, `~/orbit-projects`, which it makes), `deploy/grafana.e
 Grafana admin password) and `deploy/orbit-config/config.toml` (TLS on port 7433, telemetry to the
 collector, and the TUI's remote, from `config.example.toml`), all readable by you alone. Under
 rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
-and orbit can write your projects. Then it builds the image and makes a CA and the server's
-certificate in `deploy/orbit-config/certs`. Run it again whenever you like: it keeps what's there
+and orbit can write your projects. Then it builds the images, starts the runner, which runs every
+agent and check in a Podman of its own, makes a CA and the server's certificate in
+`deploy/orbit-config/certs`, and loads the images agents run on into the runner with
+`deploy/load-images.sh`. Run it again whenever you like: it keeps what's there
 and makes only what's missing. The image is orbit alone on Wolfi, with no toolchain: agents run in
 habitats. `ORBIT_CHAINGUARD_REGISTRY` in `.env` pulls its base from a registry carrying
 Chainguard's images, such as a company mirror, instead of `cgr.dev/chainguard`.
@@ -135,6 +137,13 @@ curl -fsk https://127.0.0.1:7433/readyz     # {"status": "pass"}, through nginx
 always start the whole stack with `podman-compose up -d`, never single services after changing a
 file: podman-compose 1.3 takes the whole stack down when the services it's asked for differ from
 those running, and starts only those it was given.
+
+After each rebuild (`podman-compose build`), load the images agents run on into the runner again,
+with the stack up:
+
+```sh
+./load-images.sh
+```
 
 ### 4. Give the agents Claude
 

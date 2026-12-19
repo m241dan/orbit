@@ -31,8 +31,10 @@ keep=${KEEP_BACKUPS:-7}
 keep=$((10#$keep))  # So 08 counts eight rather than failing as octal.
 
 # Each volume of the stack but orbit-state, whose database is backed up on its own, and the
-# services that write to them while they run.
-VOLUMES=(claude-login kiro-login kiro-home grafana-data loki-data tempo-data prometheus-data)
+# services that write to them while they run. orbit-homes holds agents' homes, and the logins in
+# them. The checkouts, mirrors and contracts orbit shares with the runner, and the runner's own
+# storage, are left out: orbit rebuilds them from the projects, and load-images.sh the images.
+VOLUMES=(claude-login kiro-login kiro-home orbit-homes grafana-data loki-data tempo-data prometheus-data)
 STORES=(grafana loki tempo prometheus)
 
 backups=${1:-$HOME/orbit-backups}

@@ -1791,3 +1791,239 @@ def test_an_unpinned_or_unchecked_podman_remote_is_caught(old: str, new: str) ->
 
 def test_a_toolchain_without_podman_remote_has_no_install() -> None:
     assert podman_remote_install("FROM python:3.14-slim AS toolchain\nRUN true\n") == ""
+
+
+COMPOSE_SERVICES = yaml.safe_load(COMPOSE_FILE)["services"]
+RUNNER = COMPOSE_SERVICES["runner"]
+STATE = "/home/orbit/.local/state/orbit"
+SHARED_VOLUMES = {
+    f"{STATE}/checkouts": Mount("volume", "orbit-checkouts"),
+    f"{STATE}/homes": Mount("volume", "orbit-homes"),
+    f"{STATE}/mirrors": Mount("volume", "orbit-mirrors"),
+    f"{STATE}/contracts": Mount("volume", "orbit-contracts"),
+}
+"""The directories orbit and the runner share, at the same paths in both."""
+SOCKET = {"/run/orbit": Mount("volume", "runner-sock")}
+RUNNER_COMMAND = [
+    "--socket",
+    "/run/orbit/runner.sock",
+    "--checkouts",
+    f"{STATE}/checkouts",
+    "--homes",
+    f"{STATE}/homes",
+    "--mirrors",
+    f"{STATE}/mirrors",
+    "--contracts",
+    f"{STATE}/contracts",
+    "--workspaces",
+    "${ORBIT_PROJECTS}",
+    "--owner-id",
+    "0",
+    "--gateway-image",
+    "localhost/orbit:latest",
+]
+
+
+def runner_mounts(compose: str) -> dict[str, Mount]:
+    """Each mount of the runner service in ``compose``, by its target."""
+    return mounts(service_text(compose, "runner"))
+
+
+def test_the_runner_is_built_from_the_containerfiles_runner_stage() -> None:
+    assert RUNNER["build"] == {
+        "context": "..",
+        "dockerfile": "deploy/Containerfile",
+        "target": "orbit-runner",
+    }
+    assert RUNNER["image"] == "orbit-runner"
+
+
+def test_the_runner_runs_with_exactly_s1s_options_and_is_not_privileged() -> None:
+    options = {key: RUNNER[key] for key in ("userns_mode", "devices", "cap_add", "security_opt")}
+    assert options == {
+        "userns_mode": "host",
+        "devices": ["/dev/fuse"],
+        "cap_add": ["SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE"],
+        "security_opt": ["unmask=/sys/fs/cgroup", "unmask=/proc/*"],
+    }
+    assert "privileged" not in RUNNER
+
+
+def test_the_runner_runs_orbit_runner_on_orbits_roots_as_the_owner_with_orbits_gateway() -> None:
+    assert RUNNER["command"] == RUNNER_COMMAND
+
+
+def test_the_runner_takes_nothing_from_env_and_blanks_podmans_user_namespace() -> None:
+    assert "env_file" not in RUNNER
+    assert RUNNER["environment"] == {"PODMAN_USERNS": ""}
+
+
+def test_the_runner_mounts_the_shared_directories_its_socket_storage_and_projects_alone() -> None:
+    assert runner_mounts(COMPOSE_FILE) == SHARED_VOLUMES | SOCKET | {
+        "/var/lib/containers": Mount("volume", "runner-storage"),
+        "${ORBIT_PROJECTS}": Mount("bind", "${ORBIT_PROJECTS}", read_only=True),
+    }
+
+
+def test_the_runner_shares_its_directories_and_socket_at_orbits_own_paths_and_nothing_else() -> (
+    None
+):
+    shared = SHARED_VOLUMES | SOCKET
+    runner = runner_mounts(COMPOSE_FILE)
+    assert {target: mounts(COMPOSE)[target] for target in shared} == shared
+    assert set(runner) & set(mounts(COMPOSE)) == {*shared, "${ORBIT_PROJECTS}"}
+    assert not {mount.source for mount in runner.values()} & {
+        "orbit-state",
+        "./orbit-config",
+        "claude-login",
+        "kiro-login",
+        "kiro-home",
+        "~/.gitconfig",
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("${ORBIT_PROJECTS}:${ORBIT_PROJECTS}:ro\n", "${ORBIT_PROJECTS}:${ORBIT_PROJECTS}\n"),
+        ("runner-storage:/var/lib/containers\n", "orbit-state:/home/orbit/.local/state/orbit\n"),
+    ],
+)
+def test_a_writable_projects_folder_or_orbits_state_in_the_runner_is_caught(
+    old: str, new: str
+) -> None:
+    runner = service_text(COMPOSE_FILE, "runner")
+    edited = COMPOSE_FILE.replace(runner, runner.replace(old, new))
+    assert edited != COMPOSE_FILE
+    assert runner_mounts(edited) != runner_mounts(COMPOSE_FILE)
+
+
+def test_the_runner_is_on_the_edge_network_with_orbit_whose_mcp_server_its_gateways_reach() -> None:
+    assert RUNNER["networks"] == ["edge"]
+    assert "edge" in COMPOSE_SERVICES["orbit"]["networks"]
+
+
+def test_the_runner_is_bounded_by_env_settings_with_defaults_and_restarts() -> None:
+    assert RUNNER["mem_limit"] == "${ORBIT_RUNNER_MEMORY:-8g}"
+    assert RUNNER["pids_limit"] == "${ORBIT_RUNNER_PIDS:-4096}"
+    assert RUNNER["restart"] == "unless-stopped"
+    assert "# ORBIT_RUNNER_MEMORY=8g\n" in ENV_EXAMPLE
+
+
+def test_orbit_mounts_the_shared_directories_and_the_socket_and_depends_on_the_runner() -> None:
+    assert SHARED_VOLUMES.items() <= mounts(COMPOSE).items()
+    assert SOCKET.items() <= mounts(COMPOSE).items()
+    assert COMPOSE_SERVICES["orbit"]["depends_on"] == ["runner"]
+
+
+def test_every_volume_orbit_shares_with_the_runner_is_named_at_the_top() -> None:
+    named = yaml.safe_load(COMPOSE_FILE)["volumes"]
+    assert {mount.source for mount in (SHARED_VOLUMES | SOCKET).values()} <= set(named)
+    assert "runner-storage" in named
+
+
+def test_the_collector_runs_chainguards_image_with_the_stacks_config_named() -> None:
+    collector = COMPOSE_SERVICES["otel-collector"]
+    assert collector["image"] == "cgr.dev/chainguard/opentelemetry-collector-contrib:latest"
+    assert collector["command"] == ["--config=/etc/otelcol-contrib/config.yaml"]
+    assert mounts(service_text(COMPOSE_FILE, "otel-collector")) == {
+        "/etc/otelcol-contrib/config.yaml": Mount(
+            "bind", "./observability/otel-collector.yaml", read_only=True
+        ),
+        "/archive": Mount("bind", "${ORBIT_TELEMETRY_ARCHIVE:-./telemetry-archive}"),
+    }
+
+
+LOAD_IMAGES = ROOT / "deploy" / "load-images.sh"
+LOADED_IMAGES = (
+    "localhost/orbit:latest",
+    "localhost/orbit-tools:latest",
+    "localhost/orbit-bootstrap:latest",
+)
+LOAD_STAND_IN = """#!/bin/sh
+printf '%s %s\\n' "${0##*/}" "$*" >> "$LOAD_LOG"
+case "$*" in
+    *"$LOAD_FAIL"*) [ -n "$LOAD_FAIL" ] && exit 1 ;;
+esac
+exit 0
+"""
+
+
+@dataclass(frozen=True)
+class LoadRun:
+    """A run of ``load-images.sh``: its exit status and output, and the podman and podman-compose
+    commands it ran, in order."""
+
+    status: int
+    output: str
+    commands: list[str]
+
+
+def run_load_images(tmp_path: Path, failing: str = "") -> LoadRun:
+    """Run ``load-images.sh`` from a copy of ``deploy/`` with stand-ins for podman and
+    podman-compose, those holding ``failing`` failing when it's given."""
+    deploy = tmp_path / "deploy"
+    deploy.mkdir()
+    shutil.copy2(LOAD_IMAGES, deploy / LOAD_IMAGES.name)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("podman", "podman-compose"):
+        (bin_dir / name).write_text(LOAD_STAND_IN)
+        (bin_dir / name).chmod(0o755)
+    for tool in ("dirname", "cat"):
+        found = shutil.which(tool)
+        assert found is not None, tool
+        (bin_dir / tool).symlink_to(found)
+    log = tmp_path / "load.log"
+    bash = shutil.which("bash")
+    assert bash is not None
+    finished = subprocess.run(
+        [bash, str(deploy / LOAD_IMAGES.name)],
+        env={"PATH": str(bin_dir), "LOAD_LOG": str(log), "LOAD_FAIL": failing},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    commands = log.read_text().splitlines() if log.exists() else []
+    return LoadRun(finished.returncode, finished.stdout + finished.stderr, commands)
+
+
+def test_the_load_images_script_is_executable_and_strict() -> None:
+    assert os.access(LOAD_IMAGES, os.X_OK)
+    assert "\nset -euo pipefail\n" in LOAD_IMAGES.read_text()
+
+
+def test_load_images_builds_the_tools_and_bootstrap_images_then_loads_three_into_the_runner(
+    tmp_path: Path,
+) -> None:
+    run = run_load_images(tmp_path)
+    assert run.status == 0, run.output
+    builds = [command for command in run.commands if command.startswith("podman build ")]
+    assert builds == [
+        "podman build --target orbit-tools -t localhost/orbit-tools:latest -f Containerfile ..",
+        "podman build --target bootstrap -t localhost/orbit-bootstrap:latest -f Containerfile ..",
+    ]
+    saves = [command for command in run.commands if command.startswith("podman save ")]
+    assert saves == [f"podman save {image}" for image in LOADED_IMAGES]
+    assert run.commands.count("podman-compose exec -T runner podman load") == len(LOADED_IMAGES)
+
+
+def test_load_images_fails_clearly_loading_nothing_when_the_runner_is_down(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="exec -T runner podman version")
+    assert run.status != 0
+    assert "the runner isn't up" in run.output
+    assert not [command for command in run.commands if "save" in command or "build" in command]
+
+
+def test_load_images_fails_when_orbits_image_was_never_built(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="image exists")
+    assert run.status != 0
+    assert "podman-compose build orbit" in run.output
+    assert not [command for command in run.commands if "save" in command]
+
+
+def test_load_images_stops_when_a_load_fails(tmp_path: Path) -> None:
+    run = run_load_images(tmp_path, failing="podman load")
+    assert run.status != 0
+    assert len([command for command in run.commands if command.endswith("podman load")]) == 1

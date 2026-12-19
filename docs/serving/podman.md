@@ -26,6 +26,17 @@ maps your user onto the same id in the container, the one the image's orbit user
 Files orbit writes, in your projects or `orbit-config`, are then yours on the host. Rootful podman
 needs none of this, and `setup.sh` leaves it out there.
 
+### The runner outside keep-id
+
+The `runner` service sets `userns_mode: host`, the default rootless namespace, rather than
+`.env`'s keep-id. Spike S1 (`docs/plans/00070-spike-s1-nested-podman.md`) found its root must be
+your user, who owns the container's cgroup and can move processes in it, for the runner's start
+to move them out of the cgroup's root and enable the controllers its containers' limits need;
+under keep-id its root is another id, and that step is refused. It runs as root inside, which is
+your user outside, so it passes `orbit runner --owner-id 0`, and what it makes in the volumes it
+shares with orbit is yours, as orbit's own files are under keep-id. It reads no `.env`, and its
+`PODMAN_USERNS` is blank, so keep-id never reaches its own Podman either.
+
 `x-podman: in_pod: false` in `compose.yaml` runs each service in a container of its own rather
 than all in one pod.
 
@@ -33,9 +44,9 @@ than all in one pod.
 
 podman-compose 1.3 departs from the Compose specification in ways the files work around:
 
-- `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on none, and
-  `setup.sh`'s one-off `orbit token` and `orbit certs` runs work before the stack is up. orbit's
-  exporter retries until the collector is up.
+- `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on the runner
+  alone, and `setup.sh` starts the runner before its one-off `orbit token` and `orbit certs`
+  runs. orbit's exporter retries until the collector is up.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.
 - It makes a missing bind source as an empty directory of yours, so `setup.sh` makes

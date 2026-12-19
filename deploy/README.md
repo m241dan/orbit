@@ -6,7 +6,8 @@ observability stack:
 - `Containerfile` builds an image of `orbit serve` from this repository: orbit alone on Chainguard's
   `wolfi-base`, from the registry the `CHAINGUARD_REGISTRY` build argument names.
 - `compose.yaml` runs it over TLS with your projects folder, orbit's config and state, Claude
-  Code's login and your git identity mounted in; nginx, the one way in, publishing orbit, Grafana and
+  Code's login and your git identity mounted in, beside `runner`, which runs every agent and check
+  in a Podman of its own, sharing orbit's checkouts, homes, mirrors and contracts; nginx, the one way in, publishing orbit, Grafana and
   OTLP over HTTP on the host's loopback alone; and the OpenTelemetry Collector, Tempo,
   Prometheus, Loki and Grafana its telemetry goes to, on internal networks orbit's agents can't
   reach the stores from.
@@ -18,6 +19,8 @@ observability stack:
   projects folder, `~/orbit-projects`.
 - `import-state.sh` copies the database of an orbit on this machine into the stack, so your
   sessions come along.
+- `load-images.sh` builds the images agents run on and loads them, with orbit's, into the
+  runner's own Podman: setup.sh runs it, and you run it again after each rebuild.
 - `backup.sh` backs the stack up into a new dated folder: orbit's database, each other volume, and
   orbit's config, `.env` and `grafana.env`.
 
@@ -26,6 +29,7 @@ deploy/setup.sh                # once; it prints how to log Claude in, from the 
 git clone <url> ~/orbit-projects/<name>   # each project; then add it in the TUI's Workspaces dialog
 deploy/import-state.sh         # optional: your own orbit's sessions, before adding projects
 cd deploy && podman-compose up -d
+./load-images.sh               # after each rebuild: the images agents run on, into the runner
 podman-compose exec orbit orbit chat --remote local    # the TUI, on the server
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server   # from your machine: orbit and Grafana
 ```
