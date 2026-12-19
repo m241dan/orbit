@@ -37,6 +37,10 @@ a shell script runs it here, with each mount's target read as its source and the
 directory as ``ORBIT_STATE_DIR``."""
 
 FAKE_PODMAN = """#!/bin/sh
+case " $* " in
+    *" --filter label=io.podman.compose.project=$UP_IN "*) ;;
+    *) exit 0 ;;
+esac
 case "$*" in
     ps*service=orbit) [ -n "$ORBIT_RUNNING" ] && printf '%s\\n' "$ORBIT_RUNNING" ;;
     ps*service=runner) [ -n "$RUNNER_RUNNING" ] && printf '%s\\n' "$RUNNER_RUNNING" ;;
@@ -44,7 +48,8 @@ esac
 exit 0
 """
 """podman, listing the orbit container's id as running when ``ORBIT_RUNNING`` holds one, and the
-runner's when ``RUNNER_RUNNING`` does."""
+runner's when ``RUNNER_RUNNING`` does, each only when asked for it in the compose project ``UP_IN``
+names."""
 
 FAKE_ORBIT = """#!/bin/sh
 # orbit db backup --state-dir SOURCE TARGET
@@ -123,23 +128,39 @@ def sandbox(tmp_path: Path) -> Sandbox:
     return made
 
 
-def run_import(
-    sandbox: Sandbox, *given: str, running: str = "", runner: str = "runner-id", failing: str = ""
-) -> ImportRun:
-    """Run the import script in ``sandbox`` with ``given``, the orbit container ``running`` and the
-    runner's ``runner`` when each is an id, and podman-compose failing the commands that hold
-    ``failing``, when given."""
+@dataclass(frozen=True)
+class Stack:
+    """What the stand-ins answer: the orbit container ``running`` and the runner's ``runner`` when
+    each is an id, in the compose project ``up_in``, and podman-compose failing the commands that
+    hold ``failing``, when given; ``project`` is ``COMPOSE_PROJECT_NAME``, unset when ``None``."""
+
+    running: str = ""
+    runner: str = "runner-id"
+    failing: str = ""
+    up_in: str = "deploy"
+    project: str | None = None
+
+
+STOPPED = Stack()
+"""The stack's orbit stopped and its runner up, with nothing failing."""
+
+
+def run_import(sandbox: Sandbox, *given: str, stack: Stack = STOPPED) -> ImportRun:
+    """Run the import script in ``sandbox`` with ``given``, the stand-ins answering as ``stack``
+    says."""
     log = sandbox.root / "compose.log"
     log.unlink(missing_ok=True)
     environment = {
         "HOME": str(sandbox.root / "home"),
         "PATH": str(sandbox.root / "bin"),
         "COMPOSE_LOG": str(log),
-        "COMPOSE_FAIL": failing,
-        "ORBIT_RUNNING": running,
-        "RUNNER_RUNNING": runner,
+        "COMPOSE_FAIL": stack.failing,
+        "ORBIT_RUNNING": stack.running,
+        "RUNNER_RUNNING": stack.runner,
+        "UP_IN": stack.up_in,
         "VOLUME": str(sandbox.volume),
     }
+    environment |= {} if stack.project is None else {"COMPOSE_PROJECT_NAME": stack.project}
     bash = shutil.which("bash")
     assert bash is not None
     finished = subprocess.run(
@@ -222,7 +243,7 @@ def test_import_into_an_empty_volume_sets_nothing_aside(sandbox: Sandbox) -> Non
 
 
 def test_import_stops_the_stacks_orbit_while_it_runs_and_starts_it_again(sandbox: Sandbox) -> None:
-    run = run_import(sandbox, running="0123abcd")
+    run = run_import(sandbox, stack=Stack(running="0123abcd"))
     assert run.status == 0, run.output
     assert run.compose[0] == "podman-compose stop orbit"
     assert run.compose[1].startswith("podman-compose run ")
@@ -238,7 +259,7 @@ def test_import_leaves_a_stopped_orbit_stopped(sandbox: Sandbox) -> None:
 def test_import_starts_the_runner_before_the_one_off_run_when_it_isnt_up(
     sandbox: Sandbox,
 ) -> None:
-    run = run_import(sandbox, runner="")
+    run = run_import(sandbox, stack=Stack(runner=""))
     assert run.status == 0, run.output
     assert run.compose[0] == "podman-compose up -d runner"
     assert run.compose[1].startswith("podman-compose run ")
@@ -249,15 +270,32 @@ def test_import_leaves_a_runner_already_up_alone(sandbox: Sandbox) -> None:
     assert not [call for call in run.compose if call.startswith("podman-compose up")]
 
 
+def test_import_starts_the_runner_when_it_is_up_only_in_another_project(
+    sandbox: Sandbox,
+) -> None:
+    run = run_import(sandbox, stack=Stack(up_in="other"))
+    assert run.status == 0, run.output
+    assert run.compose[0] == "podman-compose up -d runner"
+
+
+def test_import_finds_orbit_and_the_runner_in_the_compose_project_named(
+    sandbox: Sandbox,
+) -> None:
+    run = run_import(sandbox, stack=Stack(running="0123abcd", up_in="mine", project="mine"))
+    assert run.status == 0, run.output
+    assert run.compose[0] == "podman-compose stop orbit"
+    assert not [call for call in run.compose if call.startswith("podman-compose up")]
+
+
 def test_import_starts_orbit_again_even_when_the_copy_fails(sandbox: Sandbox) -> None:
-    run = run_import(sandbox, running="0123abcd", failing="run --rm")
+    run = run_import(sandbox, stack=Stack(running="0123abcd", failing="run --rm"))
     assert run.status != 0
     assert run.compose[-1] == "podman-compose start orbit"
 
 
 def test_import_stops_without_a_database_in_the_state_directory(sandbox: Sandbox) -> None:
     (sandbox.host_state / "orbit.db").unlink()
-    run = run_import(sandbox, running="0123abcd")
+    run = run_import(sandbox, stack=Stack(running="0123abcd"))
     assert run.status != 0
     assert str(sandbox.host_state / "orbit.db") in run.output
     assert run.compose == []

@@ -44,8 +44,10 @@ with open(os.environ["BACKUP_LOG"], "a") as log:
 if os.environ["FAIL"] and os.environ["FAIL"] in " ".join(args):
     sys.exit(1)
 if args[:1] == ["ps"]:
-    service = next(a.rsplit("=", 1)[1] for a in args if a.startswith("label=com.docker"))
-    if service in os.environ["RUNNING"].split():
+    filters = {{args[at + 1] for at, arg in enumerate(args) if arg == "--filter"}}
+    service = next(a.rsplit("=", 1)[1] for a in filters if a.startswith("label=com.docker"))
+    project = "label=io.podman.compose.project=" + os.environ["UP_IN"]
+    if project in filters and service in os.environ["RUNNING"].split():
         print("id-" + service)
 elif args[:2] == ["volume", "exists"]:
     sys.exit(0 if args[2] in os.environ["EXISTING"].split() else 1)
@@ -53,7 +55,8 @@ elif args[:2] == ["volume", "export"]:
     print("tar of " + args[2])
 """
 """podman, logging each command and failing those holding ``FAIL``: ``ps`` lists the container of
-each service named in ``RUNNING``, a volume exists when ``EXISTING`` names it, and ``volume export``
+each service named in ``RUNNING`` only when asked for it in the compose project ``UP_IN`` names, by
+both labels, a volume exists when ``EXISTING`` names it, and ``volume export``
 prints a stand-in for the volume's tar on stdout."""
 
 TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm")
@@ -113,14 +116,17 @@ def sandbox(tmp_path: Path) -> Path:
 
 @dataclass(frozen=True)
 class Stack:
-    """What the stand-ins answer: the services ``running`` up, the stack's ``volumes`` there, and
-    the commands holding ``failing`` failing, when it's given; ``keep`` is ``KEEP_BACKUPS``, unset
-    when ``None``."""
+    """What the stand-ins answer: the services ``running`` up and the stack's ``volumes`` there, in
+    the compose project ``up_in``, and the commands holding ``failing`` failing, when it's given;
+    ``keep`` is ``KEEP_BACKUPS`` and ``project`` is ``COMPOSE_PROJECT_NAME``, each unset when
+    ``None``."""
 
     running: tuple[str, ...] = (*STORES, "runner")
     volumes: tuple[str, ...] = ALL_VOLUMES
     failing: str = ""
     keep: str | None = None
+    up_in: str = "deploy"
+    project: str | None = None
 
 
 UP = Stack()
@@ -138,9 +144,12 @@ def run_backup(sandbox: Path, *given: str, stack: Stack = UP, cwd: Path | None =
         "BACKUP_LOG": str(log),
         "FAIL": stack.failing,
         "RUNNING": " ".join(stack.running),
-        "EXISTING": " ".join(f"deploy_{volume}" for volume in stack.volumes),
+        "UP_IN": stack.up_in,
+        "EXISTING": " ".join(f"{stack.up_in}_{volume}" for volume in stack.volumes),
         "VOLUME": str(sandbox / "volume"),
-    } | ({} if stack.keep is None else {"KEEP_BACKUPS": stack.keep})
+    }
+    environment |= {} if stack.keep is None else {"KEEP_BACKUPS": stack.keep}
+    environment |= {} if stack.project is None else {"COMPOSE_PROJECT_NAME": stack.project}
     bash = shutil.which("bash")
     assert bash is not None
     finished = subprocess.run(
@@ -217,6 +226,20 @@ def test_a_runner_already_up_is_left_alone(sandbox: Path) -> None:
     run = run_backup(sandbox)
     assert run.status == 0, run.output
     assert not [c for c in run.commands if c.startswith("podman-compose up")]
+
+
+def test_a_runner_up_in_another_project_doesnt_stop_the_runner_starting(sandbox: Path) -> None:
+    run = run_backup(sandbox, stack=Stack(up_in="other"))
+    assert run.status == 0, run.output
+    assert "podman-compose up -d runner" in run.commands
+
+
+def test_a_runner_already_up_in_the_compose_project_named_is_left_alone(sandbox: Path) -> None:
+    run = run_backup(sandbox, stack=Stack(up_in="mine", project="mine"))
+    assert run.status == 0, run.output
+    assert not [c for c in run.commands if c.startswith("podman-compose up")]
+    assert "podman-compose stop grafana loki tempo prometheus" in run.commands
+    assert "podman volume export mine_loki-data" in run.commands
 
 
 def test_the_backup_goes_into_the_folder_given_from_where_it_was_run(sandbox: Path) -> None:
