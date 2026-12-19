@@ -42,12 +42,10 @@ from orbit.agent.application.ports import (
     LiveProcesses,
     PdfReader,
     PlannerRoleReader,
-    ProposePair,
     Publish,
     ReadChecks,
     ReadFailed,
     Reply,
-    ReviseContract,
     RuntimeFailed,
     TakeProposal,
     TempDirs,
@@ -58,7 +56,6 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.skill_delivery import SkillDelivery
-from orbit.agent.application.task_pairs import NO_PEER_MAIL, PeerMail
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
 from orbit.agent.application.turn_containers import (
@@ -67,6 +64,7 @@ from orbit.agent.application.turn_containers import (
     TurnSite,
     enter_turn_container,
 )
+from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.checks import ConfiguredChecks
@@ -79,7 +77,6 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
-from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
@@ -150,22 +147,6 @@ def _completes(task_id: str) -> None:
 def _find_no_record() -> HabitatRecord | None:
     """No habitat record, as none was detected."""
     return None
-
-
-async def _propose_no_pair(
-    role: str, arguments: Mapping[str, Any]
-) -> PairProposed | ArgumentsRefused:
-    """Refuse a pair of tasks: no control plane keeps pairs here."""
-    return ArgumentsRefused(PAIRS_UNAVAILABLE)
-
-
-async def _revise_no_contract(role: str, arguments: Mapping[str, Any]) -> str | ArgumentsRefused:
-    """Refuse a pair's contract revised: no control plane keeps pairs here."""
-    return ArgumentsRefused(PAIRS_UNAVAILABLE)
-
-
-async def _note_no_draft_removed(task_id: str) -> None:
-    """Note nothing of draft ``task_id``'s removal: no pair has it as a side here."""
 
 
 # Longest progress note shown; agents can be chatty.
@@ -409,20 +390,12 @@ class AgentDesk:
         # The gate on containers' memory limits each contained turn holds its limit at; none
         # counts them until the host's is given.
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
-        # Proposes a pair of tasks with another workspace served, as the planner asks; refused
-        # until the control plane serving the host gives its pairs.
-        self.propose_pair: ProposePair = _propose_no_pair
-        # Revises a working pair's contract, as the planner asks; refused until the control
-        # plane serving the host gives its pairs.
-        self.revise_contract: ReviseContract = _revise_no_contract
-        # Told of each draft a conversational role removed, by id, so a pair has its other side
-        # removed too; nothing until the host's pairs are given.
-        self.draft_removed: Callable[[str], Awaitable[None]] = _note_no_draft_removed
+        # The workspace's pairs of tasks, which its planner proposes and revises, its drafts'
+        # removals reach and its paired tasks' mail goes through; every command refused or
+        # answered empty until the host's are given.
+        self.pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
         # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
         self.withheld: frozenset[str] = frozenset()
-        # The mail of the workspace's paired tasks, which finds each task's place in its pair;
-        # none until the host's is given.
-        self.peer_mail: PeerMail = NO_PEER_MAIL
         # The place in a working pair of each running agent's task, by agent id, as found when
         # it was last launched; an agent whose task is in none isn't here.
         self._pairings: dict[str, Pairing] = {}
@@ -573,10 +546,10 @@ class AgentDesk:
         return launch
 
     async def _find_pairing(self, agent: Agent, role: Role) -> None:
-        """Note ``agent``'s task's place in a working pair, as :attr:`peer_mail` finds it, if
+        """Note ``agent``'s task's place in a working pair, as :attr:`pairs` finds it, if
         ``role`` may be granted the peer tools here; forget any it had otherwise."""
         peers = PEER_TOOLS & set(role.granted_tools) - self.withheld
-        pairing = await self.peer_mail.find_pairing(agent.task_id) if peers else None
+        pairing = await self.pairs.find_pairing(agent.task_id) if peers else None
         if pairing is None:
             self._pairings.pop(agent.id, None)
         else:
@@ -692,12 +665,12 @@ class AgentDesk:
         text = read_peer_text(arguments)
         if isinstance(text, ArgumentsRefused):
             return refuse_arguments(text)
-        sent = await self.peer_mail.send(pairing, text)
+        sent = await self.pairs.send(pairing, text)
         return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
 
     async def _check_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
         """The reply to a ``check_peer`` call from ``pairing``'s task: its mail, read."""
-        return Reply(await self.peer_mail.read(pairing))
+        return Reply(await self.pairs.read(pairing))
 
     async def _request_contract_change(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
         """The reply to a ``request_contract_change`` call with ``arguments`` from
@@ -705,7 +678,7 @@ class AgentDesk:
         request = read_change_request(arguments)
         if isinstance(request, ArgumentsRefused):
             return refuse_arguments(request)
-        sent = await self.peer_mail.request_change(pairing, request)
+        sent = await self.pairs.request_change(pairing, request)
         return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
 
     async def give_up_pair(self, pair_id: str, task_ids: Collection[str], reason: str) -> bool:
@@ -928,7 +901,7 @@ class AgentDesk:
         if known is None or tool not in ORBIT_TOOLS:
             return None
         try:
-            fresh = await self.peer_mail.find_pairing(agent.task_id)
+            fresh = await self.pairs.find_pairing(agent.task_id)
         except ReadFailed:
             return None
         if fresh is None or agent.id not in self._pairings:
@@ -944,7 +917,7 @@ class AgentDesk:
         if pairing is None or tool not in ORBIT_TOOLS or tool == CHECK_PEER:
             return reply
         try:
-            waiting = await self.peer_mail.count(pairing)
+            waiting = await self.pairs.count(pairing)
         except ReadFailed:
             return reply
         return replace(reply, text=add_mail_waiting(reply.text, waiting))

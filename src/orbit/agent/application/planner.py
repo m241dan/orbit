@@ -593,14 +593,14 @@ class PlannerChat:
         return Reply(f"Added draft task {task_id}; the user will accept or drop it.")
 
     async def _propose_paired_task(self, arguments: dict[str, Any]) -> Reply:
-        proposed = await self._desk.propose_pair(self._role, arguments)
+        proposed = await self._desk.pairs.propose(self._role, arguments)
         if isinstance(proposed, ArgumentsRefused):
             return refuse_arguments(proposed)
         self._proposed.append(proposed.this_task)
         return Reply(word_pair_proposed(proposed))
 
     async def _revise_contract(self, arguments: dict[str, Any]) -> Reply:
-        revised = await self._desk.revise_contract(self._role, arguments)
+        revised = await self._desk.pairs.revise(self._role, arguments)
         if isinstance(revised, ArgumentsRefused):
             return refuse_arguments(revised)
         return Reply(revised)
@@ -647,7 +647,7 @@ class PlannerChat:
         refusal = await self._tasks.change(remove, _refusal)
         if refusal is not None:
             return refusal
-        await self._desk.draft_removed(task_id)
+        await self._desk.pairs.note_removed(task_id)
         return Reply(f"Removed draft task {task_id}.")
 
     async def _move_draft(self, arguments: dict[str, Any]) -> Reply:

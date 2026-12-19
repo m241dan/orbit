@@ -22,10 +22,11 @@ from orbit.agent.application.pair_landings import IntegrationRefused, PairLandin
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.ports import ContractFilesFailed, Place, TreeFailed
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.task_pairs import NO_PEER_MAIL, PairSide, TaskPairs
+from orbit.agent.application.task_pairs import PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.memory import Memory, convert_megabytes
@@ -194,7 +195,7 @@ def test_only_a_landing_refused_for_neither_a_halt_nor_a_hold_needs_a_fix() -> N
 async def test_mail_with_no_pairs_hears_of_nothing_parked() -> None:
     pairing = Pairing(PAIR, API, "provider", CONTRACT)
 
-    await NO_PEER_MAIL.note_parked(pairing)
+    await NO_WORKSPACE_PAIRS.note_parked(pairing)
 
 
 # The pod

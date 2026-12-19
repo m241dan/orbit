@@ -12,6 +12,7 @@ covers:
   - src/orbit/agent/application/pair_landings.py
   - src/orbit/agent/application/integration_pod.py
   - src/orbit/agent/application/pair_parking.py
+  - src/orbit/agent/application/workspace_pairs.py
   - src/orbit/agent/external/sqlite_pairs.py
 ---
 
@@ -191,9 +192,13 @@ task's place in the pair (`Pairing`, in `orbit.agent.domain.peer_mail`: the pair
 side, `provider` or `consumer`, and the contract's latest version) is found as each agent is
 launched (`find_pairing`). A fix's place is that of the task its chain of fixes started from
 (`find_first_fixed`), so a fix's agent works to the same contract and reads the same mail.
-`PeerMail` (in `orbit.agent.application.task_pairs`), one per workspace host, finds it through
-the control plane's `TaskPairs`, in the workspace's open session; the desk keeps it for the
-agent while it runs.
+`WorkspacePairs` (in `orbit.agent.application.workspace_pairs`), one per workspace host, finds it
+through the control plane's `TaskPairs`, in the workspace's open session; the desk keeps it for
+the agent while it runs. The same facade carries the planner's proposals and revisions, the
+board's accepted and removed drafts and the session's pairs read to the control plane's pairs,
+each as a task of the open session; with none given, as before a control plane serves the host,
+it refuses proposals and revisions with `PAIRS_UNAVAILABLE`, mail with `PAIR_GONE` and change
+requests with `REQUEST_GONE`, finds no pairing and reads no pairs (`NO_WORKSPACE_PAIRS`).
 
 Its `get_task` brief ends with a section on the pair (`word_pair_brief`, appended by
 `task_brief`): which side it works on and which lands first, the contract's text and version,
@@ -295,7 +300,7 @@ up as orbit decides (`AgentRun.end_given_up`): its run ends as its own `give_up`
 given `exit_grace` to exit and then stopped, and its work kept as a given-up task's is. An agent
 whose work orbit is already verifying is left to finish that. Should that verification fail, or
 any later one in a chain of fixes that started at a side of an escalated pair (`is_escalated`,
-`PeerMail.find_escalated`), the lane queues no fix, as one would run unpaired, and the workspace
+`WorkspacePairs.find_escalated`), the lane queues no fix, as one would run unpaired, and the workspace
 gets a `Notice` instead (`word_fix_withheld`): `Task 3 failed its verification, but no fix of it
 is queued: pair <id> is escalated, so a fix would run without its contract. Decide how to go
 on.` The lane asks again as it starts a fix, before its agent launches, as the pair may have
@@ -415,7 +420,7 @@ What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 - A hold on merges or a halt needs no fix. When the side's lane is released, as the last hold
   on merges lifts or the session's halt does (`WorkLane.release`), and its work may land, it
   tells the pair again of each paired task whose work is parked, while the pair works
-  (`PeerMail.note_parked`), so the check runs again and the pair lands.
+  (`WorkspacePairs.note_parked`), so the check runs again and the pair lands.
 - Any other reason that leaves the side's work parked, such as a conflict on the base or a
   recheck that failed there, gives that side a fix, queued as a failing check's is, worded
   with the reason (`word_landing_fix`): `The paired work didn't land: <reason>`, then asking it

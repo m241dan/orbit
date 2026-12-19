@@ -19,11 +19,11 @@ from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
 from orbit.agent.application.startup_check import StartupCheck
-from orbit.agent.application.task_pairs import NO_PAIR_DRAFTS, PairDrafts
 from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS, check_trigger_roles, trigger_names
@@ -165,7 +165,7 @@ class CommandParts:
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
     clock: Callable[[], datetime] = read_utc_clock
     ready: Callable[[str | None], bool] = is_always_ready
-    pairs: PairDrafts = NO_PAIR_DRAFTS
+    pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
 
 
 class WorkCommands:

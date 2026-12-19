@@ -12,13 +12,12 @@ from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.pair_landings import PairLandings, PairLane
-from orbit.agent.application.ports import PairStore, ReadFailed, StoreFailed
+from orbit.agent.application.ports import MountContract, PairStore, ReadFailed, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
     ESCALATED_REASON,
-    REQUEST_GONE,
     ChangeRequest,
     Escalated,
     EscalationEnds,
@@ -72,10 +71,8 @@ from orbit.agent.domain.pairs import (
     read_contract,
 )
 from orbit.agent.domain.peer_mail import (
-    PAIR_GONE,
     Pairing,
     describe_message,
-    find_first_fixed,
     find_pairing,
     is_escalated,
     word_mail,
@@ -118,7 +115,7 @@ async def give_up_nothing(pair_id: str, task_id: str, reason: str) -> SideEnd:
     return "idle"
 
 
-async def _write_no_contract(contract: Contract) -> None:
+async def mount_no_contract(contract: Contract) -> None:
     """Write none of ``contract``'s files: no run here mounts them."""
 
 
@@ -148,7 +145,7 @@ class PairSide:
     ready: Callable[[str | None], bool]
     ask_planner: Callable[[str], None] = _ask_no_planner
     give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
-    write_contract: Callable[[Contract], Awaitable[None]] = _write_no_contract
+    write_contract: MountContract = mount_no_contract
     lane: PairLane | None = None
 
 
@@ -694,126 +691,3 @@ async def _remove_draft(side: PairSide, task_id: str) -> None:
             board.remove(task_id)
 
     await side.tasks.change(remove)
-
-
-class PairDrafts:
-    """The drafts on the board of the workspace ``workspace_id``, in the session ``session_id``
-    gives as open, as its commands tell the pairs ``pairs`` gives, if any, of each accepted or
-    removed."""
-
-    def __init__(
-        self,
-        workspace_id: str,
-        session_id: Callable[[], str],
-        pairs: Callable[[], TaskPairs | None],
-    ) -> None:
-        self._workspace_id = workspace_id
-        self._session_id = session_id
-        self._pairs = pairs
-
-    async def check_accept(self, task_id: str) -> None:
-        """Refuse accepting the draft ``task_id`` if it's a side of a draft pair whose other
-        side couldn't be accepted, as :meth:`TaskPairs.check_accept` says."""
-        pairs = self._pairs()
-        if pairs is not None:
-            await pairs.check_accept(TaskRef(self._workspace_id, self._session_id(), task_id))
-
-    async def note_accepted(self, task_id: str) -> None:
-        """Accept the other side of the draft pair whose task ``task_id`` was accepted, if
-        it's one."""
-        pairs = self._pairs()
-        if pairs is not None:
-            await pairs.note_accepted(TaskRef(self._workspace_id, self._session_id(), task_id))
-
-    async def note_removed(self, task_id: str) -> None:
-        """Remove the other side of the draft pair whose task ``task_id`` was removed, if it's
-        one."""
-        pairs = self._pairs()
-        if pairs is not None:
-            await pairs.note_removed(TaskRef(self._workspace_id, self._session_id(), task_id))
-
-
-NO_PAIR_DRAFTS = PairDrafts("", lambda: "", lambda: None)
-"""The drafts of a workspace with no pairs."""
-
-
-def _find_nothing_fixed(task_id: str) -> str | None:
-    """No task that task ``task_id`` fixes: it fixes none."""
-    return None
-
-
-class PeerMail:
-    """The mail of the paired tasks of the workspace ``workspace_id``, in the session
-    ``session_id`` gives as open, as the pairs ``pairs`` gives, if any, keep it. A task fixing
-    another, as ``find_fixed`` says by id, has the place of the first task of its chain of
-    fixes in its pair, so a fix's agent reads and sends that task's mail."""
-
-    def __init__(
-        self,
-        workspace_id: str,
-        session_id: Callable[[], str],
-        pairs: Callable[[], TaskPairs | None],
-        find_fixed: Callable[[str], str | None] = _find_nothing_fixed,
-    ) -> None:
-        self._workspace_id = workspace_id
-        self._session_id = session_id
-        self._pairs = pairs
-        self._find_fixed = find_fixed
-
-    async def find_pairing(self, task_id: str) -> Pairing | None:
-        """The place of task ``task_id``, or the task its chain of fixes started from, in the
-        pair it's a side of, while that works; none otherwise, or with no pairs."""
-        pairs = self._pairs()
-        if pairs is None:
-            return None
-        first = find_first_fixed(task_id, self._find_fixed)
-        return await pairs.find_pairing(TaskRef(self._workspace_id, self._session_id(), first))
-
-    async def find_escalated(self, task_id: str) -> TaskPair | None:
-        """The pair task ``task_id``, or the task its chain of fixes started from, is a side of,
-        while it's escalated, so no fix of it may run; none otherwise, or with no pairs."""
-        pairs = self._pairs()
-        if pairs is None:
-            return None
-        first = find_first_fixed(task_id, self._find_fixed)
-        return await pairs.find_escalated(TaskRef(self._workspace_id, self._session_id(), first))
-
-    async def send(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
-        """Send ``text`` from ``pairing``'s task to the other side, as
-        :meth:`TaskPairs.send_mail` does; refused once there are no pairs."""
-        pairs = self._pairs()
-        if pairs is None:
-            return ArgumentsRefused(PAIR_GONE)
-        return await pairs.send_mail(pairing, text)
-
-    async def read(self, pairing: Pairing) -> str:
-        """The mail waiting for ``pairing``'s task, read, as :meth:`TaskPairs.read_mail` says;
-        none once there are no pairs."""
-        pairs = self._pairs()
-        return word_mail((), pairing.pair) if pairs is None else await pairs.read_mail(pairing)
-
-    async def count(self, pairing: Pairing) -> int:
-        """How many messages wait for ``pairing``'s task; none once there are no pairs."""
-        pairs = self._pairs()
-        return 0 if pairs is None else await pairs.count_mail(pairing.task)
-
-    async def note_parked(self, pairing: Pairing) -> None:
-        """Tell the pairs that ``pairing``'s task's verified work is parked, as
-        :meth:`TaskPairs.note_parked` hears it; nothing once there are no pairs."""
-        pairs = self._pairs()
-        if pairs is not None:
-            await pairs.note_parked(pairing.task)
-
-    async def request_change(
-        self, pairing: Pairing, request: ChangeRequest
-    ) -> str | ArgumentsRefused:
-        """Send ``request`` from ``pairing``'s task to the planner that owns its pair, as
-        :meth:`TaskPairs.request_change` does; refused once there are no pairs."""
-        pairs = self._pairs()
-        if pairs is None:
-            return ArgumentsRefused(REQUEST_GONE)
-        return await pairs.request_change(pairing, request)
-
-
-NO_PEER_MAIL = PeerMail("", lambda: "", lambda: None)
-"""The mail of a workspace with no pairs."""

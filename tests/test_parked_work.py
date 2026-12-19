@@ -100,7 +100,7 @@ def parking(
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
     desk = desk_for(seen, *([claims_done] * (len(changes) + 1)), tree=history, triggers=NO_REVIEW)
     mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
-    desk.peer_mail = mail
+    desk.pairs = mail
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, history)
     store = FakeStore() if held else None
     parts = HoldParts(tasks, lambda: ROLES, history, seen, store, FakeHalt(), kick_none, rerun)

@@ -13,10 +13,10 @@ import pytest
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.task_pairs import (
-    PeerMail,
     TaskPairs,
     give_up_nothing,
 )
+from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.contract_changes import (
     CHANGE_REQUESTED,
     ESCALATED_REASON,
@@ -202,7 +202,7 @@ async def test_a_side_with_nothing_to_give_up_ends_idle() -> None:
 
 
 async def test_a_request_where_there_are_no_pairs_is_refused() -> None:
-    mail = PeerMail("api", lambda: "s1", lambda: None)
+    mail = WorkspacePairs("api", lambda: "s1", lambda: None)
 
     asked = await mail.request_change(Pairing(PAIR, API, "provider", V1), REQUEST)
 
@@ -213,6 +213,6 @@ async def test_a_desk_no_control_plane_gave_pairs_refuses_revisions() -> None:
     agents, _ = agents_for()
     desk = AgentDesk(agents, HandSide("api").publish)
 
-    revised = await desk.revise_contract(PLANNER, {"pair_id": "p1"})
+    revised = await desk.pairs.revise(PLANNER, {"pair_id": "p1"})
 
     assert revised == ArgumentsRefused(PAIRS_UNAVAILABLE)

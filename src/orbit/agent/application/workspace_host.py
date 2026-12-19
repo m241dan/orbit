@@ -10,7 +10,6 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
@@ -64,7 +63,7 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.outbox import Outbox, PairsRead, Shown
+from orbit.agent.application.outbox import Outbox, Shown
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
@@ -73,10 +72,12 @@ from orbit.agent.application.ports import (
     ContractFilesFailed,
     Fallback,
     HabitatRuntime,
+    MountContract,
     RepositoryLock,
     RuntimeFailed,
     SessionStore,
     UsageLedger,
+    WriteContract,
 )
 from orbit.agent.application.ports import Place as ProcessPlace
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
@@ -114,10 +115,9 @@ from orbit.agent.application.takeover import (
 from orbit.agent.application.task_list import build_task_list_tools
 from orbit.agent.application.task_pairs import (
     NoOpenSession,
-    PairDrafts,
     PairSide,
-    PeerMail,
     TaskPairs,
+    mount_no_contract,
 )
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
@@ -135,6 +135,7 @@ from orbit.agent.application.work_commands import (
 )
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
+from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import trigger_entries
@@ -160,13 +161,11 @@ from orbit.agent.domain.habitats import (
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.ownership import WorkspaceOwner, queued_dropped_note, read_only_note
 from orbit.agent.domain.pair_proposals import (
-    PAIRS_UNAVAILABLE,
-    PairProposed,
     SideHabitat,
     find_side_habitat,
 )
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.refusals import STOPPING, ArgumentsRefused, Refused
+from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
@@ -504,10 +503,7 @@ class WorkspaceHost:
         self.memory_gate = MemoryGate()
         self.container_memory = UNLIMITED
         self._takeover = self._make_takeover(parts)
-        settings = parts.settings or Settings()
-        self._settings = SessionSettings(
-            settings, parts.pinned, self._model_aliases, self._planner_role
-        )
+        self._settings = self._make_session_settings(parts)
         self._storage = parts.storage
         self._halt = self._storage_halt()
         self._gate = SessionGate(
@@ -537,6 +533,7 @@ class WorkspaceHost:
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._run_site = _make_run_site(parts)
+        self._pairs = self._make_workspace_pairs(parts.workspace_id)
         self._desk = self._agent_desk(parts.agents, parts)
         self._habitat = self._make_habitat_detection(parts)
         self._images = self._make_step_images(parts)
@@ -590,6 +587,11 @@ class WorkspaceHost:
         self._entries = self._catalog_entries()
         self._accounting = self._usage_accounting()
         self._watch_background()
+
+    def _make_session_settings(self, parts: HostParts) -> SessionSettings:
+        """The session's settings, from the ``parts``' own or the defaults, and those pinned."""
+        settings = parts.settings or Settings()
+        return SessionSettings(settings, parts.pinned, self._model_aliases, self._planner_role)
 
     def _make_takeover(self, parts: HostParts) -> Takeover:
         """What takes the repository over from the ``parts``' ``owner``, if another orbit owns
@@ -821,58 +823,48 @@ class WorkspaceHost:
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory
-        desk.propose_pair = self._propose_pair
-        desk.revise_contract = self._revise_contract
-        desk.draft_removed = self._make_pair_drafts().note_removed
-        desk.peer_mail = PeerMail(
-            self._workspace_id, lambda: self._keeper.id, lambda: self.task_pairs, self._find_fixed
-        )
+        desk.pairs = self._pairs
         self._events.find_agent = desk.describe
         return desk
+
+    def _make_workspace_pairs(self, workspace_id: str) -> WorkspacePairs:
+        """The pairs of the workspace ``workspace_id``, as the control plane's pairs, once
+        given, keep them, in the open session, a fix's place being that of the task it fixes."""
+        return WorkspacePairs(
+            workspace_id,
+            lambda: self._keeper.id,
+            lambda: self.task_pairs,
+            self._find_fixed,
+            self._find_contract_revisions,
+        )
+
+    def _find_contract_revisions(self) -> int | None:
+        """The changes a paired task's contract may have, as the agents' limits say; none
+        without agents."""
+        return None if self._desk is None else self._desk.agents.limits.contract_revisions
 
     def _find_fixed(self, task_id: str) -> str | None:
         """The task that task ``task_id`` of the session's board was added to fix, if any."""
         state = self._board.find(task_id)
         return None if state is None else state.fixes
 
-    async def _propose_pair(
-        self, role: str, arguments: Mapping[str, Any]
-    ) -> PairProposed | ArgumentsRefused:
-        """Propose the pair of tasks the planner ``role`` asks for with ``arguments``, from
-        this workspace, as the control plane's pairs do; refused until they're given."""
-        pairs = self.task_pairs
-        if pairs is None:
-            return ArgumentsRefused(PAIRS_UNAVAILABLE)
-        return await pairs.propose(self._workspace_id, role, arguments)
-
-    async def _revise_contract(
-        self, role: str, arguments: Mapping[str, Any]
-    ) -> str | ArgumentsRefused:
-        """Revise the contract of the pair the planner ``role`` asks for with ``arguments``,
-        as this workspace's planner, as the control plane's pairs do, its changes limited by
-        the project's ``contract_revisions``; refused until they're given."""
-        pairs, desk = self.task_pairs, self._desk
-        if pairs is None or desk is None:
-            return ArgumentsRefused(PAIRS_UNAVAILABLE)
-        limit = desk.agents.limits.contract_revisions
-        return await pairs.revise(self._workspace_id, arguments, limit)
-
-    async def _write_contract(self, contract: Contract) -> None:
-        """Write ``contract``'s files for this workspace's runs to mount, where its runs'
-        mounts write them; published as an error if they can't be, as the next run that
-        mounts them tries again."""
+    def _make_mount_contract(self) -> MountContract:
+        """What writes a contract's files for this workspace's runs to mount, where its runs'
+        mounts write them, a failure published as an error, as the next run that mounts them
+        tries again; nothing where no runs mount them."""
         mounts = None if self._desk is None else self._desk.agents.mounts
-        if mounts is None:
-            return
+        return (
+            mount_no_contract
+            if mounts is None
+            else partial(self._write_contract, mounts.write_contract)
+        )
+
+    async def _write_contract(self, write: WriteContract, contract: Contract) -> None:
+        """Write ``contract``'s files with ``write``, publishing an error if they can't be."""
         try:
-            await mounts.write_contract(contract)
+            await write(contract)
         except ContractFilesFailed as exc:
             await self._events.put(ErrorOccurred(code=INTERNAL, message=str(exc)))
-
-    def _make_pair_drafts(self) -> PairDrafts:
-        """The drafts on this workspace's board as the pairs of :attr:`task_pairs` hear of
-        each accepted or removed."""
-        return PairDrafts(self._workspace_id, lambda: self._keeper.id, lambda: self.task_pairs)
 
     def make_pair_side(self) -> PairSide | NoOpenSession:
         """This workspace as a side of a pair: its open session's tasks and events, its habitat
@@ -891,7 +883,7 @@ class WorkspaceHost:
             self._is_habitat_ready,
             lambda text: self._seats.planner.deliver(text, None),
             self._give_up_pair,
-            self._write_contract,
+            self._make_mount_contract(),
             self._make_pair_lane(),
         )
 
@@ -1060,15 +1052,9 @@ class WorkspaceHost:
             self._halt,
             self._takeover,
             lambda: None if self._habitat is None else self._habitat.current,
-            self._describe_pairs,
+            self._pairs.describe,
         )
         return SessionViews(parts)
-
-    async def _describe_pairs(self) -> PairsRead:
-        """The pairs of tasks with a side in this workspace, as the control plane's pairs
-        tell them; none until they're given."""
-        pairs = self.task_pairs
-        return PairsRead() if pairs is None else await pairs.describe_pairs(self._workspace_id)
 
     def _session_activity(self) -> SessionActivity:
         """What reads what's in progress in the open session."""
@@ -1198,7 +1184,7 @@ class WorkspaceHost:
             self._autopilot,
             clock,
             self._is_habitat_ready,
-            self._make_pair_drafts(),
+            self._pairs,
         )
         return WorkCommands(parts)
 

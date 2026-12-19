@@ -2,7 +2,7 @@
 parks until their pairs pass their integration checks, the place each side takes in a check's
 pod, and the fixes and landings its pairs ask of it."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -10,7 +10,7 @@ from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.integration_pod import PodSide
 from orbit.agent.application.pair_landings import IntegrationRefused
-from orbit.agent.application.ports import CoderTree, StepRunner, TreeFailed
+from orbit.agent.application.ports import CoderTree, StepRunner, TreeFailed, WriteContract
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.pair_integration import Rebase, build_pod_spec, word_no_pod_side
@@ -29,7 +29,7 @@ class PodParts:
     tree: CoderTree
     images: StepImages
     seat: CheckSeat
-    write_contract: Callable[[Contract], Awaitable[str]]
+    write_contract: WriteContract
     run_step: StepRunner
 
 

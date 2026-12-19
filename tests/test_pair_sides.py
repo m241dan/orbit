@@ -188,8 +188,8 @@ async def test_a_desk_no_control_plane_gave_pairs_refuses_them_and_ignores_remov
     agents, _ = agents_for()
     desk = AgentDesk(agents, HandSide("api").publish)
 
-    assert await desk.propose_pair(PLANNER, PROPOSAL) == ArgumentsRefused(PAIRS_UNAVAILABLE)
-    await desk.draft_removed("3")
+    assert await desk.pairs.propose(PLANNER, PROPOSAL) == ArgumentsRefused(PAIRS_UNAVAILABLE)
+    await desk.pairs.note_removed("3")
 
 
 async def test_accepting_with_the_other_side_no_longer_served_still_works_the_pair() -> None:

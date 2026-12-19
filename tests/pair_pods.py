@@ -16,8 +16,8 @@ from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Merge, Replay, Restore, RunningProcess
 from orbit.agent.application.run_mounts import RunMounts
-from orbit.agent.application.task_pairs import PeerMail
 from orbit.agent.application.turn_containers import TurnContainers
+from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing, find_first_fixed
 from orbit.protocol import TurnEndReason
@@ -201,7 +201,7 @@ PARKED_CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (), ())
 """The contract binding :data:`PARKED_PAIR`."""
 
 
-class PairedMail(PeerMail):
+class PairedMail(WorkspacePairs):
     """The mail of the workspace ``w1``, whose tasks ``paired``, and the fixes of them, as
     ``find_fixed`` gives the task each fixes, are sides of a working pair; each task it's told
     has its work parked is noted in :attr:`parked`."""

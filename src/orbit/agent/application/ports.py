@@ -26,10 +26,8 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
-from orbit.agent.domain.pair_proposals import PairProposed
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
 from orbit.agent.domain.purging import Purged, PurgeLosses
-from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -280,16 +278,6 @@ CallHandler = Callable[[str, str, dict[str, Any]], Awaitable[Reply]]
 
 Tool = Callable[[dict[str, Any]], Awaitable[Reply]]
 """Answers a call to one of orbit's tools, given its arguments."""
-
-ProposePair = Callable[[str, Mapping[str, Any]], Awaitable[PairProposed | ArgumentsRefused]]
-"""Proposes a pair of tasks with another workspace served: given the proposing planner's role
-and its ``propose_paired_task`` call's arguments; returns the pair, or why it's refused."""
-
-
-ReviseContract = Callable[[str, Mapping[str, Any]], Awaitable[str | ArgumentsRefused]]
-"""Revises a working pair's contract, as its owning planner asks: given the planner's role and
-its ``revise_contract`` call's arguments; returns the reply saying what came of it, or why it's
-refused."""
 
 
 @dataclass(frozen=True)
@@ -767,6 +755,11 @@ class IdentityStates(Protocol):
 WriteContract = Callable[[Contract], Awaitable[str]]
 """The directory holding the files of a version of a pair's contract, written once, never over
 files already written. Raises :class:`ContractFilesFailed` when they can't be written."""
+
+MountContract = Callable[[Contract], Awaitable[None]]
+"""Write the files of a version of a pair's contract for a workspace's runs to mount, as
+:data:`WriteContract` does, telling of a failure rather than raising it, as the next run that
+mounts them tries again."""
 
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The path of the workspace's uploads folder, made now if it's missing, if it's a real

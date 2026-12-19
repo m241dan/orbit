@@ -351,7 +351,7 @@ class WorkLane:
     async def _note_parked_again(self) -> None:
         """Tell the pair of each paired task whose work is parked, while the pair works, that
         it's parked, so a pair whose landing a hold or a halt refused checks and lands again."""
-        mail = self._desk.peer_mail
+        mail = self._desk.pairs
         for task_id in tuple(self._parked):
             pairing = await mail.find_pairing(task_id)
             if pairing is not None:
@@ -726,7 +726,7 @@ class WorkLane:
     async def _find_contract(self, task_id: str) -> Contract | None:
         """The contract task ``task_id``'s containers mount, while it's a side of a working
         pair, or fixes one; none otherwise."""
-        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        pairing = await self._desk.pairs.find_pairing(task_id)
         return None if pairing is None else pairing.contract
 
     def _has_wait(self, task_id: str) -> bool:
@@ -808,7 +808,7 @@ class WorkLane:
             return outcome
         state = self._board.get(task_id)
         message = _message(state, outcome)
-        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        pairing = await self._desk.pairs.find_pairing(task_id)
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
             return outcome
@@ -1102,7 +1102,7 @@ class WorkLane:
         fixes = self._board.get(task_id).fixes
         if fixes is None:
             return None
-        escalated = await self._desk.peer_mail.find_escalated(task_id)
+        escalated = await self._desk.pairs.find_escalated(task_id)
         if escalated is None:
             return None
         await self._publish(Notice(message=word_fix_withheld(fixes, escalated)))
@@ -1135,7 +1135,7 @@ class WorkLane:
         done = state.model_copy(update={"status": "completed"})
         parked = _Parked(pairing.pair.id, done, self._starts[state.id], "", "", (), "")
         await self._take_off(tree, pairing.task.task_id, parked)
-        await self._desk.peer_mail.note_parked(pairing)
+        await self._desk.pairs.note_parked(pairing)
 
     async def _take_off(self, tree: CoderTree, task_id: str, parked: _Parked) -> None:
         """Park ``parked``'s work, the tree's commits since its start, off the tree's branch for
@@ -1162,7 +1162,7 @@ class WorkLane:
         moved since it parked, with its conflicts left for the fix to resolve; it's parked no
         more once it's there. Returns the ref the work stays parked on if git couldn't bring it
         back; none otherwise."""
-        pairing = await self._desk.peer_mail.find_pairing(task_id)
+        pairing = await self._desk.pairs.find_pairing(task_id)
         if pairing is None or self._board.get(task_id).fixes is None:
             return None
         paired = pairing.task.task_id
@@ -1305,7 +1305,7 @@ class WorkLane:
         an escalated pair, where a fix would run unpaired, which a notice says. The fix's steps
         are picked by the changes since its chain of fixes started: ``before``, unless
         ``task_id`` is a fix itself, whose chain started earlier."""
-        escalated = await self._desk.peer_mail.find_escalated(task_id)
+        escalated = await self._desk.pairs.find_escalated(task_id)
         if escalated is not None:
             await self._publish(Notice(message=word_fix_withheld(task_id, escalated)))
             return
