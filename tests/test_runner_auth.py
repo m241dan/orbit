@@ -4,7 +4,7 @@ import stat
 
 import pytest
 
-from orbit.agent.domain.runner_auth import check_auth_file
+from orbit.agent.domain.runner_auth import check_auth_file, word_unreadable_auth_file
 
 PRIVATE_DIRECTORY = stat.S_IFDIR | 0o755
 
@@ -33,4 +33,13 @@ def test_an_auth_file_in_a_directory_others_can_write_is_refused(mode: int, word
     assert reason == (
         f"--auth-file /a/auth.json is in /a, mode {worded}, which others can write to, so they"
         " could swap its registry logins: chmod go-w it."
+    )
+
+
+def test_an_auth_file_the_runner_cannot_stat_is_refused_by_path_and_reason() -> None:
+    reason = word_unreadable_auth_file("/root/auth.json", "Permission denied")
+
+    assert reason == (
+        "--auth-file /root/auth.json can't be read (Permission denied), so Podman would pull"
+        " without its registry logins: let the runner read it, or leave --auth-file out."
     )

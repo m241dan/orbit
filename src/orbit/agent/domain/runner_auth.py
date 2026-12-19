@@ -25,6 +25,14 @@ def check_auth_file(path: str, file_mode: int, directory: str, directory_mode: i
     return None
 
 
+def word_unreadable_auth_file(path: str, reason: str) -> str:
+    """Why the auth file at ``path`` is refused when the runner can't stat it, for ``reason``."""
+    return (
+        f"--auth-file {path} can't be read ({reason}), so Podman would pull without its"
+        " registry logins: let the runner read it, or leave --auth-file out."
+    )
+
+
 def _word_mode(mode: int) -> str:
     """The permission bits of ``mode`` in octal, as chmod takes them."""
     return f"{stat.S_IMODE(mode):04o}"

@@ -4,6 +4,7 @@ socket."""
 import asyncio
 import contextlib
 import os
+import stat
 from collections.abc import Callable
 from ipaddress import IPv4Network
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Annotated
 import typer
 
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from orbit.agent.domain.runner_auth import check_auth_file
+from orbit.agent.domain.runner_auth import check_auth_file, word_unreadable_auth_file
 from orbit.agent.domain.runner_networks import (
     DEFAULT_RUN_SUBNETS,
     GatewaySettings,
@@ -193,25 +194,43 @@ def start_runner(
 
 
 def _find_auth_file(auth_file: Path | None) -> str | None:
-    """The registry logins Podman reads, --auth-file, ``auth_file``, when it's a file holding
-    something; none otherwise, as for compose's default, ``/dev/null``.
+    """The registry logins Podman reads, --auth-file, ``auth_file``, at its resolved path, when
+    it's a regular file holding something; none otherwise, as for compose's default,
+    ``/dev/null``, or a path that doesn't exist.
 
-    Exits with status 2 if its group or others can read or write it, or write to the directory
-    it's really in.
+    Podman gets the resolved path, so it reads exactly the file checked, never a symlink others
+    could repoint. Exits with status 2 if the runner can't stat it, or if its group or others can
+    read or write it, or write to the directory it's really in.
     """
-    if auth_file is None or not auth_file.is_file():
+    if auth_file is None:
         return None
-    file_stat = auth_file.stat()
-    if file_stat.st_size == 0:
+    resolved = os.path.realpath(auth_file)
+    file_stat = _read_auth_file_status(str(auth_file), resolved)
+    if file_stat is None or not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size == 0:
         return None
-    directory = os.path.dirname(os.path.realpath(auth_file))
+    directory = os.path.dirname(resolved)
     reason = check_auth_file(
         str(auth_file), file_stat.st_mode, directory, os.stat(directory).st_mode
     )
     if reason is not None:
         typer.echo(reason, err=True)
         raise typer.Exit(2)
-    return str(auth_file)
+    return resolved
+
+
+def _read_auth_file_status(given: str, resolved: str) -> os.stat_result | None:
+    """The status of the auth file at ``resolved``, --auth-file ``given``; none when it doesn't
+    exist.
+
+    Exits with status 2 if it can't be stated for any other reason.
+    """
+    try:
+        return os.stat(resolved)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        typer.echo(word_unreadable_auth_file(given, error.strerror or str(error)), err=True)
+        raise typer.Exit(2) from None
 
 
 def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:

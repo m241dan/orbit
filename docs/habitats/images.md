@@ -81,14 +81,17 @@ The compose stack mounts `ORBIT_REGISTRIES_AUTH` from `deploy/.env`, a `containe
 registry logins on the host, read-only into the runner at `/run/orbit-auth/auth.json`, or
 `/dev/null` when it's unset, and passes `--auth-file /run/orbit-auth/auth.json` to `orbit runner`
 (see [Hosting in a container](../serving/container.md#the-runner-service)). When that file holds
-something, the runner sets `REGISTRY_AUTH_FILE` to it for every Podman call; an empty file, as
-`/dev/null` is, or none at all, sets nothing.
+something, the runner resolves its symlinks once and sets `REGISTRY_AUTH_FILE` to that resolved
+path for every Podman call, so Podman reads exactly the file it checked; an empty file, as
+`/dev/null` is, or a path that doesn't exist, sets nothing.
 
 The file holds registry tokens, so keep it owner-only (`chmod 600`). A file holding something
 that its group or others can read or write stops `orbit runner` with status 2, naming its path
 and mode in octal, and so does one in a directory, after symlinks, its group or others can write
-to, through which they could swap it. `/dev/null`, an empty file and a missing one are never
-checked. Inside compose that directory is the mount point `/run/orbit-auth`, which the container
+to, through which they could swap it. A path the runner can't stat for any reason but its not
+existing, such as one under a directory it can't search, stops it with status 2 too, naming the
+path and the reason, rather than starting with no logins. `/dev/null`, an empty file and a
+missing one are never checked. Inside compose that directory is the mount point `/run/orbit-auth`, which the container
 runtime creates owned by root and not writable by others, so the check holds it there; the host
 directory holding `ORBIT_REGISTRIES_AUTH` isn't seen through a single-file bind mount, so keep it
 writable by you alone too. `ORBIT_REGISTRIES_AUTH` is the one setting saying

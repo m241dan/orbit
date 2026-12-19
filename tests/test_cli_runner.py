@@ -194,7 +194,76 @@ def test_an_auth_file_holding_logins_is_the_one_podman_reads(
     )
 
     assert result.exit_code == 0, result.output
-    assert recording.auth_files == [str(auth)]
+    assert recording.auth_files == [os.path.realpath(auth)]
+
+
+def test_an_auth_file_linked_from_a_shared_directory_is_read_at_its_target(
+    tmp_path: Path, recording: Runner
+) -> None:
+    private = tmp_path / "private"
+    private.mkdir(mode=0o700)
+    target = private / "auth.json"
+    target.write_text('{"auths": {}}')
+    target.chmod(0o600)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o770)
+    link = shared / "auth.json"
+    link.symlink_to(target)
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(link)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert recording.auth_files == [os.path.realpath(target)]
+
+
+def test_an_auth_file_linked_into_a_directory_others_can_write_stops_the_runner(
+    tmp_path: Path, recording: Runner
+) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    target = shared / "auth.json"
+    target.write_text('{"auths": {}}')
+    target.chmod(0o600)
+    private = tmp_path / "private"
+    private.mkdir(mode=0o700)
+    link = private / "auth.json"
+    link.symlink_to(target)
+
+    result = runner.invoke(
+        app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(link)]
+    )
+
+    assert result.exit_code == 2
+    assert str(link) in result.output
+    assert f"{os.path.realpath(shared)}, mode 0777" in result.output
+    assert recording.sockets == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root stats through a mode-000 directory")
+def test_an_auth_file_the_runner_cannot_stat_stops_the_runner(
+    tmp_path: Path, recording: Runner
+) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    auth = locked / "auth.json"
+    auth.write_text('{"auths": {}}')
+    auth.chmod(0o600)
+    locked.chmod(0o000)
+    try:
+        result = runner.invoke(
+            app, ["runner", "--socket", str(tmp_path / "r.sock"), "--auth-file", str(auth)]
+        )
+    finally:
+        locked.chmod(0o700)
+
+    assert result.exit_code == 2
+    assert str(auth) in result.output
+    assert "Permission denied" in result.output
+    assert recording.sockets == []
 
 
 @pytest.mark.parametrize("mode", [0o644, 0o640])
