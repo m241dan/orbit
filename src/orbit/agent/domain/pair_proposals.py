@@ -8,7 +8,14 @@ from dataclasses import dataclass, replace
 from typing import Any, Final, Literal
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
-from orbit.agent.domain.pairs import Contract, ContractRefused, ContractTerms, TaskPair, TaskRef
+from orbit.agent.domain.pairs import (
+    Contract,
+    ContractRefused,
+    ContractTerms,
+    TaskPair,
+    TaskRef,
+    write_contract_version,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.suggestions import read_task_suggestion
 from orbit.agent.domain.tool_arguments import read_object, read_string, read_words
@@ -236,15 +243,7 @@ def give_up_pair(pair: TaskPair) -> TaskPair | None:
 
 def write_first_contract(pair: TaskPair, terms: ContractTerms) -> Contract:
     """The first version of ``pair``'s contract, saying ``terms``."""
-    return Contract(
-        id=pair.contract_id,
-        pair_id=pair.id,
-        version=1,
-        text=terms.text,
-        files=terms.files,
-        services=terms.services,
-        steps=terms.steps,
-    )
+    return write_contract_version(pair, 1, terms)
 
 
 def revise_contract(
@@ -256,7 +255,7 @@ def revise_contract(
         return PAIR_NOT_DRAFT
     if isinstance(terms, ContractRefused):
         return terms
-    return replace(write_first_contract(pair, terms), version=latest.version + 1)
+    return write_contract_version(pair, latest.version + 1, terms)
 
 
 def describe_pair(pair: TaskPair, contract_version: int) -> PairChanged:

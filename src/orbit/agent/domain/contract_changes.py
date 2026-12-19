@@ -26,6 +26,7 @@ from orbit.agent.domain.pairs import (
     find_other_side,
     is_spent,
     is_working,
+    write_contract_version,
 )
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -215,15 +216,7 @@ def revise_working_contract(
         return Escalated(replace(pair, state="escalated"))
     if isinstance(terms, ContractRefused):
         return terms
-    contract = Contract(
-        id=latest.id,
-        pair_id=pair.id,
-        version=latest.version + 1,
-        text=terms.text,
-        files=terms.files,
-        services=terms.services,
-        steps=terms.steps,
-    )
+    contract = write_contract_version(pair, latest.version + 1, terms)
     return Revised(contract, replace(pair, revisions_used=pair.revisions_used + 1))
 
 

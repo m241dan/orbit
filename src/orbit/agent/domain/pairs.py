@@ -169,6 +169,19 @@ class ContractRefused:
     reason: str
 
 
+def write_contract_version(pair: TaskPair, version: int, terms: ContractTerms) -> Contract:
+    """The ``version`` of ``pair``'s contract, saying ``terms``."""
+    return Contract(
+        id=pair.contract_id,
+        pair_id=pair.id,
+        version=version,
+        text=terms.text,
+        files=terms.files,
+        services=terms.services,
+        steps=terms.steps,
+    )
+
+
 def name_side(pair: TaskPair, task: TaskRef) -> PairSideName:
     """Which side of ``pair`` ``task`` is: the ``provider`` if it's the pair's provider, else
     the ``consumer``."""

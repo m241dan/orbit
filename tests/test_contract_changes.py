@@ -169,11 +169,12 @@ def test_only_a_working_pair_takes_a_change_request(
     assert check_requestable(pair) == refusal
 
 
-def test_a_revision_makes_the_next_version_and_counts_it() -> None:
-    revised = revise_working_contract(PAIR, V1, TERMS, 3)
+@pytest.mark.parametrize("version", [1, 4])
+def test_a_revision_makes_the_next_version_and_counts_it(version: int) -> None:
+    revised = revise_working_contract(PAIR, replace(V1, version=version), TERMS, 3)
 
     assert revised == Revised(
-        Contract("c1", "p1", 2, TERMS.text, TERMS.files, (), ()),
+        Contract("c1", "p1", version + 1, TERMS.text, TERMS.files, (), ()),
         replace(PAIR, revisions_used=1),
     )
 

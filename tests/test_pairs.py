@@ -35,6 +35,7 @@ from orbit.agent.domain.pairs import (
     is_working,
     name_side,
     read_contract,
+    write_contract_version,
 )
 from orbit.protocol import PairState
 
@@ -408,3 +409,12 @@ def test_a_contracts_diff_covers_its_text_and_each_changed_file(
     old: Contract, new: Contract, diff: str
 ) -> None:
     assert diff_contracts(old, new) == diff
+
+
+@pytest.mark.parametrize("version", [1, 5])
+def test_a_contract_version_says_its_terms_under_its_pairs_contract_id(version: int) -> None:
+    terms = ContractTerms("GET /items.", {"api.md": "GET"}, (), ())
+
+    assert write_contract_version(make_pair(0), version, terms) == Contract(
+        "c1", "p1", version, "GET /items.", {"api.md": "GET"}, (), ()
+    )
