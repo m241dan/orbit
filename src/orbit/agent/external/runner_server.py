@@ -73,6 +73,7 @@ from orbit.agent.external.runner_wire import (
     word_too_long,
 )
 from orbit.execution.cancelling import stop_all
+from orbit.execution.crew import Crew
 
 SOCKET_MODE = 0o600
 """The socket file's permissions: only the runner's user may connect."""
@@ -107,16 +108,11 @@ async def serve_runner(
     """
     await _check_replaceable(socket_path)
     await podman_runner.remove_leftovers()
-    connections: set[asyncio.Task[None]] = set()
+    connections = Crew()
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.current_task()
-        assert task is not None
-        connections.add(task)
-        try:
-            await _serve_connection(reader, writer, _Served(podman_runner, find_capacity))
-        finally:
-            connections.discard(task)
+        connections.track()
+        await _serve_connection(reader, writer, _Served(podman_runner, find_capacity))
 
     server = await asyncio.start_unix_server(handle, sock=_bind(socket_path), limit=MAX_LINE)
     try:
@@ -124,7 +120,7 @@ async def serve_runner(
         await asyncio.Future()
     finally:
         server.close()
-        await stop_all(set(connections))
+        await connections.close()
         socket_path.unlink(missing_ok=True)
         await server.wait_closed()
 

@@ -23,6 +23,7 @@ from orbit.client import HandshakeRefused, TokenRejected, TokenUnreadable, messa
 from orbit.client.session import PING_INTERVAL
 from orbit.client.upgrade import open_connection
 from orbit.execution.cancelling import stop_all
+from orbit.execution.crew import Crew
 from orbit.protocol.transport import wrap_host
 from orbit.web.rules import (
     CONTENT_SECURITY_POLICY,
@@ -111,16 +112,11 @@ async def serve_web(
 
     Raises :class:`OSError` if it can't listen.
     """
-    pairs: set[asyncio.Task[None]] = set()
+    pairs = Crew()
 
     async def handle(browser: ServerConnection) -> None:
-        task = asyncio.current_task()
-        assert task is not None
-        pairs.add(task)
-        try:
-            await _carry_browser(browser, config, open_upstream)
-        finally:
-            pairs.discard(task)
+        pairs.track()
+        await _carry_browser(browser, config, open_upstream)
 
     async def answer(connection: ServerConnection, request: Request) -> Response | None:
         return await _answer(config, request)
@@ -133,7 +129,7 @@ async def serve_web(
         try:
             await asyncio.Future()
         finally:
-            await stop_all(set(pairs))
+            await pairs.close()
 
 
 def _build_served_url(host: str, port: int) -> str:

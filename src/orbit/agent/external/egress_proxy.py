@@ -50,7 +50,7 @@ from orbit.agent.domain.egress import (
     is_reachable_address,
 )
 from orbit.agent.external.gateway_wire import RefusalReport, parse_allowances
-from orbit.execution.cancelling import stop_all
+from orbit.execution.crew import Crew
 from orbit.execution.racing import run_unless
 
 RELAYED_METHODS = ["GET", "POST", "DELETE", "PUT", "PATCH", "OPTIONS", "HEAD"]
@@ -244,17 +244,15 @@ class RefusalReporter:
     def __init__(self, client: httpx.AsyncClient, upstream: Upstream) -> None:
         self._client = client
         self._upstream = upstream
-        self._reporting: set[asyncio.Task[None]] = set()
+        self._reporting = Crew()
 
     def report(self, token: str, client_address: str, host: str) -> None:
         """Report ``host`` refused to ``client_address`` with ``token``; nothing without one."""
         if not token:
             return
-        task = asyncio.create_task(
+        self._reporting.start(
             self._post(token, RefusalReport(client_address=client_address, host=host))
         )
-        self._reporting.add(task)
-        task.add_done_callback(self._reporting.discard)
 
     async def _post(self, token: str, report: RefusalReport) -> None:
         """Post ``report`` with ``token``, dropping it if the upstream can't take it."""
@@ -270,7 +268,7 @@ class RefusalReporter:
 
     async def close(self) -> None:
         """Stop every report still on its way."""
-        await stop_all(set(self._reporting))
+        await self._reporting.close()
 
 
 @dataclass(frozen=True)
@@ -301,23 +299,18 @@ async def serve_proxy(
     async with httpx.AsyncClient(timeout=timeout) as client:
         reporter = RefusalReporter(client, upstream)
         proxy = _Proxy(AllowFile(allow_file), reporter, net)
-        clients: set[asyncio.Task[None]] = set()
+        clients = Crew()
 
         async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-            task = asyncio.current_task()
-            assert task is not None
-            clients.add(task)
-            try:
-                await _serve_client(reader, writer, proxy)
-            finally:
-                clients.discard(task)
+            clients.track()
+            await _serve_client(reader, writer, proxy)
 
         server = await asyncio.start_server(handle, sock=sock, limit=MAX_HEAD)
         try:
             await asyncio.Future()
         finally:
             server.close()
-            await stop_all(set(clients))
+            await clients.close()
             await reporter.close()
 
 
