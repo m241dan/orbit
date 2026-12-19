@@ -6,12 +6,13 @@ lands first, then the consumer, its integration check run again first if its wor
 onto a base that moved, and the pair is ``landed``. A side that doesn't land sends the pair back
 to working, with the reason told to both sides, and gives that side a fix if it needs one to
 land, as after a conflict or a failed recheck; a halt or a hold on merges needs none, as its
-lane tells the pair again that its work is parked once they lift. A side that landed stays
-landed. A check or landing that fails, as when git or the store does, sends the pair back to
-working too, the failure told to both sides; and a pair a restart left integrating, ready or
-landing works again, its check run again once both its sides' work is parked or landed. A pair
-escalated while its check runs, as a contract revision can escalate one integrating, is moved no
-further: nothing lands and no fix is given."""
+lane tells the pair again that its work is parked once they lift, and a pair told so while its
+check and landing still run checks and lands again once that refusal sends it back to working.
+A side that landed stays landed. A check or landing that fails, as when git or the store does,
+sends the pair back to working too, the failure told to both sides; and a pair a restart left
+integrating, ready or landing works again, its check run again once both its sides' work is
+parked or landed. A pair escalated while its check runs, as a contract revision can escalate one
+integrating, is moved no further: nothing lands and no fix is given."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
@@ -121,6 +122,10 @@ class PairLandings:
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
         self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
         self._landed: set[TaskRef] = set()
+        # The pairs a side was noted parked for while their job ran, and those whose landing
+        # that job saw refused for a halt or a hold.
+        self._noted: set[str] = set()
+        self._held: set[str] = set()
 
     @property
     def moving(self) -> asyncio.Lock:
@@ -133,12 +138,24 @@ class PairLandings:
         once both its sides' work is parked, or landed; nothing otherwise."""
         async with self._moving:
             pair = await self._store.find_pair_of_task(task)
-            integrating = None if pair is None else start_integrating(pair, self._find_parked(pair))
-            if integrating is None:
+            if pair is None:
                 return
+            if self._jobs.is_running(pair.id):
+                self._noted.add(pair.id)
+                return
+            integrating = await self._integrate(pair)
+            if integrating is not None:
+                with no_span():
+                    self._jobs.start(pair.id, partial(self._check_and_land, integrating))
+
+    async def _integrate(self, pair: TaskPair) -> TaskPair | None:
+        """``pair`` integrating, kept and told to both sides, once both its sides' work is
+        parked, or landed; none, and nothing kept, otherwise. Called with :attr:`moving`
+        held."""
+        integrating = start_integrating(pair, self._find_parked(pair))
+        if integrating is not None:
             await self._save(integrating)
-        with no_span():
-            self._jobs.start(integrating.id, partial(self._check_and_land, integrating))
+        return integrating
 
     async def reopen(self, pairs: Iterable[TaskPair]) -> None:
         """Have each of ``pairs`` that a restart left integrating, ready or landing work again,
@@ -186,11 +203,28 @@ class PairLandings:
     async def _check_and_land(self, pair: TaskPair) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
         failed, as :meth:`_check_then_land` does; a failure of git or the store on the way is
-        recorded on the span and sends the pair back to working, as :meth:`_recover` does."""
+        recorded on the span and sends the pair back to working, as :meth:`_recover` does. A
+        landing refused for a halt or a hold while a side was noted parked meanwhile, as its
+        lane does once they lift, checks and lands again, as :meth:`_integrate_again` says."""
+        self._noted.discard(pair.id)
+        self._held.discard(pair.id)
         try:
             await self._check_then_land(pair)
         except (TreeFailed, StoreFailed) as error:
             await self._recover(pair, error)
+        again = await self._integrate_again(pair)
+        if again is not None:
+            await self._check_and_land(again)
+
+    async def _integrate_again(self, pair: TaskPair) -> TaskPair | None:
+        """``pair``, as it's kept now, integrating again, as :meth:`_integrate` does, if its
+        landing was refused for a halt or a hold and a side was noted parked while its job ran,
+        which a lane does once those lift, however late in the job; none otherwise."""
+        if pair.id not in self._held or pair.id not in self._noted:
+            return None
+        async with self._moving:
+            kept = await self._store.load_pair(pair.id)
+            return await self._integrate(pair if kept is None else kept)
 
     async def _recover(self, pair: TaskPair, error: TreeFailed | StoreFailed) -> None:
         """Send ``pair`` back to working after its check or landing failed with ``error``, which
@@ -300,6 +334,8 @@ class PairLandings:
         nothing if the pair may no longer move there."""
         if await self._move(pair, "working") is None:
             return
+        if not is_mended_by_fix(reason):
+            self._held.add(pair.id)
         await self._publish(pair, Notice(message=word_landing_failed(ref.workspace_id, reason)))
         await self._queue_landing_fix(ref, reason)
 

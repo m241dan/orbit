@@ -1,14 +1,15 @@
 """A pair's integration check and landing, piece by piece: the rules and wording of the check, the
 pod a check runs in, failing where it can't start, where a service exits or can't be spawned,
 and running each step with its variables; the order a pair's sides land in when a side isn't
-served, doesn't land, conflicts on a moved base or fails its check again; a pair escalated
+served, doesn't land, conflicts on a moved base or fails its check again; a landing refused for
+a hold or a halt landing once a side is noted parked while its job runs; a pair escalated
 meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
 lane as a pair's side, refusing a place in a pod it can't give; and a check, cancelled or closed
 mid-flight, still removing its pod, and a side's place in a pod holding its check slot, memory
 and image until it leaves, however it does."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 
@@ -291,8 +292,9 @@ class FakeLane:
     """A side's lane whose paired tasks ``parked`` land, unless :attr:`reasons` gives why the
     next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
     taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
-    :attr:`refusal` is set, its landing raising :attr:`failure` once if set, and its rebase
-    waiting for :attr:`gate` while set; each landing, fix and place is noted."""
+    :attr:`refusal` is set, its landing raising :attr:`failure` once if set, and doing
+    :attr:`on_refuse`, if set, before it says why it didn't land, and its rebase waiting for
+    :attr:`gate` while set; each landing, fix and place is noted."""
 
     def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
         self.workspace_id = workspace_id
@@ -306,6 +308,7 @@ class FakeLane:
         self.on_land: Callable[[], None] = lambda: None
         self.failure: TreeFailed | None = None
         self.gate: asyncio.Event | None = None
+        self.on_refuse: Callable[[], Awaitable[None]] | None = None
         self.steps = PlacedSteps()
 
     def is_parked(self, task_id: str) -> bool:
@@ -332,6 +335,8 @@ class FakeLane:
             self.parked.discard(task_id)
             self.landed.append(task_id)
             self.on_land()
+        elif self.on_refuse is not None:
+            await self.on_refuse()
         return reason
 
     async def queue_fix(self, task_id: str, prompt: str) -> None:
@@ -342,7 +347,8 @@ class FakeLane:
 class Landings:
     """The landings of :data:`PAIR`, kept in ``store``, its sides' lanes ``api`` and
     ``client``, found while ``served``, each state it's told in ``states`` and each event
-    published in ``events``."""
+    published in ``events``, each publish setting ``publishing`` and then waiting for
+    ``published`` to be set."""
 
     landings: PairLandings
     store: FakePairStore
@@ -351,6 +357,8 @@ class Landings:
     served: dict[str, FakeLane]
     states: list[str]
     events: list[Event]
+    publishing: asyncio.Event
+    published: asyncio.Event
 
     @property
     def state(self) -> str:
@@ -376,15 +384,19 @@ async def landings_of(store: FakePairStore | None = None) -> Landings:
     served = {"api": api, "client": client}
     states: list[str] = []
     events: list[Event] = []
+    publishing, published = asyncio.Event(), asyncio.Event()
+    published.set()
 
     async def tell(pair: TaskPair) -> None:
         states.append(pair.state)
 
     async def publish(pair: TaskPair, event: Event) -> None:
         events.append(event)
+        publishing.set()
+        await published.wait()
 
     landings = PairLandings(store, lambda ref: served.get(ref.workspace_id), tell, publish, no_wait)
-    return Landings(landings, store, api, client, served, states, events)
+    return Landings(landings, store, api, client, served, states, events, publishing, published)
 
 
 async def test_a_pair_with_one_side_parked_waits_for_the_other() -> None:
@@ -477,6 +489,71 @@ async def test_a_pair_whose_consumer_didnt_land_lands_it_alone_once_it_parks_aga
 
     assert landed.api.landed == ["1"]
     assert landed.client.landed == ["7"]
+
+
+@pytest.mark.parametrize("reason", [LANDING_HELD, LANDING_HALTED])
+async def test_a_pair_noted_parked_while_its_refused_landing_is_told_lands(reason: str) -> None:
+    landed = await landings_of()
+    landed.api.reasons = [reason]
+    landed.published.clear()
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(landed.publishing.is_set)
+
+    await landed.landings.note_parked(API)
+    landed.published.set()
+    await eventually(lambda: landed.state == "landed")
+
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+    assert landed.api.fixes == landed.client.fixes == []
+
+
+async def test_noting_a_side_parked_while_its_pairs_job_runs_leaves_the_pair_as_it_is() -> None:
+    landed = await landings_of()
+    landed.api.reasons = [LANDING_HELD]
+    landed.published.clear()
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(landed.publishing.is_set)
+    told = list(landed.states)
+
+    await landed.landings.note_parked(CLIENT)
+
+    assert landed.state == "working"
+    assert landed.states == told
+    landed.published.set()
+    await landed.landings.close()
+
+
+async def test_a_pair_noted_parked_before_its_refused_landing_sends_it_to_working_lands() -> None:
+    landed = await landings_of()
+    landed.api.reasons = [LANDING_HELD]
+
+    async def lift() -> None:
+        await landed.landings.note_parked(API)
+
+    landed.api.on_refuse = lift
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert landed.states == [
+        *("integrating", "ready", "landing", "working"),
+        *("integrating", "ready", "landing", "landed"),
+    ]
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+
+
+async def test_a_pair_refused_landing_for_a_hold_with_no_side_noted_parked_works_on() -> None:
+    landed = await landings_of()
+    landed.api.reasons = [LANDING_HELD, LANDING_HELD]
+
+    await landed.park()
+    await landed.landings.close()
+
+    assert landed.states == ["integrating", "ready", "landing", "working"]
+    assert landed.api.reasons == [LANDING_HELD]
 
 
 async def test_a_landing_failing_in_git_sends_the_pair_back_to_working_telling_both() -> None:

@@ -420,7 +420,12 @@ What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 - A hold on merges or a halt needs no fix. When the side's lane is released, as the last hold
   on merges lifts or the session's halt does (`WorkLane.release`), and its work may land, it
   tells the pair again of each paired task whose work is parked, while the pair works
-  (`WorkspacePairs.note_parked`), so the check runs again and the pair lands.
+  (`WorkspacePairs.note_parked`), so the check runs again and the pair lands. A pair whose
+  check and landing still run when it's told so is left as it is, as one job runs per pair;
+  the job remembers it, and if its landing was refused for a hold or a halt, however late it
+  was told, as while the refusal's notice goes out or before the pair is back at `working`, it
+  takes the pair to `integrating` again once it's `working` and runs the check again itself,
+  so a release that comes in between isn't lost.
 - Any other reason that leaves the side's work parked, such as a conflict on the base or a
   recheck that failed there, gives that side a fix, queued as a failing check's is, worded
   with the reason (`word_landing_fix`): `The paired work didn't land: <reason>`, then asking it
