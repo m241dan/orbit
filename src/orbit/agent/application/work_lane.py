@@ -69,6 +69,7 @@ from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.merge_holds import holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
+    LANDING_GONE,
     LANDING_HALTED,
     LANDING_HELD,
     Rebase,
@@ -78,7 +79,7 @@ from orbit.agent.domain.pair_integration import (
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.sessions import SavedWaiting
+from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -274,14 +275,17 @@ class WorkLane:
         self._runtime_stop: RuntimeStop | None = None  # The failure that last stopped a run.
 
     def reset(
-        self, waiting: Sequence[SavedWaiting] = (), habitat_wait: HabitatWait | None = None
+        self,
+        waiting: Sequence[SavedWaiting] = (),
+        habitat_wait: HabitatWait | None = None,
+        parked: Sequence[SavedParked] = (),
     ) -> None:
         """Forget the fix counts, the task a run stopped at and what its tasks landed and
         started from, of the session left, whose task ids the next one reuses, and take on the
-        work the session opened saved ``waiting``, in the order it lands, and its
-        ``habitat_wait``, if any, when habitats are enabled. The session left keeps its own work
-        waiting, as it was saved as the switch began, to land once it's open again; its paired
-        work parked is forgotten, kept under the refs it was set aside to."""
+        work the session opened saved ``waiting``, in the order it lands, its paired work
+        ``parked``, in the order it parked, and its ``habitat_wait``, if any, when habitats are
+        enabled. The session left keeps its own work waiting and parked, as it was saved as the
+        switch began, to land once it's open again."""
         if self._waits is not None:
             self._waits.restore(habitat_wait)
         self._fallbacks = FallbackFixes()
@@ -291,7 +295,7 @@ class WorkLane:
         self._starts.clear()
         self._waiting = [_Waiting(each.state, each.count, each.subjects) for each in waiting]
         self._stacked.clear()
-        self._parked.clear()
+        self._parked = {each.task_id: _load_parked(each) for each in parked}
 
     async def recheck_habitat(self) -> None:
         """Rerun the task the session opened saved waiting for the habitat, if the habitat was
@@ -313,6 +317,12 @@ class WorkLane:
             SavedWaiting(state=each.state, count=each.count, subjects=each.subjects)
             for each in self._waiting
         )
+
+    @property
+    def parked(self) -> tuple[SavedParked, ...]:
+        """The paired work parked off the tree until its pairs pass their integration checks,
+        in the order it parked, as the session saves it."""
+        return tuple(_describe_parked(task_id, each) for task_id, each in self._parked.items())
 
     @property
     def habitat_wait(self) -> HabitatWait | None:
@@ -1208,8 +1218,9 @@ class WorkLane:
         async with self._tree_lock:
             tree = self._desk.agents.tree
             assert tree is not None  # Only work in the tree is parked.
-            parked = self._parked[task_id]
-            if await tree.base_commit() == parked.base:
+            # Asked afresh once the tree is held: the session may have switched meanwhile.
+            parked = self._parked.get(task_id)
+            if parked is None or await tree.base_commit() == parked.base:
                 return "unmoved"
             await tree.prepare(True)
             before = await tree.head()
@@ -1222,8 +1233,13 @@ class WorkLane:
         """Land the work parked for the paired task ``task_id``, brought back onto the tree,
         once no task works there, as work waiting lands; returns why it didn't, none once it
         did. Work that doesn't merge is parked again, but for work whose changes are refused,
-        which is set aside; work that conflicts on the tree stays parked."""
+        which is set aside; work that conflicts on the tree stays parked, and so does work that
+        fails to land, as when git fails. Work parked no more by the time the tree is free, as
+        when the session switched meanwhile, doesn't land."""
         async with self._tree_lock:
+            # Asked afresh once the tree is held: the session may have switched meanwhile.
+            if task_id not in self._parked:
+                return LANDING_GONE
             refusal = self._find_landing_refusal()
             if refusal is not None:
                 return refusal
@@ -1249,8 +1265,14 @@ class WorkLane:
         before = await tree.head()
         if not await self._replay_parked(parked):
             return LANDING_CONFLICT
+        # Not held while it lands; kept again if it fails to, so it isn't forgotten while its
+        # commits are on the tree.
         del self._parked[task_id]
-        landing = await self._land_stacked([parked.waiting])
+        try:
+            landing = await self._land_stacked([parked.waiting])
+        except BaseException:
+            self._parked[task_id] = parked
+            raise
         await self._report_stacked()
         merged = landing.result == "merged"
         if merged or isinstance(landing.failure, Refusal):
@@ -1305,6 +1327,27 @@ class WorkLane:
             self._fallbacks.record(fix_id, task_id, step.name, before, failed.fixes)
 
         await self._tasks.change(add)
+
+
+def _load_parked(saved: SavedParked) -> _Parked:
+    """The paired work ``saved`` parked, as a session saved it."""
+    return _Parked(
+        saved.pair_id, saved.state, saved.start, saved.tip, saved.base, saved.subjects, saved.ref
+    )
+
+
+def _describe_parked(task_id: str, parked: _Parked) -> SavedParked:
+    """The paired task ``task_id``'s work ``parked``, as a session saves it."""
+    return SavedParked(
+        task_id=task_id,
+        pair_id=parked.pair_id,
+        state=parked.state,
+        start=parked.start,
+        tip=parked.tip,
+        base=parked.base,
+        subjects=parked.subjects,
+        ref=parked.ref,
+    )
 
 
 def _unmerged(landing: Landing) -> tuple[MergeResult, str]:

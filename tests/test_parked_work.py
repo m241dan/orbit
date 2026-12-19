@@ -7,9 +7,11 @@ the session is halted or merges are held, and kept parked when it conflicts or d
 import asyncio
 from dataclasses import dataclass, field
 
+import pytest
+
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -17,6 +19,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import gave_up
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
+    LANDING_GONE,
     LANDING_HALTED,
     LANDING_HELD,
     PAIR_INTEGRATION,
@@ -40,6 +43,13 @@ class Recording:
 
     async def __call__(self, event: Event) -> None:
         self.events.append(event)
+
+
+class Unmerging(HistoryTree):
+    """A tree whose merges into the base fail, as git might."""
+
+    async def integrate(self) -> Merge:
+        raise TreeFailed("git merge failed")
 
 
 class Unchanging(HistoryTree):
@@ -294,3 +304,56 @@ async def test_a_fix_of_parked_work_with_no_commits_brings_none_back_and_runs() 
     assert parked.tasks.board.get(fix.id).status == "completed"
     assert parked.tree.restored_aside == []
     assert parked.mail.parked == [parked.paired, parked.paired]
+
+
+async def test_parked_work_whose_tree_fails_to_prepare_stays_parked() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    parked.tree.failures["prepare"] = TreeFailed("the coder's tree is gone")
+
+    with pytest.raises(TreeFailed):
+        await parked.lane.land_parked(parked.paired)
+
+    assert parked.lane.find_parked_tip(parked.paired) == "c1"
+    assert parked.merged() == []
+
+
+async def test_parked_work_whose_landing_fails_on_the_tree_stays_parked() -> None:
+    parked = parking(("src/api.py",), tree=Unmerging(("src/api.py",)))
+    await parked.run()
+
+    with pytest.raises(TreeFailed):
+        await parked.lane.land_parked(parked.paired)
+
+    assert parked.lane.find_parked_tip(parked.paired) == "c1"
+
+
+async def test_parked_work_forgotten_while_waiting_for_the_tree_neither_lands_nor_moves() -> None:
+    parked = parking(("src/api.py",))
+    await parked.run()
+    parked.tree.base = "moved"
+
+    async with parked.lane._tree_lock:  # As a task working in the tree holds it.
+        landing = asyncio.create_task(parked.lane.land_parked(parked.paired))
+        rebase = asyncio.create_task(parked.lane.rebase_parked(parked.paired))
+        await asyncio.sleep(0)
+        parked.lane.reset()
+
+    assert await landing == LANDING_GONE
+    assert await rebase == "unmoved"
+    assert parked.tree.replayed_aside == []
+
+
+async def test_parked_work_a_session_saved_is_parked_again_as_it_reopens() -> None:
+    parked = parking(("src/api.py",), ("README.md",))
+    await parked.run()
+    saved = parked.lane.parked
+
+    parked.lane.reset()
+    assert not parked.lane.is_parked(parked.paired)
+    parked.lane.reset(parked=saved)
+
+    assert parked.lane.parked == saved
+    assert parked.lane.find_parked_tip(parked.paired) == "c1"
+    assert await parked.lane.land_parked(parked.paired) is None
+    assert parked.merged() == [parked.task_ids[1], parked.paired]

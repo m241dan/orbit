@@ -42,6 +42,11 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   each task as it ended and how many commits it made, with their subjects, which find its commits
   after a rebase, so it lands, and is reviewed, once no hold is left, after a restart too, and a
   switch leaves it with the session it belongs to;
+- the paired work parked off the coder's tree until its pairs pass their integration checks, in
+  the order it parked: each side's task, its pair, the task as it ended, the parked commits'
+  start, tip and subjects, the base it parked on and the ref it's kept on, so it parks again
+  after a restart or a switch back (version 44; an older record has none; see
+  [Paired tasks](../habitats/pairs.md#the-hold));
 - with habitats on, the task waiting for the habitat, if one is: its id, its needs, how often it
   asked, the habitat's slice digest and when it was last proven as it last asked, and whether
   it's paused or rerunning, so a restart is paused for it again (version 42; version 43 adds when

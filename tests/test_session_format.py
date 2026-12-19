@@ -33,6 +33,7 @@ from orbit.agent.domain.sessions import (
     SavedCopy,
     SavedDepthNotes,
     SavedHabitatWait,
+    SavedParked,
     SavedWaiting,
     SessionRecord,
     Unreadable,
@@ -67,8 +68,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 43 wrote, and
-# they still need to read. A new version gets its own fixture (session-v44.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 44 wrote, and
+# they still need to read. A new version gets its own fixture (session-v45.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
@@ -114,6 +115,7 @@ SESSION_V40 = FIXTURES / "session-v40.json"
 SESSION_V41 = FIXTURES / "session-v41.json"
 SESSION_V42 = FIXTURES / "session-v42.json"
 SESSION_V43 = FIXTURES / "session-v43.json"
+SESSION_V44 = FIXTURES / "session-v44.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -228,7 +230,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=43,
+        version=44,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -849,7 +851,7 @@ def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def golden_rows(fixture: Path = SESSION_V43) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V44) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
     rows."""
     golden = json.loads(fixture.read_text(encoding="utf-8"))
@@ -1153,7 +1155,7 @@ def test_a_version_42_session_migrates_to_a_wait_with_no_proof_known() -> None:
 
 
 def test_a_version_43_session_reads_as_its_record_with_when_the_habitat_was_proven() -> None:
-    record, _ = golden_rows()
+    record, _ = golden_rows(SESSION_V43)
     read = read_golden(SESSION_V43, record)
     assert read == asking_again()
     assert isinstance(read, SessionRecord)
@@ -1161,10 +1163,38 @@ def test_a_version_43_session_reads_as_its_record_with_when_the_habitat_was_prov
     assert load_habitat_wait(read) == wait
 
 
-def test_a_session_record_is_written_in_the_version_43_format_its_tasks_in_rows() -> None:
-    record = asking_again()
+def parking_work() -> SessionRecord:
+    """The golden record as version 44 keeps it, as version 43 does but with its task 6's work
+    parked for the pair p1, its two commits kept on their set-aside ref."""
+    [waiting] = asking_again().waiting
+    parked = SavedParked(
+        task_id="6",
+        pair_id="p1",
+        state=waiting.state.model_copy(update={"id": "6"}),
+        start="a1",
+        tip="a3",
+        base="b1",
+        subjects=("Add the parser", "Test the parser"),
+        ref="refs/orbit/set-aside/a3",
+    )
+    return asking_again().model_copy(update={"parked": (parked,)})
+
+
+def test_a_version_43_session_migrates_to_no_work_parked() -> None:
+    record, _ = golden_rows(SESSION_V43)
+    read = read_golden(SESSION_V43, record)
+    assert isinstance(read, SessionRecord) and read.parked == ()
+
+
+def test_a_version_44_session_reads_as_its_record_with_its_paired_work_parked() -> None:
+    record, _ = golden_rows()
+    assert read_golden(SESSION_V44, record) == parking_work()
+
+
+def test_a_session_record_is_written_in_the_version_44_format_its_tasks_in_rows() -> None:
+    record = parking_work()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V43.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V44.name)
 
 
 def test_a_wait_for_the_habitat_saves_and_loads_as_it_was() -> None:

@@ -6,7 +6,7 @@ escalate the pair once they run out."""
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -36,6 +36,7 @@ from orbit.agent.domain.contract_changes import (
     word_revision_refusal,
     write_change_request,
 )
+from orbit.agent.domain.pair_integration import word_pairs_not_reopened
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
     HABITATS_OFF,
@@ -105,6 +106,7 @@ from orbit.protocol.pairs import (
     find_contract_edit_refusal_code,
     word_contract_edit_refusal,
 )
+from orbit.tracing import current_span
 
 
 def _ask_no_planner(text: str) -> None:
@@ -363,6 +365,18 @@ class TaskPairs:
         """Run the integration check of the pair ``task`` is a side of, once both its sides'
         work is parked, as :meth:`PairLandings.note_parked` says."""
         await self._landings.note_parked(task)
+
+    async def reopen(self, workspace_ids: Iterable[str]) -> None:
+        """Have each pair with a side in the workspaces ``workspace_ids`` that a restart left
+        integrating, ready or landing work again, as :meth:`PairLandings.reopen` says; a store
+        that fails meanwhile is recorded on the span, and the pairs it failed on are left as
+        they are."""
+        try:
+            found = [await self._store.find_pairs_of_workspace(each) for each in workspace_ids]
+            kept = [pair for pairs in found for pair in pairs]
+            await self._landings.reopen({pair.id: pair for pair in kept}.values())
+        except StoreFailed as exc:
+            current_span().error(word_pairs_not_reopened(str(exc)), exc)
 
     async def close(self) -> None:
         """Stop every pair's integration check and landing, and wait for them to end."""

@@ -332,8 +332,10 @@ lands alone. The hold is the task's alone: unpaired tasks land as before, and th
 own [merge holds](../verification/merge-holds.md) are unchanged. While it's parked, the session's
 `merge_holds` show it with the pair's id as its `set`, the parked tip as its `commit` and the
 reason `pair-integration` (`describe_parked_hold`), and the review lane hears of the task only
-once it lands. Parked work is the open session's: switching sessions forgets it, leaving its
-commits under their ref.
+once it lands. Parked work is the open session's, saved with it (each side's task, the pair,
+the parked commits' start, tip and subjects, the base it parked on and its set-aside ref):
+switching sessions leaves it with the session it belongs to, under its ref, and opening that
+session again, or restarting orbit, parks it again.
 
 ### The integration check
 
@@ -409,6 +411,29 @@ What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
   to fix its work so it lands on the base as it is now. A conflict's fix starts with the
   conflicts left in the tree, as above, so it resolves them. Its verified work parks again, and
   the check runs again.
+
+A side's work that's parked no more by the time its tree is free to land it, as when its
+session was switched meanwhile, doesn't land, for `The paired work is no longer parked here, as
+its session was switched.`, and isn't moved onto a moved base.
+
+### Failures and restarts
+
+A check or landing that fails on the way, as when git or the store fails, sends the pair back to
+`working`, the failure recorded on the span current, and both workspaces get a `Notice`: `The
+pair's integration check or landing failed, so the pair works on: <error>`
+(`word_pair_job_failed`). A side's work that fails to land stays parked, even once its commits
+were brought back onto the tree, and the check runs again once its lane tells the pair it's
+parked again, as when the side's lane is released. A cancelled check or landing, as when orbit
+closes, ends as it is.
+
+A restart stops every check and landing, so a pair can be saved `integrating`, `ready` or
+`landing`, which nothing would move it out of. Once the control plane has opened every
+workspace's session, each such pair with a side in a workspace served works again
+(`TaskPairs.reopen`, `reopen_pair`), told to both sides, and, as its sides' parked work was
+saved with their sessions, its check runs again once both sides' work is parked, or landed: a
+side served with no work parked while the other side's is counts as landed, as the provider
+that landed before the restart does, so it isn't landed again. A store that can't read the
+pairs as the plane starts is recorded on the span and leaves them as they are.
 
 ## Peer messages
 

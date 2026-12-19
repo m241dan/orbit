@@ -1,7 +1,8 @@
 """Saved sessions: stretches of work the user can come back to.
 
 A saved session keeps its task list, its review state, the verified work waiting in the coder's
-tree for merges to resume, the task waiting for the habitat, if any, and each conversational
+tree for merges to resume, its paired work parked until its pairs pass their integration checks,
+the task waiting for the habitat, if any, and each conversational
 role's conversation, with the runtime it ran on, and the settings it ran with. It is unrelated
 to the backend's connection, :class:`WorkspaceHost`. The caller reads and writes the store and
 the clock; these rules only shape what's in them.
@@ -56,7 +57,7 @@ from orbit.protocol import (
 )
 from orbit.wording import noun, shorten_commit
 
-FORMAT_VERSION = 43
+FORMAT_VERSION = 44
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -422,7 +423,7 @@ def _find_changed_from(note: object) -> PlannerDepth | None:
 # nothing in an older record either, but its planner's depth may be ``auto``, which an older orbit
 # can't read. Version 38 added the auto depth's state; an older record has none, as if no goal
 # were set. Version 42 added the task waiting for the habitat, which an older record has none
-# of.
+# of. Version 44 added the paired work parked, which an older record has none of.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -466,6 +467,7 @@ _MIGRATIONS: dict[int, Migration] = {
     40: _unchanged,
     41: _unchanged,
     42: _unchanged,
+    43: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -518,6 +520,25 @@ class SavedWaiting(BaseModel):
     state: TaskState
     count: int = Field(ge=1)
     subjects: tuple[str, ...] = ()
+
+
+class SavedParked(BaseModel):
+    """A paired task's verified work parked off the coder's tree until its pair passes its
+    integration check, as a session saves it: task ``task_id``'s, a side of the pair
+    ``pair_id``, the work of the task that ended as ``state``, its commits after ``start`` up
+    to ``tip``, by their ``subjects``, oldest first, kept on the ref ``ref``, none if there are
+    none, parked as the base was at ``base``; none before version 44."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    task_id: str = Field(min_length=1)
+    pair_id: str = Field(min_length=1)
+    state: TaskState
+    start: str
+    tip: str
+    base: str
+    subjects: tuple[str, ...] = ()
+    ref: str = ""
 
 
 class SavedHabitatWait(BaseModel):
@@ -583,7 +604,9 @@ class SessionRecord(BaseModel):
     picks for the planner (``planner_depth``; none for its role's), its
     ``tasks`` and the highest id handed out to one, those since removed included
     (``last_task``), the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
-    order it lands, the task's wait for the habitat (``habitat_wait``), if one waits, and, when
+    order it lands, the paired work of theirs ``parked`` off the tree until its pairs pass their
+    integration checks, in the order it parked, the task's wait for the habitat
+    (``habitat_wait``), if one waits, and, when
     reviews are on, its ``reviews``' state, and what its agents have
     ``spent`` in all, the planner and tasks since removed included: by role (``role_spent``),
     and what each role caused its consultants to spend, by asker then consultant
@@ -609,6 +632,7 @@ class SessionRecord(BaseModel):
     autopilot: SavedAutopilot | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
+    parked: tuple[SavedParked, ...] = ()
     habitat_wait: SavedHabitatWait | None = None
     reviews: LaneSnapshot | None = None
     spent: Usage = Usage()

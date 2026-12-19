@@ -40,6 +40,10 @@ LANDING_HALTED = "The session is halted, so nothing lands."
 LANDING_HELD = "Merges are held in this workspace, so the paired work waits."
 """Why a paired task's work doesn't land while a hold on merges is on."""
 
+LANDING_GONE = "The paired work is no longer parked here, as its session was switched."
+"""Why a paired task's work doesn't land when it's parked no more by the time the tree is free,
+as when its session was switched meanwhile."""
+
 LANDING_CONFLICT = (
     "The paired work no longer applies cleanly on the base, so it stays parked under its ref."
 )
@@ -144,6 +148,18 @@ def is_mended_by_fix(reason: str) -> bool:
     return reason not in (LANDING_HALTED, LANDING_HELD)
 
 
+def word_pair_job_failed(error: str) -> str:
+    """The notice saying the pair's integration check or landing failed for ``error``, such as
+    git's or the store's, so the pair works on."""
+    return f"The pair's integration check or landing failed, so the pair works on: {error}"
+
+
+def word_pairs_not_reopened(error: str) -> str:
+    """Why the pairs a restart left integrating, ready or landing weren't all set working
+    again: the store failed with ``error``."""
+    return f"Couldn't set working again the pairs a restart left integrating: {error}"
+
+
 def word_landing_fix(reason: str) -> str:
     """The prompt of the fix a paired side gets when its work, parked again, didn't land for
     ``reason``, such as a conflict on the base or a recheck that failed there."""
@@ -185,6 +201,14 @@ def start_integrating(pair: TaskPair, parked: tuple[bool, bool]) -> TaskPair | N
     """``pair`` integrating, as both its sides' work is ``parked``, provider's first; none
     unless it works and both are."""
     return replace(pair, state="integrating") if pair.state == "working" and all(parked) else None
+
+
+def reopen_pair(pair: TaskPair) -> TaskPair | None:
+    """``pair`` working again, as a restart left it integrating, ready or landing, which
+    nothing moves it out of once its check and landing no longer run; none in any other
+    state."""
+    stuck = pair.state in ("integrating", "ready", "landing")
+    return replace(pair, state="working") if stuck else None
 
 
 def move_pair(pair: TaskPair, state: PairState) -> TaskPair:

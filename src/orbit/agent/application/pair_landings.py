@@ -7,16 +7,18 @@ onto a base that moved, and the pair is ``landed``. A side that doesn't land sen
 to working, with the reason told to both sides, and gives that side a fix if it needs one to
 land, as after a conflict or a failed recheck; a halt or a hold on merges needs none, as its
 lane tells the pair again that its work is parked once they lift. A side that landed stays
-landed."""
+landed. A check or landing that fails, as when git or the store does, sends the pair back to
+working too, the failure told to both sides; and a pair a restart left integrating, ready or
+landing works again, its check run again once both its sides' work is parked or landed."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from functools import partial
 from typing import Protocol
 
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
-from orbit.agent.application.ports import PairStore
+from orbit.agent.application.ports import PairStore, StoreFailed, TreeFailed
 from orbit.agent.domain.containers import PAIR_LABEL
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
@@ -25,17 +27,19 @@ from orbit.agent.domain.pair_integration import (
     Rebase,
     is_mended_by_fix,
     move_pair,
+    reopen_pair,
     start_integrating,
     word_integration_fix,
     word_landing_failed,
     word_landing_fix,
+    word_pair_job_failed,
     word_side_gone,
 )
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef, choose_landing_order
 from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import Event, Notice, PairState
-from orbit.tracing import no_span
+from orbit.tracing import current_span, no_span
 
 
 class IntegrationRefused(Exception):
@@ -96,7 +100,8 @@ class PairLandings:
     a pod's services waited on with ``sleep``. Each pair's check and landing runs in the
     background, one at a time per pair, from no span; the sides that landed are remembered
     while this runs, so a pair sent back to working after its provider landed doesn't land it
-    again."""
+    again; as a restart forgets them, a pair reopened (:meth:`reopen`) takes a side whose lane
+    is served with no work parked for it as landed while the other side's work is parked."""
 
     def __init__(
         self,
@@ -127,6 +132,36 @@ class PairLandings:
         with no_span():
             self._jobs.start(integrating.id, partial(self._check_and_land, integrating))
 
+    async def reopen(self, pairs: Iterable[TaskPair]) -> None:
+        """Have each of ``pairs`` that a restart left integrating, ready or landing work again,
+        as :meth:`_reopen` does; those whose check and landing run here now are left alone."""
+        for pair in pairs:
+            reopened = reopen_pair(pair)
+            if reopened is not None and not self._jobs.is_running(pair.id):
+                await self._reopen(reopened)
+
+    async def _reopen(self, pair: TaskPair) -> None:
+        """Keep ``pair`` working again and start its check once both its sides' work is parked
+        or landed, as :meth:`note_parked` does. As both sides' work was parked or landed before
+        the restart, a side served with no work parked while the other's is parked is taken as
+        landed."""
+        sides = (pair.provider, pair.consumer)
+        if any(self._has_parked(ref) for ref in sides):
+            self._landed.update(ref for ref in sides if self._has_landed(ref))
+        async with self._moving:
+            await self._save(pair)
+        await self.note_parked(pair.provider)
+
+    def _has_parked(self, ref: TaskRef) -> bool:
+        """Whether ``ref``'s lane is served with work parked for it."""
+        lane = self._find_lane(ref)
+        return lane is not None and lane.is_parked(ref.task_id)
+
+    def _has_landed(self, ref: TaskRef) -> bool:
+        """Whether ``ref``'s lane is served with no work parked for it, as once it landed."""
+        lane = self._find_lane(ref)
+        return lane is not None and not lane.is_parked(ref.task_id)
+
     async def close(self) -> None:
         """Stop every pair's check and landing, and wait for them to end."""
         await self._jobs.close()
@@ -141,6 +176,23 @@ class PairLandings:
         return ref in self._landed or (lane is not None and lane.is_parked(ref.task_id))
 
     async def _check_and_land(self, pair: TaskPair) -> None:
+        """Run ``pair``'s integration check, then land its sides, or give them fixes if it
+        failed, as :meth:`_check_then_land` does; a failure of git or the store on the way is
+        recorded on the span and sends the pair back to working, as :meth:`_recover` does."""
+        try:
+            await self._check_then_land(pair)
+        except (TreeFailed, StoreFailed) as error:
+            await self._recover(pair, error)
+
+    async def _recover(self, pair: TaskPair, error: TreeFailed | StoreFailed) -> None:
+        """Send ``pair`` back to working after its check or landing failed with ``error``, which
+        is recorded on the span and told to both sides."""
+        message = word_pair_job_failed(str(error))
+        current_span().error(message, error)
+        await self._move(pair, "working")
+        await self._publish(pair, Notice(message=message))
+
+    async def _check_then_land(self, pair: TaskPair) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
         failed."""
         failed = await self._check(pair)

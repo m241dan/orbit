@@ -31,6 +31,7 @@ from orbit.agent.domain.sessions import (
     SavedConsultation,
     SavedConversation,
     SavedCopy,
+    SavedParked,
     SavedWaiting,
     SessionRecord,
     Unreadable,
@@ -193,7 +194,8 @@ class Contents:
     last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
     (``last_task``), what its agents spent by role (``spend``), the task's wait for the habitat
-    (``habitat_wait``), if one waits, and the rows of its tasks
+    (``habitat_wait``), if one waits, its paired work ``parked`` off the tree until its pairs
+    pass their integration checks, in the order it parked, and the rows of its tasks
     ``changed`` since they were last taken. Contents are equal when they hold the same but for
     their tasks, which their changes tell apart, so telling costs no more as the tasks grow."""
 
@@ -214,6 +216,7 @@ class Contents:
     spend: RoleSpend = field(default_factory=RoleSpend)
     waiting: tuple[SavedWaiting, ...] = ()
     habitat_wait: HabitatWait | None = None
+    parked: tuple[SavedParked, ...] = ()
     changed: TaskRows = field(default=NO_ROWS, compare=False)
 
 
@@ -377,6 +380,7 @@ class SessionKeeper:
             autopilot=save_autopilot(contents.autopilot),
             tasks=contents.tasks,
             waiting=contents.waiting,
+            parked=contents.parked,
             habitat_wait=save_habitat_wait(contents.habitat_wait),
             reviews=contents.reviews,
             spent=contents.spent,

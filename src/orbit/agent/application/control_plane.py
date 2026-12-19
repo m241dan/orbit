@@ -819,11 +819,15 @@ class ControlPlane:
         opening a session raises, such as ``RuntimeError`` when a store fails. Given
         ``prune_containers``, it first removes the run containers its orbit's previous run left,
         as :func:`remove_leftovers` does, so none survives into this one's runs, leaving other
-        orbits' runs on the same runner running."""
+        orbits' runs on the same runner running. Once every host's session is open, the pairs
+        with a side in them that a restart left integrating, ready or landing work again, as
+        :meth:`TaskPairs.reopen` does."""
         if self._prune_containers is not None:
             await remove_leftovers(self._prune_containers, self._orbit_id, self._telemetry)
         for host in self.hosts:
             await self._begin(host)
+        if self._pairs is not None:
+            await self._pairs.reopen(self._hosts)
         if self._runner is not None:
             self._runner.start()
 

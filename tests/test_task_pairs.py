@@ -818,3 +818,39 @@ async def test_attaching_while_pairs_can_be_read_says_nothing_of_them() -> None:
 
     assert not any(isinstance(event, ErrorOccurred) for event in events)
     await paired.close()
+
+
+INTEGRATING = TaskPair(
+    "p9",
+    "api",
+    TaskRef("api", "gone", "1"),
+    TaskRef("client", "gone", "1"),
+    "k9",
+    "integrating",
+    0,
+    0,
+)
+"""A pair a restart left integrating, its sides in sessions no longer open."""
+
+
+async def test_a_pair_a_restart_left_integrating_works_again_once_the_plane_starts() -> None:
+    store = FakePairStore()
+    await store.save_pair(INTEGRATING)
+    api, client = side("api"), side("client")
+
+    plane = await serving(store, api, client)
+
+    assert store.pairs[INTEGRATING.id].state == "working"
+    await plane.close()
+
+
+async def test_a_store_that_cant_read_the_pairs_as_the_plane_starts_leaves_them_be() -> None:
+    store = FakePairStore()
+    await store.save_pair(INTEGRATING)
+    store.read_failure = ReadFailed("database is locked")
+    api, client = side("api"), side("client")
+
+    plane = await serving(store, api, client)
+
+    assert store.pairs[INTEGRATING.id].state == "integrating"
+    await plane.close()
