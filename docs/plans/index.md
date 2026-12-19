@@ -1,5 +1,6 @@
 # Plans
 
+- [Knowledge review every 200 commits requirements](00087-feature-knowledge-review-every-200.md): Orbit's own knowledge review fires every 200 commits instead of 10.
 - [Paired tasks requirements](00086-feature-paired-tasks.md): Habitat Builder step 10, a change that couples two repositories becomes two tasks sharing a contract, each in its own habitat, whose agents talk only through orbit, landing provider first once an integration check runs both habitats together.
 - [Network allow-list requirements](00085-feature-network-allow-list.md): Habitat Builder step 9, runs, checks and builds reach the outside only through the gateway's HTTPS proxy, which allows the runtime's hosts, the public registries, the habitat's hosts and the git remote (or only mirrors), and web pages come through orbit's fetch_page.
 - [Container lifecycle requirements](00084-feature-container-lifecycle.md): Habitat Builder step 8, every container orbit starts gets a memory limit, the memory gate counts those limits against what the runner can give, and containers a previous orbit left are removed at start.

@@ -44,7 +44,9 @@ from orbit.agent.external.runtimes import (
 from orbit.agent.external.skill_files import PROJECT_SKILLS, SKILL_DIRECTORY, read_skill_library
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWERS,
+    KNOWLEDGE_SWEEP,
     LENS_REVIEWERS,
     PLANNER,
     SUPER_LENS_REVIEWERS,
@@ -1246,6 +1248,17 @@ def test_orbit_runs_its_full_stack_test_every_ten_landings_and_by_hand(config_di
     trigger = read_config(str(root), config_dir).triggers["stack"]
     assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "stack")
     assert (trigger.manual, trigger.label) == (True, "Full-stack test")
+
+
+def test_orbit_runs_its_knowledge_review_every_200_landings_and_its_sweep_as_shipped(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    triggers = read_config(str(root), config_dir).triggers
+    shipped = BUILT_IN_TRIGGERS[KNOWLEDGE_REVIEW]
+    assert triggers[KNOWLEDGE_REVIEW] == shipped.model_copy(update={"every": 200})
+    assert triggers[KNOWLEDGE_SWEEP] == BUILT_IN_TRIGGERS[KNOWLEDGE_SWEEP]
+    assert triggers[KNOWLEDGE_SWEEP].every == 50
 
 
 def test_orbits_full_stack_test_failing_holds_no_merges(config_dir: Path) -> None:
