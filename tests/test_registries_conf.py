@@ -151,9 +151,7 @@ def test_a_checked_plan_renders_to_locations_mirrors_and_blocked_alone(
 
 
 def test_by_default_images_name_chainguards_registry_and_no_mirrors() -> None:
-    assert ImageSettings() == ImageSettings(
-        chainguard=("cgr.dev/chainguard",), mirrors={}, auth_file=None
-    )
+    assert ImageSettings() == ImageSettings(chainguard=("cgr.dev/chainguard",), mirrors={})
 
 
 @pytest.mark.parametrize(
@@ -179,7 +177,6 @@ def test_images_are_read_from_a_config_ignoring_other_tables() -> None:
             "images": {
                 "chainguard": ["mirror.example.com/chainguard"],
                 "mirrors": {"docker.io": ["mirror.example.com/docker"]},
-                "auth_file": "auth.json",
             },
         }
     )
@@ -187,7 +184,6 @@ def test_images_are_read_from_a_config_ignoring_other_tables() -> None:
     assert images == ImageSettings(
         chainguard=("mirror.example.com/chainguard",),
         mirrors={"docker.io": ("mirror.example.com/docker",)},
-        auth_file="auth.json",
     )
 
 

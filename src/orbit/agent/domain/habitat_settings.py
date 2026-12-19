@@ -188,9 +188,10 @@ class HabitatSettings(BaseModel):
 
 class ImageSettings(BaseModel):
     """The user config's ``[images]``: the ``chainguard`` registry prefixes holding Chainguard
-    images, in order; the ``mirrors`` of each public registry, tried in order before it; and the
-    ``auth_file`` holding registry logins, the host path the runner's compose service mounts,
-    if any."""
+    images, in order; and the ``mirrors`` of each public registry, tried in order before it.
+
+    Registry logins aren't here: the runner's compose service mounts ``ORBIT_REGISTRIES_AUTH``,
+    the one setting saying where they are."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -203,11 +204,6 @@ class ImageSettings(BaseModel):
         default_factory=dict,
         description="Each public registry's mirrors, tried in order before it, such as"
         ' "docker.io" = ["m.example.com"].',
-    )
-    auth_file: str | None = Field(
-        default=None,
-        description="Registry logins for the runner's Podman: the host path you set as"
-        " ORBIT_REGISTRIES_AUTH in .env.",
     )
 
     @field_validator("chainguard")
@@ -225,10 +221,6 @@ class ImageSettings(BaseModel):
             if not locations:
                 raise ValueError(f"{registry!r} lists no mirrors")
         return mirrors
-
-
-IMAGE_PATHS = ("auth_file",)
-"""The ``[images]`` settings that are paths, taken from the config directory."""
 
 
 def check_registry_names(registries: tuple[str, ...]) -> tuple[str, ...]:

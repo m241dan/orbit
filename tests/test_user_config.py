@@ -221,9 +221,11 @@ def test_without_a_file_images_are_the_defaults(tmp_path: Path) -> None:
     assert read_images(tmp_path / "missing") == ImageSettings()
 
 
-def test_the_files_auth_file_is_taken_from_the_config_directory(tmp_path: Path) -> None:
-    (tmp_path / "config.toml").write_text('[images]\nauth_file = "auth.json"\n')
-    assert read_images(tmp_path).auth_file == str(tmp_path / "auth.json")
+def test_an_auth_file_in_images_is_refused_as_an_unknown_key(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[images]\nauth_file = "auth.json"\n')
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: images.auth_file: "):
+        read_images(tmp_path)
 
 
 def test_an_invalid_image_setting_names_the_file_and_the_key(tmp_path: Path) -> None:

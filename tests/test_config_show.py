@@ -331,19 +331,10 @@ def test_habitats_enabled_in_the_user_config_is_the_users(project: Path, config_
     assert result.stdout == f"habitats.enabled = true   user {path}\n"
 
 
-def test_images_list_their_defaults_and_the_users_auth_file_from_its_directory(
-    project: Path, config_dir: Path
-) -> None:
+def test_images_list_their_defaults_and_no_auth_file(project: Path) -> None:
     assert show(project, "images").stdout == (
-        'images.chainguard = ["cgr.dev/chainguard"]   default\n'
-        "images.mirrors = {}   default\n"
-        "images.auth_file = null   default\n"
+        'images.chainguard = ["cgr.dev/chainguard"]   default\nimages.mirrors = {}   default\n'
     )
-    path = user_file(config_dir, '[images]\nauth_file = "auth.json"\n')
-
-    result = show(project, "images.auth_file")
-
-    assert result.stdout == f'images.auth_file = "{config_dir / "auth.json"}"   user {path}\n'
 
 
 def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path) -> None:

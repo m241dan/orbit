@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Image registries
-description: The [images] table of your config.toml, chainguard, mirrors and auth_file, and how orbit serve renders mirrors into the runner's Podman registries.conf.d drop-in as it starts, through the runner's configure_registries request, blocking the well-known public registries not named in mirrors-only; a runner reaching a remote Podman refuses it; the auth file compose mounts read-only into the runner as REGISTRY_AUTH_FILE.
+description: The [images] table of your config.toml, chainguard and mirrors, and how orbit serve renders mirrors into the runner's Podman registries.conf.d drop-in as it starts, through the runner's configure_registries request, blocking the well-known public registries not named in mirrors-only; a runner reaching a remote Podman refuses it; the auth file compose mounts read-only into the runner as REGISTRY_AUTH_FILE, ORBIT_REGISTRIES_AUTH in .env being the one setting for it.
 covers:
   - src/orbit/agent/domain/registries_conf.py
   - src/orbit/agent/application/registries.py
@@ -16,14 +16,13 @@ The `[images]` table of your own `config.toml`, beside `[habitats]` (see
 [images]
 chainguard = ["cgr.dev/chainguard"]   # the registry prefixes holding Chainguard images, in order
 mirrors = { "docker.io" = ["mirror.example.com/docker"] }   # each public registry's mirrors
-auth_file = "/home/me/.config/containers/auth.json"   # the host path of the registry logins
 ```
 
 Every registry it names, a `chainguard` prefix, a `mirrors` key or one of its mirrors, is
 `host[:port][/path]`, a host name with an optional port (1 to 65535) and path, without a scheme;
 anything else, or a registry listing no mirrors, is refused naming the key, as
-`images.mirrors: …`, and the file. `auth_file` is a path, `~` expanded and a relative one taken
-from the config directory, as `[server]`'s are. `orbit config show` lists the table.
+`images.mirrors: …`, and the file, as is any other key. `orbit config show` lists the table.
+Registry logins aren't set here but in `deploy/.env` (see [The auth file](#the-auth-file)).
 
 ## The drop-in
 
@@ -83,5 +82,6 @@ registry logins on the host, read-only into the runner at `/run/orbit-auth/auth.
 `/dev/null` when it's unset, and passes `--auth-file /run/orbit-auth/auth.json` to `orbit runner`
 (see [Hosting in a container](../serving/container.md#the-runner-service)). When that file holds
 something, the runner sets `REGISTRY_AUTH_FILE` to it for every Podman call; an empty file, as
-`/dev/null` is, or none at all, sets nothing. `[images] auth_file` names the same host path, so
-the configuration says where the logins are; set it to what you set `ORBIT_REGISTRIES_AUTH` to.
+`/dev/null` is, or none at all, sets nothing. `ORBIT_REGISTRIES_AUTH` is the one setting saying
+where the logins are: the compose stack can't read orbit's user config, so `[images]` has no
+`auth_file`, and a `config.toml` setting one is refused as an unknown key.
