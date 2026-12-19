@@ -45,7 +45,7 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
   not `orbit.agent`, `orbit.tui`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
   textual, rich or typer; only `orbit.cli` imports it. Its rules, `orbit.web.rules`, import no
-  orbit package but `orbit.web.closes`, and do no I/O (no `os`, `pathlib`, `json` or
+  orbit package but `orbit.web.closes` and `orbit.wording`, and do no I/O (no `os`, `pathlib`, `json` or
   `mimetypes`); `orbit.web.closes` has its own contract holding it to no orbit package and none
   of those modules.
 

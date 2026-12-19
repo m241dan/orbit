@@ -91,6 +91,22 @@ def keep_head(text: str, limit: int, marker: str) -> str:
     return text[: max(limit - len(marker), 0)] + marker[:limit]
 
 
+def keep_head_bytes(text: str, limit: int, marker: str) -> str:
+    """``text`` whole if it takes at most ``limit`` bytes in UTF-8, else its start and then
+    ``marker``, at most ``limit`` bytes in all and never splitting a character; a ``marker``
+    longer than ``limit`` is cut to it."""
+    if len(text.encode()) <= limit:
+        return text
+    room = max(limit - len(marker.encode()), 0)
+    return _cut_bytes(text, room) + _cut_bytes(marker, limit)
+
+
+def _cut_bytes(text: str, limit: int) -> str:
+    """As much of the start of ``text`` as fits in ``limit`` bytes of UTF-8, cut between
+    characters."""
+    return text.encode()[:limit].decode(errors="ignore")  # Ignored: a character cut in two.
+
+
 def keep_tail(text: str, limit: int, marker: str) -> str:
     """``text`` whole if it's within ``limit`` characters, else ``marker`` and then its end,
     ``limit`` characters in all; a ``marker`` longer than ``limit`` is cut to it."""

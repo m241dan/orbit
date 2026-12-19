@@ -4,7 +4,7 @@ file-permission rules both sides share."""
 import pytest
 
 from orbit.protocol import bearer_header, bearer_token
-from orbit.protocol.transport import is_loopback, netloc, too_open
+from orbit.protocol.transport import is_loopback, netloc, too_open, wrap_host
 
 
 def test_bearer_token_reads_back_the_header_bearer_header_writes() -> None:
@@ -49,6 +49,14 @@ def test_other_hosts_are_not_loopback(host: str) -> None:
 )
 def test_a_netloc_brackets_an_ipv6_host_alone(host: str, location: str) -> None:
     assert netloc(host, 80) == location
+
+
+@pytest.mark.parametrize(
+    ("host", "bracketed"),
+    [("127.0.0.1", "127.0.0.1"), ("example.com", "example.com"), ("::1", "[::1]")],
+)
+def test_wrapping_a_host_brackets_an_ipv6_address_alone(host: str, bracketed: str) -> None:
+    assert wrap_host(host) == bracketed
 
 
 @pytest.mark.parametrize("mode", [0o100600, 0o600, 0o400, 0o700, 0o000])

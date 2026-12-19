@@ -12,6 +12,7 @@ from orbit.web.closes import (
     UNREACHABLE_CLOSE,
     UNREACHABLE_REASON,
 )
+from orbit.wording import keep_head_bytes
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 """The host names the relay always answers, whatever the port."""
@@ -240,11 +241,7 @@ def pick_content_type(relative: str) -> str:
 
 def cut_reason(reason: str) -> str:
     """``reason``, cut to fit a close frame, ending in ``…`` when it was cut."""
-    encoded = reason.encode()
-    if len(encoded) <= CLOSE_REASON_LIMIT:
-        return reason
-    room = CLOSE_REASON_LIMIT - len(_CUT_MARK.encode())
-    return encoded[:room].decode(errors="ignore") + _CUT_MARK
+    return keep_head_bytes(reason, CLOSE_REASON_LIMIT, _CUT_MARK)
 
 
 def choose_browser_close(received: tuple[int, str] | None) -> tuple[int, str]:

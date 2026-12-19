@@ -59,7 +59,7 @@ get it, with where new ports, adapters, messages and tests go.
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
   not `orbit.agent`, `orbit.tui`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
   textual, rich or typer; only `orbit.cli` imports it. Its rules, `orbit.web.rules`, import no
-  orbit package but `orbit.web.closes` and do no I/O; `orbit.web.closes` has its own contract
+  orbit package but `orbit.web.closes` and `orbit.wording`, and do no I/O; `orbit.web.closes` has its own contract
   holding it to no orbit package and no I/O.
 
 A change that adds a package or an outside dependency adds its contract. Test modules never

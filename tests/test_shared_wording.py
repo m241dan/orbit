@@ -2,7 +2,8 @@
 what releasing merge holds leaves undone, what is said when no verification steps are
 configured, text from outside cleaned of control characters, a noun made plural unless its
 count is one, alone or after the count, a wait for free memory in GB, a commit's short form,
-text cut to a number of characters from its start or end, and text cut to a number of UTF-8
+text cut to a number of characters from its start or end or of UTF-8 bytes from its start,
+and text cut to a number of UTF-8
 bytes from both ends around a marker naming the size cut."""
 
 import pytest
@@ -16,6 +17,7 @@ from orbit.wording import (
     join_in_words,
     keep_ends,
     keep_head,
+    keep_head_bytes,
     keep_tail,
     noun,
     shorten_commit,
@@ -216,6 +218,32 @@ def test_keeping_the_head_cuts_text_past_the_limit_to_its_start_and_the_marker(
     text: str, limit: int, marker: str, kept: str
 ) -> None:
     assert keep_head(text, limit, marker) == kept
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "marker", "kept"),
+    [
+        ("abcd", 5, "…", "abcd"),
+        ("abcde", 5, "…", "abcde"),
+        ("abcdef", 5, "…", "ab…"),
+        ("abcdef", 5, "", "abcde"),
+        ("abcdef", 2, "-cut-", "-c"),
+        ("abcdef", 2, "…", ""),
+        ("abcdef", 0, "…", ""),
+        ("aéé", 4, "", "aé"),
+        ("aéé", 3, "-", "a-"),
+        ("a€€", 6, "", "a€"),
+        ("a€€", 5, "", "a€"),
+        ("a😀😀", 8, "", "a😀"),
+        ("a😀😀", 7, "-", "a😀-"),
+        ("a😀😀", 5, "-", "a-"),
+    ],
+)
+def test_keeping_the_head_bytes_cuts_text_past_the_limit_between_characters(
+    text: str, limit: int, marker: str, kept: str
+) -> None:
+    assert keep_head_bytes(text, limit, marker) == kept
+    assert len(kept.encode()) <= limit
 
 
 @pytest.mark.parametrize(

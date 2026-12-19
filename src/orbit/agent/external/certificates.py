@@ -21,6 +21,7 @@ from orbit.agent.domain.certificate_names import list_server_names
 from orbit.agent.domain.client_bundle import BundledFile, client_bundle
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
+from orbit.wording import keep_head_bytes
 
 type PrivateKey = ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey
 
@@ -336,11 +337,7 @@ def _name(common_name: str) -> x509.Name:
 def _shortened(text: str, room: int) -> str:
     """``text`` if it takes at most ``room`` bytes in UTF-8, else as much of it as fits in them
     before ``…``, cut between letters."""
-    encoded = text.encode()
-    if len(encoded) <= room:
-        return text
-    kept = encoded[: room - len(_CUT.encode())]
-    return kept.decode(errors="ignore") + _CUT  # Ignored: a letter cut in two.
+    return keep_head_bytes(text, room, _CUT)
 
 
 def _builder(

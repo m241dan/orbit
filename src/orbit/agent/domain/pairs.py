@@ -25,6 +25,7 @@ from pydantic import (
 from orbit.agent.domain.checks import check_relative_paths
 from orbit.agent.domain.config_errors import dotted
 from orbit.protocol import PairState, PeerMessageKind
+from orbit.wording import keep_head_bytes
 
 PEER_MESSAGE_BYTES = 8 * 1024
 """The most bytes of a peer message orbit keeps, in UTF-8; longer messages are cut to this."""
@@ -213,11 +214,7 @@ def choose_landing_order(pair: TaskPair) -> tuple[TaskRef, TaskRef]:
 def cut_message(text: str) -> str:
     """``text`` whole if it's within :data:`PEER_MESSAGE_BYTES` in UTF-8, else its start and
     then a mark that it was cut, that many bytes in all, never splitting a character."""
-    encoded = text.encode()
-    if len(encoded) <= PEER_MESSAGE_BYTES:
-        return text
-    kept = encoded[: PEER_MESSAGE_BYTES - len(_CUT.encode())]
-    return kept.decode(errors="ignore") + _CUT
+    return keep_head_bytes(text, PEER_MESSAGE_BYTES, _CUT)
 
 
 def _check_command(command: tuple[str, ...]) -> tuple[str, ...]:

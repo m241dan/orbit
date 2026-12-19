@@ -14,6 +14,7 @@ from urllib.parse import SplitResult, urlsplit
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.hosts import HIGHEST_PORT, is_host_name, is_port, parse_address
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.protocol.transport import wrap_host
 
 MCP_LOOPBACK = "127.0.0.1"
 """The address Orbit's MCP host serves agents on its own machine at, and the only ``Host`` it
@@ -90,7 +91,7 @@ class Upstream:
 def build_http_url(host: str, port: int, path: str) -> str:
     """The ``http`` URL of ``path`` on ``host`` at ``port``, an IPv6 ``host`` in brackets, as
     :func:`parse_upstream` reads it back."""
-    return f"http://{_wrap_ipv6_host(host)}:{port}{path}"
+    return f"http://{wrap_host(host)}:{port}{path}"
 
 
 def parse_listen(listen: str) -> Listen:
@@ -152,11 +153,6 @@ def _read_upstream_port(url: str) -> int:
     """
     _, _, port = urlsplit(url).netloc.rpartition(":")
     return _parse_port(port, url, lowest=1)
-
-
-def _wrap_ipv6_host(host: str) -> str:
-    """``host`` as a URL names it: an IPv6 address in brackets."""
-    return f"[{host}]" if ":" in host else host
 
 
 def build_upstream_headers(headers: Headers, upstream: Upstream) -> list[tuple[str, str]]:

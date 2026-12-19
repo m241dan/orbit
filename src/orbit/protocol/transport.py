@@ -72,7 +72,12 @@ def is_loopback(host: str) -> bool:
 
 def netloc(host: str, port: int) -> str:
     """The network location of ``port`` on ``host``, an IPv6 address in brackets."""
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    return f"{wrap_host(host)}:{port}"
+
+
+def wrap_host(host: str) -> str:
+    """``host`` as a URL or network location names it: an IPv6 address in brackets."""
+    return f"[{host}]" if ":" in host else host
 
 
 def too_open(mode: int) -> bool:

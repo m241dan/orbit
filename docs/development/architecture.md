@@ -24,7 +24,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
 - `orbit.protocol`: pydantic models (`Command`s in, `Event`s out), the `Session`
   interface, the `Link` a session to a control plane elsewhere reports its state through (in
   `link`, with `NotConnected`), the WebSocket transport's close codes, 401 status, default
-  message limit, `bearer_header` and its reader `bearer_token` (in `transport`), which the
+  message limit, `bearer_header` and its reader `bearer_token`, and `netloc` and `wrap_host`, which bracket an
+  IPv6 host (in `transport`), which the
   control plane, the MCP host and `orbit.client` share. It imports no other orbit package but `orbit.wording`, for `strip_controls` in `batches` and `join_in_words` in `habitats`. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
   codes, and `schema/protocol.schema.json` is its JSON Schema.
 - `orbit.client`: the frontends' side of a control plane in another process. `WebSocketSession`
@@ -51,8 +52,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   holds, never the machine's mime tables), `choose_browser_close` (the upstream's close code and
   cut reason, or 4502 when it sent no close frame it can pass on), `choose_refusal_close` (the
   code and cut reason for a `Refusal` — `TokenRefusal`, `HandshakeRefusal` or `Unreachable` —
-  that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`; it imports
-  only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.execution` and
+  that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`, with
+  `orbit.wording`'s `keep_head_bytes`; it imports only `orbit.web.closes`, which imports
+  nothing, and `orbit.wording`. It uses `orbit.client`, `orbit.execution` and
   websockets, and may use `orbit.protocol`, but neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, on the standard library and, in `redaction` alone,
   `orbit.wording`. `Telemetry` starts `Span`s, each a child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
@@ -79,7 +81,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `word_undone` say which sets haven't passed and which lenses' findings aren't fixed;
   `shorten_commit` gives a commit's short form; `strip_controls` drops control characters
   before text reaches a terminal; `keep_head` and `keep_tail` cut text to a number of
-  characters from its start or end, a marker counted inside them; and `keep_ends` cuts text to
+  characters from its start or end, a marker counted inside them; `keep_head_bytes` cuts text
+  to a number of UTF-8 bytes from its start, never splitting a character, as a peer message,
+  a certificate's common name and a close frame's reason are cut; and `keep_ends` cuts text to
   its first and last half of a number of UTF-8 bytes around the marker `join_ends` writes. The
   marker's size wording, in whole bytes, KB or MB of 1024 bytes to the KB as the `*_kb`
   settings it names count them, is private. `word_gigabytes` (`1.2 GB`) and

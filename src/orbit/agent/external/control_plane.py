@@ -75,6 +75,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.transport import netloc
 from orbit.tracing import Span, Telemetry
+from orbit.wording import keep_head_bytes
 
 UNAUTHORIZED_BODY = "Send the token in orbit's token file as Authorization: Bearer <token>."
 """The body of the HTTP 401 a frontend without the token gets."""
@@ -130,7 +131,7 @@ class _TooBig(Exception):
 
 def close_reason(text: str) -> str:
     """``text``, cut to fit in a close frame."""
-    return text.encode()[:_REASON_BYTES].decode(errors="ignore")
+    return keep_head_bytes(text, _REASON_BYTES, "")
 
 
 def ws_url(host: str, port: int, secure: bool = False) -> str:

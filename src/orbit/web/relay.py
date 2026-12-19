@@ -23,6 +23,7 @@ from orbit.client import HandshakeRefused, TokenRejected, TokenUnreadable, messa
 from orbit.client.session import PING_INTERVAL
 from orbit.client.upgrade import open_connection
 from orbit.execution.cancelling import stop_all
+from orbit.protocol.transport import wrap_host
 from orbit.web.rules import (
     CONTENT_SECURITY_POLICY,
     CONTENT_TYPE_OPTIONS,
@@ -137,8 +138,7 @@ async def serve_web(
 
 def _build_served_url(host: str, port: int) -> str:
     """The URL of the relay listening on ``host`` and ``port``."""
-    shown = f"[{host}]" if ":" in host else host
-    return f"http://{shown}:{port}/"
+    return f"http://{wrap_host(host)}:{port}/"
 
 
 async def _answer(config: WebConfig, request: Request) -> Response | None:
