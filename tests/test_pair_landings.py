@@ -44,6 +44,7 @@ from tests.pair_fakes import (
     WAIT,
     Pairing,
     Played,
+    Serves,
     accept,
     answers,
     asks,
@@ -106,7 +107,7 @@ async def paired_pods(
     api.store.holds = (HOLD,) if held else ()
     api.side.launcher.scripts = api_scripts
     client.side.launcher.scripts = client_scripts
-    paired = await pairing(api=api.side, client=client.side, sleep=no_wait)
+    paired = await pairing(api=api.side, client=client.side, serves=Serves(sleep=no_wait))
     pods = Pods(runtime, steps, landings, api.tree, client.tree, api.store, client.store)
     return pods, paired
 

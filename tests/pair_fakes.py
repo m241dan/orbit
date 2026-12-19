@@ -30,6 +30,7 @@ from orbit.protocol import (
     TurnEndReason,
     TurnFinished,
 )
+from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import (
     Call,
     FakeStore,
@@ -196,6 +197,10 @@ def habitat_of(workspace_id: str, *, proven: bool = True) -> HabitatRecord:
     return replace(found, state="proven", slice_digest=SLICE_ID) if proven else found
 
 
+NO_TELEMETRY = NoTelemetry()
+"""Telemetry recording nothing, for a plane given none."""
+
+
 @dataclass(frozen=True)
 class Side:
     """A workspace served: its ``host`` and the ``launcher`` its agents run through."""
@@ -234,12 +239,29 @@ def side(
     return Side(host, launcher)
 
 
+@dataclass(frozen=True)
+class Serves:
+    """How a plane :func:`pairing` builds waits, with ``sleep``, and traces, with
+    ``telemetry``."""
+
+    sleep: Sleep = sleep_for
+    telemetry: Telemetry = NO_TELEMETRY
+
+
+SERVES = Serves()
+"""A plane waiting for real and tracing nothing."""
+
+
 async def serving(
-    pairs: FakePairStore | None, *sides: Side, sleep: Sleep = sleep_for
+    pairs: FakePairStore | None,
+    *sides: Side,
+    sleep: Sleep = sleep_for,
+    telemetry: Telemetry = NO_TELEMETRY,
 ) -> ControlPlane:
     """A control plane serving ``sides``, keeping pairs in ``pairs``, if given, waiting with
-    ``sleep``; returned once started and each side's habitat detected."""
-    parts = PlaneParts(sleep=sleep) if pairs is None else PlaneParts(pairs=pairs, sleep=sleep)
+    ``sleep`` and tracing with ``telemetry``; returned once started and each side's habitat
+    detected."""
+    parts = PlaneParts(pairs=pairs, sleep=sleep, telemetry=telemetry)
     plane = ControlPlane([each.host for each in sides], parts=parts)
     await plane.start()
     hosts = [each.host for each in sides]
@@ -319,20 +341,21 @@ async def pairing(
     client: Side | None = None,
     api: Side | None = None,
     store: FakePairStore | None = None,
-    sleep: Sleep = sleep_for,
+    serves: Serves = SERVES,
     **changes: Any,
 ) -> Pairing:
     """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
     default both with proven habitats, served by a plane keeping pairs in ``store``, a new one
-    unless given, none if it's :class:`UnkeptPairs`, and waiting with ``sleep``, once the turn
-    has ended; a planner of ``api`` given its turns already takes those instead."""
+    unless given, none if it's :class:`UnkeptPairs`, waiting and tracing as ``serves`` says,
+    once the turn has ended; a planner of ``api`` given its turns already takes
+    those instead."""
     store = store or FakePairStore()
     replies: list[Reply] = []
     api = api or side("api")
     other = client or side("client")
     api.launcher.planner_turns = api.launcher.planner_turns or [proposes(replies, **changes)]
     kept = None if isinstance(store, UnkeptPairs) else store
-    plane = await serving(kept, api, other, sleep=sleep)
+    plane = await serving(kept, api, other, sleep=serves.sleep, telemetry=serves.telemetry)
     api_connection = await joined(plane, host=api.host, read=True)
     client_connection = await joined(plane, host=other.host, read=True)
     await say(api_connection, "plan", SendMessage(agent=PLANNER, text="Pair it."))
