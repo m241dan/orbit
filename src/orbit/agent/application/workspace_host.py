@@ -1728,12 +1728,10 @@ class WorkspaceHost:
         """Handle ``command``, sent as ``command_id`` from ``connection`` once the handshake is
         done, and return what came of it: refused once closing, and while the session is halted,
         but for ``ResumeStorage``, which resumes it."""
-        if self._closing:
-            raise Refused(INVALID, STOPPING)
+        self._check_modes(command)
         if isinstance(command, ResumeStorage):
             await self._resume.resume()
             return HANDLED
-        self._halt.check()
         if isinstance(command, Attach):
             await self._views.attach(connection, command.session)
             return HANDLED
@@ -1741,6 +1739,23 @@ class WorkspaceHost:
             await self._activate(command, connection)
             return HANDLED
         return await self._handle(command, command_id, connection)
+
+    def _check_modes(
+        self,
+        command: SessionCommand
+        | WorkCommand
+        | History
+        | ResumeStorage
+        | TakeOwnership
+        | Attach
+        | ReportCommand,
+    ) -> None:
+        """Refuse ``command`` once closing, and while the session is halted, but for
+        ``ResumeStorage``, which resumes it."""
+        if self._closing:
+            raise Refused(INVALID, STOPPING)
+        if not isinstance(command, ResumeStorage):
+            self._halt.check()
 
     async def _activate(
         self, command: ActivateSession | NewSession, connection: SessionConnection
@@ -1776,6 +1791,8 @@ class WorkspaceHost:
             await self._handover.answer(command, command_id)
         else:
             await self._wait_habitat_detected()
+            # Closing or a halt may have begun during the wait.
+            self._check_modes(command)
             self._switcher.stay()
             return await self._commands.handle(command, command_id)
         return HANDLED

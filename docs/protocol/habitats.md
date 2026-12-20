@@ -128,4 +128,6 @@ not read yet. A read-only orbit detects no habitat, so it judges none: its work 
 `RunTasks` queued until it owns the repository, as without habitats. Taking the repository over
 starts the detection and waits for its first to end, with the super review count and the merge
 holds read again, before the work queued runs, which is judged then. A detection that closing
-stops, before or after it starts, ends those waits too.
+stops, before or after it starts, ends those waits too. A work command whose wait ends once orbit
+is closing is refused `invalid` with `Orbit is stopping.`, and one whose wait ends while a storage
+halt is under way is refused `storage_failed`, as each would have been had it arrived then.
