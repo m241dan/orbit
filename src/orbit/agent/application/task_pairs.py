@@ -13,7 +13,6 @@ from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.pair_landings import (
     DEFAULT_LANDING_PARTS,
     LandingParts,
-    PairLandings,
     PairLane,
 )
 from orbit.agent.application.ports import MountContract, PairStore, ReadFailed, StoreFailed
@@ -181,7 +180,8 @@ class TaskPairs:
     (:meth:`request_change`), which it revises (:meth:`revise`) until the pair's changes run
     out and it's escalated. Once both sides of a working pair have their verified work parked
     (:meth:`note_parked`), its integration check runs and its sides land, as
-    :class:`PairLandings` says, each pod's services waited on with ``sleep``."""
+    :class:`PairLandings` says, each pod's services waited on with ``sleep``, the landings
+    built by ``parts``' ``make_landings``."""
 
     def __init__(
         self,
@@ -196,7 +196,7 @@ class TaskPairs:
         self._new_id = new_id
         self._now = now
         self._telemetry = parts.telemetry
-        self._landings = PairLandings(
+        self._landings = parts.make_landings(
             store, self._find_lane, self._tell_latest, self._publish, parts
         )
         # One message or revision counted, or one move of a pair, at a time, so two sides
@@ -369,10 +369,6 @@ class TaskPairs:
                 await self._landings.reopen({pair.id: pair for pair in kept}.values())
             except StoreFailed as exc:
                 span.error(word_pairs_not_reopened(str(exc)), exc)
-
-    def has_landed_sides(self, pair_id: str) -> bool:
-        """Whether a side of the pair ``pair_id`` is remembered as landed."""
-        return self._landings.has_landed_sides(pair_id)
 
     async def close(self) -> None:
         """Stop every pair's integration check and landing, and wait for them to end."""

@@ -109,13 +109,40 @@ FindLane = Callable[[TaskRef], PairLane | None]
 isn't."""
 
 
+type MakeLandings = Callable[
+    [
+        PairStore,
+        FindLane,
+        Callable[[TaskPair], Awaitable[None]],
+        Callable[[TaskPair, Event], Awaitable[None]],
+        LandingParts,
+    ],
+    PairLandings,
+]
+"""The landings built of :class:`PairLandings`' constructor arguments."""
+
+
+def build_landings(
+    store: PairStore,
+    find_lane: FindLane,
+    tell: Callable[[TaskPair], Awaitable[None]],
+    publish: Callable[[TaskPair, Event], Awaitable[None]],
+    parts: LandingParts,
+) -> PairLandings:
+    """The landings of the pairs kept in ``store``, as :class:`PairLandings` builds them."""
+    return PairLandings(store, find_lane, tell, publish, parts)
+
+
 @dataclass(frozen=True)
 class LandingParts:
     """What pairs' checks and landings wait and trace with: the ``sleep`` a pod's services and
-    a retry's backoff wait with, and the ``telemetry`` recording each check and landing."""
+    a retry's backoff wait with, and the ``telemetry`` recording each check and landing; and
+    ``make_landings``, how a pairs' facade builds its landings, which a test replaces to see
+    them."""
 
     sleep: Sleep = sleep_for
     telemetry: Telemetry = field(default_factory=NoTelemetry)
+    make_landings: MakeLandings = build_landings
 
 
 DEFAULT_LANDING_PARTS = LandingParts()

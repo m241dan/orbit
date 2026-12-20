@@ -24,11 +24,18 @@ from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat,
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
-from orbit.agent.application.pair_landings import IntegrationRefused, LandingParts, PairLandings
+from orbit.agent.application.pair_landings import (
+    FindLane,
+    IntegrationRefused,
+    LandingParts,
+    PairLandings,
+    build_landings,
+)
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.ports import (
     ContainerPlace,
     ContractFilesFailed,
+    PairStore,
     ReadFailed,
     StorageFailed,
     TreeFailed,
@@ -1193,8 +1200,21 @@ async def test_closing_the_landings_mid_check_removes_the_checks_pod() -> None:
     assert landed.api.landed == landed.client.landed == []
 
 
-def pairs_over(landed: Landings) -> TaskPairs:
-    """The pairs kept in ``landed``'s store, over its sides' lanes while they're served."""
+def pairs_over(landed: Landings, built: list[PairLandings] | None = None) -> TaskPairs:
+    """The pairs kept in ``landed``'s store, over its sides' lanes while they're served, the
+    landings they build added to ``built`` if given."""
+
+    def make_landings(
+        store: PairStore,
+        find_lane: FindLane,
+        tell: Callable[[TaskPair], Awaitable[None]],
+        publish: Callable[[TaskPair, Event], Awaitable[None]],
+        parts: LandingParts,
+    ) -> PairLandings:
+        made = build_landings(store, find_lane, tell, publish, parts)
+        if built is not None:
+            built.append(made)
+        return made
 
     def find_side(workspace_id: str) -> PairSide:
         tasks = Tasks(TaskBoard(), no_publish)
@@ -1202,7 +1222,9 @@ def pairs_over(landed: Landings) -> TaskPairs:
         side = PairSide(workspace_id, "s1", None, "proven", tasks, no_publish, ROLES, *IDLE)
         return replace(side, lane=lane)
 
-    return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
+    return TaskPairs(
+        landed.store, find_side, parts=LandingParts(no_wait, make_landings=make_landings)
+    )
 
 
 IDLE = (lambda _: None, find_no_refusal)
@@ -1275,17 +1297,18 @@ async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
 async def test_a_pair_escalated_by_a_revision_after_only_its_provider_landed_forgets_it() -> None:
     landed = await landings_of()
     landed.client.reasons = [LANDING_HALTED]
-    pairs = pairs_over(landed)
+    built: list[PairLandings] = []
+    pairs = pairs_over(landed, built)
     await pairs.note_parked(API)
     await pairs.note_parked(CLIENT)
     await eventually(lambda: landed.api.landed == ["1"] and landed.state == "working")
     assert await quiet_within(1.0)
-    assert pairs.has_landed_sides(PAIR.id)
+    assert built[0].has_landed_sides(PAIR.id)
 
     await pairs.revise(PAIR.owner_workspace_id, REVISION, 1)
 
     assert landed.state == "escalated"
-    assert not pairs.has_landed_sides(PAIR.id)
+    assert not built[0].has_landed_sides(PAIR.id)
     await pairs.close()
 
 
