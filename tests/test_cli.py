@@ -63,7 +63,7 @@ from orbit.agent.application.run_mounts import MountSite
 from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
 from orbit.agent.domain.habitat_settings import HabitatConfig, word_no_runner
-from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
 from orbit.agent.domain.reviews import ReviewLimits
@@ -566,6 +566,36 @@ def test_chat_exits_1_saying_how_to_start_a_runner_when_none_answers(
 ) -> None:
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", RunnerClient)
     socket = tmp_path / "none.sock"
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(f'[habitats]\nrunner = "unix://{socket}"\n')
+    result = runner.invoke(app, ["chat"])
+
+    assert result.exit_code == 1
+    assert result.stderr == word_no_runner(str(socket)) + "\n"
+    assert launched == []
+
+
+class SilentRuntime(LocalRuntime):
+    """A :class:`LocalRuntime` whose runner answers what it can give containers only after
+    :data:`SILENT_WAIT`, long after the CLI should have stopped waiting."""
+
+    async def find_capacity(self) -> Memory:
+        """:data:`LOCAL_CAPACITY`, once :data:`SILENT_WAIT` has passed."""
+        await asyncio.sleep(SILENT_WAIT)
+        return await super().find_capacity()
+
+
+SILENT_WAIT = 5
+
+
+def test_chat_exits_1_saying_how_to_start_a_runner_when_it_does_not_answer_in_time(
+    launched: list[WorkspaceHost], config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The stand-in answers late rather than never, so without the CLI's own wait the test
+    # fails by launching instead of hanging.
+    monkeypatch.setattr("orbit.cli.backend.RUNNER_WAIT", 0.05)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: SilentRuntime())
+    socket = tmp_path / "silent.sock"
     config_dir.mkdir()
     (config_dir / "config.toml").write_text(f'[habitats]\nrunner = "unix://{socket}"\n')
     result = runner.invoke(app, ["chat"])
