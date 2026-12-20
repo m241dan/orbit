@@ -203,7 +203,7 @@ class PairLandings:
         it's over. Called with :attr:`moving` held."""
         if is_pair_over(pair):
             self._landed.pop(pair.id, None)
-        integrating = start_integrating(pair, self._find_parked(pair))
+        integrating = start_integrating(pair, self._find_parked_or_landed(pair))
         if integrating is not None:
             await self._save(integrating)
         return integrating
@@ -223,8 +223,8 @@ class PairLandings:
         landed."""
         sides = (pair.provider, pair.consumer)
         landed = (
-            frozenset(ref for ref in sides if self._has_landed(ref))
-            if any(self._has_parked(ref) for ref in sides)
+            frozenset(ref for ref in sides if self._is_served_unparked(ref))
+            if any(self._is_parked_in_lane(ref) for ref in sides)
             else frozenset()
         )
         async with self._moving:
@@ -233,28 +233,30 @@ class PairLandings:
             await self._save(pair)
         await self.note_parked(pair.provider)
 
-    def _has_parked(self, ref: TaskRef) -> bool:
+    def _is_parked_in_lane(self, ref: TaskRef) -> bool:
         """Whether ``ref``'s lane is served with work parked for it."""
         lane = self._find_lane(ref)
         return lane is not None and lane.is_parked(ref.task_id)
 
-    def _has_landed(self, ref: TaskRef) -> bool:
+    def _is_served_unparked(self, ref: TaskRef) -> bool:
         """Whether ``ref``'s lane is served with no work parked for it, as once it landed."""
-        lane = self._find_lane(ref)
-        return lane is not None and not lane.is_parked(ref.task_id)
+        return self._find_lane(ref) is not None and not self._is_parked_in_lane(ref)
 
     async def close(self) -> None:
         """Stop every pair's check and landing, and wait for them to end."""
         await self._jobs.close()
 
-    def _find_parked(self, pair: TaskPair) -> tuple[bool, bool]:
+    def _find_parked_or_landed(self, pair: TaskPair) -> tuple[bool, bool]:
         """Whether each of ``pair``'s sides, provider first, has its work parked or landed."""
-        return (self._is_parked(pair, pair.provider), self._is_parked(pair, pair.consumer))
+        return (
+            self._is_parked_or_landed(pair, pair.provider),
+            self._is_parked_or_landed(pair, pair.consumer),
+        )
 
-    def _is_parked(self, pair: TaskPair, ref: TaskRef) -> bool:
-        """Whether ``pair``'s side ``ref`` has its work parked in its lane, or landed."""
-        lane = self._find_lane(ref)
-        return self._is_landed(pair, ref) or (lane is not None and lane.is_parked(ref.task_id))
+    def _is_parked_or_landed(self, pair: TaskPair, ref: TaskRef) -> bool:
+        """Whether ``pair``'s side ``ref`` is remembered as landed, or its lane is served with
+        work parked for it."""
+        return self._is_landed(pair, ref) or self._is_parked_in_lane(ref)
 
     def _is_landed(self, pair: TaskPair, ref: TaskRef) -> bool:
         """Whether ``pair``'s side ``ref`` is remembered as landed."""
@@ -349,8 +351,7 @@ class PairLandings:
             return None
         self._held.discard(pair.id)
         self._noted.discard(pair.id)
-        kept = await self._store.load_pair(pair.id)
-        return await self._integrate(pair if kept is None else kept)
+        return await self._integrate(await self._load_kept(pair))
 
     async def _recover(
         self, pair: TaskPair, error: TreeFailed | StoreFailed, retries: int
@@ -378,8 +379,7 @@ class PairLandings:
         does, once both its sides' work is still parked, or landed; none otherwise."""
         await self._sleep(delay)
         async with self._moving:
-            kept = await self._store.load_pair(pair.id)
-            return await self._integrate(pair if kept is None else kept)
+            return await self._integrate(await self._load_kept(pair))
 
     async def _check_then_land(self, pair: TaskPair) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
@@ -422,7 +422,7 @@ class PairLandings:
             return
         for ref in (pair.provider, pair.consumer):
             lane = self._find_lane(ref)
-            if lane is not None and lane.is_parked(ref.task_id):
+            if lane is not None and self._is_parked_in_lane(ref):
                 await lane.queue_fix(ref.task_id, word_integration_fix(failed, ref.workspace_id))
 
     async def _land(self, pair: TaskPair) -> None:
@@ -492,7 +492,7 @@ class PairLandings:
         halt or a hold on merges needs none, as its lane tells the pair it's parked again once
         they lift."""
         lane = self._find_lane(ref)
-        if lane is not None and lane.is_parked(ref.task_id) and is_mended_by_fix(reason):
+        if lane is not None and self._is_parked_in_lane(ref) and is_mended_by_fix(reason):
             await lane.queue_fix(ref.task_id, word_landing_fix(reason))
 
     async def _move_through(self, pair: TaskPair, states: tuple[PairState, ...]) -> TaskPair | None:
