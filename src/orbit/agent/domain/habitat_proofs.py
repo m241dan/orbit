@@ -65,11 +65,6 @@ def choose_checkout_modes(proof: ProofSteps, setup: Setup | None) -> tuple[Mount
     return tuple("writable" if index < setups else "overlay" for index in range(len(proof.steps)))
 
 
-PROOF_USER = "0:0"
-"""The user proof containers run as: the image's root, so what setup writes in the checkout
-stays orbit's, until user namespaces map another."""
-
-
 @dataclass(frozen=True)
 class ProofMounts:
     """What a proof container mounts: the proof ``checkout``, as ``mode`` says, and the
@@ -103,13 +98,13 @@ def choose_test_access(config: HabitatConfig | None) -> TestAccess:
 
 def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> ContainerSpec:
     """The container a step proving ``run``'s workspace's slice ``image`` runs in: a check's,
-    as :data:`PROOF_USER`, with ``mounts``, on the workspace's run network alone, with the
-    image's own environment and ``run``'s variables, at most its memory when set, labelled as a
-    run of its orbit, as :func:`label_run` says, and with the workspace, asking for the test
-    Podman as ``run`` does."""
+    as the mapped user, as a verification step's is, with ``mounts``, on the workspace's run
+    network alone, with the image's own environment and ``run``'s variables, at most its memory
+    when set, labelled as a run of its orbit, as :func:`label_run` says, and with the workspace,
+    asking for the test Podman as ``run`` does."""
     return ContainerSpec(
         image=image,
-        user=PROOF_USER,
+        user="0:0",
         binds=(
             BindMount(mounts.checkout, mounts.checkout, mounts.mode),
             BindMount(mounts.mirror, mounts.mirror, "read-only"),
@@ -119,6 +114,7 @@ def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> Container
         memory=run.memory,
         cpus=None,
         labels={WORKSPACE_LABEL: run.workspace_id, **label_run(run.orbit_id)},
+        identity="mapped",
         kind="check",
         test_access=run.test_access,
     )

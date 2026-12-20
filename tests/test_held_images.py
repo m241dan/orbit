@@ -167,6 +167,16 @@ def rebuilt_on_new_images(runtime: FakeBuildRuntime) -> None:
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
 
 
+def find_step_images(runtime: FakeBuildRuntime) -> list[str]:
+    """The images ``runtime`` started containers on :data:`CHECKOUT` from, in order: the steps',
+    as a proof's mount a checkout of its own."""
+    return [
+        spec.image
+        for _, spec in runtime.started
+        if any(bind.source == CHECKOUT for bind in spec.binds)
+    ]
+
+
 async def test_a_verification_keeps_its_slice_as_a_rebuild_between_its_steps_supersedes_it() -> (
     None
 ):
@@ -185,8 +195,7 @@ async def test_a_verification_keeps_its_slice_as_a_rebuild_between_its_steps_sup
 
     assert outcome.status == "completed"
     assert [run.name for run in steps.runs] == ["Lint", "Tests"]
-    ran = [spec.image for _, spec in runtime.started if spec.identity == "mapped"]
-    assert ran == [SLICE_ID, SLICE_ID]  # The rebuild's proof containers run as the image's user.
+    assert find_step_images(runtime) == [SLICE_ID, SLICE_ID]
 
 
 async def test_a_slice_a_finished_run_held_goes_with_the_next_removal() -> None:
@@ -246,8 +255,7 @@ async def test_a_recheck_keeps_its_slice_as_a_rebuild_between_its_steps_supersed
 
     assert await asyncio.wait_for(checking, 10) is None
     assert [run.name for run in steps.runs] == ["Lint", "Tests"]
-    ran = [spec.image for _, spec in runtime.started if spec.identity == "mapped"]
-    assert ran == [SLICE_ID, SLICE_ID]
+    assert find_step_images(runtime) == [SLICE_ID, SLICE_ID]
 
 
 def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:

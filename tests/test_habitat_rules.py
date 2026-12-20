@@ -818,7 +818,7 @@ def test_without_setup_every_check_mounts_the_proof_checkout_as_an_overlay() -> 
 PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
 
 
-def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_only() -> None:
+def test_a_proof_container_runs_mapped_on_the_run_network_with_the_mirror_read_only() -> None:
     mounts = ProofMounts("/state/checkouts/w1/proof-1", "/state/mirrors/w1.git", "overlay")
     run = StepRun("w1", "serve-1", convert_megabytes(4096), PROXIED)
     assert build_proof_spec(run, "sha256:slice", mounts) == ContainerSpec(
@@ -833,6 +833,7 @@ def test_a_proof_container_runs_as_root_on_the_run_network_with_the_mirror_read_
         memory=convert_megabytes(4096),
         cpus=None,
         labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
+        identity="mapped",
         kind="check",
     )
 

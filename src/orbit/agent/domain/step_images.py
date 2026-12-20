@@ -80,4 +80,4 @@ def build_step_spec(
     ``binds``, on the workspace's run network alone, with ``run``'s variables and at most its
     memory when set, labelled as a run of its orbit and with the workspace."""
     spec = build_proof_spec(run, digest, mounts)
-    return replace(spec, identity="mapped", binds=(*spec.binds, *binds))
+    return replace(spec, binds=(*spec.binds, *binds))
