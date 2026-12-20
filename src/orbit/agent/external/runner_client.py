@@ -80,9 +80,8 @@ command."""
 
 
 class RunnerClient:
-    """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``, the
-    streams of the commands it spawns reading lines of up to ``limit`` bytes and holding back
-    the runner while more than twice that waits unread, as a host process's pipes would."""
+    """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``, a
+    build's output handed on in lines of up to ``limit`` bytes."""
 
     def __init__(self, socket_path: Path, limit: int = STREAM_LIMIT) -> None:
         self._socket_path = socket_path
@@ -123,11 +122,17 @@ class RunnerClient:
 
     @contextlib.asynccontextmanager
     async def spawn(
-        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+        self,
+        container_id: str,
+        command: Sequence[str],
+        cwd: str,
+        env: Mapping[str, str],
+        limit: int = STREAM_LIMIT,
     ) -> AsyncIterator[RunnerProcess]:
         """``command`` running in the runner's container ``container_id``, in ``cwd`` with the
-        variables ``env``; leaving the block while it runs ends the session, which the runner
-        answers by killing it, and waits a while for the runner to close the connection.
+        variables ``env``, its streams reading lines of up to ``limit`` bytes; leaving the block
+        while it runs ends the session, which the runner answers by killing it, and waits a
+        while for the runner to close the connection.
 
         Raises ``RuntimeFailed`` when the runner doesn't answer; the process's ``wait`` and
         ``communicate`` raise it when the runner refuses or fails the command.
@@ -142,7 +147,7 @@ class RunnerClient:
                 env=dict(env),
             )
             writer.write(encode_frame(request))
-            process = RunnerProcess(reader, writer, self._socket_path, self._limit)
+            process = RunnerProcess(reader, writer, self._socket_path, limit)
             try:
                 yield process
             finally:

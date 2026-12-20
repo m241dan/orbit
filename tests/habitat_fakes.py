@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import (
+    STREAM_LIMIT,
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
@@ -85,12 +86,14 @@ class Answer:
 @dataclass(frozen=True)
 class Spawned:
     """A command a fake runtime was asked to spawn: ``command``, in the container
-    ``container_id``, in ``cwd``, with the variables ``env``."""
+    ``container_id``, in ``cwd``, with the variables ``env``, its streams reading lines of up
+    to ``limit`` bytes."""
 
     container_id: str
     command: tuple[str, ...]
     cwd: str
     env: Mapping[str, str]
+    limit: int
 
 
 Answers = Callable[[Spawned], Answer]
@@ -240,11 +243,16 @@ class FakeBuildRuntime:
 
     @contextlib.asynccontextmanager
     async def spawn(
-        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+        self,
+        container_id: str,
+        command: Sequence[str],
+        cwd: str,
+        env: Mapping[str, str],
+        limit: int = STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
         if self.answers is None:
             raise RuntimeFailed("the fake runtime runs no commands")
-        spawned = Spawned(container_id, tuple(command), cwd, dict(env))
+        spawned = Spawned(container_id, tuple(command), cwd, dict(env), limit)
         self.spawned.append(spawned)
         process = AnsweredProcess(self.answers(spawned))
         try:

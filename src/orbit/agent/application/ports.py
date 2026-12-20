@@ -480,10 +480,16 @@ class HabitatRuntime(Protocol):
         ...
 
     def spawn(
-        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+        self,
+        container_id: str,
+        command: Sequence[str],
+        cwd: str,
+        env: Mapping[str, str],
+        limit: int = STREAM_LIMIT,
     ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` running in the container ``container_id``, in ``cwd`` with the variables
-        ``env``, its stdin, stdout and stderr piped; leaving the block kills it if it still runs.
+        ``env``, its stdin, stdout and stderr piped, its streams reading lines of up to ``limit``
+        bytes; leaving the block kills it if it still runs.
 
         Raises :class:`RuntimeFailed` when the runtime doesn't answer; the process's
         ``wait`` and ``communicate`` raise it when the command was refused or failed.

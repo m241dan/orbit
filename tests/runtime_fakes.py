@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
+    STREAM_LIMIT,
     ContainerInfo,
     ProcessInput,
     RunningProcess,
@@ -26,12 +27,14 @@ from tests.spawner_fakes import spawn_here
 @dataclass(frozen=True)
 class ContainerSpawn:
     """A command the runtime was asked to start: ``command`` in the container ``container_id``,
-    in its directory ``cwd``, with the variables ``env``."""
+    in its directory ``cwd``, with the variables ``env``, its streams reading lines of up to
+    ``limit`` bytes."""
 
     container_id: str
     command: tuple[str, ...]
     cwd: str
     env: Mapping[str, str]
+    limit: int
 
 
 class FailingProcess:
@@ -101,14 +104,19 @@ class FakeHabitatRuntime:
 
     @contextlib.asynccontextmanager
     async def spawn(
-        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+        self,
+        container_id: str,
+        command: Sequence[str],
+        cwd: str,
+        env: Mapping[str, str],
+        limit: int = STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
         """Record the command, then start it on the machine running the tests, or fail to start
         it."""
-        self.spawns.append(ContainerSpawn(container_id, tuple(command), cwd, env))
+        self.spawns.append(ContainerSpawn(container_id, tuple(command), cwd, env, limit))
         if self.failure is not None:
             raise RuntimeFailed(self.failure)
-        options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1)
+        options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1, limit=limit)
         async with spawn_here(command, options) as process:
             yielded = (
                 process

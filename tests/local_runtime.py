@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
+    STREAM_LIMIT,
     ContainerInfo,
     RunningProcess,
     RuntimeFailed,
@@ -102,9 +103,15 @@ class LocalRuntime:
 
     @contextlib.asynccontextmanager
     async def spawn(
-        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+        self,
+        container_id: str,
+        command: Sequence[str],
+        cwd: str,
+        env: Mapping[str, str],
+        limit: int = STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
-        """``command`` running here, in ``cwd``, as the container ``container_id``'s.
+        """``command`` running here, in ``cwd``, as the container ``container_id``'s, its
+        streams reading lines of up to ``limit`` bytes.
 
         Raises :class:`RuntimeFailed` for a container it doesn't hold, and for a command that
         can't start."""
@@ -120,6 +127,7 @@ class LocalRuntime:
             stdin=-1,
             stdout=-1,
             stderr=-1,
+            limit=limit,
         )
         async with contextlib.AsyncExitStack() as stack:
             try:

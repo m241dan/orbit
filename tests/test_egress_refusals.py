@@ -18,7 +18,7 @@ from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
-from tests.habitat_fakes import FakeBuildRuntime
+from tests.habitat_fakes import Answer, FakeBuildRuntime
 from tests.telemetry_helpers import Traced
 
 TURN_LABELS = {WORKSPACE_LABEL: "w1", TASK_LABEL: "T7", ROLE_LABEL: "coder"}
@@ -120,6 +120,17 @@ async def test_the_runtime_passes_everything_else_on() -> None:
     with pytest.raises(RuntimeFailed):
         async with runtime.spawn("container-1", ["true"], "/", {}):
             pass
+
+
+async def test_the_runtime_spawns_with_the_line_limit_it_is_given() -> None:
+    fake = FakeBuildRuntime()
+    fake.answers = lambda spawned: Answer(0)
+    runtime = AddressingRuntime(fake, RunAddresses())
+
+    async with runtime.spawn("container-1", ["true"], "/", {}, 4096) as process:
+        await process.wait()
+
+    assert [spawned.limit for spawned in fake.spawned] == [4096]
 
 
 def test_a_refusal_from_a_known_run_is_an_event_naming_its_task() -> None:

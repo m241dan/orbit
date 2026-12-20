@@ -868,7 +868,7 @@ async def test_communicate_reads_held_back_stderr_whole(tmp_path: Path) -> None:
 
     async with (
         flooding(socket_path, StderrFrame),
-        RunnerClient(socket_path, limit=CHUNK).spawn("own", ["yes"], "/", {}) as process,
+        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, CHUNK) as process,
     ):
         output = await asyncio.wait_for(process.communicate(), WAIT)
 
@@ -881,7 +881,7 @@ async def test_communicate_reads_held_back_output_whole(tmp_path: Path) -> None:
 
     async with (
         flooding(socket_path),
-        RunnerClient(socket_path, limit=CHUNK).spawn("own", ["yes"], "/", {}) as process,
+        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, CHUNK) as process,
     ):
         output = await asyncio.wait_for(process.communicate(), WAIT)
 
@@ -910,7 +910,7 @@ async def test_leaving_the_block_right_after_reading_held_back_output_ends_promp
 
     async with flooding(socket_path):
         async with asyncio.timeout(END_WAIT / 2):
-            async with RunnerClient(socket_path, limit=1).spawn("own", ["yes"], "/", {}) as process:
+            async with RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, 1) as process:
                 assert process.stdout is not None
                 first = await process.stdout.readexactly(len(FLOOD))
 
@@ -929,7 +929,7 @@ async def test_a_line_longer_than_the_clients_limit_fails_to_read(tmp_path: Path
 
     async with (
         answering(socket_path, answer),
-        RunnerClient(socket_path, limit=1024).spawn("own", ["cat"], "/", {}) as process,
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}, 1024) as process,
     ):
         assert process.stdout is not None
         with pytest.raises(ValueError, match="limit"):
@@ -950,6 +950,26 @@ async def test_a_line_within_the_default_limit_reads_whole(tmp_path: Path) -> No
         line = await asyncio.wait_for(process.stdout.readline(), WAIT)
 
     assert line == LONG_LINE
+
+
+async def test_a_line_longer_than_the_default_limit_reads_whole_within_the_spawns_limit(
+    tmp_path: Path,
+) -> None:
+    socket_path = tmp_path / "r.sock"
+    longer = b"x" * (STREAM_LIMIT * 2) + b"\n"
+    pieces = [longer[start : start + CHUNK] for start in range(0, len(longer), CHUNK)]
+    answer = b"".join(
+        encode_frame(StdoutFrame(frame="stdout", data=piece)) for piece in pieces
+    ) + encode_frame(ExitedFrame(frame="exited", status=0))
+
+    async with (
+        answering(socket_path, answer),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}, STREAM_LIMIT * 4) as process,
+    ):
+        assert process.stdout is not None
+        line = await asyncio.wait_for(process.stdout.readline(), WAIT)
+
+    assert line == longer
 
 
 class Dropping(asyncio.WriteTransport):

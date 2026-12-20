@@ -494,10 +494,12 @@ started on the host: its `stdout` and `stderr` are streams fed from the runner's
 to its `stdin` sends `stdin` frames of at most 64 KiB and closing it sends `close_stdin`,
 `send_signal` sends a `signal` frame (one of the six the runner forwards), and `wait()` returns
 the `exited` status, or raises `RuntimeFailed` when the runner refused or failed the command.
-The streams read lines of up to `limit` bytes, a `RunnerClient` argument defaulting to
-`STREAM_LIMIT` (64 KiB) as `SpawnOptions.limit` does on the host, and the client stops reading
-the session's frames while more than twice that waits unread in either stream, until the caller
-reads it down. The socket's flow control then holds back the runner's `drain`, and through it
+The streams read lines of up to `limit` bytes, a `spawn` argument defaulting to `STREAM_LIMIT`
+(64 KiB) as `SpawnOptions.limit` does on the host; `ContainerSpawner` passes `SpawnOptions.limit`
+on, so an agent's CLI, whose turn asks for `LINE_LIMIT` (64 MiB), reads the same long lines in a
+container as beside orbit. `RunnerClient`'s own `limit` cuts only a build's output into lines.
+The client stops reading the session's frames while more than twice that waits unread in either
+stream, until the caller reads it down. The socket's flow control then holds back the runner's `drain`, and through it
 the command's pipe, so a command writing more than its caller reads blocks as it would on the
 host rather than piling its output up in orbit's memory. `communicate` reads both streams at
 once, so it never stalls that way.

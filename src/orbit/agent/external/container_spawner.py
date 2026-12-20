@@ -24,12 +24,14 @@ class ContainerSpawner:
     ) -> AsyncIterator[RunningProcess]:
         """``command`` started in ``place`` as :class:`~orbit.agent.application.ports.Spawner`
         says: in the container ``place`` names, in its directory, with ``options``'
-        environment, its streams piped.
+        environment, its streams piped and reading lines of up to its limit.
 
         Raises ``OSError`` with the runtime's message when it fails to start it, whether as the
         block opens or, as the runner answers an exec only once it's waited on, inside it.
         """
-        started = self.runtime.spawn(place.container_id, command, place.cwd, options.env)
+        started = self.runtime.spawn(
+            place.container_id, command, place.cwd, options.env, options.limit
+        )
         async with contextlib.AsyncExitStack() as stack:
             try:
                 process = await stack.enter_async_context(started)
