@@ -11,7 +11,8 @@ covers:
 Sends commands and renders events. Imports only `orbit.protocol`; `orbit.tracing`, to trace
 the user's actions with the `Telemetry` the app is given; `orbit.wording`, for the words it
 shares with the backend's domain; `orbit.execution`, whose `stop` ends the event stream's
-task; and `orbit`'s own `__version__`. The import contracts keep it apart from `orbit.agent`,
+task and whose `ignore_change` is `SessionsHost`'s default for
+hearing that the frontend moved; and `orbit`'s own `__version__`. The import contracts keep it apart from `orbit.agent`,
 `orbit.headless`, `orbit.client`, `orbit.profiling` and `orbit.web`.
 `view` holds its decisions and doesn't import Textual: `frontend` is the `Frontend` the app
 hands everything but Textual's part to (what it shows of each event, what the keys and prompts

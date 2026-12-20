@@ -32,9 +32,10 @@ each container's commands carry a process tag of their own, so `stop` kills what
 `find_capacity` gives more memory than any test asks for; pods run their containers the same way.
 
 It passes the contract tests the runtimes share, in `tests/test_habitat_runtime_contract.py`:
-containers listed by their labels until stopped or pruned, a pod's stopped with it, and a
-command reporting what it prints and how it exits, on `LocalRuntime`, `FakeBuildRuntime` and
-`FakeHabitatRuntime` alike.
+containers listed by their labels until stopped or pruned and a pod's stopped with it, on the
+runtimes that start containers (`CONTAINING`: `LocalRuntime` and `FakeBuildRuntime`), and a
+command reporting what it prints and how it exits, on those and `FakeHabitatRuntime` too
+(`RUNNING`).
 
 ## The shared factories
 
