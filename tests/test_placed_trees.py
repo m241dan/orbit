@@ -11,7 +11,7 @@ from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring
-from orbit.cli.backend import Backend, UserConfig, build_maker
+from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime, build_maker
 
 FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 
@@ -25,7 +25,7 @@ async def test_run_containers_have_the_habitats_memory_limit(
 ) -> None:
     habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock", memory_mb=memory_mb)
     user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
-    make = build_maker(FLAGS, user, pick_session=False)
+    make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
     configuring = Configuring(user.directory, worktree=True)
     source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
     with ExitStack() as stack:

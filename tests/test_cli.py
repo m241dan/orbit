@@ -2171,7 +2171,7 @@ def test_chat_starts_processes_through_the_configured_runner(
     assert isinstance(step_spawner, ContainerSpawner)
     assert isinstance(step_spawner.runtime, AddressingRuntime)
     assert step_spawner.runtime._runtime is runtime
-    assert set(sockets) == {Path("/tmp/orbit-test/runner.sock")}
+    assert sockets == [Path("/tmp/orbit-test/runner.sock")]
     [parts] = host_parts
     assert parts.habitat_runtime is step_spawner.runtime
 

@@ -16,6 +16,8 @@ from orbit.agent import (
     Cloner,
     Configuring,
     ControlPlane,
+    HabitatRuntime,
+    LockHold,
     PlaneParts,
     ServedWorkspace,
     ServedWorkspaces,
@@ -32,7 +34,7 @@ from orbit.cli.backend import (
     build_maker,
     build_usage_source,
     check_runner,
-    choose_registries,
+    choose_habitat_parts,
     load_user_config,
     open_store,
 )
@@ -40,20 +42,22 @@ from orbit.cli.errors import exit_on
 
 
 def _workspaces(
+    # #lizard forgives(parameter_count): Entry wires the workspaces from each of these.
     stack: ExitStack,
     flags: Backend,
     store: SqliteStore,
     user: UserConfig,
+    runtime: HabitatRuntime,
     clone_dir: Path,
 ) -> ServedWorkspaces:
     """The workspaces ``orbit serve`` serves from the ``store``, each configured over the
-    ``user`` config, with its host made as ``flags`` ask, keeping its sessions as the ``user``
+    ``user`` config, with its host made as ``flags`` ask, its processes starting in
+    ``runtime``'s containers, keeping its sessions as the ``user``
     config says, and its lock held until it's removed or ``stack`` closes, those added by URL
     cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes, and
     those purged removed from the habitat runtime too."""
-    make = build_maker(flags, user, pick_session=False)
+    make = build_maker(flags, user, runtime, pick_session=False)
     configuring = Configuring(user.directory, worktree=True, runtime=flags.runtime)
-    runtime = build_habitat_runtime(user.habitats)
     cloner = Cloner(clone_dir)
     source = ServedWorkspaces(store, make, cloner, configuring=configuring, runtime=runtime)
     stack.callback(source.drop_clones)
@@ -98,12 +102,15 @@ def serve_workspaces(
     """
     orbit_id = name_orbit("serve", str(state))
     user = load_user_config(user_config)
-    check_runner(user.habitats)
+    runtime = build_habitat_runtime(user.habitats)
+    check_runner(runtime, user.habitats)
     usage_source = build_usage_source(flags)
     with ExitStack() as stack:
         store = open_store(state)
         stack.callback(lambda: asyncio.run(store.close()))
-        source = _workspaces(stack, replace(flags, orbit_id=orbit_id), store, user, clone_dir)
+        source = _workspaces(
+            stack, replace(flags, orbit_id=orbit_id), store, user, runtime, clone_dir
+        )
         # Those added are served first, so restoring flags them and doesn't serve them twice.
         served = [_added(source, root) for root in dict.fromkeys(added)] + _restore_earlier(source)
         workspaces = tuple(workspace for workspace, _ in served)
@@ -111,16 +118,16 @@ def serve_workspaces(
 
         def build(browsing: Browsing) -> ControlPlane:
             hosts = [make() for make in makers]
-            runtime = build_habitat_runtime(user.habitats)
+            habitat = choose_habitat_parts(runtime, user, LockHold.HELD)
             parts = PlaneParts(
                 mark=store,
                 ledger=store,
                 batches=store,
                 pairs=store,
                 free_memory=read_available_memory,
-                container_capacity=runtime.find_capacity,
-                prune_containers=runtime.prune,
-                configure_registries=choose_registries(runtime, user),
+                container_capacity=habitat.container_capacity,
+                prune_containers=habitat.prune_containers,
+                configure_registries=habitat.configure_registries,
                 orbit_id=orbit_id,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,

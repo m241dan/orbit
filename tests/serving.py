@@ -6,7 +6,7 @@ from pathlib import Path
 
 from orbit.agent import ControlPlane, SqliteStore, StorageSettings
 from orbit.agent.application.connection import SessionConnection
-from orbit.cli.backend import Backend, UserConfig
+from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime
 from orbit.cli.served import _workspaces
 from orbit.protocol import Event
 from tests.connection_helpers import taken
@@ -27,7 +27,8 @@ def serving(
 ) -> ControlPlane:
     """A control plane serving no workspace yet, cloning into ``clones``, its workspaces' hosts
     made as ``flags`` ask over the ``user`` config."""
-    return ControlPlane(workspaces=_workspaces(stack, flags, store, user, clones))
+    runtime = build_habitat_runtime(user.habitats)
+    return ControlPlane(workspaces=_workspaces(stack, flags, store, user, runtime, clones))
 
 
 async def until(connection: SessionConnection, kind: type[Event]) -> list[Event]:

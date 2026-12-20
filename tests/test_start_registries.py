@@ -9,11 +9,12 @@ from pathlib import Path
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.habitat_parts import LockHold
 from orbit.agent.domain.containers import name_orbit
 from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
 from orbit.agent.domain.registries_conf import RegistryPlan, build_registry_plan
 from orbit.agent.domain.storage import StorageSettings
-from orbit.cli.backend import UserConfig, choose_registries
+from orbit.cli.backend import UserConfig, choose_habitat_parts
 from orbit.tracing import SpanName
 from tests.habitat_fakes import FakeBuildRuntime
 from tests.telemetry_helpers import Traced
@@ -90,7 +91,7 @@ async def test_the_cli_gives_the_runtime_the_users_images_in_its_network_mode(
     user = UserConfig(tmp_path, StorageSettings(), HabitatSettings(network="mirrors-only"), images)
     runtime = FakeBuildRuntime()
 
-    configure = choose_registries(runtime, user)
+    configure = choose_habitat_parts(runtime, user, LockHold.HELD).configure_registries
     assert configure is not None
     await configure()
 

@@ -2,7 +2,6 @@
 share."""
 
 import asyncio
-import functools
 import secrets
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -19,7 +18,6 @@ from orbit.agent import (
     BootstrapSlices,
     CheckoutCoderTree,
     ConfigError,
-    ConfigureRegistries,
     Configuring,
     ContainerSpawner,
     ContractFiles,
@@ -34,6 +32,7 @@ from orbit.agent import (
     GitCoderTree,
     GitMirror,
     HabitatCheckouts,
+    HabitatParts,
     HabitatRuntime,
     HabitatSettings,
     HostMaker,
@@ -44,6 +43,7 @@ from orbit.agent import (
     ImageSettings,
     LayeredCredentials,
     LocalZone,
+    LockHold,
     McpHost,
     McpProxying,
     OpenedStore,
@@ -76,6 +76,7 @@ from orbit.agent import (
     WorkspaceLock,
     WorkspaceOwner,
     WorkspaceUnavailable,
+    build_habitat_parts,
     build_refusal_reports,
     build_registry_plan,
     build_step_runner,
@@ -251,7 +252,8 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     status 1 if no runner answers, as :func:`check_runner` says.
     """
     user = load_user_config(directories.user_config)
-    check_runner(user.habitats)
+    runtime = build_habitat_runtime(user.habitats)
+    check_runner(runtime, user.habitats)
     usage_source = build_usage_source(flags)
     # A chat reading a workspace another orbit holds takes a token of its own, so the lock's
     # next holder, pruning the holder's id as it starts, never removes this chat's runs.
@@ -260,7 +262,7 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     def name(workspace: ServedWorkspace) -> str:
         return name_chat(directories.state, workspace.lock, _find_reader(workspace, reader))
 
-    make = build_maker(flags, user, pick_session=pick_session, name=name)
+    make = build_maker(flags, user, runtime, pick_session=pick_session, name=name)
     store = open_store(directories.state)
     configuring = Configuring(user.directory, worktree=False, runtime=flags.runtime)
     try:
@@ -269,7 +271,8 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
         asyncio.run(store.close())
         raise
     served = opened.served
-    parts = _build_chat_parts(flags, store, user, served, name(served))
+    habitat = choose_habitat_parts(runtime, user, find_hold(served))
+    parts = _build_chat_parts(flags, store, habitat, name(served))
     return _InProcess(
         lambda: ControlPlane([opened.make()], usage_source, parts=parts),
         store,
@@ -293,25 +296,22 @@ def _find_reader(workspace: ServedWorkspace, reader: str) -> str | None:
     return None if workspace.owner is None else reader
 
 
+def find_hold(workspace: ServedWorkspace) -> LockHold:
+    """Whether this orbit holds ``workspace``'s lock or reads it while another orbit does."""
+    return LockHold.READ if workspace.owner is not None else LockHold.HELD
+
+
 def _build_chat_parts(
-    flags: Backend,
-    store: SqliteStore,
-    user: UserConfig,
-    served: ServedWorkspace,
-    orbit_id: str,
+    flags: Backend, store: SqliteStore, habitat: HabitatParts, orbit_id: str
 ) -> PlaneParts:
-    """The parts of the control plane of a chat over ``store`` with the ``user`` config, as
-    ``flags`` ask, its runs labelled ``orbit_id``, removing those its previous run left as it
-    starts, and making the user's registries the runtime's, only while it holds ``served``'s
-    lock."""
-    runtime = build_habitat_runtime(user.habitats)
-    owned = served.owner is None
+    """The parts of the control plane of a chat over ``store``, with its ``habitat`` parts, as
+    ``flags`` ask, its runs labelled ``orbit_id``."""
     return PlaneParts(
         ledger=store,
         pairs=store,
-        container_capacity=runtime.find_capacity,
-        prune_containers=runtime.prune if owned else None,
-        configure_registries=choose_registries(runtime, user) if owned else None,
+        container_capacity=habitat.container_capacity,
+        prune_containers=habitat.prune_containers,
+        configure_registries=habitat.configure_registries,
         orbit_id=orbit_id,
         telemetry=flags.telemetry,
         gauges=flags.gauges,
@@ -335,12 +335,14 @@ def _opened(
 def build_maker(
     flags: Backend,
     user: UserConfig,
+    runtime: HabitatRuntime,
     *,
     pick_session: bool,
     name: Callable[[ServedWorkspace], str] | None = None,
 ) -> HostMaker:
     """What gives, for a served workspace and its configuration, what builds its host as
-    ``flags`` ask, with the ``user`` config and the planner's depths orbit ships, listing the
+    ``flags`` ask, with the ``user`` config, its processes starting in ``runtime``'s containers,
+    and the planner's depths orbit ships, listing the
     saved sessions to pick from if ``pick_session``, its run containers labelled with the id
     ``name`` gives for the workspace, if given, or else with ``flags``'.
 
@@ -353,7 +355,9 @@ def build_maker(
     ) -> Callable[[OpenedStore], WorkspaceHost]:
         orbit_id = flags.orbit_id if name is None else name(workspace)
         backend = replace(flags, owner=workspace.owner, lock=workspace.lock, orbit_id=orbit_id)
-        return _host_maker(backend, workspace.root, config, user, depths, pick_session=pick_session)
+        return _host_maker(
+            backend, workspace.root, config, user, runtime, depths, pick_session=pick_session
+        )
 
     return make
 
@@ -364,6 +368,7 @@ def _host_maker(
     root: Path,
     config: OrbitConfig,
     user: UserConfig,
+    habitat_runtime: HabitatRuntime,
     depths: Mapping[PlannerDepth, str],
     *,
     pick_session: bool,
@@ -373,8 +378,8 @@ def _host_maker(
     its sessions as the ``user`` config's storage settings say, its coder working in a mirror
     checkout in a git repository and its habitat detected, and reading its planner's role again
     over it, telling the planner its ``depths``' texts, listing the saved sessions to pick from
-    if ``pick_session``; its processes start in the habitat runtime's containers."""
-    runtime, reports = _note_run_addresses(build_habitat_runtime(user.habitats), backend.telemetry)
+    if ``pick_session``; its processes start in ``habitat_runtime``'s containers."""
+    runtime, reports = _note_run_addresses(habitat_runtime, backend.telemetry)
     spawner = ContainerSpawner(runtime)
     verification = _verification(config, spawner)
     agents = replace(
@@ -432,13 +437,12 @@ def build_habitat_runtime(habitats: HabitatSettings) -> HabitatRuntime:
     return RunnerClient(Path(find_runner_socket(habitats.runner)))
 
 
-def check_runner(habitats: HabitatSettings) -> None:
-    """Make sure the runner at ``habitats``' socket answers, within :data:`RUNNER_WAIT`, as
-    every command that runs agents needs it.
+def check_runner(runtime: HabitatRuntime, habitats: HabitatSettings) -> None:
+    """Make sure ``runtime``, the runner at ``habitats``' socket, answers, within
+    :data:`RUNNER_WAIT`, as every command that runs agents needs it.
 
     Exits with status 1, saying where it looked and how to start one, if it doesn't.
     """
-    runtime = build_habitat_runtime(habitats)
     try:
         asyncio.run(_ask_runner(runtime))
     except RuntimeFailed, TimeoutError:
@@ -456,11 +460,12 @@ async def _ask_runner(runtime: HabitatRuntime) -> None:
         await runtime.find_capacity()
 
 
-def choose_registries(runtime: HabitatRuntime, user: UserConfig) -> ConfigureRegistries:
-    """What makes the registries ``user``'s ``[images]`` name, in its network mode,
-    ``runtime``'s."""
+def choose_habitat_parts(runtime: HabitatRuntime, user: UserConfig, hold: LockHold) -> HabitatParts:
+    """The habitat parts of a control plane over ``runtime``, as :func:`build_habitat_parts`
+    builds them while its orbit's lock is as ``hold`` says, the registries it sets those
+    ``user``'s ``[images]`` name, in its network mode."""
     plan = build_registry_plan(user.images, user.habitats.network)
-    return functools.partial(runtime.configure_registries, plan)
+    return build_habitat_parts(runtime, plan, hold)
 
 
 def _note_run_addresses(

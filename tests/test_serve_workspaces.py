@@ -64,7 +64,8 @@ def workspaces(
     config_dir: Path = NO_USER_CONFIG,
 ) -> ServedWorkspaces:
     user = UserConfig(config_dir, StorageSettings())
-    return _workspaces(stack, flags, store, user, store.state_dir / "workspaces")
+    runtime = backend.build_habitat_runtime(user.habitats)
+    return _workspaces(stack, flags, store, user, runtime, store.state_dir / "workspaces")
 
 
 def directory(tmp_path: Path, name: str = "repo") -> Path:

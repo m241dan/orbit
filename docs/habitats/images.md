@@ -5,6 +5,7 @@ description: The [images] table of your config.toml, chainguard and mirrors, and
 covers:
   - src/orbit/agent/domain/registries_conf.py
   - src/orbit/agent/application/registries.py
+  - src/orbit/agent/application/habitat_parts.py
 ---
 
 # Image registries
@@ -33,7 +34,10 @@ As `orbit serve` starts, once it has pruned its previous run's containers
 `orbit.agent.domain.registries_conf`. It sends the runner not the drop-in but its plan,
 `build_registry_plan`: each registry's mirrors and, in `mirrors-only`, the registries blocked, in a
 `configure_registries` request (see [The runner](runner.md#the-wire)). An in-process `orbit
-chat` holding its workspace's lock does the same. The runner checks every name in it, renders
+chat` holding its workspace's lock does the same; one reading a workspace whose lock another
+orbit holds neither prunes nor sends it. Both commands build these parts with one rule,
+`build_habitat_parts` in `orbit.agent.application.habitat_parts`, from the runtime, the plan
+and a `LockHold` (`held` or `read`). The runner checks every name in it, renders
 the same drop-in from it, `render_registry_plan`, and writes it, whole, to
 `/etc/containers/registries.conf.d/90-orbit.conf`, replacing the one there, which Podman reads
 on its next pull.

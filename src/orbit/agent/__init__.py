@@ -36,6 +36,7 @@ from orbit.agent.application.egress_refusals import (
 )
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
 from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.ports import (
     AgentLauncher,
@@ -310,6 +311,7 @@ __all__ = [
     "GitCoderTree",
     "GitMirror",
     "HabitatCheckouts",
+    "HabitatParts",
     "HabitatRuntime",
     "HabitatSettings",
     "HostMaker",
@@ -333,6 +335,7 @@ __all__ = [
     "LocalDiscoveryUnavailable",
     "LocalTls",
     "LocalZone",
+    "LockHold",
     "McpHost",
     "McpProxying",
     "MinimumVersion",
@@ -416,6 +419,7 @@ __all__ = [
     "WorkspaceUnavailable",
     "add_roles",
     "add_skills",
+    "build_habitat_parts",
     "build_refusal_reports",
     "build_registry_plan",
     "build_step_runner",

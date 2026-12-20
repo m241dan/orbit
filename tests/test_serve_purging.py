@@ -26,7 +26,7 @@ from orbit.agent.domain.purging import PurgeLosses
 from orbit.agent.external import served_workspaces
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
-from orbit.cli import served as served_cli
+from orbit.cli.backend import build_habitat_runtime
 from orbit.cli.served import _workspaces
 from orbit.protocol import (
     BUSY,
@@ -324,7 +324,8 @@ async def test_a_workspace_served_while_a_local_orbit_holds_its_lock_isnt_purged
 
 def source(stack: ExitStack, store: SqliteStore, tmp_path: Path) -> ServedWorkspaces:
     """The workspaces a server serves from ``store``, cloning into ``clones`` in ``tmp_path``."""
-    return _workspaces(stack, FLAGS, store, NO_USER_CONFIG, tmp_path / "clones")
+    runtime = build_habitat_runtime(NO_USER_CONFIG.habitats)
+    return _workspaces(stack, FLAGS, store, NO_USER_CONFIG, runtime, tmp_path / "clones")
 
 
 async def test_a_workspace_not_registered_would_lose_nothing_and_is_refused_purging(
@@ -354,7 +355,7 @@ def habitat_runtime(monkeypatch: pytest.MonkeyPatch) -> FakeBuildRuntime:
     """The habitat runtime a server built next is given, as if the user config enabled
     habitats."""
     runtime = FakeBuildRuntime()
-    monkeypatch.setattr(served_cli, "build_habitat_runtime", lambda _: runtime)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     return runtime
 
 
