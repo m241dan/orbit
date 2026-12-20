@@ -23,7 +23,7 @@ from orbit.agent.domain.usage_limits import Paused
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import output_tail
 from orbit.protocol.habitats import word_habitat_pause
-from orbit.wording import join_in_words, keep_head
+from orbit.wording import CUT_MARK, join_in_words, keep_head
 
 MAX_NEEDS = 20
 """The most needs one ``needs_habitat`` call may list."""
@@ -34,7 +34,6 @@ NEED_LIMIT = 200
 REASON_LIMIT = 2000
 """The most characters of a need's reason orbit keeps; a longer one is cut to this."""
 
-_CUT = "\n[… cut]"
 
 WaitState = Literal["paused", "rerunning"]
 """Where a habitat wait stands: ``paused``, the work lane waits for the habitat to gain what
@@ -108,7 +107,7 @@ def read_habitat_need(arguments: Mapping[str, Any]) -> HabitatNeed | ArgumentsRe
         return ArgumentsRefused(
             f"needs_habitat refused: {dotted(problem['loc'])}: {problem['msg']}"
         )
-    reason = keep_head(need.reason.strip(), REASON_LIMIT, _CUT)
+    reason = keep_head(need.reason.strip(), REASON_LIMIT, CUT_MARK)
     return HabitatNeed(tuple(dict.fromkeys(need.needs)), reason)
 
 
@@ -215,7 +214,7 @@ def make_tool_need(missing: MissingTool) -> HabitatNeed:
     for: the program, naming the step that used it, cut to :data:`NEED_LIMIT` as every need
     is, for the reason of the step's last output lines."""
     need = keep_head(f"the program {missing.program}, used by {missing.step.name}", NEED_LIMIT, "…")
-    reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, _CUT)
+    reason = keep_head("\n".join(output_tail(missing.output)), REASON_LIMIT, CUT_MARK)
     return HabitatNeed((need,), reason)
 
 

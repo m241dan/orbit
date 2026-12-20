@@ -3,6 +3,7 @@ what releasing merge holds leaves undone, what is said when no verification step
 configured, text from outside cleaned of control characters, a noun made plural unless its
 count is one, alone or after the count, a wait for free memory in GB, a commit's short form,
 text cut to a number of characters from its start or end or of UTF-8 bytes from its start,
+the marker ending text cut before an agent reads it,
 and text cut to a number of UTF-8
 bytes from both ends around a marker naming the size cut."""
 
@@ -11,6 +12,7 @@ import pytest
 from orbit.agent.domain.merge_holds import word_released
 from orbit.tui.view.confirm import release_message
 from orbit.wording import (
+    CUT_MARK,
     NO_STEPS_NOTE,
     counted,
     join_ends,
@@ -307,3 +309,7 @@ def test_joining_the_ends_drops_a_character_split_at_either_end() -> None:
     assert (
         join_ends(encoded[1:3], 7, encoded[:-1], "x_kb") == "a\n… 7 bytes cut by orbit's x_kb …\néa"
     )
+
+
+def test_cut_mark_is_a_line_saying_the_text_was_cut() -> None:
+    assert CUT_MARK == "\n[… cut]"

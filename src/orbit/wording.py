@@ -83,6 +83,10 @@ def strip_controls(text: str) -> str:
     return text.translate(_CLEANING)
 
 
+CUT_MARK = "\n[… cut]"
+"""The marker ending text cut before an agent reads it, such as a peer's message or a reason."""
+
+
 def keep_head(text: str, limit: int, marker: str) -> str:
     """``text`` whole if it's within ``limit`` characters, else its start and then ``marker``,
     ``limit`` characters in all; a ``marker`` longer than ``limit`` is cut to it."""
