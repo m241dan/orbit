@@ -90,7 +90,7 @@ path for every Podman call, so Podman reads exactly the file it checked; an empt
 `/dev/null` is, or a path that doesn't exist, sets nothing.
 
 The file holds registry tokens, so keep it owner-only (`chmod 600`). A file holding something
-that its group or others can read or write stops `orbit runner` with status 2, naming its path
+that gives its group or others any permission, execute included, stops `orbit runner` with status 2, naming its path
 and mode in octal. Like ssh with `authorized_keys`, the runner also checks every directory of the
 file's real path from `/` down: one its group or others can write to stops it, naming that
 directory and its mode, unless it has the sticky bit, as `/tmp` does (`chmod go-w` or

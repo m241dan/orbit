@@ -1883,7 +1883,10 @@ def test_the_runner_stage_starts_with_its_entry_script_as_root_keeping_podmans_s
 
 
 def test_the_containerfile_header_says_how_to_build_the_runner_image() -> None:
-    build = "podman build --target orbit-runner -t localhost/orbit-runner:latest ."
+    build = (
+        "podman build -f deploy/Containerfile --target orbit-runner"
+        " -t localhost/orbit-runner:latest ."
+    )
     assert build in CONTAINERFILE[: CONTAINERFILE.index("\nFROM ")]
 
 

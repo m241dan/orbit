@@ -27,6 +27,6 @@ def check_auth_file(given: str, entries: Sequence[PathEntry], runner_uid: int) -
 def word_unreadable_auth_file(path: str, reason: str) -> str:
     """Why the auth file at ``path`` is refused when the runner can't stat it, for ``reason``."""
     return (
-        f"--auth-file {path} can't be read ({reason}), so Podman would pull without its"
-        " registry logins: let the runner read it, or leave --auth-file out."
+        f"--auth-file {path} can't be stat'd ({reason}), so Podman would pull without its"
+        " registry logins: let the runner reach it, or leave --auth-file out."
     )

@@ -8,8 +8,9 @@ observability stack:
 - `compose.yaml` runs it over TLS with your projects folder, orbit's config and state, Claude
   Code's login and your git identity mounted in, beside `runner`, which runs every agent and check
   in a Podman of its own, sharing orbit's checkouts, homes, mirrors and contracts (`orbit serve`
-  refuses to start when the runner doesn't answer); nginx, the one way in, publishing orbit, Grafana and
-  OTLP over HTTP on the host's loopback alone; and the OpenTelemetry Collector, Tempo,
+  refuses to start when the runner doesn't answer); nginx, the one way in, publishing orbit (7433),
+  Grafana (3000), OTLP over HTTP (4318) and the web app, `orbit-web` (8433), on the host's
+  loopback alone; and the OpenTelemetry Collector, Tempo,
   Prometheus, Loki and Grafana its telemetry goes to, on internal networks orbit's agents can't
   reach the stores from.
 - `compose.habitat-dev.yaml` is an override for Orbit's own development on rootless podman: it adds

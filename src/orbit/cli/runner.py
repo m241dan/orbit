@@ -99,7 +99,8 @@ OwnerIdOption = Annotated[
         metavar="N",
         min=0,
         help="The id that owns the runner's roots as its Podman sees them; mapped containers run"
-        " their user as it. 0 for a rootful runner.",
+        " their user as it. 0 for a runner whose root is the owner's user in the default rootless"
+        " namespace.",
     ),
 ]
 

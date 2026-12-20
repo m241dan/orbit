@@ -112,8 +112,8 @@ def test_an_auth_file_its_group_or_others_reach_is_refused_by_path_and_mode(
     reason = check_auth_file(GIVEN, build_path(file_mode=mode), RUNNER)
 
     assert reason == (
-        f"--auth-file {GIVEN} is /srv/shared/private/auth.json, mode {worded}, so others can"
-        " read or write its registry logins: chmod 600 it."
+        f"--auth-file {GIVEN} is /srv/shared/private/auth.json, mode {worded}, so its group or"
+        " others have some permission on its registry logins: chmod 600 it."
     )
 
 
@@ -121,8 +121,8 @@ def test_an_auth_file_the_runner_cannot_stat_is_refused_by_path_and_reason() -> 
     reason = word_unreadable_auth_file("/root/auth.json", "Permission denied")
 
     assert reason == (
-        "--auth-file /root/auth.json can't be read (Permission denied), so Podman would pull"
-        " without its registry logins: let the runner read it, or leave --auth-file out."
+        "--auth-file /root/auth.json can't be stat'd (Permission denied), so Podman would pull"
+        " without its registry logins: let the runner reach it, or leave --auth-file out."
     )
 
 

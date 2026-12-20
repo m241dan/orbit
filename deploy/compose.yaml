@@ -12,9 +12,9 @@
 # `up` for `run`, and its `up` takes down the whole stack when the services it's given differ
 # from those running, as a profile's do. Always `up -d` the whole stack, too.
 #
-# nginx is the one way in, publishing orbit (7433), Grafana (3000) and OTLP over HTTP (4318) on the
-# host's loopback alone; reach them from another machine with
-# `ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>`. Only nginx, orbit and its runner
+# nginx is the one way in, publishing orbit (7433), Grafana (3000), OTLP over HTTP (4318) and the
+# web app, orbit-web (8433), on the host's loopback alone; reach them from another machine with
+# `ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 <server>`. Only nginx, orbit and its runner
 # have a way out; the other networks are internal, so orbit and the agents it runs reach the collector but no
 # store, and the stores reach nothing beyond the stack.
 #

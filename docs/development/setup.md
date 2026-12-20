@@ -9,6 +9,7 @@ covers:
   - okf-base.yaml
   - tests/test_parameter_limit.py
   - tests/real_podman.py
+  - deploy/compose.habitat-dev.yaml
   - .github/workflows/ci.yml
   - benchmarks/**
 ---

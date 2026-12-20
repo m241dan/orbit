@@ -73,7 +73,7 @@ The Containerfile has nine stages:
   container's processes out of its cgroup's root, enables the cpu, memory and pids controllers, and runs `orbit runner` with the
   container's command. Its Podman storage, `/var/lib/containers`, is a volume. It runs as root
   inside, the host's user in the default rootless namespace. Build it with
-  `podman build --target orbit-runner -t localhost/orbit-runner:latest .`.
+  `podman build -f deploy/Containerfile --target orbit-runner -t localhost/orbit-runner:latest .`.
 - `web-assets`, the web app, built on the `node` stage: `npm ci` from
   `web/package.json` and `web/package-lock.json` alone, in a layer of its own that stays cached
   until they change, without Playwright's browser, which only the browser tests need; then `web/`
@@ -95,8 +95,9 @@ The `orbit` image is orbit alone: it holds no toolchain and none of the tools ag
 [Habitats](../habitats/index.md)). `CHAINGUARD_REGISTRY` defaults to `cgr.dev/chainguard`, as
 does the `bootstrap` stage's, which pulls the same `wolfi-base`. Compose passes it from
 `ORBIT_CHAINGUARD_REGISTRY` (in `deploy/.env` or the shell), so a registry carrying Chainguard's
-images, such as a company mirror, can stand in for Chainguard's own. Images on a public base pull
-`:latest`.
+images, such as a company mirror, can stand in for Chainguard's own. Chainguard's images pull
+`:latest`; the Containerfile's other bases are pinned (`node:24-bookworm-slim`,
+`python:3.14-slim`, `debian:bookworm-slim`).
 
 Orbit runs on its own private Python under `/opt/orbit`: only its launcher goes on `PATH`. Orbit's
 Python runs isolated (`-I`) in the launcher and the healthchecks, so a `PYTHONPATH` or

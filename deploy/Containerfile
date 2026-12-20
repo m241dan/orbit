@@ -24,7 +24,7 @@
 #   that refuses rootful podman and enables cgroup controllers for the containers it starts. It
 #   runs as root inside, which is the host's user in the default rootless namespace. Build it with
 #   --target orbit-runner:
-#     podman build --target orbit-runner -t localhost/orbit-runner:latest .
+#     podman build -f deploy/Containerfile --target orbit-runner -t localhost/orbit-runner:latest .
 # - web-assets: the web app, built on node from web/ into /opt/orbit-web/assets.
 # - web: `orbit web` alone, the relay serving the web app to browsers and carrying their
 #   WebSockets to a control plane, on Debian with orbit's bundle and the web app's assets; build it

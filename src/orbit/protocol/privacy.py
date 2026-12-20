@@ -95,8 +95,8 @@ def _check_entry(secret: SecretFile, entry: PathEntry, reader_uid: int) -> str |
         return _check_directory(secret, entry)
     if is_too_open(entry.mode):
         return (
-            f"{secret.noun} is {entry.path}, mode {_word_mode(entry.mode)}, so others can read or"
-            f" write its {secret.contents}: chmod 600 it."
+            f"{secret.noun} is {entry.path}, mode {_word_mode(entry.mode)}, so its group or"
+            f" others have some permission on its {secret.contents}: chmod 600 it."
         )
     return None
 

@@ -100,5 +100,6 @@ def test_a_file_its_group_can_execute_is_refused_by_mode() -> None:
     entries = [PathEntry("/k", stat.S_IFREG | 0o610, READER)]
 
     assert check_private_path(SECRET, entries, READER) == (
-        "The key /k is /k, mode 0610, so others can read or write its signing key: chmod 600 it."
+        "The key /k is /k, mode 0610, so its group or others have some permission on its signing"
+        " key: chmod 600 it."
     )

@@ -53,8 +53,8 @@ answers every open connection, closes them and removes the socket.
 - `--auth-file PATH`, optional: registry logins for Podman. When it's a file holding something,
   every Podman call gets `REGISTRY_AUTH_FILE` set to PATH with its symlinks resolved, the file
   checked; an empty one, such as `/dev/null`, a directory or a missing path sets nothing
-  (`has_logins`; see [Image registries](images.md#the-auth-file)). A file holding something that its group or
-  others can read or write, or under any directory of its real path, from `/` down, that they
+  (`has_logins`; see [Image registries](images.md#the-auth-file)). A file holding something that gives its group or
+  others any permission, execute included, or under any directory of its real path, from `/` down, that they
   can write to without the sticky bit, or whose file or any such directory is owned by anyone
   but the runner's uid or root, exits with status 2, naming the path, the offending real path
   and what to do (`check_auth_file`, by `check_private_path` of
@@ -131,7 +131,7 @@ with the container's command, so the options above follow the image name. Podman
 container runs in the default rootless namespace.
 
 ```bash
-podman build --target orbit-runner -t localhost/orbit-runner:latest .
+podman build -f deploy/Containerfile --target orbit-runner -t localhost/orbit-runner:latest .
 ```
 
 ## The socket

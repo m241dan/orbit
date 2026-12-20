@@ -161,9 +161,9 @@ nginx`.
 
 ## Who can reach it
 
-nginx is the stack's one way in, publishing Grafana (3000) and OTLP over HTTP (4318), beside
-orbit's 7433, on the server's loopback alone; the collector and the stores publish nothing. Neither
-Grafana nor OTLP is encrypted here, and OTLP asks for no credential, so reach them from another
+nginx is the stack's one way in, publishing Grafana (3000), OTLP over HTTP (4318) and the web
+app, `orbit-web` (8433), beside orbit's 7433, on the server's loopback alone; the collector and
+the stores publish nothing. Neither Grafana nor OTLP is encrypted here, and OTLP asks for no credential, so reach them from another
 machine through an SSH tunnel, as above. The collector's gRPC port, 4317, is for the stack alone.
 
 The stores sit on the internal `stores` network with the collector and Grafana, and orbit on
