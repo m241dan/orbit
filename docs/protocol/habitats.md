@@ -111,7 +111,7 @@ refused while the repository's habitat has no proven slice (see
 
 | Code | Message | When |
 |---|---|---|
-| `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks, or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
+| `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks that is neither a review's nor one that runs checks (`is_exempt_trigger`), or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
 | `not_configured` | `Orbit runs agents only in git repositories; run git init here.` | The same commands, the planner's and the habitat builder's work included, in a workspace that isn't a git repository, which habitats can't work from a mirror of. |
 
 The reasons are `HABITAT_NOT_READY` (`habitat-not-ready`) and `NOT_A_REPOSITORY`
