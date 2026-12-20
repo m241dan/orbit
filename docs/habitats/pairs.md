@@ -29,9 +29,9 @@ habitats together, and the pair lands, provider first.
 
 ## Proposing a pair
 
-While habitats are enabled, the planner, alone among the conversational roles, has
-`propose_paired_task(other_workspace, contract, this_task, other_task, provider)`; with them
-off, no role is granted it. `other_workspace` is another workspace the same `orbit serve`
+The planner, alone among the conversational roles, has
+`propose_paired_task(other_workspace, contract, this_task, other_task, provider)`.
+`other_workspace` is another workspace the same `orbit serve`
 serves, by its id or its path; `contract` its text, files, services and steps, each service
 and step naming its workspace as `this`, `other`, an id or a path; `this_task` and `other_task`
 each a `title` and a `prompt`; and `provider`, `this` by default or `other`, the side that lands
@@ -54,7 +54,6 @@ It's refused with a tool error, adding nothing:
 
 | When | Says |
 |---|---|
-| Habitats aren't enabled | `Paired tasks need habitats, and they aren't enabled on this orbit.` |
 | The other workspace isn't served | `No workspace 'web' is served by this orbit.` |
 | It's the planner's own | `'api' is your own workspace; pair with another one.` |
 | It has no open session, as it's closing | `Workspace 'web' has no open session to add its task to.` |
@@ -219,7 +218,7 @@ they were.
 
 A paired coder is granted `send_to_peer(text)` and `check_peer()`, besides its role's other
 tools; every other agent goes without them, its launch, its tool listing and its calls alike
-(`AgentDesk.grant_tools`), and with habitats off no role has them. Neither waits for the other
+(`AgentDesk.grant_tools`). Neither waits for the other
 side.
 
 - `send_to_peer` stores a `mail` message for the other side's task, cut at 8 KB
@@ -263,7 +262,7 @@ changed asks the planner that owns the pair, and only that planner changes it. T
   waiting while the session is halted), both saying: `The consumer side (task 1 in workspace
   'client') asks to change the contract of pair <id> (version 1): <change> Because: <reason>.
   Answer with revise_contract, or tell the owner.`
-- The planner, alone among the conversational roles and only while habitats are enabled, has
+- The planner, alone among the conversational roles, has
   `revise_contract(pair_id, text, files, services, steps)`: the whole new contract, its services
   and steps naming their workspace as `this` (the owner's), `other`, or an id. It's refused for a
   pair the planner's workspace doesn't own or there's none of (`You own no pair 'p9'.`), one that

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on free memory, the gate on containers' memory limits that replaces it with habitats enabled, and how a wait shows.
+description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
@@ -18,7 +18,7 @@ covers:
 `max_coders` (4 unless set; 0 for no cap), in the `[server]` table of your `config.toml` (see
 [The server settings](../serving/server-settings.md)), caps how many tasks whose
 roles have `workspace = "worktree"`, the coder's among the built-in roles, run at once across every
-workspace the server serves: tasks, fixes and startup-check fixes alike. Reviews, super reviews, the
+workspace the server serves: tasks and fixes alike. Reviews, super reviews, the
 planner and tasks of roles working elsewhere don't count and never wait, and a run stopped at the
 usage limit or an API outage holds no slot until it starts again (see [Pauses](pauses.md)). A local
 `orbit chat` serves one workspace and has no cap.
@@ -49,7 +49,7 @@ or `⏳ waiting for a coder` if that isn't known; it goes once the task gets a c
 
 `max_checks` (2 unless set; 0 for no cap), in the same `[server]` table, caps how many check runs
 go at once across every workspace the server serves: a task's verification, an agent's
-`run_check` call, a startup check and a check-set run each count as one, from its setup step, if
+`run_check` call and a check-set run each count as one, from its setup step, if
 any, to its last step, and give the slot back however they end. Others wait in a line of their
 own, first come, first served, across workspaces. A task keeps its coder's slot while its checks
 wait for one. A local `orbit chat` has no cap.
@@ -63,37 +63,17 @@ while it's running or verifying, and on no other: the task being verified, or th
 agent's task. Several tasks waiting each say so. The session
 picker `waiting for checks: 2nd in line` and the workspace picker `waiting: 2nd`. `ctrl+s`, or
 cancelling the task, takes it out of line, running no step; removing its workspace or switching
-its session drops its places. A startup check or a check-set run waiting shows as its agent, as it
+its session drops its places. A check-set run waiting shows as its agent, as it
 does while it runs.
-
-## Free memory
-
-`min_free_memory_gb`, in the same `[server]` table, unset by default, gates coders and check runs
-on free memory: while the memory Linux says is available (`MemAvailable` in `/proc/meminfo`) is
-below it, no coder task's agent and no check run starts. Each takes its slot first, coder's or
-check run's, keeps it while it waits, and passes the gate before it starts, waiting with no
-timeout until there's enough. One reading every 5 seconds serves every run waiting, letting them
-all through once it shows enough free. Unset, or where the free
-memory can't be read, as off Linux, there's no gate. Planner turns and reviews don't pass it, as
-they take neither slot, nor does a local `orbit chat`.
-
-While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
-asked for it, and the bytes free and needed), the task list shows `⏳ waiting for memory: 1.2 GB
-free, needs 2 GB` (one decimal, a GB being 10⁹ bytes; the state carries the free bytes rounded
-to that tenth of a GB, so a reading that moves less tells no one) on that task's row while it's pending,
-running or verifying, the session picker `waiting for memory: 1.2 GB free, needs 2 GB` and the
-workspace picker `waiting: memory`. `ctrl+s`, cancelling the task, removing its workspace or
-switching its session ends the wait, starting nothing and giving back the slot it holds.
-`ctrl+s` and cancelling a task end only the stopped task's own wait: the session's other check
-runs waiting for memory keep waiting, while removing the workspace or switching the session ends
-all of its waits.
 
 ## Containers' memory limits
 
-With [`[habitats] enabled`](../habitats/settings.md), every turn and check run starts a container
-limited to `[habitats] memory_mb` MB, so the gate counts those limits rather than the host's free
-memory: `min_free_memory_gb` is ignored, and `ContainerMemory` (in
-`orbit.agent.application.container_memory`), one per control plane, gates them instead. A turn,
+Every turn and check run starts a container limited to `[habitats] memory_mb` MB (see
+[Habitat settings](../habitats/settings.md)), so the gate counts those limits rather than the
+machine's free memory: `ContainerMemory` (in `orbit.agent.application.container_memory`), one per
+control plane, gates them. `min_free_memory_gb`, in the same `[server]` table, is still read but
+ignored, as the gate on free memory it set (`MemoryGate`, reading `MemAvailable` in
+`/proc/meminfo`) is never set while containers' limits are counted. A turn,
 as [How a turn runs in a container](../habitats/runs.md) says, holds its container's limit from
 just before the container starts until it's removed; a check run (a task's verification, an
 agent's `run_check`, a named set's run, or the habitat builder's proof) holds one, once it holds
@@ -111,15 +91,23 @@ when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity
 recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
 task is stopped, leaves the line holding nothing.
 
-A wait shows as the free-memory gate's do, through the same `waiting_for_memory` activity: the
-memory free is what the limits held leave of the capacity (`0` when they fill it) and the memory
-needed the run's limit, a MB being 2²⁰ bytes, so with 8 GB of capacity and two 4096 MB turns
-running, a third shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB`.
+While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
+asked for it, and the bytes free and needed): the memory free is what the limits held leave of
+the capacity (`0` when they fill it) and the memory needed the run's limit, a MB being 2²⁰ bytes.
+The task list shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB` (one decimal, a GB being 10⁹
+bytes; the state carries the free bytes rounded to that tenth of a GB, so a reading that moves
+less tells no one) on that task's row while it's pending, running or verifying, as with 8 GB of
+capacity and two 4096 MB turns running a third does; the session picker shows `waiting for
+memory: 0 GB free, needs 4.3 GB` and the workspace picker `waiting: memory`. `ctrl+s`, cancelling
+the task, removing its workspace or switching its session ends the wait, starting nothing and
+giving back the slot it holds. `ctrl+s` and cancelling a task end only the stopped task's own
+wait: the session's other check runs waiting for memory keep waiting, while removing the
+workspace or switching the session ends all of its waits.
 
-Both gates count memory in one unit type, `Memory` (in `orbit.agent.domain.memory`): an amount in
+The gate counts memory in one unit type, `Memory` (in `orbit.agent.domain.memory`): an amount in
 bytes, ordered and added, made from MB by `convert_megabytes` and read back in whole MB, rounded
 down, by its `megabytes`, the one place a MB's bytes are defined. The capacity, the limits held
-and lent, the free memory read and what a wait shows are all `Memory`, so the gate's arithmetic
+and lent and what a wait shows are all `Memory`, so the gate's arithmetic
 can't mix MB with bytes; MB as plain numbers stay only at the edges: `[habitats] memory_mb`,
 `orbit runner --memory-mb`, the runner wire's `memory_mb` fields and Podman's `--memory <n>m`.
 

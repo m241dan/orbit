@@ -17,8 +17,9 @@ workspace's sessions. Viewers arriving or leaving never change a session's runni
 creating or attaching to a session never starts work. Switching what the workspace runs is an
 explicit act, allowed only while the active session is idle (see
 [The session picker](session-picker.md)). A session is idle while no task run, task in a lane of
-its own, review or conversational role's turn is in progress; the startup check doesn't count as
-running, so it never keeps you from switching.
+its own, review or conversational role's turn is in progress; a named set's run doesn't count as
+running, as it runs on the base commit rather than in a session, so it never keeps you from
+switching.
 
 ## What a view shows and allows
 
@@ -69,4 +70,4 @@ say from another frontend, the modal closes.
 The [attach and session lifecycle plan](../plans/00010-feature-attach-and-lifecycle.md) records
 why views are read-only and switching is explicit, and the
 [startup check in session views plan](../plans/00013-bugfix-startup-check-in-session-views.md) why
-the startup check doesn't block switching and how the view names what the active session runs.
+the startup check, since gone, didn't block switching and how the view names what the active session runs.

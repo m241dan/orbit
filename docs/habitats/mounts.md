@@ -1,7 +1,7 @@
 ---
 type: concept
 title: A run's mounts
-description: What each role workspace kind becomes while habitats are enabled, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, and throwaway checkouts dropped after each run.
+description: What each role workspace kind becomes, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, and throwaway checkouts dropped after each run.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/run_mounts.py
@@ -10,8 +10,8 @@ covers:
 
 # A run's mounts
 
-With [`[habitats] enabled`](settings.md) on, a run's [role workspace](../configuration/role-workspaces.md)
-is no longer a directory of the main repository: it's a set of mounts for the container the run
+As habitats are always on (see [Habitat settings](settings.md)), a run's
+[role workspace](../configuration/role-workspaces.md) is never a directory of the main repository: it's a set of mounts for the container the run
 works in, made from the workspace's [mirror](mirrors.md) (see
 [How a turn runs in a container](runs.md)).
 
@@ -40,7 +40,7 @@ the paths `choose_state_binds` gives (see [An identity's runtime state](identity
 `RunMounts` (in `orbit.agent.application.run_mounts`) makes each mount real for a run:
 
 - The coder's checkout is [the coder's checkout](mirrors.md#the-coders-checkout), readied for
-  the task as without habitats.
+  the task as [Where tasks run](../tasks/worktree.md) says.
 - Every other checkout is the run's own, made from the mirror with `Checkouts.make` and named for
   its kind and numbered, as `snapshot-3`; one an earlier orbit left under that name is dropped
   first. It's dropped when the run's workspace ends, however the run ends, cancelled or failed
@@ -61,8 +61,8 @@ the paths `choose_state_binds` gives (see [An identity's runtime state](identity
   says where the run reads it: the folder's own path in your checkout, as the run's checkout,
   made from the mirror, never has the uploads, which git ignores; the planner, whose turns run
   in containers, reads it at the bind's target instead. Whether they do is the desk's
-  `AgentDesk.is_turn_contained`, the rule `enter_container` follows too, so the prompt never names
-  the bind's target for a turn on the host. So the planner's prompt names each file
+  `AgentDesk.is_turn_contained`, the rule `enter_container` follows too, so the prompt names the
+  bind's target only for a turn in a container. So the planner's prompt names each file
   a message carries under `/work/.orbit-uploads`,
   `Attached: /work/.orbit-uploads/2026-12-14-spec.md (text)`, rather than `.orbit/uploads/…`.
 - A run with no checkout gets a workroom: a new, empty directory among the workspace's
@@ -73,8 +73,7 @@ the paths `choose_state_binds` gives (see [An identity's runtime state](identity
   that name is deleted first. It's bound writable at `/work`, where the run works inside the
   container, and dropped after it as a run's checkout is, however it ends, cancelled or failed
   included, a drop that fails reported the same way; the planner's uploads bind, at
-  `/work/.orbit-uploads`, sits beneath it. With habitats off, a `none` run still works in a
-  temporary directory in the system's.
+  `/work/.orbit-uploads`, sits beneath it.
 
 - A contract mount's files are written once per version, by `ContractFiles` (in
   `orbit.agent.external.contract_files`), to `<state>/contracts/<contract-id>/<version>/`, so
@@ -96,5 +95,5 @@ binds (`MountPlace`), and `name_checkout` names a run's own checkout, `<kind>-<n
 `RunMounts` holds (`NumberedCheckouts.number`), so no two of a workspace's runs share a name for
 this orbit's life.
 
-Host runs work in the first checkout's path, so a `checkout` role reads a fresh checkout of the
-base, not your checkout, while habitats are on.
+A run's place is rooted at its first checkout's path, so a `checkout` role reads a fresh
+checkout of the base, not your checkout.

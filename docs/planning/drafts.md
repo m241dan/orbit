@@ -20,7 +20,7 @@ you can give tasks` in its instructions (see [Delivering skills](../skills/deliv
 a skill refuses the whole call, adding nothing (`Task skills names pyton, which isn't a skill; the
 skills are application, code-style, …`).
 
-While habitats are enabled and `orbit serve` serves other workspaces, the planner also has
+While `orbit serve` serves other workspaces, the planner also has
 `propose_paired_task`, which proposes two drafts at once, one here and one in another
 workspace, landing together; its instructions say to pair only when one side's checks can't
 pass without the other's change, and to split every other change into separate tasks (see

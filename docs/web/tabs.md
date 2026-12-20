@@ -30,7 +30,7 @@ its name, as the mockup's does.
 - One for each tab the Catalog's triggers name, in their order: with the shipped ones
   **review**, **super-review**, **knowledge-review** and **overview**.
 - One for each other conversational role of the workspace the app is on, such as **architect**.
-- A temporary tab for each agent of any other role, such as the startup check's `checker`,
+- A temporary tab for each agent of any other role, such as a named set's run's `checker`,
   named by role and numbered (`checker`, `checker 2`), in italics, which closes when the agent exits,
   showing All if it was shown; its entries stay under All.
 

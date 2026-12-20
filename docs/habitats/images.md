@@ -26,7 +26,7 @@ Registry logins aren't set here but in `deploy/.env` (see [The auth file](#the-a
 
 ## The drop-in
 
-As `orbit serve` starts with habitats enabled, once it has pruned its previous run's containers
+As `orbit serve` starts, once it has pruned its previous run's containers
 (see [How a turn runs in a container](runs.md#a-previous-orbits-containers)), it renders
 `[images]`, in `[habitats] network`'s mode (see [Network modes](network.md)), into a
 `registries.conf.d` drop-in for the runner's Podman, `render_registries_conf` in

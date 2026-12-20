@@ -38,7 +38,7 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   with their outcomes and the task each was reported in (version 41; an older record's were
   reported in none), and whether `reviews_finished` was raised for it, so it fans in once after a
   restart, with the severity each task a merge pass filed was filed at;
-- the verified work waiting in the coder's worktree while merges are held, in the order it lands:
+- the verified work waiting in the coder's checkout while merges are held, in the order it lands:
   each task as it ended and how many commits it made, with their subjects, which find its commits
   after a rebase, so it lands, and is reviewed, once no hold is left, after a restart too, and a
   switch leaves it with the session it belongs to;
@@ -47,7 +47,7 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   start, tip and subjects, the base it parked on and the ref it's kept on, so it parks again
   after a restart or a switch back (version 44; an older record has none; see
   [Paired tasks](../habitats/pairs.md#the-hold));
-- with habitats on, the task waiting for the habitat, if one is: its id, its needs, how often it
+- the task waiting for the habitat, if one is: its id, its needs, how often it
   asked, the habitat's slice digest and when it was last proven as it last asked, and whether
   it's paused or rerunning, so a restart is paused for it again (version 42; version 43 adds when
   the habitat was proven, an older wait having none; an older record has none; see

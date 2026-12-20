@@ -13,4 +13,4 @@
 - [Profiling](profiling.md): `--profile` and the logs of a blocked event loop.
 - [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` says over ACP for the tests.
 - [Tests on the habitat path](habitat-path-tests.md): `LocalRuntime`, the shared factories
-  building with habitats on, and the opt-out for tests of host-path code.
+  building on the habitat path, and the stand-in runners the CLI's and the full-stack tests reach.

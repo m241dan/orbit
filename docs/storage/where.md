@@ -16,10 +16,9 @@ covers:
 | Home | Where | What |
 |---|---|---|
 | The repository | your checkout | your code, which agents change only through commits orbit lands |
-| `.git/orbit` | the repository's git directory | the coder's worktree, the snapshots reviews and roles working on a `snapshot` run in, what earlier runs left there and `workspace.lock`, which says which orbit owns the repository (`.orbit/workspace.lock` outside git; see [Owning the repository](../workspaces/owning-the-repository.md)) |
-| Temporary directories | the system's temporary directory | `orbit-agent-…`, the empty directory each run of a role whose `workspace` is `none` works in, removed after it (see [Where a role works](../configuration/role-workspaces.md)) |
+| `.git/orbit` | the repository's git directory | the snapshots and copies orbit reads your repository's history through, what earlier orbits left there, such as their coder's worktree, the fallback file of events left unsaved when the state directory can't be written, and `workspace.lock`, which says which orbit owns the repository (`.orbit/workspace.lock` outside git; see [Owning the repository](../workspaces/owning-the-repository.md)) |
 | The store | the state directory | `orbit.db`, the saved sessions, their event logs, the super review count, the record moves and the schedules' last-fired times of every repository, `locks/`, and `fallback/` for events a failed write left unsaved (see [Storage failures](storage-failures.md)) |
-| Mirrors and checkouts | `mirrors/` and `checkouts/` in the state directory | only with [`[habitats] enabled`](../habitats/settings.md): each workspace's bare mirror at `mirrors/<workspace-id>.git` and its shared checkouts at `checkouts/<workspace-id>/<name>`, the coder's tree among them as `checkouts/<workspace-id>/coder` (see [Mirrors and checkouts](../habitats/mirrors.md)) |
+| Mirrors and checkouts | `mirrors/` and `checkouts/` in the state directory | each workspace's bare mirror at `mirrors/<workspace-id>.git` and its shared checkouts at `checkouts/<workspace-id>/<name>`, the coder's tree among them as `checkouts/<workspace-id>/coder` and the workroom each run of a role whose `workspace` is `none` works in (see [Mirrors and checkouts](../habitats/mirrors.md)) |
 | Config files | `.orbit/config.toml` in the repository | the verification steps, setup, roles and limits, committed with your code |
 | User config | `config.toml` in the config directory | your own settings for every repository, such as `[storage]`, `[server]`, `[remotes]`, `[telemetry]`, `[habitats]`, and in `[roles]` your machine's model, effort and runtime for roles, the planner's depth, and your personal roles, with the instructions files they name, and in `[runtimes]` the aliases of each runtime's models |
 | The token | `token` in the config directory | what frontends show `orbit serve` to connect (see [The token](../serving/token.md)) |
@@ -27,7 +26,7 @@ covers:
 | Certificates | `certs/` in the config directory | the CA, server and client certificates and keys `orbit certs` makes for TLS and mutual TLS (see [Certificates](../serving/certificates.md)) |
 | The run file | `run/server.json` in the state directory | where the `orbit serve` running on that state directory listens, beside `run/serve.lock`, which that serve holds |
 | Runtime-owned | `~/.claude` | Claude Code's own: your login, read for usage limits, and the agents' conversations |
-| Kiro agent configs | `~/.kiro/agents` | `orbit-<agent id>-<random hex>.json`, the temporary config each Kiro agent runs with, readable by you alone as it holds the agent's token; written just before the agent starts and removed when it ends, while ones left behind for over a day are removed when orbit next starts its Kiro runtime |
+| Kiro agent configs | `~/.kiro/agents` | `orbit-<agent id>-<random hex>.json`, the temporary config a Kiro agent run outside a container would run with, readable by you alone as it holds the agent's token; a contained run's config is among its container's home files instead (see [An identity's runtime state](../habitats/identity.md)), and ones left behind for over a day are removed when orbit next starts its Kiro runtime |
 
 ## The state directory
 

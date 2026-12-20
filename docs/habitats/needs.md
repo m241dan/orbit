@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat needs
-description: The coder's needs_habitat tool, granted only while habitats are on, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task, and the wait kept across a restart.
+description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task, and the wait kept across a restart.
 covers:
   - src/orbit/agent/domain/habitat_waits.py
   - src/orbit/agent/application/habitat_waits.py
@@ -11,16 +11,15 @@ covers:
 
 # Habitat needs
 
-With habitats enabled, a coder that finds the environment lacks a system tool or service the
+A coder that finds the environment lacks a system tool or service the
 task needs, such as `protoc` or `postgres`, says so with `needs_habitat`, listing everything at
 once, rather than working around it or giving up. Language dependencies go in the project's
 lockfile instead; the coder's instructions say both.
 
 ## The tool
 
-`needs_habitat(needs, reason)` is granted to the `coder` only while habitats are enabled: with
-them off, no role is granted it, whatever its `tools.orbit` says, so it's neither listed to the
-agent nor answered (`Your role (coder) can't use needs_habitat.`). `needs` is a list of 1 to 20
+`needs_habitat(needs, reason)` is granted to the `coder`; a role not granted it is neither
+listed it nor answered (`Your role (reviewer) can't use needs_habitat.`). `needs` is a list of 1 to 20
 names, each 1 to 200 characters once trimmed, each kept once, in order; `reason`, cut at 2000
 characters, says why. A call breaking these is refused as a tool error naming the argument, such
 as `needs_habitat refused: needs: List should have at least 1 item after validation, not 0`.
@@ -32,7 +31,7 @@ for the habitat. End your turn now.` The task's span gets the event `orbit.task.
 
 ## A missing program
 
-With habitats enabled, a coder's verification that fails at a step lacking a program counts as
+A coder's verification that fails at a step lacking a program counts as
 the coder asking for it, in place of a fix in the session or a fix task. `find_missing_program` (in
 `orbit.agent.domain.habitat_waits`) names the program from the step's result: for a step that
 couldn't start for want of its program, that program, which the step runner carries in
@@ -56,8 +55,7 @@ a step failing otherwise, such as an assertion that says `user not found`.
 The task then ends as a `needs_habitat` call ends it, with the same pause, builder task, rerun
 and second ask, its need `the program protoc, used by Tests` and its reason the step's last
 output lines. The coder is told `Verification failed at 'Tests': the habitat lacks the program
-protoc.`, then what `needs_habitat` tells it. With habitats off, or for a role that can't ask
-the habitat, the failure goes back for a fix as before (see
+protoc.`, then what `needs_habitat` tells it. For a role that can't ask the habitat, the failure goes back for a fix as before (see
 [Fixing failed checks](../verification/fixes.md)); so does a recheck after a rebase.
 
 ## The pause

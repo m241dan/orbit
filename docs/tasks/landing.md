@@ -11,22 +11,20 @@ covers:
 
 # How work lands
 
-When a task passes verification, orbit commits its work in the coder's worktree (see
-[Where tasks run](worktree.md)), the agent's summary as the subject and the task as the body, and
-fast-forwards the base to it, so the commit appears on your branch and in your checkout
-(`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
+When a task passes verification, orbit commits its work in the coder's checkout, the mirror
+checkout `<state>/checkouts/<workspace-id>/coder` (see [Where tasks run](worktree.md)), the
+agent's summary as the subject and the task as the body, and fast-forwards the base to it, so the
+commit appears on your branch and in your checkout (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
 rebased onto your commits and, if its role is verified, verified again before merging; if that
 fails, a fresh agent fixes it. Telling whether there's anything to commit runs no external diff
 (`git diff --cached --quiet --no-ext-diff`), so a `diff.external` in your config can neither fail
 the commit nor claim a change.
 
-With [`[habitats] enabled`](../habitats/settings.md) on, the coder's tree is the mirror checkout
-`<state>/checkouts/<workspace-id>/coder` (see [Where tasks run](worktree.md)). Landing first
-catches the mirror up with your repository and fetches it into the checkout, so the checkout
-sees the current base; rebases `orbit/coder` onto a moved base there; then fetches the
-checkout's `orbit/coder` into your repository and fast-forwards the base exactly as above, and
-once merged the mirror fetches the new base. The results are the same, and work that can't be
-merged stays on `orbit/coder` in the checkout, and leftover changes in its stash.
+Landing first catches the mirror up with your repository and fetches it into the checkout, so
+the checkout sees the current base; rebases `orbit/coder` onto a moved base there; then fetches
+the checkout's `orbit/coder` into your repository and fast-forwards the base, and once merged the
+mirror fetches the new base. Work that can't be merged stays on `orbit/coder` in the checkout, and
+leftover changes in its stash.
 
 ## When it can't be merged
 
@@ -37,7 +35,7 @@ When it can't be merged, it stays committed on `orbit/coder` and the conversatio
 - `blocked`: uncommitted changes in your checkout are in the way. Commit or stash them.
 - `detached`: you started orbit on a detached HEAD, so there's no branch to merge into.
 
-With [`[habitats] enabled`](../habitats/settings.md), a landing that changes the habitat's
+A landing that changes the habitat's
 Dockerfile, or chooses another, is refused before it merges: only the habitat builder changes it
 (see [The habitat builder](../habitats/builder.md#the-role)). That's a landing whose changes
 include the habitat's Dockerfile; whose own commits change which Dockerfile habitat detection
@@ -50,8 +48,8 @@ and allowed_hosts in .orbit/config.toml; ask for what you need with needs_habita
 changes, `[habitat] inputs` among them, land. Orbit checks what would reach the base,
 every commit from the base to the tree's head, so a change can't slip through with a later
 landing. The commits that made the change are set aside: taken off `orbit/coder` and kept under
-`refs/orbit/set-aside/<commit>`, the tip they were taken from, in your repository (with habitats on,
-in the checkout too), so the work is never lost and the next task starts without it.
+`refs/orbit/set-aside/<commit>`, the tip they were taken from, in your repository and in the
+checkout, so the work is never lost and the next task starts without it.
 
 - When the task's own commits made the change, the task ends unverified, `Only the habitat builder
   changes the habitat Dockerfile; ask for what you need with needs_habitat.` (or the config's
@@ -80,15 +78,15 @@ tree as it was when it conflicts) and landed; a fix of it brings it back with
 `CoderTree.restore_aside`, which, where the cherry-pick conflicts, applies the work's changes by a
 three-way merge instead, not committed, leaving the conflicts in the files for the fix, and leaves
 the tree as it was only when git can't apply them either, provider first, and reviewed once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
-[Checks reloaded on landing](../verification/reloading-checks.md)), and, with habitats enabled, one
-that changes the habitat's inputs marks it stale and rebuilds it in the background (see
+[Checks reloaded on landing](../verification/reloading-checks.md)), and one that changes the habitat's inputs marks it stale and rebuilds it in the background (see
 [Rebuilds after a landing](../habitats/building.md#rebuilds-after-a-landing)).
 
 ## Work is never thrown away
 
-When a new task starts, changes a failed task left in the worktree are stashed (`git stash list`
+When a new task starts, changes a failed task left in the checkout are stashed (`git stash list`
 shows them as `orbit: unverified work …`); a fallback fix carries on from the work it fixes instead
 (see [Fixing failed checks](../verification/fixes.md)). At startup orbit mentions unmerged commits
-on `orbit/coder` and stashes it left behind, and snapshot worktrees in `.git/orbit` that an earlier
+on `orbit/coder` and stashes it left behind, in the checkout and in your repository, and snapshot
+worktrees in `.git/orbit` that an earlier
 run didn't remove (killed mid-review, say). It leaves those for you to remove with
 `git worktree remove`, since another orbit session on the repository may still be reading them.

@@ -25,7 +25,7 @@ scheduled. `schedule` has no `when` fields, and gives only `{trigger}`.
 A `schedule` trigger fires at each time its `cron` comes due while its workspace is open, as any
 event fires its triggers: its tasks wait in their lanes, as while the lane is busy or a runtime is
 paused; a set it names runs, or runs once more if it's running already, and where no set runs,
-without the coder's worktree in a git repository, it does nothing.
+outside a git repository, it does nothing.
 
 Each workspace open runs its own schedules, from the triggers it opened with, so a changed `cron`
 takes effect as the workspace next opens, and closing the workspace stops them. The time each last

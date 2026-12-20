@@ -41,22 +41,21 @@ the workspace opens (`The set mutation has no trigger, so it never runs.`).
 
 ## A set's run
 
-A trigger running a set runs its steps in order, in the background, in a read-only snapshot of your
-branch's latest commit, set up with the project's setup command first (see
-[Where tasks run](../tasks/worktree.md)) as the startup check's is, never in the coder's worktree,
-so it doesn't hold up the work or race with an agent there. With habitats enabled and its steps
-running in containers from the habitat's digest, it runs instead in a checkout of that commit made
-from the workspace's [mirror](../habitats/mirrors.md), `<state>/checkouts/<workspace-id>/set-<name>`,
+A trigger running a set runs its steps in order, in the background, in containers from the
+habitat's proven digest (see [In the habitat](steps.md#in-the-habitat)), set up with the project's
+setup command first (see [Where tasks run](../tasks/worktree.md)), never in the coder's checkout,
+so it doesn't hold up the work or race with an agent there. It runs in a checkout of your
+branch's latest commit made from the workspace's [mirror](../habitats/mirrors.md), `<state>/checkouts/<workspace-id>/set-<name>`,
 made as the run starts (one left by an earlier orbit dropped first) and dropped as it ends, however
 it ends, cancelled included, as a container reaches no git but the mirror's and writes nothing
 inside your repository. The verification panel shows the run
-under the set's name, with the same step states as the startup check, until a task's verification
+under the set's name, with the same step states as a task's verification, until a task's verification
 takes the panel over; that run then shows no more there, and the set's next run takes the panel
 again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, which you
-can cancel as the startup check's; a storage halt cancels it too, and a set fired while the session
+can cancel; a storage halt cancels it too, and a set fired while the session
 is halted runs once storage resumes. If the trigger fires again while its set runs, one more run is
 queued, on the latest commit as it starts; further firings meanwhile fold into that one. Sets run
-only in a git repository with the coder's worktree, where there's a commit to snapshot. Each run is
+only in a git repository, which the mirror is made from. Each run is
 traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
 [Check spans](../telemetry/check-spans.md)).
 
@@ -71,8 +70,7 @@ a task's verification shows its output nowhere there, and doesn't take the panel
 
 Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises
 `set_finished` (see [Events](../triggers/events.md)), so a trigger of yours can hand its output
-to a lens; a run that's cancelled, or that git couldn't start, raises nothing, nor does the startup
-check. Nor does a run that failed as the system killed a step every time, the machine's failure
+to a lens; a run that's cancelled, or that git couldn't start, raises nothing. Nor does a run that failed as the system killed a step every time, the machine's failure
 rather than the code's (see [Verification steps](steps.md#steps-the-system-killed)): it shows
 `<step> was killed, likely out of memory` as its output, a set that holds merges still holds them,
 and a reporting set adds its notice, as no trigger queued a task.

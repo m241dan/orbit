@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Building and proving habitats
-description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, rebuilds it as a landing changes its inputs, and replaces the startup check while habitats are enabled.
+description: How orbit builds a workspace's habitat image through the runner from a checkout at the base, adds the agent slice, proves it by running setup and the task checks in fresh containers holding a check slot, records the proof, rebuilds it as a landing changes its inputs, and does the job the startup check once did.
 covers:
   - src/orbit/agent/application/habitat_builder.py
   - src/orbit/agent/application/habitat_checkouts.py
@@ -20,7 +20,7 @@ covers:
 
 # Building and proving habitats
 
-With `[habitats] enabled` (see [Habitat settings](settings.md)), each workspace whose agents work
+Habitats are always on (see [Habitat settings](settings.md)), and each workspace whose agents work
 in a git repository has one `HabitatBuilder` (`orbit.agent.application.habitat_builder`), the
 single owner of its habitat's builds. A build makes the habitat image, adds the agent slice onto
 it, and proves the result by running the repository's own checks in it; the record (see
@@ -54,7 +54,7 @@ habitat's state.
 One build runs per workspace at a time: asking for another while one runs is refused, saying
 "This habitat is already being built.", and a habitat without a Dockerfile is refused with "This
 repository has no habitat Dockerfile yet." The domain's `check_build` makes every one of those
-decisions, in this order: habitats off (`HabitatsOff`), no builder (`NoBuilder`, refused as
+decisions, in this order: no builder (`NoBuilder`, refused as
 having no Dockerfile), a build running, then no Dockerfile in the record a ready builder
 (`BuilderReady`) detected. It takes the habitat's mode, a `HabitatMode`, and whether a build
 runs, and returns the record to build or a `BuildBlocked` holding its `HabitatRefusal`, which
@@ -100,14 +100,13 @@ image from its choice, before the awaits that start its container, until the con
 removed; each releases it however it ends, cancellation included. `HeldImages` (in
 `orbit.agent.application.held_images`) is the workspace's one owner of what runs hold: the
 `held` of its `RunSite` (in `orbit.agent.application.run_site`), which `WorkspaceHost` builds
-once, with habitats enabled and a runtime, and gives its desk's contained turns, the
+once, with its runtime, and gives its desk's contained turns, the
 `ContainerSite` of its step images and the builder's `BuilderSite`, whose removal keeps what it
 holds. The same `RunSite` carries the runtime they start their containers through, the
 `[habitats] memory_mb` limit (`find_memory_limit`, read only there) and the orbit's id each
 container is labelled with, so a turn's, a check's, a named set's and a proof's containers
-agree on them; with habitats off there's none, and steps and turns run on the host.
-`StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps run
-on the host or refused. A superseded image left because a run held it is removed by the next
+agree on them. `StepImages.hold_image` holds a run's `DigestSteps`, and nothing for steps
+refused. A superseded image left because a run held it is removed by the next
 removal after the run releases it, at the next build's or proposal's end. A proposal's build that ends
 without landing has its images removed the same way, unless a build runs, whose end removes
 them. The runner passes over an image a container uses and those a kept one is built on. The
@@ -123,7 +122,7 @@ it leaves its images.
 ## The proof
 
 The proof runs on the slice image, the one runs will use. Holding one check slot for its whole
-run, at the background seat the startup check and named sets use (see
+run, at the background seat named sets use (see
 [Verification steps](../verification/steps.md)), it makes a checkout at the base, named `proof-<n>`,
 then runs the steps `choose_proof_steps` gives (see [Proof steps](records.md#proof-steps)),
 each in a fresh container of its own:
@@ -140,8 +139,7 @@ traffic through the gateway's proxy, never orbit's (see
 [Network modes](network.md#through-the-proxy)). The build itself runs on the run network too,
 with those variables as build arguments. Each step runs through
 the step runner in a `ContainerPlace`, in the checkout, through `run_step_in_container` (in
-`orbit.agent.application.container_steps`), the helper verification's steps share while habitats
-are enabled (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's
+`orbit.agent.application.container_steps`), the helper verification's steps share (see [Verification steps](../verification/steps.md#in-the-habitat)); the proof's
 container that can't start still fails the phase as `Proof failed:`. The proof stops at the
 first step that fails. Every container is stopped as its step ends, and the checkout dropped as the proof ends,
 however they end, a cancellation included; a proof cancelled while a step's container starts
@@ -206,8 +204,8 @@ included. The line held back as a phase ends, its last, is always sent.
 ## Rebuilds after a landing
 
 `HabitatRebuilds` (`orbit.agent.application.habitat_rebuilds`) hears of every landing the work
-lane makes, a task's own or work waiting under a hold that lands stacked. When habitats are
-enabled and the habitat has a Dockerfile, it notes the base's commit before the landing; if the
+lane makes, a task's own or work waiting under a hold that lands stacked. When the habitat
+has a Dockerfile, it notes the base's commit before the landing; if the
 base moved, it asks git for the files the landing changed (`CoderTree.changed_files` from the
 commit before to the new base). When none of them could be an input (`can_change_habitat_inputs`,
 the rule of [Inputs and staleness](records.md#inputs-and-staleness) applied to the changed
@@ -236,9 +234,9 @@ The record keeps its proven digests while `stale`, `building` and `proving`, so 
 the slice digest meanwhile gets the last proven image until the rebuild is proven; a rebuild
 that breaks keeps them too.
 
-A landing never waits for the build, and its results and events are the same as without
-habitats. When git can't list the inputs, or the store can't save the record, the error is
-recorded on the landing's task span and nothing changes. With habitats off, none of this runs.
+A landing never waits for the build, and its results and events are the same whether or not
+it starts one. When git can't list the inputs, or the store can't save the record, the error is
+recorded on the landing's task span and nothing changes.
 
 ## Builds of a proposal
 
@@ -256,6 +254,6 @@ once it lands, or broken. Only a background build that ends `broken` tells the b
 
 ## In place of the startup check
 
-While `[habitats] enabled`, the proof replaces the [startup check](../verification/startup-check.md):
-opening a workspace runs no startup check, whether or not a build starts. With habitats off,
-there's no builder, and the startup check runs as before.
+The [startup check](../verification/startup-check.md) is gone, and the proof does its job: it
+runs the setup and the task checks in the habitat's containers, so a broken setup shows up
+before the first task. Opening a workspace runs no startup check, whether or not a build starts.

@@ -16,9 +16,9 @@ covers:
 
 Containers must never mount a repository's real `.git`. So orbit keeps a bare mirror of each
 workspace's repository in its own state directory, and makes the trees agents will work in as
-shared checkouts from that mirror. With [`[habitats] enabled`](settings.md) on, the coder works
-in one, [the coder's checkout](#the-coders-checkout); otherwise nothing uses them and the coder's
-tree is the worktree.
+shared checkouts from that mirror. The coder always works in one,
+[the coder's checkout](#the-coders-checkout), as habitats are always on (see
+[Habitat settings](settings.md)).
 
 ## The mirror
 
@@ -97,7 +97,7 @@ hang the backend or have a host file's first line shown in the refusal.
 
 ## The coder's checkout
 
-With habitats enabled, `CheckoutCoderTree` (`orbit.agent.external.checkout_tree`) is the coder's
+`CheckoutCoderTree` (`orbit.agent.external.checkout_tree`) is the coder's
 tree: the checkout `coder` (`<state>/checkouts/<workspace-id>/coder`), made by `make` on the
 branch `orbit/coder` at the base's latest commit the first time it's prepared and found again
 with `find` from then on, so it's kept between tasks with its commits and stashes. To catch up
@@ -122,8 +122,8 @@ workspace](../storage/forgetting.md)).
 
 The CLI wires it: `_place_tree` in `orbit.cli.backend` builds the workspace's `GitMirror` and
 `GitCheckouts` in the store's state directory and hands them to `CheckoutCoderTree` with the
-`GitCoderTree` the agents already hold, so each repository has one worktree tree, whose setup the
-checkout runs and `use_setup` changes.
+`GitCoderTree` over the main repository, which it reads history, snapshots and copies through,
+so each repository has one tree, whose setup the checkout runs and `use_setup` changes.
 
 ## A checkout's `.git` is untrusted
 
@@ -159,7 +159,7 @@ checkout goes through `pin_config` (`orbit.agent.external.git_checkouts`), as `m
   own config defines (such as Git LFS's), empty `clean`, `smudge` and `process` commands and
   `required=false`. A `.gitattributes` in the tree, or `.git/info/attributes`, can then name a
   filter but leaves git nothing to run, so a checkout's files are checked out and committed
-  as they're stored, unfiltered. `collect` commits as the coder's worktree does, whose
+  as they're stored, unfiltered. `collect` commits as the coder's checkout does, whose
   `git diff --cached --quiet` also passes `--no-ext-diff`.
 
 `collect`'s fetch runs in the mirror, but `git upload-pack` reads the checkout's config, which

@@ -86,13 +86,10 @@ span: it goes to log records tied to spans by trace and span id (see
   `orbit.verify.step`, with its name and result; a call to a proxied MCP tool is a child
   `orbit.mcp.call`, linked to the agent's process, with the server, the tool and how it came out,
   never its arguments or result (see [Agent spans](agent-spans.md)).
-- Each run of the startup check is one span, `orbit.startup_check`, starting its own trace: the
-  workspace, how it came out (`passed`, `failed` or `cancelled`), the step that failed and whether
-  it added a draft task to fix it, with each step it ran a child `orbit.verify.step`. Each run of
-  a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
+- Each run of a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
   (`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
   `orbit.verify.step` (see [Check spans](check-spans.md)).
-- Each detection of a workspace's habitat, as it opens with habitats on, is one span,
+- Each detection of a workspace's habitat, as it opens, is one span,
   `orbit.habitat.detection`, starting its own trace: the workspace, the record's source
   (`orbit.habitat.source`) and state (`orbit.habitat.state`), and whether it changed
   (`orbit.habitat.changed`); a tree or store that fails marks it failed, with neither (see
@@ -112,12 +109,12 @@ span: it goes to log records tied to spans by trace and span id (see
   under the span current as it starts rather than starting its own trace; it records the
   workspace, each phase's outcome and the state the build reached (`orbit.habitat.state`:
   `proven` or `broken`), not the image's or the slice's digests.
-- Telling a workspace's gateway what its runs may reach as the workspace opens with habitats
-  on is one span, `orbit.habitat.gateway`, starting its own trace, with the workspace; a gateway
+- Telling a workspace's gateway what its runs may reach as the workspace opens is one
+  span, `orbit.habitat.gateway`, starting its own trace, with the workspace; a gateway
   the runtime refuses or fails, or orbit's MCP host not starting, marks it failed, `Orbit
   couldn't tell the gateway what runs may reach: …`, and opening goes on (see
   [Network modes and allowed hosts](../habitats/network.md#through-the-proxy)).
-- When `orbit serve` starts with habitats enabled, removing the run containers its own previous
+- When `orbit serve` starts, removing the run containers its own previous
   run left is one span, `orbit.habitat.prune`, starting its own trace; a prune the runner fails or
   doesn't answer marks it failed, with the runtime's error, and start-up goes on (see
   [How a turn runs in a container](../habitats/runs.md#a-previous-orbits-containers)).
@@ -125,18 +122,18 @@ span: it goes to log records tied to spans by trace and span id (see
   `orbit.habitat.registries`, starting its own trace; a runner that refuses it, as one reaching
   a remote Podman does, fails it or doesn't answer marks it failed, with the runtime's error, and
   start-up goes on (see [Image registries](../habitats/images.md#a-refusal)).
-- With habitats enabled, a turn or check run whose container's memory limit is the first to
+- A turn or check run whose container's memory limit is the first to
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
   starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
-- With habitats enabled, each host the gateway's proxy refuses a run, as the gateway reports it,
+- Each host the gateway's proxy refuses a run, as the gateway reports it,
   is one span, `orbit.egress.refusal`, starting its own trace, with an `orbit.egress.refused`
   event: the workspace (`orbit.workspace.id`), task (`orbit.task.id`) and role (`orbit.role`) of
   the container orbit started at the refused address, each left out that its labels don't name,
   as a step's or a proof's name no task, and all three left out for an address orbit didn't
   start; the host (`orbit.egress.host`) and the address (`orbit.egress.client_address`) always
   (see [The gateway](../habitats/gateway.md#refusal-reports)).
-- With habitats enabled, each `fetch_page` call adds an `orbit.fetch_page` event to its call's
+- Each `fetch_page` call adds an `orbit.fetch_page` event to its call's
   span: the agent's task (`orbit.task.id`), the URL asked for (`orbit.fetch.url`), whether the
   page was `fetched` or `refused` (`orbit.fetch.outcome`) and the bytes of it read
   (`orbit.fetch.bytes`, 0 when refused) (see

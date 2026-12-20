@@ -16,7 +16,7 @@ covers:
 project's (see [Where orbit keeps things](../storage/where.md)): `--config-dir DIR`, else the one
 `orbit serve` resolves. It writes orbit's user reference config there, making the directory
 readable by you alone if it has to: every user setting, `[storage]`, `[server]`, `[telemetry]`,
-`[habitats]` and `[roles]`, commented out at its default under a line saying what it does (a setting unset by
+`[habitats]`, `[images]` and `[roles]`, commented out at its default under a line saying what it does (a setting unset by
 default as `# clone_dir: unset`), then commented-out examples of a built-in role's model, a
 personal role, an alias of a runtime's models, a remote and an MCP server override, as in
 [`reference/user-config.toml`](../../src/orbit/agent/external/reference/user-config.toml), the

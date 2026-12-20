@@ -21,12 +21,12 @@ taken](#how-a-proposal-is-taken)).
 
 The `habitat-builder` (see [Roles](../configuration/roles.md)) runs in its own lane, `habitat`,
 so it can run while the `work` lane waits for it. It works in a `copy`, a throwaway copy of the
-project at the base, rather than the coder's worktree, which may hold a coder's work. It has
+project at the base, rather than the coder's checkout, which may hold a coder's work. It has
 shell tools and the web, gets the coder's skills, `code-style` and `security`, and neither
 verifies nor merges its own work. Its orbit tools are `get_task`, `propose_habitat`,
 `report_progress` and `give_up`, with `read_skill` as every role has.
 
-Only the builder changes the habitat Dockerfile. With habitats enabled, a coder's landing whose
+Only the builder changes the habitat Dockerfile. A coder's landing whose
 changes include the habitat's Dockerfile (its record's `dockerfile_path`) is refused before it
 merges (`refuse_habitat_change` in `orbit.agent.domain.habitats`), checked over everything that
 would reach the base, the task ending unverified, `Only the habitat builder changes the habitat
@@ -95,8 +95,8 @@ with the agent's turn going on: a `dockerfile_path` that's absolute or has a `..
 project`), an empty `target`, a host with a scheme, port or path, as `[habitat] allowed_hosts`
 refuses it, and a verify step without a name, command or program, or with another's name. A
 valid proposal is held on the agent's run, and the call waits while orbit takes it, as a
-`complete_task` call waits for verification. Where habitats can't be built (habitats off, or no
-runtime or checkouts), there's nothing to take it, so it ends the task unverified at once.
+`complete_task` call waits for verification. Where habitats can't be built (no runtime or
+checkouts), there's nothing to take it, so it ends the task unverified at once.
 `AgentTask.propose` decides, returning `CallAccepted` or `CallRefused`: a second proposal made
 while one is held, or after the task is finished, is a tool error (`This task is finished. End
 your turn now.`) and is never taken, as a second `give_up` is.
@@ -222,7 +222,7 @@ fails), and the task ends given up.
 Orbit queues a `habitat-builder` task, with origin `habitat`, at the front of the board, and
 kicks its lane:
 
-- when a workspace opens with habitats on and a builder, and its habitat has no Dockerfile:
+- when a workspace opens with a builder, and its habitat has no Dockerfile:
   `Create the habitat: this repository has no habitat Dockerfile. …`;
 - when a build orbit started (not a builder's proposal) ends `broken`: `Fix the habitat: its
   build failed.`, with the failure;

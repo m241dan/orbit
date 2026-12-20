@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
@@ -72,9 +72,8 @@ injected clock through the hooks in `web/src/ui/ticking.ts`: `useTicking` draws 
 only while something runs, cancelling its timer once it stops or the panel goes, and
 `useClockedDrawing` draws again too whenever what it draws changes.
 
-When the steps check something other than the current task, the `title` names it beside the head: the
-[startup check](../verification/startup-check.md)'s run, or a [check set](../verification/check-sets.md)'s,
-such as `mutation`. A set's failed run carries its failing step's output, of which the panel shows
+When the steps check something other than the current task, the `title` names it beside the head: a
+[check set](../verification/check-sets.md)'s run, such as `mutation`. A set's failed run carries its failing step's output, of which the panel shows
 the last 10 lines under the steps in a code block, as the TUI does; the set's next report without output drops it.
 A long output scrolls within the panel, which takes at most 40% of the sidebar's height, its lines
 kept whole and scrolling sideways when they're wide.

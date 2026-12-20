@@ -53,10 +53,8 @@ and can't be opened either.
 `enter` asks for a name: `enter` starts the session, named for the date and time if you leave the
 name empty, and `esc` goes back to the list. `esc` on the list quits orbit. The keys the list or the name box
 answer to show under the picker, the box's while it's shown. Any draft orbit added
-before you picked, such as a fix for a step that failed the startup check, carries over into the
-session you pick, and the session it was added to is then deleted. The startup check doesn't keep
-you from switching: it runs on the base commit rather than in a session, and if it fails after you
-picked, its fix draft goes to the session active then. `--new` skips the picker and starts a new
+before you picked carries over into the session you pick, and the session it was added to is then
+deleted. `--new` skips the picker and starts a new
 session, and `--name NAME` starts one named `NAME`.
 
 ## Switching

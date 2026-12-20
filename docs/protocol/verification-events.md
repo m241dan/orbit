@@ -1,12 +1,11 @@
 ---
 type: concept
 title: Verification events
-description: The events a frontend reads as orbit verifies a task, skips its verification or runs the startup check, VerificationStarted, VerificationFinished, VerificationSkipped and StartupChecked, what each carries and the order they come in beside VerificationChanged.
+description: The events a frontend reads as orbit verifies a task, skips its verification or runs a check set, VerificationStarted, VerificationFinished, VerificationSkipped and the StartupChecked no longer sent, what each carries and the order they come in beside VerificationChanged.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/application/agent_run.py
-  - src/orbit/agent/application/startup_check.py
   - src/orbit/agent/application/set_runs.py
   - src/orbit/agent/application/check_run.py
 ---
@@ -68,11 +67,12 @@ going only to the agent.
 
 ## The startup check and check sets
 
-The startup check (see [The startup check](../verification/startup-check.md)) runs as the agent
-`startup-check`: an `AgentStarted` with role `checker` and task `startup`, `VerificationChanged`s
+A check set's run (see [Check sets](../verification/check-sets.md)) runs as the agent
+`set-<name>`: an `AgentStarted` with role `checker` and task `startup`, `VerificationChanged`s
 titled with what is being checked as its steps run, with no `VerificationStarted` or
-`VerificationFinished`, then `StartupChecked(passed, step, output)`, then its `AgentExited`.
-Unless `passed`, `step` names the step that failed and `output` is the end of its output, and a
-draft task to fix it was added, unless the system killed the step every time. A check set's run
-shows the same way as the agent `set-<name>`, with its failed run's output in the
-`VerificationChanged`'s `output` and no `StartupChecked` (see [Check sets](../verification/check-sets.md)).
+`VerificationFinished`, its failed run's output in the `VerificationChanged`'s `output`, then
+its `AgentExited`.
+
+`StartupChecked(passed, step, output)` told the end of the startup check, which is gone (see
+[The startup check](../verification/startup-check.md)): it stays in the protocol, so a log
+holding one still reads, but nothing sends it now.

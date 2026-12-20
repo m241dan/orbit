@@ -14,8 +14,7 @@ Every role runs on Claude Code, the `claude` CLI, unless it names another runtim
 [A role's runtime](../configuration/runtime.md)). Agents are started with `--strict-mcp-config`
 (only orbit's server), `--allowedTools` naming the role's orbit tools (allowed at every access
 level) and `--disallowedTools` naming orbit's others, `ENABLE_TOOL_SEARCH=false` (orbit's tools are
-loaded up front), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (your Claude Code auto-memory, which worktrees
-share with the repository, stays out of agents' context), and without `CLAUDE_CODE_EFFORT_LEVEL`
+loaded up front), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (your Claude Code auto-memory stays out of agents' context), and without `CLAUDE_CODE_EFFORT_LEVEL`
 (an agent's effort is orbit's `--effort`, from its task, session or role as `.orbit/config.toml`
 and your `config.toml` set it, or the CLI's default; see [Effort](../configuration/effort.md)).
 
@@ -36,11 +35,11 @@ its own metrics, logs and beta traces to orbit's collector, with `CLAUDE_CODE_EN
 spans nest under the agent's `orbit.agent.process`, but never the content opt-ins (see
 [Agents' own telemetry](../telemetry/agent-telemetry.md)).
 
-With [habitats](../habitats/runs.md) on, each turn's CLI runs in a container of its own through
-the `ContainerSpawner`, and is launched the same way but for three things: its MCP URL is the
-gateway's, `--add-dir` names the container's working directory, and its environment is only the
-variables orbit sets for it, the token among them, and `HOME`, the container's home, none of
-orbit's own (`agent_env` with a `ContainerPlace`, through `build_agent_env`). Its home files are
+Each turn's CLI runs in a container of its own (see
+[How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`: its MCP URL
+is the gateway's, `--add-dir` names the container's working directory, and its environment is
+only the variables orbit sets for it, the token among them, and `HOME`, the container's home, none
+of orbit's own (`agent_env`, through `build_agent_env`). Its home files are
 the empty `.claude/settings.json` (`ClaudeCliRunner.build_home_files`).
 
 A conversational role's later turns pass `--resume <session id>`, the session its last turn

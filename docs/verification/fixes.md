@@ -22,16 +22,15 @@ without weakening the check (see [How an agent runs a task](../tasks/agents.md))
 
 A step the system killed, as the OOM killer does, isn't a failure of the code: it isn't sent to
 the agent, but runs again, up to twice, once no other check runs; killed every time, the task
-fails with `<step> was killed, likely out of memory` and no fix task is queued, nor does the
-startup check or a set's run raise its triggers for it (see
+fails with `<step> was killed, likely out of memory` and no fix task is queued, nor does a
+set's run raise its triggers for it (see
 [Verification steps](steps.md#steps-the-system-killed)). The Domain's `end_unverified` decides
 that ending once, for an agent's checks and for the recheck after a rebase alike.
 
-With habitats enabled, a coder's check that failed for want of a program, exiting 127 or saying a
+A coder's check that failed for want of a program, exiting 127 or saying a
 command wasn't found, isn't sent back as a fix either, nor does it fall back to a fix task: the
 task waits for the habitat to gain the program, as if the coder had asked for it with
-`needs_habitat` (see [Habitat needs](../habitats/needs.md#a-missing-program)). With habitats off,
-it's a failure like any other.
+`needs_habitat` (see [Habitat needs](../habitats/needs.md#a-missing-program)).
 
 ## Falling back
 

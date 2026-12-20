@@ -70,7 +70,7 @@ characters, empty for a super review or a set report, which review no task's com
 
 ## Checks'
 
-On `startup_check_failed`, `{step}` is the failed step's name and `{output}` the command that
+On `startup_check_failed`, which no longer fires, `{step}` is the failed step's name and `{output}` the command that
 failed with its output, trimmed; on `set_finished`, `{set}` the set's name, `{status}` `passed` or
 `failed`, `{commit}` the commit it ran on, and `{output}` the failing step's name and its output,
 trimmed as the verification panel trims it (`Mutation tests failed. Its output:` then the output),

@@ -94,8 +94,8 @@ base branch's latest commit, the codebase as you have it, its count starting aga
 super review's count, commit and sample as they are, and the knowledge sweep's count too. A
 disabled trigger, or one whose `knowledge-reviewer` is disabled, isn't offered, and firing it is
 refused as an unknown trigger; without reviews it's refused as not configured; and when git can't
-read the base commit the review is skipped, saying why (`Knowledge review skipped: …`). With
-habitats on, firing it before the repository's habitat is proven is refused with
+read the base commit the review is skipped, saying why (`Knowledge review skipped: …`). Firing it
+before the repository's habitat is proven is refused with
 `habitat-not-ready`, as a review's trigger is never exempt (see
 [Work refused before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)). The key
 is labelled in the footer from the Catalog, and hidden while the trigger can't be fired (see

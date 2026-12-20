@@ -51,6 +51,6 @@ fails or is stopped, the suggestions it made run, and the batch is reviewed once
 finished, or closed if it suggested nothing. One its runtime's usage limit or an outage stopped is
 left to run again, its batch still open for it.
 
-Reviews need the worktree, and the review roles in a lane of their own; `--no-review` turns them
+Reviews need a git repository, and the review roles in a lane of their own; `--no-review` turns them
 off, and a `reviewer` task you add then runs in its lane as any other role's task does, in its
 role's `workspace`.

@@ -47,7 +47,7 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
   The tasks and steps they name are the Snapshot's, then the live `TasksChanged`, `TaskChanged`
   and `VerificationChanged`.
 - Agents starting (`▶ agent-3 (coder) started`) and giving up, their progress notes, orbit's
-  replies to requests not shown, notices (`📌 …`), the startup check's result, events lost when
+  replies to requests not shown, notices (`📌 …`), events lost when
   storage failed, and errors (`ErrorOccurred`), labelled with their agent.
 - Refusals no other part of the app shows, as error notices, as the TUI's: those of commands
   sent without saying where their refusal goes, such as a `Watch`, or that the app didn't send.
@@ -85,7 +85,7 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
   the task it heads; a header of a task the list doesn't hold shows its id alone. Its title is
   the header's `parts`, which `progress.ts` gives beside its text (`readTaskCard`).
 - Verification results, merges, agents starting and giving up, progress notes, orbit's replies,
-  notices, consultations, the startup check, lost events and errors are notices (`.notice`): the
+  notices, consultations, lost events and errors are notices (`.notice`): the
   emoji their text leads with gives way to a `StatusIcon` (`✅` passed, `❌` failed, `⇢` merged,
   `🏳` gave up, `⏩` skipped) or goes, errors and refusals in the error colour (`.notice.error`)
   and `⚠` warnings in the warning colour. The function making each entry decides this, as

@@ -26,8 +26,8 @@ until this orbit owns it.", and the prompt's title carries a "read-only" mark. `
 first line says so too, for each workspace it's read-only in, and the workspace's entry in its
 catalog is marked read-only. Running
 tasks (`ctrl+r`) and the triggers (`ctrl+g`, `ctrl+d`, `ctrl+u`) are accepted and queued, in order, but
-nothing runs: no task, review, startup check or `schedule` trigger. Those an owning orbit would refuse, such as a super
-review with reviews off, are refused just the same. It notes no work left in `.git/orbit` by
+nothing runs: no task, review, habitat detection or `schedule` trigger. Those an owning orbit would refuse, such as a super
+review with reviews off, are refused just the same. It notes no work left in the coder's checkout or in `.git/orbit` by
 earlier runs, since what's there may be the owner's running work. The planner, the sessions, drafts
 and settings work as usual. The queue is dropped when the orbit exits, and when you switch
 sessions, with a note saying how many queued commands were dropped, so you ask for them again in

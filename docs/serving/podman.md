@@ -38,7 +38,7 @@ podman`.
 
 Rootless podman maps the container's user ids onto subordinate ids of yours that aren't you. The
 repository and `deploy/orbit-config`, both yours, would then be root's in the container, and orbit,
-running as your `UID`, couldn't write a worktree or its token there. So `setup.sh` adds
+running as your `UID`, couldn't write its state or its token there. So `setup.sh` adds
 `PODMAN_USERNS=keep-id` to `deploy/.env`, once. podman-compose hands podman every `PODMAN_` variable in `.env`, and keep-id
 maps your user onto the same id in the container, the one the image's orbit user was built with.
 Files orbit writes, in your projects or `orbit-config`, are then yours on the host.

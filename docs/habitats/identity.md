@@ -11,13 +11,14 @@ covers:
 
 # An identity's runtime state
 
-With [`[habitats] enabled`](settings.md), each agent turn runs in a fresh container (see
+Each agent turn runs in a fresh container, as habitats are always on (see
+[Habitat settings](settings.md) and
 [How a turn runs in a container](runs.md)), as an identity: `orbit-agent` for now
 (`AGENT_IDENTITY`), whose home in the container is `/home/orbit-agent` (`AGENT_HOME`). The only part of its home a container keeps
 between turns is its runtime's login and conversations, kept in orbit's state directory. The
 rest of the home is written fresh into each container and goes with it, so a compromised turn
-can't plant something that runs on the next. With habitats off, agents use your own logins,
-Claude Code settings and Kiro agent configs exactly as before.
+can't plant something that runs on the next. Agents never use your own Claude Code settings or
+Kiro agent configs.
 
 ## Where it lives
 
@@ -108,11 +109,11 @@ each container as its [home files](runner.md#home-files):
 
 - Claude Code: `.claude/settings.json`, empty (`build_claude_home_files` in
   `orbit.agent.external.claude_cli`), so none of your settings or hooks comes along. Orbit
-  gives the agent everything else through its flags and environment, on the host as in a
-  container, and writes no settings file on the host.
+  gives the agent everything else through its flags and environment, and writes no settings file
+  on the host.
 - Kiro: `.kiro/agents/<name>.json`, the agent's config (`build_kiro_home_files` in
-  `orbit.agent.external.kiro_agents`), the same text `KiroAgentFiles` writes under your own
-  `~/.kiro/agents` with habitats off; and `.kiro/settings/cli.json`, holding only
+  `orbit.agent.external.kiro_agents`), the same text `KiroAgentFiles` would write under
+  `~/.kiro/agents` for a run outside a container; and `.kiro/settings/cli.json`, holding only
   `"telemetry.enabled": false` and `"app.disableAutoupdates": true`, so your own Kiro settings
   don't come along and Kiro asks no host beyond those it needs.
 

@@ -26,7 +26,7 @@ passed (when orbit has seen it pass since it started) and the step's output.
 ## Work waits while merges are held
 
 While any hold is on, coders keep working: each task is verified as usual, but its work is
-committed in the coder's worktree and waits there instead of merging, in order, and isn't reviewed
+committed in the coder's checkout and waits there instead of merging, in order, and isn't reviewed
 yet, as a commit is reviewed once it lands; a task's commit lands only once it does. Frontends see
 the holds and the waiting tasks in the session's state (`merge_holds` and `waiting_to_merge`; see
 [Session state](../protocol/session-state.md)): the task list's title reads `Task list · merges held:
@@ -41,7 +41,7 @@ left the waiting work lands, in order, a conflict handled as any merge's (see
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
 `TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint
-failed after rebasing`). With habitats enabled, waiting work that changed the habitat's Dockerfile
+failed after rebasing`). Waiting work that changed the habitat's Dockerfile
 is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat builder changes the
 habitat Dockerfile; ask for what you need with needs_habitat.`, and the work is set aside, off
 `orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused

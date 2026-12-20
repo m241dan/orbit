@@ -15,7 +15,7 @@ covers:
 When a write to the store fails, whether the event log, the session record (taking its lock on
 the first save included), the super review count, the turns' usage, the record moves, the merge
 holds or the schedules' last-fired times, orbit halts the session instead of carrying on with work it can't record: the running
-agents, the planner's turn, the reviews, the startup check and the sets' runs are cancelled, and
+agents, the planner's turn, the reviews and the sets' runs are cancelled, and
 every command but quitting and "Try again" is refused with `storage_failed` and the same
 explanation. Nothing more is written to `orbit.db` until storage is resumed (see
 [Recovering unsaved events](recovering.md)).

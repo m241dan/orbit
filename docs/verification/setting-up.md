@@ -40,7 +40,7 @@ Three parts of the file make up the checks (see [Verification steps](steps.md) a
   the globs of the files it checks, such as `docs/**` for a docs linter or the source and test
   files for the tests, so a task that changes none of them skips it; a step that must always run
   takes none.
-- `[setup]`: the command that makes a fresh worktree ready, such as `uv sync --frozen`, and the
+- `[setup]`: the command that makes a fresh checkout ready, such as `uv sync --frozen`, and the
   files whose changes run it again, usually the lock file (see [Where tasks run](../tasks/worktree.md)).
 - `[triggers]`: what runs each named set, every so many commits (`on = "commits"`, `every = 10`,
   `checks = "<set>"`) or by hand, and the `set_finished` triggers that hand a set's failures to a
@@ -49,8 +49,7 @@ Three parts of the file make up the checks (see [Verification steps](steps.md) a
 
 The task that writes them lands unverified, as no checks were configured when it ran, and orbit
 picks the checks up as it lands: from the next task on, tasks are verified with the new task checks
-and their worktrees set up with the new setup, the task checks run at once as the startup check
-against the new base, and the sets and triggers are used as the file now reads them (see
+and their checkouts set up with the new setup, and the sets and triggers are used as the file now reads them (see
 [Checks reloaded on landing](reloading-checks.md)). Changing the checks later works the same way:
 ask the planner, and the change counts once its task lands.
 

@@ -24,9 +24,9 @@ A `[triggers.<name>]` table sets these:
   task of any of its roles waits, and `raised-finding` lets through only the roles that raised one
   of the batch's findings. `orbit config show` and the reference config show a list as a list.
 - `checks`: in place of a role, the checks it runs rather than queue a task: `"task-checks"`, or a
-  named set (see [Check sets](../verification/check-sets.md)). The task checks run as the startup
-  check, once, and a set each time the trigger fires, or as you fire it by hand, each shown in the
-  verification panel and as `checker`, not in the task list.
+  named set (see [Check sets](../verification/check-sets.md)). `"task-checks"` runs nothing, as the
+  habitat's proof runs the task checks, and a set runs each time the trigger fires, or as you fire
+  it by hand, shown in the verification panel and as `checker`, not in the task list.
   `"gate"`, their old name, is read as `"task-checks"`. A trigger has a role or `checks`, not
   both; a role needs a prompt, and `checks` takes none.
 - `when`: the events it takes, by their fields, each a value or a list of values, such as

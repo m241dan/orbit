@@ -31,8 +31,8 @@ those still waiting are appended to the log in `seq` order in one go, skipping a
 holds, the fallback file is deleted and the halt is lifted: commands are accepted again, the
 reviews waiting on the board start, a run the usage limit or an API outage had stopped starts again
 if its wait ended meanwhile, a role whose consultations the halt cancelled hears so, in one turn,
-only now, and work can carry on; a startup check the halt cancelled stays cancelled, like one you
-cancelled, as does a set's run until its trigger fires again, while a set fired during the halt
+only now, and work can carry on; a set's run the halt cancelled stays cancelled, like one you
+cancelled, until its trigger fires again, while a set fired during the halt
 runs now.
 
 Events that reached neither the log nor a fallback file are recorded as a gap, which the

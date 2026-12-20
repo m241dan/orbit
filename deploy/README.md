@@ -7,7 +7,8 @@ observability stack:
   `wolfi-base`, from the registry the `CHAINGUARD_REGISTRY` build argument names.
 - `compose.yaml` runs it over TLS with your projects folder, orbit's config and state, Claude
   Code's login and your git identity mounted in, beside `runner`, which runs every agent and check
-  in a Podman of its own, sharing orbit's checkouts, homes, mirrors and contracts; nginx, the one way in, publishing orbit, Grafana and
+  in a Podman of its own, sharing orbit's checkouts, homes, mirrors and contracts (`orbit serve`
+  refuses to start when the runner doesn't answer); nginx, the one way in, publishing orbit, Grafana and
   OTLP over HTTP on the host's loopback alone; and the OpenTelemetry Collector, Tempo,
   Prometheus, Loki and Grafana its telemetry goes to, on internal networks orbit's agents can't
   reach the stores from.
@@ -40,5 +41,6 @@ through it, and the docs say how it works: [Hosting in a container](../docs/serv
 [Running the stack on podman](../docs/serving/podman.md) and
 [The observability stack](../docs/telemetry/observability-stack.md).
 
-`smoke.sh`, run by hand, builds the image and checks that orbit runs in it: see
+`smoke.sh`, run by hand, builds the image and checks that orbit runs in it, or, against the
+running stack, proves Orbit's own habitat and runs one task in it: see
 [The container smoke test](../docs/serving/smoke-test.md).

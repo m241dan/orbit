@@ -27,8 +27,8 @@ too, and never a directory orbit didn't clone into. It also deletes the workspac
 `mirrors/<workspace-id>.git` and `checkouts/<workspace-id>/`, the checkouts first; a workspace
 with neither is forgotten as before, and your own repository is never touched.
 
-With [habitats](../habitats/index.md) enabled in your config (read from `--config-dir`, as
-`serve` reads it), once the records are gone it asks the runner to remove every image labelled
+Once the records are gone, it asks the runner (from the [habitat settings](../habitats/settings.md)
+in your config, read from `--config-dir` as `serve` reads it) to remove every image labelled
 `orbit.workspace=<workspace-id>`, its habitat image, its slice and its bootstrap slices, keeping
 none (`remove_images` with nothing kept), as workspace ids are never used again and nothing
 else would ever remove them; an image a container uses stays. Then it asks the runner to remove
@@ -38,7 +38,7 @@ of the runner's subnet pool is free for a later workspace; one already gone coun
 and one a run container is still on stays. Each is a cleanup of its own: a runner that's down
 or a removal that fails is recorded on the span current as `orbit.habitat.cleanup_failed`, the
 network is still asked for when the images fail, and the workspace is forgotten all the same.
-With habitats off, no runner is asked anything. A server's purge (see
+A server's purge (see
 [Purging](../serving/purging.md)) does the same, while removing a workspace without `purge`, as
 batches do, leaves its images and its run network, since adding it again rebuilds from its
 record.

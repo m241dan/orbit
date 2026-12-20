@@ -34,7 +34,7 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   "sonet" doesn't resolve: the runtime claude takes the aliases fable, opus, sonnet, haiku or a
   full id starting with "claude-".`, and with `unknown` for a skill that isn't one, naming the
   first such and listing the skills in name order: `Task skills names pyton, which isn't a skill;
-  the skills are application, code-style, cpp, python.` With habitats on, it's refused with
+  the skills are application, code-style, cpp, python.` It's refused with
   `not_configured` for a task of any role but the planner and the habitat builder while the
   repository's habitat was never proven: `This repository has no proven habitat yet; build one
   first.` (see [Habitats on the wire](habitats.md#work-before-a-proven-habitat)).

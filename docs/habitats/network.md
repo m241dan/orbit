@@ -14,7 +14,7 @@ covers:
 
 # Network modes and allowed hosts
 
-While habitats are on, `[habitats] network` in your own `config.toml` (see
+`[habitats] network` in your own `config.toml` (see
 [Habitat settings](settings.md)) says what a workspace's runs may reach. The rules that choose
 each workspace's hosts live in `orbit.agent.domain.egress`. The gateway's HTTPS proxy applies
 them, each workspace's list told to it before every contained run, check, proof and build, as
@@ -69,13 +69,12 @@ URL gives none, so a remote reached over SSH isn't reachable from runs.
 
 ## Fetching pages
 
-While habitats are on, a role with web access is granted orbit's `fetch_page(url)` in place of
+A role with web access is granted orbit's `fetch_page(url)` in place of
 its runtime's own page fetching: Claude Code's `WebFetch` is disallowed in every run, and Kiro's
 `web_fetch` denied in every agent config (see
 [Workspace levels and web access](../runtimes/workspace-levels.md) and
 [Kiro's agent configs](../runtimes/kiro-agent-configs.md)); `WebSearch` is unchanged, as it runs
-inside the model's call. With habitats off, no role has `fetch_page`, and the runtimes fetch as
-before.
+inside the model's call.
 
 `fetch_page` runs in `orbit serve`, not in the run, through `HttpxPageFetcher` (in
 `orbit.agent.external.page_fetcher`), by the rules of `orbit.agent.domain.page_fetching`:
@@ -118,7 +117,7 @@ entry or ends in `.` and one, in any case: with `example.com` blocked, `docs.exa
 
 ## Through the proxy
 
-With habitats on, every container orbit starts for a run sits on its workspace's run network,
+Every container orbit starts for a run sits on its workspace's run network,
 in every mode, `open` included: each turn's, each verification and check step's (see
 [Verification steps](../verification/steps.md#in-the-habitat)) and each proof step's (see
 [Building and proving habitats](building.md)). The run network has no route out but the

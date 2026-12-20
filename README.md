@@ -16,13 +16,39 @@ orbit chat -C ~/code/other            # or point it at another one
 
 `-C`/`--workspace` names the project (the current directory by default). Inside a git repository,
 orbit works from its top level, so a subdirectory picks the whole repository; the conversation
-notes the workspace at startup. Each project brings its own verification steps, worktree setup,
+notes the workspace at startup. Each project brings its own verification steps, setup,
 roles and limits in its `.orbit/config.toml` (see [Verification steps](docs/verification/steps.md) and
 [`.orbit/config.toml`](docs/configuration/project-config.md)); without one, nothing is verified and
 no setup runs. `orbit init` starts one with every setting commented out at its default (see
 [The reference config](docs/configuration/reference-config.md)), and
 `orbit config show` prints every setting in effect and where it came from (see
 [Seeing the configuration in effect](docs/configuration/config-show.md)).
+
+### Agents run in habitats
+
+Every agent and every check runs in a container, the repository's habitat, which orbit builds
+and starts through `orbit runner`, the one process that talks to Podman (see
+[Habitats](docs/habitats/index.md)). `orbit chat`, `orbit serve` and `orbit overview` ask the
+runner at `[habitats] runner` in your own `config.toml` (by default
+`unix:///run/orbit/runner.sock`) first, and refuse to start when none answers there. The
+[compose stack](#deploying-with-podman-compose) runs one for you. Installed on your own machine,
+start one against your rootless Podman, with the images agents run on built into it, and point
+`[habitats] runner` at its socket:
+
+```sh
+podman build -f deploy/Containerfile --target orbit-tools -t localhost/orbit-tools:latest .
+podman build -f deploy/Containerfile --target bootstrap -t localhost/orbit-bootstrap:latest .
+podman build -f deploy/Containerfile -t localhost/orbit:latest .     # the gateway's image
+state=~/.local/state/orbit && mkdir -p $state/{checkouts,homes,mirrors,contracts}
+orbit runner --socket "$XDG_RUNTIME_DIR/orbit/runner.sock" --owner-id 0 \
+    --gateway-image localhost/orbit:latest --checkouts $state/checkouts --homes $state/homes \
+    --mirrors $state/mirrors --contracts $state/contracts
+```
+
+`mcp_listen` and `mcp_upstream_host` in `[habitats]` say how the runner's gateway reaches orbit
+(see [Habitat settings](docs/habitats/settings.md) and [The runner](docs/habitats/runner.md)).
+
+### Developing orbit
 
 To develop orbit itself, work in a clone and run it with `uv run`:
 
@@ -41,7 +67,7 @@ Orbit opens on the project you're in, with the planner. Press `i` to type in the
 planner what you want built and press `enter`: it asks what it needs to know, then proposes small
 tasks as drafts in the task list (see [The planner](docs/planning/planner.md)). Read them, edit
 them or accept them (`h`/`j`/`k`/`l` select the task list, `enter` activates it and `a` accepts a draft),
-then press `ctrl+r` to let the tasks run: each is done by a coder agent in a worktree of its own,
+then press `ctrl+r` to let the tasks run: each is done by a coder agent in the project's habitat,
 checked by the project's verification steps, and landed on your branch once it passes (see
 [Tasks](docs/tasks/index.md)). `ctrl+s` stops the run, and `ctrl+c` quits; every key is in
 [Keys](docs/tui/keys.md), and every command in [The command line](docs/tui/commands.md).
@@ -132,7 +158,9 @@ podman ps                                   # deploy_orbit_1 shows healthy once 
 curl -fsk https://127.0.0.1:7433/readyz     # {"status": "pass"}, through nginx
 ```
 
-`orbit serve` makes the token in `deploy/orbit-config/token` on first start. With podman-compose,
+The `runner` service starts before `orbit`, as `orbit serve` refuses to start, and exits saying
+where it looked, when no runner answers at `/run/orbit/runner.sock`. `orbit serve` makes the token
+in `deploy/orbit-config/token` on first start. With podman-compose,
 always start the whole stack with `podman-compose up -d`, never single services after changing a
 file: podman-compose 1.3 takes the whole stack down when the services it's asked for differ from
 those running, and starts only those it was given.
@@ -232,10 +260,10 @@ own telemetry and log events, and orbit's traces.
 | --- | --- |
 | orbit's log | `podman-compose logs -f orbit` |
 | stop everything | `podman-compose down` (add `-v` only to delete every volume: the store, Claude's login and all telemetry) |
-| update orbit | `git pull && podman-compose up -d --build` |
+| update orbit | `git pull && podman-compose up -d --build && ./load-images.sh` |
 | back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` |
 | rotate the token | `podman-compose exec orbit orbit token rotate`, then copy it to your machine again |
-| orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d orbit nginx` |
+| orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d runner orbit nginx` (orbit serve needs its runner) |
 | start again after a reboot (rootless podman) | `systemctl --user enable --now podman-restart.service` once, with `loginctl enable-linger` |
 
 What's where, and which files are secret (never commit them; `.gitignore` and `.containerignore`
@@ -264,8 +292,8 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
   sessions, and the usage panel.
 - [Tasks](docs/tasks/index.md): the task list and its editor, how agents run tasks, pauses, taking
   turns, and where tasks run and how their work lands.
-- [Verification](docs/verification/index.md): the verification steps, fixes, the startup check,
-  check sets and merge holds, and setting up verification.
+- [Verification](docs/verification/index.md): the verification steps, fixes, check sets and
+  merge holds, and setting up verification.
 - [Planning](docs/planning/index.md): the planner, how deep it asks, its drafts and plan records,
   consultants and reports.
 - [Reviews](docs/reviews/index.md): lens reviews, the merge pass, findings and where their fixes
@@ -282,6 +310,8 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
   proxies to them.
 - [Serving](docs/serving/index.md): running the control plane with `orbit serve`, TLS and
   certificates, connecting to it from other machines, and hosting it in a container.
+- [Habitats](docs/habitats/index.md): each repository's habitat, the containers every agent and
+  check runs in, and `orbit runner`, the one process that talks to Podman.
 - [Storage](docs/storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
 - [The TUI](docs/tui/index.md): the conversation window, the task list, the prompt, the sidebar,

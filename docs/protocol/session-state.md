@@ -13,7 +13,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
 
 - `active`: whether it's the workspace's open session, the one that runs work.
 - `state`: `running` while a task run, a task in a lane of its own, a review or a planner turn
-  is in progress, otherwise `idle`. The startup check runs on the base commit, not in a session,
+  is in progress, otherwise `idle`. A named set's run is on the base commit, not in a session,
   so it leaves the state `idle`.
 - `viewers`: how many welcomed connections view it: the open session's, and, for another
   session, those attached to it (see [Attaching](attaching.md)).
@@ -28,9 +28,10 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   the server's `min_free_memory_gb` in bytes, a `task_run` of each
   task running in a
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
-  custom role's), a `review` of task `task_id`, the task whose work it reviews, a `planner` turn
-  and the `startup_check`, whose `task_id` is null. A server runs at most `max_coders` tasks
-  whose roles work in the worktree, such as the coder's, at once across its workspaces (see
+  custom role's), a `review` of task `task_id`, the task whose work it reviews,
+  and a `planner` turn. The `startup_check` kind, whose `task_id` is null, is no longer sent, as
+  the [startup check](../verification/startup-check.md) is gone. A server runs at most
+  `max_coders` tasks whose roles work in the worktree, such as the coder's, at once across its workspaces (see
   [Taking turns](../tasks/taking-turns.md)); a task run whose next such task waits for one has
   `waiting_for_coder` with `position`, its place in line, 1 next, across every workspace, and
   `busy`, how many coders hold the slots meanwhile. Likewise, at most `max_checks` check runs go
@@ -80,7 +81,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
 Whenever one of them changes for a session, every welcomed connection gets
 `SessionStateChanged(session, active, state, viewers, activity, paused_until, paused_for,
 paused_runtime, paused_needs, role_spent, caused_spent, merge_holds, waiting_to_merge)` with
-the new values: a turn ending with usage, a task run, review, planner turn or the startup check
+the new values: a turn ending with usage, a task run, review or planner turn
 starting or ending, a run moving on to its next task, its place in line for a coder changing,
 joining the line or leaving it as it gets one, a run pausing or its pause ending, a connection
 joining, closing or attaching to another session, which sends one for the session it left and

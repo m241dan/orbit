@@ -17,7 +17,7 @@ owner. A read-only orbit accepts `RunTasks`, `FireTrigger` and `ReleaseHold` wit
 owning orbit would, those that couldn't run here (an unknown trigger, input to one, a run with a
 task still to run whose role is disabled, refused with `not_configured` naming the role, a
 release with no set that holds merges, or work without the agents, reviews or verification it
-needs), and starts no work by itself, such as reviews or the startup check; the planner,
+needs), and starts no work by itself, such as reviews or detecting the habitat; the planner,
 sessions, drafts and settings work as usual. The queue is dropped when the orbit exits.
 
 ## Taking the repository over
@@ -32,7 +32,7 @@ false, then reading again the super review count and the holds on merges the own
 it lifted gone and one it started on, the session state re-sent, then running the work queued,
 in order, a command refused now reported as an `ErrorOccurred` with the refusal's code, such as a
 `ReleaseHold` once the owner left no hold on, then starting what only an owner does in the
-background: keeping the conversational roles' copies and, with habitats on, detecting the
+background: keeping the conversational roles' copies and detecting the
 workspace's habitat, which publishes `HabitatChanged` and fills in `Snapshot.habitat` (see
 [Habitat records](../habitats/records.md#detection)). Until that queued work has run, work sent meanwhile
 queues behind it, accepted as `queued_until_owned` too, though `read_only` is false already;

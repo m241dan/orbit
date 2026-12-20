@@ -45,7 +45,7 @@ kept so by its serve lock and found through `run/server.json` there (see
 Adding takes an absolute path on the server's host to a directory; a directory in a repository
 stands for the repository's top level. A path where there's nothing is refused as `unknown`, a file
 as `invalid`, and adding a workspace already served changes nothing. An added workspace opens its
-latest session, takes its lock and runs its startup check, as at the server's start.
+latest session, takes its lock and detects its habitat, as at the server's start.
 
 Removing one is refused as `busy` while its active session runs work or another frontend views
 one of its sessions; otherwise it lets its lock go, keeps its sessions for when it's added again,

@@ -30,7 +30,7 @@ names the skills of the tasks that landed them, in task order, each once, none c
 taken off the board since, so its reviewer gets its role's lenses and those; a super review
 reviews no particular task and names none, so its super reviewer gets every entry's; a reviewer's
 suggestion names its review's skills; and a fix orbit adds for a failing check names the failing
-task's. The startup check's fix task comes from no task and names none.
+task's.
 
 Every source is deterministic, so which skills an agent gets never depends on a guess; the
 [skill delivery plan](../plans/00037-feature-skill-delivery.md) records the requirements.

@@ -20,8 +20,8 @@ verification starts. A verification or a set's run already going finishes with t
 started with, and the hold of a set that's gone is released (see [Merge holds](merge-holds.md)).
 
 When the task checks changed, the conversation says so (``Verification steps updated: `Lint`,
-`Tests`.``, or `Verification steps removed: tasks land unverified.` once none are left) and they run
-at once as the [startup check](startup-check.md), against the new base; a file that changed
+`Tests`.``, or `Verification steps removed: tasks land unverified.` once none are left), and the next task's
+verification runs them; a file that changed
 elsewhere changes nothing and says nothing. A file that can't be read leaves the checks as they
 were, with an error saying why (`.orbit/config.toml changed but couldn't be read: <error>. Still
 using the checks from before.`); the next landing that reads cleanly applies.

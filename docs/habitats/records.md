@@ -13,7 +13,7 @@ covers:
 # Habitat records
 
 Orbit keeps one record of each workspace's habitat, the container image its agents' work will
-run in, in the [SQLite store](../storage/sqlite-store.md). With habitats on, orbit detects it as
+run in, in the [SQLite store](../storage/sqlite-store.md). Orbit detects it as
 the workspace opens (see [Detection](#detection)) and tells frontends about it (see
 [Habitats on the wire](../protocol/habitats.md)), then builds and proves it as
 [Building and proving habitats](building.md) says.
@@ -113,14 +113,14 @@ and its proofs with its other records.
 
 ## Detection
 
-With `[habitats] enabled = true` in your user config, orbit detects a workspace's habitat as it
+Orbit detects a workspace's habitat as it
 opens, in the background, so opening never waits for it or fails because of it. A read-only
 orbit, one whose repository another orbit owns, detects nothing: the record is the owner's to
 keep. Once it takes the repository over (see
 [Read-only orbits](../protocol/read-only-orbits.md#taking-the-repository-over)), it detects the
 habitat then, as it would have on opening; declining detects nothing. Each orbit detects it at
 most once while it runs: its first detection is not started, detecting, or detected, however it
-ended, and until it starts, work is judged ready whatever the record. With habitats off, nothing is detected, saved or sent, and Snapshots carry no habitat.
+ended, and until it starts, work is judged ready whatever the record.
 
 Detection reads the files git tracks at the base commit (none outside a git repository) and finds
 the Dockerfile with `find_dockerfile`:

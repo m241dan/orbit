@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Images and compose requirements
-status: in-progress
+status: done
 date: 2026-12-19
 ---
 

@@ -34,7 +34,7 @@ local_client_key = "/home/me/.config/orbit/tls/local-key.pem"   # its private ke
 clone_dir = "/srv/orbit/workspaces"  # where repositories added by URL are cloned
 max_coders = 4       # coders running at once across the workspaces; 0 for no cap
 max_checks = 2       # check runs going at once across the workspaces; 0 for no cap
-min_free_memory_gb = 2  # no coder or check run starts below this much free memory; unset: no gate
+min_free_memory_gb = 2  # ignored: containers' memory limits are gated instead
 browse_root = "/srv/repos"  # the one tree frontends may browse and add from; unset: anywhere
 ```
 
@@ -42,14 +42,17 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 [Revoking a client certificate](revoking.md) and [Finding the server](finding-the-server.md);
 `clone_dir` in [Cloning](cloning.md); and `max_coders`, 4 unless set and 0 for no cap, and
 `max_checks`, 2 unless set and 0 for no cap, which caps tasks' verifications, agents'
-`run_check` calls, startup checks and check-set runs together, and `min_free_memory_gb`, unset
-unless set and never negative, below which free memory no coder or check run starts, ignored
-with habitats enabled, when containers' memory limits are gated instead, in
+`run_check` calls and check-set runs together, and `min_free_memory_gb`, unset unless set and
+never negative, still read but ignored, as containers' memory limits are gated instead, in
 [Taking turns](../tasks/taking-turns.md).
 
 ## Memory and the OOM killer
 
-On Linux, every process orbit starts (agents, git, MCP servers and verification steps) gets an
+Agents and verification steps run in containers through the runner, each limited to
+`[habitats] memory_mb` (see [How a turn runs in a container](../habitats/runs.md)), so one that
+runs out of memory is killed inside its container, and stopping the container as its turn or
+step ends stops everything it started. On Linux, every process orbit starts itself (git, MCP
+servers, and the runner's Podman commands) gets an
 `oom_score_adj` of 1000 before its program runs, and what those start in turn, such as builds
 and test runners, inherits it, even what they start at once, so when memory runs out the kernel
 kills a build or an agent rather than `orbit serve`. Each program is started through a short
@@ -59,16 +62,8 @@ process. That holds for the programs orbit runs while blocking too, such as `git
 listing workspaces and a runtime's `--version`, which go through `run_first_to_kill`, the
 blocking twin of the async start. A program that's missing or can't be run raises the same error as before. orbit's own
 score is left as it was, and where the score can't be set (not Linux) the program runs as
-before. With `max_checks` and `min_free_memory_gb` holding back check runs and coders, this
-keeps a server from running out of memory.
-
-The process the OOM killer picks is usually an agent's CLI, the largest of those carrying the
-score, but the commands its shell tool ran don't die with it: each runs in a session of its own,
-out of the reach of the agent's process group. So when an agent's turn or a verification step
-ends, however it ends, orbit also kills every process left that descends from it, whatever
-session or parent it now has. It finds them by a tag in their environment: each agent CLI and
-each step starts with a fresh one added to `ORBIT_PROCESS_TAGS`, which everything they start
-inherits. Where there's no `/proc` to look in, nothing more is killed.
+before. With `max_checks` and the gate on containers' memory limits holding back check runs and
+coders, this keeps a server from running out of memory.
 
 ## Browsing
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: With habitats enabled, every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -10,11 +10,11 @@ covers:
 
 # How a turn runs in a container
 
-With [`[habitats] enabled`](settings.md), every agent turn runs in a fresh container of its own:
+Every agent turn runs in a fresh container of its own, as habitats are always on (see
+[Habitat settings](settings.md)):
 a task's run (the coder's, reviewers', the habitat builder's and every other task role's), and
 each conversational turn of the planner and of the other conversational roles. A task's run is
 one turn, from its agent's launch until its process exits; a conversation has one per message.
-With habitats off, agents run on the host exactly as before.
 
 `AgentDesk.enter_container` (in `orbit.agent.application.desk`) wraps each launch, and
 `enter_turn_container` (in `orbit.agent.application.turn_containers`) does the work, in order:
@@ -60,7 +60,7 @@ With habitats off, agents run on the host exactly as before.
    `orbit.started-by`, its orbit's id (see
    [A previous orbit's containers](#a-previous-orbits-containers)).
 7. **The launch.** The runtime runs with `place = ContainerPlace(container_id, workdir)`, through
-   the `ContainerSpawner`, so its output is read as on the host. Its working directory is the
+   the `ContainerSpawner`, so its output is read as a local process's would be. Its working directory is the
    place's workdir: the checkout's path, bound at the same path, or `/work` without one; Claude
    Code's `--add-dir` and Kiro's session `cwd` name it.
 8. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
@@ -92,7 +92,7 @@ another `--state-dir`, though they share the machine's one runner. Entry names i
 it to the workspace's host, as `HostParts.orbit_id`, and to the control plane; the host puts it
 on its one `RunSite`, which its turns', steps' and proofs' containers all start at.
 
-When `orbit serve` starts with habitats enabled, its control plane, before it opens any
+When `orbit serve` starts, its control plane, before it opens any
 workspace's session or starts its work, has the runner remove every container labelled with
 its own id (`HabitatRuntime.prune`, through `remove_leftovers` in
 `orbit.agent.application.leftovers`), so the turns and steps its previous run left running,
@@ -105,7 +105,7 @@ chat removes them; those it leaves, killed, run on until the runner restarts. An
 or a serve's containers carry other ids and run on. The gateway is kept, and runs reach the new orbit
 through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
-start-up goes on; runs then fail as the runner does. With habitats off, nothing is pruned.
+start-up goes on; runs then fail as the runner does.
 
 ## The environment
 

@@ -26,7 +26,7 @@ sends nothing more.
 
 - `AgentsChanged(agents)`: every agent running in any workspace, oldest first, each an
   `AgentRef(workspace, session, agent_id, role, task_id)`, as the workspace's `AgentStarted`
-  named it, the startup check and the planner included. It's sent whole again whenever an agent
+  named it, a named set's run and the planner included. It's sent whole again whenever an agent
   starts or exits in any workspace.
 - `UsageTotals(workspaces, total)`: what turns have cost, each a `today` and a `lifetime`
   `Usage` with tokens of each kind, `cost_usd` and `credits` (`turns` and `duration_ms` aren't

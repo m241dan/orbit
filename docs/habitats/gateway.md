@@ -149,7 +149,7 @@ report the upstream can't take is dropped, never holding the client up; with no 
 is reported.
 
 Orbit gives the gateway a fresh random token as each workspace host is built (`orbit serve` or
-`orbit chat` with habitats on), through the runner. Its MCP host takes reports at
+`orbit chat`), through the runner. Its MCP host takes reports at
 `/egress/refused` before any other check: a request other than a `POST` is answered 405, one
 whose bearer token isn't that token 401 (`A refusal report needs the token orbit gave the
 gateway.`), a body over 4 KB 413, and one that isn't a report 400; a report is recorded and
@@ -209,7 +209,7 @@ runner](runner.md#the-wire)) lists the containers on it (`podman ps --all --form
 network=orbit-run-<runner id>-<workspace id>`), disconnects the runner's own gateway from it
 (`podman network disconnect`), and removes it (`podman network rm`, never `--force`), so its /24
 goes back to the pool and the next workspace's run network takes it again. Without that, every
-workspace opened with habitats on, purged ones and batches' short-lived clones included, kept
+workspace opened, purged ones and batches' short-lived clones included, kept
 its /24 for good, and after about 255 of them the default pool refused every new workspace's
 gateway. A network already gone counts as removed, as Podman's `network not found` (exiting 1)
 says; one that a run container, another runner's gateway or any container but the runner's own
@@ -237,7 +237,7 @@ leftovers when a runner with its id starts.
 
 ## Reaching `orbit serve`
 
-`McpHost` binds `127.0.0.1`, which the gateway can't reach. With `[habitats] enabled` it also
+`McpHost` binds `127.0.0.1`, which the gateway can't reach. It also
 listens on `[habitats] mcp_listen`, if it's set, on the same port: an address on every
 interface, `0.0.0.0` or `::` (which takes IPv4 too), takes loopback in, so then it binds that
 address alone, as it does `127.0.0.1` itself, and otherwise it binds `127.0.0.1` and the address
@@ -248,7 +248,7 @@ IPv4-mapped `::ffff:127.0.0.1` a socket on `::` sees), is answered 401 unless it
 Orbit issued to an agent and hasn't revoked, which `McpHost` asks the desk's agent registry
 through the check `start` is given, so no session opens for it. The token then decides who is
 calling, as for any agent (see [How agents reach
-orbit](../runtimes/reaching-orbit.md)). With habitats off, or `mcp_listen` unset, it binds
+orbit](../runtimes/reaching-orbit.md)). With `mcp_listen` unset, it binds
 `127.0.0.1` alone, and then the gateway can't reach it. Set `mcp_listen` to Orbit's address on the
 network it shares with the runner; `0.0.0.0` belongs only inside the compose container, whose
 `deploy/config.example.toml` sets it. When a socket can't be bound, as with an `mcp_listen`
@@ -273,8 +273,7 @@ request, one that must create a network, start, restart or connect the gateway, 
 allow file, or one whose run network's subnet the runner doesn't know yet, as after it
 restarts, takes the runner-wide lock and lists the gateway again under it, so what another
 request did meanwhile isn't done twice; it lists the networks only when the gateway isn't ready
-or that subnet isn't known. A refusal or failure fails that run, and the next asks again. With
-habitats off, there's no gateway, and `Desk.find_gateway_route` raises.
+or that subnet isn't known. A refusal or failure fails that run, and the next asks again.
 
 ## Settings
 

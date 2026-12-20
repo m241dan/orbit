@@ -37,7 +37,7 @@ to frontends:
 
 Every field but `workspace_id`, `state` and `source` defaults to `null`, so a peer may leave
 them out. It's sent to the connections attached to the workspace whenever its record changes:
-when a workspace opens with habitats on and detection finds a record other than the one stored
+when a workspace opens and detection finds a record other than the one stored
 (see [Habitat records](../habitats/records.md#detection)), and as a build moves the record to
 `building`, `proving`, then `proven` or `broken` (see
 [Building and proving habitats](../habitats/building.md)); reopening with nothing changed sends
@@ -131,7 +131,7 @@ reads from the store as the orbit owning the repository opens it. A work command
 detection has ended waits for it, so one sent as the workspace opens, as `orbit overview` sends
 its task right after attaching, is judged by the habitat stored rather than refused for a record
 not read yet. A read-only orbit detects no habitat, so it judges none: its work is taken, and
-`RunTasks` queued until it owns the repository, as without habitats. Taking the repository over
+`RunTasks` queued until it owns the repository, its habitat judged only then. Taking the repository over
 reads the super review count and the merge holds again, then starts the detection and waits for
 its first to end before the work queued runs, which is judged then; it does so even when
 announcing the ownership failed, so the queued work never runs unjudged. A detection that closing

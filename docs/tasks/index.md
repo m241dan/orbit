@@ -18,7 +18,7 @@
 - [Pauses](pauses.md): which runtime a pause stops, what each lane does meanwhile, and the paused
   line.
 - [Taking turns](taking-turns.md): the cap on coders across workspaces, and the line tasks wait in.
-- [Where tasks run](worktree.md): the coder's worktree, the base and the setup command.
+- [Where tasks run](worktree.md): the coder's checkout of the mirror, the base and the setup command.
 - [How work lands](landing.md): committing and merging verified work, and keeping work that didn't
   land.
 - [The project overview](project-overview.md): the interactive HTML overview at

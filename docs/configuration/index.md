@@ -4,8 +4,8 @@
 - [A role's fields](role-fields.md): every field of a role's table, with the smaller ones in full.
 - [Role instructions](instructions.md): what a role is told, and replacing it with a file.
 - [Lanes](lanes.md): which lane runs a role's agents, and when each lane starts its tasks.
-- [Where a role works](role-workspaces.md): the worktree, a snapshot, your checkout, an empty
-  directory or a copy.
+- [Where a role works](role-workspaces.md): the coder's checkout, a read-only or writable
+  checkout of the base, or an empty workroom.
 - [Conversational roles](conversational-roles.md): roles you talk to, each with its own seat and
   tab.
 - [Disabling a role](enabled.md): what a disabled role takes out.

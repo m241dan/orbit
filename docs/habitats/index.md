@@ -11,7 +11,7 @@
 - [Mirrors and checkouts](mirrors.md): each workspace's bare mirror in orbit's state directory
   and the shared checkouts made from it, their refs under `refs/orbit`, and the alternates
   check.
-- [A run's mounts](mounts.md): what each role workspace kind becomes while habitats are on,
+- [A run's mounts](mounts.md): what each role workspace kind becomes,
   checkouts of the mirror bound at their own paths, read-only or writable, with the mirror bound
   read-only, the planner's uploads at `/work/.orbit-uploads`, and a run's own checkouts dropped
   after it.
@@ -21,12 +21,12 @@
   own login once; and the home files written fresh into each container.
 - [Building and proving habitats](building.md): when a workspace's habitat is built, the build
   context and the agent slice, the proof run in fresh containers holding a check slot, what's
-  recorded, failures, progress, and how it replaces the startup check while habitats are on.
+  recorded, failures, progress, and how it does the job the startup check once did.
 - [The bootstrap image and work before a proven habitat](bootstrap.md): the `bootstrap` stage
   the planner and the habitat builder run in before a habitat is proven, `choose_run_start`, and
   the `habitat-not-ready` refusal of other roles' work, whose queued tasks wait instead.
-- [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own
-  while habitats are on, from its role's run image, as the mapped user, with its checkout, its
+- [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own,
+  from its role's run image, as the mapped user, with its checkout, its
   runtime's state and its home files, on the run network, reaching orbit through the gateway
   with an allow-listed environment, removed once the turn ends, and shown in the agents pane;
   and the run containers a previous orbit left, which a restarted `orbit serve` removes.
@@ -41,7 +41,7 @@
   `request_contract_change` and it makes with `revise_contract`, `contract_revisions` and the
   escalation that meets the change reaching it, and how they're stored and deleted when either
   side's workspace is purged.
-- [Habitat needs](needs.md): the coder's `needs_habitat`, granted only while habitats are on,
+- [Habitat needs](needs.md): the coder's `needs_habitat`,
   which pauses the work lane until the habitat is proven anew, asks the builder, and reruns the
   task on the work it left.
 - [The habitat commands](commands.md): `orbit habitat status`, which prints each served

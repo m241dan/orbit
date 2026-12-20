@@ -16,7 +16,7 @@
 - [Review spans](review-spans.md): `orbit.review` for each review the review lane runs.
 - [Agent spans](agent-spans.md): `orbit.agent.process` and its requests, proxied calls and
   verification steps.
-- [Check spans](check-spans.md): `orbit.startup_check` and `orbit.check_set`.
+- [Check spans](check-spans.md): `orbit.check_set`.
 - [How traces connect](traces.md): parents, links, and the trace context events carry.
 - [Redacting and cutting telemetry text](redaction.md): `[redacted:<kind>]` for secrets, and the
   head-and-tail cut of long text.

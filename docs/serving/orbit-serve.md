@@ -30,12 +30,12 @@ that can't be opened or imported, or a repository with no git on `PATH`, whose m
 needs no git), which is left as it was rather than added, as are those added with it. A workspace added
 earlier whose directory has gone since, or that can't be served for any of those reasons, is
 skipped, with a warning naming it and why, and the rest are served. Before it listens, each
-workspace served opens its latest session and starts its startup check and its tries of the
+workspace served opens its latest session and starts its habitat's detection and its tries of the
 lock, with no frontend needed; a store that fails as one opens stops it with status 2. Frontends add and remove workspaces as it runs, with the protocol's
 `AddWorkspace` and `RemoveWorkspace` (see
 [Workspaces](../protocol/workspaces.md)): adding takes an absolute path on the server's
 host, a repository's top level stands for any directory in it, and the workspace opens its
-latest session, takes its lock and runs its startup check, as at start; adding one already
+latest session, takes its lock and detects its habitat, as at start; adding one already
 served changes nothing. Removing one lets its lock go and keeps its sessions for when it's added
 again; it's refused while the workspace runs work or another frontend views one of its
 sessions, and if the store fails to record that it's removed, it stays served. A plain `orbit

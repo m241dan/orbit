@@ -11,10 +11,10 @@ covers:
 
 # `.orbit/config.toml`
 
-Each project brings its own verification steps, worktree setup, roles and limits in its
+Each project brings its own verification steps, checkout setup, roles and limits in its
 `.orbit/config.toml`; without one, nothing is verified and no setup runs. A project can change its
 roles (see [A project's own roles](project-roles.md)), orbit's limits, its verification steps (see
-[Verification steps](../verification/steps.md)), its worktree setup (see
+[Verification steps](../verification/steps.md)), its checkout setup (see
 [Where tasks run](../tasks/worktree.md)), its triggers (see [Changing and adding triggers](../triggers/configuring.md)),
 its skills (see [A project's skills](../skills/project-skills.md)) and the MCP servers its roles may use (see
 [MCP servers](../runtimes/mcp-servers.md)) there.
@@ -37,10 +37,10 @@ project's `.orbit/config.toml` setting it is refused (`runtimes: Extra inputs ar
 ## The habitat
 
 The optional `[habitat]` table says which of the repository's own Dockerfiles makes its habitat,
-the container image its work will run in (see [Habitats](../habitats/index.md)). Each key is used
-once `[habitats] enabled` is on in your user config: `dockerfile`, `target` and `allowed_hosts` as
-orbit detects the habitat (see [Habitat records](../habitats/records.md#detection)), and `inputs`
-in deciding when a landing calls for a rebuild (see
+the container image its work runs in (see [Habitats](../habitats/index.md)). `dockerfile`,
+`target` and `allowed_hosts` are used as orbit detects the habitat (see
+[Habitat records](../habitats/records.md#detection)), and `inputs` in deciding when a landing
+calls for a rebuild (see
 [Inputs and staleness](../habitats/records.md#inputs-and-staleness)).
 
 ```toml
@@ -82,7 +82,7 @@ Beside it, `contract_revisions` (default 3, at least 1) is how many changes a pa
 contract may have after its first version, the change that reaches it escalating the pair to
 its owner rather than being applied, so by default two apply and the third escalates (see
 [Paired tasks](../habitats/pairs.md#contract_revisions)). The planner proposes pairs, with
-`propose_paired_task`, while habitats are enabled (see
+`propose_paired_task` (see
 [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
 
 ## Reading it

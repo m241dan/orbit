@@ -1,7 +1,7 @@
 # Orbit's documentation
 
-Orbit is a TUI over a backend that runs coding agents through its own MCP server, in git
-worktrees, and verifies their work. This bundle, in the Open Knowledge Format, says what orbit is
+Orbit is a TUI over a backend that runs coding agents through its own MCP server, in each
+repository's habitat, a container built for it, and verifies their work there. This bundle, in the Open Knowledge Format, says what orbit is
 and how it works now. It's laid out in areas, a directory each with an `index.md` listing its
 concepts, one topic per file with front matter naming the code it covers; [plans](plans/index.md)
 keeps the plans that shaped it, as history; and [the log](log.md) says what changed in the bundle,
@@ -15,8 +15,8 @@ day by day.
   and the usage panel.
 - [Tasks](tasks/index.md): the task list and its editor, how agents run tasks, pauses, taking
   turns, and where tasks run and how their work lands.
-- [Verification](verification/index.md): the verification steps, fixes, the startup check, check
-  sets and merge holds, and setting up verification.
+- [Verification](verification/index.md): the verification steps, fixes, check sets and merge
+  holds, and setting up verification.
 - [Batches](batches/index.md): batch files, which run one staged goal across many repositories,
   and checking them with `orbit batch`.
 - [Planning](planning/index.md): the planner, how deep it asks, its drafts and plan records,
@@ -35,8 +35,8 @@ day by day.
   them.
 - [Serving](serving/index.md): running the control plane with `orbit serve`, TLS and
   certificates, connecting to it from other machines, and hosting it in a container.
-- [Habitats](habitats/index.md): the containers agents and checks will run in, and `orbit runner`,
-  the one process that talks to Podman.
+- [Habitats](habitats/index.md): each repository's habitat, the containers every agent and check
+  runs in, and `orbit runner`, the one process that talks to Podman.
 - [Storage](storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
 - [The TUI](tui/index.md): the conversation window, the task list, the prompt, the sidebar, the

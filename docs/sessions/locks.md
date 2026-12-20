@@ -21,7 +21,7 @@ Another orbit lists the session as open elsewhere and won't open, rename or dele
 drops the lock when its process ends, so a crash leaves no stale lock. Renaming or deleting a
 session that isn't open takes its lock for as long as that takes.
 
-Locks protect sessions only. Every orbit on a repository shares the coder's worktree,
-`.git/orbit/coder`, and its branch `orbit/coder`; what keeps two orbits from running work in one
+Locks protect sessions only. Work lands on the repository's base branch through its
+`orbit/coder` branch whichever orbit runs it; what keeps two orbits from running work in one
 repository at once is the repository's own lock, held by the orbit that owns it (see
 [Owning the repository](../workspaces/owning-the-repository.md)).

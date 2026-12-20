@@ -11,7 +11,7 @@ covers:
 # Habitat settings
 
 The `[habitats]` table of your own `config.toml`, in the config directory (see
-[Where orbit keeps things](../storage/where.md)), says whether this machine runs agents' work in
+[Where orbit keeps things](../storage/where.md)), says how this machine runs agents' work in
 habitats, where every agent and check runs:
 
 ```toml

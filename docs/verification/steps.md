@@ -44,14 +44,13 @@ when Orbit can show its pass is the run verification would make now:
 - Nothing but Orbit's own `run_check`, `get_task` and `report_progress` calls came between it and
   `complete_task`, and no other call was still running when it started.
 - The files git sees are the same as when it ran, before and after it, and it ran the step's
-  command as configured, in the environment verification runs in: on the host, or, with
-  habitats enabled, from the same slice digest (see [In the habitat](#in-the-habitat)).
+  command as configured, in the environment verification runs in, from the same slice digest
+  (see [In the habitat](#in-the-habitat)).
 - Every step picked before it was reused too, each run before it, in the configured order.
 - The agent left no process of its own running at `complete_task` beyond those it had at its first
   `get_task`, and the stream reported that `complete_task` call's start within five seconds.
-  On the host, its processes are those carrying its launch's tag. A run whose turns each start
-  in a container of their own counts every process in the turn's container, tagged or not,
-  listed through the runner's [`processes`](../habitats/runner.md#the-wire) request; the
+  Each turn starts in a container of its own, so a run counts every process in the turn's
+  container, listed through the runner's [`processes`](../habitats/runner.md#the-wire) request; the
   baseline is retaken at each turn's first tool call of any kind, as each turn is a new
   container, so whatever the agent starts in the turn is a stray. A first call to one of Orbit's
   tools scans it before it's answered; a first call to any other tool, such as Bash, may have
@@ -68,8 +67,7 @@ as before, in order, stopping at the first failure. A reused step shows 🔁, co
 everywhere a pass counts, and never looks like a fresh pass: the conversation doesn't note it
 starting, as it doesn't run, and notes its end as `🔁 Verification reused: <name>` in the TUI and
 the web app alike, where a step that ran reads `✅ Verification passed` or `❌ Verification failed`. An agent that exits without calling `complete_task`, a
-[named set](check-sets.md), the [startup check](startup-check.md) and the recheck before landing
-reuse nothing, and a fix task or a fresh agent starts with no runs of its own to reuse. The rule and why
+[named set](check-sets.md) and the recheck before landing reuse nothing, and a fix task or a fresh agent starts with no runs of its own to reuse. The rule and why
 each condition holds are in [Check reuse](../plans/00068-feature-check-reuse.md).
 
 A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
@@ -80,12 +78,12 @@ failure are unchanged once it runs.
 
 ## How a step starts
 
-This section describes habitats off; with them enabled, every step runs in a container instead
-(see [In the habitat](#in-the-habitat)). Each step's command starts through the `Spawner` port in
-a place (see [The backend's code](../development/backend.md)), on the host: as orbit's own user, in the
-directory the step runs in, with orbit's environment plus `NO_COLOR=1`, its output and errors read
-together. `build_step_runner` (in `orbit.agent.external.checks`) builds the step runner over the
-spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
+Every step runs in a container (see [In the habitat](#in-the-habitat)). Each step's command
+starts through the `Spawner` port in the container place it's given (see
+[The backend's code](../development/backend.md)), in the directory the step runs in, with only
+`NO_COLOR=1` (`STEP_ENV`, in `orbit.agent.domain.inherited_env`) beside the image's own
+environment, never orbit's. `build_step_runner` (in `orbit.agent.external.checks`) builds the
+step runner over the spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
 `classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
 status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
 N.` in place of output it didn't print. A failed step's result (`StepFailed`) carries its exit
@@ -93,22 +91,18 @@ status beside its output, none for a step that couldn't start, so a step that fa
 a program can be told from one that failed otherwise (see
 [Habitat needs](../habitats/needs.md#a-missing-program)).
 
-A step asked to run in a container place gets only `NO_COLOR=1` beside the image's own
-environment, never orbit's: `choose_step_env` (in `orbit.agent.domain.inherited_env`) decides
-which by the place's `StepPlaceKind`. With `[habitats] enabled` the spawner is a `ContainerSpawner`, which
-starts it through the habitat runtime (see [The runner](../habitats/runner.md#the-client)); a
+The spawner is a `ContainerSpawner`, which starts the step through the habitat runtime (see [The runner](../habitats/runner.md#the-client)); a
 runtime that fails to start it, as it opens the process or by refusing it once it's waited on
 (an unknown container, a directory outside the runner's roots, Podman failing the exec), fails the
 step as a program that can't start does, its output carrying the runtime's message. The runner
 pipes a container step's stdout and stderr apart, so its output is its stdout followed by its
-stderr rather than the two interleaved. With habitats off, the step fails that way too, its output naming
-the container, as no habitat runtime is wired. The habitat proof runs steps in container
-places, `setup` and the task checks (see [Building a habitat](../habitats/building.md)), and so,
-with habitats enabled, does every verification, below.
+stderr rather than the two interleaved. The habitat proof runs steps the same way, `setup` and
+the task checks (see [Building a habitat](../habitats/building.md)), and so does every
+verification, below.
 
 ## In the habitat
 
-With `[habitats] enabled` and a habitat runtime wired, each agent run notes, as it starts, the
+Each agent run notes, as it starts, the
 slice digest its workspace's habitat was last proven on (`choose_step_image`, in
 `orbit.agent.domain.step_images`; a habitat being rebuilt keeps its last proven digest). Its
 task's verification and its agent's `run_check`s then run every step in a fresh container of its
@@ -128,22 +122,23 @@ cancelled while its container starts waits for the start, stops the container st
 still cancelled, as a turn's container is (`enter_container`, in `cleanups.py`, starts and stops
 both). A container that can't start fails its step with the runtime's message.
 
-The environment check reuse records for each pass is that digest, `digest:<id>` (`host` with
-habitats off), so a pass from another digest, or from the host, is never reused. The recheck
+The environment check reuse records for each pass is that digest, `digest:<id>`, or `refused` for
+a step that couldn't run, so a pass from another digest is never reused. The recheck
 after a rebase and [named sets](check-sets.md) run the same way from the habitat's current
 proven digest, the recheck in the coder's checkout and a set in a checkout of the base made from
 the mirror for its run, never in a snapshot of your repository, the set's setup mounting that
-checkout writable so what it installs stays for the steps. The [startup check](startup-check.md) gives way to the habitat's proof.
+checkout writable so what it installs stays for the steps. The habitat's proof replaced the
+[startup check](startup-check.md).
 
 The workspace host builds this one `StepImages` as it's wired, from the habitat's detection,
 the habitat runtime and the checkouts and mirror it's given, and hands the same value to the
 verifier and to the named sets' runs, so both always run their steps in the same place. It reads
 the habitat's record afresh as each run starts, so a habitat proven while the workspace is open
-is used without reopening it. Without a habitat runtime or checkouts, its steps run on the host.
+is used without reopening it.
 
 While the workspace's habitat was never proven, no step runs: each fails with `This repository
-has no proven habitat yet; build one first.`, rather than running on the host. With habitats
-off, every step runs on the host as above.
+has no proven habitat yet; build one first.` Outside a git repository, where there's no mirror to
+check out, each fails with `Orbit runs agents only in git repositories; run git init here.`
 
 ## Steps the system killed
 
@@ -157,10 +152,10 @@ again; the steps before it aren't run again. A retry that passes or fails as usu
 any step does. After 2 retries that are also killed, a task's verification ends the task as
 failed (❗) with the reason `Unit tests was killed, likely out of memory`, keeping its work as a
 failed task's is, with no fix task (see [Fixing failed checks](fixes.md)); an agent's
-`run_check` gets that line as the step's result, and the startup check and a set's run report it
-as their failure, raising none of their triggers, so no fix is queued for it either. Cancelling the task while it waits to run again stops it, as other waits do.
-The panel shows a killed step ❌, and telemetry records `killed` as the step's result, and as the verification's, the startup
-check's or the set's run's.
+`run_check` gets that line as the step's result, and a set's run reports it as its failure,
+raising none of its triggers, so no fix is queued for it either. Cancelling the task while it waits to run again stops it, as other waits do.
+The panel shows a killed step ❌, and telemetry records `killed` as the step's result, and as the verification's or the set's
+run's.
 
 ## The format
 
@@ -176,7 +171,8 @@ command = ["uv", "run", "ruff", "check"]
 
 A step that sets `set = "<name>"` joins a named set instead. The steps in no set are the **task
 checks**: they verify every task, an agent's `run_check` and its task's list of checks take only
-them, and they run as the [startup check](startup-check.md). A set runs only when a trigger names it
+them, and the habitat's proof runs them (see
+[Building a habitat](../habitats/building.md)). A set runs only when a trigger names it
 with `checks = "<name>"`; sets and their settings are in [Check sets](check-sets.md). A project with
 no `set` anywhere has only task checks. The planner is told the task checks' names with its turns
 (`Orbit note: orbit verifies each task with these checks, in order: …`, each name quoted in
@@ -213,8 +209,8 @@ after a restart or without a way to tell the tree's state, every step runs. A fi
 chain orbit didn't record, as after a reset, doesn't take its own start for its chain's, which
 would skip steps the user's changes called for: its start counts as unknown. A glob no git path can
 match, such as `src/` or `./src/**`, is refused at load, naming the step (`step 2 (Unit tests)
-paths: "src/" can never match a git path, …`). `paths` only narrows a task's verification: the
-startup check, a set's run and an agent's `run_check` run their steps whatever their `paths`.
+paths: "src/" can never match a git path, …`). `paths` only narrows a task's verification: a
+set's run, the habitat's proof and an agent's `run_check` run their steps whatever their `paths`.
 
 ## Orbit's own steps
 

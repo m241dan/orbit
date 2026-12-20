@@ -29,9 +29,9 @@ so `merge-pass` and `super-merge-pass` start the review's merge pass. A task fin
 it ended, fires the `task_finished` triggers, which no built-in trigger uses, and a project's own
 triggers on any of these events queue their tasks. Orbit opening a workspace fires the
 `session_started` triggers, once, not as you switch sessions, nor while another orbit owns the
-repository: `startup-check` runs the [startup check](../verification/startup-check.md), and the
-step it fails fires the `startup_check_failed` triggers, whose `startup-fix` adds the draft fixing
-it. Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace
+repository: `startup-check` once ran the [startup check](../verification/startup-check.md), and
+now runs nothing, as the habitat's proof replaced it, so `startup_check_failed` never fires and
+`startup-fix` never adds its draft. Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace
 is open (see [Scheduled triggers](schedules.md)).
 
 `task_landed` and `task_finished` are the work lane's tasks' (a review's end isn't one), and
@@ -42,8 +42,8 @@ them. Every event, what its `when` can match and the variables it gives are in
 ## Tasks or checks
 
 A trigger with a `role` and a `prompt` queues a task for that role. One with `checks` runs checks
-instead: a trigger with `checks = "task-checks"` fires only on `session_started`, as the startup
-check; one naming a set fires on any event, and runs that set (see
+instead: a trigger with `checks = "task-checks"` fires only on `session_started`, and runs nothing,
+as the habitat's proof runs the task checks; one naming a set fires on any event, and runs that set (see
 [Check sets](../verification/check-sets.md)). A check run shows in the verification panel and as
 `checker`, not in the task list, so the list doesn't fill with check runs. This one runs the set
 `mutation` after every second landing:

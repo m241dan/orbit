@@ -46,8 +46,8 @@ the mirror each time.
 
 ## The base and the setup command
 
-Before each task the worktree catches up with the branch you had checked out when orbit started
-(the **base**), and the project's setup command runs in it: once when the worktree is first
+Before each task the checkout catches up with the branch you had checked out when orbit started
+(the **base**), and the project's setup command runs in it: once when the checkout is first
 prepared, and again whenever a file it watches changes. Set it in `.orbit/config.toml` (without a
 `[setup]` table, nothing runs):
 
@@ -58,7 +58,7 @@ watch = ["uv.lock"]   # rerun when any of these files change
 ```
 
 The sets' runs are set up with the same command first (see
-[Check sets](../verification/check-sets.md)). A landing that changes `[setup]` sets up worktrees
+[Check sets](../verification/check-sets.md)). A landing that changes `[setup]` sets up the checkout
 with the new command from the next task on (see
 [Checks reloaded on landing](../verification/reloading-checks.md)).
 
@@ -68,4 +68,4 @@ A plain directory can still be opened and browsed, but every agent and check the
 with `Orbit runs agents only in git repositories; run git init here.`, as habitats work from a
 mirror of a repository; there's no `--worktree` flag any more.
 
-How a task's work leaves the worktree for your branch is in [How work lands](landing.md).
+How a task's work leaves the checkout for your branch is in [How work lands](landing.md).

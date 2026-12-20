@@ -13,7 +13,7 @@ covers:
 
 # The bootstrap image and work before a proven habitat
 
-While habitats are on (see [Habitat settings](settings.md)), every role's run starts from an
+Habitats are always on (see [Habitat settings](settings.md)), so every role's run starts from an
 image: the habitat's slice once the habitat is proven, and, before that, the bootstrap image, for
 the two roles that work without one.
 
@@ -58,7 +58,7 @@ run needs it, and refuses the turn with `habitat-not-ready`'s wording on `Habita
 
 ## Work refused before a proven habitat
 
-With habitats on, while `check_habitat_ready` says the habitat has no proven slice (`none`, never
+While `check_habitat_ready` says the habitat has no proven slice (`none`, never
 built, or no record detected yet), the work commands refuse what would start a role's work but
 the planner's and the habitat builder's (`EXEMPT_ROLES`), with `not_configured` and "This
 repository has no proven habitat yet; build one first." (reason `habitat-not-ready`, see
@@ -72,5 +72,3 @@ The tasks orbit queues itself meanwhile, such as fixes and reviews, wait on the 
 run: the lanes that start by themselves skip the tasks of a role the habitat isn't ready for, and
 the work lane's `next_work` passes them over. As the habitat's record changes, the host kicks
 those lanes, so the tasks left waiting start once it's proven.
-
-With habitats off, nothing is refused and nothing waits.

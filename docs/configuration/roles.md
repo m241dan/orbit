@@ -54,7 +54,7 @@ what the code does (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
 
 The `overview-writer` writes and updates the project's interactive HTML overview,
 `docs/overview.html`, following the `overview` skill and passing its checker before it completes.
-It works as a coder does, in the worktree, in the `work` lane, verified, its commit landing; the
+It works as a coder does, in the coder's checkout, in the `work` lane, verified, its commit landing; the
 `overview` trigger queues it by hand (see [The project overview](../tasks/project-overview.md)).
 
 The `habitat-builder` writes and fixes the habitat's Dockerfile, in a throwaway `copy` of the
@@ -62,8 +62,7 @@ project, in its own `habitat` lane, unverified and never merged: it ends its tas
 the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)).
 
 The coder's `needs_habitat`, `send_to_peer`, `check_peer` and `request_contract_change` and
-the planner's `propose_paired_task` and `revise_contract` are granted only while habitats are
-enabled: with them off, no role has them, whatever its `tools.orbit` says (see [Habitat
+the planner's `propose_paired_task` and `revise_contract` are habitats' tools (see [Habitat
 needs](../habitats/needs.md) and [Paired tasks](../habitats/pairs.md)). Only the planner answers
 `propose_paired_task` and `revise_contract`; another conversational role naming them can't use
 them. `send_to_peer`, `check_peer` and `request_contract_change` are granted only to an agent

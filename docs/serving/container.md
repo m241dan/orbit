@@ -124,7 +124,9 @@ The compose file runs:
   user (`user: "${UID:-1000}:${GID:-1000}"`, so the commits it makes are yours).
 - `runner`, `orbit runner` from the `orbit-runner` image, the one process holding Podman: every
   agent, check and habitat build runs in a container it starts, in a Podman of its own, and orbit
-  reaches it on its socket (see [The runner service](#the-runner-service)). orbit depends on it.
+  reaches it on its socket (see [The runner service](#the-runner-service)). orbit depends on it:
+  `orbit serve` asks it first and exits with status 1 when no runner answers (see
+  [Running orbit serve](orbit-serve.md)).
 - `orbit-web`, `orbit web` from the Containerfile's `web` stage, serving the web app to browsers
   through nginx and relaying their WebSockets to `orbit` at `wss://orbit:7433/`, as your user too
   (see [The web app's container](#the-web-apps-container)).
@@ -532,9 +534,8 @@ is the same as on the host.
 Clone on the host, where your git credentials are: the container has none, so a project added
 from the dialog by URL, which orbit clones into its state volume, works only for a public one.
 Keep a project's own worktrees inside the folder too. One elsewhere, such as made with
-`git worktree add ../experiment`, isn't in the container, so git there takes it for gone, and the
-`git worktree prune` orbit runs before making its coder worktree drops its record: its files stay
-on disk, but git no longer knows it. Run one orbit at a time on a project, the stack's or one on
+`git worktree add ../experiment`, isn't in the container, so git there takes it for gone, and a
+`git worktree prune` run there would drop its record. Run one orbit at a time on a project, the stack's or one on
 the host, as the first to take its lock owns it (see
 [Owning the repository](../workspaces/owning-the-repository.md)).
 

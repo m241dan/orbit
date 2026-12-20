@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Kiro's agent configs
-description: The V3 agent config orbit writes for each Kiro agent's run, with its prompt, model, orbit's MCP server and the selectors and permission rules its workspace level and web access give, and when it's removed.
+description: The V3 agent config orbit writes into each Kiro agent's turn container, with its prompt, model, orbit's MCP server and the selectors and permission rules its workspace level and web access give.
 covers:
   - src/orbit/agent/external/kiro_agents.py
 ---
@@ -9,14 +9,12 @@ covers:
 # Kiro's agent configs
 
 Kiro takes an agent's prompt, MCP servers and tools from its agent config, so
-orbit writes one for each agent's run, `~/.kiro/agents/orbit-<agent id>-<random hex>.json`, named
-for that run alone, so runs in other workspaces or projects never share or shadow it, readable by
-you alone as it holds the agent's token, just before the agent starts, and removes it when the
-agent ends, cancelled or crashed included; one a crash of orbit itself left behind is removed a day
-later, the next time orbit starts its Kiro runtime. With [habitats](../habitats/runs.md) on, the
-config is written into the turn's container instead, as a home file,
+orbit writes one for each turn into the turn's container (see
+[How a turn runs in a container](../habitats/runs.md)), as a home file,
 `~/.kiro/agents/orbit-<agent id>.json` (`name_contained_config`; the container is the turn's own,
-so no other run shares the name), and nothing is written on the host.
+so no other run shares the name), and nothing is written on the machine orbit runs on. Configs an
+older orbit left in your own `~/.kiro/agents`, `orbit-<agent id>-<random hex>.json`, are removed a
+day after they were written, the next time orbit starts its Kiro runtime.
 
 The config is in the format of Kiro's V3 engine. Its prompt is orbit's rules and then the role's
 instructions with the agent's skills (see [Delivering skills](../skills/delivery.md)), as Claude's
@@ -37,8 +35,7 @@ give, so they're trusted up front:
   `builtin` allow rule; without web access, deny rules for `web_fetch` and `web_search` too.
 
 With web access, the `web` selector and allow rules for `web_fetch` and `web_search`, which Kiro
-treats apart, are added at `none`, `read` and `write`. While habitats are enabled, a role with web
-access is granted orbit's `fetch_page` in place of Kiro's own fetching, so `web_fetch` is never
+treats apart, are added at `none`, `read` and `write`. A role with web access is granted orbit's `fetch_page` in place of Kiro's own fetching, so `web_fetch` is never
 allowed: its config gets a deny rule for it instead, at every level, and `web_search`, which runs
 in AWS rather than from the client, is allowed as before (see
 [Fetching pages](../habitats/network.md#fetching-pages)). A permission Kiro asks for anyway, for a

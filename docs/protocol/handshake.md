@@ -93,7 +93,7 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    lists, by name: the work lane, the conversational roles', a disabled planner's only while an
    enabled conversational role shares it, and every other lane of the enabled task roles), tasks,
    verification steps (`steps`, under `steps_title` when they aren't the current task's, such
-   as the startup check's or a named set's run, as `VerificationChanged` has them live, and
+   as a named set's run, as `VerificationChanged` has them live, and
    `steps_output`: while a named set's failed run has the panel, the failing step's output,
    trimmed, as `VerificationChanged`'s `output` carries it; empty otherwise, and for an older
    peer), review status, running agents (each `RunningAgent` with the `tab` its `AgentStarted`
@@ -130,7 +130,7 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
 `Welcome`, the `Catalog`, steps 1 to 3, and an `ErrorOccurred` coded `internal` for any of them
 that fails, are the connection's greeting: they reach that connection alone, never the others
 already connected, and aren't logged, so another frontend reconnecting isn't sent them again.
-An `orbit serve` starts each workspace's background work, such as its startup check, as it
+An `orbit serve` starts each workspace's background work, such as detecting its habitat, as it
 serves it, at start or once it's added, with no connection needed; a local `orbit chat` starts
 it as the first connection attaches.
 

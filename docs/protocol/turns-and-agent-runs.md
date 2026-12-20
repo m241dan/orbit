@@ -52,7 +52,7 @@ how, when orbit knows), and `killed` when orbit stopped it, as on
 cancelling (see [Stopping work](stopping-work.md)) or at the end of a finished task's grace
 period. Nothing more comes with its `agent_id` after it.
 
-The startup check and a check set's runs show as agents too, `startup-check` and `set-<name>`,
+A check set's runs show as agents too, `set-<name>`,
 role `checker` and task `startup`, with an `AgentStarted` before and an `AgentExited` after, and
 no turns (see [Verification events](verification-events.md)).
 
@@ -62,8 +62,8 @@ A turn is one prompt to the agent and what it does with it, every event of it ca
 `turn_id` and, when an agent runs it, the agent's `agent_id`:
 
 - `TurnStarted(turn_id, agent_id, container)` opens it. `container`, an
-  `AgentContainer(container_id, digest)`, is the container the turn runs in while habitats are
-  on, and the image digest it started from, `null` for a turn on the host: the runs and the
+  `AgentContainer(container_id, digest)`, is the container the turn runs in, and the image
+  digest it started from, `null` for a turn logged before habitats were always on: the runs and the
   conversational roles mark the start their launcher reports with it (`mark_container`; see
   [How a turn runs in a container](../habitats/runs.md)). It came within version 6, as a new
   field; a start logged before has none.
@@ -99,8 +99,8 @@ end or on a reset. Each turn's `TurnFinished` is certain: when the turn is cance
 or fails before the runtime reported its end, orbit publishes `TurnFinished` with `cancelled` or
 `error` itself, after an `ErrorOccurred` for a failure, so a turn cancelled early may end with no
 `TurnStarted` before it. When a saved conversation can't be resumed, the turn carries on in a
-fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`; while
-habitats are on, it runs in a container of its own, which the `TurnStarted` already out doesn't
+fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`; it
+runs in a container of its own, which the `TurnStarted` already out doesn't
 name.
 
 ## Open requests in the Snapshot

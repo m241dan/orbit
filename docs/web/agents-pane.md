@@ -15,13 +15,12 @@ covers:
 The **agents pane**, in the sidebar under the verification steps and above the usage limits (see
 [The agents pane](../tasks/agents-pane.md) for the TUI's), lists the agents running in the session viewed, a
 card (`.card`) with a row each (`.agent-row`): an avatar showing its role's initial in its role's
-hue, its id over what it's doing, its role, its task by id (`base commit` for the startup check,
+hue, its id over what it's doing, its role, its task by id (`base commit` for a named set's run,
 `planning` for the planner) and whether it's working or waiting on orbit (`waiting on
 complete_task` while its work is verified), as `agent-2` over `reviewer · task 8 · waiting on
 complete_task`, then, once its first turn ends, what it has cost so far (`$0.40`), and its cancel
-button. While a turn runs in a container, which it does only with habitats enabled, what the
-agent is doing ends with the container: its short id and the digest of the image it started from,
-each cut to its first 12 characters, the digest after its algorithm, as `coder · task 4 · working ·
+button. Every turn runs in a container, and while it runs what the agent is doing ends with the
+container: its short id and the digest of the image it started from, each cut to its first 12 characters, the digest after its algorithm, as `coder · task 4 · working ·
 container 0123456789ab from sha256:5a1ce0123456` (see [How a turn runs in a
 container](../habitats/runs.md)). The avatar, the cost and the cancel button sit on the row's first line, and what the agent
 is doing takes at most two lines, cut with an ellipsis. The card takes at most 30% of the panel,

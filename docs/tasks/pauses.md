@@ -14,8 +14,7 @@ covers:
 # Pauses
 
 A run stops and starts again by itself when an agent hits its runtime's
-[usage limit](usage-limits.md) or finds its [API not answering](api-outages.md), or, with
-habitats on, when a coder asks for what the habitat lacks.
+[usage limit](usage-limits.md) or finds its [API not answering](api-outages.md), or when a coder asks for what the habitat lacks.
 
 ## Pauses per runtime
 

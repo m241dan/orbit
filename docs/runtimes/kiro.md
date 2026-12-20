@@ -55,10 +55,10 @@ ends, however it ends, the process is stopped rather than left to exit on its ow
 exiting before the turn ends is a crash, with what it printed on stderr. Kiro's agents don't get
 orbit's OTLP headers, which may hold your collector's key.
 
-With [habitats](../habitats/runs.md) on, each turn's `kiro-cli` runs in a container of its own
-through the `ContainerSpawner`, its config written into the container's home as a home file
-(`KiroAcpRunner.build_home_files`) rather than on the host, its sessions opened in the container's
-working directory, reaching orbit at the gateway's URL, with none of orbit's environment but
+Each turn's `kiro-cli` runs in a container of its own (see
+[How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`, its config
+written into the container's home as a home file (`KiroAcpRunner.build_home_files`), its
+sessions opened in the container's working directory, reaching orbit at the gateway's URL, with none of orbit's environment but
 `HOME`, the container's home (`build_kiro_env`), as its token is in its config.
 
 What the agent is told, the MCP servers it reaches and the tools it may use come from the agent
