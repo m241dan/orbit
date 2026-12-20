@@ -69,7 +69,7 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PLC2701"]
+select = ["E", "F", "W605", "I", "B", "UP", "SIM", "RUF", "PLC2701"]
 # PLC2701 (import-private-name) is still a preview rule; explicit-preview-rules keeps every other
 # preview rule off, so preview turns on only the ones `select` names.
 preview = true

@@ -49,6 +49,10 @@ Ruff doesn't flag a private name imported within the importer's own package, so 
 (dunders such as `__version__` aside), allowing only the uses it lists with their reason:
 `_Message`, the base of the protocol's wire models, which the protocol's own modules share.
 
+Ruff's `W605` (invalid-escape-sequence) refuses a backslash Python doesn't know as an escape,
+such as ``` ``publish``\es ``` in a docstring, which compiles with a `SyntaxWarning` today and
+will be an error in a later Python. Docstrings say it in plain words instead ("what publishes").
+
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.
 

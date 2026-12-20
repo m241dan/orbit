@@ -208,7 +208,7 @@ class AgentRun:
     which the agent's calls, arriving from elsewhere, don't see as current. The agent's process
     is traced under that span too, unless the run is told another. ``fixing``, for a fix task, is
     what it fixes, if known, which picks the steps that verify it. Its steps, its
-    verification's and its agent's ``run_check``\s, run as the verifier said they would as it
+    verification's and its agent's ``run_check`` calls, run as the verifier said they would as it
     started, from the habitat's slice digest then, if habitats are on."""
 
     def __init__(

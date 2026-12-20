@@ -100,7 +100,7 @@ class ProposalParts:
     the habitat's record, the ``builder`` that builds them, the ``tree`` whose base they're
     checked against and landed on, the ``checkouts`` they're built in, the project's
     ``[habitat]`` table, ``config``, the ``task_checks`` there are now, the ``clock`` a
-    proof is timed by, what ``publish``\es the crash of a confirmed proposal's build, and the
+    proof is timed by, what publishes the crash of a confirmed proposal's build, and the
     machine's ``habitats`` settings, whose network mode says which hosts a proposal may name."""
 
     workspace_id: str
@@ -118,7 +118,7 @@ class ProposalParts:
 @dataclass(frozen=True)
 class BuilderQueue:
     """What queues the builder's tasks: the session's ``tasks``, the ``roles`` there are now,
-    and what ``kick``\\s a role's lane."""
+    and what kicks a role's lane."""
 
     tasks: Tasks
     roles: Callable[[], Mapping[str, Role]]
