@@ -33,13 +33,14 @@ The Containerfile has nine stages:
 - `node`, Node.js alone (`FROM node:24-bookworm-slim AS node`), which `toolchain` copies Node
   and npm from and `web-assets` builds on.
 - `toolchain`, the toolchains the agents work with, the source of Orbit's own habitat: Python
-  3.14, git, curl and Node.js LTS with npm, copied from `node`, and the system libraries
+  3.14, git, curl and Node.js LTS with npm and npx, copied from `node`, and the system libraries
   Playwright's headless Chromium needs, for the web app's browser tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
   root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
   `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
   libraries go in: the worktree setup fetches the browser itself, into the worktree's
   `web/node_modules`, as the stage sets `PLAYWRIGHT_BROWSERS_PATH=0`, so the checks find it though
-  each runs in a container of its own. `toolchain` and `orbit-tools` fetch Debian's packages over
+  each runs in a container of its own. It sets `PYTEST_XDIST_AUTO_NUM_WORKERS=4`, as each of the
+  tests' workers grows to some 700 MB and a check has 4 GB. `toolchain` and `orbit-tools` fetch Debian's packages over
   `https`, the only scheme [the gateway's proxy](../habitats/network.md#through-the-proxy) passes. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
   tests that need a real Podman: Podman's static release, pinned by `PODMAN_REMOTE_VERSION` at the
   minor version of the runner's Podman, downloaded with curl and checked against the sha256 the
