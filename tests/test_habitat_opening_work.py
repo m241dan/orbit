@@ -5,13 +5,14 @@ work runs; the waits end however the detection does, closing stopping it first i
 work whose wait ends as orbit closes or a storage halt begins is refused."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal
 
+from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
-from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.ports import StoreFailed, TreeFailed
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
-from orbit.agent.domain.habitats import detect_habitat
+from orbit.agent.domain.habitats import HabitatRecord, detect_habitat
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.refusals import STOPPING
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -34,6 +35,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     COMMAND_ID,
     OWNER,
+    WORKSPACE,
     FakeLock,
     FakeStore,
     FakeTree,
@@ -47,6 +49,7 @@ from tests.agent_fakes import (
     track_dockerfile,
     unheard,
 )
+from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -232,6 +235,74 @@ async def test_the_wait_for_the_first_detection_ends_when_told_to_stop_waiting()
     await asyncio.wait_for(waiting, 5)
 
     assert detection.record is None
+
+
+def unlistable_tree() -> FakeTree:
+    """A tree whose tracked files git fails to list."""
+    tree = FakeTree()
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
+    return tree
+
+
+class UnloadableStore(FakeStore):
+    """A store whose saved habitat fails to be loaded."""
+
+    async def load_habitat(self) -> HabitatRecord | None:
+        raise StoreFailed("disk full")
+
+
+async def wait_through_detection(detection: HabitatDetection) -> None:
+    """Wait for ``detection``'s first detection, started before it runs, until it ends."""
+    waiting = asyncio.ensure_future(detection.wait_detected())
+    await asyncio.sleep(0)
+    await detection.detect()
+    await asyncio.wait_for(waiting, 5)
+
+
+async def test_the_wait_for_the_first_detection_ends_when_the_tree_fails() -> None:
+    detection = HabitatDetection(
+        DetectionParts("w1", None, unlistable_tree(), FakeStore(), unheard)
+    )
+
+    await wait_through_detection(detection)
+
+    assert detection.record is None
+
+
+async def test_the_wait_for_the_first_detection_ends_when_the_store_fails() -> None:
+    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), UnloadableStore(), unheard))
+
+    await wait_through_detection(detection)
+
+    assert detection.record is None
+
+
+class HeldGateway(GatewayLink):
+    """A gateway whose route is found only once :attr:`gate` is set, holding the habitat's
+    opening past its detection."""
+
+    def __init__(self) -> None:
+        super().__init__(LocalRuntime(), "orbit", WORKSPACE)
+        self.gate = asyncio.Event()
+
+    async def find_route(
+        self, host_url: str, record: HabitatRecord | None = None, runtimes: Collection[str] = ()
+    ) -> GatewayRoute:
+        await self.gate.wait()
+        return await super().find_route(host_url, record, runtimes)
+
+
+async def test_a_task_sent_as_the_workspace_opens_is_answered_when_detection_fails() -> None:
+    gateway = HeldGateway()
+    session, _, _ = session_for(tree=unlistable_tree(), gateway=gateway)
+    await greeted(session)
+    await asyncio.wait_for(send(session, TASK), 5)
+    events = await events_until(session, lambda event: event == ACCEPTED)
+    held = habitat_detecting_of(session).running
+    gateway.gate.set()
+    await session.close()
+
+    assert held and ACCEPTED in events
 
 
 class BreakingStore(FakeStore):
