@@ -172,6 +172,11 @@ class PairLandings:
         """Whether a side of the pair ``pair_id`` is remembered as landed."""
         return pair_id in self._landed
 
+    def forget(self, pair_id: str) -> None:
+        """Forget which sides of the pair ``pair_id`` landed, as it's over. Called with
+        :attr:`moving` held."""
+        self._landed.pop(pair_id, None)
+
     async def note_parked(self, task: TaskRef) -> None:
         """Start the integration check of the pair ``task`` is a side of, the pair integrating,
         once both its sides' work is parked, or landed; nothing otherwise."""
@@ -202,7 +207,7 @@ class PairLandings:
         parked, or landed; none, and nothing kept, otherwise, its landed sides forgotten if
         it's over. Called with :attr:`moving` held."""
         if is_pair_over(pair):
-            self._landed.pop(pair.id, None)
+            self.forget(pair.id)
         integrating = start_integrating(pair, self._find_parked_or_landed(pair))
         if integrating is not None:
             await self._save(integrating)
@@ -531,7 +536,7 @@ class PairLandings:
         if moved is not None:
             await self._save(moved)
         if is_pair_over(kept if moved is None else moved):
-            self._landed.pop(kept.id, None)
+            self.forget(kept.id)
         return moved
 
     async def _save(self, pair: TaskPair) -> None:

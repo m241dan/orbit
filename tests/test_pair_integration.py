@@ -1272,6 +1272,23 @@ async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
     assert not landed.landings.has_landed_sides(PAIR.id)
 
 
+async def test_a_pair_escalated_by_a_revision_after_only_its_provider_landed_forgets_it() -> None:
+    landed = await landings_of()
+    landed.client.reasons = [LANDING_HALTED]
+    pairs = pairs_over(landed)
+    await pairs.note_parked(API)
+    await pairs.note_parked(CLIENT)
+    await eventually(lambda: landed.api.landed == ["1"] and landed.state == "working")
+    assert await quiet_within(1.0)
+    assert pairs.has_landed_sides(PAIR.id)
+
+    await pairs.revise(PAIR.owner_workspace_id, REVISION, 1)
+
+    assert landed.state == "escalated"
+    assert not pairs.has_landed_sides(PAIR.id)
+    await pairs.close()
+
+
 async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
     store = GatedPairStore()
     landed = await landings_of(store)

@@ -370,6 +370,10 @@ class TaskPairs:
             except StoreFailed as exc:
                 span.error(word_pairs_not_reopened(str(exc)), exc)
 
+    def has_landed_sides(self, pair_id: str) -> bool:
+        """Whether a side of the pair ``pair_id`` is remembered as landed."""
+        return self._landings.has_landed_sides(pair_id)
+
     async def close(self) -> None:
         """Stop every pair's integration check and landing, and wait for them to end."""
         await self._landings.close()
@@ -497,6 +501,7 @@ class TaskPairs:
                 await self._store.save_counted_contract(revised.contract, revised.pair)
             else:
                 await self._store.save_pair(revised.pair)
+                self._landings.forget(revised.pair.id)
         if isinstance(revised, Escalated):
             ends = await self._end_escalated(revised.pair, latest.version)
             return ArgumentsRefused(word_escalated(revised.pair, ends))

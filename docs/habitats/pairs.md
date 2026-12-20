@@ -417,8 +417,10 @@ parked; once the provider has landed it stays landed, as landings in two reposit
 atomic, and the next check after the consumer parks again lands only the consumer.
 `PairLandings` remembers each pair's landed sides by its id only until the pair is over
 (`is_pair_over`: `landed`, `given_up` or `escalated`), as its check and landing save it so, are
-refused a move because it is, or find it so as it would integrate, so a long-running orbit
-keeps nothing for pairs that stopped moving.
+refused a move because it is, or find it so as it would integrate, or a contract revision
+escalates it (`TaskPairs.revise` calls `PairLandings.forget` as it saves the pair escalated, its
+given-up sides never parking again), so a long-running orbit keeps nothing for pairs that
+stopped moving.
 
 What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 
