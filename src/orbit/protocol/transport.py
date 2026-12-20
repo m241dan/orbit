@@ -78,9 +78,3 @@ def netloc(host: str, port: int) -> str:
 def wrap_host(host: str) -> str:
     """``host`` as a URL or network location names it: an IPv6 address in brackets."""
     return f"[{host}]" if ":" in host else host
-
-
-def too_open(mode: int) -> bool:
-    """Whether a file of ``mode`` lets its group or others in, as a private key or token file
-    mustn't."""
-    return bool(mode & 0o077)

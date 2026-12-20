@@ -3,7 +3,6 @@
 lookup and kept no longer."""
 
 import os
-import stat
 import tomllib
 from pathlib import Path
 
@@ -18,9 +17,7 @@ from orbit.agent.domain.credentials import (
     word_too_open,
     word_unreadable,
 )
-
-_OTHERS_IN = 0o066  # Readable or writable by the group or others.
-_OTHERS_WRITE = 0o022  # Writable by the group or others.
+from orbit.protocol.privacy import can_others_write, is_too_open
 
 
 class CredentialsFile:
@@ -71,9 +68,9 @@ class CredentialsFile:
 
     def _check_private(self, file_mode: int) -> None:
         """Raise :class:`CredentialsUnreadable` if others could replace the open file, by
-        writing to its directory, or could read or write it, its mode being ``file_mode``."""
+        writing to its directory, or could reach it at all, its mode being ``file_mode``."""
         directory = self.path.parent
-        if stat.S_IMODE(directory.stat().st_mode) & _OTHERS_WRITE:
+        if can_others_write(directory.stat().st_mode):
             raise CredentialsUnreadable(word_directory_too_open(str(directory)))
-        if stat.S_IMODE(file_mode) & _OTHERS_IN:
+        if is_too_open(file_mode):
             raise CredentialsUnreadable(word_too_open(str(self.path)))

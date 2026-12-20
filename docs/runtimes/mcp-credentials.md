@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/application/credentials.py
   - src/orbit/agent/external/credentials_file.py
   - src/orbit/agent/external/environment_credentials.py
+  - src/orbit/protocol/privacy.py
 ---
 
 # MCP credentials
@@ -32,7 +33,7 @@ past that start, and puts its values in no log, span or agent's environment.
 
 The file must be readable and writable by you alone (`chmod 600`), in a directory others can't
 write to; a missing file is no error, whoever can write to its directory. A file your group or
-others can read or write is refused, and nothing is read from it
+others can reach at all, even one only they can execute, is refused, and nothing is read from it
 (`/home/you/.config/orbit/credentials.toml must be private: chmod 600 it.`), as is one that isn't
 valid TOML, naming the file and the line, or that holds a value that isn't a string, naming its
 key. A refused file fails the start of each server needing a variable the environment doesn't

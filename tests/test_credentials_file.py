@@ -53,8 +53,10 @@ def test_the_file_is_read_afresh_at_each_lookup(tmp_path: Path) -> None:
     assert credentials("GITHUB_TOKEN") == "new"
 
 
-@pytest.mark.parametrize("mode", [0o644, 0o640, 0o620, 0o602])
-def test_a_file_others_can_read_or_write_is_refused_with_the_fix(tmp_path: Path, mode: int) -> None:
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o620, 0o602, 0o610, 0o601])
+def test_a_file_its_group_or_others_can_reach_is_refused_with_the_fix(
+    tmp_path: Path, mode: int
+) -> None:
     path = write_credentials(tmp_path, 'GITHUB_TOKEN = "secret"\n', mode)
     with pytest.raises(CredentialsUnreadable) as raised:
         CredentialsFile(tmp_path)("GITHUB_TOKEN")

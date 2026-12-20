@@ -4,18 +4,17 @@ socket."""
 import asyncio
 import contextlib
 import os
-import stat
 from collections.abc import Callable
 from ipaddress import IPv4Network
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.runner_auth import (
-    PathEntry,
     check_auth_file,
+    has_logins,
     word_unreadable_auth_file,
 )
 from orbit.agent.domain.runner_networks import (
@@ -27,6 +26,7 @@ from orbit.agent.domain.runner_networks import (
 from orbit.agent.domain.runner_rules import PodmanForTests, check_test_podman
 from orbit.agent.external.meminfo import read_memory_capacity
 from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
+from orbit.agent.external.real_paths import PathUnreadable, read_real_path
 from orbit.agent.external.runner_server import (
     LocalRegistries,
     Registries,
@@ -205,48 +205,23 @@ def _find_auth_file(auth_file: Path | None) -> str | None:
     Podman gets the resolved path, so it reads exactly the file checked, never a symlink others
     could repoint, and every directory up that path is checked too, as ssh checks
     ``authorized_keys``. Exits with status 2 if the runner can't stat it, if its group or others
-    can read or write it, if they can write to any directory up its real path that lacks the
-    sticky bit, or if anyone but the runner or root owns the file or one of those directories.
+    can reach it, if they can write to any directory up its real path that lacks the sticky
+    bit, or if anyone but the runner or root owns the file or one of those directories.
     """
     if auth_file is None:
         return None
-    resolved = os.path.realpath(auth_file)
-    file_stat = _read_auth_file_status(str(auth_file), resolved)
-    if file_stat is None or not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size == 0:
+    try:
+        real_path = read_real_path(auth_file)
+    except PathUnreadable as error:
+        typer.echo(word_unreadable_auth_file(str(auth_file), error.reason), err=True)
+        raise typer.Exit(2) from None
+    if real_path is None or not has_logins(real_path.file.mode, real_path.size):
         return None
-    reason = check_auth_file(str(auth_file), _read_path_status(resolved), os.getuid())
+    reason = check_auth_file(str(auth_file), real_path.entries, os.getuid())
     if reason is not None:
         typer.echo(reason, err=True)
         raise typer.Exit(2)
-    return resolved
-
-
-def _read_path_status(resolved: str) -> tuple[PathEntry, ...]:
-    """The mode and owner of each directory of the real path ``resolved``, from ``/`` down, and
-    then of the file itself."""
-    steps = (*reversed(PurePosixPath(resolved).parents), PurePosixPath(resolved))
-    return tuple(_read_step_status(str(step)) for step in steps)
-
-
-def _read_step_status(path: str) -> PathEntry:
-    """The mode and owner of ``path``."""
-    status = os.stat(path)
-    return PathEntry(path, status.st_mode, status.st_uid)
-
-
-def _read_auth_file_status(given: str, resolved: str) -> os.stat_result | None:
-    """The status of the auth file at ``resolved``, --auth-file ``given``; none when it doesn't
-    exist.
-
-    Exits with status 2 if it can't be stated for any other reason.
-    """
-    try:
-        return os.stat(resolved)
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        typer.echo(word_unreadable_auth_file(given, error.strerror or str(error)), err=True)
-        raise typer.Exit(2) from None
+    return real_path.path
 
 
 def _choose_capacity(memory_mb: int | None) -> Callable[[], Memory | None]:

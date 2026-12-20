@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/external/container_spawner.py
   - src/orbit/agent/domain/runner_rules.py
   - src/orbit/agent/domain/runner_auth.py
+  - src/orbit/agent/external/real_paths.py
   - src/orbit/agent/external/podman_runner.py
   - src/orbit/agent/domain/containers.py
   - src/orbit/agent/domain/runner_memory.py
@@ -51,12 +52,14 @@ answers every open connection, closes them and removes the socket.
   (see [The wire](#the-wire)). Podman never gets orbit's `PODMAN_USERNS` or `CONTAINER_HOST`.
 - `--auth-file PATH`, optional: registry logins for Podman. When it's a file holding something,
   every Podman call gets `REGISTRY_AUTH_FILE` set to PATH with its symlinks resolved, the file
-  checked; an empty one, such as `/dev/null`, a directory or a missing path sets nothing (see
-  [Image registries](images.md#the-auth-file)). A file holding something that its group or
+  checked; an empty one, such as `/dev/null`, a directory or a missing path sets nothing
+  (`has_logins`; see [Image registries](images.md#the-auth-file)). A file holding something that its group or
   others can read or write, or under any directory of its real path, from `/` down, that they
   can write to without the sticky bit, or whose file or any such directory is owned by anyone
   but the runner's uid or root, exits with status 2, naming the path, the offending real path
-  and what to do (`check_auth_file`, given each step's `PathEntry`), and so does a path the
+  and what to do (`check_auth_file`, by `check_private_path` of
+  [Secret files](../development/secret-files.md), given each step's `PathEntry` as `read_real_path` states them), and so
+  does a path the
   runner can't stat for any reason but its not existing, naming the reason
   (`word_unreadable_auth_file`).
 - `--owner-id N`, a non-negative number, default 0: the id that owns the runner's roots as its

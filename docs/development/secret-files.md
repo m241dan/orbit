@@ -1,0 +1,31 @@
+---
+type: concept
+title: Secret files
+description: The one owner of the rule that a secret file and the directories above it keep other users out (orbit.protocol.privacy), the masks it uses, and which secrets go by it.
+covers:
+  - src/orbit/protocol/privacy.py
+  - src/orbit/agent/external/real_paths.py
+---
+
+# Secret files
+
+Every secret orbit reads from a file, the token, `credentials.toml`, TLS private keys, telemetry
+headers and the runner's `--auth-file`, is checked by the rules in `orbit.protocol.privacy`, a
+Domain module on the standard library alone, so the protocol, the client and telemetry can use
+it as well as the backend:
+
+- `is_too_open`: the file lets its group or others in at all, any bit of `0o077`
+  (`GROUP_OR_OTHERS`), execute included. A secret file must be `chmod 600` or tighter.
+- `can_others_write`: a directory its group or others can write to (`0o022`,
+  `GROUP_OR_OTHERS_WRITE`), so they could replace the file in it. The token's and
+  `credentials.toml`'s directories are refused by it outright.
+- `can_others_swap`: such a directory without the sticky bit, so they could rename what's in it.
+  Each directory up the auth file's real path is refused by it, so `/tmp` passes.
+- `is_foreign`: an owner but the reader or root.
+
+`check_private_path` walks a file's `PathEntry`s, each directory of its real path from `/` down
+and then the file, and words the first that fails, naming the secret by a `SecretFile`: the noun
+it was given by, what it holds and who reads it. `orbit runner` checks `--auth-file` through it
+([The runner](../habitats/runner.md)), stating the path with `read_real_path`, in
+`orbit.agent.external.real_paths`, which resolves symlinks, stats each step, returns none for a
+missing file and turns any other `OSError` into `PathUnreadable`.

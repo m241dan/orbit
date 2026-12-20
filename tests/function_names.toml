@@ -2002,7 +2002,6 @@ nouns = [
     "orbit.protocol.transport:bearer_header",
     "orbit.protocol.transport:bearer_token",
     "orbit.protocol.transport:netloc",
-    "orbit.protocol.transport:too_open",
     "orbit.telemetry.exporters:_exporters",
     "orbit.telemetry.exporters:_grpc",
     "orbit.telemetry.exporters:_http",

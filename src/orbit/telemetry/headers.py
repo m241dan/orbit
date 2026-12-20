@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from orbit.protocol.transport import too_open
+from orbit.protocol.privacy import is_too_open
 
 
 class HeadersFileError(Exception):
@@ -33,7 +33,7 @@ def read_headers(path: Path) -> dict[str, str]:
     Raises :class:`HeadersFileError` if others can read it, or it can't be read or parsed.
     """
     try:
-        if too_open(path.stat().st_mode):
+        if is_too_open(path.stat().st_mode):
             raise HeadersFileError(
                 f"The telemetry headers file {path} can be read by others; run chmod 600 {path}."
             )

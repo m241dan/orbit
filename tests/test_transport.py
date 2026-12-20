@@ -1,10 +1,10 @@
-"""The transport's ``Authorization: Bearer`` header, written and read, and the loopback and
-file-permission rules both sides share."""
+"""The transport's ``Authorization: Bearer`` header, written and read, and the loopback rules
+both sides share."""
 
 import pytest
 
 from orbit.protocol import bearer_header, bearer_token
-from orbit.protocol.transport import is_loopback, netloc, too_open, wrap_host
+from orbit.protocol.transport import is_loopback, netloc, wrap_host
 
 
 def test_bearer_token_reads_back_the_header_bearer_header_writes() -> None:
@@ -57,13 +57,3 @@ def test_a_netloc_brackets_an_ipv6_host_alone(host: str, location: str) -> None:
 )
 def test_wrapping_a_host_brackets_an_ipv6_address_alone(host: str, bracketed: str) -> None:
     assert wrap_host(host) == bracketed
-
-
-@pytest.mark.parametrize("mode", [0o100600, 0o600, 0o400, 0o700, 0o000])
-def test_a_mode_for_the_owner_alone_is_not_too_open(mode: int) -> None:
-    assert not too_open(mode)
-
-
-@pytest.mark.parametrize("mode", [0o100640, 0o604, 0o620, 0o602, 0o610, 0o601, 0o644, 0o777])
-def test_a_mode_letting_group_or_others_in_is_too_open(mode: int) -> None:
-    assert too_open(mode)

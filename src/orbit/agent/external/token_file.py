@@ -2,12 +2,11 @@
 made on first use and readable by its owner alone."""
 
 import secrets
-import stat
 from enum import Enum
 from pathlib import Path
 
 from orbit.agent.external.whole_files import create_private, write_private
-from orbit.protocol.transport import too_open
+from orbit.protocol.privacy import can_others_write, is_too_open
 
 TOKEN_FILE = "token"
 TOKEN_BYTES = 32
@@ -54,7 +53,7 @@ class TokenFile:
             return self._create()
         except OSError as exc:
             raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
-        if too_open(mode):
+        if is_too_open(mode):
             raise TokenError(
                 f"The token file {self.path} can be read by others; run chmod 600 {self.path}."
             )
@@ -70,7 +69,7 @@ class TokenFile:
             return
         except OSError as exc:
             raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
-        if stat.S_IMODE(mode) & 0o022:
+        if can_others_write(mode):
             raise TokenError(
                 f"The token file's directory {directory} can be written by others;"
                 f" run chmod 700 {directory}."

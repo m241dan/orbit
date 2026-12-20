@@ -4,7 +4,8 @@ import stat
 
 import pytest
 
-from orbit.agent.domain.runner_auth import PathEntry, check_auth_file, word_unreadable_auth_file
+from orbit.agent.domain.runner_auth import check_auth_file, has_logins, word_unreadable_auth_file
+from orbit.protocol.privacy import PathEntry
 
 RUNNER = 1000
 OTHER = 1001
@@ -123,3 +124,19 @@ def test_an_auth_file_the_runner_cannot_stat_is_refused_by_path_and_reason() -> 
         "--auth-file /root/auth.json can't be read (Permission denied), so Podman would pull"
         " without its registry logins: let the runner read it, or leave --auth-file out."
     )
+
+
+@pytest.mark.parametrize(
+    ("mode", "size", "expected"),
+    [
+        (stat.S_IFREG | 0o600, 2, True),
+        (stat.S_IFREG | 0o600, 0, False),
+        (stat.S_IFCHR | 0o666, 0, False),
+        (stat.S_IFDIR | 0o700, 4096, False),
+    ],
+    ids=["regular", "empty", "dev-null", "directory"],
+)
+def test_only_a_regular_file_holding_something_has_logins(
+    mode: int, size: int, expected: bool
+) -> None:
+    assert has_logins(mode, size) is expected

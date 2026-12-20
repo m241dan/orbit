@@ -19,7 +19,8 @@ from orbit.agent.domain.server import (
     missing_tls_key,
 )
 from orbit.agent.external import tls_messages
-from orbit.protocol.transport import is_loopback, too_open
+from orbit.protocol.privacy import is_too_open
+from orbit.protocol.transport import is_loopback
 
 
 class TlsError(Exception):
@@ -77,7 +78,7 @@ def _check_key(path: Path) -> None:
         data = path.read_bytes()
     except OSError as exc:
         raise TlsError(_unreadable(path, exc.strerror or str(exc))) from None
-    if too_open(mode):
+    if is_too_open(mode):
         raise TlsError(tls_messages.KEY_READABLE.format(path=path))
     try:
         load_pem_private_key(data, password=None)

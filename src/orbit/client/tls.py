@@ -6,7 +6,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from orbit.client import messages
-from orbit.protocol.transport import is_loopback, too_open
+from orbit.protocol.privacy import is_too_open
+from orbit.protocol.transport import is_loopback
 
 
 class CaUnreadable(Exception):
@@ -64,7 +65,7 @@ def _load_client_certificate(context: ssl.SSLContext, cert: Path | None, key: Pa
 def _check_key(path: Path) -> None:
     """Raises :class:`ClientCertUnusable` if others can read the private key at ``path``, and
     ``OSError`` if it can't be found."""
-    if too_open(path.stat().st_mode):
+    if is_too_open(path.stat().st_mode):
         raise ClientCertUnusable(messages.KEY_READABLE.format(path=path))
 
 
