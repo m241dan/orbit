@@ -64,8 +64,6 @@
 # log_field_kb = 128
 
 # [habitats]
-# Run agents' work in trees made from a mirror of each repository, towards containers. Experimental.
-# enabled = false
 # Where orbit serve reaches orbit runner, a unix:// socket URL.
 # runner = "unix:///run/orbit/runner.sock"
 # The image the agent slice copies Claude Code, Kiro and uv from: the orbit-tools stage.

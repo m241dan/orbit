@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
@@ -50,6 +50,7 @@ from orbit.protocol import (
     ToolCallDecided,
     UpdateSettings,
 )
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
     FakeTree,
@@ -131,23 +132,23 @@ class ScriptedTurns(WorkTurns):
             raise outcome
 
 
-def commands_for(
+def parts_for(
     recorded: Recorded,
     outcomes: list[BaseException | None] | None = None,
     read_only: Callable[[], bool] | None = None,
     review: bool = False,
     desk: AgentDesk | None = None,
-) -> tuple[WorkCommands, Tasks]:
-    """The work commands of a session with agents on ``desk``, none unless given, its effects
-    ``recorded``, with a review lane if ``review``; given ``outcomes``, it's read-only, unless
-    ``read_only`` says otherwise, and its runs are scripted by them."""
+) -> CommandParts:
+    """The parts of a session's work commands with agents on ``desk``, none unless given, its
+    effects ``recorded``, with a review lane if ``review``; given ``outcomes``, it's read-only,
+    unless ``read_only`` says otherwise, and its runs are scripted by them."""
     events: EventSink = recorded
     tasks = Tasks(TaskBoard(), recorded.put)
     hooks = SeatHooks(recorded.save, lambda: None, tuple)
     seats = ConversationSeats(None, tasks, events, hooks)
     work = WorkParts(None, None, tasks, None, recorded.put_nowait, OPEN_GATE)
     turns = WorkTurns(work) if outcomes is None else ScriptedTurns(work, outcomes, recorded.causes)
-    parts = CommandParts(
+    return CommandParts(
         SessionSettings(Settings()),
         events,
         tasks,
@@ -155,13 +156,24 @@ def commands_for(
         turns,
         review_lane_for(tasks) if review else None,
         desk,
-        None,
         recorded.save,
         recorded.save_reviews,
         recorded.tool_calls,
         SessionGate(read_only=read_only or (lambda: outcomes is not None)),
     )
-    return WorkCommands(parts), tasks
+
+
+def commands_for(
+    recorded: Recorded,
+    outcomes: list[BaseException | None] | None = None,
+    read_only: Callable[[], bool] | None = None,
+    review: bool = False,
+    desk: AgentDesk | None = None,
+) -> tuple[WorkCommands, Tasks]:
+    """The work commands of the session ``parts_for`` builds from the same arguments, and its
+    tasks."""
+    parts = parts_for(recorded, outcomes, read_only, review, desk)
+    return WorkCommands(parts), parts.tasks
 
 
 async def refusal(commands: WorkCommands, command: WorkCommand) -> tuple[str, str]:
@@ -426,3 +438,12 @@ async def test_work_left_queued_by_owning_cancelled_runs_before_the_next_command
     await commands.handle(RunTasks(), COMMAND_ID)
 
     assert outcomes == [] and commands.queued == ()
+
+
+async def test_running_the_tasks_in_a_plain_directory_is_refused_saying_to_run_git_init() -> None:
+    parts = replace(parts_for(Recorded()), find_refusal=lambda role: NOT_A_REPOSITORY)
+    commands = WorkCommands(parts)
+    assert await refusal(commands, RunTasks()) == (
+        NOT_CONFIGURED,
+        word_work_refusal(NOT_A_REPOSITORY),
+    )

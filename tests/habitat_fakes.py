@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import (
     ContainerInfo,
+    ContainerPlace,
     MakeUploads,
-    Place,
     RunningProcess,
     RuntimeFailed,
     StartedContainer,
@@ -463,7 +463,7 @@ class StepRun:
 
     name: str
     root: str
-    place: Place
+    place: ContainerPlace
 
 
 class PlacedSteps:
@@ -476,7 +476,9 @@ class PlacedSteps:
         self.runs: list[StepRun] = []
         self.gate: asyncio.Event | None = None
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.runs.append(StepRun(step.name, root, place))
         if self.gate is not None:
             await self.gate.wait()

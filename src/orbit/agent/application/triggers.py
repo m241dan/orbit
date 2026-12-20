@@ -25,9 +25,9 @@ review the whole codebase at the commit, each task booked into that review's bat
 ``bundle-present`` guards fire only if the commit tracks the docs bundle's index, asked of git
 only while one is due; if git can't list what it tracks they fire all the same.
 
-The host raises ``session_started`` as it opens the workspace with its session, whose triggers
-with ``checks = "task-checks"`` run the startup check, and the startup check raises
-``startup_check_failed`` for the step that failed. The schedules raise ``schedule`` for the
+The host raises ``session_started`` as it opens the workspace with its session; its triggers
+with ``checks = "task-checks"`` run nothing, as the habitat's proof replaced the startup check.
+The schedules raise ``schedule`` for the
 triggers whose cron expressions came due, and the user firing a trigger on ``manual`` by hand
 raises it for that trigger.
 A trigger with ``checks`` naming a set has it run, in the background, on whatever event it
@@ -71,7 +71,6 @@ from orbit.agent.domain.triggers import (
     REVIEW_ROUNDS,
     SCHEDULE,
     SESSION_STARTED,
-    STARTUP_CHECK_FAILED,
     TASK_FINISHED,
     TASK_LANDED,
     TRIGGER_VARIABLE,
@@ -97,7 +96,6 @@ from orbit.agent.domain.triggers import (
     sift_changes,
     verification_state,
 )
-from orbit.agent.domain.verification import VerificationStep, failure_report
 from orbit.protocol import (
     CODER,
     Notice,
@@ -117,8 +115,8 @@ itself."""
 
 RunChecks = Callable[[str, str], None]
 """What runs the checks a trigger's ``checks`` names, by that name, as the trigger named second
-fired: the task checks, as the startup check, for ``"task-checks"``, or else the named set, in
-the background."""
+fired: nothing for ``"task-checks"``, as the habitat's proof replaced the startup check, else the
+named set, in the background."""
 
 
 @dataclass(frozen=True)
@@ -238,14 +236,6 @@ class TriggerEngine:
         :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
         agents = self._desk.agents
         return {"checks": describe_configured_checks(agents.checks, agents.machine)}
-
-    async def check_failed(self, step: VerificationStep, output: str) -> tuple[str, ...]:
-        """Raise ``startup_check_failed``: ``step`` of the startup check failed with ``output``,
-        which its ``{output}`` reports with the command that failed. Returns the ids of the
-        tasks queued."""
-        values = {"step": step.name, "output": failure_report(step, output)}
-        event = TriggerEvent(STARTUP_CHECK_FAILED, {"step": step.name})
-        return await self.fire(event, partial(_given, values))
 
     async def landed(
         self, state: TaskState, commit: str, review: ReviewRound | None = None

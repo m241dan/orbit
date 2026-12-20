@@ -95,10 +95,6 @@ RunStart = Literal["start", "leave"]
 """Whether ``orbit overview`` starts the run its task waits in, as ``RunTasks`` does: ``start``
 when it runs orbit itself, ``leave`` when it hands the task to the orbit running here."""
 
-Committing = Literal["commit", "no_commit"]
-"""Whether the overview writer's work lands as orbit's tasks' does, ``commit``, or is left in the
-working tree uncommitted, ``no_commit``, as ``orbit overview --no-commit`` asks."""
-
 
 @dataclass(frozen=True)
 class Landed:
@@ -109,10 +105,7 @@ class Landed:
 
 @dataclass(frozen=True)
 class Written:
-    """The overview was written in place, with nothing committed, as outside git, or as
-    ``committing`` asked."""
-
-    committing: Committing = "commit"
+    """The overview was written in place, with nothing committed, as outside git."""
 
 
 @dataclass(frozen=True)
@@ -218,7 +211,7 @@ NOT_SERVED = (
 @dataclass(frozen=True)
 class Overview:
     """Where ``orbit overview`` on the workspace at ``repository`` stands, starting the run its
-    task waits in as ``start`` says and keeping its work as ``committing`` says: its ``phase``,
+    task waits in as ``start`` says: its ``phase``,
     the ``session`` it views, if it's known, that session's ``tasks`` by id, the id of the
     writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
     ``step`` last said, the ``merge`` of the writer's work, once told, why its run is ``paused``,
@@ -236,7 +229,6 @@ class Overview:
     step: Step | None = None
     merge: TaskMerged | None = None
     paused: PauseReason | None = None
-    committing: Committing = "commit"
     waiting_to_merge: frozenset[str] = frozenset()
     held: Holding = "unheld"
     bundling: Bundling = "none"
@@ -270,14 +262,13 @@ def begin(
     repository: str,
     start: RunStart,
     client: str,
-    committing: Committing = "commit",
     bundling: Bundling = "none",
 ) -> Next:
     """What ``orbit overview`` on the workspace at ``repository``, starting the run its task
-    waits in as ``start`` says, keeping its work as ``committing`` says and bootstrapping the docs
-    bundle first as ``bundling`` says, does first: say ``Hello`` as ``client``."""
+    waits in as ``start`` says and bootstrapping the docs bundle first as ``bundling`` says,
+    does first: say ``Hello`` as ``client``."""
     hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
-    overview = Overview(repository, start, committing=committing, bundling=bundling)
+    overview = Overview(repository, start, bundling=bundling)
     return Next(overview, (hello,))
 
 
@@ -305,22 +296,14 @@ def _word_ending(outcome: Outcome) -> str:
     match outcome:
         case Landed(commit=commit):
             return f"Landed {OVERVIEW_PAGE} in {shorten_commit(commit)}."
-        case Written(committing=committing):
-            return _word_written(committing)
+        case Written():
+            return f"Wrote {OVERVIEW_PAGE}."
         case Failed(message=message):
             return message
         case Interrupted(agent=agent, leftover=leftover):
             return _word_interruption(agent, leftover)
         case _:
             assert_never(outcome)
-
-
-def _word_written(committing: Committing) -> str:
-    """What says the overview was written in place, noting it wasn't committed as ``committing``
-    asked, if it did."""
-    if committing == "no_commit":
-        return f"Wrote {OVERVIEW_PAGE} (not committed)."
-    return f"Wrote {OVERVIEW_PAGE}."
 
 
 def _word_interruption(agent: str | None, leftover: Leftover) -> str:
@@ -668,7 +651,7 @@ def _end(state: Overview, task: TaskState) -> Next:
     landing = settle_landing(state.merge, waiting, state.held)
     if isinstance(landing, Unsettled):
         return _hold(state)
-    return Next(state, outcome=_settle_landing(landing, state.committing))
+    return Next(state, outcome=_settle_landing(landing))
 
 
 def _hold(state: Overview) -> Next:
@@ -679,15 +662,15 @@ def _hold(state: Overview) -> Next:
     return Next(replace(state, held="held"), lines=(WAITING_TO_LAND,))
 
 
-def _settle_landing(landing: Merged | InPlace | Unlanded, committing: Committing) -> Outcome:
-    """What the writer's completed work, kept as ``committing`` says, came to as its ``landing``
-    says: landed once merged; written in place; else failed, saying why its work stays on its
-    branch, or that it stopped waiting on the merge hold."""
+def _settle_landing(landing: Merged | InPlace | Unlanded) -> Outcome:
+    """What the writer's completed work came to as its ``landing`` says: landed once merged; written
+    in place; else failed, saying why its work stays on its branch, or that it stopped waiting on
+    the merge hold."""
     match landing:
         case Merged(commit=commit):
             return Landed(commit)
         case InPlace():
-            return Written(committing)
+            return Written()
         case Unlanded(merge=merge):
             return Failed(_word_unlanded(merge))
         case _:

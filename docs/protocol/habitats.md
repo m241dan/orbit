@@ -46,8 +46,7 @@ record with `show_habitat`, in `orbit.agent.domain.habitats`.
 
 A `Snapshot`'s `habitat` is the attached workspace's habitat as a `HabitatChanged`, or `null`
 while it has no record, and for an older peer; every Snapshot carries it, a read-only view of a
-saved session's included. With habitats off, orbit detects nothing, sends no `HabitatChanged`,
-and its Snapshots carry none.
+saved session's included.
 
 `HabitatProgress` carries a line of a habitat build's output: `workspace_id`, `phase` (`build`,
 `slice` or `prove`) and `line`. At most one goes out each 500 ms, a phase's last line always
@@ -70,13 +69,12 @@ the background, for the reason `asked by the owner` (see
 | Code | Message | When |
 |---|---|---|
 | `unknown` | `No workspace '<id>'; …`, naming those served | The workspace isn't served, as every command naming a workspace is refused. |
-| `not_configured` | `Habitats aren't enabled on this orbit; set [habitats] enabled = true and restart orbit serve.` | `[habitats] enabled` is off. |
 | `not_configured` | `This repository has no habitat Dockerfile yet.` | No Dockerfile was found, nothing has been detected yet (as while another orbit owns the repository), or the workspace has no builder (no runner, checkouts or tree). |
 | `busy` | `This habitat is already being built.` | A build of it runs, or was just started. |
 | `invalid` | `Orbit is stopping.` | The workspace's host is closing. |
 
-The reasons are `HabitatRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
-`NO_HABITAT_DOCKERFILE` and `HABITAT_BUILD_RUNNING`), worded by `word_habitat_refusal` and coded
+The reasons are `HabitatRefusal`s in `orbit.protocol.habitats` (`NO_HABITAT_DOCKERFILE` and
+`HABITAT_BUILD_RUNNING`), worded by `word_habitat_refusal` and coded
 by `find_habitat_refusal_code` in that one place; the backend's `check_build` and `refuse_build`,
 in `orbit.agent.domain.habitats`, use them. Only the workspace host refuses a build: the builder
 never does, queuing a build asked for while one runs in place of any already queued.
@@ -95,32 +93,32 @@ and the proposal's build starts in the background, its progress told as any buil
 | Code | Message | When |
 |---|---|---|
 | `unknown` | `No workspace '<id>'; …`, naming those served | The workspace isn't served. |
-| `not_configured` | `Habitats aren't enabled on this orbit; set [habitats] enabled = true and restart orbit serve.` | `[habitats] enabled` is off. |
 | `invalid` | `No habitat change is waiting for confirmation.` | No proposal awaits, as when the workspace has no builder to propose one. |
 | `invalid` | `What you confirmed differs from the waiting change; look at it again.` | The steps, in order, or the hosts, in any, differ from those awaiting. |
 | `invalid` | `Orbit is stopping.` | The workspace's host is closing. |
 
-The reasons are `ConfirmRefusal`s in `orbit.protocol.habitats` (`HABITATS_OFF`,
-`NOTHING_AWAITING` and `CONFIRMATION_DIFFERS`), worded by `word_confirm_refusal` and coded by
+The reasons are `ConfirmRefusal`s in `orbit.protocol.habitats` (`NOTHING_AWAITING` and
+`CONFIRMATION_DIFFERS`), worded by `word_confirm_refusal` and coded by
 `find_confirm_refusal_code` there; the backend's `check_confirmation`, in
 `orbit.agent.domain.habitat_proposals`, and `refuse_confirmation`, in
 `orbit.agent.domain.habitats`, use them.
 
 ## Work before a proven habitat
 
-With habitats on, a command that would start a role's work, but the planner's or the habitat
-builder's, is refused while the repository's habitat has no proven slice (see
+A command that would start a role's work, but the planner's or the habitat builder's, is
+refused while the repository's habitat has no proven slice (see
 [The bootstrap image and work before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)):
 
 | Code | Message | When |
 |---|---|---|
 | `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks, or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
+| `not_configured` | `Orbit runs agents only in git repositories; run git init here.` | The same commands, the planner's and the habitat builder's work included, in a workspace that isn't a git repository, which habitats can't work from a mirror of. |
 
-The reason is `HABITAT_NOT_READY` (`habitat-not-ready`), a `WorkRefusal` in
-`orbit.protocol.habitats`, worded by `word_work_refusal` and coded by `find_work_refusal_code`
-there; the backend's `refuse_unready`, in `orbit.agent.domain.run_images`, uses them, and a
-verification step that can't run for want of a proven habitat fails with the same words. With
-habitats off, nothing is refused for it.
+The reasons are `HABITAT_NOT_READY` (`habitat-not-ready`) and `NOT_A_REPOSITORY`
+(`not-a-repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
+and coded by `find_work_refusal_code` there; the backend's `find_work_refusal` and `refuse_work`,
+in `orbit.agent.domain.run_images`, use them, and a verification step that can't run for want of
+a proven habitat, or in a plain directory, fails with the same words.
 
 The habitat is judged by the record its detection holds, which the workspace's first detection
 reads from the store as the orbit owning the repository opens it. A work command sent before that

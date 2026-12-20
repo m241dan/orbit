@@ -14,9 +14,6 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.verification import VerificationStep
 
-HOST_ENVIRONMENT = "host"
-"""The environment of a step run on the host, not in a habitat."""
-
 
 @dataclass(frozen=True)
 class ForeignCall:

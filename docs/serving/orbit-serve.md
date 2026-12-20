@@ -44,7 +44,7 @@ chat` works on its own repository alone and refuses both.
 
 It takes the backend flags `chat` has (`--model`, `--tools`, `--web` (see [Workspace levels and web
 access](../runtimes/workspace-levels.md)), `--runtime`,
-`--worktree`, `--review`, `--usage`, `--profile`, which writes `serve.prof` and
+`--review`, `--usage`, `--profile`, which writes `serve.prof` and
 `serve-blocked.log`), which apply to every workspace it serves, each reading its own
 `.orbit/config.toml`, `--state-dir` and `--config-dir`, and:
 
@@ -57,8 +57,12 @@ access](../runtimes/workspace-levels.md)), `--runtime`,
   status 2, naming the port.
 - `--tls`, `--cert`, `--key` and `--client-ca`: how it serves TLS (see [TLS](tls.md)).
 
-In a git repository, unless `--no-worktree` is given, orbit commits the coder's work, so `orbit
-serve` checks as it starts that git has an identity for commits in each workspace's repository: `user.name` and
+Before anything else, `orbit serve` asks the runner at `[habitats] runner` what it can give
+containers and exits with status 1 when it doesn't answer, saying where it looked and how to
+start one (see [Habitat settings](../habitats/settings.md)), as every agent and check runs in a
+habitat through it.
+
+In a git repository orbit commits the coder's work, so `orbit serve` checks as it starts that git has an identity for commits in each workspace's repository: `user.name` and
 `user.email` from the repository's, your global or the system git config, or the
 `GIT_AUTHOR_*` and `GIT_COMMITTER_*` environment variables. Without one it stops with status 2
 for a workspace added with `--add`, and skips one added earlier with a warning, saying `Git has no identity for commits in <root>: set user.name and

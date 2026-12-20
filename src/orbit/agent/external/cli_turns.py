@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from orbit.agent.application.ports import HostPlace, Place, RunningProcess, Spawner, SpawnOptions
+from orbit.agent.application.ports import ContainerPlace, RunningProcess, Spawner, SpawnOptions
 from orbit.agent.external.processes import start_failure
 from orbit.protocol import Event, TurnFinished
 
@@ -24,6 +24,10 @@ OTLP_HEADER_VARIABLES = (
     "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
     "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
 )
+
+
+UNHOUSED = "This agent has no container to run in; orbit runs agents only in habitats."
+"""Why a turn's CLI no container houses doesn't start."""
 
 
 def _read_utc_clock() -> datetime:
@@ -91,8 +95,9 @@ class StderrTail:
 
 @dataclass(frozen=True)
 class CliCommand:
-    """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in
-    ``place``. ``missing_hint`` follows the message saying the program is missing.
+    """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in the
+    container ``place``, none for a launch no container houses, which never starts.
+    ``missing_hint`` follows the message saying the program is missing.
     ``process_tag`` is the tag the CLI and every process it starts carry."""
 
     args: tuple[str, ...]
@@ -100,7 +105,7 @@ class CliCommand:
     cwd: str
     missing_hint: str
     process_tag: str = field(kw_only=True)
-    place: Place = field(default_factory=HostPlace)
+    place: ContainerPlace | None = None
 
 
 async def started(
@@ -110,8 +115,10 @@ async def started(
     ``asyncio.subprocess.PIPE``) as its stdin and its stdout and stderr piped, stopped with
     whatever it started when ``stack`` closes.
 
-    Raises RuntimeError saying why when it can't start.
+    Raises RuntimeError saying why when it can't start, as when no container houses it.
     """
+    if command.place is None:
+        raise RuntimeError(UNHOUSED)
     try:
         return await stack.enter_async_context(
             spawner.spawn(

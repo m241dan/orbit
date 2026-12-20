@@ -24,7 +24,7 @@ from tests.habitat_hosts import LINT, MIRROR, ON, TRACKED, built, tree_tracking
 
 WORKSPACE = "w1"
 ORBIT_ID = "serve-1"
-LIMITED = HabitatSettings(enabled=True, tools_image=ON.tools_image, memory_mb=2048)
+LIMITED = HabitatSettings(tools_image=ON.tools_image, memory_mb=2048)
 
 
 async def no_uploads() -> str | None:
@@ -109,16 +109,4 @@ async def test_a_digest_a_step_run_holds_is_held_for_turns() -> None:
 
     with session._images.hold_image(DigestSteps("sha256:steps")):
         assert run_site_of(session).held.held == {"sha256:steps"}
-    await session.close()
-
-
-async def test_with_habitats_off_there_is_no_run_site_and_steps_run_on_the_host() -> None:
-    runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    session = hosting(runtime, steps, HabitatSettings())
-
-    await asyncio.wait_for(run(session), 10)
-
-    assert session._run_site is None
-    assert [step.name for step in steps.runs] == [LINT.name, LINT.name]
-    assert runtime.started == []
     await session.close()

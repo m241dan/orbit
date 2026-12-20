@@ -11,6 +11,7 @@ from typing import Any
 from orbit.agent import ControlPlane, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ReadFailed, Reply, StorageFailed
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
@@ -41,8 +42,9 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import joined, received, say, until
-from tests.habitat_fakes import SLICE_ID
-from tests.habitat_hosts import ON, tree_tracking
+from tests.habitat_fakes import SLICE_ID, FakeCheckouts
+from tests.habitat_hosts import MIRROR, ON, tree_tracking
+from tests.local_runtime import LocalRuntime
 from tests.waiting import eventually
 
 
@@ -228,6 +230,10 @@ def side(
     defaults: dict[str, Any] = {
         "tree": tree_tracking("Dockerfile", "src/main.py"),
         "new_id": lambda: f"{workspace_id}-{next(numbers)}",
+        # A repository's, as its checkouts say, so its work isn't refused as a directory's, its
+        # steps run here, as in containers, from its habitat's slice.
+        "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), MIRROR),
+        "habitat_runtime": LocalRuntime(),
     }
     host, _, launcher = session_for(
         store=store,

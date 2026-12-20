@@ -1,7 +1,7 @@
 """The cap on check runs going at once across the workspaces a control plane serves: a task's
-verification, an agent's ``run_check``, the startup check and a named set's run wait their turn,
-a session's verification says where, and its place leaves the line when the run is cancelled or
-the session is switched away from."""
+verification, an agent's ``run_check`` and a named set's run wait their turn, a session's
+verification says where, and its place leaves the line when the run is cancelled or the session is
+switched away from."""
 
 import asyncio
 import itertools
@@ -36,27 +36,20 @@ from tests.agent_fakes import (
     claims_done,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.habitat_path import HOST_PATH
 from tests.plane_fakes import idle, payloads
 from tests.waiting import eventually
 
 
-def checked_workspace(
-    name: str, steps: Steps, *scripts: Script, check_at_startup: bool = False, **options: Any
-) -> WorkspaceHost:
+def checked_workspace(name: str, steps: Steps, *scripts: Script, **options: Any) -> WorkspaceHost:
     """The host of the workspace ``name``, whose tasks run through agents playing ``scripts``
     and are verified by ``STEP``, played by ``steps``, its sessions ``<name>-1``, ``<name>-2``
-    and so on, checking at startup if ``check_at_startup``; ``options`` go to
-    :func:`agents_for`, such as ``tree`` or ``sets``."""
+    and so on; ``options`` go to :func:`agents_for`, such as ``tree`` or ``sets``."""
     ids = itertools.count(1)
     parts = {
         "workspace": f"/src/{name}",
         "workspace_id": name,
         "new_id": lambda: f"{name}-{next(ids)}",
         "verification": Verification(steps),
-        "check_at_startup": check_at_startup,
-        # The startup check, which the habitat's proof replaces, runs on the host path.
-        **({"habitats": HOST_PATH} if check_at_startup else {}),
     }
     host, _ = build_host(
         *scripts,
@@ -238,24 +231,6 @@ SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
 RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
 """A trigger running :data:`SLOW` as it's fired by hand, configured under a built-in trigger's
 name, ``overview``, as only those fire by hand."""
-
-
-async def test_a_startup_check_waits_behind_another_workspaces_verification_then_runs() -> None:
-    a_steps, gate = gated(True)
-    b_steps = Steps(True)
-    a = checked_workspace("a", a_steps, claims_done)
-    b = checked_workspace("b", b_steps, check_at_startup=True, tree=FakeTree())
-    plane = capped(1, a, b)
-    in_a = await verifying_in_a(plane, a)
-    await joined(plane, host=b)
-    await eventually(lambda: b.check_slots.waiting == 1)
-
-    assert b_steps.runs == []
-    gate.set()
-    await eventually(lambda: b_steps.runs == [STEP.name])
-    await asyncio.wait_for(idle(in_a), 5)
-    await eventually(lambda: plane.checks_running == 0)
-    await plane.close()
 
 
 async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs() -> None:

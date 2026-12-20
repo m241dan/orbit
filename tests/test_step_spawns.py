@@ -1,10 +1,10 @@
-"""Verification steps start through the spawner, on the host: a task's checks, the startup
-check's and a named set's, each with its command, place, root and environment."""
+"""Verification steps start through the spawner, each in a container of its own: a task's checks
+and a named set's, each with its command, place, root and environment."""
 
 import asyncio
 from functools import partial
 
-from orbit.agent.application.ports import ContainerPlace, HostPlace
+from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.verification import CheckSet, VerificationStep
@@ -14,28 +14,36 @@ from tests.agent_fakes import (
     LINT,
     STEP,
     FakeTree,
-    agent_exited,
     checking,
     claims_done,
-    events_until,
+    local_step_images,
     run,
     session_for,
 )
-from tests.habitat_path import HOST_PATH
 from tests.spawner_fakes import PassingSpawner, Spawn
 from tests.waiting import eventually
+
+CHECKOUT = "/state/checkouts/unregistered/set-slow"
+"""Where a run of the set slow checks: in a checkout of the mirror of its own."""
 
 STREAMS = (asyncio.subprocess.DEVNULL, asyncio.subprocess.PIPE, asyncio.subprocess.STDOUT)
 """A step's streams: no input, and stderr sent into piped stdout."""
 
 
 def assert_started(spawns: list[Spawn], commands: list[tuple[str, ...]], root: str) -> None:
-    """Assert ``spawns`` started ``commands`` in order, each on the host in ``root``, with
-    colour turned off, no input, and stderr sent into piped stdout."""
+    """Assert ``spawns`` started ``commands`` in order, each in a container of its own, in
+    ``root``, with only colour turned off, no input, and stderr sent into piped stdout."""
     assert [spawn.command for spawn in spawns] == commands
-    assert all(spawn.place == HostPlace() for spawn in spawns)
+    assert [spawn.place.cwd for spawn in spawns] == [root] * len(spawns)
+    assert len({spawn.place.container_id for spawn in spawns}) == len(spawns)
+    assert_options(spawns, root)
+
+
+def assert_options(spawns: list[Spawn], root: str) -> None:
+    """Assert ``spawns`` each ran in ``root`` with only colour turned off, no input, and stderr
+    sent into piped stdout."""
     assert all(spawn.options.cwd == root for spawn in spawns)
-    assert all(spawn.options.env["NO_COLOR"] == "1" for spawn in spawns)
+    assert [spawn.options.env for spawn in spawns] == [{"NO_COLOR": "1"}] * len(spawns)
     assert [
         (spawn.options.stdin, spawn.options.stdout, spawn.options.stderr) for spawn in spawns
     ] == [STREAMS] * len(spawns)
@@ -61,35 +69,7 @@ async def test_a_tasks_checks_start_through_the_spawner_each_in_a_container_of_i
     assert [spawn.options.env for spawn in spawner.spawns] == [{"NO_COLOR": "1"}] * 2
 
 
-async def test_with_habitats_off_a_tasks_checks_start_through_the_spawner_on_the_host() -> None:
-    spawner = PassingSpawner()
-    tree = FakeTree()
-    verification = checking((LINT, STEP), build_step_runner(spawner))
-    session, _, _ = session_for(
-        partial(claims_done, summary="Add it"),
-        verification=verification,
-        tree=tree,
-        habitats=HOST_PATH,
-    )
-
-    await run(session)
-
-    assert_started(spawner.spawns, [LINT.command, STEP.command], tree.path)
-
-
-async def test_the_startup_checks_steps_start_through_the_spawner_in_its_snapshot() -> None:
-    spawner = PassingSpawner()
-    verification = checking((LINT, STEP), build_step_runner(spawner))
-    session, _, _ = session_for(
-        verification=verification, tree=FakeTree(), check_at_startup=True, habitats=HOST_PATH
-    )
-
-    await events_until(session, agent_exited("startup-check"))
-
-    assert_started(spawner.spawns, [LINT.command, STEP.command], "/work/review-HEAD")
-
-
-async def test_a_named_sets_steps_start_through_the_spawner_in_its_snapshot() -> None:
+async def test_a_named_sets_steps_start_through_the_spawner_in_a_checkout_of_its_own() -> None:
     spawner = PassingSpawner()
     events: list[Event] = []
 
@@ -98,10 +78,12 @@ async def test_a_named_sets_steps_start_through_the_spawner_in_its_snapshot() ->
 
     soak = VerificationStep("Soak", ("soak",), "slow")
     mutation = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
-    site = SetSite(FakeTree(), build_step_runner(spawner), publish, lambda: False)
+    site = SetSite(
+        FakeTree(), build_step_runner(spawner), publish, lambda: False, images=local_step_images()
+    )
     runs = SetRuns((CheckSet("slow", (mutation, soak)),), site, SetTracing())
 
     runs.run("slow", "slow")
     await eventually(lambda: any(isinstance(event, AgentExited) for event in events))
 
-    assert_started(spawner.spawns, [mutation.command, soak.command], "/work/review-base")
+    assert_started(spawner.spawns, [mutation.command, soak.command], CHECKOUT)

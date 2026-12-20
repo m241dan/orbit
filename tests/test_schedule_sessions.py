@@ -66,7 +66,7 @@ def scheduled(clock: FakeScheduleClock, store: FakeStore, **options: Any) -> Wor
     ``store``, its schedules on ``clock``; ``options`` go to :func:`session_for`."""
     session, _, _ = session_for(
         tree=FakeTree(),
-        check_at_startup=True,
+        opens_session=True,
         store=store,
         schedule_clock=clock.schedule_clock,
         **options,

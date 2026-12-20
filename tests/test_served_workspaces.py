@@ -3,7 +3,7 @@ the events of the workspace it's attached to alone, and its commands go there.""
 
 import asyncio
 
-from orbit.agent import ControlPlane, HostParts, Verification, WorkspaceHost, WorkspaceOwner
+from orbit.agent import ControlPlane, WorkspaceHost, WorkspaceOwner
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.workspaces import ATTACH_FIRST
 from orbit.protocol import (
@@ -37,13 +37,11 @@ from tests.agent_fakes import (
     LIMITED,
     LIMITED_RUNTIME,
     ROLES,
-    STEP,
     FakeHost,
     FakeLock,
     ScriptedLauncher,
-    Steps,
-    agents_for,
     board_of,
+    habitat_detecting_of,
 )
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import agent_workspace, idle, offered, payloads, working, workspace
@@ -64,10 +62,17 @@ async def test_the_catalog_lists_every_workspace_served_each_read_only_if_it_is(
     assert [[s.id for s in w.sessions] for w in catalog.workspaces] == [["a-1"], ["b-1"]]
 
 
+async def detected(*hosts: WorkspaceHost) -> None:
+    """Wait until each of ``hosts`` has detected its habitat, telling its connections of it."""
+    detecting = [habitat_detecting_of(host) for host in hosts]
+    await eventually(lambda: not any(each.running for each in detecting), poll=0)
+
+
 async def test_a_connection_gets_the_events_of_its_own_workspace_alone() -> None:
     first, second = workspace("a"), workspace("b")
     plane = ControlPlane([first, second])
     in_a, in_b = await joined(plane, host=first), await joined(plane, host=second)
+    await detected(first, second)
     taken(in_a), taken(in_b)
 
     await say(in_b, "add", AddTask(task=TASK))
@@ -112,6 +117,7 @@ async def test_a_connection_moved_gets_its_new_workspaces_events_alone() -> None
     plane = ControlPlane([first, second])
     moving, staying = await joined(plane, host=first), await joined(plane, host=first)
     await say(moving, "attach", Attach(workspace="b", session="b-1"))
+    await detected(first, second)
     taken(moving)
 
     await say(staying, "add-a", AddTask(task=TASK))
@@ -490,23 +496,6 @@ async def test_a_task_runs_in_each_workspace_at_once() -> None:
     await plane.close()
 
     assert sorted(started) == ["a", "b"]
-
-
-async def test_a_workspace_served_at_start_runs_its_startup_check_with_no_frontend() -> None:
-    steps = Steps(True)
-    host = WorkspaceHost(
-        HostParts(
-            verification=Verification(steps),
-            agents=agents_for(root="/src/a", task_checks=(STEP,))[0],
-            check_at_startup=True,
-            workspace="/src/a",
-            workspace_id="a",
-        )
-    )
-    plane = ControlPlane([host])
-    await plane.start()
-    await eventually(lambda: steps.runs == [STEP.name])
-    await plane.close()
 
 
 async def test_each_workspaces_entry_carries_its_roles_skills_and_the_skills_it_maps() -> None:

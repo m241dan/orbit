@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.reports import Reports
 from orbit.agent.domain.reports import NO_ID, TOO_LARGE
@@ -30,7 +31,18 @@ from tests.agent_fakes import (
     session_for,
     with_orbit_tools,
 )
-from tests.habitat_path import HOST_PATH
+from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
+
+
+def unhoused() -> dict[str, Any]:
+    """The host options of agents in a repository whose turns no container houses, so their
+    roles' workspaces are made where they work: the habitat path's settings and checkouts that
+    are only names, but no runtime and no housing."""
+    return {
+        "habitats": LOCAL_HABITATS,
+        "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+    }
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
@@ -115,8 +127,8 @@ async def test_a_role_without_the_report_tools_is_refused_them() -> None:
 
 async def test_without_a_store_no_role_has_the_report_tools() -> None:
     heard: list[Reply] = []
-    # Only habitats off runs without a store, the habitat path keeping its record in one.
-    session, _, launcher = session_for(roles=REPORTING, habitats=HOST_PATH)
+    # Only a host built off the habitat path runs without a store, which keeps its record.
+    session, _, launcher = session_for(roles=REPORTING, **unhoused())
     launcher.planner_turns = [calls(heard, ("list_reports", {}))]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))

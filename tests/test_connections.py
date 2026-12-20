@@ -53,26 +53,19 @@ from tests.agent_fakes import (
     LIMITS,
     WORKSPACE,
     FakeStore,
-    FakeTree,
     Source,
-    Steps,
     Ticks,
-    agent_exited,
     attach_to,
-    checked,
     close,
     connect,
     control_plane,
-    events_until,
     install_greeting,
     notice,
     publish,
     served,
-    session_for,
 )
 from tests.attach_fakes import EARLIER, stored, workspace
 from tests.connection_helpers import envelopes, joined, received, say
-from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.session_builders import OPEN, store_logging
 
@@ -297,22 +290,6 @@ async def test_a_connection_made_once_the_control_plane_closed_ends_and_ignores_
     await say(connection, "late", HELLO)
 
     assert await everything(connection) == []
-
-
-async def test_the_startup_check_runs_once_for_the_first_connection_only() -> None:
-    steps = Steps(True, True)
-    tree = FakeTree()
-    session, _, _ = session_for(
-        verification=checked(steps), tree=tree, check_at_startup=True, habitats=HOST_PATH
-    )
-    await events_until(session, agent_exited("startup-check"))
-
-    later = await joined(session, "later")
-    await received(later)
-
-    assert steps.runs == ["Lint", "Unit tests"]
-    assert tree.snapshots == ["HEAD"]
-    await session.close()
 
 
 async def test_an_event_for_a_closed_connection_is_dropped() -> None:

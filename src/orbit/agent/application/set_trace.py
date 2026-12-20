@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from orbit.agent.application.agent_trace import traced_steps
-from orbit.agent.application.ports import StepRunner
+from orbit.agent.application.ports import RunStep
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
@@ -49,6 +49,6 @@ class SetTracing:
                 span.set_attributes({AttributeKey.VERIFY_RESULT: "cancelled"})
                 raise
 
-    def steps(self, run_step: StepRunner) -> StepRunner:
+    def steps(self, run_step: RunStep) -> RunStep:
         """``run_step``, timing each step it runs as a child of the current span, the run's."""
         return traced_steps(self.telemetry, current_span(), run_step)

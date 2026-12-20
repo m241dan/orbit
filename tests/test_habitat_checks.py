@@ -1,12 +1,13 @@
-"""An agent run's checks with habitats on: its verification's steps and its agent's
+"""An agent run's checks: its verification's steps and its agent's
 ``run_check``\\s each run in a fresh container from the slice digest the run started with, its
 checkout an overlay and the mirror read-only, recorded for check reuse as that digest, its
 container's memory limit held at the gate on containers' limits; refused while the habitat was
-never proven; and on the host, as before, with habitats off."""
+never proven."""
 
 import asyncio
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Any
 
 from orbit.agent import Verification, VerificationStep
@@ -15,7 +16,7 @@ from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages, find_no_env
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import ContainerPlace, HostPlace, Reply
+from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
@@ -109,11 +110,11 @@ async def check(
     script: Script,
     record: HabitatRecord | None = None,
     *,
-    habitats: bool = True,
     verifier: type[Verifier] = Verifier,
 ) -> Checked:
-    """Have a coder's agent play ``script`` in its checkout, then claim its task done, with
-    habitats on, the habitat as ``record`` says, by default proven on ``sha256:a``, or off."""
+    """Have a coder's agent play ``script`` in its checkout, in a turn in the container ``c1``,
+    then claim its task done, the habitat as ``record`` says, by default proven on
+    ``sha256:a``."""
     habitat = Habitat(proven_on("sha256:a") if record is None else record)
     checked = Checked(FakeBuildRuntime(), PlacedSteps())
 
@@ -135,19 +136,19 @@ async def check(
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
-        live_processes=FakeLiveProcesses(),
+        container_scanner=lambda container_id: partial(FakeLiveProcesses(), container_id),
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verification = Verification(checked.steps, edits_nothing)
     checker = verifier(verification, lambda: CHECKS, tasks, ignore, FakeTree())
-    if habitats:
-        site = ContainerSite(
-            RunSite(checked.runtime), "w1", MIRROR, lambda: habitat.record, FakeCheckouts()
-        )
-        checker.images = StepImages(site)
+    site = ContainerSite(
+        RunSite(checked.runtime), "w1", MIRROR, lambda: habitat.record, FakeCheckouts()
+    )
+    checker.images = StepImages(site)
     run = watch.run = AgentRun(task_id, tasks, checker, AgentDesk(agents, ignore))
+    run.start_turn("c1")
     await asyncio.wait_for(run.run("base", CHECKOUT), 10)
     return checked
 
@@ -254,16 +255,6 @@ async def test_checks_are_refused_while_the_habitat_was_never_proven() -> None:
     assert NOT_READY_MESSAGE in run_check.text
     assert NOT_READY_MESSAGE in claim.text
     assert (checked.steps.runs, checked.runtime.started) == ([], [])
-
-
-async def test_with_habitats_off_steps_run_on_the_host() -> None:
-    checked = await check(runs_lint, habitats=False)
-
-    assert checked.steps.runs == [
-        StepRun("Lint", CHECKOUT, HostPlace()),
-        StepRun("Tests", CHECKOUT, HostPlace()),
-    ]
-    assert checked.runtime.started == []
 
 
 async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now() -> None:

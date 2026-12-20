@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     events_until,
     idle,
     keeps_claiming,
+    local_step_images,
     run,
     send,
     session_for,
@@ -139,6 +140,7 @@ class Lane:
         self.tasks = Tasks(TaskBoard(), self.publish)
         verification = Verification(steps, FakeWorkspace(*trees), changed_paths=changed)
         self.verifier = Verifier(verification, lambda: checks, self.tasks, self.publish)
+        self.verifier.images = local_step_images()
 
     async def publish(self, event: Event) -> None:
         self.published.append(event)
@@ -264,6 +266,7 @@ async def test_without_a_way_to_tell_the_changes_every_step_runs() -> None:
     tasks = Tasks(TaskBoard(), publish)
     verification = Verification(steps, FakeWorkspace("after"))
     verifier = Verifier(verification, lambda: (B, C), tasks, publish)
+    verifier.images = local_step_images()
     task_id = tasks.board.add(TaskSpec(prompt="Do it."))
 
     assert await verifier.check(task_id, "before", ROOT) is None

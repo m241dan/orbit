@@ -1,14 +1,17 @@
-"""Work refused, or left waiting, before a repository's habitat is proven: with habitats on,
-the commands that would start a role's work but the planner's and the habitat builder's are
-refused with ``habitat-not-ready`` until the habitat has a proven slice, and the tasks orbit
-queues itself wait; with habitats off, nothing is refused."""
+"""Work refused, or left waiting, before a repository's habitat is proven: the commands that
+would start a role's work but the planner's and the habitat builder's are refused with
+``habitat-not-ready`` until the habitat has a proven slice, and the tasks orbit queues itself
+wait; in a plain directory, which has no habitat checkouts, every role's work and every step is
+refused with ``not-a-repository``."""
 
 from dataclasses import replace
 from typing import Any
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import (
     EXPERIMENTER,
     HABITAT_BUILDER,
@@ -26,13 +29,14 @@ from orbit.protocol import (
     SendMessage,
     TaskSpec,
 )
-from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, word_work_refusal
 from tests.agent_fakes import (
     ACCEPTED,
     COMMAND_ID,
     TRIGGERS,
     FakeStore,
     Script,
+    Steps,
     Stop,
     chats,
     claims_done,
@@ -44,12 +48,14 @@ from tests.agent_fakes import (
     suggests,
     work_lane_of,
 )
-from tests.habitat_fakes import SLICE_ID
-from tests.habitat_hosts import ON, built, detection_of, tree_tracking
+from tests.habitat_fakes import SLICE_ID, FakeCheckouts
+from tests.habitat_hosts import MIRROR, ON, built, detection_of, tree_tracking
 from tests.lane_fakes import WITH_SECURITY, audit
 from tests.waiting import eventually
 
 NOT_READY = refused(NOT_CONFIGURED, word_work_refusal(HABITAT_NOT_READY))
+IN_A_DIRECTORY = refused(NOT_CONFIGURED, word_work_refusal(NOT_A_REPOSITORY))
+"""The refusal of work in a plain directory."""
 CODER_TASK = TaskSpec(prompt="Add a flag.")
 NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 """``w1``'s habitat, found at its root Dockerfile and never built."""
@@ -72,13 +78,14 @@ async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
     """The workspace ``w1`` with habitats on, its tree tracking a root Dockerfile, its agents
     playing ``scripts``, and ``parts`` as :func:`session_for` takes them; returned once its
     habitat is detected, its store's habitat kept unless it keeps none, never built otherwise,
-    as no build runs without a runtime."""
+    as no build runs without a runtime; its habitat checkouts only names unless ``parts`` give
+    them, none for a plain directory."""
     session, _, launcher = session_for(
         *scripts,
         tree=tree_tracking("Dockerfile", "src/main.py"),
         workspace_id="w1",
         habitats=ON,
-        **parts,
+        **{"habitat_checkouts": HabitatCheckouts(FakeCheckouts(), MIRROR), **parts},
     )
     launcher.planner_turns = [chats]
     await built(session)
@@ -211,9 +218,46 @@ async def test_a_coders_task_is_accepted_on_a_stale_habitat_proven_before() -> N
     await session.close()
 
 
-async def test_with_habitats_off_a_coders_task_is_accepted() -> None:
+async def test_on_the_habitat_path_a_coders_task_is_accepted() -> None:
     session, _, _ = session_for(workspace_id="w1")
     assert await answer_to(session, AddTask(task=CODER_TASK)) == ACCEPTED
+    await session.close()
+
+
+async def test_in_a_plain_directory_adding_a_coders_task_is_refused_saying_to_run_git_init() -> (
+    None
+):
+    session = await hosting(habitat_checkouts=None, store=keeping(PROVEN))
+
+    assert await answer_to(session, AddTask(task=CODER_TASK)) == IN_A_DIRECTORY
+    assert session._board.tasks == ()
+    await session.close()
+
+
+async def test_in_a_plain_directory_accepting_a_coders_draft_is_refused() -> None:
+    session = await hosting(habitat_checkouts=None, store=keeping(PROVEN))
+    draft = session._board.add_draft(CODER_TASK, PLANNER)
+
+    assert await answer_to(session, AcceptTask(task_id=draft)) == IN_A_DIRECTORY
+    assert session._board.get(draft).status == "draft"
+    await session.close()
+
+
+async def test_in_a_plain_directory_a_message_to_the_planner_is_refused() -> None:
+    session = await hosting(habitat_checkouts=None)
+
+    assert await answer_to(session, SendMessage(agent=PLANNER, text="Plan.")) == IN_A_DIRECTORY
+    await session.close()
+
+
+async def test_in_a_plain_directory_steps_are_refused_saying_to_run_git_init() -> None:
+    session = await hosting(habitat_checkouts=None)
+
+    image = session._images.choose_image()
+    run = session._images.make_runner(Steps(True), image)
+    outcome = await run(VerificationStep(name="Lint", command=("ruff", "check")), ".")
+
+    assert outcome == StepFailed(word_work_refusal(NOT_A_REPOSITORY))
     await session.close()
 
 

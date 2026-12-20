@@ -26,6 +26,7 @@ from orbit.protocol import (
     CommandEnvelope,
     CommandRefused,
     ErrorOccurred,
+    HabitatChanged,
     Hello,
     Notice,
     RunTasks,
@@ -62,7 +63,6 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import published
-from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -119,7 +119,8 @@ async def test_attaching_after_hello_gets_the_snapshot_the_workspace_note_and_a_
         )
     )
     await greet(session)
-    events = await published(session, 6)
+    # Its habitat is detected as it opens, apart from the greeting.
+    events = [e for e in await published(session, 7) if not isinstance(e, HabitatChanged)]
     await session.close()
 
     assert isinstance(events[2], Snapshot)
@@ -189,7 +190,8 @@ async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
     await send_as(session, "c1", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace="other")
     await send_as(session, "c2", AddTask(task=TaskSpec(prompt="Add a flag.")), session="other")
     await send_as(session, "c3", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace=WORKSPACE)
-    outcomes = [e for e in await published(session, 4) if not isinstance(e, TasksChanged)]
+    unanswered = (TasksChanged, HabitatChanged)
+    outcomes = [e for e in await published(session, 5) if not isinstance(e, unanswered)]
     await session.close()
 
     assert outcomes == [
@@ -252,30 +254,33 @@ async def test_a_version_1_hello_is_refused_and_ends_the_stream() -> None:
     assert nothing_queued(session)
 
 
-async def test_the_startup_check_and_usage_monitor_wait_for_the_first_attach() -> None:
-    steps, source = Steps(True), Source(UsageReport(LIMITS))
-    session, _, _ = session_for(
-        verification=checking((STEP,), steps),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        usage=source,
-    )
+async def test_the_usage_monitor_waits_for_the_first_attach() -> None:
+    source = Source(UsageReport(LIMITS))
+    session, _, _ = session_for(opens_session=True, usage=source)
     await send_as(session, HELLO_ID, HELLO)
     await quiet_within(0.05)
-    assert (steps.runs, source.calls) == ([], 0)
+    assert source.calls == 0
 
     await send_as(session, ATTACH_ID, attach_to(session))
-    await eventually(lambda: (steps.runs, source.calls) == ([STEP.name], 1))
+    await eventually(lambda: source.calls == 1)
     await session.close()
-    assert (steps.runs, source.calls) == ([STEP.name], 1)
+    assert source.calls == 1
+
+
+async def test_a_session_without_agents_opens_with_no_triggers_to_fire() -> None:
+    session = WorkspaceHost(HostParts(opens_session=True))
+    await greet(session)
+    await quiet_within(0.05)
+    events = queued(session)
+    await session.close()
+    assert not any(isinstance(event, ErrorOccurred) for event in events)
 
 
 async def test_closing_a_session_never_greeted_stops_cleanly() -> None:
     steps, source = Steps(True), Source(UsageReport(LIMITS))
     session, host, _ = session_for(
         verification=checking((STEP,), steps),
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
         usage=source,
     )
     await session.close()

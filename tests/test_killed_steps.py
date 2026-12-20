@@ -1,6 +1,6 @@
 """Steps the system killed: run again, alone, up to twice, as the machine's failure rather than
-the code's, then the task fails without a fix, and an agent's run_check, the startup check and a
-set's run report the line saying so."""
+the code's, then the task fails without a fix, and an agent's run_check and a set's run report
+the line saying so."""
 
 import asyncio
 
@@ -8,8 +8,7 @@ import pytest
 
 from orbit.agent import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
-from orbit.agent.application.startup_check import CheckSite, StartupCheck
-from orbit.agent.application.startup_trace import StartupTracing
+from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
@@ -17,6 +16,7 @@ from orbit.agent.domain.verification import (
     KILL_RETRIES,
     Killed,
     StepKilled,
+    StepOutcome,
     StepPassed,
     StepReport,
     VerificationStep,
@@ -31,33 +31,28 @@ from orbit.protocol import (
     Notice,
     RunTasks,
     Settings,
-    StartupChecked,
     StepState,
     TaskSpec,
     TurnEndReason,
     VerificationChanged,
     VerificationFinished,
 )
-from orbit.tracing import SpanName
 from tests.agent_fakes import (
     LINT,
     STEP,
     Call,
     Script,
     Steps,
-    agent_exited,
     board,
-    boards,
     checked,
     events_until,
     idle,
+    local_step_images,
     run,
     send,
     session_for,
     verified,
 )
-from tests.habitat_path import HOST_PATH
-from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 KILLED = StepKilled("Killed")
@@ -110,7 +105,12 @@ async def test_first_failure_stops_at_a_killed_step_saying_so() -> None:
     async def on_step(number: int, status: str) -> None:
         reported.append((number, status))
 
-    found = await first_failure((LINT, STEP), Steps(KILLED, True), ".", on_step)
+    steps = Steps(KILLED, True)
+
+    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+        return await steps(step, root, ContainerPlace("c1", root))
+
+    found = await first_failure((LINT, STEP), run_step, ".", on_step)
 
     assert found == Killed(LINT)
     assert reported == [(0, "running"), (0, "killed")]
@@ -218,6 +218,7 @@ def verifier_at(seat: CheckSeat, steps: Steps, events: list[Event]) -> Verifier:
 
     verifier = Verifier(Verification(steps), lambda: (STEP,), Tasks(TaskBoard(), publish), publish)
     verifier.seat = seat
+    verifier.images = local_step_images()
     return verifier
 
 
@@ -256,47 +257,3 @@ async def test_cancelled_while_it_waits_to_run_again_it_runs_nothing_more() -> N
     slots.release()
     assert steps.runs == ["Unit tests"]
     assert slots.taken == 0
-
-
-async def test_the_startup_check_reports_a_step_killed_every_time_as_its_failure() -> None:
-    steps = Steps(True, KILLED, KILLED, KILLED)
-    session, _, _ = session_for(
-        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH
-    )
-
-    events = await events_until(session, agent_exited("startup-check"))
-    await session.close()
-
-    assert steps.runs == ["Lint"] + ["Unit tests"] * 3
-    assert StartupChecked(passed=False, step=STEP.name, output=UNIT_TESTS_KILLED) in events
-    assert boards(events) == []
-
-
-async def test_a_startup_check_killed_every_time_adds_no_fix_and_is_traced_as_killed() -> None:
-    traced = Traced()
-    events: list[Event] = []
-    fixes: list[VerificationStep] = []
-
-    async def publish(event: Event) -> None:
-        events.append(event)
-
-    async def add_fix(step: VerificationStep, output: str) -> bool:
-        fixes.append(step)
-        return True
-
-    killed = checked(Steps(True, KILLED, KILLED, KILLED))
-    site = CheckSite(None, ".")
-    check = StartupCheck(killed.verification, killed.task_checks, site, publish, add_fix)
-    check.tracing = StartupTracing(traced.telemetry, "w")
-    check.start()
-    await eventually(lambda: not check.running)
-
-    assert fixes == []
-    assert StartupChecked(passed=False, step=STEP.name, output=UNIT_TESTS_KILLED) in events
-    [span] = traced.spans(SpanName.STARTUP_CHECK)
-    assert dict(span.attributes or {}) == {
-        "orbit.workspace.id": "w",
-        "orbit.verify.result": "killed",
-        "orbit.verify.failed_step": STEP.name,
-        "orbit.startup_check.fix_added": False,
-    }

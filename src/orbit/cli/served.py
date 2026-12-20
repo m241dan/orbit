@@ -31,6 +31,7 @@ from orbit.cli.backend import (
     build_habitat_runtime,
     build_maker,
     build_usage_source,
+    check_runner,
     choose_registries,
     load_user_config,
     open_store,
@@ -49,10 +50,9 @@ def _workspaces(
     ``user`` config, with its host made as ``flags`` ask, keeping its sessions as the ``user``
     config says, and its lock held until it's removed or ``stack`` closes, those added by URL
     cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes, and
-    those purged removed from the habitat runtime too, if the ``user`` config enables
-    habitats."""
+    those purged removed from the habitat runtime too."""
     make = build_maker(flags, user, pick_session=False)
-    configuring = Configuring(user.directory, flags.worktree, flags.runtime)
+    configuring = Configuring(user.directory, worktree=True, runtime=flags.runtime)
     runtime = build_habitat_runtime(user.habitats)
     cloner = Cloner(clone_dir)
     source = ServedWorkspaces(store, make, cloner, configuring=configuring, runtime=runtime)
@@ -93,10 +93,12 @@ def serve_workspaces(
     Exits with status 2 if the store can't be opened or the workspaces flagged before can't be
     read, a clone fails, or an ``added`` workspace can't be registered, locked, opened or
     flagged, git has no identity for its repository with the coder committing there, or its
-    configuration is invalid, leaving each flagged as it was and removing the clones it made.
+    configuration is invalid, leaving each flagged as it was and removing the clones it made;
+    and with status 1, before any of that, if no runner answers, as :func:`check_runner` says.
     """
     orbit_id = name_orbit("serve", str(state))
     user = load_user_config(user_config)
+    check_runner(user.habitats)
     usage_source = build_usage_source(flags)
     with ExitStack() as stack:
         store = open_store(state)
@@ -116,8 +118,8 @@ def serve_workspaces(
                 batches=store,
                 pairs=store,
                 free_memory=read_available_memory,
-                container_capacity=None if runtime is None else runtime.find_capacity,
-                prune_containers=None if runtime is None else runtime.prune,
+                container_capacity=runtime.find_capacity,
+                prune_containers=runtime.prune,
                 configure_registries=choose_registries(runtime, user),
                 orbit_id=orbit_id,
                 telemetry=flags.telemetry,

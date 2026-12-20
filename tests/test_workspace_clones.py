@@ -25,7 +25,7 @@ from orbit.protocol import (
     EventEnvelope,
     WorkspaceCloning,
 )
-from tests.agent_fakes import logged_with_traceback
+from tests.agent_fakes import habitat_detecting_of, logged_with_traceback
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, ids, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -97,6 +97,7 @@ async def test_a_clones_news_reaches_connections_attached_too() -> None:
     source = FakeSource()
     plane = ControlPlane([host], workspaces=source)
     viewer = await joined(plane, host=host)
+    await eventually(lambda: not habitat_detecting_of(host).running, poll=0)
     taken(viewer)
     connection = await welcomed(plane)
 

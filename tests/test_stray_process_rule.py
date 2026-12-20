@@ -12,7 +12,6 @@ from orbit.agent.domain.stray_processes import (
     ProcessCheck,
     ProcessIdentity,
     ProcessScan,
-    ScanMode,
     StartedCall,
     StartMove,
     check_processes,
@@ -75,35 +74,24 @@ def test_a_scan_is_scanned_unless_it_couldnt_be_made(scan: ProcessScan, scanned:
 
 
 @pytest.mark.parametrize(
-    ("mode", "call", "move"),
-    [
-        ("host", "get_task", "scan"),
-        ("host", "orbit", "wait"),
-        ("host", "foreign", "wait"),
-        ("turn", "get_task", "scan"),
-        ("turn", "orbit", "scan"),
-        ("turn", "foreign", "refuse"),
-    ],
+    ("call", "move"), [("get_task", "scan"), ("orbit", "scan"), ("foreign", "refuse")]
 )
-def test_a_host_run_scans_its_baseline_at_get_task_and_a_turn_at_its_first_call(
-    mode: ScanMode, call: BaselineCall, move: BaselineMove
+def test_a_turn_scans_its_baseline_at_its_first_call_unless_it_is_foreign(
+    call: BaselineCall, move: BaselineMove
 ) -> None:
-    assert find_baseline_move(mode, call) == move
+    assert find_baseline_move(call) == move
 
 
 @pytest.mark.parametrize(
-    ("mode", "call", "own_start", "baseline", "move"),
+    ("call", "own_start", "baseline", "move"),
     [
-        ("turn", "orbit", "awaited", None, "report"),
-        ("turn", "orbit", "awaited", frozenset({_SLEEP}), "report"),
-        ("turn", "orbit", "reported", frozenset({_SLEEP}), "keep"),
-        ("turn", "foreign", "awaited", None, "refuse"),
-        ("turn", "foreign", "awaited", frozenset({_SLEEP}), "refuse"),
-        ("turn", "foreign", "reported", None, "refuse"),
-        ("turn", "foreign", "reported", frozenset({_SLEEP}), "keep"),
-        ("host", "orbit", "reported", None, "keep"),
-        ("host", "foreign", "reported", None, "keep"),
-        ("host", "foreign", "reported", frozenset({_SLEEP}), "keep"),
+        ("orbit", "awaited", None, "report"),
+        ("orbit", "awaited", frozenset({_SLEEP}), "report"),
+        ("orbit", "reported", frozenset({_SLEEP}), "keep"),
+        ("foreign", "awaited", None, "refuse"),
+        ("foreign", "awaited", frozenset({_SLEEP}), "refuse"),
+        ("foreign", "reported", None, "refuse"),
+        ("foreign", "reported", frozenset({_SLEEP}), "keep"),
     ],
     ids=[
         "own start before the scan lands",
@@ -113,16 +101,12 @@ def test_a_host_run_scans_its_baseline_at_get_task_and_a_turn_at_its_first_call(
         "foreign before the own start of a landed scan",
         "foreign while the scan runs",
         "foreign after both",
-        "host orbit",
-        "host foreign before get_task",
-        "host foreign after get_task",
     ],
 )
 def test_a_turns_baseline_is_trusted_only_once_its_own_start_comes_before_any_foreign_one(
-    mode: ScanMode,
     call: StartedCall,
     own_start: OwnStart,
     baseline: ProcessScan | None,
     move: StartMove,
 ) -> None:
-    assert find_start_move(mode, call, own_start, baseline) == move
+    assert find_start_move(call, own_start, baseline) == move

@@ -28,10 +28,8 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     FakeTree,
-    Steps,
     Ticks,
     chats,
-    checked,
     claims_done,
     frontend,
     gated_planner,
@@ -40,7 +38,6 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import joined, received, say, until
-from tests.habitat_path import HOST_PATH
 from tests.session_builders import saved
 
 OPEN = "session-1"
@@ -212,22 +209,6 @@ async def test_a_planner_turn_makes_the_open_session_running_the_planner_until_i
         [running(Activity(kind="planner"))],
         [state("idle")],
     )
-
-
-async def test_the_startup_check_is_reported_but_leaves_the_open_session_idle() -> None:
-    steps = Steps(True, True)
-    steps.gate = asyncio.Event()
-    session, _, _ = session_for(
-        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH
-    )
-    await greet(session)
-    during = await received(frontend(session))
-    steps.gate.set()
-    ended = await asyncio.wait_for(until(session, changed), 5)
-    await session.close()
-
-    checking = state(activity=(Activity(kind="startup_check"),))
-    assert (changes(during)[-1], changes(ended)) == (checking, [state()])
 
 
 async def test_a_second_hello_and_its_closing_change_the_viewers_for_every_connection() -> None:

@@ -41,7 +41,7 @@ from orbit.agent.domain.triggers import (
     reads_paths,
     render_template,
 )
-from orbit.agent.domain.verification import CheckSet, VerificationStep, startup_fix_prompt
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -1119,37 +1119,6 @@ async def test_a_disabled_trigger_running_the_checks_runs_nothing() -> None:
     )
     await engine.engine.started()
     assert engine.checks_run == []
-
-
-async def test_a_failing_step_adds_todays_startup_fix_as_a_draft_from_startup_fix() -> None:
-    engine = Engine(TRIGGERS)
-    queued = await engine.engine.check_failed(LINT, "E501 line too long\n")
-    [draft] = engine.board.tasks
-    assert queued == (draft.id,)
-    assert (draft.task.role, draft.origin, draft.status) == (CODER, "startup-fix", "draft")
-    assert draft.task.prompt == startup_fix_prompt(LINT, "E501 line too long\n")
-    assert draft.task.settings == ROLES[CODER].settings
-    assert draft.proposed_by is None
-    assert isinstance(engine.events[-1], TasksChanged)
-
-
-async def test_a_failing_step_adds_no_fix_while_the_coder_is_disabled() -> None:
-    engine = Engine(TRIGGERS, roles=disabled(CODER))
-    assert await engine.engine.check_failed(LINT, "1 test failed") == ()
-    assert engine.board.tasks == ()
-    assert engine.events == []
-
-
-async def test_a_failing_step_fires_the_triggers_taking_its_step() -> None:
-    triggers = {
-        name.lower(): Trigger(
-            on="startup_check_failed", role=CODER, prompt=f"{{step}} {name}", when={"step": name}
-        )
-        for name in ("Lint", "Tests")
-    }
-    engine = Engine(triggers)
-    await engine.engine.check_failed(LINT, "")
-    assert [(origin, prompt) for _, origin, _, prompt in engine.shown()] == [("lint", "Lint Lint")]
 
 
 # Running

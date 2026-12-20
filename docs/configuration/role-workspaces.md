@@ -23,16 +23,15 @@ the workspace level in its `tools.workspace`, which says what the agent may do t
 - `none`: a new, empty temporary directory, `orbit-agent-…` in the system's temporary directory,
   made for each run and removed after it, however the run ends.
 - `copy`: a writable copy of the base commit under `.git/orbit/copies`, with the project's `setup`
-  run in it; outside a git repository, or with `--no-worktree`, a copy of the workspace's
-  directory, without `.orbit/` and `.git/`, under `copies/<workspace id>` in orbit's state
+  run in it; outside a git repository, a copy of the workspace's directory, without `.orbit/` and `.git/`, under `copies/<workspace id>` in orbit's state
   directory, set up there; never your checkout, and it never merges.
 
 Only work done in the worktree can land: a task in another workspace commits nothing, even in the
 work lane. A temporary directory that can't be made ends the task in error before an agent starts
 (`Couldn't make a temporary directory: …`). Orbit's own reviews of the commits that land still run
 in a snapshot of the last commit they review, whatever the reviewers' `workspace`; a `reviewer`
-task you add works in its role's. Outside a git repository, or with `--no-worktree`, `worktree` and
-`snapshot` work in place. Tasks in a role with `workspace = "worktree"` count toward `max_coders`
+task you add works in its role's. Outside a git repository, where every agent is refused, `worktree`
+and `snapshot` would work in place. Tasks in a role with `workspace = "worktree"` count toward `max_coders`
 (see [Taking turns](../tasks/taking-turns.md)).
 
 ## With habitats enabled

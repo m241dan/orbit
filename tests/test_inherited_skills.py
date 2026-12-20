@@ -25,11 +25,8 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     Steps,
-    agent_exited,
     board,
-    checked,
     claims_done,
-    events_until,
     keeps_claiming,
     run,
     send,
@@ -39,7 +36,6 @@ from tests.agent_fakes import (
     super_every,
     verified,
 )
-from tests.habitat_path import HOST_PATH
 
 LIBRARY = SkillLibrary(
     skills={
@@ -125,17 +121,3 @@ async def test_a_fallback_fix_names_the_skills_of_the_task_it_fixes() -> None:
     await session.close()
     one, fix = board(events)
     assert (fix.fixes, fix.task.skills) == (one.id, ("cpp",))
-
-
-async def test_the_startup_checks_fix_task_names_no_skills() -> None:
-    session, _, _ = session_for(
-        verification=checked(Steps(False)),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        skill_library=LIBRARY,
-    )
-    events = await events_until(session, agent_exited("startup-check"))
-    await session.close()
-    [draft] = board(events)
-    assert (draft.status, draft.task.skills) == ("draft", ())

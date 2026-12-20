@@ -29,6 +29,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
@@ -41,13 +42,13 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     CallHandler,
     CoderTree,
+    ContainerPlace,
     CopyChanges,
     HabitatRuntime,
     HostFailed,
     LockLeft,
     Merge,
     PageRefused,
-    Place,
     Publish,
     ReadFailed,
     Replay,
@@ -72,7 +73,6 @@ from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import Schedules
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.storage_halt import Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
 from orbit.agent.application.tasks import Tasks
@@ -119,7 +119,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.task_rows import TaskRows
-from orbit.agent.domain.tools import HABITAT_TOOLS, name_orbit_tools
+from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
@@ -215,11 +215,6 @@ ROLES = built_in_roles(
     read_built_in_roles(), {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 )
 """The built-in roles, with stand-in instructions."""
-
-
-def without_habitat_tools(tools: tuple[str, ...]) -> tuple[str, ...]:
-    """``tools`` as an agent is granted them with habitats off: without the habitat's tools."""
-    return tuple(tool for tool in tools if tool not in HABITAT_TOOLS)
 
 
 def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Role:
@@ -602,7 +597,9 @@ class Steps:
         self.roots: list[str] = []
         self.gate: asyncio.Event | None = None
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.runs.append(step.name)
         self.roots.append(root)
         if self.gate is not None:
@@ -2135,11 +2132,6 @@ def desk_of(session: WorkspaceHost) -> AgentDesk | None:
     return session._desk
 
 
-def startup_of(session: WorkspaceHost) -> StartupCheck | None:
-    """The check the session runs at startup, if any."""
-    return session._startup
-
-
 def sets_of(session: WorkspaceHost) -> SetRuns | None:
     """The runs of the named sets the session's triggers ask for, if any."""
     return session._sets
@@ -2233,8 +2225,11 @@ def stepless(tasks: Tasks) -> Verifier:
 
 def verifier_of(checking: Checking, tasks: Tasks, publish: Publish) -> Verifier:
     """A verifier of ``tasks`` with ``checking``'s verification and its task checks, which
-    don't change, publishing with ``publish``."""
-    return Verifier(checking.verification, lambda: checking.task_checks, tasks, publish)
+    don't change, publishing with ``publish``, its steps run on the habitat path, as
+    :func:`local_step_images` says."""
+    verifier = Verifier(checking.verification, lambda: checking.task_checks, tasks, publish)
+    verifier.images = local_step_images()
+    return verifier
 
 
 class Surveyor:
@@ -2537,3 +2532,15 @@ def logged_with_traceback(
         and getattr(r, "reported", False) is reported
         for r in records
     )
+
+
+def local_step_images(workspace_id: str = WORKSPACE) -> StepImages:
+    """Where steps run on the habitat path, for a test that gives a verifier or a set's runs
+    their images itself: each in a container a fresh :class:`LocalRuntime` starts, so here, in
+    its checkout, from the slice of the workspace ``workspace_id``'s habitat proven on
+    :data:`~tests.local_runtime.LOCAL_SLICE_ID`, a run's own checkout only a name."""
+    record = prove_habitat(workspace_id, None, ("Dockerfile",))
+    site = ContainerSite(
+        RunSite(LocalRuntime()), workspace_id, LOCAL_MIRROR, lambda: record, FakeCheckouts()
+    )
+    return StepImages(site)

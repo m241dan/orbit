@@ -1,6 +1,7 @@
 """The control plane over one workspace host: connections, the shared usage monitor, routing."""
 
 import asyncio
+from typing import Any
 
 import pytest
 
@@ -24,7 +25,7 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
 )
-from tests.agent_fakes import HELLO, LIMITS, FakeStore, Source, of_type
+from tests.agent_fakes import HELLO, LIMITS, FakeStore, Source, of_type, place_on_habitat_path
 from tests.connection_helpers import joined, until
 
 NOTE = Notice(message="From the host.")
@@ -59,8 +60,14 @@ async def test_the_hosts_events_reach_every_connection() -> None:
     await plane.close()
 
 
+def in_repository(**parts: Any) -> WorkspaceHost:
+    """A host built from ``parts`` on the habitat path, as a git repository's is, so it takes
+    the work a plain directory's refuses."""
+    return WorkspaceHost(HostParts(**{**parts, **place_on_habitat_path(parts)}))
+
+
 async def test_a_command_is_routed_to_the_host_and_answered() -> None:
-    plane = ControlPlane([WorkspaceHost()])
+    plane = ControlPlane([in_repository()])
     connection = await joined(plane, "first")
     await until(connection, of_type(CommandAccepted))  # The Attach's.
 
@@ -134,7 +141,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = FakeStore()
-    host = WorkspaceHost(HostParts(workspace_id="a", store=store))
+    host = in_repository(workspace_id="a", store=store)
     plane = ControlPlane([host])
     connection = await joined(plane, "first")
     add = AddTask(task=TaskSpec(prompt="Add a flag."))

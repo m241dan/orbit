@@ -52,7 +52,7 @@ CONFIGURED = start_habitat(
 )
 """The record of a habitat detected from Orbit's own table, its Dockerfile tracked."""
 
-ON = HabitatSettings(enabled=True)
+ON = HabitatSettings()
 
 
 def tree_tracking(*files: str) -> FakeTree:
@@ -179,18 +179,6 @@ async def test_a_tree_git_cannot_list_opens_with_no_record_and_the_error_on_the_
     assert span.status.status_code is StatusCode.ERROR
     message = "The habitat couldn't be detected: git ls-tree failed: bad revision"
     assert span.status.description == message
-
-
-async def test_with_habitats_off_nothing_is_detected_saved_or_sent() -> None:
-    store = FakeStore()
-    session = opening(store, tree_tracking("deploy/Containerfile"), habitats=HabitatSettings())
-
-    events = await opened(session)
-
-    assert habitats(events) == []
-    assert store.habitat_kept is None
-    assert (await snapshot_of(session)).habitat is None
-    await session.close()
 
 
 async def test_a_read_only_workspace_detects_nothing() -> None:

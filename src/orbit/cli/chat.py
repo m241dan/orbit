@@ -46,7 +46,6 @@ from orbit.cli.options import (
     UsageOption,
     WebOption,
     WorkspaceOption,
-    WorktreeOption,
 )
 from orbit.cli.runtimes import given_runtime
 from orbit.cli.telemetry import find_agent_collector, refuse_console, run_telemetry
@@ -68,7 +67,6 @@ def chat(
     tools: ToolsOption = None,
     web: WebOption = None,
     runtime: RuntimeOption = None,
-    worktree: WorktreeOption = True,
     review: ReviewOption = True,
     usage: UsageOption = True,
     new: NewOption = False,
@@ -104,7 +102,7 @@ def chat(
     user_config = resolve_config_dir(config_dir, os.environ)
     refuse_console(user_config)
     given = ClientFiles(token_file, ca, cert, key)
-    flags = Backend(model, tools, web, worktree, review, usage, new, name, given_runtime(runtime))
+    flags = Backend(model, tools, web, review, usage, new, name, given_runtime(runtime))
     target = named_target(connect, remote, user_config, given)
     state_dir = resolve_state_dir(state, os.environ)
     run = TelemetryRun("orbit-chat", user_config, state_dir, os.environ)

@@ -1,16 +1,15 @@
-"""Tests of running verification steps as processes, started through a spawner."""
+"""Tests of running verification steps as processes, started through a spawner in the container
+each is given."""
 
 import asyncio
 import os
 import sys
+from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
 from pathlib import Path
 
-import pytest
-
-from orbit.agent.application.ports import (
-    ContainerPlace,
-    HostPlace,
-)
+from orbit.agent.application.ports import ContainerPlace, SpawnOptions
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -20,19 +19,31 @@ from orbit.agent.domain.verification import (
 )
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.container_spawner import ContainerSpawner
-from orbit.agent.external.processes import HostSpawner
 from tests.agent_fakes import python_step
 from tests.process_checks import DETACHED, gone
 from tests.runtime_fakes import FakeHabitatRuntime
-from tests.spawner_fakes import RecordingSpawner
+from tests.spawner_fakes import RecordingSpawner, spawn_here
 from tests.waiting import eventually
 
-run_on_host = build_step_runner(HostSpawner())
+
+class HereSpawner:
+    """Starts each command here, as :class:`~tests.local_runtime.LocalRuntime` starts one in its
+    container: in the directory its options name, with their variables and this process's
+    ``PATH``."""
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
+        env = {**(options.env or {}), "PATH": os.environ.get("PATH", os.defpath)}
+        return spawn_here(command, replace(options, env=env))
+
+
+run_here = build_step_runner(HereSpawner())
 
 
 async def run_step(step: VerificationStep, root: str) -> StepOutcome:
-    """How ``step`` came out, run on the host in ``root`` through :class:`HostSpawner`."""
-    return await run_on_host(step, root, HostPlace())
+    """How ``step`` came out, run in ``root`` through :class:`HereSpawner`."""
+    return await run_here(step, root, ContainerPlace("c1", root))
 
 
 async def test_step_passes_on_zero_exit_and_captures_both_streams() -> None:
@@ -126,15 +137,6 @@ async def test_a_step_leaves_nothing_it_started_running() -> None:
     assert await gone(int(outcome.output))
 
 
-async def test_a_step_in_a_container_fails_to_start_naming_the_container() -> None:
-    place = ContainerPlace("c1", "/work/repo")
-    outcome = await run_on_host(VerificationStep("t", ("true",)), ".", place)
-    assert outcome == StepFailed(
-        "Could not start 'true' in .: No habitat runtime is wired to start a command in"
-        " container c1 at /work/repo."
-    )
-
-
 async def test_a_step_in_a_container_gets_only_colour_turned_off_for_its_environment() -> None:
     spawner = RecordingSpawner()
     await build_step_runner(spawner)(
@@ -144,20 +146,9 @@ async def test_a_step_in_a_container_gets_only_colour_turned_off_for_its_environ
     assert spawn.options.env == {"NO_COLOR": "1"}
 
 
-async def test_a_step_on_the_host_gets_orbits_environment_with_colour_turned_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("ORBIT_TEST_VARIABLE", "kept")
-    spawner = RecordingSpawner()
-    await build_step_runner(spawner)(VerificationStep("t", ("true",)), ".", HostPlace())
-    [spawn] = spawner.spawns
-    assert spawn.options.env == {**os.environ, "NO_COLOR": "1"}
-    assert spawn.options.env["ORBIT_TEST_VARIABLE"] == "kept"
-
-
 async def test_a_step_in_a_container_whose_runtime_fails_to_start_it_names_the_message() -> None:
     runtime = FakeHabitatRuntime("the runner at /run/orbit/runner.sock didn't answer")
-    run_in_container = build_step_runner(ContainerSpawner(runtime, HostSpawner()))
+    run_in_container = build_step_runner(ContainerSpawner(runtime))
     outcome = await run_in_container(
         VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
     )
@@ -168,7 +159,7 @@ async def test_a_step_in_a_container_whose_runtime_fails_to_start_it_names_the_m
 
 async def test_a_step_in_a_container_whose_runtime_refuses_it_running_names_the_message() -> None:
     runtime = FakeHabitatRuntime(running_failure="no container c1")
-    run_in_container = build_step_runner(ContainerSpawner(runtime, HostSpawner()))
+    run_in_container = build_step_runner(ContainerSpawner(runtime))
     outcome = await run_in_container(
         VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
     )
@@ -176,14 +167,14 @@ async def test_a_step_in_a_container_whose_runtime_refuses_it_running_names_the_
 
 
 async def test_a_step_in_a_container_writing_only_to_stderr_reports_it() -> None:
-    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
+    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime()))
     step = python_step("import sys; print('boom', file=sys.stderr); sys.exit(1)")
     outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
     assert outcome == StepFailed("boom\n", 1)
 
 
 async def test_a_step_in_a_container_writing_to_both_streams_reports_both() -> None:
-    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime(), HostSpawner()))
+    run_in_container = build_step_runner(ContainerSpawner(FakeHabitatRuntime()))
     step = python_step("import sys; print('out'); print('err', file=sys.stderr); sys.exit(1)")
     outcome = await run_in_container(step, ".", ContainerPlace("c1", "/work/repo"))
     assert outcome == StepFailed("out\nerr\n", 1)

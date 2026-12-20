@@ -95,7 +95,3 @@ async def test_the_cli_gives_the_runtime_the_users_images_in_its_network_mode(
     await configure()
 
     assert runtime.registries == [build_registry_plan(images, "mirrors-only")]
-
-
-def test_without_a_runtime_the_cli_sets_no_registries(tmp_path: Path) -> None:
-    assert choose_registries(None, UserConfig(tmp_path, StorageSettings())) is None

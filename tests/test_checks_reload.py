@@ -52,6 +52,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     desk_for,
+    local_step_images,
 )
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, LandingTree
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
@@ -76,16 +77,14 @@ class Recording:
 class Reloading:
     """A work lane that reads its checks again with ``read`` as landings in ``tree`` change the
     config, verified by ``verifier``, publishing to ``seen``, with the ids of its two tasks,
-    ``first`` and ``second``, how many times it ran the startup check again, ``rechecks``, the
-    ``holds`` on its merges, none on unless put on, and the ``desk`` whose agents' checks are
-    those in use."""
+    ``first`` and ``second``, the ``holds`` on its merges, none on unless put on, and the ``desk``
+    whose agents' checks are those in use."""
 
     lane: WorkLane
     verifier: Verifier
     seen: Recording
     first: str
     second: str
-    rechecks: list[None]
     holds: MergeHolds
     desk: AgentDesk
 
@@ -134,11 +133,7 @@ def reloading(
     verifier = Verifier(
         verification.verification, lambda: desk.agents.checks.task_checks, tasks, seen, tree
     )
-    rechecks: list[None] = []
-
-    async def recheck() -> None:
-        rechecks.append(None)
-
+    verifier.images = local_step_images()
     parts = HoldParts(
         tasks, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun
     )
@@ -148,20 +143,19 @@ def reloading(
         tasks,
         verifier,
         Beside(
-            recheck=recheck,
             holds=holds if merges == "holdable" else None,
             tracing=TaskTracing() if traced is None else TaskTracing(traced.telemetry),
         ),
     )
     holds.released = lane.release
-    return Reloading(lane, verifier, seen, first, second, rechecks, holds, desk)
+    return Reloading(lane, verifier, seen, first, second, holds, desk)
 
 
 def unrun(name: str, trigger: str) -> None:
     """Run no set again: none holds merges here."""
 
 
-async def test_task_checks_a_landing_adds_verify_the_next_task_and_run_again_at_once() -> None:
+async def test_task_checks_a_landing_adds_verify_the_next_task() -> None:
     steps = Steps(True, True)
     read = ScriptedChecks(configured(LINT, TESTS))
     lane = reloading(read, checking((), steps), config_tree("base"))
@@ -172,7 +166,6 @@ async def test_task_checks_a_landing_adds_verify_the_next_task_and_run_again_at_
     assert steps.runs == ["Lint", "Tests"]
     assert lane.notices() == [word_steps_changed((LINT, TESTS))]
     assert lane.notices() == ["Verification steps updated: `Lint`, `Tests`."]
-    assert lane.rechecks == [None]
     assert read.roots == ["."]
 
 
@@ -185,7 +178,6 @@ async def test_a_landing_removing_every_task_check_lands_the_next_task_unverifie
     assert steps.runs == ["Unit tests"]
     assert VerificationSkipped(task_id=lane.second, reason="no_steps") in lane.seen.events
     assert lane.notices() == [STEPS_REMOVED_NOTE]
-    assert lane.rechecks == [None]
 
 
 async def test_a_config_that_cannot_be_read_keeps_the_checks_and_says_why() -> None:
@@ -203,7 +195,6 @@ async def test_a_config_that_cannot_be_read_keeps_the_checks_and_says_why() -> N
         " Still using the checks from before."
     )
     assert lane.notices() == []
-    assert lane.rechecks == []
 
 
 async def test_the_next_landing_that_reads_cleanly_applies() -> None:
@@ -229,10 +220,9 @@ async def test_a_config_changed_outside_the_checks_changes_nothing_and_says_noth
     assert steps.runs == ["Unit tests", "Unit tests"]
     assert lane.notices() == []
     assert lane.errors() == []
-    assert lane.rechecks == []
 
 
-async def test_a_new_setup_alone_is_used_without_a_word_or_a_recheck() -> None:
+async def test_a_new_setup_alone_is_used_without_a_word() -> None:
     setup = Setup(command=("uv", "sync"))
     tree = config_tree("base")
     lane = reloading(
@@ -245,7 +235,6 @@ async def test_a_new_setup_alone_is_used_without_a_word_or_a_recheck() -> None:
 
     assert tree.setup == setup
     assert lane.notices() == []
-    assert lane.rechecks == []
 
 
 async def test_a_landing_that_leaves_the_config_alone_does_not_read_it() -> None:
@@ -353,7 +342,6 @@ async def test_a_reload_identical_to_the_checks_in_use_records_it_and_changes_no
     assert tree.setup is None
     assert lane.verifier.task_checks == (STEP,)
     assert lane.notices() == []
-    assert lane.rechecks == []
 
 
 async def test_a_landing_that_leaves_the_config_alone_records_only_that_it_did() -> None:
@@ -402,7 +390,6 @@ async def test_held_work_changing_the_task_checks_reloads_them_as_the_hold_lifts
 
     assert lane.verifier.task_checks == (LINT, TESTS)
     assert lane.notices() == [word_steps_changed((LINT, TESTS))]
-    assert lane.rechecks == [None]
     assert read.roots == ["."]
 
 
@@ -426,7 +413,6 @@ async def test_held_work_leaving_the_config_unreadable_keeps_the_checks_and_says
     message = word_unreadable("config.toml: step 1 has no name")
     assert lane.errors() == [ErrorOccurred(code=INVALID, message=message)]
     assert lane.notices() == []
-    assert lane.rechecks == []
 
 
 async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_with_the_new() -> (
@@ -440,6 +426,7 @@ async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_w
     steps = Steps(True, True, True)
     steps.gate = asyncio.Event()
     verifier = Verifier(Verification(steps), lambda: desk.agents.checks.task_checks, tasks, seen)
+    verifier.images = local_step_images()
     running = asyncio.create_task(verifier.check(first, None, "."))
     await eventually(lambda: steps.runs == [STEP.name])
 

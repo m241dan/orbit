@@ -12,7 +12,7 @@ from orbit.agent.application.role_workspace import NO_COPIES, workspace_for
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol import Event
 from tests.agent_fakes import FakeCopies, FakeTempDirs, FakeTree, desk_for
-from tests.habitat_path import HOST_PATH
+from tests.habitat_path import LOCAL_HABITATS
 
 
 class Places:
@@ -23,7 +23,11 @@ class Places:
         self.events: list[Event] = []
         self.temp_dirs = FakeTempDirs()
         self.desk = desk_for(
-            self.publish, tree=tree, root="/src/app", temp_dirs=self.temp_dirs, habitats=HOST_PATH
+            self.publish,
+            tree=tree,
+            root="/src/app",
+            temp_dirs=self.temp_dirs,
+            habitats=LOCAL_HABITATS,
         )
 
     async def publish(self, event: Event) -> None:

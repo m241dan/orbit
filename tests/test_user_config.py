@@ -172,13 +172,20 @@ def test_skills_by_path_in_the_user_config_belong_in_the_project(tmp_path: Path)
 # The habitat settings
 
 
-def test_without_a_file_habitats_are_off(tmp_path: Path) -> None:
-    assert read_habitats(tmp_path / "missing") == HabitatSettings(enabled=False)
+def test_without_a_file_habitats_are_the_defaults(tmp_path: Path) -> None:
+    assert read_habitats(tmp_path / "missing") == HabitatSettings()
 
 
 def test_the_files_habitats_are_read(tmp_path: Path) -> None:
-    (tmp_path / "config.toml").write_text("[habitats]\nenabled = true\n")
-    assert read_habitats(tmp_path).enabled
+    (tmp_path / "config.toml").write_text('[habitats]\nbootstrap_image = "localhost/b:1"\n')
+    assert read_habitats(tmp_path).bootstrap_image == "localhost/b:1"
+
+
+def test_a_file_setting_habitats_enabled_is_refused_naming_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("[habitats]\nenabled = true\n")
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.enabled was removed"):
+        read_habitats(tmp_path)
 
 
 def test_an_invalid_habitat_setting_names_the_file_and_the_key(tmp_path: Path) -> None:
@@ -207,13 +214,13 @@ def test_a_negative_memory_mb_names_the_key(tmp_path: Path) -> None:
 
 
 def test_the_backends_user_config_carries_the_files_habitats(tmp_path: Path) -> None:
-    (tmp_path / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (tmp_path / "config.toml").write_text("[habitats]\nmemory_mb = 2048\n")
     user = load_user_config(tmp_path)
-    assert user.habitats.enabled
+    assert user.habitats.memory_mb == 2048
     assert user.storage == StorageSettings()
 
 
-def test_the_backends_user_config_has_habitats_off_without_a_file(tmp_path: Path) -> None:
+def test_the_backends_user_config_has_the_default_habitats_without_a_file(tmp_path: Path) -> None:
     assert load_user_config(tmp_path / "missing").habitats == HabitatSettings()
 
 

@@ -1,6 +1,7 @@
 """The user's habitat settings, a project's habitat table, detecting a workspace's habitat, and
 the event a habitat's record is sent as."""
 
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -8,6 +9,7 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import (
+    ENABLED_REMOVED,
     ConfigNotToml,
     HabitatConfig,
     HabitatNotTable,
@@ -31,12 +33,14 @@ from orbit.agent.domain.path_segments import is_path_segment
 from orbit.protocol import HabitatChanged, HabitatSource
 
 
-def test_without_habitats_they_are_off() -> None:
-    assert load_habitats({}) == HabitatSettings(enabled=False)
+def test_without_habitats_they_are_the_defaults() -> None:
+    assert load_habitats({}) == HabitatSettings()
 
 
-def test_habitats_enabled_is_read() -> None:
-    assert load_habitats({"habitats": {"enabled": True}}).enabled
+@pytest.mark.parametrize("enabled", [True, False])
+def test_habitats_enabled_is_refused_saying_to_delete_it(enabled: bool) -> None:
+    with pytest.raises(ConfigError, match=f"^{re.escape(ENABLED_REMOVED)}$"):
+        load_habitats({"habitats": {"enabled": enabled}})
 
 
 def test_the_runner_and_tools_image_have_their_defaults() -> None:
@@ -135,8 +139,6 @@ def test_other_tables_are_ignored() -> None:
 @pytest.mark.parametrize(
     ("habitats", "key"),
     [
-        ({"enabled": "yes"}, "habitats.enabled"),
-        ({"enabled": 1}, "habitats.enabled"),
         ({"foo": 1}, "habitats.foo"),
         ({"runner": "http://x"}, "habitats.runner"),
         ({"runner": "unix://relative"}, "habitats.runner"),

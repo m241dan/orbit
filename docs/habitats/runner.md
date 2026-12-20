@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through when habitats are enabled, and ContainerSpawner, which starts commands in containers through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -19,8 +19,7 @@ covers:
 
 Agents and checks run in containers. Only one small process holds Podman: `orbit runner`.
 It accepts a narrow, allow-listed set of requests over a Unix socket and refuses anything else,
-so a bug in the control plane can't start a privileged container. With `[habitats] enabled`,
-`orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), and the habitat
+so a bug in the control plane can't start a privileged container. `orbit serve` reaches it through `RunnerClient` (see [The client](#the-client)), and the habitat
 proof runs its steps in containers through it (see [Building a habitat](building.md)), as do a
 task's verification, `run_check`, the recheck and named sets (see
 [In the habitat](../verification/steps.md#in-the-habitat)), and every agent turn (see
@@ -466,21 +465,21 @@ MB a `capacity` request answers. `configure_registries(plan)` makes `plan`, a
 proxy what that workspace's runs may reach, and returns the MCP URL runs on its run network reach
 Orbit at (see [The gateway](gateway.md)). `RunnerClient`
 (`orbit.agent.external.runner_client`), given the socket's path, implements it, opening one
-connection a request. With `[habitats] enabled`, the backend builds one at the socket path of
-`[habitats] runner` (see [Habitat settings](settings.md)) and hands it to the workspace host for
-the habitat builder; without, there's none.
+connection a request. The backend builds one at the socket path of `[habitats] runner` (see
+[Habitat settings](settings.md)), asks it for its capacity before it starts, exiting when it
+doesn't answer, and hands it to the workspace host for the habitat builder.
 
 `ContainerSpawner` (`orbit.agent.external.container_spawner`) is the `Spawner` the backend gives
-the runtimes and the step runner when habitats are enabled, in place of the `HostSpawner`: a
-command in a `ContainerPlace` starts through the runtime's `spawn`, in the place's directory with
-the options' environment, and one in a `HostPlace` through the `HostSpawner`. A `RuntimeFailed`
+the runtimes and the step runner: a command in a `ContainerPlace` starts through the runtime's
+`spawn`, in the place's directory with the options' environment; there's no host place. A
+`RuntimeFailed`
 as the command starts, or raised inside the block (the runner answers an exec's refusal only once
 the process is waited on), becomes an `OSError` with its message, so callers report it as a start
-failure, as they do on the host. The habitat proof runs `setup` and the task checks in container
+failure. The habitat proof runs `setup` and the task checks in container
 places (see [Building a habitat](building.md)), and so do a task's verification, `run_check`, the
 recheck and named sets (see [In the habitat](../verification/steps.md#in-the-habitat)), and
 an agent's turn runs in a `ContainerPlace` of its own (see [How a turn runs in a
-container](runs.md)), and in a `HostPlace` only with habitats off.
+container](runs.md)); a turn no container houses never starts.
 
 Every failure is a `RuntimeFailed`, its message saying which: `The runner refused: <reason>`,
 `The runner couldn't carry out the request: <Podman's message>`, or, when nothing accepts a

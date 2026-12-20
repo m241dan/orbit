@@ -20,7 +20,6 @@ _BACKEND = (
     "--model",
     "--tools",
     "--runtime",
-    "--worktree",
     "--review",
     "--usage",
     "--profile",
@@ -87,6 +86,22 @@ def test_help_lists_the_commands_and_options(args: list[str], listed: tuple[str,
     assert result.exit_code == 0, result.output
     for name in listed:
         assert name in result.output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["chat", "--worktree"],
+        ["chat", "--no-worktree"],
+        ["serve", "--no-worktree"],
+        ["overview", "--no-commit"],
+    ],
+)
+def test_the_flags_that_ran_agents_in_the_working_tree_are_gone(args: list[str]) -> None:
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 2
+    assert f"No such option: {args[1]}" in result.stderr
 
 
 def test_serve_help_leaves_out_the_flags_only_chat_takes() -> None:

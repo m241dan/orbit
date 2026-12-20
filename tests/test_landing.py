@@ -10,7 +10,6 @@ import pytest
 from orbit.agent.application.ports import (
     Merge,
 )
-from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.verification import StepKilled, failure_report
@@ -44,7 +43,6 @@ from tests.agent_fakes import (
     statuses,
     verified,
 )
-from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 
 adds_the_flag = partial(claims_done, summary="Add the --fast flag")
@@ -227,15 +225,13 @@ async def test_a_listener_cancelled_while_leftovers_are_found_still_starts_the_b
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     started: list[str] = []
-    for part, name in ((StartupCheck, "startup"), (UsageMonitor, "usage")):
-        monkeypatch.setattr(part, "start", recorded(part.start, name, started))
+    monkeypatch.setattr(UsageMonitor, "start", recorded(UsageMonitor.start, "usage", started))
     tree = SlowTree("2 commits on orbit/coder not yet merged into main.")
     steps = Steps(True)
     session, _, _ = session_for(
         verification=verified(steps),
         tree=tree,
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
         usage=no_usage,
     )
     first = asyncio.ensure_future(anext(payloads(session)))
@@ -248,8 +244,7 @@ async def test_a_listener_cancelled_while_leftovers_are_found_still_starts_the_b
     await quiet_within(0.01)
     listening.cancel()
     await asyncio.gather(listening, return_exceptions=True)
-    # The startup check starts as session_started's triggers fire, after the usage monitor.
-    assert started == ["usage", "startup"]
+    assert started == ["usage"]
     assert not any(isinstance(e, Notice) and "orbit/coder" in e.message for e in seen)
     await session.close()
 
@@ -258,14 +253,12 @@ async def test_a_listener_cancelled_after_close_doesnt_start_the_background(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     started: list[str] = []
-    for part, name in ((StartupCheck, "startup"), (UsageMonitor, "usage")):
-        monkeypatch.setattr(part, "start", recorded(part.start, name, started))
+    monkeypatch.setattr(UsageMonitor, "start", recorded(UsageMonitor.start, "usage", started))
     tree = SlowTree("2 commits on orbit/coder not yet merged into main.")
     session, _, _ = session_for(
         verification=verified(Steps(True)),
         tree=tree,
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
         usage=no_usage,
     )
     first = asyncio.ensure_future(anext(payloads(session)))
@@ -280,12 +273,10 @@ async def test_listening_first_after_close_doesnt_start_the_background(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     started: list[str] = []
-    for part, name in ((StartupCheck, "startup"), (UsageMonitor, "usage")):
-        monkeypatch.setattr(part, "start", recorded(part.start, name, started))
+    monkeypatch.setattr(UsageMonitor, "start", recorded(UsageMonitor.start, "usage", started))
     session, _, _ = session_for(
         verification=verified(Steps(True)),
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
         usage=no_usage,
     )
     await session.close()

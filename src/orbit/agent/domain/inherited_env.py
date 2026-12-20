@@ -39,20 +39,7 @@ PODMAN_DROPPED_VARIABLES = frozenset({"PODMAN_USERNS", "CONTAINER_HOST"})
 server for it and every run then fails, and the server is always given by the command."""
 
 
-class StepPlaceKind(Enum):
-    """Where a step's process runs: on orbit's own host, or in a container."""
-
-    HOST = "host"
-    CONTAINER = "container"
-
-
 # Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
-# tools to leave them out.
+# tools to leave them out. A step gets only this, beside its image's own environment, so none of
+# orbit's variables reach the image.
 STEP_ENV = {"NO_COLOR": "1"}
-
-
-def choose_step_env(environ: Mapping[str, str], place_kind: StepPlaceKind) -> dict[str, str]:
-    """The environment a step runs with where ``place_kind`` says: ``environ``, orbit's own,
-    with colour turned off on the host; only colour turned off in a container, beside the
-    image's own environment, so none of orbit's variables reach the image."""
-    return {**environ, **STEP_ENV} if place_kind is StepPlaceKind.HOST else dict(STEP_ENV)

@@ -27,8 +27,8 @@ from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.pair_landings import IntegrationRefused, LandingParts, PairLandings
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.ports import (
+    ContainerPlace,
     ContractFilesFailed,
-    Place,
     ReadFailed,
     StorageFailed,
     TreeFailed,
@@ -72,6 +72,7 @@ from orbit.agent.domain.pairs import (
     TaskRef,
 )
 from orbit.agent.domain.peer_mail import Pairing
+from orbit.agent.domain.run_images import find_no_refusal
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -153,9 +154,11 @@ class CommandSteps:
     """A step runner noting each step's command and where it ran, passing every one."""
 
     def __init__(self) -> None:
-        self.ran: list[tuple[tuple[str, ...], str, Place]] = []
+        self.ran: list[tuple[tuple[str, ...], str, ContainerPlace]] = []
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.ran.append((step.command, root, place))
         return StepPassed("ok")
 
@@ -1149,8 +1152,8 @@ def pairs_over(landed: Landings) -> TaskPairs:
     return TaskPairs(landed.store, find_side, parts=LandingParts(no_wait))
 
 
-IDLE = (lambda _: None, lambda _: True)
-"""What a side made by hand kicks, and whether its habitat is ready: nothing, and always."""
+IDLE = (lambda _: None, find_no_refusal)
+"""What a side made by hand kicks, and why its work is refused: nothing, and never."""
 
 REVISION = {"pair_id": PAIR.id, "text": "GET /items, paged."}
 """The arguments of a ``revise_contract`` call revising :data:`PAIR`'s contract."""

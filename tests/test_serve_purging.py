@@ -30,6 +30,7 @@ from orbit.cli import served as served_cli
 from orbit.cli.served import _workspaces
 from orbit.protocol import (
     BUSY,
+    HABITAT_BUILDER,
     INTERNAL,
     INVALID,
     AddWorkspace,
@@ -41,7 +42,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import notice
 from tests.connection_helpers import say, taken
-from tests.git_repo import bare_repository, commit_file, git, init_repo
+from tests.git_repo import commit_file, git, init_repo
 from tests.habitat_fakes import FAKE_RUNNER_ID, FakeBuildRuntime, FakeImage
 from tests.plane_fakes import payloads, refused, welcomed
 from tests.serving import FLAGS, NO_USER_CONFIG, serving, until
@@ -170,13 +171,31 @@ async def test_purging_a_workspace_deletes_its_uploads_keeping_its_orbit_config(
     assert (project / ".orbit" / "config.toml").is_file()
 
 
+NO_BUILDER = f"[roles.{HABITAT_BUILDER}]\nenabled = false\n"
+"""A project config disabling the habitat builder, whose task a repository without a proven
+habitat would otherwise start as it's added, keeping the workspace busy."""
+
+
+def bare_without_a_builder(tmp_path: Path) -> Path:
+    """A bare repository ``proj.git`` in ``tmp_path`` with one commit, of ``a.txt`` and a project
+    config of :data:`NO_BUILDER`."""
+    source = init_repo(tmp_path / "source")
+    (source / ".orbit").mkdir()
+    (source / ".orbit" / "config.toml").write_text(NO_BUILDER)
+    git(source, "add", ".orbit/config.toml")
+    commit_file(source, "a.txt", "one\n", "start")
+    bare = tmp_path / "proj.git"
+    git(tmp_path, "clone", "-q", "--bare", str(source), str(bare))
+    return bare
+
+
 async def test_a_clone_is_purged_only_once_its_commits_are_pushed(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
     clones = tmp_path / "clones"
     plane = serving(stack, store, clones)
     connection = await welcomed(plane)
-    await say(connection, "add", AddWorkspace(url=bare_repository(tmp_path).as_uri()))
+    await say(connection, "add", AddWorkspace(url=bare_without_a_builder(tmp_path).as_uri()))
     clone_id = served(await asyncio.wait_for(until(connection, Catalog), 30))[str(clones / "proj")]
     git(clones / "proj", "config", "user.name", "Test")
     git(clones / "proj", "config", "user.email", "test@example.com")
@@ -212,6 +231,9 @@ async def test_a_workspaces_mirror_and_checkouts_are_purged_once_its_checkout_is
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
     project = init_repo(tmp_path / "proj")
+    (project / ".orbit").mkdir()
+    (project / ".orbit" / "config.toml").write_text(NO_BUILDER)
+    git(project, "add", ".orbit/config.toml")
     commit_file(project, "a.txt", "one\n", "start")
     plane = serving(stack, store, tmp_path / "clones")
     connection = await welcomed(plane)

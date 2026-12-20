@@ -135,8 +135,9 @@ def test_settings_show_their_defaults_and_unset_ones_say_so() -> None:
     assert "# clone_dir: unset" in server
     assert "# revoked = []" in server
     assert "# tool_output_kb = 64" in table("# [storage]")
+    assert "# memory_mb = 4096" in table("# [habitats]")
+    assert not any("enabled" in line for line in table("# [habitats]"))
     assert '# exporter = "none"' in table("# [telemetry]")
-    assert "# enabled = false" in table("# [habitats]")
     assert '# chainguard = ["cgr.dev/chainguard"]' in table("# [images]")
     assert not any("auth_file" in line for line in table("# [images]"))
     assert table("# [roles]")[1:] == [

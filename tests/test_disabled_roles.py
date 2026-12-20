@@ -45,7 +45,6 @@ from orbit.protocol import (
     SendMessage,
     Settings,
     SettingsChanged,
-    StartupChecked,
     TasksChanged,
     TaskSpec,
     TurnEndReason,
@@ -64,11 +63,9 @@ from tests.agent_fakes import (
     Script,
     Steps,
     Surveyor,
-    agent_exited,
     board,
     board_of,
     chats,
-    checked,
     claims_done,
     events_until,
     files,
@@ -89,7 +86,6 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import say, taken
-from tests.habitat_path import HOST_PATH
 from tests.plane_fakes import payloads
 
 CODE = TaskSpec(prompt="Add a flag.")
@@ -395,21 +391,6 @@ async def test_a_disabled_roles_task_is_left_on_the_board_by_a_run_it_does_not_b
     shown = [(t.task.role, t.status) for t in board(events)]
     assert shown == [(SURVEYOR, "completed"), (CODER, "pending"), (SURVEYOR, "completed")]
     assert [launch.agent.role for launch in launcher.launches] == [SURVEYOR, SURVEYOR]
-
-
-async def test_a_failing_startup_check_adds_no_draft_while_the_coder_is_disabled() -> None:
-    session, _, _ = session_for(
-        verification=checked(Steps(False)),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        roles=disabling(CODER),
-    )
-    events = await events_until(session, agent_exited("startup-check"))
-    await session.close()
-    assert StartupChecked(passed=False, step="Lint", output="1 test failed") in events
-    assert not any(isinstance(event, TasksChanged) for event in events)
-    assert board_of(session).tasks == ()
 
 
 def super_reviewed(events: list[Event]) -> bool:

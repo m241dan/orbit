@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import (
-    HostSpawner,
+    ContainerSpawner,
     Verification,
     VerificationStep,
     WorkspaceHost,
@@ -17,7 +17,7 @@ from orbit.agent import (
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import (
-    Place,
+    ContainerPlace,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
@@ -103,7 +103,7 @@ from tests.agent_fakes import (
     verified,
     verifier_of,
 )
-from tests.habitat_path import HOST_PATH
+from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
 
@@ -209,7 +209,8 @@ async def test_running_without_agents_is_refused() -> None:
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
     stream = payloads(session)
-    events = [await anext(stream) for _ in range(5)]  # The greeting's no steps note among them.
+    # The greeting's no steps note and the habitat's state among them.
+    events = [await anext(stream) for _ in range(6)]
     assert refused(NOT_CONFIGURED, "Tasks need agents, and none are set up.") in events
     assert not any(isinstance(event, ErrorOccurred) for event in events)
 
@@ -485,10 +486,11 @@ def step_fixer(root: Path) -> Callable[[Call], Awaitable[TurnEndReason]]:
 
 async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -> None:
     steps = tuple(file_step(tmp_path / name, name) for name in ("lint", "types", "tests"))
+    runtime = LocalRuntime()
     session, _, launcher = session_for(
         step_fixer(tmp_path),
-        verification=checking(steps, build_step_runner(HostSpawner())),
-        habitats=HOST_PATH,  # Its steps run through the host's spawner.
+        verification=checking(steps, build_step_runner(ContainerSpawner(runtime))),
+        habitat_runtime=runtime,
     )
     events = await asyncio.wait_for(run(session), 10)
 
@@ -503,10 +505,14 @@ async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -
 
 async def test_verification_stops_at_the_first_failing_step(tmp_path: Path) -> None:
     steps = (file_step(tmp_path / "missing", "first"), file_step(tmp_path, "second"))
+    runtime = LocalRuntime()
     session, _, _ = session_for(
         keeps_claiming,
-        verification=checking(steps, build_step_runner(HostSpawner()), fallback_fixes=0),
+        verification=checking(
+            steps, build_step_runner(ContainerSpawner(runtime)), fallback_fixes=0
+        ),
         limits=Limits(max_attempts=1),
+        habitat_runtime=runtime,
     )
     events = await asyncio.wait_for(run(session), 10)
     assert {e.step for e in events if isinstance(e, VerificationFinished)} == {0}
@@ -811,7 +817,9 @@ async def test_an_unexpected_error_in_the_work_lane_is_reported() -> None:
 class TimesOutFirst(Steps):
     """A step runner whose first run raises a TimeoutError of its own, then passes."""
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if not self.runs:
             self.runs.append(step.name)
             raise TimeoutError("pipe timed out")

@@ -229,7 +229,6 @@ async def test_a_need_for_the_habitat_has_its_event_and_a_refused_one_none() -> 
         FakeBuildRuntime(),
         PlacedSteps(),
         scripts=(asks_twice,),
-        habitat_checkouts=None,
         store=proven_store(),
         telemetry=traced.telemetry,
     )
@@ -249,7 +248,6 @@ async def test_a_step_lacking_a_program_has_the_need_for_the_habitats_event() ->
         FakeBuildRuntime(),
         steps,
         scripts=(claims_done,),
-        habitat_checkouts=None,
         store=proven_store(),
         telemetry=traced.telemetry,
     )

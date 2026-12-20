@@ -45,10 +45,9 @@ from orbit.agent.application.ports import (
     ConfigureRegistries,
     ContainerPlace,
     HabitatRuntime,
-    HostPlace,
     KeyType,
-    Place,
     RefusalReports,
+    RuntimeFailed,
     SessionStore,
     Spawner,
     SpawnOptions,
@@ -108,6 +107,7 @@ from orbit.agent.domain.habitat_settings import (
     ImageSettings,
     find_memory_limit,
     find_runner_socket,
+    word_no_runner,
 )
 from orbit.agent.domain.layers import Layer
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -202,7 +202,6 @@ from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
 from orbit.agent.external.meminfo import read_available_memory
 from orbit.agent.external.page_fetcher import HttpxPageFetcher
-from orbit.agent.external.processes import HostSpawner, list_tagged_processes
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
@@ -315,8 +314,6 @@ __all__ = [
     "HabitatSettings",
     "HostMaker",
     "HostParts",
-    "HostPlace",
-    "HostSpawner",
     "HttpConnector",
     "HttpxPageFetcher",
     "IdentityHomes",
@@ -348,7 +345,6 @@ __all__ = [
     "PageFetching",
     "PathFacts",
     "PathKind",
-    "Place",
     "PlaneParts",
     "PurgeRefused",
     "Purged",
@@ -366,6 +362,7 @@ __all__ = [
     "RunnerClient",
     "RunnerWiring",
     "RunningServer",
+    "RuntimeFailed",
     "ScheduleClock",
     "ServeLock",
     "ServedWorkspace",
@@ -451,7 +448,6 @@ __all__ = [
     "list_named_paths",
     "list_runtime_names",
     "list_server_names",
-    "list_tagged_processes",
     "list_tracked_files",
     "local_tls",
     "make_container_scanner",
@@ -493,5 +489,6 @@ __all__ = [
     "update_config",
     "update_user_config",
     "word_forgotten",
+    "word_no_runner",
     "write_workspace_tree",
 ]

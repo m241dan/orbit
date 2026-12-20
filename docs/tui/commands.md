@@ -22,7 +22,6 @@ uv run orbit chat --model opus --tools shell   # planner's model, new tasks' lev
 uv run orbit chat --tools write --no-web       # new tasks edit files, without the web
 uv run orbit chat --runtime kiro               # run roles not naming their own runtime on kiro
 uv run orbit chat --no-review                  # don't review landed work
-uv run orbit chat --no-worktree                # tasks edit the current checkout; nothing is committed
 uv run orbit chat --no-usage                   # don't show usage limits
 uv run orbit chat --profile /tmp/orbit-prof    # record what slows orbit down
 uv run orbit chat --state-dir /tmp/orbit-state # keep saved sessions somewhere else
@@ -63,7 +62,6 @@ uv run orbit certs client desktop --bundle desktop.tar  # the same, bundled to c
 uv run orbit certs list                        # each certificate's expiry and fingerprint
 uv run orbit overview                          # write or update docs/overview.html, and wait
 uv run orbit overview -C ~/code/other          # the same for another project
-uv run orbit overview --no-commit              # write it into the working tree, uncommitted
 uv run orbit overview --no-bundle              # without a docs bundle, write it from the code
 uv run orbit overview --convert-docs           # bootstrap the bundle converting the existing docs
 uv run orbit batch init batch.toml             # write a batch file template, and a repos.txt

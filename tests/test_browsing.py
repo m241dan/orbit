@@ -18,6 +18,7 @@ from orbit.protocol import (
     Event,
     ListDirectory,
 )
+from tests.agent_fakes import habitat_detecting_of
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -187,6 +188,7 @@ async def test_only_the_connection_asking_gets_the_listing(tmp_path: Path) -> No
     host = workspace("w")
     plane = ControlPlane([host], workspaces=FakeSource(), browsing=browsing(tmp_path))
     asking, other = await joined(plane, host=host), await joined(plane, host=host)
+    await eventually(lambda: not habitat_detecting_of(host).running, poll=0)
     taken(asking), taken(other)
 
     await say(asking, "list", ListDirectory(path=str(tmp_path)))

@@ -33,7 +33,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.waiting import eventually
 
-ON = HabitatSettings(enabled=True, tools_image="localhost/tools:test")
+ON = HabitatSettings(tools_image="localhost/tools:test")
 MIRROR = "/state/mirrors/w1.git"
 SETUP = Setup(command=("uv", "sync"), watch=("pyproject.toml",))
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))

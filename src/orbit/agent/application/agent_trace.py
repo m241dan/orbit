@@ -17,10 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orbit.agent.application.ports import (
-    Place,
-    StepRunner,
-)
+from orbit.agent.application.ports import RunStep
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.shell_commands import find_tool_program
@@ -319,14 +316,14 @@ _STEP_RESULTS: dict[type[StepOutcome], str] = {
 """What each way a step comes out is recorded as on its span."""
 
 
-def traced_steps(telemetry: Telemetry, parent: Span, run_step: StepRunner) -> StepRunner:
+def traced_steps(telemetry: Telemetry, parent: Span, run_step: RunStep) -> RunStep:
     """``run_step``, timing each step it runs as a span of ``telemetry``'s with how the step came
     out, a child of ``parent``, such as the span of the agent's call it runs for."""
 
-    async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def run(step: VerificationStep, root: str) -> StepOutcome:
         attributes = {AttributeKey.VERIFY_STEP_NAME: step.name}
         with use_span(parent), telemetry.span(SpanName.VERIFY_STEP, attributes) as span:
-            outcome = await run_step(step, root, place)
+            outcome = await run_step(step, root)
             span.set_attributes({AttributeKey.VERIFY_STEP_RESULT: _STEP_RESULTS[type(outcome)]})
             return outcome
 

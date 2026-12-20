@@ -51,9 +51,8 @@ otherwise."""
 
 
 class HabitatSettings(BaseModel):
-    """The user config's ``[habitats]``: ``enabled``, whether agents' work runs in trees made
-    from a mirror of each repository, the first step towards running it in containers, off by
-    default and experimental; the ``runner`` socket ``orbit serve`` reaches ``orbit runner`` at;
+    """The user config's ``[habitats]``, where agents' work runs, always: the ``runner`` socket
+    ``orbit serve`` reaches ``orbit runner`` at;
     the ``tools_image`` the agent slice copies the agents' runtimes from; the
     ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
     habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
@@ -68,11 +67,6 @@ class HabitatSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
-    enabled: bool = Field(
-        default=False,
-        description="Run agents' work in trees made from a mirror of each repository, towards"
-        " containers. Experimental.",
-    )
     runner: str = Field(
         default="unix:///run/orbit/runner.sock",
         description="Where orbit serve reaches orbit runner, a unix:// socket URL.",
@@ -257,6 +251,14 @@ def find_runner_socket(runner: str) -> str:
     return runner.removeprefix(_UNIX_SCHEME)
 
 
+def word_no_runner(socket: str) -> str:
+    """What says no orbit runner answers at the socket path ``socket``, and how to start one."""
+    return (
+        f"No orbit runner answers at {socket}. Start one (podman-compose up -d runner, or orbit"
+        f" runner --socket {socket} …) and try again."
+    )
+
+
 class HabitatConfig(BaseModel):
     """A project's ``[habitat]`` table: its habitat's ``dockerfile`` and build stage,
     ``target``, the ``inputs`` whose changes mean a rebuild, the ``allowed_hosts`` its
@@ -384,12 +386,23 @@ def load_images(data: dict[str, Any]) -> ImageSettings:
         raise ConfigError(validation_problems(exc)) from None
 
 
+ENABLED_REMOVED = (
+    "habitats.enabled was removed: habitats are always on now; delete the key from your"
+    " config.toml."
+)
+"""The config error for ``[habitats] enabled``, which orbit no longer takes."""
+
+
 def load_habitats(data: dict[str, Any]) -> HabitatSettings:
     """The habitat settings in ``data``, a user config file's contents, over the defaults; its
     tables but ``[habitats]`` are ignored.
 
-    Raises :class:`ConfigError` naming the key if ``[habitats]`` is invalid.
+    Raises :class:`ConfigError` naming the key if ``[habitats]`` is invalid, and saying so, as
+    :data:`ENABLED_REMOVED` does, if it sets ``enabled``.
     """
+    habitats = data.get("habitats")
+    if isinstance(habitats, Mapping) and "enabled" in habitats:
+        raise ConfigError(ENABLED_REMOVED)
     try:
         return _UserConfig.model_validate(data).habitats
     except ValidationError as exc:

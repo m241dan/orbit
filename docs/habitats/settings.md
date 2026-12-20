@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, whose enabled switch, experimental and off by default, runs the coder's work in a checkout made from a mirror of each repository, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts.
+description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/domain/hosts.py
@@ -12,11 +12,10 @@ covers:
 
 The `[habitats]` table of your own `config.toml`, in the config directory (see
 [Where orbit keeps things](../storage/where.md)), says whether this machine runs agents' work in
-habitats:
+habitats, where every agent and check runs:
 
 ```toml
 [habitats]
-enabled = false   # run agents' work in trees made from a mirror of each repository
 runner = "unix:///run/orbit/runner.sock"   # where orbit serve reaches orbit runner
 tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copies tools from
 bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
@@ -32,22 +31,27 @@ open_network = []   # workspaces, by id, kept open in allow-list
 fetch_blocked = []   # hosts fetch_page refuses, with every host under them
 ```
 
-`enabled` runs agents' work in trees made from a mirror of each repository, the first step
-towards running them in containers. It's experimental and off by default, and it's the machine's
-choice rather than a project's, so it lives in your own config, not in a workspace's
-`.orbit/config.toml`. On, a git workspace's coder works in a checkout of the workspace's mirror
-rather than the worktree in `.git/orbit` (see [Mirrors and checkouts](mirrors.md) and
-[Where tasks run](../tasks/worktree.md)); the backend reads it from its user config as it builds
-each workspace's agents. Work the worktree held back when you turn it on, commits on your
-repository's `orbit/coder` and stashes, stays in your repository, and orbit goes on noting it as a
-frontend attaches.
+Habitats are always on: there's no host mode. A git workspace's coder works in a checkout of the
+workspace's mirror (see [Mirrors and checkouts](mirrors.md) and
+[Where tasks run](../tasks/worktree.md)), and every agent turn and check runs in a container
+through the runner. A plain directory, not a git repository, can still be opened and browsed, but
+every agent and check there is refused with `Orbit runs agents only in git repositories; run git
+init here.`, as habitats work from a mirror of a repository.
 
-Every command that starts a backend reads it as it starts: `orbit serve`, and `orbit chat` and
-`orbit overview` when they run their backend in-process, so a chat's coder works in a mirror's
-checkout too. A change takes effect at the next start of whichever command runs the backend.
+Every command that starts a backend reads these settings as it starts: `orbit serve`, and
+`orbit chat` and `orbit overview` when they run their backend in-process. Each first asks the
+runner at `runner` what it can give containers, waiting up to ten seconds, and exits with status
+1 when it doesn't answer: `No orbit runner answers at /run/orbit/runner.sock. Start one
+(podman-compose up -d runner, or orbit runner --socket /run/orbit/runner.sock …) and try again.`
+Commands that only read, such as `orbit status`, `orbit config show` and `orbit db …`, don't ask
+it. A change takes effect at the next start of whichever command runs the backend.
+
+`enabled`, the switch habitats once had, is gone: a config still setting it stops the backend
+with status 2 and `habitats.enabled was removed: habitats are always on now; delete the key from
+your config.toml.`
 `runner` is where `orbit serve` reaches `orbit runner` (see [The runner](runner.md)), a
-`unix://` URL with an absolute socket path, by default `unix:///run/orbit/runner.sock`. With
-`enabled` on, the backend builds a `RunnerClient` at that path and starts processes through a
+`unix://` URL with an absolute socket path, by default `unix:///run/orbit/runner.sock`. The
+backend builds a `RunnerClient` at that path and starts processes through a
 `ContainerSpawner` over it, which starts the habitat proof's steps in containers (see
 [Building a habitat](building.md)), and every verification step, `run_check`, the recheck and
 named sets too (see [In the habitat](../verification/steps.md#in-the-habitat)), and every
@@ -87,7 +91,7 @@ the gateway's proxy applies them, as every contained run, check, proof and build
 (see [The gateway](gateway.md#the-proxy) and
 [Through the proxy](network.md#through-the-proxy)).
 
-`orbit config show` lists them as `habitats.enabled`, `habitats.runner`,
+`orbit config show` lists them as `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,
 `habitats.mcp_upstream_host`, `habitats.memory_mb`, `habitats.network`,
 `habitats.public_registries`, `habitats.mirror_hosts`, `habitats.mirror_env`,
@@ -101,7 +105,7 @@ are the `[images]` table's, beside this one (see [Image registries](images.md)).
 
 ## Invalid settings
 
-An unknown key in `[habitats]`, an `enabled` that isn't `true` or `false` (such as `"yes"`), a
+An unknown key in `[habitats]`, `enabled`, as above, a
 `runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
 `"unix://relative"`), a `tools_image` or `bootstrap_image` that's empty or starts with `-`, an
 `mcp_listen` that isn't an IP address, an `mcp_upstream_host` that's neither a host name nor

@@ -1,7 +1,8 @@
-"""The named sets' runs: each in the background, in a set-up snapshot of the base's latest
-commit, shown in the verification panel under its set's name and as a checker; ``set_finished``
-raised as each ends, a failure's notice while no trigger listens, a firing while one runs folded
-into one more run, halts, cancelling, and their spans."""
+"""The named sets' runs: each in the background, in a set-up checkout of the mirror at the base's
+latest commit, its steps each in a container from the habitat's slice, shown in the verification
+panel under its set's name and as a checker; ``set_finished`` raised as each ends, a failure's
+notice while no trigger listens, a firing while one runs folded into one more run, halts,
+cancelling, and their spans."""
 
 import asyncio
 from collections.abc import Mapping
@@ -11,11 +12,13 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
+from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.ports import (
-    Place,
+    ContainerPlace,
     StepRunner,
     TreeFailed,
 )
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
@@ -42,7 +45,10 @@ from orbit.protocol import (
     VerificationChanged,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeTree, Steps, settled
+from tests.agent_fakes import FakeTree, Steps, local_step_images, settled
+from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_path import LOCAL_MIRROR, prove_habitat
+from tests.local_runtime import LocalRuntime
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -50,14 +56,24 @@ MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SOAK = VerificationStep("Soak", ("soak",), "slow")
 SLOW = CheckSet("slow", (MUTATION, SOAK))
 FAST = CheckSet("fast", (VerificationStep("Smoke", ("smoke",), "fast"),))
-SNAPSHOT = "/work/review-base"
+CHECKOUT = "/state/checkouts/ws/set-slow"
+"""Where a run of the set slow checks: in a checkout of the mirror of its own."""
+
+
+def images_making(checkouts: FakeCheckouts) -> StepImages:
+    """Where the runs' steps run: each in a container a fresh :class:`LocalRuntime` starts, from
+    the slice of the workspace ``ws``'s habitat proven here, a run's checkout made by
+    ``checkouts``."""
+    record = prove_habitat("ws", None, ("Dockerfile",))
+    site = ContainerSite(RunSite(LocalRuntime()), "ws", LOCAL_MIRROR, lambda: record, checkouts)
+    return StepImages(site)
 
 
 class Runs:
     """Runs of ``sets`` in ``tree``, their steps played by ``steps``, recording what they
     publish and the ``set_finished`` they raise, halted while :attr:`halted` says so, a trigger
     listening while :attr:`listens` says so, traced by ``traced`` if given, each holding a slot
-    of ``slots``, without a cap unless given."""
+    of ``slots``, without a cap unless given, its checkout made by :attr:`checkouts`."""
 
     def __init__(
         self,
@@ -74,9 +90,17 @@ class Runs:
         self.listens = False
         self.tree = tree or FakeTree()
         self.slots = slots or CheckSlots()
+        self.checkouts = FakeCheckouts()
         seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND)
         site = SetSite(
-            self.tree, steps, self.publish, lambda: self.halted, self.hear, self.finish, seat
+            self.tree,
+            steps,
+            self.publish,
+            lambda: self.halted,
+            self.hear,
+            self.finish,
+            seat,
+            images_making(self.checkouts),
         )
         tracing = SetTracing() if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
@@ -123,7 +147,7 @@ def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
 # A run
 
 
-async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_snapshot_of_the_base() -> None:
+async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_checkout_of_the_base() -> None:
     steps = Steps(True, True, True)
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
@@ -132,10 +156,11 @@ async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_snapshot_of_the_
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    # Never in the coder's tree: in a snapshot of the base's latest commit, set up first.
-    assert (tree.snapshots, tree.prepared, tree.dropped) == (["base"], [], [SNAPSHOT])
+    # Never in the coder's tree: in a checkout of the base's latest commit, set up first.
+    assert (runs.checkouts.made, runs.checkouts.dropped) == ([(CHECKOUT, "base")], [CHECKOUT])
+    assert tree.prepared == []
     assert steps.runs == ["setup", "Mutation tests", "Soak"]
-    assert steps.roots == [SNAPSHOT] * 3
+    assert steps.roots == [CHECKOUT] * 3
     assert runs.events == [
         AgentStarted(agent_id="set-slow", role="checker", task_id="startup"),
         shown("pending", "pending"),
@@ -164,7 +189,7 @@ async def test_a_failing_reporting_set_adds_its_notice_and_keeps_its_failure() -
 async def test_a_failing_run_shows_its_steps_trimmed_output_in_the_panel_before_its_notice() -> (
     None
 ):
-    async def survived(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def survived(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         return StepFailed("\n  3 mutants survived  \n")
 
     runs = Runs(survived)
@@ -323,7 +348,7 @@ async def test_a_site_raising_no_set_finished_has_no_trigger_listening() -> None
     async def publish(event: Event) -> None:
         events.append(event)
 
-    site = SetSite(FakeTree(), Steps(False), publish, lambda: False)
+    site = SetSite(FakeTree(), Steps(False), publish, lambda: False, images=local_step_images())
     runs = SetRuns((SLOW,), site)
     runs.run("slow", "slow")
     await eventually(lambda: any(isinstance(event, AgentExited) for event in events))
@@ -435,7 +460,7 @@ async def test_firings_while_a_set_runs_fold_into_one_more_run_on_the_latest_com
 
     await runs.ended(2)
     await settled()
-    assert runs.tree.snapshots == ["base", "c2"]
+    assert [commit for _, commit in runs.checkouts.made] == ["base", "c2"]
     assert len(runs.starts()) == 2
     assert steps.runs == ["Mutation tests", "Soak"] * 2
 
@@ -483,7 +508,7 @@ async def test_stopping_cancels_the_run_going_and_the_run_due_after_it() -> None
         AgentExited(agent_id="set-slow", reason="killed"),
     ]
     assert len(runs.starts()) == 1
-    assert runs.tree.dropped == [SNAPSHOT]
+    assert runs.checkouts.dropped == [CHECKOUT]
     assert runs.runs.failures == {}
 
 
@@ -596,7 +621,7 @@ async def test_a_released_run_publishes_no_more_progress_and_its_output_in_its_n
 
 
 async def test_a_run_failing_while_it_shows_keeps_its_output_in_its_notice_once_released() -> None:
-    async def survived(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def survived(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         return StepFailed("3 mutants survived")
 
     runs = Runs(survived)
@@ -687,7 +712,9 @@ class SlotWatch:
         self.slots = slots
         self.taken: list[int] = []
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.taken.append(self.slots.taken)
         return await self.steps(step, root, place)
 

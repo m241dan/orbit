@@ -10,18 +10,11 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import (
-    ContainerPlace,
-    HostPlace,
-    ProcessScanFailed,
-    SpawnOptions,
-)
+from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import processes
 from orbit.agent.external.processes import (
-    TAGS_VARIABLE,
     GroupStop,
-    HostSpawner,
     MissingDirectory,
     MissingProgram,
     Reach,
@@ -637,40 +630,6 @@ async def test_stopping_everything_started_stops_what_left_the_group(tmp_path: P
     command = (sys.executable, "-c", DETACHED)
     _, output = await run_process(command, tmp_path, reach=Reach.EVERYTHING_STARTED)
     assert await gone(int(output))
-
-
-async def test_the_host_spawner_runs_a_command_on_the_host_with_its_options(
-    tmp_path: Path,
-) -> None:
-    code = f"import os; print(os.getcwd(), os.environ['WORD'], os.environ['{TAGS_VARIABLE}'])"
-    options = SpawnOptions(
-        cwd=str(tmp_path),
-        env={"WORD": "hello"},
-        process_tag="tag-9",
-        stdout=asyncio.subprocess.PIPE,
-    )
-    spawning = HostSpawner().spawn((sys.executable, "-c", code), HostPlace(), options)
-    async with spawning as process:
-        output, _ = await process.communicate()
-    assert output.decode().split() == [str(tmp_path), "hello", "tag-9"]
-
-
-async def test_the_host_spawner_kills_what_its_command_started_when_the_block_exits(
-    tmp_path: Path,
-) -> None:
-    options = SpawnOptions(cwd=str(tmp_path), env=os.environ, stdout=asyncio.subprocess.PIPE)
-    spawning = HostSpawner().spawn((sys.executable, "-c", DETACHED), HostPlace(), options)
-    async with spawning as process:
-        assert process.stdout
-        sleeper = int(await process.stdout.readline())
-    assert await gone(sleeper)
-
-
-def test_the_host_spawner_refuses_a_container_place_naming_it(tmp_path: Path) -> None:
-    options = SpawnOptions(cwd=str(tmp_path), env=os.environ)
-    place = ContainerPlace("c1", "/work/repo")
-    with pytest.raises(OSError, match=r"container c1 at /work/repo$"):
-        HostSpawner().spawn(("echo", "hi"), place, options)
 
 
 async def test_cancelling_with_everything_started_stops_what_left_the_group(

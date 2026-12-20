@@ -73,12 +73,6 @@ PEER_TOOLS = frozenset({SEND_TO_PEER, CHECK_PEER, REQUEST_CONTRACT_CHANGE})
 """The tools a coder is granted only while its task is a side of a working pair: without one,
 its grant goes without them."""
 
-HABITAT_TOOLS = frozenset(
-    {NEEDS_HABITAT, FETCH_PAGE, PROPOSE_PAIRED_TASK, REVISE_CONTRACT, *PEER_TOOLS}
-)
-"""The tools granted only while habitats are enabled: with them off, every role's grant goes
-without them."""
-
 
 @dataclass(frozen=True)
 class OrbitToolGrant:

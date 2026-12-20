@@ -11,11 +11,15 @@ from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.ports import ProcessScanFailed
 from orbit.agent.application.run_window import RunWindow
-from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, CompletionTicket, Reuse
+from orbit.agent.domain.check_reuse import CompletionTicket, Reuse
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallStarted
 from tests.loop_quiet import quiet_within
 from tests.runtime_fakes import FakeHabitatRuntime
+
+LOCAL_ENVIRONMENT = "digest:local"
+"""The environment check reuse records for a step run from the slice ``local``."""
+
 
 AGENT = frozenset({ProcessIdentity(pid=1, start_ticks=50), ProcessIdentity(pid=7, start_ticks=60)})
 """The container's init, and the agent's runtime with its MCP servers, up by its first call."""
@@ -44,7 +48,7 @@ BASH = ToolCallStarted(turn_id="t", call_id="bash", name="Bash", arguments={})
 def turn_window(runtime: FakeHabitatRuntime, *container_ids: str) -> RunWindow:
     """A run's window whose turns scan the containers ``container_ids`` through ``runtime``,
     the last one's turn started."""
-    run_window = RunWindow(None)
+    run_window = RunWindow()
     scan_container = make_container_scanner(runtime)
     for container_id in container_ids:
         run_window.start_turn(scan_container(container_id))
@@ -56,7 +60,7 @@ async def claim_reuse(run_window: RunWindow) -> Reuse | None:
     reported."""
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
-    return await run_window.find_reuse(ticket, HOST_ENVIRONMENT)
+    return await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT)
 
 
 async def reuse_after(*scans: ProcessScan) -> Reuse | None:
@@ -143,7 +147,7 @@ async def test_a_second_turns_baseline_is_taken_afresh_in_its_own_container() ->
 
 
 async def test_a_turn_without_a_scanner_reuses_nothing() -> None:
-    run_window = RunWindow(None)
+    run_window = RunWindow()
     run_window.start_turn(None)
     await run_window.see_orbit_call()
 
@@ -166,7 +170,7 @@ class GatedScan:
 
 async def test_a_baseline_scan_a_new_turn_overtakes_is_dropped() -> None:
     gated = GatedScan()
-    run_window = RunWindow(None)
+    run_window = RunWindow()
     run_window.start_turn(gated)
     taking = asyncio.create_task(run_window.see_orbit_call())
     await asyncio.wait_for(gated.entered.wait(), 5)
@@ -203,7 +207,7 @@ async def test_a_turn_whose_processes_stay_those_at_its_first_call_allows_reuse(
 
 async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it() -> None:
     gated = GatedScan()
-    run_window = RunWindow(None)
+    run_window = RunWindow()
     run_window.start_turn(gated)
     taking = asyncio.create_task(run_window.see_orbit_call())
     await asyncio.wait_for(gated.entered.wait(), 5)
@@ -218,6 +222,7 @@ async def test_a_foreign_call_started_while_the_baseline_is_scanned_refuses_it()
 async def test_a_foreign_start_before_the_baseline_calls_own_start_refuses_a_landed_baseline() -> (
     None
 ):
+
     runtime = FakeHabitatRuntime(scans={"c1": [AGENT | {STRAY}, AGENT | {STRAY}]})
     run_window = turn_window(runtime, "c1")
     await run_window.see_orbit_call()
@@ -241,7 +246,7 @@ async def test_the_baseline_calls_own_start_before_any_foreign_one_allows_reuse(
 
 async def test_the_own_start_and_a_message_seen_while_the_baseline_is_scanned_keep_it() -> None:
     gated = GatedScan()
-    run_window = RunWindow(None)
+    run_window = RunWindow()
     run_window.start_turn(gated)
     taking = asyncio.create_task(run_window.see_orbit_call())
     await asyncio.wait_for(gated.entered.wait(), 5)
@@ -254,19 +259,9 @@ async def test_the_own_start_and_a_message_seen_while_the_baseline_is_scanned_ke
     assert await claim_reuse(run_window) is not None
 
 
-async def test_a_turns_container_is_scanned_whole_whatever_tag_the_agent_launched_with() -> None:
-    runtime = FakeHabitatRuntime(scans={"c1": [AGENT, AGENT]})
-    run_window = turn_window(runtime, "c1")
-    run_window.note_launch("tag")
-
-    await run_window.see_orbit_call()
-
-    assert await run_window.check_processes() == "clear"
-
-
 async def test_a_claim_reported_before_the_turn_waits_for_the_baseline_calls_own_start() -> None:
     run_window, ticket = await held_on_own_start(FakeHabitatRuntime(scans={"c2": [AGENT, AGENT]}))
-    finding = asyncio.create_task(run_window.find_reuse(ticket, HOST_ENVIRONMENT))
+    finding = asyncio.create_task(run_window.find_reuse(ticket, LOCAL_ENVIRONMENT))
     assert await quiet_within(1)
     assert not finding.done()
 
@@ -279,4 +274,4 @@ async def test_a_claim_reported_before_the_turn_waits_for_the_baseline_calls_own
 async def test_a_claim_whose_baseline_calls_own_start_never_comes_reuses_nothing() -> None:
     run_window, ticket = await held_on_own_start(FakeHabitatRuntime(scans={"c2": [AGENT, AGENT]}))
 
-    assert await run_window.find_reuse(ticket, HOST_ENVIRONMENT) is None
+    assert await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT) is None

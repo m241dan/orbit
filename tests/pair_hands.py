@@ -8,6 +8,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.contract_changes import SideEnd
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.run_images import find_no_refusal
 from orbit.protocol import Event
 from tests.agent_fakes import ROLES
 
@@ -45,7 +46,7 @@ class HandSide:
             self.publish,
             ROLES,
             lambda _: None,
-            lambda _: True,
+            find_no_refusal,
             self.heard.append,
             self.give_up,
             self.write,

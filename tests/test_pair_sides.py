@@ -22,8 +22,9 @@ from orbit.agent.domain.pair_proposals import (
 from orbit.agent.domain.pairs import TaskRef
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Role, disabled_note
-from orbit.agent.domain.run_images import refuse_unready
+from orbit.agent.domain.run_images import refuse_work
 from orbit.protocol import CODER, INTERNAL, PLANNER, ErrorOccurred, Event, PairChanged
+from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
 from tests.agent_fakes import ROLES, agents_for
 from tests.pair_fakes import FakePairStore, HeldPairStore
 
@@ -38,7 +39,7 @@ PROPOSAL = {
 @dataclass
 class HandSide:
     """A side made by hand: its board, the events it published, the roles whose lanes were
-    kicked, and whether its habitat is ``ready``."""
+    kicked, and why its work is refused, ``refusal``, none if it isn't."""
 
     workspace_id: str
     session_id: str = "s1"
@@ -46,7 +47,7 @@ class HandSide:
     events: list[Event] = field(default_factory=list)
     kicked: list[str] = field(default_factory=list)
     roles: Mapping[str, Role] = field(default_factory=lambda: ROLES)
-    ready: bool = True
+    refusal: WorkRefusal | None = None
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -62,7 +63,7 @@ class HandSide:
             self.publish,
             self.roles,
             self.kicked.append,
-            lambda _: self.ready,
+            lambda _: self.refusal,
         )
 
 
@@ -263,7 +264,7 @@ async def test_the_other_habitat_unready_after_the_check_leaves_its_draft_and_wo
     None
 ):
     def unready(side: HandSide) -> None:
-        side.ready = False
+        side.refusal = HABITAT_NOT_READY
 
     _, store, served, made = await accept_with_client_changed_meanwhile(unready)
 
@@ -273,8 +274,21 @@ async def test_the_other_habitat_unready_after_the_check_leaves_its_draft_and_wo
     assert store.pairs["p1"].state == "working"
     told = served.sides["api"].events[-1]
     assert isinstance(told, ErrorOccurred)
-    assert told.code == refuse_unready().code
+    assert told.code == refuse_work(HABITAT_NOT_READY).code
     assert "workspace 'client'" in told.message
+
+
+async def test_the_other_side_in_a_plain_directory_after_the_check_is_refused_saying_so() -> None:
+    def in_a_directory(side: HandSide) -> None:
+        side.refusal = NOT_A_REPOSITORY
+
+    _, _, served, made = await accept_with_client_changed_meanwhile(in_a_directory)
+
+    assert served.sides["client"].board.get(made.other_task).status == "draft"
+    told = served.sides["api"].events[-1]
+    assert isinstance(told, ErrorOccurred)
+    assert told.code == refuse_work(NOT_A_REPOSITORY).code
+    assert "run git init here" in told.message
 
 
 async def test_nothing_changing_after_the_check_accepts_both_and_works_the_pair() -> None:

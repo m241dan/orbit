@@ -82,8 +82,9 @@ from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.step_images import (
-    HostSteps,
+    NOT_READY_MESSAGE,
     StepImage,
+    StepsRefused,
     add_step_binds,
     find_environment,
 )
@@ -227,7 +228,7 @@ class AgentRun:
         self._span = current_span()
         self._within = self._span  # The span the agent's process is traced under.
         self._check_runs = 0
-        self._run_window = RunWindow(desk.agents.live_processes)  # This run's alone.
+        self._run_window = RunWindow()  # This run's alone.
         self._publish = self._noting
         self._error: str | None = None  # The first error published while the agent ran.
         self._given_up = ""  # Why the agent gave up, if it did.
@@ -249,7 +250,8 @@ class AgentRun:
         self._agent: Agent | None = None
         self._root = desk.agents.root
         self._place: RunPlace | None = None  # Where it works, in a container, if it can.
-        self._image: StepImage = HostSteps()  # Where its steps run, chosen as it starts.
+        # Where its steps run, chosen as it starts; none run before.
+        self._image: StepImage = StepsRefused(NOT_READY_MESSAGE)
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -378,9 +380,7 @@ class AgentRun:
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         name = self._work.task.role
-        answered = {**self._tools, **self._desk.tools(name, self.agent.id)}
-        withheld = self._desk.withheld
-        tools = {each: answer for each, answer in answered.items() if each not in withheld}
+        tools = {**self._tools, **self._desk.tools(name, self.agent.id)}
         await self._run_window.see_orbit_call()
         return await dispatch(name, self.role, tools, tool, arguments)
 
@@ -418,7 +418,6 @@ class AgentRun:
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
-        self._run_window.note_launch(launch.process_tag)
         async with self._desk.enter_container(launch, self._place, self.agent.id) as (
             contained,
             container,

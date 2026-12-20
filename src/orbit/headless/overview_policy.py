@@ -2,15 +2,11 @@
 bootstraps the docs bundle, and whether the overview can be handed to the orbit running here."""
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.overview_progress import Committing
 
 CONVERT_WITHOUT_BUNDLE = (
     "--convert-docs converts the existing docs into a bundle; drop --no-bundle."
 )
 """Why ``orbit overview --convert-docs --no-bundle`` is a usage error."""
-
-NO_COMMIT_HANDED = "--no-commit can't be handed to the running orbit; stop it or drop --no-commit."
-"""Why ``orbit overview --no-commit`` refused to hand the overview to the orbit running here."""
 
 HANDED_WITHOUT_BUNDLE = (
     "An orbit is running on this project; plan the docs bundle there, or run orbit overview"
@@ -35,12 +31,9 @@ def choose_bundling(has_bundle: bool, no_bundle: bool, convert_docs: bool) -> Bu
     return "convert" if convert_docs else "beside"
 
 
-def refuse_handing(committing: Committing, bundling: Bundling) -> str | None:
-    """Why ``orbit overview``, keeping its work as ``committing`` says and bootstrapping the docs
-    bundle as ``bundling`` says, can't hand the overview to the orbit running here: the work
-    uncommitted, which comes first, or the bundle bootstrapped first; none if it can."""
-    if committing == "no_commit":
-        return NO_COMMIT_HANDED
+def refuse_handing(bundling: Bundling) -> str | None:
+    """Why ``orbit overview``, bootstrapping the docs bundle as ``bundling`` says, can't hand the
+    overview to the orbit running here: the bundle bootstrapped first; none if it can."""
     if bundling != "none":
         return HANDED_WITHOUT_BUNDLE
     return None

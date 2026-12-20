@@ -3,6 +3,7 @@ the claim's ``complete_task`` start, within a bound, if the agent left no proces
 
 import asyncio
 from datetime import timedelta
+from functools import partial
 
 import pytest
 
@@ -10,15 +11,15 @@ from orbit.agent import Verification
 from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import Reply
+from orbit.agent.application.ports import ContainerScanner, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT, Reuse
+from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.stray_processes import UNSCANNED
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import STEP, FakeHost, Steps, agents_for
+from tests.agent_fakes import STEP, FakeHost, Steps, agents_for, local_step_images
 from tests.claim_fakes import (
     BUILD,
     EDIT,
@@ -37,9 +38,17 @@ from tests.claim_fakes import (
 )
 from tests.waiting import eventually
 
+LOCAL_ENVIRONMENT = "digest:local"
+"""The environment check reuse records for a step run from the slice ``local``."""
+
 
 async def ignore(event: Event) -> None:
     return None
+
+
+def scanning(live: FakeLiveProcesses) -> ContainerScanner:
+    """A scanner of a turn's container, each scan the next ``live`` gives."""
+    return lambda container_id: partial(live, container_id)
 
 
 async def reuses_of(
@@ -54,13 +63,15 @@ async def reuses_of(
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: launcher},
-        live_processes=live or FakeLiveProcesses(),
+        container_scanner=scanning(live or FakeLiveProcesses()),
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
+    verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    run.start_turn("c1")
     await asyncio.wait_for(run.run(None, "."), 10)
     return verifier.reuses
 
@@ -105,7 +116,7 @@ async def test_a_claim_reported_before_it_arrives_reuses_the_window_as_it_stood(
     [reuse] = await reuses_of(claims_after_its_start, True, True)
 
     assert reuse is not None
-    assert reuse.environment == HOST_ENVIRONMENT
+    assert reuse.environment == LOCAL_ENVIRONMENT
     assert reuse.window.completions == {"done": 1}
     assert [(entry.step, entry.run is not None) for entry in reuse.window.entries] == [
         (STEP.name, True)
@@ -116,7 +127,7 @@ async def test_a_claim_whose_start_arrives_within_the_wait_reuses_the_window() -
     [reuse] = await reuses_of(claims_before_its_start, True)
 
     assert reuse is not None
-    assert (reuse.window.completions, reuse.environment) == ({"done": 1}, HOST_ENVIRONMENT)
+    assert (reuse.window.completions, reuse.environment) == ({"done": 1}, LOCAL_ENVIRONMENT)
 
 
 @pytest.mark.usefixtures("short_wait")
@@ -307,13 +318,15 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: FedLauncher(host, claims, watch)},
-        live_processes=FakeLiveProcesses(),
+        container_scanner=scanning(FakeLiveProcesses()),
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore, None)
+    verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    run.start_turn("c1")
     running = asyncio.create_task(run.run(None, "."))
     await eventually(watch.waiting, poll=0)
 

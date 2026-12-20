@@ -48,9 +48,11 @@ from orbit.agent import (
     WorkspaceOwner,
     WorkspaceRegistry,
 )
+from orbit.agent.domain.habitat_settings import word_no_runner
 from orbit.agent.domain.server import client_fingerprint, is_revoked
 from orbit.agent.external.certificates import CertsDir, PrivateKey, issue_client
 from orbit.agent.external.repository import in_git_work_tree
+from orbit.agent.external.runner_client import RunnerClient
 from orbit.cli import app, backend, joining, serve
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
@@ -254,7 +256,16 @@ def closed(websocket: Client) -> tuple[int | None, str | None]:
     return websocket.close_code, websocket.close_reason
 
 
+@pytest.fixture
+def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have every host serve accepts work outside a git repository, as the tests that add a task
+    to a plain directory, where orbit refuses it, do to have something saved, and run none."""
+    monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
+
+
 def adds_a_task(websocket: Client) -> list[Event]:
+    """Add :data:`TASK`, as a test asking for :func:`accepting_work` can; the events up to its
+    acceptance."""
     say(websocket, "add", AddTask(task=TASK))
     return until(websocket, CommandAccepted)
 
@@ -452,6 +463,7 @@ def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("quick_retries")
+@pytest.mark.usefixtures("accepting_work")
 def test_a_read_only_workspace_taken_over_names_the_servers_url_in_its_lock(
     project: Path, state: Path, config_dir: Path
 ) -> None:
@@ -770,7 +782,10 @@ def test_a_workspace_flagged_before_that_git_has_no_identity_for_is_skipped_with
 ) -> None:
     [fine] = _workspace_dirs(tmp_path, "fine")
     added = (str(no_identity), str(fine))
-    served(Frontend(state, config_dir), "--port", "0", "--no-worktree", added=added)
+    email = ["git", "config", "user.email", "t@example.com"]
+    subprocess.run(email, cwd=no_identity, check=True)
+    served(Frontend(state, config_dir), "--port", "0", added=added)
+    subprocess.run(["git", "config", "--unset", "user.email"], cwd=no_identity, check=True)
 
     frontend = Frontend(state, config_dir)
     output = served(frontend, "--port", "0", added=())
@@ -1019,6 +1034,7 @@ def _catalogs(events: list[Event]) -> list[Catalog]:
     return [event for event in events if isinstance(event, Catalog)]
 
 
+@pytest.mark.usefixtures("accepting_work")
 def test_a_frontend_adds_and_removes_a_workspace_which_keeps_its_sessions(
     state: Path, config_dir: Path, tmp_path: Path
 ) -> None:
@@ -1115,6 +1131,7 @@ def test_serve_takes_its_port_from_the_config_file(state: Path, config_dir: Path
     assert not str(frontend.run_file["url"]).endswith(":7433/")
 
 
+@pytest.mark.usefixtures("accepting_work")
 def test_serve_with_no_flags_serves_the_workspaces_added_before_resuming_their_sessions(
     project: Path, state: Path, config_dir: Path
 ) -> None:
@@ -1238,6 +1255,7 @@ def _trusting(ca: Ca, client: ServerFiles) -> ssl.SSLContext:
     return context
 
 
+@pytest.mark.usefixtures("accepting_work")
 def test_serve_over_mtls_names_the_client_certificate_and_revokes_it_without_restarting(
     state: Path, config_dir: Path, tmp_path: Path
 ) -> None:
@@ -1546,13 +1564,6 @@ def test_serve_takes_the_identity_from_the_repositorys_config(
     assert f": {no_identity} as its owner." in output
 
 
-def test_serve_without_a_worktree_needs_no_identity(
-    no_identity: Path, state: Path, config_dir: Path
-) -> None:
-    output = served(Frontend(state, config_dir), "--port", "0", "--no-worktree")
-    assert f": {no_identity} as its owner." in output
-
-
 @pytest.mark.usefixtures("no_git_identity")
 def test_serve_outside_git_needs_no_identity(project: Path, state: Path, config_dir: Path) -> None:
     output = served(Frontend(state, config_dir), "--port", "0")
@@ -1568,6 +1579,18 @@ def test_serve_refuses_an_invalid_server_setting(config_dir: Path) -> None:
     assert f"{path}: server.port: " in result.output
 
 
+def test_serve_exits_1_saying_how_to_start_a_runner_when_none_answers(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backend, "RunnerClient", RunnerClient)
+    socket = tmp_path / "none.sock"
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(f'[habitats]\nrunner = "unix://{socket}"\n')
+    result = runner.invoke(app, ["serve", *QUIET, "--add", "."])
+    assert result.exit_code == 1
+    assert result.stderr == word_no_runner(str(socket)) + "\n"
+
+
 def test_serve_refuses_a_revoked_entry_that_isnt_a_sha256_fingerprint(config_dir: Path) -> None:
     config_dir.mkdir()
     path = config_dir / "config.toml"
@@ -1577,6 +1600,7 @@ def test_serve_refuses_a_revoked_entry_that_isnt_a_sha256_fingerprint(config_dir
     assert f"{path}: server.revoked" in result.output and "'3F:A2:9C'" in result.output
 
 
+@pytest.mark.usefixtures("accepting_work")
 def test_a_rotated_token_admits_new_frontends_at_once_and_keeps_open_ones(
     state: Path, config_dir: Path
 ) -> None:

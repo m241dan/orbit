@@ -31,25 +31,21 @@ OTHER_SIDE: Final = "other"
 """How a contract's services and steps may name the proposing planner's workspace and the other
 one, beside their ids and paths."""
 
-SideHabitat = Literal["off", "unproven", "proven"]
-"""Where a workspace's habitat stands for a pair: habitats aren't enabled, it has no slice
-proven yet, or it has one."""
+SideHabitat = Literal["unproven", "proven"]
+"""Where a workspace's habitat stands for a pair: it has no slice proven yet, or it has one."""
 
 
 def find_side_habitat(record: HabitatRecord | None) -> SideHabitat:
-    """Where a workspace's habitat stands for a pair while habitats are enabled, with the
-    ``record`` kept of it, none if none is detected yet: ``proven`` once it has a slice proven,
-    as runs start from, while rebuilt or stale even; else ``unproven``."""
+    """Where a workspace's habitat stands for a pair, with the ``record`` kept of it, none if
+    none is detected yet: ``proven`` once it has a slice proven, as runs start from, while
+    rebuilt or stale even; else ``unproven``."""
     return "unproven" if find_proven_slice(record) is None else "proven"
 
 
-ProposalRefusal = Literal[
-    "habitats_off", "not_served", "same_workspace", "no_open_session", "habitat_unproven"
-]
-"""Why a pair proposed is refused: habitats aren't enabled, the other workspace isn't served,
-it's the proposing planner's own, it has no open session, or a side's habitat isn't proven."""
+ProposalRefusal = Literal["not_served", "same_workspace", "no_open_session", "habitat_unproven"]
+"""Why a pair proposed is refused: the other workspace isn't served, it's the proposing planner's
+own, it has no open session, or a side's habitat isn't proven."""
 
-HABITATS_OFF: Final = "habitats_off"
 NOT_SERVED: Final = "not_served"
 SAME_WORKSPACE: Final = "same_workspace"
 NO_OPEN_SESSION: Final = "no_open_session"
@@ -57,7 +53,6 @@ HABITAT_UNPROVEN: Final = "habitat_unproven"
 """The reasons a pair proposed is refused."""
 
 _PROPOSAL_WORDS: dict[ProposalRefusal, str] = {
-    HABITATS_OFF: "Paired tasks need habitats, and they aren't enabled on this orbit.",
     NOT_SERVED: "No workspace {workspace!r} is served by this orbit.",
     SAME_WORKSPACE: "{workspace!r} is your own workspace; pair with another one.",
     NO_OPEN_SESSION: "Workspace {workspace!r} has no open session to add its task to.",

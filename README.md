@@ -56,8 +56,7 @@ It hands the work to the `orbit serve` running for the project, or else runs orb
 session named `overview`, prints a line per step (`Writing the overview…`, `Verifying…`,
 `Landing…`) and where the page landed, and exits with 0 once it landed (or was written in place
 outside git), 1 if it failed or couldn't land, and 130 on Ctrl+C, which stops the writer, its work
-kept. With `--no-commit` it runs orbit itself without a worktree, leaving the page uncommitted in
-the working tree, and refuses to hand off.
+kept.
 
 In a project without a docs bundle (no `docs/index.md`), running on its own, it first has the
 planner bootstrap one beside the existing docs and lands its tasks (`Planning the docs bundle…`,

@@ -7,7 +7,7 @@ from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import (
-    Place,
+    ContainerPlace,
     Publish,
     Reply,
 )
@@ -16,7 +16,6 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.agent_task import unknown_step
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
-    HOST_ENVIRONMENT,
     CheckEntry,
     CheckRun,
     CheckTicket,
@@ -25,8 +24,12 @@ from orbit.agent.domain.check_reuse import (
 )
 from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
-from tests.agent_fakes import STEP, Call, FakeTree, Script, Steps, agents_for
+from tests.agent_fakes import STEP, Call, FakeTree, Script, Steps, agents_for, local_step_images
 from tests.loop_quiet import quiet_within
+
+LOCAL_ENVIRONMENT = "digest:local"
+"""The environment check reuse records for a step run from the slice ``local``."""
+
 
 CHECK_STARTED = ToolCallStarted(
     turn_id="agent-1",
@@ -81,6 +84,7 @@ async def window_after(
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verifier = Verifier(verification, lambda: (STEP,), tasks, ignore, tree)
+    verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
     return agent_run._run_window.window
@@ -105,14 +109,14 @@ async def test_a_passing_step_that_changes_nothing_records_a_pass_on_equal_trees
         result="passed",
         tree_before=("original", frozenset()),
         tree_after=("original", frozenset()),
-        environment=HOST_ENVIRONMENT,
+        environment=LOCAL_ENVIRONMENT,
     )
 
 
 async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> None:
     tree = WorkTree()
 
-    async def formats(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def formats(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         tree.content = "formatted"
         return StepPassed("reformatted")
 
@@ -128,7 +132,7 @@ async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> No
 async def test_a_step_that_creates_an_untracked_file_records_equal_trees() -> None:
     tree = WorkTree()
 
-    async def creates(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def creates(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         tree.created.add("coverage.xml")
         return StepPassed("all good")
 
@@ -210,7 +214,9 @@ class HangsFirstBuild:
     def __init__(self) -> None:
         self.began = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step == BUILD and not self.began.is_set():
             self.began.set()
             await asyncio.Event().wait()
@@ -225,7 +231,9 @@ class HoldsFirstTest:
         self.began = asyncio.Event()
         self.released = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step == TEST and not self.began.is_set():
             self.began.set()
             await self.released.wait()
@@ -248,13 +256,14 @@ def build_test_run(
     tasks = Tasks(board, ignore)
     verification = Verification(runner, tree.fingerprint)
     verifier = Verifier(verification, lambda: (BUILD, TEST), tasks, ignore, tree)
+    verifier.images = local_step_images()
     return AgentRun(task_id, tasks, verifier, AgentDesk(agents, publish))
 
 
 async def reusable(window: CheckWindow, tree: WorkTree) -> int:
     """How many of ``build`` and ``test`` ``window`` lets verification count as passed now."""
     return count_reusable_steps(
-        window, (BUILD, TEST), await tree.fingerprint("."), HOST_ENVIRONMENT
+        window, (BUILD, TEST), await tree.fingerprint("."), LOCAL_ENVIRONMENT
     )
 
 
@@ -446,6 +455,7 @@ async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retire
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verifier = Verifier(Verification(Steps(True)), lambda: (NUMBERED,), tasks, ignore)
+    verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     await asyncio.wait_for(agent_run.run(None, "."), 5)
 
@@ -466,6 +476,7 @@ async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_tickete
     task_id = board.add(TaskSpec(prompt="a"))
     tasks = Tasks(board, ignore)
     verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore)
+    verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
     outcome = await asyncio.wait_for(agent_run.run(None, "."), 5)
 

@@ -60,7 +60,7 @@ WORKSPACE = "workspace-1"
 LAST_ACTIVE = datetime(2026, 10, 31, 9, 0, tzinfo=UTC)
 LINT = StepState(name="lint")
 TESTS = StepState(name="tests")
-STARTUP_AGENT = RunningAgent(agent_id="startup", role="startup", task_id="startup")
+SET_AGENT = RunningAgent(agent_id="mutation", role="checker", task_id="startup")
 CODER_AGENT = RunningAgent(agent_id="agent-1", role=CODER, task_id="1")
 APPROVAL = ApprovalRequested(
     consultation=1, asker=PLANNER, consultant=EXPERIMENTER, title="Try it.", asked=6
@@ -127,10 +127,9 @@ class FakeSeats:
 
 
 @dataclass
-class FakeStartup:
-    running: bool = False
+class FakeSets:
     panel: VerificationChanged | None = None
-    agent: RunningAgent | None = None
+    agents: tuple[RunningAgent, ...] = ()
 
 
 @dataclass
@@ -197,7 +196,7 @@ class Held:
     lane: FakeReviews | None = None
     runners: tuple[FakeRunner, ...] = ()
     seats: FakeSeats = field(default_factory=FakeSeats)
-    startup: FakeStartup | None = None
+    sets: FakeSets | None = None
     checks: FakeCheckWait | None = None
     verifier: FakeVerifier = field(default_factory=FakeVerifier)
     desk: FakeDesk | None = None
@@ -217,7 +216,7 @@ class Held:
     def activity(self) -> Activity:
         """What's in progress now."""
         parts = ActivityParts(
-            self.turns, self.work, self.lane, self.runners, self.seats, self.startup, self.checks
+            self.turns, self.work, self.lane, self.runners, self.seats, self.checks
         )
         return SessionActivity(parts).now()
 
@@ -244,12 +243,12 @@ class Held:
             self.turns,
             Lanes(),
             self.lane,
-            self.startup,
             self.verifier,
             self.desk,
             self.states,
             FakeViews(),
             self.tool_calls,
+            self.sets,
         )
 
     def entry(self, *sessions: SessionSummary) -> WorkspaceEntry:
@@ -319,20 +318,20 @@ def test_the_lane_tasks_are_the_review_lanes_then_those_of_the_lanes_running() -
     assert activity == Activity(lane_tasks=("4", "5"))
 
 
-def test_the_roles_answering_and_the_startup_check_running_show() -> None:
-    held = Held(seats=FakeSeats(answering=(PLANNER,)), startup=FakeStartup(running=True))
-    assert held.activity() == Activity(answering=(PLANNER,), startup_check=True)
+def test_the_roles_answering_show() -> None:
+    held = Held(seats=FakeSeats(answering=(PLANNER,)))
+    assert held.activity() == Activity(answering=(PLANNER,))
 
 
-async def test_the_startup_checks_steps_show_under_its_title_while_it_has_the_panel() -> None:
-    panel = VerificationChanged(steps=(LINT,), title="Startup check")
-    held = Held(startup=FakeStartup(panel=panel), verifier=FakeVerifier(StepProgress((TESTS,))))
+async def test_a_sets_steps_show_under_its_title_while_it_has_the_panel() -> None:
+    panel = VerificationChanged(steps=(LINT,), title="Mutation tests")
+    held = Held(sets=FakeSets(panel=panel), verifier=FakeVerifier(StepProgress((TESTS,))))
     snapshot = await held.snapshot()
-    assert (snapshot.steps, snapshot.steps_title) == ((LINT,), "Startup check")
+    assert (snapshot.steps, snapshot.steps_title) == ((LINT,), "Mutation tests")
 
 
 async def test_the_steps_verifying_tasks_show_untitled_otherwise() -> None:
-    held = Held(startup=FakeStartup(), verifier=FakeVerifier(StepProgress((TESTS,))))
+    held = Held(sets=FakeSets(), verifier=FakeVerifier(StepProgress((TESTS,))))
     snapshot = await held.snapshot()
     assert (snapshot.steps, snapshot.steps_title) == ((TESTS,), "")
 
@@ -342,20 +341,18 @@ async def test_no_steps_show_without_verification() -> None:
     assert (snapshot.steps, snapshot.steps_title) == ((), "")
 
 
-async def test_the_agents_running_are_listed_the_startup_check_first() -> None:
-    held = Held(startup=FakeStartup(agent=STARTUP_AGENT), desk=FakeDesk((CODER_AGENT,)))
-    assert (await held.snapshot()).agents == (STARTUP_AGENT, CODER_AGENT)
+async def test_the_agents_running_are_listed_the_sets_runs_first() -> None:
+    held = Held(sets=FakeSets(agents=(SET_AGENT,)), desk=FakeDesk((CODER_AGENT,)))
+    assert (await held.snapshot()).agents == (SET_AGENT, CODER_AGENT)
 
 
-async def test_the_desks_agents_alone_are_listed_while_the_startup_check_isnt_one() -> None:
-    held = Held(startup=FakeStartup(), desk=FakeDesk((CODER_AGENT,)))
+async def test_the_desks_agents_alone_are_listed_while_no_set_runs() -> None:
+    held = Held(sets=FakeSets(), desk=FakeDesk((CODER_AGENT,)))
     assert (await held.snapshot()).agents == (CODER_AGENT,)
 
 
-async def test_without_agents_only_the_startup_check_can_be_listed() -> None:
-    assert (await Held(startup=FakeStartup(agent=STARTUP_AGENT)).snapshot()).agents == (
-        STARTUP_AGENT,
-    )
+async def test_without_agents_only_the_sets_runs_can_be_listed() -> None:
+    assert (await Held(sets=FakeSets(agents=(SET_AGENT,))).snapshot()).agents == (SET_AGENT,)
     assert (await Held().snapshot()).agents == ()
 
 

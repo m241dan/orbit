@@ -16,7 +16,7 @@ from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, H
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.held_images import HeldImages
-from orbit.agent.application.ports import Place, RuntimeFailed, StartedContainer
+from orbit.agent.application.ports import ContainerPlace, RuntimeFailed, StartedContainer
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
@@ -27,11 +27,11 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.runtimes import CLAUDE
-from orbit.agent.domain.step_images import DigestSteps, HostSteps
+from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import FakeHost, FakeTree, agents_for
-from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion
+from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
     FakeBuildRuntime,
@@ -76,7 +76,9 @@ class GatedAfterLint(PlacedSteps):
         self._runtime = runtime
         self.between = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         outcome = await super().__call__(step, root, place)
         if step.name == LINT.name:
             self._runtime.gates[SLICE_ID] = self.between
@@ -150,7 +152,6 @@ def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
-        live_processes=FakeLiveProcesses(),
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
@@ -274,10 +275,10 @@ async def test_a_check_sets_run_holds_its_slice_while_it_runs() -> None:
     assert held.held == frozenset()
 
 
-def test_steps_run_on_the_host_hold_no_digest() -> None:
+def test_steps_refused_hold_no_digest() -> None:
     images = StepImages()
 
-    with images.hold_image(HostSteps()):
+    with images.hold_image(images.choose_image()):
         assert images.held == frozenset()
 
 

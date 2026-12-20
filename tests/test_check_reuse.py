@@ -7,7 +7,6 @@ import pytest
 
 from orbit.agent.domain.check_reuse import (
     EMPTY_WINDOW,
-    HOST_ENVIRONMENT,
     CallKind,
     CheckCall,
     CheckEntry,
@@ -34,6 +33,10 @@ from orbit.agent.domain.verification import VerificationStep
 LINT_0 = CheckTicket("Lint", 0)
 
 
+LOCAL_ENVIRONMENT = "digest:local"
+"""The environment check reuse records for a step run from the slice ``local``."""
+
+
 def _run(step: str, result: CheckResult = "passed") -> CheckRun:
     """A run of ``step`` on the host with ``result``, on an unchanged tree."""
     return CheckRun(
@@ -42,7 +45,7 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
         result=result,
         tree_before="tree",
         tree_after="tree",
-        environment=HOST_ENVIRONMENT,
+        environment=LOCAL_ENVIRONMENT,
     )
 
 
@@ -218,7 +221,7 @@ def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
         result="failed",
         tree_before="t1",
         tree_after="t1",
-        environment=HOST_ENVIRONMENT,
+        environment=LOCAL_ENVIRONMENT,
     )
     tested = CheckRun(
         step="test",
@@ -226,7 +229,7 @@ def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
         result="passed",
         tree_before="t1",
         tree_after="t1",
-        environment=HOST_ENVIRONMENT,
+        environment=LOCAL_ENVIRONMENT,
     )
     holding = record_check_run(EMPTY_WINDOW, CheckTicket("build", 0), early)
     started = _starts(holding, CheckCall("build"), CheckCall("test"))
@@ -243,7 +246,7 @@ def test_a_held_run_lands_on_its_own_entry_not_an_earlier_late_start() -> None:
         ("test", 1, tested),
         ("build", 2, rebuilt),
     ]
-    assert count_reusable_steps(window, (build, test), "t1", HOST_ENVIRONMENT) == 0
+    assert count_reusable_steps(window, (build, test), "t1", LOCAL_ENVIRONMENT) == 0
 
 
 def test_a_held_run_outlasts_a_foreign_call_and_lands_on_the_new_entry() -> None:
@@ -309,7 +312,7 @@ def _step_run(
     result: CheckResult = "passed",
     trees: tuple[object, object] = ("t1", "t1"),
     command: tuple[str, ...] | None = None,
-    environment: str = HOST_ENVIRONMENT,
+    environment: str = LOCAL_ENVIRONMENT,
 ) -> CheckRun:
     """A run of the picked ``step`` with ``result`` on ``trees``, before and after, with its
     configured command unless ``command`` is given, in ``environment``."""
@@ -342,7 +345,7 @@ def _ran(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
 
 def _reusable(window: CheckWindow, tree_now: object = "t1") -> int:
     """How many of A, B and C may be reused from ``window`` on ``tree_now`` on the host."""
-    return count_reusable_steps(window, STEPS, tree_now, HOST_ENVIRONMENT)
+    return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT)
 
 
 def test_every_step_run_in_order_and_passing_is_reused() -> None:
@@ -356,7 +359,7 @@ def test_nothing_is_reused_from_an_empty_window() -> None:
 def test_nothing_is_reused_when_no_steps_are_picked() -> None:
     window = _window(_step_run("A"))
 
-    assert count_reusable_steps(window, (), "t1", HOST_ENVIRONMENT) == 0
+    assert count_reusable_steps(window, (), "t1", LOCAL_ENVIRONMENT) == 0
 
 
 def test_steps_after_a_missing_first_step_are_not_reused() -> None:
@@ -487,7 +490,7 @@ def test_a_retired_check_call_takes_no_later_run_of_its_step() -> None:
     window = _ran(retire_check_call(started, CheckTicket("A", 0)), _step_run("B"), _step_run("A"))
 
     assert [(entry.step, entry.position) for entry in window.entries] == [("B", 1), ("A", 2)]
-    assert count_reusable_steps(window, STEPS[:2], "t1", HOST_ENVIRONMENT) == 1  # A, not B
+    assert count_reusable_steps(window, STEPS[:2], "t1", LOCAL_ENVIRONMENT) == 1  # A, not B
 
 
 def test_admitting_check_calls_numbers_them_by_step() -> None:
@@ -629,6 +632,7 @@ def test_a_run_is_held_until_the_start_of_its_number_is_reported(
 def test_a_retirement_is_owed_until_the_start_of_its_number_is_reported(
     number: int, owed: set[CheckTicket], left: list[int]
 ) -> None:
+
     started = _starts(EMPTY_WINDOW, CheckCall("Lint"), CheckCall("Lint"))
 
     window = retire_check_call(started, CheckTicket("Lint", number))

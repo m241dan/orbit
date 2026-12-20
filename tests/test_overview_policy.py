@@ -1,6 +1,5 @@
 """What ``orbit overview`` may do with what it was asked: which options conflict, how it
-bootstraps the docs bundle, and which hand-offs to the orbit running here it refuses, and in
-what order."""
+bootstraps the docs bundle, and which hand-offs to the orbit running here it refuses."""
 
 import pytest
 
@@ -8,12 +7,10 @@ from orbit.headless.bundle_progress import Bundling
 from orbit.headless.overview_policy import (
     CONVERT_WITHOUT_BUNDLE,
     HANDED_WITHOUT_BUNDLE,
-    NO_COMMIT_HANDED,
     choose_bundling,
     refuse_handing,
     refuse_options,
 )
-from orbit.headless.overview_progress import Committing
 
 
 @pytest.mark.parametrize(
@@ -51,17 +48,10 @@ def test_the_bundle_is_bootstrapped_only_when_missing_and_wanted(
 
 
 @pytest.mark.parametrize(
-    ("committing", "bundling", "refusal"),
-    [
-        ("commit", "none", None),
-        ("commit", "beside", HANDED_WITHOUT_BUNDLE),
-        ("commit", "convert", HANDED_WITHOUT_BUNDLE),
-        ("no_commit", "none", NO_COMMIT_HANDED),
-        ("no_commit", "beside", NO_COMMIT_HANDED),
-        ("no_commit", "convert", NO_COMMIT_HANDED),
-    ],
+    ("bundling", "refusal"),
+    [("none", None), ("beside", HANDED_WITHOUT_BUNDLE), ("convert", HANDED_WITHOUT_BUNDLE)],
 )
-def test_handing_off_is_refused_for_uncommitted_work_before_a_missing_bundle(
-    committing: Committing, bundling: Bundling, refusal: str | None
+def test_handing_off_is_refused_for_a_missing_bundle(
+    bundling: Bundling, refusal: str | None
 ) -> None:
-    assert refuse_handing(committing, bundling) == refusal
+    assert refuse_handing(bundling) == refusal

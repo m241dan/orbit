@@ -1,5 +1,5 @@
-"""Runs in habitats end to end: Orbit's backend in this process, with habitats enabled and its
-state under the scratch, and a runner of its own serving the test Podman, its gateway relaying
+"""Runs in habitats end to end: Orbit's backend in this process, with its state under the
+scratch, and a runner of its own serving the test Podman, its gateway relaying
 MCP to this process, run a stand-in ``claude`` (``tests/contained_claude.py``) in each turn's
 container. These start user-namespaced containers, so they run only when asked for, as
 ``tests/real_podman.py`` says, and need the test Podman's containers to reach this process by
@@ -101,8 +101,8 @@ pytestmark = [
 CHECK_PAUSE = 5
 """Seconds the task check takes, so a test sees its container while it runs."""
 
-FLAGS = Backend(None, None, None, worktree=True, review=True, usage=False, new=False, name=None)
-"""The backend ``orbit serve`` would run: the coder in a worktree, landed work reviewed."""
+FLAGS = Backend(None, None, None, review=True, usage=False, new=False, name=None)
+"""The backend ``orbit serve`` would run: landed work reviewed."""
 
 CONFIG = f"""\
 [setup]
@@ -120,6 +120,13 @@ made, slow enough to be seen, and no check at startup, so the only checks run ar
 proof and the task's."""
 
 WROTE = tests.contained_claude.WROTE
+
+
+@pytest.fixture(autouse=True)
+def real_runner_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have orbit reach its runner through the real client, not the stand-in every other test
+    gives the CLI."""
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", RunnerClient)
 
 
 @dataclass
@@ -165,7 +172,7 @@ class Leftovers:
 
 @dataclass(frozen=True)
 class Rig:
-    """Orbit's ``plane``, serving with habitats enabled, the ``client`` of its runner, and what
+    """Orbit's ``plane``, serving, the ``client`` of its runner, and what
     it leaves, ``leftovers``."""
 
     plane: ControlPlane
@@ -222,7 +229,7 @@ async def clean_up(leftovers: Leftovers, run: PodmanRun, podman_runner: PodmanRu
 
 @asynccontextmanager
 async def contained(run: PodmanRun, scratch: Path, hidden: Sequence[Path]) -> AsyncIterator[Rig]:
-    """Orbit's control plane with habitats enabled, its state and config under ``scratch``, its
+    """Orbit's control plane, its state and config under ``scratch``, its
     runner serving ``run`` with ``scratch`` as its one root, its runs' stand-in looking for
     ``hidden``; whatever it started and built is removed when the block ends."""
     write_tools_context(scratch / "tools", hidden)
@@ -238,7 +245,6 @@ async def contained(run: PodmanRun, scratch: Path, hidden: Sequence[Path]) -> As
     )
     socket_path = scratch / "r.sock"
     habitats = HabitatSettings(
-        enabled=True,
         runner=f"unix://{socket_path}",
         tools_image=tools,
         bootstrap_image=PYTHON,

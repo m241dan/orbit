@@ -10,7 +10,6 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.protocol import (
     INVALID,
-    NOT_CONFIGURED,
     UNKNOWN,
     CommandAccepted,
     CommandRefused,
@@ -23,7 +22,6 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import (
     CONFIRMATION_DIFFERS,
-    HABITATS_OFF,
     NOTHING_AWAITING,
     word_confirm_refusal,
 )
@@ -37,12 +35,10 @@ from tests.agent_fakes import (
     events_until,
     refused,
     send,
-    session_for,
     until_marked,
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import builder_tasks, built, opening, tree_tracking
-from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 CONFIRM_HOST = ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",))
@@ -150,15 +146,6 @@ async def test_without_checkouts_to_build_in_nothing_awaits_a_confirmation() -> 
     events = await answer_to(session, CONFIRM_HOST)
 
     assert events[-1] == refused(INVALID, word_confirm_refusal(NOTHING_AWAITING))
-    await session.close()
-
-
-async def test_with_habitats_off_a_confirmation_is_refused_saying_how_to_enable_them() -> None:
-    session, _, _ = session_for(workspace_id="w1", habitats=HOST_PATH)
-
-    events = await answer_to(session, CONFIRM_HOST)
-
-    assert events[-1] == refused(NOT_CONFIGURED, word_confirm_refusal(HABITATS_OFF))
     await session.close()
 
 

@@ -41,7 +41,6 @@ from orbit.agent.domain.contract_changes import (
 from orbit.agent.domain.pair_integration import word_pairs_not_reopened
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
-    HABITATS_OFF,
     NO_OPEN_SESSION,
     NOT_SERVED,
     SAME_WORKSPACE,
@@ -98,6 +97,7 @@ from orbit.protocol import (
     Notice,
     TaskSpec,
 )
+from orbit.protocol.habitats import WorkRefusal
 from orbit.protocol.pairs import (
     CONTRACT_INVALID,
     UNKNOWN_PAIR,
@@ -124,18 +124,17 @@ async def mount_no_contract(contract: Contract) -> None:
 
 @dataclass(frozen=True)
 class PairSide:
-    """A workspace served, as a pair's side: its ``workspace_id``, the ``session_id`` of its
-    open session, its ``path``, if it's given one, where its ``habitat`` stands, the ``tasks``
-    of that session, which its drafts go on, what ``publish``\\es into it, its agents'
-    ``roles``, what has the lane of a role, by name, ``kick`` off the tasks waiting in it, what
-    says whether its habitat is ``ready`` for work of a role, or of every role but those
-    exempt when none is named, what has its planner hear a text from orbit in a turn of its
-    own (``ask_planner``), what gives up its side's task of a pair, by the pair's id and the
-    task's, running or waiting to run, and the fixes of it, for a reason, saying how that
-    ended (``give_up_pair``), what writes the files of a
-    contract's version for its runs to mount (``write_contract``), and its work ``lane``, where
-    its paired tasks' work parks until their pairs pass their integration checks, if it runs
-    one."""
+    """A workspace served, as a pair's side: its ``workspace_id``, the ``session_id`` of its open
+    session, its ``path``, if it's given one, where its ``habitat`` stands, the ``tasks`` of that
+    session, which its drafts go on, what ``publish``\\es into it, its agents' ``roles``, what has
+    the lane of a role, by name, ``kick`` off the tasks waiting in it, what gives why work of a
+    role, or of every role but those exempt when none is named, may not start there
+    (``find_refusal``), as it and its habitat stand, what has its planner hear a text from orbit in
+    a turn of its own (``ask_planner``), what gives up its side's task of a pair, by the pair's id
+    and the task's, running or waiting to run, and the fixes of it, for a reason, saying how that
+    ended (``give_up_pair``), what writes the files of a contract's version for its runs to mount
+    (``write_contract``), and its work ``lane``, where its paired tasks' work parks until their
+    pairs pass their integration checks, if it runs one."""
 
     workspace_id: str
     session_id: str
@@ -145,7 +144,7 @@ class PairSide:
     publish: Callable[[Event], Awaitable[None]]
     roles: Mapping[str, Role]
     kick: Callable[[str], None]
-    ready: Callable[[str | None], bool]
+    find_refusal: Callable[[str | None], WorkRefusal | None]
     ask_planner: Callable[[str], None] = _ask_no_planner
     give_up_pair: Callable[[str, str, str], Awaitable[SideEnd]] = give_up_nothing
     write_contract: MountContract = mount_no_contract
@@ -235,8 +234,6 @@ class TaskPairs:
         owner = self._find_side(owner_workspace)
         if not isinstance(owner, PairSide):
             return _refuse(NO_OPEN_SESSION, owner_workspace)
-        if owner.habitat == "off":
-            return _refuse(HABITATS_OFF, owner_workspace)
         other = self._find_other(owner, other_workspace)
         if isinstance(other, ArgumentsRefused):
             return other
@@ -300,7 +297,7 @@ class TaskPairs:
             return
         side, role = found
         try:
-            check_role_work(side.roles, role, side.ready)
+            check_role_work(side.roles, role, side.find_refusal)
         except Refused as refused:
             message = word_other_side_refusal(side.workspace_id, refused.message)
             raise Refused(refused.code, message) from refused
@@ -664,7 +661,7 @@ async def _accept_draft(side: PairSide, task_id: str) -> Refused | None:
         if state is None or state.status != "draft":
             return None
         try:
-            check_role_work(side.roles, state.task.role, side.ready)
+            check_role_work(side.roles, state.task.role, side.find_refusal)
         except Refused as refused:
             return refused
         board.accept(task_id)

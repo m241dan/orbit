@@ -1,10 +1,11 @@
-"""The image each role's run starts from while habitats are on: the habitat builder's, and the
-planner's until its repository's habitat is proven, the bootstrap image with the agent slice
-added; every other role's, the slice its repository's habitat was last proven on, or none, its
-work refused, while there's none."""
+"""The image each role's run starts from: the habitat builder's, and the planner's until its
+repository's habitat is proven, the bootstrap image with the agent slice added; every other
+role's, the slice its repository's habitat was last proven on, or none, its work refused, while
+there's none; and every role's work refused in a workspace that isn't a git repository."""
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.agent.domain.refusals import Refused
@@ -13,6 +14,8 @@ from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import HABITAT_BUILDER, PLANNER
 from orbit.protocol.habitats import (
     HABITAT_NOT_READY,
+    NOT_A_REPOSITORY,
+    WorkRefusal,
     find_work_refusal_code,
     word_work_refusal,
 )
@@ -33,6 +36,28 @@ def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> Habit
     if role in EXEMPT_ROLES or find_proven_slice(record) is not None:
         return None
     return HabitatNotReady()
+
+
+WorkspaceKind = Literal["repository", "directory"]
+"""What a workspace is: a git repository, whose habitat is built from a mirror of it, or a plain
+directory, where no habitat can be."""
+
+
+def find_work_refusal(
+    role: str | None, record: HabitatRecord | None, workspace: WorkspaceKind
+) -> WorkRefusal | None:
+    """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named, is
+    refused in a ``workspace`` whose habitat ``record`` keeps, ``None`` if none is detected yet:
+    every role's in a plain directory; else as :func:`check_habitat_ready` says; none if it may
+    start."""
+    if workspace == "directory":
+        return NOT_A_REPOSITORY
+    return None if check_habitat_ready(role, record) is None else HABITAT_NOT_READY
+
+
+def find_no_refusal(role: str | None) -> WorkRefusal | None:
+    """No refusal of work of any ``role``, as nothing waits for a habitat."""
+    return None
 
 
 def is_exempt_trigger(name: str, trigger: Trigger | None) -> bool:
@@ -81,18 +106,19 @@ def choose_kept_images(
     )
 
 
-def refuse_unready() -> Refused:
-    """The refusal of a command that would start a role's work before its repository's habitat
-    is proven, coded and worded as :mod:`orbit.protocol.habitats` says."""
-    return Refused(find_work_refusal_code(HABITAT_NOT_READY), word_work_refusal(HABITAT_NOT_READY))
+def refuse_work(reason: WorkRefusal) -> Refused:
+    """The refusal of a command that would start a role's work, for ``reason``, coded and worded
+    as :mod:`orbit.protocol.habitats` says."""
+    return Refused(find_work_refusal_code(reason), word_work_refusal(reason))
 
 
 def check_role_work(
-    roles: Mapping[str, Role], role: str, ready: Callable[[str | None], bool]
+    roles: Mapping[str, Role], role: str, find_refusal: Callable[[str | None], WorkRefusal | None]
 ) -> None:
     """Refuse work of ``role``, such as its draft accepted, if it's disabled among ``roles``,
-    as :func:`~orbit.agent.domain.roles.check_enabled` says, or ``ready`` says its
-    repository's habitat isn't ready for it, as :func:`refuse_unready` words it."""
+    as :func:`~orbit.agent.domain.roles.check_enabled` says, or ``find_refusal`` gives why it
+    may not start, as :func:`refuse_work` words it."""
     check_enabled(roles, role)
-    if not ready(role):
-        raise refuse_unready()
+    reason = find_refusal(role)
+    if reason is not None:
+        raise refuse_work(reason)

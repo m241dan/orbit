@@ -1,27 +1,24 @@
-"""Where verification steps run: on the host while habitats are off, else each in a fresh
-container from a proven habitat's slice digest, or nowhere while there's none; and the
+"""Where verification steps run: each in a fresh container from a proven habitat's slice
+digest, or nowhere while there's none or the workspace isn't a git repository; and the
 environment check reuse records for each."""
 
 from dataclasses import dataclass, replace
 from typing import assert_never
 
-from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.protocol import habitats
 
 NOT_READY_MESSAGE = habitats.word_work_refusal(habitats.HABITAT_NOT_READY)
-"""What a step says when it can't run, as habitats are on and the repository has no proven
-habitat."""
+"""What a step says when it can't run, as the repository has no proven habitat."""
+
+NOT_A_REPOSITORY_MESSAGE = habitats.word_work_refusal(habitats.NOT_A_REPOSITORY)
+"""What a step says when it can't run, as the workspace isn't a git repository, which habitats
+work from a mirror of."""
 
 REFUSED_ENVIRONMENT = "refused"
-"""The environment of a step refused for want of a proven habitat, in which nothing passes."""
-
-
-@dataclass(frozen=True)
-class HostSteps:
-    """Steps run on the host, as habitats are off."""
+"""The environment of a refused step, in which nothing passes."""
 
 
 @dataclass(frozen=True)
@@ -40,12 +37,12 @@ class StepsRefused:
     message: str
 
 
-StepImage = HostSteps | DigestSteps | StepsRefused
+StepImage = DigestSteps | StepsRefused
 """Where verification steps run."""
 
 
 def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefused:
-    """Where steps run with habitats on: from the slice digest ``record``'s habitat was last
+    """Where steps run: from the slice digest ``record``'s habitat was last
     proven on, even while it's rebuilt; refused when there's no record or it was never
     proven."""
     proven_slice = find_proven_slice(record)
@@ -63,11 +60,9 @@ def add_step_binds(image: StepImage, binds: tuple[BindMount, ...]) -> StepImage:
 
 
 def find_environment(image: StepImage) -> str:
-    """The environment check reuse records for a step run as ``image`` says: the host's, the
-    slice's digest as ``digest:<id>``, or :data:`REFUSED_ENVIRONMENT`."""
+    """The environment check reuse records for a step run as ``image`` says: the slice's digest
+    as ``digest:<id>``, or :data:`REFUSED_ENVIRONMENT`."""
     match image:
-        case HostSteps():
-            return HOST_ENVIRONMENT
         case DigestSteps(digest=digest):
             return f"digest:{digest}"
         case StepsRefused():

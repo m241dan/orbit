@@ -11,7 +11,7 @@ the base the provider moved, its fix working on the conflict."""
 import asyncio
 from dataclasses import dataclass
 
-from orbit.agent.application.ports import Merge, Place
+from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.domain.containers import PAIR_LABEL, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.mounts import CONTRACT_TARGET
@@ -161,7 +161,9 @@ class PausedStep(PlacedSteps):
         self.reached = asyncio.Event()
         self.go = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step.name == STEP:
             self.reached.set()
             await self.go.wait()
@@ -177,7 +179,9 @@ class FailingRecheck(PlacedSteps):
         self.landings: list[str] = []
         self.failed = False
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step.name == LINT.name and self.landings == ["api"] and not self.failed:
             self.failed = True
             return StepFailed("1 lint error")

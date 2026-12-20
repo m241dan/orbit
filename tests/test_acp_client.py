@@ -7,14 +7,14 @@ import json
 import os
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import RunningProcess
+from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
 from orbit.agent.application.tasks import make_id
 from orbit.agent.external.acp_client import (
     AcpClosed,
@@ -23,9 +23,9 @@ from orbit.agent.external.acp_client import (
     choose_rejection,
 )
 from orbit.agent.external.cli_turns import CliCommand, started
-from orbit.agent.external.processes import HostSpawner
 from orbit.execution.cancelling import waited_out
 from tests.fake_acp import read_calls
+from tests.spawner_fakes import spawn_here
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -80,6 +80,16 @@ async def connected(
         yield connection
 
 
+class HereSpawner:
+    """Starts each command here, in the directory its options name, as the runner would in the
+    container its place names."""
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
+        return spawn_here(command, options)
+
+
 @contextlib.asynccontextmanager
 async def running(
     tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
@@ -94,9 +104,10 @@ async def running(
         cwd=str(tmp_path),
         missing_hint="",
         process_tag=make_id(),
+        place=ContainerPlace("c1", str(tmp_path)),
     )
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, HostSpawner(), command, asyncio.subprocess.PIPE)
+        process = await started(stack, HereSpawner(), command, asyncio.subprocess.PIPE)
         async with AcpConnection.open(process) as connection:
             yield process, connection
 

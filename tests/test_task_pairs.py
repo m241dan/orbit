@@ -9,10 +9,8 @@ from orbit.agent import ControlPlane
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import ReadFailed, Reply
 from orbit.agent.application.task_pairs import PairSide
-from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
-    HABITATS_OFF,
     NO_OPEN_SESSION,
     NOT_SERVED,
     PAIRS_UNAVAILABLE,
@@ -22,7 +20,7 @@ from orbit.agent.domain.pair_proposals import (
 )
 from orbit.agent.domain.pairs import TaskPair, TaskRef
 from orbit.agent.domain.roles import disabled_note
-from orbit.agent.domain.run_images import refuse_unready
+from orbit.agent.domain.run_images import refuse_work
 from orbit.protocol import (
     CODER,
     INTERNAL,
@@ -49,6 +47,7 @@ from orbit.protocol import (
     Snapshot,
     TaskSpec,
 )
+from orbit.protocol.habitats import HABITAT_NOT_READY
 from orbit.protocol.pairs import (
     CONTRACT_INVALID,
     PAIR_NOT_DRAFT,
@@ -314,7 +313,7 @@ async def test_accepting_while_the_other_sides_habitat_isnt_ready_is_refused_nam
     outcome = await outcome_of(paired.api_connection, AcceptTask(task_id=mine.id))
 
     assert isinstance(outcome, CommandRefused)
-    unready = refuse_unready()
+    unready = refuse_work(HABITAT_NOT_READY)
     assert (outcome.code, outcome.message) == (
         unready.code,
         word_other_side_refusal("client", unready.message),
@@ -434,7 +433,8 @@ async def test_the_proposers_own_workspace_is_refused() -> None:
 
 
 async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
-    unproven = side("client", habitat=habitat_of("client", proven=False))
+    # No runtime, so nothing builds the habitat as the side opens.
+    unproven = side("client", habitat=habitat_of("client", proven=False), habitat_runtime=None)
 
     paired = await pairing(client=unproven)
 
@@ -446,7 +446,8 @@ async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
 
 
 async def test_a_proposer_whose_own_habitat_isnt_proven_is_refused() -> None:
-    unproven = side("api", habitat=habitat_of("api", proven=False))
+    # No runtime, so nothing builds the habitat as the side opens.
+    unproven = side("api", habitat=habitat_of("api", proven=False), habitat_runtime=None)
 
     paired = await pairing(api=unproven)
 
@@ -469,17 +470,6 @@ async def test_a_closing_side_has_no_open_session_and_is_refused() -> None:
 
     assert replies == [Reply(word_proposal_refusal(NO_OPEN_SESSION, "client"), is_error=True)]
     await api.host.close()
-
-
-async def test_with_habitats_off_the_planner_has_no_paired_tool_and_a_call_is_refused() -> None:
-    off = HabitatSettings()
-    paired = await pairing(api=side("api", habitats=off), client=side("client", habitats=off))
-
-    [launch, *_] = paired.api.launcher.launches
-    assert "propose_paired_task" not in launch.tools
-    assert "propose_task" in launch.tools
-    assert paired.replies == [Reply(word_proposal_refusal(HABITATS_OFF, "api"), is_error=True)]
-    await paired.close()
 
 
 async def test_an_invalid_contract_is_refused_saying_where() -> None:

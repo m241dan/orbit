@@ -1,16 +1,9 @@
 """Verification steps as processes: how to run one."""
 
 import asyncio
-import os
 
-from orbit.agent.application.ports import (
-    HostPlace,
-    Place,
-    Spawner,
-    SpawnOptions,
-    StepRunner,
-)
-from orbit.agent.domain.inherited_env import StepPlaceKind, choose_step_env
+from orbit.agent.application.ports import ContainerPlace, Spawner, SpawnOptions, StepRunner
+from orbit.agent.domain.inherited_env import STEP_ENV
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -24,15 +17,10 @@ from orbit.agent.external.processes import (
 )
 
 
-def choose_place_kind(place: Place) -> StepPlaceKind:
-    """The kind of place ``place`` is, as the step environment rule knows it."""
-    return StepPlaceKind.HOST if isinstance(place, HostPlace) else StepPlaceKind.CONTAINER
-
-
 def build_step_runner(spawner: Spawner) -> StepRunner:
-    """The step runner starting each step through ``spawner``, in the place it's given."""
+    """The step runner starting each step through ``spawner``, in the container it's given."""
 
-    async def run_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def run_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         """Run ``step`` in ``root`` in ``place``; returns how it came out with its combined
         stdout and stderr, or a line saying so when it failed without any: killed when SIGKILL
         ended it, whoever sent it. Whatever the step started is stopped when it ends, what left
@@ -52,17 +40,17 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
 
 
 async def _run(
-    spawner: Spawner, step: VerificationStep, root: str, place: Place
+    spawner: Spawner, step: VerificationStep, root: str, place: ContainerPlace
 ) -> tuple[int, bytes]:
     """``step``'s exit status and combined output, run through ``spawner`` in ``root`` in
-    ``place`` with no input: its streams interleaved where the spawner merges them, as the host
-    does, else its stdout followed by its stderr.
+    ``place`` with no input: its streams interleaved where the spawner merges them, else its
+    stdout followed by its stderr.
 
     Raises ``OSError`` when it can't start.
     """
     options = SpawnOptions(
         cwd=root,
-        env=choose_step_env(os.environ, choose_place_kind(place)),
+        env=dict(STEP_ENV),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,

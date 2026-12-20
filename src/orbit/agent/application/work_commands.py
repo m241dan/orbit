@@ -9,7 +9,7 @@ from typing import Protocol, assert_never
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.failures import command_failure
-from orbit.agent.application.lane_runner import Lanes, is_always_ready
+from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.message_files import MessageFiles, decode_message
@@ -17,8 +17,6 @@ from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
-from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine
@@ -31,7 +29,12 @@ from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.run_images import check_role_work, is_exempt_trigger, refuse_unready
+from orbit.agent.domain.run_images import (
+    check_role_work,
+    find_no_refusal,
+    is_exempt_trigger,
+    refuse_work,
+)
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
@@ -65,6 +68,7 @@ from orbit.protocol import (
     TaskState,
     UpdateSettings,
 )
+from orbit.protocol.habitats import WorkRefusal
 from orbit.tracing import Span, current_span, use_span
 
 WorkCommand = (
@@ -131,20 +135,18 @@ class _NoPlannerWait:
 
 @dataclass(frozen=True)
 class CommandParts:
-    """What the work commands act on: the session's ``settings``, the ``events`` it publishes
-    into, its ``tasks``, its conversational roles' ``seats``, the work lane's ``turns``, its
-    review ``lane``, if any, the ``desk`` running its
-    agents and the ``startup`` check, if any; ``save`` saves the session and ``reviews_changed``
-    saves its review state; the agents' calls held for approval are in ``tool_calls``; the
-    session's ``gate`` says whether another orbit owns the
-    repository; its ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs,
-    if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
-    hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; the
-    planner's ``wait`` to carry on a cut-off turn hears what the user did; the ``clock``
-    dates the files messages carry, by the UTC day they arrive; ``ready`` says whether
-    work of a role, or of every role but those exempt when none is named, may start, as the
-    repository's habitat allows; and the ``pairs`` are told of each draft accepted or
-    removed."""
+    """What the work commands act on: the session's ``settings``, the ``events`` it publishes into,
+    its ``tasks``, its conversational roles' ``seats``, the work lane's ``turns``, its review
+    ``lane``, if any, the ``desk`` running its agents, if any; ``save`` saves the session and
+    ``reviews_changed`` saves its review state; the agents' calls held for approval are in
+    ``tool_calls``; the session's ``gate`` says whether another orbit owns the repository; its
+    ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs, if any, are cancelled
+    as agents are; the ``holds`` on merges, if any, are released by hand; the ``triggers`` engine,
+    if any, fires a trigger on ``manual`` by hand; the planner's ``wait`` to carry on a cut-off turn
+    hears what the user did; the ``clock`` dates the files messages carry, by the UTC day they
+    arrive; ``find_refusal`` gives why work of a role, or of every role but those exempt when none
+    is named, may not start, as the workspace and its habitat stand, none if it may; and the
+    ``pairs`` are told of each draft accepted or removed."""
 
     settings: SessionSettings
     events: EventSink
@@ -153,7 +155,6 @@ class CommandParts:
     turns: WorkTurns
     lane: ReviewLane | None
     desk: AgentDesk | None
-    startup: StartupCheck | None
     save: Callable[[], Awaitable[None]]
     reviews_changed: Callable[[], Awaitable[None]]
     tool_calls: ToolCallApprovals
@@ -164,7 +165,7 @@ class CommandParts:
     triggers: TriggerEngine | None = None
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
     clock: Callable[[], datetime] = read_utc_clock
-    ready: Callable[[str | None], bool] = is_always_ready
+    find_refusal: Callable[[str | None], WorkRefusal | None] = find_no_refusal
     pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
 
 
@@ -176,8 +177,9 @@ class WorkCommands:
     added, accepted or edited into a disabled role is refused, as is a trigger whose role is
     disabled, one added or edited with a model its role's runtime doesn't take, as are a
     conversational role's settings, and one added or edited naming a skill that isn't one. Work
-    the repository's habitat isn't ready for is refused: a task added or accepted, a run of the
-    tasks, a trigger fired, or a message to a conversational role, but for the exempt roles'."""
+    the workspace or its habitat isn't ready for is refused: a task added or accepted, a run of
+    the tasks, a trigger fired, or a message to a conversational role, but in a git repository
+    for the exempt roles'."""
 
     def __init__(self, parts: CommandParts) -> None:
         self._parts = parts
@@ -404,7 +406,7 @@ class WorkCommands:
     async def _handle_tasks(self, command: AddTask | RunTasks | ReleaseHold) -> None:
         match command:
             case AddTask(task=task):
-                check_role_work(self._roles(), task.role, self._parts.ready)
+                check_role_work(self._roles(), task.role, self._parts.find_refusal)
                 self._check_model(task.role, task.settings)
                 self._check_skills(task)
                 await self._parts.tasks.change(lambda board: board.add(task))
@@ -449,7 +451,7 @@ class WorkCommands:
         accepted too, and is refused, changing neither, if the other side would be."""
         draft = self._parts.tasks.board.find(task_id)
         if draft is not None and draft.status == "draft":
-            check_role_work(self._roles(), draft.task.role, self._parts.ready)
+            check_role_work(self._roles(), draft.task.role, self._parts.find_refusal)
             await self._parts.pairs.check_accept(task_id)
 
         def accept(board: TaskBoard) -> TaskState:
@@ -465,7 +467,7 @@ class WorkCommands:
         ready for it, that role's runtime takes its model and each of its skills is one, and
         start it if its lane starts by itself. An edited task in a review batch has to finish
         again before the batch does."""
-        check_role_work(self._roles(), task.role, self._parts.ready)
+        check_role_work(self._roles(), task.role, self._parts.find_refusal)
         self._check_model(task.role, task.settings)
         self._check_skills(task)
         lane = self._parts.lane
@@ -563,9 +565,10 @@ class WorkCommands:
 
     def _check_ready(self, role: str | None) -> None:
         """Refuse work of ``role``, or of every role but those exempt when none is named, while
-        the repository's habitat isn't ready for it."""
-        if not self._parts.ready(role):
-            raise refuse_unready()
+        the workspace or its habitat isn't ready for it."""
+        reason = self._parts.find_refusal(role)
+        if reason is not None:
+            raise refuse_work(reason)
 
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in or set ``manual = true``, or whose configured
@@ -584,10 +587,10 @@ class WorkCommands:
             self._check_reviews(command.trigger)
 
     async def _cancel_agent(self, agent_id: str) -> None:
-        """Stop the startup check, a set's run, or the task of an agent in a lane that starts by
-        itself, on its own; any other agent's work, like ctrl+s."""
+        """Stop a set's run, or the task of an agent in a lane that starts by itself, on its own;
+        any other agent's work, like ctrl+s."""
         sets = self._parts.sets
-        if self._cancel_startup(agent_id) or (sets is not None and sets.cancel(agent_id)):
+        if sets is not None and sets.cancel(agent_id):
             return
         desk = self._parts.desk
         agent = desk.find(agent_id) if desk else None
@@ -606,15 +609,6 @@ class WorkCommands:
             seat.cancel()
         else:
             self._parts.turns.hold()
-
-    def _cancel_startup(self, agent_id: str) -> bool:
-        """Cancel the startup check if it's agent ``agent_id`` and still running; returns
-        whether it was."""
-        startup = self._parts.startup
-        if agent_id != STARTUP_AGENT or startup is None or not startup.running:
-            return False
-        startup.cancel()
-        return True
 
     def _check_reviews(self, trigger: str) -> None:
         """Refuse the built-in ``trigger``, a review, without reviews."""

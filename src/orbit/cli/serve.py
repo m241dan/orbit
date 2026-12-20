@@ -59,7 +59,6 @@ from orbit.cli.options import (
     ToolsOption,
     UsageOption,
     WebOption,
-    WorktreeOption,
 )
 from orbit.cli.runtimes import given_runtime
 from orbit.cli.served import Added, serve_workspaces
@@ -79,7 +78,6 @@ def serve(
     tools: ToolsOption = None,
     web: WebOption = None,
     runtime: RuntimeOption = None,
-    worktree: WorktreeOption = True,
     review: ReviewOption = True,
     usage: UsageOption = True,
     profile: ProfileOption = None,
@@ -117,7 +115,7 @@ def serve(
         token_file = TokenFile(user_config)
         token = _frontend_token(token_file, settings)
         runtime = given_runtime(runtime)
-        flags = Backend(model, tools, web, worktree, review, usage, False, None, runtime)
+        flags = Backend(model, tools, web, review, usage, False, None, runtime)
         clone_dir = _clone_dir(settings, state_dir)
         run = TelemetryRun("orbit-serve", user_config, state_dir, os.environ)
         collector = find_agent_collector(run)

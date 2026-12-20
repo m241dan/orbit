@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Where tasks run
-description: The coder's worktree under .git/orbit that agents work in apart from your checkout, the base it catches up with, and the setup command that readies it.
+description: The coder's checkout of the workspace's mirror that agents work in apart from your checkout, the base it catches up with, the setup command that readies it, and the refusal of all work outside a git repository.
 covers:
   - src/orbit/agent/external/git_tree.py
   - src/orbit/agent/external/checkout_tree.py
@@ -16,47 +16,33 @@ covers:
 
 # Where tasks run
 
-Inside a git repository, agents don't touch your checkout. The coder, and any role whose
-`workspace` is `worktree`, works in orbit's own worktree, `.git/orbit/coder` on the branch
-`orbit/coder` (inside `.git`, so your checkout never sees it), and the verification steps run there
-too. Other roles' agents work where their `workspace` says: in a snapshot of the base, in an empty
-temporary directory, in your checkout, read in place, or, for a `copy` role such as the
-experimenter or the habitat builder, in a writable copy of the base (see
-[Where a role works](../configuration/role-workspaces.md)). That worktree, the
-snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
-in, and the copies' worktrees under `.git/orbit/copies`, a conversational role's kept across its
-turns, are all orbit keeps under `.git/orbit`. It adds, removes, prunes and lists a repository's
-worktrees one command at a time, as git fails on one while another is registering or removing a
-worktree, across all the sessions one orbit runs (the lock lives in that orbit's process, so a
-second orbit on the repository, such as a read-only one, doesn't share it); saved sessions live in the store (see
-[Saving sessions](../sessions/saving.md)).
+Agents run in habitats, never on the host, and only in a git repository (see
+[Habitat settings](../habitats/settings.md)). The coder's tree is the mirror checkout
+`<state>/checkouts/<workspace-id>/coder` in orbit's state directory, on its own `orbit/coder`
+branch (`CheckoutCoderTree`, `orbit.agent.external.checkout_tree`; see
+[Mirrors and checkouts](../habitats/mirrors.md)), and your checkout is never touched. Other
+roles' agents work where their `workspace` says, in checkouts of the mirror too (see
+[Where a role works](../configuration/role-workspaces.md)).
 
-Files the verification steps create that git doesn't ignore are added to the repository's
-`.git/info/exclude`, sorted, under the comment `# Created by orbit's verification checks:`, each
-once; an exclude file that already lists them all is left as it is.
-
-## With habitats enabled
-
-With [`[habitats] enabled`](../habitats/settings.md) on, the coder's tree is instead the mirror
-checkout `<state>/checkouts/<workspace-id>/coder` in orbit's state directory, on its own
-`orbit/coder` branch (`CheckoutCoderTree`, `orbit.agent.external.checkout_tree`; see
-[Mirrors and checkouts](../habitats/mirrors.md)). It's kept between tasks as the worktree is, so
-it catches up with the base, puts leftover changes aside in its own stash, runs the setup
-command (recording it in its `.git/coder.synced`) and adds files the checks create to its own
-`.git/info/exclude`, all as the worktree does; nothing in it names your repository. Reading the
-repository's history, snapshots and copies stay on your repository, as without habitats; the
-checkout's `orbit/coder` is fetched into it under `refs/orbit/coder` whenever it moves, and its
+The checkout is kept between tasks: it catches up with the base, puts leftover changes aside in
+its own stash, runs the setup command (recording it in its `.git/coder.synced`) and adds files
+the checks create, sorted, to its own `.git/info/exclude` under the comment
+`# Created by orbit's verification checks:`, each once; nothing in it names your repository.
+Reading the repository's history, snapshots and copies stays on your repository, through the
+`GitCoderTree` the checkout delegates to, which adds, removes, prunes and lists the repository's
+worktrees under `.git/orbit` one command at a time, as git fails on one while another is
+registering or removing a worktree, across all the sessions one orbit runs. The checkout's
+`orbit/coder` is fetched into your repository under `refs/orbit/coder` whenever it moves, and its
 `HEAD` under `refs/orbit/coder-head`, so the commits of work not yet landed are read there too,
-wherever the agent left the checkout's `HEAD`. The
-workspace must still be a git work tree, and `--no-worktree` still turns the coder's tree off.
+wherever the agent left the checkout's `HEAD`.
 
-Turning the switch on starts a fresh checkout at the base: work the worktree held back, commits
-left on your repository's `orbit/coder` and its stashes, stays in your repository, untouched,
-and the notes shown as a frontend attaches still report it beside the checkout's own unmerged
-commits and stashes. The checkout's notes name it, and the command that lists its stashes
-(`git -C <checkout> stash list`), so they can't be taken for your repository's. Those notes count the checkout's commits against the base it last fetched,
-fetching again only when your base branch has moved since, so attaching doesn't sync the mirror
-each time.
+Work an earlier orbit's worktree held back, commits left on your repository's `orbit/coder` and
+its stashes, stays in your repository, untouched, and the notes shown as a frontend attaches
+still report it beside the checkout's own unmerged commits and stashes. The checkout's notes name
+it, and the command that lists its stashes (`git -C <checkout> stash list`), so they can't be
+taken for your repository's. Those notes count the checkout's commits against the base it last
+fetched, fetching again only when your base branch has moved since, so attaching doesn't sync
+the mirror each time.
 
 ## The base and the setup command
 
@@ -71,18 +57,15 @@ command = ["uv", "sync", "--frozen"]
 watch = ["uv.lock"]   # rerun when any of these files change
 ```
 
-The startup check's and the sets' snapshots are set up with the same command first (see
-[The startup check](../verification/startup-check.md) and
+The sets' runs are set up with the same command first (see
 [Check sets](../verification/check-sets.md)). A landing that changes `[setup]` sets up worktrees
 with the new command from the next task on (see
 [Checks reloaded on landing](../verification/reloading-checks.md)).
 
-## Without a worktree
+## Outside a git repository
 
-Outside a git repository, or with `--no-worktree`, agents work in the current directory and nothing
-is committed.
-
-At the workspace level `shell` an agent can still run commands outside its worktree; the worktree
-keeps your checkout out of its way, it doesn't sandbox it.
+A plain directory can still be opened and browsed, but every agent and check there is refused
+with `Orbit runs agents only in git repositories; run git init here.`, as habitats work from a
+mirror of a repository; there's no `--worktree` flag any more.
 
 How a task's work leaves the worktree for your branch is in [How work lands](landing.md).

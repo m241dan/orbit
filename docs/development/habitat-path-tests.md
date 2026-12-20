@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Tests on the habitat path
-description: How the suite runs agents and steps with habitats on, through LocalRuntime, the local stand-in HabitatRuntime, and a habitat seeded proven, the shared factories that build hosts, desks and backends that way, the contract tests the runtimes share, and the opt-out for tests of host-path code.
+description: How the suite runs agents and steps in habitats, through LocalRuntime, the local stand-in HabitatRuntime, and a habitat seeded proven, the shared factories that build hosts, desks and backends that way, the contract tests the runtimes share, and the CLI's stand-in runner.
 covers:
   - tests/local_runtime.py
   - tests/habitat_path.py
@@ -12,10 +12,10 @@ covers:
 
 # Tests on the habitat path
 
-Orbit is moving to run every agent and every check in a habitat, with no host mode left (plan
-00088, decision 16). The suite gets there first: the shared factories build what they make on the
-habitat path, and tests that run agents and steps do so through a stand-in runtime that runs
-commands on the machine running the tests, a test double only.
+Orbit runs every agent and every check in a habitat, with no host mode (plan 00088, decisions
+14 and 16). The shared factories build what they make on the habitat path, and tests that run
+agents and steps do so through a stand-in runtime that runs commands on the machine running the
+tests, a test double only.
 
 ## LocalRuntime
 
@@ -40,8 +40,8 @@ command reporting what it prints and how it exits, on `LocalRuntime`, `FakeBuild
 `tests/batch_runner_fakes.py` and `tests/session_builders.py` build on the habitat path unless a
 test names `habitats` itself:
 
-- habitats enabled (`LOCAL_HABITATS` in `tests/habitat_path.py`), the runtime `LocalRuntime` and
-  checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
+- the habitats settings `LOCAL_HABITATS` in `tests/habitat_path.py`, the runtime `LocalRuntime`
+  and checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
 - a store, the test's or a fresh `FakeStore`, keeping the workspace's habitat seeded `proven` on
   the slice `local`, detected from the tree as it stands, so nothing builds as a host opens; a
   fake tree tracks a root `Dockerfile` at its base, as a repository whose habitat is proven
@@ -50,11 +50,12 @@ test names `habitats` itself:
   workspace made from checkouts of the mirror, the gateway reaching orbit from a host on a port
   of its own (`PortedHost`), and `fetch_page`, which refuses every page.
 
-What changes there is the habitat path's decided behaviour: the habitat's proof in place of the
-startup check, a step's environment only `NO_COLOR=1` beside its image's, roles working in
-checkouts of the mirror, the habitat's tools granted, and a landing's habitat check. A test waits
-for the habitat's detection, with `counted_on`, before it runs a set or arms a tree failure meant
-for later.
+A test waits for the habitat's detection, with `counted_on`, before it runs a set or arms a tree
+failure meant for later. A test that names `habitats` itself builds the rest of the habitat path
+itself too; a host it gives no habitat checkouts is a plain directory's, whose work orbit refuses.
 
-A test of host-path code opts out with `habitats=HOST_PATH`; `tests/habitat_path.py` lists those
-still on it, each code the next step of plan 00088 deletes.
+## The CLI's runner
+
+Every command that runs agents asks the runner first, and exits when none answers. An autouse
+fixture in `tests/conftest.py` has the CLI reach its runner through a fresh `LocalRuntime`, so
+every CLI test starts; the tests of the runner check put the real `RunnerClient` back.

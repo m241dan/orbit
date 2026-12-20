@@ -13,14 +13,15 @@ from orbit.agent import (
     ControlPlane,
     HostParts,
     PathKind,
-    Verification,
     WorkspaceHost,
     WorkspaceUnavailable,
 )
 from orbit.agent.application.outbox import SEQ_BLOCK
+from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.workspaces import LOCAL_ONLY
 from orbit.protocol import (
     BUSY,
+    CODER,
     INTERNAL,
     INVALID,
     UNKNOWN,
@@ -40,10 +41,9 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     HELLO,
-    STEP,
     FakeStore,
-    Steps,
     agents_for,
+    board_of,
     install_greeting,
     logged_with_traceback,
 )
@@ -60,6 +60,7 @@ from tests.plane_fakes import (
     workspace,
 )
 from tests.server_fakes import TASK
+from tests.session_builders import START_DRAFT
 from tests.waiting import eventually
 
 
@@ -140,25 +141,28 @@ async def test_adding_a_workspace_serves_it_and_sends_the_catalog_listing_it() -
     assert source.opened == ["/src/c"]
 
 
-async def test_a_workspace_added_opens_its_latest_session_and_runs_its_startup_check() -> None:
-    steps = Steps(True)
+async def test_a_workspace_added_opens_its_latest_session_raising_session_started() -> None:
+    draft = Trigger(on="session_started", role=CODER, prompt="Fix the setup.", draft=True)
+    made: list[WorkspaceHost] = []
 
-    class Checked(FakeSource):
+    class Opening(FakeSource):
         def make(self, name: str) -> WorkspaceHost:
-            return WorkspaceHost(
+            agents, _ = agents_for(root=f"/src/{name}", triggers={START_DRAFT: draft})
+            host = WorkspaceHost(
                 HostParts(
-                    verification=Verification(steps),
-                    agents=agents_for(root=f"/src/{name}", task_checks=(STEP,))[0],
-                    check_at_startup=True,
+                    agents=agents,
+                    opens_session=True,
                     workspace=f"/src/{name}",
                     workspace_id=name,
                 )
             )
+            made.append(host)
+            return host
 
-    plane = ControlPlane(workspaces=Checked())
+    plane = ControlPlane(workspaces=Opening())
     connection = await welcomed(plane)
     await say(connection, "add", AddWorkspace(path="/src/c"))
-    await eventually(lambda: steps.runs == [STEP.name])
+    await eventually(lambda: [t.status for t in board_of(made[0]).tasks] == ["draft"])
     await plane.close()
 
 

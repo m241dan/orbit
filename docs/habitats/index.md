@@ -1,8 +1,8 @@
 # Habitats
 
-- [Habitat settings](settings.md): `[habitats] enabled` in your `config.toml`, the experimental
-  switch, off by default, that runs agents' work in containers, in trees made from a mirror of
-  each repository.
+- [Habitat settings](settings.md): `[habitats]` in your `config.toml`, where agents' work always
+  runs, in containers, in trees made from a mirror of each repository, and the runner every
+  command that runs agents needs.
 - [The project's habitat table](../configuration/project-config.md#the-habitat): `[habitat]`
   in a project's `.orbit/config.toml`, naming the Dockerfile and build stage its habitat is built
   from, the paths whose changes mean a rebuild and the hosts its builds and runs may reach.

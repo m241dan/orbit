@@ -1,7 +1,7 @@
-"""A background check run, the workflow the startup check and the named sets' runs share: shown
-as a ``checker`` agent from its start to its exit, its steps' progress shown as they run, its
-setup and then its steps run holding one check run's slot, and its end, cancelled, broken by
-git or finished, told as the agent's exit reason.
+"""A background check run, the workflow of the named sets' runs: shown as a ``checker`` agent from
+its start to its exit, its steps' progress shown as they run, its setup and then its steps run
+holding one check run's slot, and its end, cancelled, broken by git or finished, told as the
+agent's exit reason.
 
 What a run checks and how it reports what it found are its owner's; so is its wording.
 """
@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from orbit.agent.application.check_slots import CheckSeat
-from orbit.agent.application.ports import Publish, StepRunner, TreeFailed
+from orbit.agent.application.ports import Publish, RunStep, TreeFailed
 from orbit.agent.application.verifier import Failure, first_failure, retry_kills
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.verification import (
@@ -43,10 +43,10 @@ class CheckRunSite:
     one ``set_up`` builds, if given, else ``runner``'s; publishing with ``publish``; and holding
     a check run's slot at ``seat`` from its setup to its last step."""
 
-    runner: Callable[[], StepRunner]
+    runner: Callable[[], RunStep]
     publish: Publish
     seat: CheckSeat
-    set_up: Callable[[], StepRunner] | None = None
+    set_up: Callable[[], RunStep] | None = None
 
 
 @dataclass(frozen=True)
@@ -137,7 +137,7 @@ class CheckRun:
                     return failure
             return await first_failure(self._steps, runner, root, self._set_step)
 
-    def _add_retries(self, run_step: StepRunner) -> StepRunner:
+    def _add_retries(self, run_step: RunStep) -> RunStep:
         """The runner ``run_step`` becomes, running a step the system killed again, as
         :func:`retry_kills` says."""
         return retry_kills(run_step, self._site.seat.alone, self._site.publish)

@@ -6,15 +6,16 @@ import asyncio
 import contextlib
 import os
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import RunningProcess
+from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
 from orbit.agent.application.tasks import make_id
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
+    UNHOUSED,
     CliCommand,
     Conversations,
     Crashed,
@@ -23,9 +24,9 @@ from orbit.agent.external.cli_turns import (
     followed,
     started,
 )
-from orbit.agent.external.processes import HostSpawner
 from orbit.protocol import AssistantMessage, Event, TurnFinished
 from tests.process_checks import DETACHED, gone
+from tests.spawner_fakes import spawn_here
 
 HINT = "Is the CLI installed?"
 END = "end"
@@ -34,14 +35,25 @@ READY = "import time; print('ready', flush=True); time.sleep(60)"
 """A CLI that says it's ready, then runs until stopped."""
 
 
+class HereSpawner:
+    """Starts each command here, in the directory its options name, as the runner would in the
+    container its place names."""
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
+        return spawn_here(command, options)
+
+
 def python(tmp_path: Path, code: str) -> CliCommand:
-    """A CLI running the Python ``code`` in ``tmp_path``."""
+    """A CLI running the Python ``code`` in ``tmp_path``, in a container there."""
     return CliCommand(
         (sys.executable, "-c", code),
         dict(os.environ),
         str(tmp_path),
         HINT,
         process_tag=make_id(),
+        place=ContainerPlace("c1", str(tmp_path)),
     )
 
 
@@ -63,7 +75,7 @@ def crash(status: int, stderr: str) -> Crashed:
 async def turn(command: CliCommand) -> list[Event]:
     """The events of a turn of ``command``'s CLI, run as the runners run theirs."""
     async with contextlib.AsyncExitStack() as stack:
-        process = await started(stack, HostSpawner(), command, asyncio.subprocess.DEVNULL)
+        process = await started(stack, HereSpawner(), command, asyncio.subprocess.DEVNULL)
         return [event async for event in followed(process, said, crash)]
 
 
@@ -110,7 +122,7 @@ async def test_a_crash_is_what_the_runner_makes_of_its_status_and_stderr(tmp_pat
     code = "import sys; sys.stderr.write('  gone  \\n'); sys.exit(4)"
     async with contextlib.AsyncExitStack() as stack:
         process = await started(
-            stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
+            stack, HereSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
         )
         with pytest.raises(RuntimeError, match=r"^status 4, stderr 'gone'$"):
             [event async for event in followed(process, said, unreachable)]
@@ -164,9 +176,19 @@ async def test_a_stderr_tail_of_no_reader_is_empty() -> None:
 async def test_a_missing_cli_fails_to_start_with_the_runners_hint(tmp_path: Path) -> None:
     missing = str(tmp_path / "no-such-cli")
     with pytest.raises(RuntimeError) as raised:
-        await turn(CliCommand((missing,), {}, str(tmp_path), HINT, process_tag=make_id()))
+        place = ContainerPlace("c1", str(tmp_path))
+        await turn(
+            CliCommand((missing,), {}, str(tmp_path), HINT, process_tag=make_id(), place=place)
+        )
     assert not isinstance(raised.value, Crashed)
     assert str(raised.value) == f"Could not start {missing!r}: no such program. {HINT}"
+
+
+async def test_a_cli_no_container_houses_is_refused_unstarted(tmp_path: Path) -> None:
+    command = CliCommand((sys.executable, "-c", "pass"), {}, str(tmp_path), HINT, process_tag="t")
+    with pytest.raises(RuntimeError) as raised:
+        await turn(command)
+    assert str(raised.value) == UNHOUSED
 
 
 async def test_a_cli_with_no_directory_to_run_in_fails_to_start_saying_so(tmp_path: Path) -> None:
@@ -182,7 +204,7 @@ async def test_a_cli_started_with_its_stdin_piped_reads_what_its_sent(tmp_path: 
     code = f"import sys; print(sys.stdin.read()); print({END!r})"
     async with contextlib.AsyncExitStack() as stack:
         process = await started(
-            stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.PIPE
+            stack, HereSpawner(), python(tmp_path, code), asyncio.subprocess.PIPE
         )
         assert process.stdin
         process.stdin.write(b"hello")
@@ -206,7 +228,7 @@ class Running:
         """Run the turn until the CLI exits or the turn is cancelled."""
         async with contextlib.AsyncExitStack() as stack:
             self.process = await started(
-                stack, HostSpawner(), self.command, asyncio.subprocess.DEVNULL
+                stack, HereSpawner(), self.command, asyncio.subprocess.DEVNULL
             )
             async for _ in followed(self.process, self._said, crash):
                 pass
@@ -251,7 +273,7 @@ async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path:
     with pytest.raises(Crashed):
         async with contextlib.AsyncExitStack() as stack:
             process = await started(
-                stack, HostSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
+                stack, HereSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
             )
             async for event in followed(process, said, crash):
                 events.append(event)

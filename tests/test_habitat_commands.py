@@ -21,7 +21,6 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
-    HABITATS_OFF,
     NO_HABITAT_DOCKERFILE,
     word_habitat_refusal,
 )
@@ -34,12 +33,10 @@ from tests.agent_fakes import (
     habitat_building,
     refused,
     send,
-    session_for,
     until_marked,
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import built, opening, states, tree_tracking
-from tests.habitat_path import HOST_PATH
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -60,15 +57,6 @@ async def answer_to(session: WorkspaceHost, command: BuildHabitat) -> list[Event
 def outcomes(events: list[Event]) -> list[Event]:
     """The outcomes among ``events`` of the commands :func:`send` sent."""
     return [event for event in events if _answers(event)]
-
-
-async def test_with_habitats_off_a_build_is_refused_saying_how_to_enable_them() -> None:
-    session, _, _ = session_for(workspace_id="w1", habitats=HOST_PATH)
-
-    events = await answer_to(session, BUILD_W1)
-
-    assert events[-1] == refused(NOT_CONFIGURED, word_habitat_refusal(HABITATS_OFF))
-    await session.close()
 
 
 async def test_a_workspace_without_a_dockerfile_refuses_a_build() -> None:

@@ -10,7 +10,7 @@ from typing import Any
 
 from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import (
-    Place,
+    ContainerPlace,
     StoreFailed,
 )
 from orbit.agent.application.set_runs import SetRuns
@@ -201,7 +201,7 @@ def gated_snapshot() -> tuple[asyncio.Event, Any]:
     """A gate, and steps that pass, those in a snapshot once the gate is set."""
     gate = asyncio.Event()
 
-    async def runner(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def runner(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         if root == SNAPSHOT:
             await gate.wait()
         return StepPassed("ok")
@@ -261,7 +261,7 @@ async def test_the_snapshot_shows_a_sets_run_until_a_task_takes_the_panel_over()
 
 
 async def test_the_snapshot_carries_a_failing_sets_output_as_its_panel_does() -> None:
-    async def survived(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def survived(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         return step_outcome(step != MUTATION, "3 mutants survived")
 
     session, _, _ = session_for(**with_slow(survived), tree=FakeTree())

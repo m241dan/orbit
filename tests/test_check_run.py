@@ -1,6 +1,6 @@
-"""The check run the startup check and the sets' runs share: its start and exit as a checker,
-its exit reason when cancelled, broken by git or finished, its steps' progress, and its setup
-and steps run in one hold of a check slot."""
+"""The check run of the sets' runs: its start and exit as a checker, its exit reason when
+cancelled, broken by git or finished, its steps' progress, and its setup and steps run in one
+hold of a check slot."""
 
 import asyncio
 
@@ -9,7 +9,8 @@ import pytest
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import (
-    Place,
+    ContainerPlace,
+    RunStep,
     StepRunner,
     TreeFailed,
 )
@@ -37,8 +38,22 @@ WORDING = CheckWording("Check cancelled.", "The check")
 Found = Failure | Killed | None
 
 
+PLACE = ContainerPlace("c1", "/work")
+"""The container the run's steps are played in."""
+
+
+def placed(steps: StepRunner) -> RunStep:
+    """``steps``, each played in :data:`PLACE`."""
+
+    async def run(step: VerificationStep, root: str) -> StepOutcome:
+        return await steps(step, root, PLACE)
+
+    return run
+
+
 class Run:
-    """A check run of ``LINT`` and ``TESTS`` as agent ``check``, its steps played by ``steps``,
+    """A check run of ``LINT`` and ``TESTS`` as agent ``check``, its steps played by ``steps``
+    in :data:`PLACE`,
     holding a slot of ``slots``, recording what it publishes, the statuses it shows and what it
     reports."""
 
@@ -48,7 +63,7 @@ class Run:
         self.reported: list[Found] = []
         self.slots = slots or CheckSlots()
         seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND)
-        site = CheckRunSite(lambda: steps, self.publish, seat)
+        site = CheckRunSite(lambda: placed(steps), self.publish, seat)
         self.run = CheckRun("check", (LINT, TESTS), site, self.show)
 
     async def publish(self, event: Event) -> None:
@@ -158,7 +173,7 @@ async def test_a_run_holds_one_check_slot_from_its_setup_to_its_last_step() -> N
     waiting: list[asyncio.Task[bool]] = []
     taken: list[tuple[int, bool]] = []
 
-    async def watch(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def watch(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
         if not waiting:  # Another run asks for the slot as the setup runs.
             waiting.append(asyncio.create_task(slots.acquire("other", "s")))
             await eventually(lambda: slots.waiting == 1)

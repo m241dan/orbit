@@ -1,7 +1,7 @@
-"""Running verification steps where the habitat says: on the host while habitats are off, else
-each in a fresh container from the proven slice's digest, on the workspace's run network with
-the variables sending its traffic through the gateway's proxy, stopped once it ends, or refused
-while the habitat was never proven."""
+"""Running verification steps where the habitat says: each in a fresh container from the proven
+slice's digest, on the workspace's run network with the variables sending its traffic through the
+gateway's proxy, stopped once it ends, or refused while the habitat was never proven or there's no
+site, as in a plain directory."""
 
 import asyncio
 from collections.abc import Mapping
@@ -10,15 +10,15 @@ from dataclasses import dataclass, field, replace
 import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.ports import ContainerPlace, HostPlace, RuntimeFailed
+from orbit.agent.application.ports import ContainerPlace, RuntimeFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
+    NOT_A_REPOSITORY_MESSAGE,
     NOT_READY_MESSAGE,
     DigestSteps,
-    HostSteps,
     StepsRefused,
 )
 from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
@@ -60,11 +60,11 @@ def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) 
     )
 
 
-def test_steps_run_on_the_host_without_a_site() -> None:
-    assert StepImages().choose_image() == HostSteps()
+def test_steps_are_refused_without_a_site_as_outside_a_git_repository() -> None:
+    assert StepImages().choose_image() == StepsRefused(NOT_A_REPOSITORY_MESSAGE)
 
 
-def test_steps_containers_are_limited_as_their_site_says_and_none_on_the_host() -> None:
+def test_steps_containers_are_limited_as_their_site_says_and_none_without_one() -> None:
     assert images_of(FakeBuildRuntime()).memory == convert_megabytes(4096)
     assert StepImages().memory is None
 
@@ -76,20 +76,11 @@ def test_the_image_follows_the_habitat_record() -> None:
     assert images_of(runtime, None).choose_image() == StepsRefused(NOT_READY_MESSAGE)
 
 
-async def test_a_host_step_runs_in_the_place_it_is_given() -> None:
-    steps = PlacedSteps()
-
-    outcome = await StepImages().make_runner(steps, HostSteps())(LINT, CHECKOUT, HostPlace())
-
-    assert outcome == StepPassed("ok")
-    assert steps.runs == [StepRun("Lint", CHECKOUT, HostPlace())]
-
-
 async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_it_ends() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
 
-    outcomes = [await run(step, CHECKOUT, HostPlace()) for step in (LINT, TESTS)]
+    outcomes = [await run(step, CHECKOUT) for step in (LINT, TESTS)]
 
     assert outcomes == [StepPassed("ok"), StepPassed("ok")]
     assert steps.runs == [
@@ -113,7 +104,7 @@ async def test_a_steps_container_is_labelled_as_a_run_of_its_sites_orbit() -> No
     )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
-    await run(LINT, CHECKOUT, HostPlace())
+    await run(LINT, CHECKOUT)
 
     [(_, spec)] = runtime.started
     assert spec.labels[STARTED_BY_LABEL] == "chat-1"
@@ -126,7 +117,7 @@ async def test_a_steps_container_is_a_checks_asking_for_its_sites_test_access() 
     )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
-    await run(LINT, CHECKOUT, HostPlace())
+    await run(LINT, CHECKOUT)
 
     [(_, spec)] = runtime.started
     assert (spec.kind, spec.test_access) == ("check", "test-podman")
@@ -136,7 +127,7 @@ async def test_a_steps_container_asks_for_no_test_podman_by_default() -> None:
     runtime = FakeBuildRuntime()
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
-    await run(LINT, CHECKOUT, HostPlace())
+    await run(LINT, CHECKOUT)
 
     [(_, spec)] = runtime.started
     assert (spec.kind, spec.test_access) == ("check", "none")
@@ -146,7 +137,7 @@ async def test_a_set_up_step_mounts_its_checkout_writable() -> None:
     runtime = FakeBuildRuntime()
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable")
 
-    await run(LINT, CHECKOUT, HostPlace())
+    await run(LINT, CHECKOUT)
 
     [(_, spec)] = runtime.started
     assert spec.binds[0] == BindMount(CHECKOUT, CHECKOUT, "writable")
@@ -156,7 +147,7 @@ async def test_a_step_whose_container_fails_to_start_fails_with_the_runtimes_mes
     runtime, steps = FakeBuildRuntime(start_failure="no such image"), PlacedSteps()
     run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
 
-    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed("no such image")
+    assert await run(LINT, CHECKOUT) == StepFailed("no such image")
     assert (steps.runs, runtime.stopped) == ([], [])
 
 
@@ -165,7 +156,7 @@ async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_re
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
     with use_span(EventSpan("check")) as span:
-        outcome = await run(LINT, CHECKOUT, HostPlace())
+        outcome = await run(LINT, CHECKOUT)
 
     assert outcome == StepPassed("ok")
     assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "podman went away"})]
@@ -174,7 +165,7 @@ async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_re
 async def test_a_step_cancelled_as_its_container_starts_stops_the_container_started() -> None:
     runtime, steps = GatedStartRuntime(), PlacedSteps()
     run = images_of(runtime).make_runner(steps, DigestSteps("sha256:a"))
-    running = asyncio.ensure_future(run(LINT, CHECKOUT, HostPlace()))
+    running = asyncio.ensure_future(run(LINT, CHECKOUT))
     await asyncio.wait_for(runtime.starting.wait(), 5)
 
     running.cancel()
@@ -190,7 +181,7 @@ async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     run = images_of(runtime, None).make_runner(steps, StepsRefused(NOT_READY_MESSAGE))
 
-    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed(NOT_READY_MESSAGE)
+    assert await run(LINT, CHECKOUT) == StepFailed(NOT_READY_MESSAGE)
     assert (steps.runs, runtime.started) == ([], [])
 
 
@@ -209,7 +200,7 @@ async def test_a_step_container_runs_on_the_run_network_with_the_sites_proxy_var
     proxied = replace(site, find_env=find_proxied_env)
     run = StepImages(proxied).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
-    await run(LINT, CHECKOUT, HostPlace())
+    await run(LINT, CHECKOUT)
 
     [(_, spec)] = runtime.started
     assert (spec.network, dict(spec.env)) == (RunNetwork("w1"), PROXIED)
@@ -225,7 +216,7 @@ async def test_a_step_whose_gateway_fails_fails_with_the_runtimes_message() -> N
         PlacedSteps(), DigestSteps("sha256:a")
     )
 
-    assert await run(LINT, CHECKOUT, HostPlace()) == StepFailed("no --gateway-image")
+    assert await run(LINT, CHECKOUT) == StepFailed("no --gateway-image")
     assert runtime.started == []
 
 
@@ -243,12 +234,12 @@ async def test_runners_sharing_a_run_env_find_its_variables_once() -> None:
     set_up = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), "writable", env)
     check = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"), env=env)
 
-    await set_up(LINT, CHECKOUT, HostPlace())
-    await check(TESTS, CHECKOUT, HostPlace())
+    await set_up(LINT, CHECKOUT)
+    await check(TESTS, CHECKOUT)
 
     assert asked == ["env"]
     assert [dict(spec.env) for _, spec in runtime.started] == [PROXIED] * 2
 
 
-async def test_a_run_on_the_host_has_no_variables() -> None:
+async def test_a_run_without_a_site_has_no_variables() -> None:
     assert await StepImages().make_run_env().find() == {}

@@ -50,7 +50,6 @@ from tests.agent_fakes import (
     FakeStore,
     GatedLog,
     Ticks,
-    agent_exited,
     attach_to,
     delivered,
     events_until,
@@ -68,7 +67,14 @@ from tests.agent_fakes import (
 from tests.keeper_fakes import Published
 from tests.loop_quiet import quiet_within
 from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, sent_to, started
-from tests.session_builders import failing_startup, opened, saved, store_with, switching
+from tests.session_builders import (
+    drafted,
+    drafting_at_start,
+    opened,
+    saved,
+    store_with,
+    switching,
+)
 from tests.store_views import OwnView, big, database, open_view
 from tests.waiting import eventually
 
@@ -1369,8 +1375,8 @@ async def test_picking_a_session_leaves_no_events_of_the_saved_one_discarded(
     queued: bool,
 ) -> None:
     store = gated_with_auth(queued)
-    session = failing_startup(store)
-    await events_until(session, agent_exited("startup-check"))
+    session = drafting_at_start(store)
+    await events_until(session, drafted())
     await store.waiting.wait()
     await pick_auth(session, store)
 

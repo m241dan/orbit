@@ -33,7 +33,7 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import (
     HabitatOrigin,
     HabitatRecord,
@@ -629,15 +629,6 @@ async def test_a_host_rebuilds_a_habitat_whose_configured_input_a_task_edits() -
 
     assert "stale" in seen
     assert len(runtime.builds) == 2
-
-
-async def test_a_host_with_habitats_off_builds_nothing_as_a_task_edits_the_lockfile() -> None:
-    runtime = FakeBuildRuntime()
-
-    seen = await landed_in_host({"c1": ("uv.lock",)}, runtime, habitats=HabitatSettings())
-
-    assert seen == []
-    assert runtime.builds == []
 
 
 async def test_a_host_whose_habitat_sets_test_podman_has_its_proofs_and_checks_ask_for_it() -> None:

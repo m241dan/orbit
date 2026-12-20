@@ -18,22 +18,18 @@ from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     FakeTree,
     Steps,
-    agent_exited,
     board_of,
     checked,
     claims_done,
-    events_until,
     no_steps,
     payloads,
     run,
     send,
     session_for,
     settle,
-    settled,
     statuses,
 )
 from tests.connection_helpers import quiet
-from tests.habitat_path import HOST_PATH
 
 CODE = TaskSpec(prompt="Add a flag.")
 
@@ -48,8 +44,7 @@ async def test_opening_without_steps_queues_nothing_and_says_how_to_set_them_up(
         claims_done,
         verification=no_steps(),
         tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
     )
     events = await quiet(payloads(session))
     await session.close()
@@ -64,11 +59,9 @@ async def test_opening_with_steps_queues_nothing() -> None:
         claims_done,
         verification=checked(Steps(True, True)),
         tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
     )
-    await events_until(session, agent_exited("startup-check"))
-    await settled()
+    await quiet(payloads(session))
     await session.close()
 
     assert board_of(session).tasks == ()
@@ -93,7 +86,7 @@ async def test_without_steps_a_triggered_super_review_runs_in_its_lane_with_no_w
 
 
 async def test_given_no_verification_opening_starts_nothing_and_runs_run() -> None:
-    session, _, launcher = session_for(claims_done, check_at_startup=True, habitats=HOST_PATH)
+    session, _, launcher = session_for(claims_done, opens_session=True)
     events = await run(session, CODE)
     await session.close()
 

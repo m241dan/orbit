@@ -67,6 +67,7 @@ from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
+    ContainerPlace,
     ContractFilesFailed,
     Fallback,
     HabitatRuntime,
@@ -77,7 +78,6 @@ from orbit.agent.application.ports import (
     UsageLedger,
     WriteContract,
 )
-from orbit.agent.application.ports import Place as ProcessPlace
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -95,8 +95,6 @@ from orbit.agent.application.session_state import SessionStates, StateParts
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.startup_check import CheckSite, StartupCheck
-from orbit.agent.application.startup_trace import StartupTracing
 from orbit.agent.application.storage_halt import HaltHooks, StorageHalt
 from orbit.agent.application.storage_resume import ResumeParts, StorageResume
 from orbit.agent.application.switcher import (
@@ -151,7 +149,6 @@ from orbit.agent.domain.habitats import (
     BuilderReady,
     HabitatMode,
     HabitatRecord,
-    HabitatsOff,
     NoBuilder,
     check_build,
     refuse_build,
@@ -168,11 +165,10 @@ from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
-from orbit.agent.domain.run_images import check_habitat_ready
+from orbit.agent.domain.run_images import find_work_refusal
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
-from orbit.agent.domain.tools import HABITAT_TOOLS
 from orbit.agent.domain.triggers import (
     SetOutcome,
     VerificationState,
@@ -214,36 +210,36 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
-from orbit.protocol.habitats import HABITATS_OFF, NOTHING_AWAITING
+from orbit.protocol.habitats import NOT_A_REPOSITORY, NOTHING_AWAITING, WorkRefusal
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry, current_span
 
 
 def _make_run_site(parts: HostParts) -> RunSite | None:
     """Where the workspace's turns, steps and builds start their containers: through the
     ``parts``' runtime, holding their images in one set, each container's memory limited as
-    the ``parts``' habitats settings say and labelled with their orbit's id, if habitats are
-    enabled and there's a runtime; none otherwise. The host builds it once, and its turns,
-    verifications, named sets and habitat builds share it."""
+    the ``parts``' habitats settings say and labelled with their orbit's id, if there's a
+    runtime; none otherwise. The host builds it once, and its turns, verifications, named sets
+    and habitat builds share it."""
     runtime = parts.habitat_runtime
-    if not parts.habitats.enabled or runtime is None:
+    if runtime is None:
         return None
     return RunSite(runtime, HeldImages(), find_memory_limit(parts.habitats), parts.orbit_id)
 
 
 def _choose_step_images(
     parts: HostParts,
-    detection: HabitatDetection | None,
+    detection: HabitatDetection,
     run_site: RunSite | None,
     find_env: Callable[[], Awaitable[Mapping[str, str]]],
 ) -> StepImages:
     """Where verification steps run: in containers from the slice of the habitat ``detection``
     holds, as it holds it when each run starts, started at ``run_site``, mounting their mirror,
-    if habitats are enabled and there's a run site and checkouts to build it with, each given
-    the variables ``find_env`` gives and the test Podman if the ``parts``' ``[habitat]`` table
-    asks for it; on the host otherwise. The host builds it once, and its
-    verifications and named sets share it."""
+    if there's a run site and checkouts to build it with, each given the variables ``find_env``
+    gives and the test Podman if the ``parts``' ``[habitat]`` table asks for it; nowhere, each
+    refused, otherwise. The host builds it once, and its verifications and named sets share
+    it."""
     made = parts.habitat_checkouts
-    if detection is None or run_site is None or made is None:
+    if run_site is None or made is None:
         return StepImages()
     site = ContainerSite(
         run_site,
@@ -275,7 +271,7 @@ NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
 """The output of a step run by a host given no verification, which starts with no steps."""
 
 
-async def _run_no_step(step: VerificationStep, root: str, place: ProcessPlace) -> StepOutcome:
+async def _run_no_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
     """Fail ``step``, run at ``root`` in ``place``, as a host given no verification can run no
     step."""
     return StepFailed(NO_STEP_RUNNER)
@@ -319,25 +315,25 @@ class _LanePauses:
 class HostParts:
     """What a :class:`WorkspaceHost` is built from, each with a default, so a caller gives only
     those it has; :class:`WorkspaceHost` says what each does. They're its ``settings``,
-    ``verification`` (with no way to run a step unless given), ``agents``,
-    ``workspace`` and ``workspace_id``, whether to ``check_at_startup``, raising
-    ``session_started``, the ``store`` its sessions are saved in, the ``clock``, ``new_id``,
-    ``pinned``, ``pick_session``, ``name``, ``startup_notes`` and ``storage`` of its sessions,
-    the ``fallback`` and ``recover`` of a halt, the ``owner``, ``lock``, ``lock_retry`` and
-    ``lock_declined_retry`` of a takeover, whether it's ``managed``, the ``ledger`` its usage is
-    recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
-    triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
-    user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]``
-    table, by which its habitat is detected, the ``habitat_runtime`` its turns, steps and
-    builds start their containers with and the ``habitat_checkouts`` its habitat is built and
-    proven in, when habitats are enabled, and the ``orbit_id`` of the orbit serving it, by
-    which its run containers are labelled."""
+    ``verification`` (with no way to run a step unless given), ``agents``, ``workspace`` and
+    ``workspace_id``, whether it ``opens_session``, raising ``session_started``, the ``store`` its
+    sessions are saved in, the ``clock``, ``new_id``, ``pinned``, ``pick_session``, ``name``,
+    ``startup_notes`` and ``storage`` of its sessions, the ``fallback`` and ``recover`` of a halt,
+    the ``owner``, ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
+    ``managed``, the ``ledger`` its usage is recorded in, the ``telemetry`` it's traced with, the
+    ``schedule_clock`` its ``schedule`` triggers tell the time by, what its takeover and its copies'
+    checks ``sleep`` with, and the user's ``habitats`` settings and the project's
+    ``habitat_config``, its ``[habitat]`` table, by which its habitat is detected, the
+    ``habitat_runtime`` its turns, steps and builds start their containers with and the
+    ``habitat_checkouts`` its habitat is built and proven in, none in a workspace that isn't a git
+    repository, and the ``orbit_id`` of the orbit serving it, by which its run containers are
+    labelled."""
 
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
     agents: Agents | None = None
     workspace: str | None = None
-    check_at_startup: bool = False
+    opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
     store: SessionStore | None = None
     clock: Clock = local_now
@@ -391,18 +387,19 @@ class WorkspaceHost:
     the :attr:`greeting` as it first attaches here. Commands from every connection are handled
     as they arrive. Its catalog entry says it's ``managed`` if it's a clone orbit made.
 
-    With ``check_at_startup``, starting its background work raises ``session_started``, as it
+    With ``opens_session``, starting its background work raises ``session_started``, as it
     opens the workspace with its session, unless read-only, and never again as it switches
     sessions, its ``verification`` field as the ``verification`` steps, the task checks, say;
-    the agents hold the task checks, and a host without agents has none. A
-    trigger on it with ``checks = "task-checks"``, such as ``startup-check``, runs those steps
-    once in the background, on the base commit, where the agents work, once the session isn't
-    halted; the step that fails raises ``startup_check_failed``, whose ``startup-fix`` trigger
-    adds a draft task to fix it, unless the coder is disabled. A trigger with ``checks`` naming
-    one of ``verification``'s sets, on whatever event, runs that set in the background, in a
-    snapshot of the base's latest commit, while the agents work in a tree; one more run is queued
-    if it fires while the set runs, and a halt cancels the runs as it does the startup check. A
-    host without agents fires no triggers.
+    the agents hold the task checks, and a host without agents has none. A trigger on it with
+    ``checks = "task-checks"``, such as ``startup-check``, runs nothing, as the habitat's proof
+    replaced the startup check. A trigger with ``checks`` naming one of ``verification``'s sets,
+    on whatever event, runs that set in the background, in a snapshot of the base's latest
+    commit, while the agents work in a tree; one more run is queued if it fires while the set
+    runs, and a halt cancels the runs. A host without agents fires no triggers.
+
+    In a workspace that isn't a git repository, which it's given no habitat checkouts for, every
+    role's work is refused, as habitats work from a mirror of a repository, and so is every
+    step.
 
     Once ``session_started``'s triggers have fired, the enabled ``schedule`` triggers, as they
     stand then, fire on the ``schedule_clock``: once each that came due since it last fired,
@@ -421,13 +418,13 @@ class WorkspaceHost:
     A task whose role works in the worktree, such as a coder's, takes one of
     :attr:`coder_slots` as it starts, waiting in line for one while every one is taken, and
     gives it back once it ends; the control plane serving the host shares its slots across its
-    workspaces. Each check run, a task's verification, an agent's ``run_check``, the startup
-    check or a named set's run, takes one of :attr:`check_slots` likewise for its whole run; the
+    workspaces. Each check run, a task's verification, an agent's ``run_check`` or a named set's
+    run, takes one of :attr:`check_slots` likewise for its whole run; the
     open session's activity says where its verification or ``run_check`` waits in line, and a
     switch of session drops its place. Holding its slot, a task's agent or a check run waits at
     :attr:`memory_gate` until enough memory is free, the open session's activity saying how much
-    is and how much is needed, and a switch of session ends the wait. While habitats are
-    enabled, each turn's container and each check run hold their containers' memory limit at
+    is and how much is needed, and a switch of session ends the wait. Each turn's container and
+    each check run hold their containers' memory limit at
     :attr:`container_memory`, waiting first while the limits held leave too little of what the
     runner can give, the open session's activity saying how much is left and how much is
     needed.
@@ -468,7 +465,7 @@ class WorkspaceHost:
     picked.
 
     When a write to the store fails, the session halts: the agents running, the conversational
-    roles' turns, the reviews and the startup check are cancelled, an ``ErrorOccurred`` coded
+    roles' turns and the reviews are cancelled, an ``ErrorOccurred`` coded
     ``storage_failed`` explains why, and every command but ``Hello``, a connection's first
     ``Attach`` and ``ResumeStorage`` is refused so. Nothing is written to the store from then
     on: the events not logged go to the ``fallback`` instead. ``ResumeStorage`` retries the
@@ -478,7 +475,7 @@ class WorkspaceHost:
     With an ``owner``, another orbit owns the repository and this one is read-only: its
     ``Catalog`` and ``Snapshot`` say so, a notice naming the owner comes first among the
     startup notes, ``RunTasks``, ``FireTrigger`` and ``ReleaseHold`` are accepted and queued
-    rather than run, and no work starts by itself: neither the startup check nor reviews run. It
+    rather than run, and no work starts by itself: no reviews run. It
     notes no leftovers, since only the owner can tell its own running work from what earlier runs
     left. Given the
     repository's ``lock``, ``Takeover`` offers it once it's free, trying it every ``lock_retry``
@@ -548,8 +545,7 @@ class WorkspaceHost:
         self._closing = False
         self._started = False
         self._owned_started = False  # Whether the owner's background work was started.
-        self._opens = parts.check_at_startup and not self._takeover.read_only
-        self._check_asked = False  # Whether a trigger asked for the startup check.
+        self._opens = parts.opens_session and not self._takeover.read_only
         self._copies = self._role_copies(parts.clock)
         self._sleep = parts.sleep
         self._copy_keeper = Background("copies", self._events.put)
@@ -565,7 +561,6 @@ class WorkspaceHost:
         self._checks = self._make_session_seat()
         self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
-        self._startup = self._startup_check(parts.verification)
         self._habitat_checkouts = _make_habitat_checkouts(parts)
         self._builder = self._make_habitat_builder(parts)
         self._rebuilds = self._make_habitat_rebuilds(parts)
@@ -580,7 +575,7 @@ class WorkspaceHost:
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
         self._commands = self._work_commands(parts.clock)
-        self._handover = self._make_handover(parts.check_at_startup)
+        self._handover = self._make_handover(parts.opens_session)
         self._greeting = self._host_greeting()
         self._history = SessionHistory(self._keeper, self._events)
         self._states = self._session_states()
@@ -613,12 +608,10 @@ class WorkspaceHost:
         clock = parts.schedule_clock
         return Schedules(ScheduleParts(times, clock, self._fire_scheduled, self._events.put))
 
-    def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection | None:
+    def _make_habitat_detection(self, parts: HostParts) -> HabitatDetection:
         """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
-        agents' tree, if habitats are enabled, the record it holds picking the image each of the
-        desk's contained turns starts from; none otherwise."""
-        if not parts.habitats.enabled:
-            return None
+        agents' tree, the record it holds picking the image each of the desk's contained turns
+        starts from."""
         tree = self._desk.agents.tree if self._desk is not None else None
         detection = DetectionParts(
             parts.workspace_id,
@@ -640,9 +633,9 @@ class WorkspaceHost:
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         """What builds and proves the workspace's habitat with the ``parts``' runtime, in their
-        checkouts, if habitats are enabled and the agents work in a tree; none otherwise."""
+        checkouts, if the agents work in a tree; none otherwise."""
         site = self._make_builder_site(parts)
-        if self._habitat is None or site is None:
+        if site is None:
             return None
         builder = BuilderParts(
             parts.workspace_id,
@@ -668,7 +661,7 @@ class WorkspaceHost:
         inputs, as the ``parts``' ``habitat_config`` names them, if there's a builder; none
         otherwise."""
         tree = self._desk.agents.tree if self._desk is not None else None
-        if self._habitat is None or self._builder is None or tree is None:
+        if self._builder is None or tree is None:
             return None
         rebuilds = RebuildParts(self._habitat, self._builder, tree, parts.habitat_config)
         return HabitatRebuilds(rebuilds)
@@ -678,7 +671,7 @@ class WorkspaceHost:
         checkouts, and queues its tasks, in the session's lanes, if there's a builder; none
         otherwise. The desk hands it the proposals, and the builder its broken builds."""
         desk, builder, made = self._desk, self._builder, self._habitat_checkouts
-        if self._habitat is None or builder is None or desk is None or made is None:
+        if builder is None or desk is None or made is None:
             return None
         tree = desk.agents.tree
         assert tree is not None  # A builder works only with a tree.
@@ -703,12 +696,10 @@ class WorkspaceHost:
         self._habitat.awaiting = proposals.show_awaiting
         return proposals
 
-    def _make_habitat_waits(self) -> HabitatWaits | None:
+    def _make_habitat_waits(self) -> HabitatWaits:
         """The work lane's wait for the habitat, asking the builder for what its tasks need and
-        seeing each change of the habitat, if habitats are enabled; none otherwise."""
+        seeing each change of the habitat."""
         detection = self._habitat
-        if detection is None:
-            return None
         parts = WaitParts(
             lambda: detection.record,
             self._events.put_nowait,
@@ -728,14 +719,23 @@ class WorkspaceHost:
 
     def _is_habitat_ready(self, role: str | None) -> bool:
         """Whether work of ``role``, or of every role but those exempt when none is named, may
-        start, as :func:`~orbit.agent.domain.run_images.check_habitat_ready` says of the
-        habitat's record; always while habitats are off, and until the habitat's detection
-        starts, as on a read-only orbit, whose work is queued and judged as it runs once
-        this orbit owns the repository and has detected it."""
-        detection = self._habitat
-        if detection is None or not self._detection_started:
-            return True
-        return check_habitat_ready(role, detection.record) is None
+        start, as :meth:`_find_work_refusal` says."""
+        return self._find_work_refusal(role) is None
+
+    def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
+        """Why work of ``role``, or of every role but those exempt when none is named, may not
+        start, as :func:`~orbit.agent.domain.run_images.find_work_refusal` says of the workspace
+        and the habitat's record: always in a workspace that isn't a git repository, which has
+        no habitat checkouts; else never until the habitat's detection starts, as on a read-only
+        orbit, whose work is queued and judged as it runs once this orbit owns the repository
+        and has detected it; never without agents, whose own refusals say why nothing runs."""
+        if self._desk is None:
+            return None
+        if self._habitat_checkouts is None:
+            return NOT_A_REPOSITORY
+        if not self._detection_started:
+            return None
+        return find_work_refusal(role, self._habitat.record, "repository")
 
     async def _wait_changed(self) -> None:
         """Publish the work lane's pause and save the session, as its wait for the habitat
@@ -817,13 +817,12 @@ class WorkspaceHost:
         agents' calls that need approval among the session's, answering the tools that read
         its task list and telling the session's outbox what's known of its agents, its contained
         turns starting at the host's run site, its paired tasks' mail kept by the control plane's
-        pairs; none without agents. With habitats off, no role is granted the habitat's tools."""
+        pairs; none without agents."""
         if agents is None:
             return None
         desk = AgentDesk(
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
-        desk.withheld = frozenset() if parts.habitats.enabled else HABITAT_TOOLS
         desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = build_task_list_tools(self._board)
@@ -886,7 +885,7 @@ class WorkspaceHost:
             self._events.put,
             self._roles(),
             self._lanes.kick_for,
-            self._is_habitat_ready,
+            self._find_work_refusal,
             lambda text: self._seats.planner.deliver(text, None),
             self._give_up_pair,
             self._make_mount_contract(),
@@ -937,8 +936,7 @@ class WorkspaceHost:
     def _find_side_habitat(self) -> SideHabitat:
         """Where the workspace's habitat stands for a pair, as
         :func:`~orbit.agent.domain.pair_proposals.find_side_habitat` says."""
-        detection = self._habitat
-        return "off" if detection is None else find_side_habitat(detection.record)
+        return find_side_habitat(self._habitat.record)
 
     def _conversation_seats(self) -> ConversationSeats:
         """The conversational roles' seats in this session, their turns traced with
@@ -1057,7 +1055,7 @@ class WorkspaceHost:
             self._snapshot,
             self._halt,
             self._takeover,
-            lambda: None if self._habitat is None else self._habitat.current,
+            lambda: self._habitat.current,
             self._pairs.describe,
         )
         return SessionViews(parts)
@@ -1070,7 +1068,6 @@ class WorkspaceHost:
             self._lane,
             self._runners,
             self._seats,
-            self._startup,
             self._checks,
             self._memory,
         )
@@ -1088,7 +1085,6 @@ class WorkspaceHost:
             self._turns,
             self._lanes,
             self._lane,
-            self._startup,
             self._verifier,
             self._desk,
             self._states,
@@ -1127,10 +1123,9 @@ class WorkspaceHost:
         return UsageAccounting(parts)
 
     def _watch_background(self) -> None:
-        """Have the open session's state checked whenever the reviews, the other lanes that start
-        by themselves or the startup check stop, as nothing is published then: the lanes make it
-        running, and the startup check is among the activity it reports."""
-        for part in (self._lane, self._startup, *self._runners):
+        """Have the open session's state checked whenever the reviews or the other lanes that
+        start by themselves stop, as nothing is published then: the lanes make it running."""
+        for part in (self._lane, *self._runners):
             if part is not None:
                 part.on_stopped(self._states.check)
 
@@ -1178,7 +1173,6 @@ class WorkspaceHost:
             self._turns,
             self._lane,
             self._desk,
-            self._startup,
             self._save,
             self._reviews_changed,
             self._tool_calls,
@@ -1189,7 +1183,7 @@ class WorkspaceHost:
             self._triggers,
             self._autopilot,
             clock,
-            self._is_habitat_ready,
+            self._find_work_refusal,
             self._pairs,
         )
         return WorkCommands(parts)
@@ -1215,9 +1209,9 @@ class WorkspaceHost:
         )
         return Autopilot(parts)
 
-    def _make_handover(self, check_at_startup: bool) -> Handover:
+    def _make_handover(self, opens_session: bool) -> Handover:
         """What answers the offer of the repository, starting the schedules once it's taken if
-        ``check_at_startup``, as opening the workspace would have, and the background work only
+        ``opens_session``, as opening the workspace would have, and the background work only
         the owner does."""
         parts = HandoverParts(
             self._takeover,
@@ -1228,7 +1222,7 @@ class WorkspaceHost:
             self._recover,
             self._reread_saved,
             self._kick_lanes,
-            self._start_schedules if check_at_startup else lambda: None,
+            self._start_schedules if opens_session else lambda: None,
             # Offers open only once start_background has started the takeover.
             self._start_owned_background,
         )
@@ -1270,8 +1264,7 @@ class WorkspaceHost:
             self._waits,
         )
         turns = WorkTurns(parts)
-        if self._waits is not None:
-            self._waits.resume = turns.resume_habitat
+        self._waits.resume = turns.resume_habitat
         return turns
 
     def _moves_kept_in(self, store: SessionStore | None) -> RecordMoves:
@@ -1293,7 +1286,6 @@ class WorkspaceHost:
         )
         beside = Beside(
             self._lane,
-            self._startup,
             self._gate,
             self._coders,
             tracing,
@@ -1305,28 +1297,12 @@ class WorkspaceHost:
             self._sets,
             self._holds,
             self._save,
-            self._recheck_startup,
             self._memory,
             self._rebuilds,
             self._waits,
             self._is_habitat_ready,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
-
-    def _startup_check(self, verification: Verification) -> StartupCheck | None:
-        """The check a trigger with ``checks = "task-checks"`` runs as the workspace opens, if it
-        raises ``session_started``, and again as a landing changes the task checks, where the
-        agents work, traced with this host's telemetry; none without agents, whose triggers
-        would run it, or while habitats are enabled, as the habitat's proof replaces it. Without
-        steps, it doesn't start until a landing gives it some."""
-        desk = self._desk
-        if not self._opens or desk is None or self._habitat is not None:
-            return None
-        site = CheckSite(desk.agents.tree, desk.agents.root, self._make_background_seat())
-        steps = desk.agents.checks.task_checks
-        check = StartupCheck(verification, steps, site, self._events.put, self._startup_failed)
-        check.tracing = StartupTracing(self.telemetry, self._workspace_id)
-        return check
 
     def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
         """The holds on merges of the agents' named sets and their runs, through
@@ -1393,8 +1369,8 @@ class WorkspaceHost:
         )
 
     def _make_background_seat(self) -> CheckSeat:
-        """The seat at :attr:`check_slots` of the check runs no session owns: the startup check
-        and the named sets' runs."""
+        """The seat at :attr:`check_slots` of the check runs no session owns: the named sets'
+        runs."""
         return CheckSeat(
             lambda: self.check_slots,
             self._workspace_id,
@@ -1469,16 +1445,6 @@ class WorkspaceHost:
         assert engine is not None  # Only agents' triggers are scheduled.
         queued = await self._switcher.between_switches(lambda: engine.scheduled(names))
         engine.run(queued)
-
-    async def _startup_failed(self, step: VerificationStep, output: str) -> bool:
-        """Raise ``startup_check_failed`` for ``step``, which failed at startup with ``output``,
-        in the session open once no switch is under way, and run the tasks its triggers queued;
-        returns whether they queued any."""
-        engine = self._triggers
-        assert engine is not None  # Only agents' triggers run the startup check.
-        queued = await self._switcher.between_switches(lambda: engine.check_failed(step, output))
-        engine.run(queued)
-        return bool(queued)
 
     async def _set_finished(self, outcome: SetOutcome) -> bool:
         """Raise ``set_finished`` for ``outcome``, a named set's run ending, in the session open
@@ -1707,22 +1673,18 @@ class WorkspaceHost:
     async def confirm_habitat(self, command: ConfirmHabitat) -> None:
         """Confirm the habitat proposal awaiting the owner, as ``command`` names its verify
         steps and new hosts, starting its build, as :meth:`HabitatProposals.confirm` does, and
-        telling the gateway what runs may reach now; refused once closing, when habitats are
-        off, and when no proposal awaits, there being no builder to propose one."""
+        telling the gateway what runs may reach now; refused once closing, and when no proposal
+        awaits, there being no builder to propose one."""
         if self._closing:
             raise Refused(INVALID, STOPPING)
-        if self._habitat is None:
-            raise refuse_confirmation(HABITATS_OFF)
         if self._proposals is None:
             raise refuse_confirmation(NOTHING_AWAITING)
         await self._proposals.confirm(command.verify, command.allowed_hosts)
         await self._tell_gateway()
 
     def _find_habitat_mode(self) -> HabitatMode:
-        """Whether the workspace's habitat can be built: habitats off, no builder, or a builder
-        ready with the record detected."""
-        if self._habitat is None:
-            return HabitatsOff()
+        """Whether the workspace's habitat can be built: no builder, or a builder ready with the
+        record detected."""
         if self._builder is None:
             return NoBuilder()
         return BuilderReady(self._habitat.record)
@@ -1822,7 +1784,7 @@ class WorkspaceHost:
         """Wait until the habitat's first detection has ended, if it has started, so a work
         command sent as the workspace opens is judged by the habitat stored, not refused for
         want of a record not yet read."""
-        if self._habitat is not None and self._detection_started:
+        if self._detection_started:
             await self._habitat.wait_detected()
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
@@ -1845,15 +1807,12 @@ class WorkspaceHost:
 
     def _restart_background(self) -> None:
         """Start the tasks waiting in the lanes that start by themselves, the reviews among them,
-        the startup check and the sets' runs triggers asked for that the halt kept from
-        starting, and the conversational roles' turns waiting, such as those hearing of the
-        consultations the halt cancelled, and times the consultations and the agents' calls held
-        for approval to expire again, as the halt lifts. A startup check the halt cancelled stays
-        cancelled, as one the user cancelled does: it runs once as orbit starts, the conversation
-        has said it was cancelled, and the first task's verification runs the same steps; so do
-        the sets' runs the halt cancelled, until their triggers fire again."""
+        the sets' runs triggers asked for that the halt kept from starting, and the
+        conversational roles' turns waiting, such as those hearing of the consultations the halt
+        cancelled, and times the consultations and the agents' calls held for approval to expire
+        again, as the halt lifts. The sets' runs the halt cancelled stay cancelled, until their
+        triggers fire again."""
         self._lanes.kick()
-        self._start_startup_check()
         if self._sets is not None:
             self._sets.restart()
         self._release_waiting()
@@ -1863,9 +1822,8 @@ class WorkspaceHost:
 
     def _trigger_engine(self) -> TriggerEngine | None:
         """What fires the agents' triggers on events, queuing their tasks on the session's board
-        and running each in its role's lane if that starts by itself, or running the startup
-        check for those with ``checks = "task-checks"`` and the set named for those naming one;
-        none without agents."""
+        and running each in its role's lane if that starts by itself, or running the set named
+        for those naming one; none without agents."""
         if self._desk is None:
             return None
         hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check)
@@ -1971,9 +1929,8 @@ class WorkspaceHost:
             await self._review_count.recount_on(self._lane.planner)
         if self._holds is not None:
             await self._holds.restore()
-        if self._habitat is not None:
-            self._start_detection(self._habitat)
-            await self._habitat.wait_detected()
+        self._start_detection(self._habitat)
+        await self._habitat.wait_detected()
 
     async def _save(self) -> None:
         """Save the session, if it's used, as it is now."""
@@ -1993,8 +1950,8 @@ class WorkspaceHost:
         the super review count, the raising of ``session_started``, the schedules and the
         keeping of the copies, then decline the agents' calls held for approval, then drop the
         planner's wait to carry on a cut-off turn, then the work,
-        as :meth:`_stop_work` does: the review lane, the other lanes that start by themselves,
-        the startup check and the sets' runs, so that nothing wakes the work lane, then the work
+        as :meth:`_stop_work` does: the review lane, the other lanes that start by themselves
+        and the sets' runs, so that nothing wakes the work lane, then the work
         in progress, which stops its agent, and the conversational roles' turns; then stop their
         retired conversations, their conversations, the agents' host and the recording of turns'
         usage; then save the session as it ends, with the goal the planner's auto depth held,
@@ -2053,21 +2010,21 @@ class WorkspaceHost:
         await self._seats.stop_turns(final=False)
 
     async def _stop_work(self) -> None:
-        """Cancel the reviews, the other lanes that start by themselves, the startup check and the
-        sets' runs, then the work lane's and the conversational roles' turns, as the session
-        halts, and wait for them to end, each even if stopping one before it fails, as
-        :func:`close_all` does; nothing that could wake the work lane runs once its turn is
-        cancelled, but a run the usage limit stopped still waits to start again."""
+        """Cancel the reviews, the other lanes that start by themselves and the sets' runs, then the
+        work lane's and the conversational roles' turns, as the session halts, and wait for them to
+        end, each even if stopping one before it fails, as :func:`close_all` does; nothing that
+        could wake the work lane runs once its turn is cancelled, but a run the usage limit stopped
+        still waits to start again."""
         await close_all(self._work_stops(self._halt_turns, final=False))
 
     def _work_stops(
         self, stop_turns: Callable[[], Awaitable[None]], *, final: bool
     ) -> list[Callable[[], Awaitable[None]]]:
         """What :meth:`_stop_work` awaits, in order: the review lane, the other lanes that start
-        by themselves, the startup check, the sets' runs, then ``stop_turns``, which stops the
+        by themselves, the sets' runs, then ``stop_turns``, which stops the
         work lane's and the conversational roles' turns. The lanes and the checks are closed for
         good if ``final``, else stopped, to start again later."""
-        parts = (self._lane, *self._runners, self._startup, self._sets)
+        parts = (self._lane, *self._runners, self._sets)
         stops: list[Callable[[], Awaitable[None]]] = [
             p.close if final else p.stop for p in parts if p is not None
         ]
@@ -2081,10 +2038,9 @@ class WorkspaceHost:
     def start_background(self) -> None:
         """Start loading the super review count, raising ``session_started``, if it raises it,
         the tries of the repository's lock, and the keeping of the copies and the detection of
-        the habitat, if habitats are enabled, unless read-only, as the owner's copies would look
-        left over and its habitat is the owner's to keep, unless they were started for an
-        earlier connection attaching here. A startup check a halt kept from starting starts
-        once the halt lifts."""
+        the habitat, unless read-only, as the owner's copies would look left over and its
+        habitat is the owner's to keep, unless they were started for an earlier connection
+        attaching here."""
         if self._started:
             return
         self._started = True
@@ -2096,15 +2052,14 @@ class WorkspaceHost:
             self._start_owned_background()
 
     def _start_owned_background(self) -> None:
-        """Start the keeping of the copies and the detection of the habitat, then its build if
-        it's due, each if there's one, as only the orbit owning the repository does; once."""
+        """Start the keeping of the copies, if there are any, and the detection of the habitat,
+        then its build if it's due, as only the orbit owning the repository does; once."""
         if self._owned_started:
             return
         self._owned_started = True
         if self._copies is not None:
             self._copy_keeper.start(self._keep_copies(self._copies))
-        if self._habitat is not None:
-            self._start_detection(self._habitat)
+        self._start_detection(self._habitat)
 
     def _start_detection(self, detection: HabitatDetection) -> None:
         """Start opening the habitat ``detection`` owns, then its build if it's due, once; the
@@ -2135,34 +2090,11 @@ class WorkspaceHost:
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,
-        now, unless the session is halted, else once the halt lifts: the startup check, for
-        ``"task-checks"``, or else the set it names, if sets run here."""
-        if checks != TASK_CHECKS:
-            if self._sets is not None:
-                self._sets.run(checks, trigger)
-            return
-        self._check_asked = True
-        self._start_startup_check()
-
-    def _start_startup_check(self) -> None:
-        """Start the startup check, if there is one, once a trigger asked for it, unless it was
-        started already, it has no steps to run or the session is halted."""
-        startup = self._startup
-        if startup is None or not self._check_asked:
-            return
-        if not startup.started and startup.steps and not self._halt.halted:
-            startup.start()
-
-    async def _recheck_startup(self) -> None:
-        """Run the startup check again over the task checks that verify tasks now, as a landing
-        changed them, stopping the one running, if any, first: now, unless the session is
-        halted, else once the halt lifts; not if there's no startup check or no steps."""
-        startup = self._startup
-        if startup is None:
-            return
-        await startup.renew(self._verifier.task_checks)
-        self._check_asked = True
-        self._start_startup_check()
+        now, unless the session is halted, else once the halt lifts: the set it names, if sets
+        run here; nothing for ``"task-checks"``, as the habitat's proof replaced the startup
+        check."""
+        if checks != TASK_CHECKS and self._sets is not None:
+            self._sets.run(checks, trigger)
 
     def _no_steps(self) -> bool:
         """Whether there are no steps to verify tasks."""

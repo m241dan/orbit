@@ -1,19 +1,24 @@
-"""The image each role's run starts from while habitats are on, and the refusal of work before
-a repository's habitat is proven."""
+"""The image each role's run starts from, and the refusal of work before a repository's habitat
+is proven or in a plain directory."""
 
 from dataclasses import replace
 
 import pytest
 
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.run_images import (
     BootstrapRun,
     HabitatNotReady,
+    WorkspaceKind,
     check_habitat_ready,
+    check_role_work,
     choose_kept_images,
     choose_run_start,
+    find_no_refusal,
+    find_work_refusal,
     is_exempt_trigger,
-    refuse_unready,
+    refuse_work,
 )
 from orbit.agent.domain.step_images import StepsRefused, choose_step_image
 from orbit.agent.domain.triggers import Trigger
@@ -25,6 +30,8 @@ from orbit.protocol import (
     REVIEWER,
     SUPER_REVIEW,
 )
+from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
+from tests.agent_fakes import ROLES
 
 BOOTSTRAP = "sha256:bootstrap"
 DIGEST = "sha256:slice"
@@ -52,11 +59,50 @@ def test_any_role_is_ready_once_the_habitat_has_a_proven_slice() -> None:
 
 
 def test_work_before_a_proven_habitat_is_refused_as_not_configured_with_its_wording() -> None:
-    refusal = refuse_unready()
+    refusal = refuse_work(HABITAT_NOT_READY)
     assert (refusal.code, refusal.message) == (
         NOT_CONFIGURED,
         "This repository has no proven habitat yet; build one first.",
     )
+
+
+def test_work_in_a_plain_directory_is_refused_as_not_configured_saying_to_run_git_init() -> None:
+    refusal = refuse_work(NOT_A_REPOSITORY)
+    assert (refusal.code, refusal.message) == (
+        NOT_CONFIGURED,
+        "Orbit runs agents only in git repositories; run git init here.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("role", "record", "workspace", "refusal"),
+    [
+        (PLANNER, PROVEN, "directory", NOT_A_REPOSITORY),
+        (CODER, NONE, "directory", NOT_A_REPOSITORY),
+        (CODER, NONE, "repository", HABITAT_NOT_READY),
+        (None, None, "repository", HABITAT_NOT_READY),
+        (PLANNER, NONE, "repository", None),
+        (CODER, STALE, "repository", None),
+    ],
+)
+def test_work_is_refused_in_a_plain_directory_and_else_until_the_habitat_is_ready(
+    role: str | None,
+    record: HabitatRecord | None,
+    workspace: WorkspaceKind,
+    refusal: WorkRefusal | None,
+) -> None:
+    assert find_work_refusal(role, record, workspace) == refusal
+
+
+def test_role_work_given_a_refusal_is_refused_with_its_wording() -> None:
+    with pytest.raises(Refused) as raised:
+        check_role_work(ROLES, CODER, lambda _: NOT_A_REPOSITORY)
+    expected = refuse_work(NOT_A_REPOSITORY)
+    assert (raised.value.code, raised.value.message) == (expected.code, expected.message)
+
+
+def test_role_work_given_no_refusal_is_accepted() -> None:
+    check_role_work(ROLES, CODER, find_no_refusal)
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,7 @@ from orbit.agent.application.page_fetching import PageFetching, build_fetch_page
 from orbit.agent.application.ports import PageRefused, Reply
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.page_fetching import FetchedPage
-from orbit.agent.domain.tools import FETCH_PAGE, HABITAT_TOOLS
+from orbit.agent.domain.tools import FETCH_PAGE
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import CODER, Event, Settings
@@ -145,12 +145,3 @@ async def test_a_coder_launched_with_habitats_on_is_granted_fetch_page(tmp_path:
     coder = desk.open(Unanswered(), CODER, "T3")
     launch = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
     assert FETCH_PAGE in launch.tools
-
-
-async def test_a_coder_launched_with_habitats_off_is_not_granted_fetch_page(tmp_path: Path) -> None:
-    desk = desk_fetching(tmp_path, None)
-    desk.withheld = HABITAT_TOOLS
-    coder = desk.open(Unanswered(), CODER, "T3")
-    launch = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
-    assert FETCH_PAGE not in launch.tools
-    assert launch.tools == tuple(t for t in ROLES[CODER].granted_tools if t not in HABITAT_TOOLS)

@@ -101,18 +101,11 @@ RuntimeOption = Annotated[
         f" package's and your [roles] runtime; {known_runtimes()}",
     ),
 ]
-WorktreeOption = Annotated[
-    bool,
-    typer.Option(
-        help="Run tasks in a separate git worktree and merge their verified commits into"
-        " the current branch (only inside a git repository).",
-    ),
-]
 ReviewOption = Annotated[
     bool,
     typer.Option(
         help="Review each landed commit in the background and queue the reviewer's"
-        " suggestions as tasks (needs the worktree).",
+        " suggestions as tasks (only inside a git repository).",
     ),
 ]
 UsageOption = Annotated[
@@ -231,7 +224,6 @@ SERVE_FLAGS = (
     "tools",
     "web",
     "runtime",
-    "worktree",
     "review",
     "usage",
     "profile",

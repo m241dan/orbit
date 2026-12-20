@@ -13,7 +13,6 @@ from orbit.agent.application.desk import NO_GATEWAY, AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.ports import (
     CallHandler,
-    HostPlace,
     RuntimeFailed,
     TokenCheck,
     ToolLister,
@@ -263,7 +262,7 @@ async def test_a_step_whose_host_cannot_start_fails_with_the_hosts_failure() -> 
     )
     run = StepImages(site).make_runner(PlacedSteps(), DigestSteps("sha256:a"))
 
-    outcome = await run(VerificationStep(name="Lint", command=("ruff", "check")), "/c", HostPlace())
+    outcome = await run(VerificationStep(name="Lint", command=("ruff", "check")), "/c")
 
     assert outcome == StepFailed(word_host_failure(UNBOUND))
     assert runtime.started == []
@@ -294,7 +293,7 @@ def gated_images(runtime: FakeBuildRuntime) -> StepImages:
 async def run_verification(images: StepImages) -> list[StepOutcome]:
     """How each of :data:`THREE_STEPS` came out, run as one run by ``images``."""
     run = images.make_runner(PlacedSteps(), DigestSteps("sha256:a"))
-    return [await run(step, "/c", HostPlace()) for step in THREE_STEPS]
+    return [await run(step, "/c") for step in THREE_STEPS]
 
 
 async def test_a_verification_asks_the_gateway_once_and_every_step_gets_its_proxy() -> None:

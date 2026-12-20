@@ -1,23 +1,21 @@
 """The work lane: the board's tasks, run one at a time through a new agent each.
 
-After each task that completes, the verification steps run until one fails; a failure adds a
-task to fix it right after the failed one. Work that passes lands, and the review lane, if any,
-hears how each task ended, as the triggers do: ``task_landed`` for work that landed, raised by
-the review lane while there's one, and ``task_finished`` for every task that ended. While a set
-holds merges, a task's verified work is committed in the coder's tree and waits there, unmerged
-and unreviewed, but a fix for a set held, which merges with the work stacked beneath it; once no
-hold is left, the work waiting lands, in order, and is told of as landed then; the work waiting is
-saved with the session, at each change, and taken on again as the session opens. A blocking
-finding's fix merges despite the holds too. A chain of
-fixes for a set held that ends without merging is told to the holds, which queue the next. A
-landing that changes the project's config has its checks read again and used from the next task
-on, the startup check running again over task checks that changed; one that changes the habitat's
-inputs marks it stale and starts its rebuild, without waiting for it. A run stops at a task its
-agent couldn't do for the usage limit or for the API not answering, as the launcher of its role's
-runtime tells its error, at a fix that ends in error, which must run before anything puts its
-work aside, once the session halts, before a task its caller holds back, and, with habitats on,
-at a task whose agent asked for what the habitat lacks, which waits for the habitat, then reruns
-first on the work it left.
+After each task that completes, the verification steps run until one fails; a failure adds a task to
+fix it right after the failed one. Work that passes lands, and the review lane, if any, hears how
+each task ended, as the triggers do: ``task_landed`` for work that landed, raised by the review lane
+while there's one, and ``task_finished`` for every task that ended. While a set holds merges, a
+task's verified work is committed in the coder's tree and waits there, unmerged and unreviewed, but
+a fix for a set held, which merges with the work stacked beneath it; once no hold is left, the work
+waiting lands, in order, and is told of as landed then; the work waiting is saved with the session,
+at each change, and taken on again as the session opens. A blocking finding's fix merges despite the
+holds too. A chain of fixes for a set held that ends without merging is told to the holds, which
+queue the next. A landing that changes the project's config has its checks read again and used from
+the next task on; one that changes the habitat's inputs marks it stale and starts its rebuild,
+without waiting for it. A run stops at a task its agent couldn't do for the usage limit or for the
+API not answering, as the launcher of its role's runtime tells its error, at a fix that ends in
+error, which must run before anything puts its work aside, once the session halts, before a task its
+caller holds back, and at a task whose agent asked for what the habitat lacks, which waits for the
+habitat, then reruns first on the work it left.
 """
 
 import asyncio
@@ -44,7 +42,6 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks, unchanged
 from orbit.agent.application.triggers import TriggerEngine
@@ -116,35 +113,27 @@ needing a slot, or the run's place in line was dropped from outside the lane, as
 stops the run or its workspace closes or switches sessions."""
 
 
-async def _not_rechecked() -> None:
-    """Run no startup check again: there's none to run."""
-
-
 @dataclass(frozen=True)
 class Beside:
-    """What runs beside the work lane: the review lane, if any, and the startup check, if any,
-    whose panel each task takes over; the session's ``gate``, which stops a run halted before
-    its next task; its seat at the ``coders``' slots, if any, which a task whose role works in
-    the worktree takes one of before it starts; the ``tracing`` of its tasks; the ``records``
-    moves, if any, which move a record a task names whose number another took before the task
-    runs; the roles whose tasks run ``elsewhere``, in lanes that start by themselves; the
-    ``disabled`` roles, whose tasks run nowhere; each runtime's ``outages``, shared with the
-    lanes that start by themselves, in which a run notes the runtime that stopped it and the
-    runtimes whose agents ended their runs without an outage; the ``triggers``, if any,
-    which hear how each task ended, and of its landing while there's no review lane to raise
-    it; the named ``sets``' runs, if any, whose panel each task takes over too; the ``holds``
-    on merges, if any, which keep a task's work waiting in the tree; ``save``, which saves
-    the session as the work waiting changes; ``recheck``, which runs the startup check
-    again over the task checks a landing changed; its place at the ``memory`` gate, if
-    any, which a task holding a coder's slot passes before it starts; the ``habitats``'
-    rebuilds, if habitats are enabled, which each landing tells where the base was before it;
-    the ``waits`` for the habitat, if habitats are enabled, which a task asking for what the
-    habitat lacks waits in, rerunning first, its tree kept, once the habitat has it; and
-    ``ready``, whether a task of a role may start, as the repository's habitat allows, those of
-    the others waiting on the board."""
+    """What runs beside the work lane: the review lane, if any; the session's ``gate``, which stops
+    a run halted before its next task; its seat at the ``coders``' slots, if any, which a task whose
+    role works in the worktree takes one of before it starts; the ``tracing`` of its tasks; the
+    ``records`` moves, if any, which move a record a task names whose number another took before the
+    task runs; the roles whose tasks run ``elsewhere``, in lanes that start by themselves; the
+    ``disabled`` roles, whose tasks run nowhere; each runtime's ``outages``, shared with the lanes
+    that start by themselves, in which a run notes the runtime that stopped it and the runtimes
+    whose agents ended their runs without an outage; the ``triggers``, if any, which hear how each
+    task ended, and of its landing while there's no review lane to raise it; the named ``sets``'
+    runs, if any, whose panel each task takes over too; the ``holds`` on merges, if any, which keep
+    a task's work waiting in the tree; ``save``, which saves the session as the work waiting
+    changes; its place at the ``memory`` gate, if any, which a task holding a coder's slot passes
+    before it starts; the ``habitats``' rebuilds, if there's a builder, which each landing tells
+    where the base was before it; the ``waits`` for the habitat, if any, which a task asking for
+    what the habitat lacks waits in, rerunning first, its tree kept, once the habitat has it; and
+    ``ready``, whether a task of a role may start, as the repository's habitat allows, those of the
+    others waiting on the board."""
 
     review: ReviewLane | None = None
-    startup: StartupCheck | None = None
     gate: SessionGate = OPEN_GATE
     coders: CoderSeat | None = None
     tracing: TaskTracing = field(default_factory=TaskTracing)
@@ -156,7 +145,6 @@ class Beside:
     sets: SetRuns | None = None
     holds: MergeHolds | None = None
     save: Changed = unchanged
-    recheck: Callable[[], Awaitable[None]] = _not_rechecked
     memory: MemorySeat | None = None
     habitats: HabitatRebuilds | None = None
     waits: HabitatWaits | None = None
@@ -229,7 +217,6 @@ class WorkLane:
         self._verifier = verifier
         self._publish = desk.publish
         self._review = beside.review
-        self._startup = beside.startup
         self._gate = beside.gate
         self._coders = beside.coders
         self._tracing = beside.tracing
@@ -242,7 +229,6 @@ class WorkLane:
         self._sets = beside.sets
         self._holds = beside.holds
         self._save = beside.save
-        self._recheck_startup = beside.recheck
         self._memory = beside.memory
         self._habitats = beside.habitats
         self._waits = beside.waits
@@ -644,8 +630,6 @@ class WorkLane:
     async def _start(self, task_id: str) -> None:
         """Say task ``task_id``, marked running, started, with every verification step pending
         again."""
-        if self._startup is not None:
-            self._startup.release_panel()
         if self._sets is not None:
             self._sets.release_panel()
         await self._verifier.reset()
@@ -898,8 +882,7 @@ class WorkLane:
     async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
         """Use ``checks``, read from the config a landing on ``tree`` changed, from the next task
         on, if they differ from those in use, recording on ``span`` whether they did and how many
-        task checks they have; task checks that changed are said, and run again as the startup
-        check."""
+        task checks they have; task checks that changed are said."""
         in_use = self._desk.agents.checks
         reloaded = checks != in_use
         span.set_attributes(
@@ -913,7 +896,6 @@ class WorkLane:
         await self._use_checks(checks, tree)
         if checks.task_checks != in_use.task_checks:
             await self._publish(Notice(message=word_steps_changed(checks.task_checks)))
-            await self._recheck_startup()
 
     def _held_back(self, state: TaskState) -> bool:
         """Whether the work of the task that is ``state`` waits in the tree rather than

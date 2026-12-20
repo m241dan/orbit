@@ -4,11 +4,10 @@ registered in the store, flagged served and locked while it's served."""
 import asyncio
 import re
 import subprocess
-import sys
 import threading
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -46,12 +45,12 @@ from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
 from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_backend
 from orbit.cli.served import _added, _workspaces
-from orbit.protocol import INTERNAL, INVALID, PLANNER, StartupChecked
-from tests.agent_fakes import agent_exited, events_until, logged_with_traceback
+from orbit.protocol import INTERNAL, INVALID, PLANNER
+from tests.agent_fakes import logged_with_traceback
 from tests.habitat_fakes import FakeBuildRuntime, is_gating
 from tests.waiting import eventually
 
-FLAGS = Backend(None, None, None, False, False, False, new=False, name=None)
+FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 CLONES = Path("/nonexistent/clones")
 """A clone directory for serving that clones nothing."""
 NO_USER_CONFIG = Path("/nonexistent/config")
@@ -305,7 +304,7 @@ async def test_a_repository_git_has_no_identity_for_is_unavailable_with_a_worktr
     root = directory(tmp_path)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
-    flags = Backend(None, None, None, True, False, False, new=False, name=None)
+    flags = Backend(None, None, None, False, False, new=False, name=None)
 
     with pytest.raises(
         WorkspaceUnavailable, match=f"^{re.escape(f'Git has no identity for commits in {root}')}"
@@ -327,7 +326,7 @@ async def test_a_slow_identity_check_leaves_the_event_loop_running(
         return False
 
     monkeypatch.setattr(served_workspaces, "has_git_identity", waits)
-    flags = Backend(None, None, None, True, False, False, new=False, name=None)
+    flags = Backend(None, None, None, False, False, new=False, name=None)
     opening = asyncio.create_task(workspaces(stack, store, flags).open(str(root)))
     # Let the identity check finish once it's under way, running meanwhile.
     await eventually(checking.is_set)
@@ -450,25 +449,20 @@ async def test_the_configuration_is_read_off_the_event_loop(
     assert threads and threads[0] is not threading.main_thread()
 
 
-async def test_a_workspace_elsewhere_is_configured_verified_and_worked_in_at_its_root(
+async def test_a_workspace_elsewhere_is_configured_and_worked_in_at_its_root(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
     root = directory(tmp_path)
-    seen = tmp_path / "seen"
-    code = f"import os, pathlib; pathlib.Path({str(seen)!r}).write_text(os.getcwd())"
     (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text(
-        f"[[verification.steps]]\nname = 'Where'\ncommand = [{sys.executable!r}, '-c', {code!r}]\n"
+        "[[verification.steps]]\nname = 'Where'\ncommand = ['pwd']\n"
     )
     host = await workspaces(stack, store, FLAGS).open(str(root))
-    events = await events_until(host, agent_exited("startup-check"))
     await host.close()
 
     assert Path.cwd() != root
     assert host.agents is not None
     assert [step.name for step in host.agents.checks.task_checks] == ["Where"]
-    assert StartupChecked(passed=True) in events
-    assert seen.read_text() == str(root)
     assert host.agents.root == str(root)
     assert isinstance(host.agents.temp_dirs, SystemTempDirs)
 
@@ -680,12 +674,11 @@ def test_serving_configures_the_workspaces_it_serves_with_its_user_config(tmp_pa
     assert roles[PLANNER].model == "opus"
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are_enabled(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool
+def test_serving_gates_containers_on_the_runners_capacity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = directory(tmp_path, "first")
-    config_dir = user_config(tmp_path, f"[habitats]\nenabled = {str(enabled).lower()}\n")
+    config_dir = user_config(tmp_path, "")
     runtime = FakeBuildRuntime()
     runtime.memory_capacity = convert_megabytes(4096)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
@@ -695,17 +688,17 @@ def test_serving_gates_containers_on_the_runners_capacity_only_when_habitats_are
         [host] = plane.hosts
         gating = asyncio.run(is_gating(host.container_memory, convert_megabytes(4096)))
 
-    assert gating is enabled
+    assert gating
 
 
 def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
 ) -> None:
     root = directory(tmp_path, "first")
-    config_dir = user_config(tmp_path, "[habitats]\nenabled = true\n")
+    config_dir = user_config(tmp_path, "")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
-    state, flags = tmp_path / "state", replace(FLAGS, worktree=True)
+    state, flags = tmp_path / "state", FLAGS
 
     with served.serve_workspaces(flags, [root], state, config_dir, CLONES) as serving:
         plane = serving.build(Browsing(DirectoryLister(), str(tmp_path)))
@@ -724,25 +717,22 @@ async def start_and_close(plane: ControlPlane) -> None:
     await plane.close()
 
 
-def habitats_config(enabled: bool) -> str:
-    """A user config with habitats ``enabled`` or not, in ``mirrors-only`` with a mirror."""
-    return (
-        f'[habitats]\nenabled = {str(enabled).lower()}\nnetwork = "mirrors-only"\n'
-        '[images]\nmirrors = { "docker.io" = ["mirror.lan"] }\n'
-    )
+HABITATS_CONFIG = (
+    '[habitats]\nnetwork = "mirrors-only"\n[images]\nmirrors = { "docker.io" = ["mirror.lan"] }\n'
+)
+"""A user config whose habitats are in ``mirrors-only`` with a mirror."""
 
 
 REGISTRIES = build_registry_plan(
     ImageSettings(mirrors={"docker.io": ("mirror.lan",)}), "mirrors-only"
 )
-"""The registries :func:`habitats_config`'s ``[images]`` makes the runtime's."""
+"""The registries :data:`HABITATS_CONFIG`'s ``[images]`` makes the runtime's."""
 
 
-@pytest.mark.parametrize(("enabled", "pruned"), [(True, True), (False, False)])
-def test_serving_removes_its_previous_runs_containers_and_sets_registries_only_with_habitats(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, pruned: bool
+def test_serving_removes_its_previous_runs_containers_and_sets_registries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    config_dir = user_config(tmp_path, habitats_config(enabled))
+    config_dir = user_config(tmp_path, HABITATS_CONFIG)
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     state = tmp_path / "state"
@@ -752,8 +742,8 @@ def test_serving_removes_its_previous_runs_containers_and_sets_registries_only_w
         asyncio.run(start_and_close(plane))
 
     own = label_run(name_orbit("serve", str(state)))
-    assert runtime.prunes == ([own] if pruned else [])
-    assert runtime.registries == ([REGISTRIES] if pruned else [])
+    assert runtime.prunes == [own]
+    assert runtime.registries == [REGISTRIES]
 
 
 def build_run(orbit_id: str) -> ContainerSpec:
@@ -782,7 +772,7 @@ def test_a_chat_removes_only_its_own_previous_runs_containers_and_sets_registrie
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, other = directory(tmp_path, "first"), directory(tmp_path, "second")
-    user_config(tmp_path, habitats_config(True))
+    user_config(tmp_path, HABITATS_CONFIG)
     state = tmp_path / "state"
     runtime = FakeBuildRuntime()
     runtime.started = [
@@ -800,16 +790,15 @@ def test_a_chat_removes_only_its_own_previous_runs_containers_and_sets_registrie
     assert runtime.registries == [REGISTRIES]
 
 
-@pytest.mark.parametrize(("enabled", "held"), [(True, True), (False, False)])
-def test_a_chat_removes_no_containers_and_sets_no_registries_without_habitats_or_the_lock(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, held: bool
+def test_a_chat_removes_no_containers_and_sets_no_registries_without_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = directory(tmp_path)
-    user_config(tmp_path, habitats_config(enabled))
+    user_config(tmp_path, HABITATS_CONFIG)
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     lock = WorkspaceLock(orbit_dir(str(root)))
-    owner = lock.take() if held else None
+    owner = lock.take()
     try:
         start_chat(tmp_path, root)
     finally:
@@ -942,7 +931,7 @@ def invalid_config(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
 def missing_identity(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
-    return Backend(None, None, None, True, False, False, new=False, name=None)
+    return Backend(None, None, None, False, False, new=False, name=None)
 
 
 def unmakeable_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:

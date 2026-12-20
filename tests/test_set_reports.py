@@ -1,8 +1,7 @@
 """``set_finished`` in a session: a named set's run ending, passed or failed, fires the triggers
 on it; a failing reporting set's notice given unless they queued a task; the tasks of finding
 roles it queues reviewed as one report of the set, fanning in to a merge pass with
-``review = "set"``; any other role's an ordinary task, with reviews on or off; and the startup
-check raising nothing."""
+``review = "set"``; and any other role's an ordinary task, with reviews on or off."""
 
 import asyncio
 from typing import Any
@@ -16,7 +15,6 @@ from orbit.protocol import (
     TESTS_REVIEWER,
     Event,
     Notice,
-    StartupChecked,
     TasksChanged,
     TaskState,
     TaskStatus,
@@ -33,15 +31,12 @@ from tests.agent_fakes import (
     board,
     checking,
     claims_done,
-    events_until,
     files,
     reports,
     session_for,
     settle,
-    settled,
     start,
 )
-from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "mutation")
@@ -314,23 +309,3 @@ async def test_without_reviews_a_trigger_on_a_sets_end_still_queues_its_task() -
     events = await run_until(session, "completed", "pending")
 
     assert shown(board(events))[1] == (CODER, "passed", None, 0, "pending")
-
-
-async def test_the_startup_check_failing_raises_no_set_finished() -> None:
-    any_end = PASSED.model_copy(update={"when": {}})
-    triggers = mutation_triggers(ended=any_end)
-    fix_off = triggers["startup-fix"].model_copy(update={"enabled": False})
-    session, _, _ = session_for(
-        **with_mutation(Steps(False)),
-        tree=FakeTree(),
-        review=True,
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        triggers={**triggers, "startup-fix": fix_off},
-    )
-    events = await events_until(session, agent_exited("startup-check"))
-    await settled()
-    await session.close()
-
-    assert StartupChecked(passed=False, step="Lint", output="1 test failed") in events
-    assert not [e for e in events if isinstance(e, TasksChanged)]

@@ -12,7 +12,6 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 
@@ -41,7 +40,6 @@ from orbit.agent.domain.habitat_proposals import (
     word_blocked,
     word_held,
 )
-from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import (
@@ -198,15 +196,8 @@ async def test_a_hosts_builder_task_proposing_has_its_habitat_built_and_landed()
     await session.close()
 
 
-@pytest.mark.parametrize(
-    "parts",
-    [{"habitats": HabitatSettings()}, {"habitat_checkouts": None}],
-    ids=["habitats-off", "no-checkouts"],
-)
-async def test_a_host_takes_no_proposals_with_habitats_off_or_no_checkouts(
-    parts: dict[str, Any],
-) -> None:
-    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), **parts)
+async def test_a_host_takes_no_proposals_without_checkouts() -> None:
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_checkouts=None)
     await built(session)
 
     assert session._desk is not None and session._desk.take_proposal is None

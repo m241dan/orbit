@@ -2,7 +2,7 @@
 
 import asyncio
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -34,12 +34,9 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     FakeTree,
-    Steps,
-    agent_exited,
     attach_to,
     board,
     chats,
-    checking,
     claims_done,
     connect,
     count_loader_of,
@@ -57,7 +54,6 @@ from tests.agent_fakes import (
     suggests,
     super_every,
 )
-from tests.habitat_path import HOST_PATH
 from tests.server_fakes import TASK
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -130,22 +126,6 @@ async def test_a_planners_draft_saves_the_session() -> None:
     await send(session, SendMessage(agent=PLANNER, text="Plan a flag."))
     await events_until(session, idle("planner"))
     assert any(t.status == "draft" for t in store.last.tasks)
-    await session.close()
-
-
-async def test_the_startup_checks_fix_draft_saves_the_session() -> None:
-    store = FakeStore()
-    lint = VerificationStep(name="Lint", command=("ruff", "check"))
-    session, _, _ = session_for(
-        verification=checking((lint,), Steps(False)),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=store,
-    )
-    await events_until(session, agent_exited("startup-check"))
-    [draft] = store.last.tasks
-    assert draft.status == "draft"
     await session.close()
 
 

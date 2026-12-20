@@ -1,5 +1,5 @@
 """A habitat runtime that records the commands it's asked to start in containers, starting each
-on the host in its stead, or refusing to start any."""
+on the machine running the tests in its stead, or refusing to start any."""
 
 import contextlib
 from asyncio import StreamReader
@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
     ContainerInfo,
-    HostPlace,
     ProcessInput,
     RunningProcess,
     RuntimeFailed,
@@ -21,7 +20,7 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
-from orbit.agent.external.processes import HostSpawner
+from tests.spawner_fakes import spawn_here
 
 
 @dataclass(frozen=True)
@@ -104,12 +103,13 @@ class FakeHabitatRuntime:
     async def spawn(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
     ) -> AsyncIterator[RunningProcess]:
-        """Record the command, then start it on the host, or fail to start it."""
+        """Record the command, then start it on the machine running the tests, or fail to start
+        it."""
         self.spawns.append(ContainerSpawn(container_id, tuple(command), cwd, env))
         if self.failure is not None:
             raise RuntimeFailed(self.failure)
         options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1)
-        async with HostSpawner().spawn(command, HostPlace(), options) as process:
+        async with spawn_here(command, options) as process:
             yielded = (
                 process
                 if self.running_failure is None

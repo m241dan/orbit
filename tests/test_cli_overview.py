@@ -20,7 +20,7 @@ from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, ru
 from orbit.client import TokenRejected, messages
 from orbit.headless.bundle_progress import Bundling
 from orbit.headless.overview_progress import Outcome, Written
-from orbit.headless.overview_run import Connection, OverviewRun, write_overview
+from orbit.headless.overview_run import Connection, OverviewRun
 from orbit.protocol import (
     OVERVIEW_WRITER,
     AgentStarted,
@@ -31,6 +31,7 @@ from orbit.protocol import (
     RunTasks,
     SendMessage,
 )
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from tests.git_repo import commit_file, git, init_repo
 from tests.overview_fakes import (
     AGENT,
@@ -161,16 +162,6 @@ def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
     assert joined.urls == []
 
 
-def test_no_commit_isnt_handed_to_a_running_orbit_and_exits_1(joined: Joined) -> None:
-    result = runner.invoke(app, ["overview", "--no-commit"])
-    assert result.exit_code == 1
-    assert result.stderr.strip() == (
-        "--no-commit can't be handed to the running orbit; stop it or drop --no-commit."
-    )
-    assert joined.urls == []
-    assert joined.connection.sent == []
-
-
 @dataclass
 class Started:
     """The backends ``orbit overview`` ran here: the flags each was asked for, whether it was to
@@ -225,38 +216,14 @@ def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overvie
 ) -> None:
     result = runner.invoke(app, ["overview"])
     [flags] = started.flags
-    assert (flags.name, flags.new, flags.review, flags.worktree) == ("overview", True, False, True)
+    assert (flags.name, flags.new, flags.review) == ("overview", True, False)
     assert started.picks == [False]
     [host] = started.hosts
     assert host.agents is not None and host.agents.tree is None
     assert result.exit_code == 1, result.output
-    assert result.output.splitlines()[-1].startswith("The overview writer failed")
+    # Outside git, the overview's trigger is refused, as every agent's work is.
+    assert result.output.splitlines()[-1] == word_work_refusal(NOT_A_REPOSITORY)
     assert not (project / ".git").exists()
-
-
-def test_no_commit_without_a_running_orbit_runs_one_here_without_a_worktree(
-    started: Started, project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fake = FakeConnection(
-        {
-            Hello: greeting_at(str(project)),
-            FireTrigger: answering(changed("pending")),
-            RunTasks: answering(changed("running"), changed("completed")),
-        }
-    )
-
-    async def through_fake(connection: Connection, run: OverviewRun) -> Outcome:
-        return await write_overview(fake, run)
-
-    monkeypatch.setattr("orbit.cli.overview.write_overview", through_fake)
-    result = runner.invoke(app, ["overview", "--no-commit"])
-    [flags] = started.flags
-    assert (flags.name, flags.worktree) == ("overview", False)
-    assert result.exit_code == 0, result.output
-    assert result.output.splitlines() == [
-        "Writing the overview…",
-        "Wrote docs/overview.html (not committed).",
-    ]
 
 
 def test_a_project_without_a_bundle_isnt_handed_to_a_running_orbit_and_exits_1(
@@ -341,7 +308,7 @@ def test_run_here_in_git_an_untracked_index_isnt_a_bundle_so_it_bootstraps_one(
     asked: Asked, project: Path
 ) -> None:
     commit_file(init_repo(project), "README.md", "# Project\n", "start")
-    result = runner.invoke(app, ["overview", "--no-commit"])
+    result = runner.invoke(app, ["overview"])
     assert result.exit_code == 0, result.output
     [run] = asked.runs
     assert run.bundling == "beside"
@@ -351,17 +318,7 @@ def test_run_here_in_git_a_tracked_index_is_a_bundle(asked: Asked, project: Path
     init_repo(project)
     git(project, "add", "docs/index.md")
     git(project, "commit", "-q", "-m", "bundle")
-    result = runner.invoke(app, ["overview", "--no-commit"])
+    result = runner.invoke(app, ["overview"])
     assert result.exit_code == 0, result.output
     [run] = asked.runs
     assert run.bundling == "none"
-
-
-def test_no_commit_without_a_bundle_bootstraps_one_without_a_worktree(
-    asked: Asked, started: Started, bundleless: Path
-) -> None:
-    result = runner.invoke(app, ["overview", "--no-commit"])
-    assert result.exit_code == 0, result.output
-    [flags] = started.flags
-    [run] = asked.runs
-    assert (flags.worktree, run.committing, run.bundling) == (False, "no_commit", "beside")

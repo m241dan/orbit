@@ -25,7 +25,6 @@ from tests.agent_fakes import (
     ACCEPTED,
     QUEUED,
     FakeTree,
-    Steps,
     chats,
     claims_done,
     events_until,
@@ -37,10 +36,7 @@ from tests.agent_fakes import (
     send,
     session_for,
     sole,
-    startup_of,
-    verified,
 )
-from tests.habitat_path import HOST_PATH
 from tests.loop_quiet import quiet_within
 
 OWNER = WorkspaceOwner(pid=42)
@@ -162,15 +158,6 @@ async def test_the_planner_still_answers_a_read_only_session() -> None:
 
     assert any(isinstance(e, AssistantMessage) and e.text == "Hello." for e in events)
     assert any(isinstance(e, CommandAccepted) for e in events)
-    await session.close()
-
-
-async def test_a_read_only_session_runs_no_startup_check() -> None:
-    session, _, _ = session_for(
-        verification=verified(Steps(True)), check_at_startup=True, habitats=HOST_PATH, owner=OWNER
-    )
-    await greeted(session)
-    assert startup_of(session) is None
     await session.close()
 
 

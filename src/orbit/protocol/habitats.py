@@ -10,27 +10,20 @@ from typing import Final, Literal
 from orbit.protocol.codes import BUSY, INVALID, NOT_CONFIGURED
 from orbit.wording import join_in_words
 
-HabitatRefusal = Literal["habitats_off", "no_dockerfile", "build_running"]
-"""Why a habitat's build asked for is refused: habitats aren't enabled on the orbit, the
-repository has no habitat Dockerfile, or a build of it runs already."""
+HabitatRefusal = Literal["no_dockerfile", "build_running"]
+"""Why a habitat's build asked for is refused: the repository has no habitat Dockerfile, or a
+build of it runs already."""
 
-HABITATS_OFF: Final = "habitats_off"
 NO_HABITAT_DOCKERFILE: Final = "no_dockerfile"
 HABITAT_BUILD_RUNNING: Final = "build_running"
 """The reasons a habitat's build asked for is refused."""
 
-_HABITATS_OFF_WORDS = (
-    "Habitats aren't enabled on this orbit; set [habitats] enabled = true and restart orbit serve."
-)
-
 _REFUSAL_WORDS: dict[HabitatRefusal, str] = {
-    HABITATS_OFF: _HABITATS_OFF_WORDS,
     NO_HABITAT_DOCKERFILE: "This repository has no habitat Dockerfile yet.",
     HABITAT_BUILD_RUNNING: "This habitat is already being built.",
 }
 
 _REFUSAL_CODES: dict[HabitatRefusal, str] = {
-    HABITATS_OFF: NOT_CONFIGURED,
     NO_HABITAT_DOCKERFILE: NOT_CONFIGURED,
     HABITAT_BUILD_RUNNING: BUSY,
 }
@@ -46,22 +39,20 @@ def find_habitat_refusal_code(reason: HabitatRefusal) -> str:
     return _REFUSAL_CODES[reason]
 
 
-ConfirmRefusal = Literal["habitats_off", "nothing_awaiting", "confirmation_differs"]
-"""Why a habitat proposal's confirmation is refused: habitats aren't enabled on the orbit, no
-proposal awaits the owner, or the steps and hosts confirmed differ from those that await."""
+ConfirmRefusal = Literal["nothing_awaiting", "confirmation_differs"]
+"""Why a habitat proposal's confirmation is refused: no proposal awaits the owner, or the steps
+and hosts confirmed differ from those that await."""
 
 NOTHING_AWAITING: Final = "nothing_awaiting"
 CONFIRMATION_DIFFERS: Final = "confirmation_differs"
-"""The reasons a habitat proposal's confirmation is refused, beside :data:`HABITATS_OFF`."""
+"""The reasons a habitat proposal's confirmation is refused."""
 
 _CONFIRM_WORDS: dict[ConfirmRefusal, str] = {
-    HABITATS_OFF: _HABITATS_OFF_WORDS,
     NOTHING_AWAITING: "No habitat change is waiting for confirmation.",
     CONFIRMATION_DIFFERS: "What you confirmed differs from the waiting change; look at it again.",
 }
 
 _CONFIRM_CODES: dict[ConfirmRefusal, str] = {
-    HABITATS_OFF: NOT_CONFIGURED,
     NOTHING_AWAITING: INVALID,
     CONFIRMATION_DIFFERS: INVALID,
 }
@@ -77,18 +68,24 @@ def find_confirm_refusal_code(reason: ConfirmRefusal) -> str:
     return _CONFIRM_CODES[reason]
 
 
-WorkRefusal = Literal["habitat-not-ready"]
-"""Why a command that would start a role's work is refused for the habitat: habitats are on and
-the repository has no proven habitat yet."""
+WorkRefusal = Literal["habitat-not-ready", "not-a-repository"]
+"""Why a command that would start a role's work is refused for the habitat: the repository has
+no proven habitat yet, or the workspace isn't a git repository, which habitats work from a mirror
+of."""
 
 HABITAT_NOT_READY: Final = "habitat-not-ready"
-"""The reason a command that would start a role's work is refused for the habitat."""
+NOT_A_REPOSITORY: Final = "not-a-repository"
+"""The reasons a command that would start a role's work is refused for the habitat."""
 
 _WORK_WORDS: dict[WorkRefusal, str] = {
     HABITAT_NOT_READY: "This repository has no proven habitat yet; build one first.",
+    NOT_A_REPOSITORY: "Orbit runs agents only in git repositories; run git init here.",
 }
 
-_WORK_CODES: dict[WorkRefusal, str] = {HABITAT_NOT_READY: NOT_CONFIGURED}
+_WORK_CODES: dict[WorkRefusal, str] = {
+    HABITAT_NOT_READY: NOT_CONFIGURED,
+    NOT_A_REPOSITORY: NOT_CONFIGURED,
+}
 
 
 def word_work_refusal(reason: WorkRefusal) -> str:

@@ -47,7 +47,6 @@ from orbit.protocol import (
     TaskStatus,
     TurnFinished,
     Usage,
-    VerificationChanged,
 )
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
@@ -59,7 +58,6 @@ from tests.agent_fakes import (
     Steps,
     Stop,
     Ticks,
-    agent_exited,
     all_of,
     board,
     build_host,
@@ -80,7 +78,8 @@ from tests.server_fakes import TASK
 from tests.session_builders import (
     EARLIER,
     YESTERDAY,
-    failing_startup,
+    drafted,
+    drafting_at_start,
     last_of,
     messages,
     on_claude,
@@ -745,8 +744,8 @@ async def test_the_sessions_list_shows_what_a_session_spent() -> None:
 
 async def test_tasks_orbit_added_before_a_session_was_picked_carry_over_into_it() -> None:
     store = store_with(saved("auth", state("4", "completed")))
-    session = failing_startup(store)
-    await events_until(session, agent_exited("startup-check"))
+    session = drafting_at_start(store)
+    await events_until(session, drafted())
     events = await opened(session, ActivateSession(session="auth"))
 
     board = last_of(Snapshot, events).tasks
@@ -754,49 +753,6 @@ async def test_tasks_orbit_added_before_a_session_was_picked_carry_over_into_it(
     assert store.deleted == ["session-1"]
     assert store.released == []
     await session.close()
-
-
-async def test_a_session_picked_while_the_startup_check_runs_gets_its_fix_draft() -> None:
-    store = store_with(saved("auth", state("4", "completed")))
-    gate = asyncio.Event()
-    session = failing_startup(store, gate)
-    await events_until(session, of_type(AgentStarted))
-    events = await opened(session, ActivateSession(session="auth"))
-    assert not [e for e in events if isinstance(e, CommandRefused)]
-    gate.set()
-    events = await events_until(session, agent_exited("startup-check"))
-
-    assert [(t.id, t.status) for t in board(events)] == [("4", "completed"), ("5", "draft")]
-    assert store.last.id == "auth" and [t.status for t in store.last.tasks] == [
-        "completed",
-        "draft",
-    ]
-    await session.close()
-
-
-class Holding:
-    """A store call held, once it's ``entered``, until ``released``."""
-
-    def __init__(self) -> None:
-        self.entered = asyncio.Event()
-        self.released = asyncio.Event()
-
-    async def __call__(self) -> None:
-        self.entered.set()
-        await self.released.wait()
-
-
-class HeldSaves(FakeStore):
-    """A store whose saves wait for ``hold``, while it's set."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.hold: Holding | None = None
-
-    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
-        if self.hold is not None:
-            await self.hold()
-        await super().save(record, changed)
 
 
 def latest(store: FakeStore) -> dict[str, SessionRecord]:
@@ -809,72 +765,10 @@ def drafts(store: FakeStore) -> dict[str, int]:
     return {i: sum(t.status == "draft" for t in r.tasks) for i, r in latest(store).items()}
 
 
-async def saved_and_checking(store: FakeStore, gate: asyncio.Event) -> WorkspaceHost:
-    """A session picked and saved in ``store`` as ``session-1``, its startup check running until
-    ``gate`` opens, then failing."""
-    session = failing_startup(store, gate, picking=False)
-    await events_until(session, of_type(AgentStarted))
-    await send(session, AddTask(task=TASK))
-    await until_marked(session)
-    assert store.last.id == "session-1"
-    return session
-
-
-async def fail_check_while(session: WorkspaceHost, gate: asyncio.Event, hold: Holding) -> None:
-    """Fail ``session``'s startup check while ``hold`` holds the store, then release it."""
-    await hold.entered.wait()
-    gate.set()
-    failed = Stop(
-        "the step failed",
-        lambda e: (
-            isinstance(e, VerificationChanged) and any(step.status == "failed" for step in e.steps)
-        ),
-    )
-    await events_until(session, failed)
-    for _ in range(20):  # Let the fix's draft go as far as it can while the store is held.
-        await asyncio.sleep(0)
-    hold.released.set()
-
-
-async def test_a_check_failing_while_a_saved_session_opens_drafts_its_fix_there() -> None:
-    store, gate = store_with(saved("auth", state("4", "completed"))), asyncio.Event()
-    session = await saved_and_checking(store, gate)
-    hold = Holding()
-    store.on_acquire = hold
-    sent = asyncio.create_task(send(session, ActivateSession(session="auth")))
-    await fail_check_while(session, gate, hold)
-    await sent
-    events = await events_until(session, agent_exited("startup-check"))
-    events += await until_marked(session)
-
-    assert last_of(Snapshot, events).session.id == "auth"
-    assert [(t.id, t.status) for t in board(events)] == [("4", "completed"), ("5", "draft")]
-    assert drafts(store) == {"auth": 1, "session-1": 0}
-    await session.close()
-
-
-async def test_a_check_failing_while_a_new_session_waits_on_a_save_drafts_its_fix_there() -> None:
-    store, gate = HeldSaves(), asyncio.Event()
-    session = await saved_and_checking(store, gate)
-    hold = store.hold = Holding()
-    added = asyncio.create_task(send(session, AddTask(task=TASK)))
-    await hold.entered.wait()
-    sent = asyncio.create_task(send(session, NewSession(name="fresh")))
-    await fail_check_while(session, gate, hold)
-    await asyncio.gather(added, sent)
-    events = await events_until(session, agent_exited("startup-check"))
-    events += await until_marked(session)
-
-    assert last_of(Snapshot, events).session.id == "session-2"
-    assert [t.status for t in board(events)] == ["draft"]
-    assert drafts(store) == {"session-1": 0, "session-2": 1}
-    await session.close()
-
-
 async def test_tasks_orbit_added_carry_over_into_a_new_session_picked() -> None:
     store = FakeStore()
-    session = failing_startup(store)
-    await events_until(session, agent_exited("startup-check"))
+    session = drafting_at_start(store)
+    await events_until(session, drafted())
     events = await opened(session, NewSession(name="fresh"))
     assert [t.status for t in last_of(Snapshot, events).tasks] == ["draft"]
     assert store.last.id == "session-2" and store.deleted == ["session-1"]
@@ -884,8 +778,8 @@ async def test_tasks_orbit_added_carry_over_into_a_new_session_picked() -> None:
 async def test_a_session_that_cant_be_deleted_as_its_tasks_carry_over_is_reported() -> None:
     store = FakeStore()
     store.delete_failure = "Couldn't delete the session: read-only"
-    session = failing_startup(store)
-    await events_until(session, agent_exited("startup-check"))
+    session = drafting_at_start(store)
+    await events_until(session, drafted())
     events = await opened(session, NewSession())
     assert errors(events) == [(SAVE_FAILED, "Couldn't delete the session: read-only")]
     assert store.released == ["session-1"]
@@ -894,8 +788,8 @@ async def test_a_session_that_cant_be_deleted_as_its_tasks_carry_over_is_reporte
 
 async def test_once_the_user_works_in_the_session_its_tasks_stay_with_it() -> None:
     store = store_with(saved("auth"))
-    session = failing_startup(store)
-    await events_until(session, agent_exited("startup-check"))
+    session = drafting_at_start(store)
+    await events_until(session, drafted())
     await send(session, AddTask(task=TASK))
     events = await opened(session, ActivateSession(session="auth"))
     assert last_of(Snapshot, events).tasks == ()

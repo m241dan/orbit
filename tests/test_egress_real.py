@@ -343,7 +343,7 @@ async def curling(
 async def test_in_allow_list_a_run_reaches_an_allowed_host_alone_and_its_refusals_are_recorded(
     test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
-    settings = HabitatSettings(enabled=True, network="allow-list")
+    settings = HabitatSettings(network="allow-list")
     async with curling(test_podman, scratch_dir, settings) as (rig, container_id, env):
         allowed = await fetch(rig, container_id, env, ALLOWED_URL)
         refused = await fetch(rig, container_id, env, REFUSED_URL)
@@ -370,7 +370,7 @@ async def test_in_allow_list_a_run_reaches_an_allowed_host_alone_and_its_refusal
 async def test_in_open_a_run_reaches_any_host_through_the_proxy(
     test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
-    settings = HabitatSettings(enabled=True, network="open")
+    settings = HabitatSettings(network="open")
     async with curling(test_podman, scratch_dir, settings) as (rig, container_id, env):
         allowed = await fetch(rig, container_id, env, ALLOWED_URL)
         other = await fetch(rig, container_id, env, REFUSED_URL)
@@ -523,7 +523,6 @@ async def mirrored(
         (context / "mirror-ca.pem").write_text((site / "mirror.pem").read_text())
         (context / "Dockerfile").write_text(PIP_DOCKERFILE)
         settings = HabitatSettings(
-            enabled=True,
             network="mirrors-only",
             mirror_hosts=(mirror,),
             mirror_env={"PIP_INDEX_URL": f"https://{mirror}/simple/"},

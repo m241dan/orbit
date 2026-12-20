@@ -4,7 +4,7 @@ says so instead. The same holds for a fix of a side's task, verifying as the pai
 
 import asyncio
 
-from orbit.agent.application.ports import Place, Reply
+from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.contract_changes import (
     EscalationEnds,
@@ -90,7 +90,9 @@ class GatedAfter:
         self.free = free
         self.gate = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if len(self.steps.runs) >= self.free:
             await self.gate.wait()
         return await self.steps(step, root, place)

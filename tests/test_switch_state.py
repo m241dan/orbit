@@ -29,19 +29,15 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     FakeTree,
-    Steps,
     Stop,
     all_of,
-    checked,
     claims_done,
     frontend,
     gated_planner,
-    greet,
     idle,
     send,
     session_for,
 )
-from tests.habitat_path import HOST_PATH
 from tests.server_fakes import TASK
 
 OPEN = "session-1"
@@ -147,25 +143,3 @@ async def test_activating_is_refused_as_busy_exactly_while_the_state_is_running(
     assert isinstance(refused, CommandRefused) and refused.code == BUSY
     assert isinstance(accepted, CommandAccepted)
     assert (while_running, once_idle) == ("running", "idle")
-
-
-async def test_activating_while_only_the_startup_check_runs_is_accepted_and_idle() -> None:
-    store, gate = saved_earlier(), asyncio.Event()
-    steps = Steps(True, True)
-    steps.gate = gate
-    session, _, _ = session_for(
-        verification=checked(steps), check_at_startup=True, habitats=HOST_PATH, store=store
-    )
-    await greet(session)
-    watch = Watch(session)
-    await watch.until(lambda e: isinstance(e, AgentStarted) and e.agent_id == "startup-check")
-    accepted = await activating(session, watch, "while-checking")
-    gate.set()
-    await session.close()
-
-    assert isinstance(accepted, CommandAccepted)
-    assert [
-        (e.active, e.state)
-        for e in watch.seen
-        if isinstance(e, SessionStateChanged) and e.session == "earlier"
-    ] == [(True, "idle")]

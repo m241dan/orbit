@@ -115,19 +115,6 @@ class Seats(Protocol):
     def busy(self) -> dict[BusyLane, bool]: ...
 
 
-class Startup(Protocol):
-    """The startup check, as what's shown reads it."""
-
-    @property
-    def running(self) -> bool: ...
-
-    @property
-    def panel(self) -> VerificationChanged | None: ...
-
-    @property
-    def agent(self) -> RunningAgent | None: ...
-
-
 class SetPanels(Protocol):
     """The named sets' runs, as what's shown reads them."""
 
@@ -207,16 +194,15 @@ class Roster(Protocol):
 class ActivityParts:
     """What's in progress is read from: the work lane's ``turns`` and the ``work`` lane, the
     review ``lane``, the ``runners`` of the other lanes that start by themselves, the
-    conversational roles' ``seats``, the ``startup`` check, the open session's seat at the
-    ``checks``' slots and its place at the ``memory`` gate; the work and review lanes, the
-    startup check, the seat and the place if there are any."""
+    conversational roles' ``seats``, the open session's seat at the ``checks``' slots and its
+    place at the ``memory`` gate; the work and review lanes, the seat and the place if there
+    are any."""
 
     turns: Turns
     work: Work | None
     lane: Reviews | None
     runners: Sequence[Runner]
     seats: Seats
-    startup: Startup | None
     checks: CheckWait | None = None
     memory: MemoryWaits | None = None
 
@@ -228,8 +214,8 @@ class SessionActivity:
         self._parts = parts
 
     def now(self) -> Activity:
-        """What's in progress now: a task run, a review, the conversational roles answering, the
-        startup check and the tasks running in the other lanes that start by themselves, with
+        """What's in progress now: a task run, a review, the conversational roles answering and
+        the tasks running in the other lanes that start by themselves, with
         the tasks the run and the review are on, where the run waits for a coder, behind how
         many busy, where each task's checks wait for a slot, behind how many check runs, and
         the runs waiting for free memory."""
@@ -240,7 +226,6 @@ class SessionActivity:
             tasks=parts.turns.running,
             review=parts.lane is not None and parts.lane.running,
             answering=parts.seats.answering,
-            startup_check=parts.startup is not None and parts.startup.running,
             task_id=task_id,
             reviewing=parts.lane.reviewing if parts.lane else None,
             waiting_for_coder=waiting,
@@ -282,8 +267,8 @@ class SnapshotParts:
     """What the open session's snapshot is made of: the ``session`` open's id, the
     ``transcript`` of a session's latest events, the ``switcher`` saying what the session is and
     spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the work
-    lane's ``turns``, the ``lanes``, the review ``lane``, the
-    ``startup`` check and the agent ``desk``, each of these three if there is one, the
+    lane's ``turns``, the ``lanes``, the review ``lane`` and the agent ``desk``, each of these
+    two if there is one, the
     ``verifier``, the sessions' ``states``, the ``views`` that make the snapshot, the agents'
     calls held for approval (``tool_calls``), and the named ``sets``' runs, if any."""
 
@@ -296,7 +281,6 @@ class SnapshotParts:
     turns: Turns
     lanes: Lanes
     lane: Reviews | None
-    startup: Startup | None
     verifier: Verifying
     desk: Launching | None
     states: States
@@ -357,21 +341,17 @@ class SessionSnapshots:
 
     def _panel_shown(self) -> VerificationChanged:
         """What the verification panel shows: a set's run's while one has the panel, else the
-        startup check's while it has it, else the steps verifying tasks; no steps without
-        verification."""
+        steps verifying tasks; no steps without verification."""
         parts = self._parts
-        sets = parts.sets.panel if parts.sets else None
-        startup = parts.startup.panel if parts.startup else None
-        shown = sets if sets is not None else startup
+        shown = parts.sets.panel if parts.sets else None
         if shown is not None:
             return shown
         return VerificationChanged(steps=parts.verifier.progress.steps)
 
     def _running_agents(self) -> tuple[RunningAgent, ...]:
-        """The agents running, the startup check first while it runs, then the sets' runs going."""
+        """The agents running, the sets' runs going first."""
         parts = self._parts
-        startup = parts.startup.agent if parts.startup else None
-        checks = (*((startup,) if startup else ()), *(parts.sets.agents if parts.sets else ()))
+        checks = parts.sets.agents if parts.sets else ()
         return (*checks, *(parts.desk.running if parts.desk else ()))
 
 

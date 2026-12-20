@@ -60,11 +60,6 @@ Publish = Callable[[Event], Awaitable[None]]
 
 
 @dataclass(frozen=True)
-class HostPlace:
-    """A process runs on the host, as orbit's own user, in the directory its start names."""
-
-
-@dataclass(frozen=True)
 class ContainerPlace:
     """A process runs in the container ``container_id``, in its directory ``cwd``."""
 
@@ -72,12 +67,12 @@ class ContainerPlace:
     cwd: str
 
 
-Place = HostPlace | ContainerPlace
-"""Where a process runs."""
+StepRunner = Callable[[VerificationStep, str, ContainerPlace], Awaitable[StepOutcome]]
+"""Runs a verification step in a directory, in a container; returns how it came out."""
 
-
-StepRunner = Callable[[VerificationStep, str, Place], Awaitable[StepOutcome]]
-"""Runs a verification step in a directory, in a place; returns how it came out."""
+RunStep = Callable[[VerificationStep, str], Awaitable[StepOutcome]]
+"""Runs a verification step in a checkout, wherever the habitat says steps run now; returns how
+it came out."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none when it can't be read, such as when it doesn't
@@ -403,10 +398,10 @@ class RunningProcess(Protocol):
 
 
 class Spawner(Protocol):
-    """Starts commands in a place."""
+    """Starts commands in a container."""
 
     def spawn(
-        self, command: Sequence[str], place: Place, options: SpawnOptions
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` started in ``place`` as ``options`` say; leaving the block stops it and
         whatever it started.
@@ -605,8 +600,9 @@ class AgentLaunch:
     call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
     span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
     the tag every process the agent starts carries, drawn by whoever makes the launch. ``place``
-    is where its process runs: on the host, in ``cwd``, or in a container, in the directory
-    :attr:`workdir` names."""
+    is the container its process runs in, in the directory :attr:`workdir` names, once the
+    desk houses it; none before, as for a launch no container houses, which no runtime
+    starts."""
 
     agent: Agent
     url: str
@@ -620,21 +616,18 @@ class AgentLaunch:
     traceparent: str | None = None
     tracestate: str | None = None
     process_tag: str = field(kw_only=True)
-    place: Place = field(default_factory=HostPlace)
+    place: ContainerPlace | None = None
 
     @property
     def workdir(self) -> str:
         """The directory the agent works in, as its process sees it: its container's, when it
         runs in one, else ``cwd``."""
-        return self.place.cwd if isinstance(self.place, ContainerPlace) else self.cwd
+        return self.cwd if self.place is None else self.place.cwd
 
 
 class ProcessScanFailed(RuntimeError):
-    """The live processes couldn't be listed, so which carry a tag can't be told."""
+    """The live processes couldn't be listed, so which an agent left running can't be told."""
 
-
-LiveProcesses = Callable[[str], Awaitable[frozenset[ProcessIdentity]]]
-"""The live processes carrying a tag. Raises :class:`ProcessScanFailed` when it can't tell."""
 
 ContainerScan = Callable[[], Awaitable[frozenset[ProcessIdentity]]]
 """Every live process in an agent's turn's container. Raises :class:`ProcessScanFailed` when it

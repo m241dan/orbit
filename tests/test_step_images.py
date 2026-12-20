@@ -3,7 +3,6 @@ and the container a step runs in."""
 
 from dataclasses import replace
 
-from orbit.agent.domain.check_reuse import HOST_ENVIRONMENT
 from orbit.agent.domain.containers import (
     STARTED_BY_LABEL,
     WORKSPACE_LABEL,
@@ -17,7 +16,6 @@ from orbit.agent.domain.step_images import (
     NOT_READY_MESSAGE,
     REFUSED_ENVIRONMENT,
     DigestSteps,
-    HostSteps,
     StepsRefused,
     add_step_binds,
     build_step_spec,
@@ -51,10 +49,9 @@ def test_steps_run_from_the_last_proven_digest_while_the_habitat_is_rebuilt() ->
 
 def test_each_image_has_its_own_environment() -> None:
     assert [
-        find_environment(HostSteps()),
         find_environment(DigestSteps("sha256:a")),
         find_environment(StepsRefused(NOT_READY_MESSAGE)),
-    ] == [HOST_ENVIRONMENT, "digest:sha256:a", REFUSED_ENVIRONMENT]
+    ] == ["digest:sha256:a", REFUSED_ENVIRONMENT]
 
 
 def test_a_step_container_runs_mapped_from_the_digest_with_the_checkout_and_mirror() -> None:
@@ -86,9 +83,8 @@ def test_steps_from_a_digest_gain_the_binds_added_after_their_own() -> None:
     assert find_environment(image) == "digest:sha256:a"
 
 
-def test_steps_on_the_host_or_refused_or_given_no_binds_are_left_as_they_are() -> None:
+def test_steps_refused_or_given_no_binds_are_left_as_they_are() -> None:
     refused = StepsRefused(NOT_READY_MESSAGE)
-    assert add_step_binds(HostSteps(), (CONTRACT_BIND,)) == HostSteps()
     assert add_step_binds(refused, (CONTRACT_BIND,)) == refused
     assert add_step_binds(DigestSteps("sha256:a"), ()) == DigestSteps("sha256:a")
 

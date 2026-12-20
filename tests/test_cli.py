@@ -54,7 +54,6 @@ from orbit.agent import (
 )
 from orbit.agent.application.ports import (
     AgentLauncher,
-    HostPlace,
     Reply,
     Spawner,
     StepRunner,
@@ -63,7 +62,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import MountSite
 from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
-from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitat_settings import HabitatConfig, word_no_runner
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import UPLOADS_TARGET, UploadsMount
 from orbit.agent.domain.ownership import read_only_note
@@ -71,11 +70,10 @@ from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.usage import UsageUnavailable
-from orbit.agent.domain.verification import CheckSet, StepPassed
+from orbit.agent.domain.verification import CheckSet
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.machine import read_machine
-from orbit.agent.external.processes import HostSpawner
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.agent.external.sqlite_schema import MIGRATIONS
 from orbit.cli import app
@@ -105,19 +103,18 @@ from tests.agent_fakes import (
     CLAUDE_MODELS,
     FakeTree,
     builds_habitat,
-    detects_habitat,
     greeted,
     habitat_config_of,
     queued,
     send,
     sole,
-    startup_of,
     store_of,
 )
 from tests.cli_fakes import LocalApp
 from tests.conftest import OFFLINE
 from tests.git_repo import git, init_repo
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, is_gating
+from tests.local_runtime import LocalRuntime
 from tests.store_views import (
     SAVED,
     WHEN,
@@ -323,7 +320,7 @@ def test_a_workspace_inside_a_git_repository_is_its_top_level(
     [greeting] = greetings
     assert session.agents is not None
     assert session.agents.root == str(repo.resolve())
-    assert isinstance(session.agents.tree, GitCoderTree)
+    assert isinstance(session.agents.tree, CheckoutCoderTree)
     assert f"Workspace: {repo.resolve()}" in greeting.notices
 
 
@@ -337,6 +334,7 @@ def test_a_workspace_outside_git_is_used_as_given(
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None and session.agents.tree is None
+    assert session.agents.mounts is None
     assert session.agents.root == str(plain.resolve())
 
 
@@ -368,10 +366,17 @@ def test_chat_keeps_sessions_in_the_store_in_the_state_directory(
     assert store_threads() == []  # The store was closed once the app ended.
 
 
+@pytest.fixture
+def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have every chat's host accept work outside a git repository, as these tests of what its
+    store keeps add tasks to a plain directory, where orbit refuses them, and run none."""
+    monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
+
+
 def adds_tasks(*prompts: str, before_last: Callable[[], None] = lambda: None) -> list[str]:
     """Have each chat's session given a task for each of ``prompts``, calling ``before_last``
     before the last, once the tasks before it are logged; the ids of the sessions, as they're
-    given their tasks."""
+    given their tasks. The test asks for :func:`accepting_work`."""
     ids: list[str] = []
 
     async def add(session: WorkspaceHost) -> None:
@@ -435,7 +440,7 @@ LONG = "x" * 2048
 
 
 def test_chat_parks_unsaved_events_in_the_state_directory(
-    launched: list[WorkspaceHost], state: Path, tmp_path: Path
+    launched: list[WorkspaceHost], state: Path, tmp_path: Path, accepting_work: None
 ) -> None:
     ids = adds_tasks("Saved, so its events are kept.", "parked", before_last=unwritable_log(state))
     assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
@@ -463,7 +468,7 @@ def test_the_state_directory_option_wins_over_the_environment(
 
 
 def test_without_a_user_config_chat_keeps_long_text_whole_and_logs_untrimmed(
-    launched: list[WorkspaceHost], tmp_path: Path
+    launched: list[WorkspaceHost], tmp_path: Path, accepting_work: None
 ) -> None:
     ids = adds_tasks(LONG)
     assert runner.invoke(app, ["chat"]).exit_code == 0
@@ -482,7 +487,11 @@ def test_chat_without_a_user_config_writes_none(
 
 
 def test_chat_cuts_long_text_as_the_storage_settings_in_the_config_directory_say(
-    launched: list[WorkspaceHost], config_dir: Path, state: Path, tmp_path: Path
+    launched: list[WorkspaceHost],
+    config_dir: Path,
+    state: Path,
+    tmp_path: Path,
+    accepting_work: None,
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 1\n\n[server]\n")
@@ -496,7 +505,11 @@ def test_chat_cuts_long_text_as_the_storage_settings_in_the_config_directory_say
 
 
 def test_chat_trims_the_log_as_the_storage_settings_in_the_config_directory_say(
-    launched: list[WorkspaceHost], config_dir: Path, state: Path, tmp_path: Path
+    launched: list[WorkspaceHost],
+    config_dir: Path,
+    state: Path,
+    tmp_path: Path,
+    accepting_work: None,
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 0\nsession_log_mb = 1\n")
@@ -511,7 +524,7 @@ def test_chat_trims_the_log_as_the_storage_settings_in_the_config_directory_say(
 
 
 def test_the_config_directory_option_wins_over_the_environment(
-    launched: list[WorkspaceHost], state: Path, tmp_path: Path
+    launched: list[WorkspaceHost], state: Path, tmp_path: Path, accepting_work: None
 ) -> None:
     (tmp_path / "start" / "mine").mkdir()
     (tmp_path / "start" / "mine" / "config.toml").write_text("[storage]\ntool_output_kb = 1\n")
@@ -548,11 +561,24 @@ def test_an_invalid_storage_setting_stops_chat_naming_the_file_and_the_key(
     assert launched == []
 
 
+def test_chat_exits_1_saying_how_to_start_a_runner_when_none_answers(
+    launched: list[WorkspaceHost], config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", RunnerClient)
+    socket = tmp_path / "none.sock"
+    config_dir.mkdir()
+    (config_dir / "config.toml").write_text(f'[habitats]\nrunner = "unix://{socket}"\n')
+    result = runner.invoke(app, ["chat"])
+
+    assert result.exit_code == 1
+    assert result.stderr == word_no_runner(str(socket)) + "\n"
+    assert launched == []
+
+
 @pytest.mark.parametrize(
     ("line", "key"),
     [
         ("foo = 1", "habitats.foo"),
-        ('enabled = "yes"', "habitats.enabled"),
         ('runner = "http://x"', "habitats.runner"),
     ],
 )
@@ -882,10 +908,6 @@ def test_chat_verifies_tasks_with_the_project_files_steps(
     # The checks run as processes; tasks that change no files in the working tree skip them.
     steps = (VerificationStep(name="Lint", command=("ruff", "check")),)
     assert session.verification == wired(session.verification)
-    # Its step runner starts steps on the host.
-    passing = VerificationStep(name="Pass", command=("true",))
-    outcome = asyncio.run(session.verification.run_step(passing, str(tmp_path), HostPlace()))
-    assert outcome == StepPassed("")
     assert session.agents is not None
     assert session.agents.checks.task_checks == steps
 
@@ -992,7 +1014,7 @@ def test_chat_proxies_the_mcp_servers_started_in_the_state_directory_or_at_their
     assert mcp.servers == {}
 
 
-def test_chat_works_in_the_coder_tree_inside_a_git_repository(
+def test_chat_works_in_the_coder_checkout_inside_a_git_repository(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
@@ -1000,66 +1022,33 @@ def test_chat_works_in_the_coder_tree_inside_a_git_repository(
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None
-    assert isinstance(session.agents.tree, GitCoderTree)
-
-
-@pytest.mark.parametrize(
-    ("enabled", "kind"), [("true", CheckoutCoderTree), ("false", GitCoderTree)]
-)
-def test_chat_works_in_the_coder_checkout_only_when_habitats_are_enabled(
-    launched: list[WorkspaceHost],
-    monkeypatch: pytest.MonkeyPatch,
-    config_dir: Path,
-    enabled: str,
-    kind: type[object],
-) -> None:
-    config_dir.mkdir()
-    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {enabled}\n")
-    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
-    result = runner.invoke(app, ["chat"])
-    assert result.exit_code == 0
-    [session] = launched
-    assert session.agents is not None
-    assert isinstance(session.agents.tree, kind)
+    assert isinstance(session.agents.tree, CheckoutCoderTree)
     mounts = session.agents.mounts
-    if enabled == "true":
-        assert isinstance(mounts, RunMounts)
-        assert mounts.workspace_id == store_in(session).workspace_id
-    else:
-        assert mounts is None
+    assert isinstance(mounts, RunMounts)
+    assert mounts.workspace_id == store_in(session).workspace_id
 
 
-@pytest.mark.parametrize("enabled", ["true", "false"])
-def test_chat_fetches_pages_for_fetch_page_only_when_habitats_are_enabled(
-    launched: list[WorkspaceHost],
-    config_dir: Path,
-    enabled: str,
+def test_chat_fetches_pages_for_fetch_page_as_the_user_config_says(
+    launched: list[WorkspaceHost], config_dir: Path
 ) -> None:
     config_dir.mkdir()
-    blocked = 'fetch_blocked = ["example.com"]'
-    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {enabled}\n{blocked}\n")
+    (config_dir / "config.toml").write_text('[habitats]\nfetch_blocked = ["example.com"]\n')
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None
     pages = session.agents.pages
-    if enabled == "true":
-        assert pages is not None and pages.settings.fetch_blocked == ("example.com",)
-    else:
-        assert pages is None
+    assert pages is not None and pages.settings.fetch_blocked == ("example.com",)
 
 
-@pytest.mark.parametrize("enabled", ["true", "false"])
-def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
+def test_chat_reaches_contained_runs_through_the_gateway(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
-    enabled: str,
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text(
-        f'[habitats]\nenabled = {enabled}\nmcp_listen = "127.0.0.2"\nmcp_upstream_host = "o"\n'
-        'network = "allow-list"\n'
+        '[habitats]\nmcp_listen = "127.0.0.2"\nmcp_upstream_host = "o"\nnetwork = "allow-list"\n'
     )
     git(init_repo(Path.cwd()), "remote", "add", "origin", "https://git.example/x.git")
     runtime = FakeBuildRuntime()
@@ -1070,24 +1059,20 @@ def test_chat_with_habitats_enabled_reaches_contained_runs_through_the_gateway(
     assert session.agents is not None
     host = session.agents.host
     assert isinstance(host, McpHost)
-    if enabled == "true":
-        assert host.listen == "127.0.0.2"
-        gateway = session.agents.gateway
-        assert isinstance(gateway, GatewayLink)
-        assert asyncio.run(gateway.find_route("http://127.0.0.1:1/mcp")).url == GATEWAY_URL
-        [target] = runtime.gateways
-        assert (target.upstream_host, target.upstream_port, target.workspace_id) == (
-            "o",
-            1,
-            store_in(session).workspace_id,
-        )
-        assert target.report_token
-        assert asyncio.run(report_refusal(host, target.report_token)) == 204
-        assert isinstance(target.egress, EgressList)
-        assert "git.example" in target.egress.hosts
-    else:
-        assert host.listen is None
-        assert session.agents.gateway is None
+    assert host.listen == "127.0.0.2"
+    gateway = session.agents.gateway
+    assert isinstance(gateway, GatewayLink)
+    assert asyncio.run(gateway.find_route("http://127.0.0.1:1/mcp")).url == GATEWAY_URL
+    [target] = runtime.gateways
+    assert (target.upstream_host, target.upstream_port, target.workspace_id) == (
+        "o",
+        1,
+        store_in(session).workspace_id,
+    )
+    assert target.report_token
+    assert asyncio.run(report_refusal(host, target.report_token)) == 204
+    assert isinstance(target.egress, EgressList)
+    assert "git.example" in target.egress.hosts
 
 
 async def answer_nothing(token: str, tool: str, arguments: dict[str, Any]) -> Reply:
@@ -1110,13 +1095,13 @@ async def report_refusal(host: McpHost, token: str) -> int:
     return answer.status_code
 
 
-def test_chat_with_habitats_enabled_and_no_mcp_listen_serves_on_loopback_alone(
+def test_chat_with_no_mcp_listen_serves_on_loopback_alone(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
     result = runner.invoke(app, ["chat"])
@@ -1128,15 +1113,10 @@ def test_chat_with_habitats_enabled_and_no_mcp_listen_serves_on_loopback_alone(
     assert host.listen is None
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_enabled(
+def test_chat_gates_containers_on_the_runners_capacity(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
-    config_dir: Path,
-    enabled: bool,
 ) -> None:
-    config_dir.mkdir()
-    (config_dir / "config.toml").write_text(f"[habitats]\nenabled = {str(enabled).lower()}\n")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     runtime = FakeBuildRuntime()
     runtime.memory_capacity = convert_megabytes(4096)
@@ -1144,7 +1124,7 @@ def test_chat_gates_containers_on_the_runners_capacity_only_when_habitats_are_en
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [session] = launched
-    assert asyncio.run(is_gating(session.container_memory, convert_megabytes(4096))) is enabled
+    assert asyncio.run(is_gating(session.container_memory, convert_megabytes(4096)))
 
 
 def test_chat_labels_its_runs_with_its_own_orbit_id(
@@ -1155,7 +1135,7 @@ def test_chat_labels_its_runs_with_its_own_orbit_id(
     state: Path,
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
@@ -1182,7 +1162,7 @@ def run_chat_read_only(
         return built[-1]
 
     config_dir.mkdir(exist_ok=True)
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
     monkeypatch.setattr("orbit.cli.backend.PlaneParts", make)
@@ -1263,7 +1243,7 @@ async def planners_uploads_binds(mounts: RunMounts) -> list[BindMount]:
 @pytest.mark.parametrize(
     "layout", ["real", "missing", "missing-uploads", "symlinked-uploads", "symlinked-orbit"]
 )
-def test_chat_with_habitats_enabled_binds_the_planners_uploads_unless_theyre_symlinked(
+def test_chat_binds_the_planners_uploads_unless_theyre_symlinked(
     launched: list[WorkspaceHost],
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
@@ -1271,7 +1251,7 @@ def test_chat_with_habitats_enabled_binds_the_planners_uploads_unless_theyre_sym
     layout: str,
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     root = tmp_path / "project"
     root.mkdir()
     lay_out_uploads(root, tmp_path / "outside", layout)
@@ -1288,11 +1268,11 @@ def test_chat_with_habitats_enabled_binds_the_planners_uploads_unless_theyre_sym
     assert (root / ".orbit" / "uploads").is_dir()
 
 
-def test_chat_with_habitats_enabled_detects_the_habitat_the_project_configures(
+def test_chat_detects_the_habitat_the_project_configures(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     (tmp_path / ".orbit").mkdir()
     (tmp_path / ".orbit" / "config.toml").write_text(
         '[habitat]\ndockerfile = "build/Containerfile"\ntarget = "dev"\n'
@@ -1307,26 +1287,11 @@ def test_chat_with_habitats_enabled_detects_the_habitat_the_project_configures(
     )
 
 
-def test_chat_with_habitats_disabled_detects_no_habitat(
-    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
-) -> None:
-    config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = false\n")
-    (tmp_path / ".orbit").mkdir()
-    (tmp_path / ".orbit" / "config.toml").write_text('[habitat]\ndockerfile = "Containerfile"\n')
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
-    result = runner.invoke(app, ["chat"])
-    assert result.exit_code == 0
-    [session] = launched
-    assert not detects_habitat(session)
-
-
-def test_chat_with_habitats_enabled_reads_through_the_coder_tree_it_built(
+def test_chat_reads_through_the_coder_tree_it_built(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     built: list[GitCoderTree] = []
 
@@ -1348,30 +1313,11 @@ def test_chat_with_habitats_enabled_reads_through_the_coder_tree_it_built(
     assert main.setup == Setup(command=("true",))
 
 
-def test_chat_with_habitats_enabled_works_in_place_outside_a_git_repository(
-    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
-) -> None:
-    config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
-    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: False)
-    result = runner.invoke(app, ["chat"])
-    assert result.exit_code == 0
-    [session] = launched
-    assert session.agents is not None and session.agents.tree is None
-
-
-def test_chat_works_in_place_outside_a_git_repository(
+def test_chat_works_in_no_tree_outside_a_git_repository(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: False)
     result = runner.invoke(app, ["chat"])
-    assert result.exit_code == 0
-    [session] = launched
-    assert session.agents is not None and session.agents.tree is None
-
-
-def test_chat_can_turn_the_coder_tree_off(launched: list[WorkspaceHost]) -> None:
-    result = runner.invoke(app, ["chat", "--no-worktree"])
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None and session.agents.tree is None
@@ -1419,7 +1365,7 @@ def test_chat_sets_up_the_coder_tree_as_the_project_file_says(
     runner.invoke(app, ["chat"])
     [session] = launched
     assert session.agents is not None
-    assert isinstance(session.agents.tree, GitCoderTree)
+    assert isinstance(session.agents.tree, CheckoutCoderTree)
     assert session.agents.tree.setup == Setup(command=("make", "deps"), watch=("deps.lock",))
 
 
@@ -1753,20 +1699,6 @@ def test_chat_can_turn_review_off(launched: list[WorkspaceHost]) -> None:
     assert session.agents is not None and not session.agents.review
 
 
-def test_chat_checks_the_steps_at_startup(
-    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    (tmp_path / ".orbit").mkdir()
-    (tmp_path / ".orbit" / "config.toml").write_text(
-        '[[verification.steps]]\nname = "Lint"\ncommand = ["ruff", "check"]\n'
-    )
-    monkeypatch.chdir(tmp_path)
-    assert runner.invoke(app, ["chat"]).exit_code == 0
-
-    [checked] = launched
-    assert startup_of(checked) is not None
-
-
 @pytest.fixture
 def usage_sources(launched: list[WorkspaceHost]) -> list[UsageSource | None]:
     """The usage sources chat gives its sessions."""
@@ -2098,7 +2030,7 @@ def directories(tmp_path: Path) -> Directories:
     return Directories(tmp_path, tmp_path / "state", tmp_path / "config")
 
 
-FLAGS = Backend("opus", None, None, True, True, True, False, None)
+FLAGS = Backend("opus", None, None, True, True, False, None)
 
 
 def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
@@ -2185,13 +2117,21 @@ def record_host_parts(monkeypatch: pytest.MonkeyPatch) -> list[HostParts]:
     return built
 
 
-def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runner(
+def test_chat_starts_processes_through_the_configured_runner(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text(
-        '[habitats]\nenabled = true\nrunner = "unix:///tmp/orbit-test/runner.sock"\n'
+        '[habitats]\nrunner = "unix:///tmp/orbit-test/runner.sock"\n'
     )
+    sockets: list[Path] = []
+    runtime = LocalRuntime()
+
+    def reach(socket: Path) -> LocalRuntime:
+        sockets.append(socket)
+        return runtime
+
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", reach)
     spawners = record_spawners(monkeypatch)
     host_parts = record_host_parts(monkeypatch)
     result = runner.invoke(app, ["chat"])
@@ -2199,35 +2139,18 @@ def test_chat_with_habitats_enabled_starts_processes_through_the_configured_runn
     [step_spawner, runtimes_spawner] = spawners
     assert step_spawner is runtimes_spawner
     assert isinstance(step_spawner, ContainerSpawner)
-    assert isinstance(step_spawner.host, HostSpawner)
     assert isinstance(step_spawner.runtime, AddressingRuntime)
-    client = step_spawner.runtime._runtime
-    assert isinstance(client, RunnerClient)
-    assert client._socket_path == Path("/tmp/orbit-test/runner.sock")
+    assert step_spawner.runtime._runtime is runtime
+    assert set(sockets) == {Path("/tmp/orbit-test/runner.sock")}
     [parts] = host_parts
     assert parts.habitat_runtime is step_spawner.runtime
 
 
-def test_chat_with_habitats_disabled_starts_processes_on_the_host(
-    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    spawners = record_spawners(monkeypatch)
-    host_parts = record_host_parts(monkeypatch)
-    result = runner.invoke(app, ["chat"])
-    assert result.exit_code == 0
-    [step_spawner, runtimes_spawner] = spawners
-    assert step_spawner is runtimes_spawner
-    assert isinstance(step_spawner, HostSpawner)
-    [parts] = host_parts
-    assert parts.habitat_runtime is None
-    assert parts.habitat_checkouts is None
-
-
-def test_chat_with_habitats_enabled_builds_the_habitat_in_checkouts_of_the_mirror(
+def test_chat_in_a_git_repository_builds_the_habitat_in_checkouts_of_the_mirror(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> None:
     config_dir.mkdir()
-    (config_dir / "config.toml").write_text("[habitats]\nenabled = true\n")
+    (config_dir / "config.toml").write_text("")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     host_parts = record_host_parts(monkeypatch)
     result = runner.invoke(app, ["chat"])

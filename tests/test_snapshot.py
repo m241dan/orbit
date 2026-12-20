@@ -4,18 +4,13 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import HostParts, Verification, VerificationStep, WorkspaceHost
-from orbit.agent.application.check_run import ROLE as STARTUP_ROLE
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
-from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
-from orbit.agent.application.startup_check import TITLE as STARTUP_TITLE
-from orbit.agent.application.startup_check import CheckSite, StartupCheck
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
     PLANNER_LANE,
-    STARTUP_TASK,
     WORK_LANE,
     AddTask,
     AgentExited,
@@ -41,7 +36,6 @@ from tests.agent_fakes import (
     FakeTree,
     Source,
     Steps,
-    checking,
     claims_done,
     desk_for,
     events_until,
@@ -55,7 +49,6 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import published
-from tests.habitat_path import HOST_PATH
 from tests.waiting import eventually
 
 
@@ -182,24 +175,6 @@ async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
     assert snapshot.session.name == "other" and snapshot.session.current
 
 
-async def test_while_the_startup_check_runs_it_is_a_running_agent_with_the_panel() -> None:
-    steps = Steps(True)
-    steps.gate = asyncio.Event()
-    session, _, _ = session_for(
-        verification=checking((STEP,), steps), check_at_startup=True, habitats=HOST_PATH
-    )
-    await greet(session)
-    await eventually(lambda: steps.runs, poll=0)
-    snapshot = await snapshot_of(session)
-    steps.gate.set()
-    await session.close()
-
-    startup = RunningAgent(agent_id=STARTUP_AGENT, role=STARTUP_ROLE, task_id=STARTUP_TASK)
-    assert snapshot.agents == (startup,)
-    assert snapshot.steps == (StepState(name=STEP.name, status="running"),)
-    assert snapshot.steps_title == STARTUP_TITLE
-
-
 class Seen:
     """What ``desk`` lists as running each time it publishes, by the kind of event."""
 
@@ -275,24 +250,3 @@ async def test_a_call_is_an_open_request_only_once_its_request_is_published() ->
     [replying] = seen.at("AgentReply")
     assert requesting.open_requests == replying.open_requests == ()
     assert [request.tool for request in answering.open_requests] == ["get_task"]
-
-
-async def test_the_startup_check_is_an_agent_only_between_its_start_and_exit() -> None:
-    shown: list[tuple[str, RunningAgent | None]] = []
-
-    async def publish(event: Event) -> None:
-        shown.append((type(event).__name__, check.agent))
-
-    async def add_fix(step: VerificationStep, output: str) -> bool:
-        return False
-
-    site = CheckSite(None, ".")
-    check = StartupCheck(Verification(Steps(True)), (STEP,), site, publish, add_fix)
-    check.start()
-    await eventually(lambda: not check.running, poll=0)
-    await check.close()
-
-    agent = RunningAgent(agent_id=STARTUP_AGENT, role=STARTUP_ROLE, task_id=STARTUP_TASK)
-    kinds = dict(shown)
-    assert (kinds["AgentStarted"], kinds["StartupChecked"]) == (None, agent)
-    assert kinds["AgentExited"] is None and check.agent is None

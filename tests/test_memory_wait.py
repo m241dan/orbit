@@ -16,7 +16,7 @@ from orbit.agent import ControlPlane, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import (
-    HostPlace,
+    ContainerPlace,
 )
 from orbit.agent.domain.memory import MEMORY_RECHECK, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.triggers import Trigger
@@ -46,7 +46,6 @@ from tests.agent_fakes import (
     build_host,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.habitat_path import HOST_PATH
 from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
 from tests.plane_fakes import FakeSource, idle, payloads
 from tests.waiting import eventually
@@ -214,7 +213,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
 
     async def check() -> StepOutcome:
         async with seat.hold("review-1"):
-            return await steps(STEP, "/src/a", HostPlace())
+            return await steps(STEP, "/src/a", ContainerPlace("local-1", "/src/a"))
 
     reviewing = asyncio.create_task(check())
     await eventually(lambda: len(host.activity.waiting_for_memory) == 2)
@@ -270,21 +269,16 @@ RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
 name, ``overview``, as only those fire by hand."""
 
 
-def background_workspace(
-    steps: Steps, *, check_at_startup: bool = False, **options: Any
-) -> WorkspaceHost:
+def background_workspace(steps: Steps, **options: Any) -> WorkspaceHost:
     """The host of the workspace ``a``, with no agents' runs scripted, working in a tree, whose
-    task checks are ``STEP``, played by ``steps``, as are its named sets' steps, checking at
-    startup if ``check_at_startup``; ``options`` go to :func:`agents_for`, such as ``sets``."""
+    task checks are ``STEP``, played by ``steps``, as are its named sets' steps; ``options`` go
+    to :func:`agents_for`, such as ``sets``."""
     ids = itertools.count(1)
     parts = {
         "workspace": "/src/a",
         "workspace_id": "a",
         "new_id": lambda: f"a-{next(ids)}",
         "verification": Verification(steps),
-        "check_at_startup": check_at_startup,
-        # The startup check, which the habitat's proof replaces, runs on the host path.
-        **({"habitats": HOST_PATH} if check_at_startup else {}),
     }
     host, _ = build_host(
         root="/src/a",
@@ -300,26 +294,6 @@ def background_workspace(
 def background_waits(host: WorkspaceHost) -> tuple[MemoryWait, ...]:
     """The waits for memory of ``host``'s check runs no session owns."""
     return host.memory_gate.find_waits(host.workspace_id, BACKGROUND)
-
-
-async def test_a_startup_check_waits_for_memory_holding_its_slot_then_runs() -> None:
-    memory, clock = FakeMemory(LOW), MovedClock()
-    steps = Steps(True)
-    host = background_workspace(steps, check_at_startup=True)
-    plane = gated(host, memory, clock)
-    await joined(plane, host=host)
-    await eventually(lambda: clock.sleeping == 1)
-
-    assert clock.slept == [MEMORY_RECHECK]
-    assert steps.runs == []
-    assert plane.checks_running == 1
-    assert background_waits(host) == (wait_in_bytes(None, LOW, 2 * GB),)
-    memory.free = 3 * GB
-    clock.move(MEMORY_RECHECK)
-    await eventually(lambda: steps.runs == [STEP.name])
-    await eventually(lambda: plane.checks_running == 0)
-    assert background_waits(host) == ()
-    await plane.close()
 
 
 async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
@@ -347,7 +321,8 @@ async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
 async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -> None:
     memory, clock = FakeMemory(LOW), MovedClock()
     steps = Steps(True)
-    host = background_workspace(steps, check_at_startup=True)
+    triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
+    host = background_workspace(steps, sets=(SLOW,), triggers=triggers)
     plane = ControlPlane(
         [host],
         workspaces=FakeSource(),
@@ -355,6 +330,7 @@ async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -
     )
     plane.gate_memory(2)
     connection = await joined(plane, host=host)
+    await say(connection, "fire", FireTrigger(trigger=OVERVIEW))
     await eventually(lambda: clock.sleeping == 1)
 
     await say(connection, "remove", RemoveWorkspace(workspace="a"))

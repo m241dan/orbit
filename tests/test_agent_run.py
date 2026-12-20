@@ -14,8 +14,8 @@ from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note, r
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
+    ContainerPlace,
     HostFailed,
-    Place,
     Reply,
     TokenCheck,
     ToolLister,
@@ -32,7 +32,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
-from orbit.agent.domain.verification import StepFailed, StepOutcome, failure_report
+from orbit.agent.domain.verification import StepOutcome, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,
@@ -84,6 +84,7 @@ from tests.agent_fakes import (
     ended_unverified,
     gives_up,
     keeps_claiming,
+    local_step_images,
     logged_with_traceback,
     payloads,
     queued,
@@ -93,7 +94,6 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
-from tests.habitat_path import HOST_PATH
 from tests.task_clocks import NOW
 from tests.waiting import eventually
 
@@ -159,25 +159,6 @@ async def test_failed_checks_go_back_to_the_same_agent_to_fix() -> None:
     assert len(launcher.launches) == 1
     shown = [(t.status, t.attempt, t.max_attempts) for tasks in boards(events) for t in tasks]
     assert ("running", 1, 5) in shown
-    assert [t.status for t in board(events)] == ["completed"]
-
-
-async def test_with_habitats_off_a_step_lacking_a_program_goes_back_to_the_agent_to_fix() -> None:
-    async def fixes_once(call: Call) -> TurnEndReason:
-        await call("get_task")
-        first = await call("complete_task", summary="added it")
-        assert "protoc: not found" in first.text and "1 of 5" in first.text
-        second = await call("complete_task", summary="installed it")
-        assert "passed" in second.text
-        return "completed"
-
-    missing = StepFailed("sh: 1: protoc: not found\n", 127)
-    session, _, launcher = session_for(
-        fixes_once, verification=verified(Steps(missing, True)), habitats=HOST_PATH
-    )
-    events = await asyncio.wait_for(run(session), 5)
-
-    assert len(launcher.launches) == 1
     assert [t.status for t in board(events)] == ["completed"]
 
 
@@ -726,6 +707,7 @@ async def started(
     task_id = tasks.add(TaskSpec(prompt="a", role=role))
     board = Tasks(tasks, publish)
     verifier = Verifier(checks.verification, lambda: desk.agents.checks.task_checks, board, publish)
+    verifier.images = local_step_images()
     agent_run = AgentRun(task_id, board, verifier, desk)
     running = asyncio.create_task(agent_run.run(None, "."))
     await asyncio.wait_for(fetched.wait(), 5)
@@ -787,7 +769,9 @@ class HangingStep:
         self.began = asyncio.Event()
         self.stopped = False
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.began.set()
         try:
             await asyncio.Event().wait()
@@ -849,7 +833,9 @@ class SlowToStop:
         self.unwinding = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.began.set()
         try:
             await asyncio.Event().wait()
@@ -1121,7 +1107,7 @@ class BreakingWorkspace(FakeWorkspace):
         return await super().__call__(root)
 
 
-async def breaking_step(step: VerificationStep, root: str, place: Place) -> StepOutcome:
+async def breaking_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
     raise GIT_STATUS_FAILED
 
 

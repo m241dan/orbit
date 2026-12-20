@@ -13,7 +13,7 @@ from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring
 from orbit.cli.backend import Backend, UserConfig, build_maker
 
-FLAGS = Backend(None, None, None, True, False, False, new=False, name=None)
+FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 
 
 @pytest.mark.parametrize(
@@ -23,12 +23,10 @@ FLAGS = Backend(None, None, None, True, False, False, new=False, name=None)
 async def test_run_containers_have_the_habitats_memory_limit(
     store: SqliteStore, repo: Path, tmp_path: Path, memory_mb: int, limit: Memory | None
 ) -> None:
-    habitats = HabitatSettings(
-        enabled=True, runner=f"unix://{tmp_path}/runner.sock", memory_mb=memory_mb
-    )
+    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock", memory_mb=memory_mb)
     user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
     make = build_maker(FLAGS, user, pick_session=False)
-    configuring = Configuring(user.directory, FLAGS.worktree)
+    configuring = Configuring(user.directory, worktree=True)
     source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
     with ExitStack() as stack:
         stack.callback(source.let_go)

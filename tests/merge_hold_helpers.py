@@ -8,8 +8,8 @@ from collections.abc import Callable
 from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.ports import (
+    ContainerPlace,
     Merge,
-    Place,
 )
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.domain.verification import CheckSet, StepOutcome
@@ -50,7 +50,9 @@ class SetSteps:
             gate.set()
         self.runs: list[str] = []
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step.set is None:
             passed = self.task_results.pop(0) if self.task_results else True
             return step_outcome(passed, "ok" if passed else "lint failed")

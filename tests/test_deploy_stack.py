@@ -525,7 +525,7 @@ def test_the_example_config_is_one_orbit_accepts() -> None:
 
 def test_the_example_config_has_the_gateway_reach_orbit_on_every_address_in_the_container() -> None:
     habitats = load_habitats(CONFIG_EXAMPLE)
-    assert (habitats.enabled, habitats.mcp_listen) == (False, "0.0.0.0")
+    assert habitats.mcp_listen == "0.0.0.0"
 
 
 def test_the_example_config_names_the_certificates_orbit_certs_init_writes() -> None:

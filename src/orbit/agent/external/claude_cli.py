@@ -25,20 +25,13 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import (
     AgentLaunch,
-    ContainerPlace,
-    HostPlace,
-    Place,
     ProcessInput,
     ResumeFailed,
     RunningProcess,
     Spawner,
 )
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.inherited_env import (
-    InheritedVariables,
-    build_agent_env,
-    inherit_variables,
-)
+from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -49,7 +42,6 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.domain.tools import FETCH_PAGE, name_orbit_tools, orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
-    OTLP_HEADER_VARIABLES,
     CliCommand,
     Conversations,
     Crashed,
@@ -159,27 +151,6 @@ TOOL_TIMEOUT = timedelta(minutes=30)
 MILLISECOND = timedelta(milliseconds=1)
 # Statuses the CLI reports for an MCP server that is, or is about to be, usable.
 LIVE_MCP_STATUSES = ("connected", "pending")
-# The variable setting the CLI's effort, which would otherwise override orbit's setting, or the
-# CLI's default when orbit has none.
-EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
-# The variables having the CLI put prompts, tools' inputs and outputs, whole API bodies or model
-# output in its telemetry, past orbit's redaction (the agent-analysis telemetry plan's decision
-# 19), with the detailed beta tracing's endpoint, which would send logs and traces elsewhere than
-# orbit's collector; and the trace context of whatever started orbit, which isn't the parent of
-# an agent's spans.
-UNSENT_VARIABLES = (
-    "OTEL_LOG_USER_PROMPTS",
-    "OTEL_LOG_TOOL_DETAILS",
-    "OTEL_LOG_TOOL_CONTENT",
-    "OTEL_LOG_RAW_API_BODIES",
-    "ENABLE_BETA_TRACING_DETAILED",
-    "BETA_TRACING_ENDPOINT",
-    "TRACEPARENT",
-    "TRACESTATE",
-)
-# Orbit's variables an agent doesn't inherit: its effort level, the OTLP headers, the variables
-# putting content in its telemetry and a trace context, whatever the exporter.
-DROPPED_VARIABLES = frozenset({EFFORT_VARIABLE, *OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES})
 
 
 def orbit_tool_name(tool: str) -> str:
@@ -270,19 +241,11 @@ def build_claude_home_files() -> dict[str, str]:
     return {SETTINGS_FILE: json.dumps({}) + "\n"}
 
 
-_HOST = HostPlace()
-
-
-def agent_env(agent: Agent, telemetry: Mapping[str, str], place: Place = _HOST) -> dict[str, str]:
-    """The environment ``agent``'s CLI runs in, in ``place``: the agent's token and the
-    variables orbit sets for it, the ``telemetry`` ones among them, if any; on the host, beside
-    orbit's own environment, without its effort level, OTLP headers, content opt-ins and trace
-    context; in a container, with nothing of orbit's, as :func:`build_agent_env` says."""
-    own = _build_own_env(agent, telemetry)
-    if isinstance(place, ContainerPlace):
-        return build_agent_env(own)
-    inherited = inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, DROPPED_VARIABLES)
-    return {**inherited, **own}
+def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
+    """The environment ``agent``'s CLI runs in, in its container: the agent's token and the
+    variables orbit sets for it, the ``telemetry`` ones among them, if any, with nothing of
+    orbit's, as :func:`build_agent_env` says."""
+    return build_agent_env(_build_own_env(agent, telemetry))
 
 
 def _build_own_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
@@ -573,7 +536,7 @@ class ClaudeCliRunner(Conversations):
             describe_agent_resource(launch),
             carry_trace_context(launch),
         )
-        return agent_env(launch.agent, telemetry, launch.place)
+        return agent_env(launch.agent, telemetry)
 
     def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
         """The home files of the container ``launch``'s agent runs in, as

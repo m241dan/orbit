@@ -6,8 +6,8 @@ from collections.abc import Sequence
 import pytest
 
 from orbit.agent import (
+    ContainerSpawner,
     HostParts,
-    HostSpawner,
     VerificationStep,
     Workspace,
     WorkspaceHost,
@@ -16,10 +16,9 @@ from orbit.agent import (
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
-    HostPlace,
+    ContainerPlace,
 )
 from orbit.agent.application.review_lane import ReviewLane
-from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_host import NO_STEP_RUNNER
@@ -32,9 +31,11 @@ from orbit.protocol import (
     AddTask,
     BusyChanged,
     CancelTurn,
+    CommandRefused,
     EditTask,
     ErrorOccurred,
     Event,
+    HabitatChanged,
     Notice,
     SendMessage,
     Settings,
@@ -67,7 +68,7 @@ from tests.agent_fakes import (
     greeting_only,
     idle,
     no_usage,
-    nothing_queued,
+    of_type,
     payloads,
     planner_turn,
     queued,
@@ -75,7 +76,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
-from tests.habitat_path import HOST_PATH
+from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -135,14 +136,13 @@ def only_state_queued(session: WorkspaceHost) -> bool:
 async def test_a_prompt_without_a_planner_is_refused() -> None:
     session = WorkspaceHost()
     await send(session, SendMessage(agent=PLANNER, text="hello"))
-    stream = payloads(session)
-    assert isinstance(await anext(stream), Snapshot)
-    assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
-    assert await anext(stream) == PLANNER_IDLE
-    assert await anext(stream) == refused(
-        NOT_CONFIGURED, "Planning needs agents and a planner role."
-    )
-    assert nothing_queued(session)
+    events = await events_until(session, of_type(CommandRefused), skip=(HabitatChanged,))
+    assert isinstance(events[0], Snapshot)
+    assert events[1:] == [
+        Notice(message=NO_STEPS_NOTE),
+        PLANNER_IDLE,
+        refused(NOT_CONFIGURED, "Planning needs agents and a planner role."),
+    ]
 
 
 async def test_session_reports_the_planners_errors() -> None:
@@ -205,7 +205,8 @@ async def test_the_planner_takes_the_model_from_updated_settings() -> None:
 
 async def test_adding_a_task_publishes_the_board_and_editing_it_publishes_the_task() -> None:
     session = WorkspaceHost()
-    stream = payloads(session)
+    # Every workspace's habitat is detected as it opens, apart from what's asked here.
+    stream = (e async for e in payloads(session) if not isinstance(e, HabitatChanged))
     assert isinstance(await anext(stream), Snapshot)
     assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
 
@@ -243,8 +244,8 @@ async def test_a_turn_started_as_the_last_ends_is_not_reported_idle() -> None:
     assert [e.type for e in events].count("turn_finished") == 2
 
 
-RUN_ON_HOST = build_step_runner(HostSpawner())
-"""Runs verification steps as real processes on the host."""
+RUN_IN_CONTAINERS = build_step_runner(ContainerSpawner(LocalRuntime()))
+"""Runs verification steps in the containers a local stand-in runtime starts."""
 
 
 def verified(
@@ -252,8 +253,8 @@ def verified(
     fallback_fixes: int = MAX_FALLBACK_FIXES,
     workspace: Workspace | None = None,
 ) -> Checking:
-    """The task checks ``steps``, run as real processes."""
-    return checking(tuple(steps), RUN_ON_HOST, workspace, fallback_fixes)
+    """The task checks ``steps``, run in containers."""
+    return checking(tuple(steps), RUN_IN_CONTAINERS, workspace, fallback_fixes)
 
 
 FAILING_STEP = VerificationStep(
@@ -287,9 +288,9 @@ async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_
     host = WorkspaceHost()
     snapshot = await anext(payloads(host))
     assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
-    assert await host.verification.run_step(STEP, "/work", HostPlace()) == StepFailed(
-        NO_STEP_RUNNER
-    )
+    assert await host.verification.run_step(
+        STEP, "/work", ContainerPlace("c", "/work")
+    ) == StepFailed(NO_STEP_RUNNER)
 
 
 async def test_session_notes_its_workspace_at_startup() -> None:
@@ -316,7 +317,6 @@ def record_stops(monkeypatch: pytest.MonkeyPatch, failing: str = "") -> list[str
     """The parts of a session in the order closing stops them; ``failing`` raises as it stops."""
     stopped: list[str] = []
     parts: dict[str, type] = {
-        "startup": StartupCheck,
         "usage": UsageMonitor,
         "review": ReviewLane,
         "turns": WorkTurns,
@@ -336,12 +336,11 @@ def record_stops(monkeypatch: pytest.MonkeyPatch, failing: str = "") -> list[str
 
 
 def full_session() -> WorkspaceHost:
-    """A session with every part closing stops: a startup check, usage, reviews and a planner."""
+    """A session with every part closing stops: usage, reviews and a planner."""
     session, _, _ = session_for(
         verification=checking((STEP,), Steps()),
         tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
+        opens_session=True,
         usage=no_usage,
         review=True,
     )
@@ -356,7 +355,7 @@ async def test_closing_stops_the_turns_even_if_the_review_lane_fails_then_raises
     with pytest.raises(ValueError, match="review broke"):
         await close(full_session())
 
-    assert stopped == ["usage", "review", "startup", "turns", "planner", "planner", "host"]
+    assert stopped == ["usage", "review", "turns", "planner", "planner", "host"]
 
 
 async def test_closing_stops_the_background_then_the_turns_then_the_planner_then_the_host(
@@ -366,18 +365,18 @@ async def test_closing_stops_the_background_then_the_turns_then_the_planner_then
 
     await close(full_session())
 
-    assert stopped == ["usage", "review", "startup", "turns", "planner", "planner", "host"]
+    assert stopped == ["usage", "review", "turns", "planner", "planner", "host"]
 
 
 async def test_closing_stops_every_part_even_if_one_fails_then_raises_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stopped = record_stops(monkeypatch, failing="startup")
+    stopped = record_stops(monkeypatch, failing="turns")
 
-    with pytest.raises(ValueError, match="startup broke"):
+    with pytest.raises(ValueError, match="turns broke"):
         await close(full_session())
 
-    assert stopped == ["usage", "review", "startup", "turns", "planner", "planner", "host"]
+    assert stopped == ["usage", "review", "turns", "planner", "planner", "host"]
 
 
 async def test_closing_closes_the_host_even_if_the_usage_monitor_fails_then_raises_it(
@@ -388,4 +387,4 @@ async def test_closing_closes_the_host_even_if_the_usage_monitor_fails_then_rais
     with pytest.raises(ValueError, match="usage broke"):
         await close(full_session())
 
-    assert stopped == ["usage", "review", "startup", "turns", "planner", "planner", "host"]
+    assert stopped == ["usage", "review", "turns", "planner", "planner", "host"]

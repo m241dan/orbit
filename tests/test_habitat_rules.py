@@ -39,7 +39,6 @@ from orbit.agent.domain.habitats import (
     HabitatMode,
     HabitatOrigin,
     HabitatRecord,
-    HabitatsOff,
     LandingChange,
     NoBuilder,
     ProvenBuild,
@@ -69,7 +68,6 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import HabitatPhase, HabitatState
 from orbit.protocol.habitats import (
     HABITAT_BUILD_RUNNING,
-    HABITATS_OFF,
     NO_HABITAT_DOCKERFILE,
     HabitatRefusal,
 )
@@ -891,8 +889,6 @@ def test_a_record_save_failure_names_the_record_and_the_stores_error() -> None:
 @pytest.mark.parametrize(
     ("mode", "activity", "refusal"),
     [
-        (HabitatsOff(), "idle", HABITATS_OFF),
-        (HabitatsOff(), "building", HABITATS_OFF),
         (NoBuilder(), "idle", NO_HABITAT_DOCKERFILE),
         (NoBuilder(), "building", NO_HABITAT_DOCKERFILE),
         (BuilderReady(_with_state("proven")), "building", HABITAT_BUILD_RUNNING),

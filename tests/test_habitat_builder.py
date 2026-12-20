@@ -19,7 +19,6 @@ from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.ports import (
     ContainerPlace,
-    Place,
     RuntimeFailed,
     StoreFailed,
     TreeFailed,
@@ -27,7 +26,6 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec, RunNetwork
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
-from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.refusals import Refused
@@ -626,27 +624,6 @@ async def test_a_build_whose_last_record_cant_be_saved_ends_broken_after_proving
     assert shown is not None and shown.state == "broken"
 
 
-async def test_with_habitats_on_opening_runs_no_startup_check() -> None:
-    steps = PlacedSteps()
-    session, _, _ = opening(FakeBuildRuntime(), steps, check_at_startup=True)
-
-    await built(session)
-
-    assert session._startup is None
-    await session.close()
-
-
-async def test_with_habitats_off_there_is_no_builder_and_the_startup_check_stays() -> None:
-    steps = PlacedSteps()
-    session, _, _ = opening(
-        FakeBuildRuntime(), steps, check_at_startup=True, habitats=HabitatSettings()
-    )
-
-    assert not builds_habitat(session)
-    assert session._startup is not None
-    await session.close()
-
-
 async def test_without_a_runtime_or_checkouts_habitats_on_build_nothing() -> None:
     without_runtime, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_runtime=None)
     without_checkouts, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_checkouts=None)
@@ -767,7 +744,9 @@ class LintHeld(PlacedSteps):
         super().__init__()
         self.lint_gate = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         if step.name == LINT.name:
             self.runs.append(StepRun(step.name, root, place))
             await self.lint_gate.wait()
@@ -1053,7 +1032,9 @@ class SeatWatchingSteps(PlacedSteps):
         super().__init__(outcomes)
         self.seat = seat
 
-    async def __call__(self, step: VerificationStep, root: str, place: Place) -> StepOutcome:
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
         self.seat.log.append(step.name)
         return await super().__call__(step, root, place)
 

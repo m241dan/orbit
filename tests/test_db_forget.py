@@ -17,6 +17,7 @@ from orbit.agent.external import workspace_purge
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.run_file import RunFile
+from orbit.agent.external.runner_client import RunnerClient
 from orbit.cli import app, backend, maintenance
 from tests.agent_fakes import notice
 from tests.git_repo import (
@@ -267,15 +268,14 @@ def test_a_clone_a_server_removed_but_couldnt_purge_is_forgotten_while_it_runs(
     assert registered(state) == [] and list(clone.parent.iterdir()) == []
 
 
-def test_a_workspace_is_forgotten_with_habitats_on_while_the_runner_is_down(
-    state: Path, config_dir: Path, tmp_path: Path
+def test_a_workspace_is_forgotten_while_the_runner_is_down(
+    state: Path, config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     used(state, tmp_path / "project")
     config_dir.mkdir()
     runner_url = f"unix://{tmp_path / 'no-runner.sock'}"
-    (config_dir / "config.toml").write_text(
-        f'[habitats]\nenabled = true\nrunner = "{runner_url}"\n'
-    )
+    (config_dir / "config.toml").write_text(f'[habitats]\nrunner = "{runner_url}"\n')
+    monkeypatch.setattr(backend, "RunnerClient", RunnerClient)
 
     result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
 
@@ -283,7 +283,7 @@ def test_a_workspace_is_forgotten_with_habitats_on_while_the_runner_is_down(
     assert registered(state) == []
 
 
-def test_a_workspace_is_forgotten_with_habitats_on_removing_its_images_but_those_in_use(
+def test_a_workspace_is_forgotten_removing_its_images_but_those_in_use(
     state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspace_id = used(state, tmp_path / "project")
@@ -297,16 +297,3 @@ def test_a_workspace_is_forgotten_with_habitats_on_removing_its_images_but_those
 
     assert result.exit_code == 0, result.output
     assert registered(state) == [] and set(runtime.images) == {"busy"}
-
-
-def test_a_workspace_is_forgotten_with_habitats_off_asking_no_runner(
-    state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    used(state, tmp_path / "project")
-    asked: list[Path] = []
-    monkeypatch.setattr(backend, "RunnerClient", asked.append)
-
-    result = runner.invoke(app, ["db", "forget", str(tmp_path / "project")])
-
-    assert result.exit_code == 0, result.output
-    assert registered(state) == [] and asked == []

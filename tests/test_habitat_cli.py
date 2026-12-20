@@ -35,7 +35,7 @@ from orbit.protocol import (
     Hello,
 )
 from orbit.protocol.habitats import (
-    HABITATS_OFF,
+    NO_HABITAT_DOCKERFILE,
     NOTHING_AWAITING,
     word_confirm_refusal,
     word_habitat_refusal,
@@ -142,7 +142,7 @@ def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
 
 
 def test_build_refused_says_why_and_exits_1(joined: Joined) -> None:
-    reason = word_habitat_refusal(HABITATS_OFF)
+    reason = word_habitat_refusal(NO_HABITAT_DOCKERFILE)
     joined.connection.answers[BuildHabitat] = refusing(NOT_CONFIGURED, reason)
 
     result = _habitat("build", WORKSPACE)

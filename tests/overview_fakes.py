@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from orbit.headless.bundle_progress import Bundling
 from orbit.headless.overview_progress import (
-    Committing,
     Interrupt,
     Item,
     Next,
@@ -303,14 +302,13 @@ def in_turn(*answers: Answer) -> Answer:
 
 class Ran:
     """A run of ``orbit overview`` through ``connection``, starting the run its task waits in as
-    ``start`` says, keeping its work as ``committing`` says and bootstrapping the docs bundle as
-    ``bundling`` says, the ``lines`` it said, interrupted once :attr:`interrupted` is set."""
+    ``start`` says and bootstrapping the docs bundle as ``bundling`` says, the ``lines`` it said,
+    interrupted once :attr:`interrupted` is set."""
 
     def __init__(
         self,
         connection: FakeConnection,
         start: RunStart = "start",
-        committing: Committing = "commit",
         bundling: Bundling = "none",
     ) -> None:
         self.connection = connection
@@ -323,7 +321,6 @@ class Ran:
             self.lines.append,
             self.interrupted,
             connection,
-            committing,
             bundling,
         )
 

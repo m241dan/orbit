@@ -5,12 +5,13 @@ are reused rather than run again."""
 import asyncio
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from orbit.agent import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import ChangedPaths, Reply
+from orbit.agent.application.ports import ChangedPaths, ContainerScan, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -25,7 +26,7 @@ from orbit.protocol import (
     VerificationStarted,
 )
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
-from tests.agent_fakes import STEP, FakeHost, FakeTree, Steps, agents_for
+from tests.agent_fakes import STEP, FakeHost, FakeTree, Steps, agents_for, local_step_images
 from tests.claim_fakes import (
     BUILD,
     RUNTIME,
@@ -37,6 +38,12 @@ from tests.claim_fakes import (
     completion,
     started,
 )
+
+
+def scan_with(live: FakeLiveProcesses, container_id: str) -> ContainerScan:
+    """The scan of the turn's container ``container_id``, each the next ``live`` gives."""
+    return partial(live, container_id)
+
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 TYPES = VerificationStep(name="Types", command=("mypy",))
@@ -163,7 +170,7 @@ async def verify(
         host=host,
         task_checks=checks,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
-        live_processes=live or FakeLiveProcesses(),
+        container_scanner=partial(scan_with, live or FakeLiveProcesses()),
     )
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
@@ -171,7 +178,9 @@ async def verify(
     steps = Steps(*results)
     verification = Verification(steps, workspace, changed_paths=changed)
     verifier = Verifier(verification, lambda: checks, tasks, publish, FakeTree())
+    verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, publish))
+    run.start_turn("c1")
     with use_span(EventSpan("task")) as span:
         await asyncio.wait_for(run.run("base", "."), 10)
     return Verified(steps.runs, events, span, replies)
@@ -298,6 +307,7 @@ async def test_a_check_without_reuse_runs_every_step() -> None:
     steps = Steps(True, True, True)
     verification = Verification(steps, Workspace())
     verifier = Verifier(verification, lambda: CHECKS, Tasks(board, ignore), ignore)
+    verifier.images = local_step_images()
 
     failure = await verifier.check(task_id, "base", ".")
 

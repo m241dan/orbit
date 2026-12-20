@@ -12,7 +12,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application import connection as connection_module
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import HostFailed
@@ -46,6 +46,7 @@ from orbit.protocol import (
     CommandEnvelope,
     CommandRefused,
     Event,
+    HabitatChanged,
     Hello,
     Notice,
     RunTasks,
@@ -58,11 +59,23 @@ from orbit.protocol import (
     encode,
 )
 from orbit.tracing import NoTelemetry, SpanName, Telemetry
-from tests.agent_fakes import board_of, claims_done, control_plane, session_for
+from tests.agent_fakes import (
+    board_of,
+    claims_done,
+    control_plane,
+    place_on_habitat_path,
+    session_for,
+)
 from tests.loop_quiet import quiet_within
 from tests.server_fakes import LOOPBACK, TASK, TOKEN, Lines, serving_plane
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
+
+
+def in_repository() -> WorkspaceHost:
+    """A host on the habitat path, as a git repository's is, so it takes the work a plain
+    directory's refuses."""
+    return WorkspaceHost(HostParts(**place_on_habitat_path({})))
 
 
 @asynccontextmanager
@@ -71,8 +84,9 @@ async def serving(
     settings: ServerSettings = LOOPBACK,
     lines: Lines | None = None,
 ) -> AsyncIterator[str]:
-    """The URL of a server of ``session`` (a new one if none), stopped and closed after."""
-    served = control_plane(session or WorkspaceHost())
+    """The URL of a server of ``session`` (a new one in a repository if none), stopped and
+    closed after."""
+    served = control_plane(session or in_repository())
     async with serving_plane(served, served.close, settings, say=lines or Lines()) as (url, _):
         yield url
 
@@ -140,7 +154,7 @@ async def test_a_frontend_without_the_token_is_turned_away(token: str | None) ->
 
 async def test_a_new_token_admits_new_frontends_at_once_and_keeps_open_ones() -> None:
     tokens = [TOKEN]
-    served = ControlPlane([WorkspaceHost()])
+    served = ControlPlane([in_repository()])
     server = ControlPlaneServer(served, lambda: tokens[-1], LOOPBACK, Lines())
     url = await server.start()
     try:
@@ -179,7 +193,8 @@ async def test_every_frontend_sees_a_change_one_of_them_makes() -> None:
         await say(first, "add", AddTask(task=TASK))
         for websocket in (first, second):
             events = await until(websocket, CommandAccepted)
-            changes = [type(e) for e in events if not isinstance(e, SessionStateChanged)]
+            shown = (SessionStateChanged, HabitatChanged)  # Either may come along.
+            changes = [type(e) for e in events if not isinstance(e, shown)]
             assert changes == [TasksChanged, CommandAccepted]
 
 

@@ -29,7 +29,7 @@ from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
 from tests.agent_fakes import FakeTempDirs, FakeTree, desk_for
 from tests.git_repo import git
 from tests.habitat_fakes import FakeCheckouts, uploads_at
-from tests.habitat_path import HOST_PATH
+from tests.habitat_path import LOCAL_HABITATS
 
 
 @pytest.fixture(autouse=True)
@@ -428,9 +428,9 @@ async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
         assert place.uploads is None
 
 
-async def test_with_habitats_off_a_place_is_the_directory_with_no_binds() -> None:
+async def test_without_mounts_a_place_is_the_directory_with_no_binds() -> None:
     desk = desk_for(
-        Faked(FakeCheckouts()).publish, tree=FakeTree(), root="/src/app", habitats=HOST_PATH
+        Faked(FakeCheckouts()).publish, tree=FakeTree(), root="/src/app", habitats=LOCAL_HABITATS
     )
     async with place_for("checkout", desk) as place:
         assert place == RunPlace("/src/app", "/src/app", ())

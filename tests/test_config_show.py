@@ -299,15 +299,9 @@ def test_a_value_the_user_config_sets_is_the_users(project: Path, config_dir: Pa
     assert result.stdout == f'telemetry.exporter = "file"   user {path}\n'
 
 
-def test_habitats_enabled_shows_off_by_default(project: Path) -> None:
-    result = show(project, "habitats.enabled")
-    assert result.stdout == "habitats.enabled = false   default\n"
-
-
 def test_habitats_settings_show_their_defaults(project: Path) -> None:
     result = show(project, "habitats")
     assert result.stdout == (
-        "habitats.enabled = false   default\n"
         'habitats.runner = "unix:///run/orbit/runner.sock"   default\n'
         'habitats.tools_image = "localhost/orbit-tools:latest"   default\n'
         'habitats.bootstrap_image = "localhost/orbit-bootstrap:latest"   default\n'
@@ -325,10 +319,11 @@ def test_habitats_settings_show_their_defaults(project: Path) -> None:
     )
 
 
-def test_habitats_enabled_in_the_user_config_is_the_users(project: Path, config_dir: Path) -> None:
-    path = user_file(config_dir, "[habitats]\nenabled = true\n")
-    result = show(project, "habitats.enabled")
-    assert result.stdout == f"habitats.enabled = true   user {path}\n"
+def test_habitats_enabled_in_the_user_config_is_refused(project: Path, config_dir: Path) -> None:
+    user_file(config_dir, "[habitats]\nenabled = true\n")
+    result = show(project, "habitats")
+    assert result.exit_code == 2
+    assert "habitats.enabled was removed" in result.output
 
 
 def test_images_list_their_defaults_and_no_auth_file(project: Path) -> None:
@@ -354,7 +349,7 @@ def test_without_a_key_every_section_is_listed_in_groups_in_order(project: Path)
         "storage.tool_output_kb",
         "server.tls",
         "telemetry.exporter",
-        "habitats.enabled",
+        "habitats.runner",
         "images.chainguard",
     ]
     assert "max_checks = 20   default" in groups[0].splitlines()

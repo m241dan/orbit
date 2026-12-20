@@ -8,13 +8,12 @@ from typing import TypeVar, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
-from orbit.agent.application.container_steps import HOST_IMAGES, StepImages
+from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
-    HostPlace,
-    Place,
     Publish,
+    RunStep,
     StepRunner,
     Workspace,
 )
@@ -87,7 +86,7 @@ TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 
 async def first_failure(
     steps: Iterable[VerificationStep],
-    run_step: StepRunner,
+    run_step: RunStep,
     root: str,
     on_step: OnStep | None = None,
 ) -> Failure | Killed | None:
@@ -99,7 +98,7 @@ async def first_failure(
 
 async def find_unpassed(
     steps: Iterable[VerificationStep],
-    run_step: StepRunner,
+    run_step: RunStep,
     root: str,
     on_step: OnStep | None = None,
 ) -> Failure | Killed | MissingTool | None:
@@ -108,7 +107,7 @@ async def find_unpassed(
     for number, step in enumerate(steps):
         if on_step is not None:
             await on_step(number, "running")
-        outcome = await run_step(step, root, HostPlace())
+        outcome = await run_step(step, root)
         if on_step is not None:
             await on_step(number, _report(outcome))
         if not isinstance(outcome, StepPassed):
@@ -165,23 +164,23 @@ def convert_to_failure(found: Failure | Killed | None) -> Failure | None:
     return found
 
 
-def retry_kills(run_step: StepRunner, alone: Alone, publish: Publish) -> StepRunner:
+def retry_kills(run_step: RunStep, alone: Alone, publish: Publish) -> RunStep:
     """``run_step``, running a step the system killed again, up to :data:`KILL_RETRIES` times,
     each once no other check run holds a slot, as ``alone`` waits, noting each retry with
     ``publish``; a step killed every time comes out killed."""
 
     async def rerun(
-        step: VerificationStep, root: str, place: Place, outcome: StepOutcome, retry: int
+        step: VerificationStep, root: str, outcome: StepOutcome, retry: int
     ) -> StepOutcome:
         if not isinstance(outcome, StepKilled) or retry > KILL_RETRIES:
             return outcome
         await publish(Notice(message=describe_retry(step, retry)))
         async with alone():
-            again = await run_step(step, root, place)
-        return await rerun(step, root, place, again, retry + 1)
+            again = await run_step(step, root)
+        return await rerun(step, root, again, retry + 1)
 
-    async def run(step: VerificationStep, root: str, place: Place) -> StepOutcome:
-        return await rerun(step, root, place, await run_step(step, root, place), 1)
+    async def run(step: VerificationStep, root: str) -> StepOutcome:
+        return await rerun(step, root, await run_step(step, root), 1)
 
     return run
 
@@ -232,8 +231,8 @@ class Verifier:
     :attr:`steps_changed` is told whenever the checks change. Each verification and each step
     run on its own holds a slot at :attr:`seat` while it runs, waiting in line for one first
     for the task it's for, the task verified or the asking agent's; the slots have no cap unless
-    a seat is given. Its steps run where :attr:`images` says: on the host unless they're
-    given."""
+    a seat is given. Its steps run where :attr:`images` says: nowhere, each refused, unless
+    they're given."""
 
     def __init__(
         self,
@@ -252,7 +251,7 @@ class Verifier:
         self._tree = tree
         self.telemetry: Telemetry = _NO_TELEMETRY
         self.seat: CheckSeat = UNCAPPED
-        self.images: StepImages = HOST_IMAGES
+        self.images = StepImages()
         # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = ignore_change
 
@@ -381,9 +380,9 @@ class Verifier:
         check run's slot for that task; returns how it came out, run again if the system killed
         it, as :func:`retry_kills` says."""
         async with self.seat.hold(asker):
-            return await self._tidily(self._runner(request, image)(step, root, HostPlace()))
+            return await self._tidily(self._runner(request, image)(step, root))
 
-    def _runner(self, request: Span | None, image: StepImage | None) -> StepRunner:
+    def _runner(self, request: Span | None, image: StepImage | None) -> RunStep:
         """What runs a step: as ``image`` says, else as the habitat stands now, timing it as a
         child of ``request``, the span of the agent's call it runs for, if there is one, and
         running it again if the system killed it."""
@@ -435,7 +434,7 @@ class Verifier:
         task_id: str,
         steps: tuple[VerificationStep, ...],
         root: str,
-        run_step: StepRunner,
+        run_step: RunStep,
         reused: int,
     ) -> Failure | Killed | MissingTool | None:
         """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, but for the

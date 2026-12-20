@@ -11,7 +11,7 @@ from pathlib import Path
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import HostPlace, MakeUploads
+from orbit.agent.application.ports import MakeUploads
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
@@ -150,7 +150,7 @@ async def test_with_habitats_and_no_containers_a_turn_on_the_host_is_told_the_st
     [place] = mounts.places
     assert place.uploads is not None
     assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(place.uploads)
-    assert launcher.launches[-1].place == HostPlace()
+    assert launcher.launches[-1].place is None
 
 
 async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
@@ -167,7 +167,7 @@ async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
     assert attached_path(launcher.launches[-1].prompt) == SPEC.path
 
 
-async def test_with_habitats_off_the_planners_note_names_the_upload_from_the_checkout() -> None:
+async def test_without_mounts_the_planners_note_names_the_upload_from_the_checkout() -> None:
     agents, launcher = agents_for(root="/src/app")
     launcher.planner_turns = [chats]
     chat = PlannerChat(AgentDesk(agents, unheard), Tasks(TaskBoard(), unheard), lambda: ())
@@ -228,7 +228,7 @@ async def test_with_habitats_a_copy_roles_checkout_is_dropped_as_its_conversatio
     assert mounts.checkouts.dropped == ["/state/checkouts/ws1/copy-1"]
 
 
-async def test_with_habitats_off_a_copy_role_runs_in_its_sessions_copy() -> None:
+async def test_without_mounts_a_copy_role_runs_in_its_sessions_copy() -> None:
     agents, launcher = agents_for(roles=ROLES_WITH_ARCHITECT, root="/src/app")
     launcher.planner_turns = [chats]
     desk = AgentDesk(agents, unheard)

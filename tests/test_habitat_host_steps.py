@@ -1,8 +1,8 @@
-"""Where a workspace host runs verification steps with habitats on: a named set's steps
+"""Where a workspace host runs verification steps: a named set's steps
 refused while the habitat was never proven, and, once it's proven while the host is open, a
 task's verification and a named set each running their steps in containers from the proven
 slice, mounting the mirror read-only, limited to the memory the habitats settings say and
-labelled as runs of the host's orbit; and on the host without a runtime."""
+labelled as runs of the host's orbit."""
 
 import asyncio
 from typing import Any
@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from orbit.agent import WorkspaceHost
-from orbit.agent.application.ports import ContainerPlace, HostPlace
+from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE
@@ -18,7 +18,7 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
 from tests.agent_fakes import agent_exited, checking, claims_done, events_until, run, sets_of
 from tests.habitat_fakes import CHECKOUTS, SLICE_ID, FakeBuildRuntime, PlacedSteps, StepRun
-from tests.habitat_hosts import LINT, MIRROR, ON, TESTS, built, opening, proven_store
+from tests.habitat_hosts import LINT, MIRROR, ON, TESTS, built, opening
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
@@ -98,21 +98,6 @@ async def test_once_proven_while_open_a_task_and_a_set_run_steps_from_the_slice(
         spec = started[step_run.place.container_id]
         assert spec.image == SLICE_ID
         assert BindMount(MIRROR, MIRROR, "read-only") in spec.binds
-
-
-async def test_without_a_runtime_a_task_and_a_set_run_their_steps_on_the_host() -> None:
-    runtime = FakeBuildRuntime()
-    steps = PlacedSteps()
-    session = opening_with_slow(runtime, steps, habitat_runtime=None, store=proven_store())
-    await built(session)
-
-    await verify_task_and_set(session)
-    await session.close()
-
-    runs = checked_runs(steps)
-    assert [step_run.name for step_run in runs] == list(CHECKED)
-    assert [step_run.place for step_run in runs] == [HostPlace()] * len(CHECKED)
-    assert runtime.started == []
 
 
 @pytest.mark.parametrize(

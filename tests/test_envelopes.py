@@ -1,6 +1,7 @@
 """The envelopes commands and events travel in, and how the backend fills in events'."""
 
 import asyncio
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -30,6 +31,7 @@ from tests.agent_fakes import (
     Ticks,
     frontend,
     greeted,
+    place_on_habitat_path,
     send,
     served,
 )
@@ -83,7 +85,9 @@ def saved_session(usage: Source | None = None) -> WorkspaceHost:
     """A session saved as ``session-1``, then ``session-2`` and so on, with usage from
     ``usage``."""
     ids = iter(f"session-{n}" for n in range(1, 100))
-    session = WorkspaceHost(HostParts(store=FakeStore(), clock=Ticks(), new_id=lambda: next(ids)))
+    parts: dict[str, Any] = {"store": FakeStore(), "clock": Ticks(), "new_id": lambda: next(ids)}
+    # On the habitat path, as a git repository's host, which takes the tasks added.
+    session = WorkspaceHost(HostParts(**{**parts, **place_on_habitat_path(parts)}))
     served(session, usage)
     return session
 

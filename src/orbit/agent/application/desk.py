@@ -38,7 +38,6 @@ from orbit.agent.application.ports import (
     Copies,
     FileNames,
     HostFailed,
-    LiveProcesses,
     PdfReader,
     PlannerRoleReader,
     Publish,
@@ -227,10 +226,9 @@ class Agents:
     goes by its name. ``uploads`` stores the files messages to the planner carry, in the
     workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
     process a launch's agent starts carries, a fresh one for each launch, ``new_id`` the id of
-    each call agents make, and ``live_processes``
-    lists the live processes carrying a tag, for telling the processes an agent left running;
-    without it, that can't be told. ``container_scanner`` makes the scan of a contained run's
-    turn's container, every process in it; without it, a contained run's can't be told.
+    each call agents make. ``container_scanner`` makes the scan of a run's turn's container,
+    every process in it, for telling the processes an agent left running; without it, that
+    can't be told.
     ``mounts`` make each run's workspace from checkouts of the workspace's mirror while habitats
     are enabled; without them, runs work where their roles' workspaces say, on the host.
     ``gateway`` is how contained runs reach orbit, through the runner's gateway, while habitats
@@ -269,7 +267,6 @@ class Agents:
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
     new_process_tag: IdMaker = field(default=make_id, kw_only=True)
     new_id: IdMaker = field(default=make_id, kw_only=True)
-    live_processes: LiveProcesses | None = field(default=None, kw_only=True)
     container_scanner: ContainerScanner | None = field(default=None, kw_only=True)
     mounts: RunMounts | None = field(default=None, kw_only=True)
     gateway: GatewayLink | None = field(default=None, kw_only=True)
@@ -391,8 +388,6 @@ class AgentDesk:
         # removals reach and its paired tasks' mail goes through; every command refused or
         # answered empty until the host's are given.
         self.pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
-        # Orbit's tools no role is granted here, such as the habitat's while habitats are off.
-        self.withheld: frozenset[str] = frozenset()
         # The place in a working pair of each running agent's task, by agent id, as found when
         # it was last launched; an agent whose task is in none isn't here.
         self._pairings: dict[str, Pairing] = {}
@@ -545,7 +540,7 @@ class AgentDesk:
     async def _find_pairing(self, agent: Agent, role: Role) -> None:
         """Note ``agent``'s task's place in a working pair, as :attr:`pairs` finds it, if
         ``role`` may be granted the peer tools here; forget any it had otherwise."""
-        peers = PEER_TOOLS & set(role.granted_tools) - self.withheld
+        peers = PEER_TOOLS & set(role.granted_tools)
         pairing = await self.pairs.find_pairing(agent.task_id) if peers else None
         if pairing is None:
             self._pairings.pop(agent.id, None)
@@ -623,11 +618,8 @@ class AgentDesk:
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
         """The orbit tools an agent in ``role``, agent ``agent_id`` if given, may call here: its
-        role's, but those :attr:`withheld`, and the peer tools unless its task is a side of a
-        working pair."""
-        withheld = self.withheld | (
-            frozenset() if self.find_pairing(agent_id or "") else PEER_TOOLS
-        )
+        role's, but the peer tools unless its task is a side of a working pair."""
+        withheld = frozenset() if self.find_pairing(agent_id or "") else PEER_TOOLS
         return tuple(tool for tool in role.granted_tools if tool not in withheld)
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:

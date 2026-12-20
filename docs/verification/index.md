@@ -4,7 +4,7 @@
   verification is skipped.
 - [Fixing failed checks](fixes.md): the same agent's fixes, falling back to a fix task, and fix
   chains.
-- [The startup check](startup-check.md): the task checks run in the background as a workspace opens.
+- [The startup check](startup-check.md): gone, replaced by the habitat's proof.
 - [Check sets](check-sets.md): named sets of steps that triggers run, and what their runs report.
 - [Merge holds](merge-holds.md): how a failing set holds merges until a fix lands, and releasing a
   hold.

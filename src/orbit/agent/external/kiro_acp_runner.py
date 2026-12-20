@@ -20,7 +20,6 @@ current span.
 
 import asyncio
 import contextlib
-import os
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
@@ -29,18 +28,12 @@ from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import (
     AgentLaunch,
-    ContainerPlace,
-    Place,
     ResumeFailed,
     RunningProcess,
     Spawner,
 )
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
-from orbit.agent.domain.inherited_env import (
-    InheritedVariables,
-    build_agent_env,
-    inherit_variables,
-)
+from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
@@ -53,7 +46,6 @@ from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (
-    OTLP_HEADER_VARIABLES,
     CliCommand,
     Conversations,
     RunnerWiring,
@@ -132,14 +124,10 @@ def build_session_params(cwd: str, name: str, effort: Effort | None) -> dict[str
     return {"cwd": cwd, "mcpServers": [], "_meta": {"kiro": kiro}}
 
 
-def build_kiro_env(place: Place) -> dict[str, str]:
-    """The environment Kiro runs with in ``place``: on the host, orbit's own, without the OTLP
-    headers it may hold, as they may hold the key to orbit's collector, which an agent could
-    leak; in a container, nothing of orbit's, as :func:`build_agent_env` says, its token being
-    in its config."""
-    if isinstance(place, ContainerPlace):
-        return build_agent_env({})
-    return inherit_variables(os.environ, InheritedVariables.EVERY_VARIABLE, OTLP_HEADER_VARIABLES)
+def build_kiro_env() -> dict[str, str]:
+    """The environment Kiro runs with in its container: nothing of orbit's, as
+    :func:`build_agent_env` says, its token being in its config."""
+    return build_agent_env({})
 
 
 def read_tool_title(request: dict[str, Any]) -> str:
@@ -346,7 +334,7 @@ class _Turn:
         launch = self._launch
         command = CliCommand(
             args,
-            build_kiro_env(launch.place),
+            build_kiro_env(),
             launch.cwd,
             MISSING_HINT,
             place=launch.place,
@@ -358,7 +346,7 @@ class _Turn:
         """Write the agent's config, removed when ``stack`` closes; returns the name Kiro knows
         it by. In a container, its config is among the container's home files already, so
         nothing is written."""
-        if isinstance(self._launch.place, ContainerPlace):
+        if self._launch.place is not None:
             return name_contained_config(self._launch.agent.id)
         config = build_kiro_acp_agent_config(AGENT_RULES, self._launch)
         files = self._kiro.files

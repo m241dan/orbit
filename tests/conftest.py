@@ -12,6 +12,7 @@ import pytest
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.external.directories import CONFIG_DIR_VARIABLE, STATE_DIR_VARIABLE
 from orbit.agent.external.usage_api import UsageApi
+from tests.local_runtime import LocalRuntime
 from tests.stand_ins import stand_in
 from tests.telemetry_helpers import close_every_traced
 
@@ -73,6 +74,14 @@ class OfflineUsageApi(UsageApi):
 def offline_usage(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have the CLI fetch its usage limits with :class:`OfflineUsageApi`."""
     monkeypatch.setattr("orbit.cli.backend.UsageApi", OfflineUsageApi)
+
+
+@pytest.fixture(autouse=True)
+def answering_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have the CLI reach its runner through :class:`LocalRuntime`, which answers as a runner
+    does, so every command that runs agents starts; a test of the runner check puts the real
+    client back."""
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: LocalRuntime())
 
 
 @pytest.fixture(scope="session")

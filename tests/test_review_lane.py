@@ -12,6 +12,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
 from orbit.agent.domain.activity import reported
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.config import load_config
@@ -67,6 +68,7 @@ from tests.agent_fakes import (
     events_until,
     files,
     gives_up,
+    keep_proven,
     keeps_claiming,
     lane_of,
     of_type,
@@ -82,9 +84,20 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
-from tests.habitat_path import HOST_PATH, LOCAL_MIRROR
+from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
+
+
+def unhoused() -> dict[str, Any]:
+    """The host options of agents in a repository whose turns no container houses, so their
+    roles' workspaces are made where they work: the habitat path's settings, checkouts that
+    are only names and a store keeping the habitat proven, but no runtime and no housing."""
+    return {
+        "habitats": LOCAL_HABITATS,
+        "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        "store": keep_proven(UNREGISTERED_WORKSPACE, {}),
+    }
 
 
 def _errored(events: list[Event]) -> bool:
@@ -345,7 +358,7 @@ async def test_a_crashing_reviewer_still_has_its_snapshot_dropped() -> None:
 
     tree = FakeTree()
     session, _, _ = session_for(
-        claims_done, reviewers=(crashes,), tree=tree, review=True, habitats=HOST_PATH
+        claims_done, reviewers=(crashes,), tree=tree, review=True, **unhoused()
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
@@ -357,7 +370,7 @@ async def test_a_snapshot_that_cannot_be_dropped_leaves_the_review_completed() -
     tree = FakeTree()
     tree.failures["drop"] = TreeFailed("git worktree remove failed")
     session, _, _ = session_for(
-        claims_done, reviewers=(suggests(),), tree=tree, review=True, habitats=HOST_PATH
+        claims_done, reviewers=(suggests(),), tree=tree, review=True, **unhoused()
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
@@ -419,7 +432,7 @@ async def test_closing_stops_a_running_review() -> None:
 
     tree = FakeTree()
     session, _, _ = session_for(
-        claims_done, reviewers=(endless,), tree=tree, review=True, habitats=HOST_PATH
+        claims_done, reviewers=(endless,), tree=tree, review=True, **unhoused()
     )
     await start(session)
     events: list[Event] = []
@@ -1215,7 +1228,7 @@ async def test_a_snapshot_that_fails_errors_the_review_and_the_next_review_still
         reviewers=(suggests(),),
         tree=tree,
         review=True,
-        habitats=HOST_PATH,
+        **unhoused(),
     )
     await start(session, "one", "two")
     events = await asyncio.wait_for(settle(session), 10)
@@ -1468,7 +1481,7 @@ async def test_a_project_review_triggers_review_cant_be_edited_and_starts_as_que
 async def test_an_unexpected_error_in_the_review_lane_is_reported() -> None:
     tree = FakeTree()
     tree.failures["snapshot"] = ValueError("the lane tripped")
-    session, _, _ = session_for(claims_done, tree=tree, review=True, habitats=HOST_PATH)
+    session, _, _ = session_for(claims_done, tree=tree, review=True, **unhoused())
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     message = "The review lane stopped on an unexpected error: the lane tripped"

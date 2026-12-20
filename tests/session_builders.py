@@ -1,37 +1,38 @@
 """Builders for saved sessions and the hosts that switch between them."""
 
-import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent import HostParts, VerificationStep, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
+from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
+    CODER,
     ActivateSession,
     ErrorOccurred,
     Event,
     EventEnvelope,
     NewSession,
     Notice,
+    TasksChanged,
     TaskState,
 )
 from tests.agent_fakes import (
+    TRIGGERS,
     FakeStore,
     FakeTree,
     Script,
     ScriptedLauncher,
-    Steps,
+    Stop,
     Ticks,
     agents_for,
-    checking,
     send,
     split_checking,
     split_on_habitat_path,
     until_marked,
 )
-from tests.habitat_path import HOST_PATH
 
 YESTERDAY = datetime(2026, 10, 16, 18, 2, tzinfo=UTC)
 
@@ -94,23 +95,30 @@ async def opened(session: WorkspaceHost, command: ActivateSession | NewSession) 
     return await until_marked(session)  # Marks the end of the notes that follow.
 
 
-def failing_startup(
-    store: FakeStore, gate: asyncio.Event | None = None, picking: bool = True
-) -> WorkspaceHost:
-    """A session, for the user to pick if ``picking``, whose startup check fails, once ``gate``
-    opens if given, adding a draft to fix it."""
-    lint = VerificationStep(name="Lint", command=("ruff", "check"))
-    steps = Steps(False)
-    steps.gate = gate
+START_DRAFT = "start-draft"
+"""The trigger that adds a draft as a :func:`drafting_at_start` session's workspace opens."""
+
+
+def drafting_at_start(store: FakeStore, picking: bool = True) -> WorkspaceHost:
+    """A session, for the user to pick if ``picking``, whose workspace adds a coder's draft as
+    it opens, through a ``session_started`` trigger."""
+    draft = Trigger(on="session_started", role=CODER, prompt="Fix the setup.", draft=True)
     session, _ = switching(
         store,
         reviews=False,
-        verification=checking((lint,), steps),
-        check_at_startup=True,
+        triggers={**TRIGGERS, START_DRAFT: draft},
+        opens_session=True,
         pick_session=picking,
-        habitats=HOST_PATH,  # The startup check, which the habitat's proof replaces.
     )
     return session
+
+
+def drafted() -> Stop:
+    """Stops at the first change of the board that holds a draft."""
+    return Stop(
+        "drafted",
+        lambda e: isinstance(e, TasksChanged) and any(t.status == "draft" for t in e.tasks),
+    )
 
 
 OPEN = "session-1"

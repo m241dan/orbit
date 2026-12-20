@@ -30,7 +30,6 @@ from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.podman_runner import PodmanRunner
-from orbit.agent.external.processes import HostSpawner
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.protocol import Event
 from tests.agent_fakes import FakeStore
@@ -97,7 +96,7 @@ async def build_in(
     tree = GitCoderTree(str(repository), Setup(command=("sh", "-c", "echo ready > made.txt")))
     detection = HabitatDetection(DetectionParts("w1", None, tree, rig.store, publish_nothing))
     await detection.detect()
-    run_step = build_step_runner(ContainerSpawner(rig.client, HostSpawner()))
+    run_step = build_step_runner(ContainerSpawner(rig.client))
     checkouts = GitCheckouts(state, lambda _: mirror)
     site = BuilderSite(
         RunSite(rig.client),

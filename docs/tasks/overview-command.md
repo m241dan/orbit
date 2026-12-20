@@ -1,7 +1,7 @@
 ---
 type: concept
 title: orbit overview
-description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, bootstrapping a docs bundle first where there's none unless --no-bundle, uncommitted with --no-commit, with its progress lines, pauses, Ctrl+C and exit codes.
+description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, bootstrapping a docs bundle first where there's none unless --no-bundle, with its progress lines, pauses, Ctrl+C and exit codes.
 covers:
   - src/orbit/cli/overview.py
   - src/orbit/headless/*.py
@@ -84,17 +84,10 @@ project has no bundle, it sends that orbit nothing, prints `An orbit is running 
 plan the docs bundle there, or run orbit overview --no-bundle.` and exits with status 1. With
 `--no-bundle` it hands the overview off as usual.
 
-With `--no-commit` the bundle tasks run without a worktree too, so the bundle is written into
-the working tree uncommitted, as the page is.
-
-## --no-commit
-
-`orbit overview --no-commit` writes the page into the working tree uncommitted, as a run outside
-git always does: it runs orbit in-process without a worktree, as `--no-worktree` does, so the
-writer writes `docs/overview.html` and `docs/overview-assets/` in place and nothing is committed.
-It can't be handed off: when an `orbit serve` is running here, it sends that orbit nothing,
-prints `--no-commit can't be handed to the running orbit; stop it or drop --no-commit.` and exits
-with status 1.
+Run here, it needs the runner as every command that runs agents does: when none answers at
+`[habitats] runner`, it exits with status 1 before it starts (see
+[Habitat settings](../habitats/settings.md)). There's no `--no-commit` any more: agents work only
+in habitats, in a checkout of the repository's mirror, so the page always lands as a commit.
 
 ## What it prints
 
@@ -122,7 +115,6 @@ landing.` Then one of:
 - `Landed docs/overview.html in <short sha>.`, its commit merged into the branch (see [How work
   lands](landing.md));
 - `Wrote docs/overview.html.`, the work done in place, outside git;
-- `Wrote docs/overview.html (not committed).`, the work done in place with `--no-commit`;
 - why it failed: the task's reason, such as `The overview writer gave up: <reason>` or `The
   overview didn't pass verification: Unit tests failed`, or the landing's `conflict`, `blocked`
   or `detached` message, the work kept on `orbit/coder`.
@@ -171,7 +163,7 @@ gives up a pause the same way, and exits 130 in every case.
 
 | Status | When |
 |---|---|
-| 0 | The overview landed, after any merge hold lifted, or was written in place outside git or with `--no-commit`. |
-| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed, the planner proposed none, or its turn ended uncompleted; or `--no-commit`, or a project without a bundle, was refused, an orbit serve running here. |
+| 0 | The overview landed, after any merge hold lifted, or was written in place outside git. |
+| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed, the planner proposed none, or its turn ended uncompleted; or a project without a bundle was refused, an orbit serve running here; or, run here, no runner answered. |
 | 130 | Ctrl+C interrupted it. |
 | 2 | It couldn't start: `--convert-docs` with `--no-bundle`, a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

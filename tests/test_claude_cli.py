@@ -1,15 +1,23 @@
 import asyncio
+import contextlib
 import json
 import os
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner, HostSpawner
-from orbit.agent.application.ports import AgentLaunch, ContainerPlace, HostPlace, ResumeFailed
+from orbit.agent import ClaudeCliRunner
+from orbit.agent.application.ports import (
+    AgentLaunch,
+    ContainerPlace,
+    ResumeFailed,
+    RunningProcess,
+    SpawnOptions,
+)
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.mounts import AGENT_HOME
@@ -18,7 +26,6 @@ from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
-    agent_env,
     agent_telemetry_env,
     build_claude_home_files,
     orbit_tool_name,
@@ -43,7 +50,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.attachments import AttachmentKind
 from tests.process_checks import gone
-from tests.spawner_fakes import RecordingSpawner
+from tests.spawner_fakes import RecordingSpawner, spawn_here
 from tests.waiting import eventually
 
 FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
@@ -296,6 +303,16 @@ def test_translate_rejects_messages_missing_what_they_should_hold(
 # ClaudeCliRunner: drives a real subprocess (the fake CLI above)
 
 
+class HereSpawner:
+    """Starts each command here, in the directory its options name, as the runner would in the
+    container its place names."""
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
+        return spawn_here(command, options)
+
+
 def make_runner(
     tmp_path: Path, endpoint: str | None = None, **scenario: Any
 ) -> tuple[ClaudeCliRunner, Path]:
@@ -305,7 +322,7 @@ def make_runner(
     scenario_path.write_text(json.dumps(scenario))
     command = (sys.executable, str(FAKE_CLAUDE), str(scenario_path))
     runner = ClaudeCliRunner(
-        command=command, endpoint=endpoint, protocol="grpc", spawner=HostSpawner()
+        command=command, endpoint=endpoint, protocol="grpc", spawner=HereSpawner()
     )
     return runner, scenario_path
 
@@ -340,6 +357,7 @@ async def run(
         ("x",),
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", "."),
     )
     return [e async for e in runner.converse("t", launch)]
 
@@ -408,6 +426,7 @@ async def test_the_cli_carries_its_launchs_process_tag(tmp_path: Path) -> None:
     launch = AgentLaunch(
         AGENT, URL, "hi", Settings(), ".", "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
     )
+    launch = replace(launch, place=ContainerPlace("c1", "."))
     _ = [event async for event in runner.converse("t", launch)]
     [call] = calls(scenario)
     assert call["tags"][-1] == "tag-9"
@@ -505,7 +524,7 @@ async def test_a_new_turn_failing_is_not_a_failure_to_resume(tmp_path: Path) -> 
 async def test_a_resumed_turn_whose_cli_cannot_start_is_not_a_failure_to_resume(
     tmp_path: Path,
 ) -> None:
-    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HostSpawner())
+    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HereSpawner())
     runner.set_conversation("agent-3", "saved-7")
     with pytest.raises(RuntimeError, match=r"Could not start .*no-such-claude") as raised:
         await run(runner, "Carry on.")
@@ -541,6 +560,7 @@ async def test_an_agent_whose_cli_exits_before_reading_its_prompt_crashes_with_i
         TOOLS,
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", "."),
     )
     with pytest.raises(RuntimeError, match=r"^error: unknown option$"):
         [e async for e in runner.run_agent(launch)]
@@ -640,7 +660,7 @@ async def test_runner_rejects_non_json_output(tmp_path: Path) -> None:
 
 
 async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
-    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HostSpawner())
+    runner = ClaudeCliRunner(command=(str(tmp_path / "no-such-claude"),), spawner=HereSpawner())
     with pytest.raises(RuntimeError) as raised:
         await run(runner, "hi")
     assert str(raised.value) == (
@@ -650,11 +670,12 @@ async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
 
 
 def spawning_launch(cwd: Path, place: ContainerPlace | None = None) -> AgentLaunch:
-    """A launch of AGENT in ``cwd``, tagged ``tag-9``, in ``place`` if given."""
+    """A launch of AGENT in ``cwd``, tagged ``tag-9``, in ``place``, by default a container
+    whose directory is ``cwd``."""
     launch = AgentLaunch(
         AGENT, URL, "hi", Settings(), str(cwd), "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
     )
-    return launch if place is None else replace(launch, place=place)
+    return replace(launch, place=place or ContainerPlace("c1", str(cwd)))
 
 
 async def test_an_agent_run_hands_the_spawner_its_command_place_cwd_env_and_tag(
@@ -667,7 +688,7 @@ async def test_an_agent_run_hands_the_spawner_its_command_place_cwd_env_and_tag(
         [e async for e in runner.run_agent(launch)]
     [spawn] = spawner.spawns
     assert spawn.command[:5] == ("claude-x", *STREAM)
-    assert spawn.place == HostPlace()
+    assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
     assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
     assert options.env == runner.env(launch)
@@ -683,7 +704,7 @@ async def test_a_conversation_turn_hands_the_spawner_its_command_place_cwd_env_a
         [e async for e in runner.converse("t", launch)]
     [spawn] = spawner.spawns
     assert spawn.command[:5] == ("claude-x", *STREAM)
-    assert spawn.place == HostPlace()
+    assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
     assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
     assert options.env == runner.env(launch)
@@ -696,20 +717,6 @@ async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Pa
     with pytest.raises(RuntimeError):
         [e async for e in runner.converse("t", spawning_launch(tmp_path, place))]
     assert [spawn.place for spawn in spawner.spawns] == [place]
-
-
-async def test_a_launch_in_a_container_on_the_host_spawner_is_a_start_failure(
-    tmp_path: Path,
-) -> None:
-    runner, scenario = make_runner(tmp_path, stdout=lines(*TRANSCRIPT))
-    launch = spawning_launch(tmp_path, ContainerPlace("c1", "/work/repo"))
-    with pytest.raises(RuntimeError) as raised:
-        [e async for e in runner.run_agent(launch)]
-    assert str(raised.value) == (
-        f"Could not start {sys.executable!r} in {tmp_path}: No habitat runtime is wired to start"
-        " a command in container c1 at /work/repo."
-    )
-    assert not Path(f"{scenario}.calls").exists()
 
 
 async def test_runner_reports_a_missing_directory_not_a_missing_cli(tmp_path: Path) -> None:
@@ -725,6 +732,7 @@ async def test_runner_reports_a_missing_directory_not_a_missing_cli(tmp_path: Pa
         ("x",),
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", str(missing)),
     )
     with pytest.raises(RuntimeError) as raised:
         [e async for e in runner.converse("t", launch)]
@@ -737,7 +745,7 @@ async def test_runner_reports_a_cli_it_may_not_run(tmp_path: Path) -> None:
     script = tmp_path / "claude"
     script.write_text("#!/bin/sh\n")
     script.chmod(0o644)
-    runner = ClaudeCliRunner(command=(str(script),), spawner=HostSpawner())
+    runner = ClaudeCliRunner(command=(str(script),), spawner=HereSpawner())
     with pytest.raises(RuntimeError) as raised:
         await run(runner, "hi")
     assert str(raised.value) == f"Could not start {str(script)!r} in .: Permission denied."
@@ -809,6 +817,7 @@ async def run_agent(
         tools,
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", cwd),
     )
     return [e async for e in runner.run_agent(launch)]
 
@@ -1058,6 +1067,7 @@ async def test_an_agent_with_every_orbit_tool_has_only_web_fetch_hidden(tmp_path
         ORBIT_TOOLS,
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", "."),
     )
     async for _ in runner.run_agent(launch):
         pass
@@ -1141,6 +1151,7 @@ async def converse(runner: ClaudeCliRunner, prompt: str, agent: Agent = AGENT) -
         ("propose_task",),
         WORKSPACE_ID,
         process_tag=make_id(),
+        place=ContainerPlace("c1", "."),
     )
     return [e async for e in runner.converse("turn-1", launch)]
 
@@ -1291,13 +1302,11 @@ def test_an_agent_sending_telemetry_to_orbits_collector_gets_none_of_the_content
 ) -> None:
     for name in CONTENT_VARIABLES:
         monkeypatch.setenv(name, "http://elsewhere:4318" if name.endswith("ENDPOINT") else "1")
-    monkeypatch.setenv("ORBIT_UNRELATED", "kept")
 
     env = ClaudeCliRunner(endpoint="http://c:4317", spawner=RecordingSpawner()).env(LAUNCH)
 
     assert not set(CONTENT_VARIABLES) & set(env)
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://c:4317"
-    assert env["ORBIT_UNRELATED"] == "kept"
 
 
 @pytest.mark.usefixtures("untelemetered")
@@ -1350,26 +1359,6 @@ async def test_without_a_collector_an_agent_sends_no_telemetry_nor_orbits_header
     env = calls(scenario)[0]["env"]
     assert not set(TELEMETRY_VARIABLES) & set(env)
     assert "OTEL_EXPORTER_OTLP_HEADERS" not in env
-
-
-@pytest.mark.usefixtures("untelemetered")
-def test_without_a_collector_an_agent_inherits_no_headers_opt_ins_or_trace_context(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    unsent = {
-        "OTEL_EXPORTER_OTLP_HEADERS": "x-key=orbits",
-        "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-key=orbits",
-        "OTEL_LOG_USER_PROMPTS": "1",
-        "BETA_TRACING_ENDPOINT": "http://elsewhere:4318",
-        "TRACEPARENT": PARENT,
-    }
-    for name, value in {**unsent, "ORBIT_UNRELATED": "kept"}.items():
-        monkeypatch.setenv(name, value)
-
-    env = agent_env(AGENT, {})
-
-    assert not set(unsent) & set(env)
-    assert env["ORBIT_UNRELATED"] == "kept"
 
 
 def test_the_cli_reports_orbits_tools_by_their_mcp_names() -> None:
@@ -1426,7 +1415,6 @@ def test_an_agent_in_a_container_has_only_its_own_variables_none_of_orbits(
     assert "ORBIT_SECRET_TEST" not in env
     assert (env["HOME"], env["ORBIT_AGENT_TOKEN"]) == (AGENT_HOME, "s3cret")
     assert "PATH" not in env  # The image's own, with the agent slice's tools on it.
-    assert "ORBIT_SECRET_TEST" in runner.env(LAUNCH)
 
 
 async def test_a_restricted_agent_in_a_container_names_its_containers_directory() -> None:

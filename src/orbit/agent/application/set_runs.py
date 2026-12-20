@@ -28,14 +28,14 @@ Each run is traced in an ``orbit.check_set`` span, as :class:`SetTracing` says.
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.closing import close_all
-from orbit.agent.application.container_steps import HOST_IMAGES, StepImages
+from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.lanes import Background
-from orbit.agent.application.ports import CoderTree, Publish, StepRunner
+from orbit.agent.application.ports import CoderTree, Publish, RunStep, StepRunner
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.verifier import (
@@ -120,7 +120,7 @@ class SetSite:
     heard: Callable[[SetResult], Awaitable[None]] = _unheard
     finished: Callable[[SetOutcome], Awaitable[bool]] = _unlistened
     seat: CheckSeat = UNCAPPED
-    images: StepImages = HOST_IMAGES
+    images: StepImages = field(default_factory=StepImages)
 
 
 class SetRun:
@@ -257,10 +257,10 @@ class SetRun:
         run_step = self._site.run_step
         env = images.make_run_env()
 
-        def run_checks() -> StepRunner:
+        def run_checks() -> RunStep:
             return self._tracing.steps(images.make_runner(run_step, image, env=env))
 
-        def set_up() -> StepRunner:
+        def set_up() -> RunStep:
             return self._tracing.steps(images.make_runner(run_step, image, "writable", env))
 
         site = CheckRunSite(run_checks, self._site.publish, self._site.seat, set_up)

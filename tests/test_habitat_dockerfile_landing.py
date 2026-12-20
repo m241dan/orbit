@@ -48,6 +48,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     desk_for,
+    local_step_images,
     verified,
     verifier_of,
 )
@@ -202,7 +203,7 @@ async def test_a_refused_commit_never_reaches_the_base_with_the_next_landing() -
     assert lane.told() == [(second.id, "merged", "")]
 
 
-async def test_a_landing_changing_that_dockerfile_with_habitats_off_lands() -> None:
+async def test_a_landing_changing_that_dockerfile_without_rebuilds_lands() -> None:
     lane = await landing((HABITAT_DOCKERFILE,), habitats=False)
 
     await lane.run()
@@ -449,7 +450,9 @@ async def land_alone_over_refused_work(steps: Steps) -> tuple[Recording, Landed]
     tree = FakeTree()
     await tree.prepare(False)
     tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
-    lander = Lander(tree, verifier_of(verified(steps), tasks, seen), seen, refuse_the_dockerfile)
+    verifier = verifier_of(verified(steps), tasks, seen)
+    verifier.images = local_step_images()
+    lander = Lander(tree, verifier, seen, refuse_the_dockerfile)
     return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
 
 

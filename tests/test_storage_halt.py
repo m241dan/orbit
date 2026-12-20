@@ -67,10 +67,7 @@ from tests.agent_fakes import (
     FakeTree,
     GatedLog,
     Script,
-    Steps,
-    agent_exited,
     chats,
-    checked,
     claims_done,
     desk_of,
     events_until,
@@ -88,18 +85,16 @@ from tests.agent_fakes import (
     planner_turn,
     publish,
     refused,
-    resume_storage,
     review_count_of,
     send,
     session_for,
     settled,
     snapshot_of,
-    startup_of,
     suggests,
     tasks_of,
     turns_of,
 )
-from tests.habitat_path import HOST_PATH, prove_habitat
+from tests.habitat_path import prove_habitat
 from tests.loop_quiet import quiet_within
 from tests.server_fakes import TASK
 from tests.store_views import fill_up, open_view
@@ -408,27 +403,6 @@ async def test_halting_cancels_the_planners_turn() -> None:
 
     assert any(halted(envelope) for envelope in sent)
     assert turn.result() == "cancelled"
-
-
-async def test_halting_cancels_the_startup_check() -> None:
-    steps = Steps(True)
-    steps.gate = asyncio.Event()
-    store = FakeStore()
-    store.append_failure = "disk full"
-    session, _, _ = session_for(
-        verification=checked(steps),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=store,
-    )
-    await halt_error(session)
-    startup = startup_of(session)
-    assert startup is not None
-    await eventually(lambda: not startup.running)
-    await session.close()
-
-    assert steps.results == [True]  # The step never finished.
 
 
 async def test_a_review_lane_failing_to_stop_still_lets_halting_cancel_the_turns(
@@ -776,132 +750,6 @@ async def test_a_close_during_a_resumes_retry_starts_no_review() -> None:
     assert not halt_of(session).halted
     assert not lane_of(session).running
     assert launcher.launches == []
-
-
-async def test_resuming_does_not_run_the_startup_check_the_halt_cancelled() -> None:
-    steps = Steps(True)
-    steps.gate = asyncio.Event()
-    store = FakeStore()
-    store.append_failure = "disk full"
-    session, _, _ = session_for(
-        verification=checked(steps),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=store,
-    )
-    await halt_error(session)
-    startup = startup_of(session)
-    assert startup is not None
-    await eventually(lambda: not startup.running)
-    store.append_failure = None
-
-    assert (await outcome_of(session, ResumeStorage()))[-1].payload == ACCEPTED
-    await settled()
-    assert not startup.running and startup.agent is None
-    assert steps.runs == ["Lint"]  # Only the run the halt cancelled.
-    await session.close()
-
-
-async def test_the_startup_check_does_not_start_on_a_halted_session() -> None:
-    steps = Steps(True)
-    session, _, _ = session_for(
-        verification=checked(steps),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=FakeStore(),
-    )
-    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
-    session.start_background()
-    startup = startup_of(session)
-    await session.close()
-
-    assert startup is not None and not startup.running and startup.panel is None
-    assert steps.runs == []
-
-
-async def halted_check(steps: Steps) -> WorkspaceHost:
-    """A session that checks ``steps`` at startup, halted, its halting done, before anything
-    started."""
-    session, _, _ = session_for(
-        verification=checked(steps),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=FakeStore(),
-    )
-    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
-    await settled()
-    return session
-
-
-async def still_full() -> tuple[FailedWrite, StoreFailed]:
-    return FailedWrite.EVENT_LOG, StoreFailed("still full")
-
-
-async def test_the_startup_check_the_halt_kept_from_starting_runs_once_resumed() -> None:
-    steps = Steps(True, True)
-    session = await halted_check(steps)
-    session.start_background()
-
-    await resume_storage(session)
-    await events_until(session, agent_exited("startup-check"))
-    startup = startup_of(session)
-    assert startup is not None and startup.panel is not None
-    assert steps.runs == ["Lint", "Unit tests"]
-    await resume_storage(session)
-    await settled()
-    assert steps.runs == ["Lint", "Unit tests"]
-    await session.close()
-
-
-async def test_a_resume_that_leaves_the_session_halted_starts_no_startup_check() -> None:
-    steps = Steps(True)
-    session = await halted_check(steps)
-    session.start_background()
-    install_retry(session, still_full)
-
-    with pytest.raises(Refused):
-        await resume_storage(session)
-    await settled()
-    startup = startup_of(session)
-    assert startup is not None and not startup.running and startup.panel is None
-    assert steps.runs == []
-    await session.close()
-
-
-async def test_resuming_does_not_start_the_startup_check_again_while_it_runs() -> None:
-    steps = Steps(True, True)
-    steps.gate = asyncio.Event()
-    session, _, _ = session_for(
-        verification=checked(steps),
-        tree=FakeTree(),
-        check_at_startup=True,
-        habitats=HOST_PATH,
-        store=FakeStore(),
-    )
-    session.start_background()
-    await eventually(lambda: steps.runs)
-
-    await resume_storage(session)
-    steps.gate.set()
-    await events_until(session, agent_exited("startup-check"))
-    await settled()
-    assert steps.runs == ["Lint", "Unit tests"]
-    await session.close()
-
-
-async def test_a_resume_before_the_background_starts_does_not_start_the_startup_check() -> None:
-    steps = Steps(True)
-    session = await halted_check(steps)
-
-    await resume_storage(session)
-    await settled()
-    startup = startup_of(session)
-    assert startup is not None and not startup.running and startup.panel is None
-    assert steps.runs == []
-    await session.close()
 
 
 async def test_resuming_logs_a_gap_for_events_that_reached_no_fallback() -> None:
