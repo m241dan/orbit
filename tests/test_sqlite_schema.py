@@ -703,3 +703,60 @@ async def test_deleting_a_workspaces_pairs_finds_their_contracts_and_messages_by
             rows = connection.execute(f"EXPLAIN QUERY PLAN {deleted}", {"workspace": "w"})
             (_, _, _, first), *_ = rows.fetchall()
         assert first == f"SEARCH {table} USING COVERING INDEX {index} (pair_id=?)"
+
+
+async def test_a_version_25_database_upgrades_to_index_pairs_by_owner(
+    monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:25])
+        sqlite_schema.open_database(state / "orbit.db").close()
+    assert "task_pairs_owner" not in index_names(state)
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
+            len(MIGRATIONS),
+        )
+    assert "task_pairs_owner" in index_names(state)
+
+
+WORKSPACE_PAIRS_PLAN = [
+    "MULTI-INDEX OR",
+    "INDEX 1",
+    "SEARCH task_pairs USING INDEX task_pairs_owner (owner_workspace_id=?)",
+    "INDEX 2",
+    "SEARCH task_pairs USING INDEX task_pairs_provider (provider_workspace_id=?)",
+    "INDEX 3",
+    "SEARCH task_pairs USING INDEX task_pairs_consumer (consumer_workspace_id=?)",
+]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        sqlite_pairs._select_pairs_of_workspace(None),
+        sqlite_pairs._select_pairs_of_workspace(("ready", "landing")),
+        sqlite_pairs._select_versioned_pairs(),
+    ],
+)
+async def test_a_workspaces_pairs_are_found_by_indexes_without_scanning_the_pairs(
+    state: Path, query: str
+) -> None:
+    await (await SqliteStore.open(state)).close()
+    parameters = {"workspace": "w", "state0": "ready", "state1": "landing"}
+    with database(state) as connection:
+        rows = connection.execute(f"EXPLAIN QUERY PLAN {query}", parameters).fetchall()
+    details = [str(detail) for (*_, detail) in rows]
+    assert not [detail for detail in details if detail.startswith("SCAN")]
+    assert set(WORKSPACE_PAIRS_PLAN) <= set(details)
+
+
+async def test_a_workspaces_pairs_versions_are_found_by_the_contracts_key(state: Path) -> None:
+    await (await SqliteStore.open(state)).close()
+    with database(state) as connection:
+        rows = connection.execute(
+            f"EXPLAIN QUERY PLAN {sqlite_pairs._select_versioned_pairs()}", {"workspace": "w"}
+        ).fetchall()
+    assert "SEARCH contracts USING COVERING INDEX sqlite_autoindex_contracts_1 (id=?)" in [
+        str(detail) for (*_, detail) in rows
+    ]

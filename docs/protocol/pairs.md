@@ -30,7 +30,8 @@ A `Snapshot`'s `pairs` are the pairs with a side in the attached workspace, each
 `PairChanged` as it now stands, its contract at its latest version, in the order they were
 first kept; a pair only owned by the workspace, or between two others, isn't among them. Every
 snapshot of the workspace fills them, the open session's and a saved one's read-only view alike,
-read from the store just before the transcript, so a change made meanwhile is in the
+read from the store just before the transcript, with their contracts' latest versions, in one
+query (`find_versioned_pairs_of_workspace`), so a change made meanwhile is in the
 transcript. They're empty by default, for an older peer, and without a store of pairs.
 
 When the store can't be read, as when its database is locked or corrupt or a pair's row can't

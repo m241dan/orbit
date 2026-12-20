@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import PairStore
-from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.external.sqlite_store import SqliteStore
 from tests.pair_fakes import FakePairStore
 
@@ -85,3 +85,55 @@ async def test_a_counted_version_is_kept_with_its_pair_saved(pair_store: PairSto
     assert await pair_store.load_latest_contract("c-p1") == version(2)
     assert await pair_store.load_contract("c-p1", 1) == version(1)
     assert await pair_store.load_pair("p1") == counted
+
+
+async def keep_pairs(pair_store: PairStore) -> tuple[TaskPair, TaskPair, TaskPair]:
+    """Keep three pairs in ``pair_store``, in order: one with ``api`` as provider and three
+    versions of its contract, one ``api`` only owns with two, and one ``api`` is the consumer
+    of with none; returned in that order."""
+    provided = PAIR
+    owned = TaskPair("p2", "api", TaskRef("web", "s1", "t2"), CONSUMER, "c-p2", "ready", 0, 0)
+    consumed = TaskPair("p3", "web", TaskRef("web", "s1", "t3"), PROVIDER, "c-p3", "landed", 0, 0)
+    for pair in (provided, owned, consumed):
+        await pair_store.save_pair(pair)
+    for number in (1, 3, 2):
+        await pair_store.save_contract(version(number))
+    for number in (2, 1):
+        await pair_store.save_contract(Contract("c-p2", "p2", number, "Terms.", {}, (), ()))
+    return provided, owned, consumed
+
+
+async def test_pairs_with_versions_carry_each_pairs_latest_contract_version(
+    pair_store: PairStore,
+) -> None:
+    provided, owned, consumed = await keep_pairs(pair_store)
+
+    found = await pair_store.find_versioned_pairs_of_workspace("api")
+
+    assert found == [
+        VersionedPair(provided, 3),
+        VersionedPair(owned, 2),
+        VersionedPair(consumed, None),
+    ]
+    assert [each.pair for each in found] == await pair_store.find_pairs_of_workspace("api")
+
+
+async def test_pairs_with_versions_are_only_those_of_the_workspace(pair_store: PairStore) -> None:
+    _, owned, consumed = await keep_pairs(pair_store)
+
+    assert await pair_store.find_versioned_pairs_of_workspace("web") == [
+        VersionedPair(owned, 2),
+        VersionedPair(consumed, None),
+    ]
+    assert await pair_store.find_versioned_pairs_of_workspace("elsewhere") == []
+
+
+async def test_pairs_found_in_given_states_are_only_those_in_them(pair_store: PairStore) -> None:
+    provided, owned, consumed = await keep_pairs(pair_store)
+
+    assert await pair_store.find_pairs_of_workspace("api", frozenset({"ready", "landed"})) == [
+        owned,
+        consumed,
+    ]
+    assert await pair_store.find_pairs_of_workspace("api", frozenset({"working"})) == [provided]
+    assert await pair_store.find_pairs_of_workspace("api", frozenset({"escalated"})) == []

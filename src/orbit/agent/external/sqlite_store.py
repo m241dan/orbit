@@ -18,7 +18,7 @@ directory, so that a crash leaves no stale lock behind.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -37,7 +37,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold
-from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.repository_state import (
@@ -79,7 +79,7 @@ from orbit.agent.external.sqlite_schema import (
     transaction,
 )
 from orbit.execution.cancelling import shielded
-from orbit.protocol import EventEnvelope, ReportShown, ReportSummary
+from orbit.protocol import EventEnvelope, PairState, ReportShown, ReportSummary
 from orbit.protocol.batches import BatchSummary
 
 DATABASE = "orbit.db"
@@ -499,9 +499,16 @@ class SqliteStore:
         message = f"Couldn't read the pair {pair_id} from"
         return await self._or_raise(message, self._log(sqlite_pairs.load_pair), pair_id)
 
-    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+    async def find_pairs_of_workspace(
+        self, workspace_id: str, states: Collection[PairState] | None = None
+    ) -> list[TaskPair]:
         message = f"Couldn't find the pairs of the workspace {workspace_id} in"
         function = self._log(sqlite_pairs.find_pairs_of_workspace)
+        return await self._or_raise(message, function, workspace_id, states)
+
+    async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:
+        message = f"Couldn't find the pairs of the workspace {workspace_id} in"
+        function = self._log(sqlite_pairs.find_versioned_pairs_of_workspace)
         return await self._or_raise(message, function, workspace_id)
 
     async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:

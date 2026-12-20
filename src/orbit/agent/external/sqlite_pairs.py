@@ -10,6 +10,7 @@ side in one by name."""
 
 import json
 import sqlite3
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -21,8 +22,10 @@ from orbit.agent.domain.pairs import (
     PeerMessage,
     TaskPair,
     TaskRef,
+    VersionedPair,
 )
 from orbit.agent.external.sqlite_schema import transaction
+from orbit.protocol import PairState
 
 _PAIR_COLUMNS = (
     "id",
@@ -59,9 +62,12 @@ _CONTRACT = TypeAdapter(Contract)
 _MESSAGE = TypeAdapter(PeerMessage)
 _SERVICES = TypeAdapter(tuple[IntegrationService, ...])
 _STEPS = TypeAdapter(tuple[IntegrationStep, ...])
+# Each by its own index, task_pairs_owner, task_pairs_provider or task_pairs_consumer.
 _OF_WORKSPACE = """SELECT id FROM task_pairs
     WHERE owner_workspace_id = :workspace OR provider_workspace_id = :workspace
     OR consumer_workspace_id = :workspace"""
+# The latest version of each pair's contract, by the contracts' key.
+_LATEST_VERSION = "(SELECT max(version) FROM contracts WHERE contracts.id = task_pairs.contract_id)"
 # Each side found by its own index, task_pairs_provider or task_pairs_consumer.
 _OF_TASK = """(provider_workspace_id = :workspace AND provider_session_id = :session
     AND provider_task_id = :task)
@@ -91,14 +97,28 @@ def load_pair(connection: sqlite3.Connection, pair_id: str) -> TaskPair | None:
     return None if row is None else _decode_pair(row)
 
 
-def find_pairs_of_workspace(connection: sqlite3.Connection, workspace_id: str) -> list[TaskPair]:
+def find_pairs_of_workspace(
+    connection: sqlite3.Connection, workspace_id: str, states: Collection[PairState] | None
+) -> list[TaskPair]:
     """The pairs in ``connection`` with a side in, or owned by, the workspace ``workspace_id``,
-    in the order they were first saved. Raises :class:`UndecodablePair` if a row isn't a valid
-    pair."""
-    rows = connection.execute(
-        _select_pairs(f"id IN ({_OF_WORKSPACE})") + " ORDER BY rowid", {"workspace": workspace_id}
-    ).fetchall()
+    in ``states``, or in any state if none are given, in the order they were first saved.
+    Raises :class:`UndecodablePair` if a row isn't a valid pair."""
+    chosen = None if states is None else sorted(states)
+    parameters = {"workspace": workspace_id} | {
+        f"state{index}": state for index, state in enumerate(chosen or ())
+    }
+    rows = connection.execute(_select_pairs_of_workspace(chosen), parameters).fetchall()
     return [_decode_pair(row) for row in rows]
+
+
+def find_versioned_pairs_of_workspace(
+    connection: sqlite3.Connection, workspace_id: str
+) -> list[VersionedPair]:
+    """The pairs in ``connection`` with a side in, or owned by, the workspace ``workspace_id``,
+    each with the latest version of its contract, in the order they were first saved, read in
+    one query. Raises :class:`UndecodablePair` if a row isn't a valid pair."""
+    rows = connection.execute(_select_versioned_pairs(), {"workspace": workspace_id}).fetchall()
+    return [VersionedPair(_decode_pair(row[:-1]), row[-1]) for row in rows]
 
 
 def find_pair_of_task(connection: sqlite3.Connection, task: TaskRef) -> TaskPair | None:
@@ -264,6 +284,26 @@ def _write_message(connection: sqlite3.Connection, message: PeerMessage) -> None
 def _select_pairs(where: str) -> str:
     """The query for the pairs ``where`` finds, by :data:`_PAIR_COLUMNS`."""
     return f"SELECT {', '.join(_PAIR_COLUMNS)} FROM task_pairs WHERE {where}"
+
+
+def _select_pairs_of_workspace(states: Sequence[PairState] | None) -> str:
+    """The query for the pairs of the workspace ``:workspace``, in the order first saved: in
+    ``states``, bound as ``:state0`` onwards, or in any state if none are given."""
+    in_states = (
+        ""
+        if states is None
+        else f" AND state IN ({', '.join(f':state{index}' for index in range(len(states)))})"
+    )
+    return _select_pairs(f"id IN ({_OF_WORKSPACE}){in_states}") + " ORDER BY rowid"
+
+
+def _select_versioned_pairs() -> str:
+    """The query for the pairs of the workspace ``:workspace``, by :data:`_PAIR_COLUMNS`, each
+    followed by the latest version of its contract, in the order first saved."""
+    return (
+        f"SELECT {', '.join(_PAIR_COLUMNS)}, {_LATEST_VERSION} FROM task_pairs"
+        f" WHERE id IN ({_OF_WORKSPACE}) ORDER BY rowid"
+    )
 
 
 def _decode_pair(row: tuple[Any, ...]) -> TaskPair:

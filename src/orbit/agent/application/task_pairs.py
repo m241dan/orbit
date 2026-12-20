@@ -38,7 +38,7 @@ from orbit.agent.domain.contract_changes import (
     word_revision_refusal,
     write_change_request,
 )
-from orbit.agent.domain.pair_integration import word_pairs_not_reopened
+from orbit.agent.domain.pair_integration import REOPENED_STATES, word_pairs_not_reopened
 from orbit.agent.domain.pair_proposals import (
     HABITAT_UNPROVEN,
     NO_OPEN_SESSION,
@@ -361,7 +361,10 @@ class TaskPairs:
         it failed on are left as they are."""
         with span_block(self._telemetry.start(SpanName.PAIR_REOPEN)) as span:
             try:
-                found = [await self._store.find_pairs_of_workspace(each) for each in workspace_ids]
+                found = [
+                    await self._store.find_pairs_of_workspace(each, REOPENED_STATES)
+                    for each in workspace_ids
+                ]
                 kept = [pair for pairs in found for pair in pairs]
                 await self._landings.reopen({pair.id: pair for pair in kept}.values())
             except StoreFailed as exc:
@@ -556,9 +559,12 @@ class TaskPairs:
         contract at its latest version, in the order they were first kept; none if they can't
         be read, with the error saying why."""
         try:
-            kept = await self._store.find_pairs_of_workspace(workspace_id)
-            sided = [pair for pair in kept if _has_side_in(pair, workspace_id)]
-            described = [describe_pair(pair, await self._find_version(pair)) for pair in sided]
+            kept = await self._store.find_versioned_pairs_of_workspace(workspace_id)
+            described = [
+                describe_pair(each.pair, _choose_version(each.contract_version))
+                for each in kept
+                if _has_side_in(each.pair, workspace_id)
+            ]
             return PairsRead(tuple(described))
         except ReadFailed as exc:
             return PairsRead(
@@ -568,7 +574,7 @@ class TaskPairs:
     async def _find_version(self, pair: TaskPair) -> int:
         """The latest version of ``pair``'s contract, 1 if none is kept."""
         latest = await self._store.load_latest_contract(pair.contract_id)
-        return 1 if latest is None else latest.version
+        return _choose_version(None if latest is None else latest.version)
 
     async def _tell_latest(self, pair: TaskPair) -> None:
         """Tell both sides of ``pair`` how it stands, its contract at its latest version."""
@@ -588,6 +594,11 @@ class TaskPairs:
         side = self._find_side(ref.workspace_id)
         if isinstance(side, PairSide):
             await side.publish(event)
+
+
+def _choose_version(version: int | None) -> int:
+    """``version``, a pair's latest contract version, or 1 if none is kept."""
+    return 1 if version is None else version
 
 
 def _has_side_in(pair: TaskPair, workspace_id: str) -> bool:

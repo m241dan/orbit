@@ -221,12 +221,15 @@ def start_integrating(pair: TaskPair, parked: tuple[bool, bool]) -> TaskPair | N
     return replace(pair, state="integrating") if pair.state == "working" and all(parked) else None
 
 
+REOPENED_STATES: frozenset[PairState] = frozenset({"integrating", "ready", "landing"})
+"""The states a restart leaves a pair stuck in, which nothing moves it out of once its check
+and landing no longer run, so :func:`reopen_pair` has it work again."""
+
+
 def reopen_pair(pair: TaskPair) -> TaskPair | None:
-    """``pair`` working again, as a restart left it integrating, ready or landing, which
-    nothing moves it out of once its check and landing no longer run; none in any other
-    state."""
-    stuck = pair.state in ("integrating", "ready", "landing")
-    return replace(pair, state="working") if stuck else None
+    """``pair`` working again, as a restart left it in one of :data:`REOPENED_STATES`; none in
+    any other state."""
+    return replace(pair, state="working") if pair.state in REOPENED_STATES else None
 
 
 _MOVES: dict[PairState, frozenset[PairState]] = {

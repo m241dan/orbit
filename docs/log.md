@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- Reading a workspace's pairs no longer scans `task_pairs` or asks once per pair ([Paired tasks](habitats/pairs.md#storage)): migration 26 indexes pairs by their owner (`task_pairs_owner`); every snapshot's pairs come with their contracts' latest versions in one query, `PairStore.find_versioned_pairs_of_workspace` (a `VersionedPair` each), instead of one `load_latest_contract` per pair; and `TaskPairs.reopen` asks `find_pairs_of_workspace` for the `integrating`, `ready` and `landing` pairs alone (`REOPENED_STATES`). What snapshots carry is unchanged.
 - `orbit.wording` defines `CUT_MARK`, the `\n[… cut]` marker ending a peer message, a proposal's notes or a need's reason cut before an agent reads it, once; `pairs`, `habitat_proposals` and `habitat_waits` import it instead of each keeping a private `_CUT`.
 - `PairLandings` asks one helper whether a side's lane holds parked work and reloads kept pairs
   through `_load_kept`; its predicates are renamed for what they answer

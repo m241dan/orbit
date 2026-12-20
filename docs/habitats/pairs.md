@@ -470,7 +470,8 @@ when orbit closes, ends as it is, its backoff included.
 A restart stops every check and landing, so a pair can be saved `integrating`, `ready` or
 `landing`, which nothing would move it out of. Once the control plane has opened every
 workspace's session, each such pair with a side in a workspace served works again
-(`TaskPairs.reopen`, `reopen_pair`), told to both sides, and, as its sides' parked work was
+(`TaskPairs.reopen`, `reopen_pair`), read from the store in those states alone
+(`REOPENED_STATES`) and once though both its sides are served, told to both sides, and, as its sides' parked work was
 saved with their sessions, its check runs again once both sides' work is parked, or landed: a
 side served with no work parked while the other side's is counts as landed, as the provider
 that landed before the restart does, so it isn't landed again. A store that can't read the
@@ -494,12 +495,17 @@ migration 23 gives each side's session, of a pair and of a message, a column of 
 migration 24 gives each message when it was sent, `sent_at`, and migration 25 indexes each
 pair by each side (`task_pairs_provider`, `task_pairs_consumer`) and contracts and messages by
 their pair (`contracts_pair`, `peer_messages_pair`), so finding a task's pair and deleting a
-workspace's pairs read no other rows:
+workspace's pairs read no other rows, and migration 26 indexes each pair by the workspace that
+owns it (`task_pairs_owner`), so finding a workspace's pairs searches the three indexes and
+never scans `task_pairs`:
 `task_pairs`, one row per pair, each side's workspace and task in columns of their own;
 `contracts`, one row per version, keyed by `(id, version)`, its files, services and steps as
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
-a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved, and
+a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved,
+in any state or only in those given (`find_pairs_of_workspace`), or each with its contract's
+latest version, none if none is kept, in one query (`find_versioned_pairs_of_workspace`, a
+`VersionedPair` each), and
 the pair a task is a side of, the first created if there are more (saving a pair again updates
 its row in place, so it keeps its place), saves and loads a contract's version, alone or with the pair counting it in one transaction,
 and loads its latest, and adds messages, alone or with

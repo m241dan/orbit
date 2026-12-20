@@ -291,6 +291,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX contracts_pair ON contracts (pair_id)",
         "CREATE INDEX peer_messages_pair ON peer_messages (pair_id)",
     ),
+    (
+        # Each pair by the workspace that owns it, so finding a workspace's pairs, on every
+        # snapshot and start, reads no other pairs: with the side indexes, each of the
+        # workspace's three columns has one.
+        "CREATE INDEX task_pairs_owner ON task_pairs (owner_workspace_id)",
+    ),
 )
 
 

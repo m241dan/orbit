@@ -3,7 +3,7 @@ proposes them, a pair proposed between two of them, what records a paired coder'
 pair's two coders asking and answering a question through peer mail."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
 from itertools import count
 from typing import Any
@@ -15,7 +15,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ReadFailed, Reply, StorageFailed
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.tools import CHECK_PEER, SEND_TO_PEER
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -26,6 +26,7 @@ from orbit.protocol import (
     CommandAccepted,
     CommandRefused,
     Event,
+    PairState,
     RunTasks,
     SendMessage,
     TurnEndReason,
@@ -73,7 +74,9 @@ class FakePairStore:
     async def load_pair(self, pair_id: str) -> TaskPair | None:
         return self.pairs.get(pair_id)
 
-    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
+    async def find_pairs_of_workspace(
+        self, workspace_id: str, states: Collection[PairState] | None = None
+    ) -> list[TaskPair]:
         if self.read_failure is not None:
             raise self.read_failure
         return [
@@ -81,6 +84,14 @@ class FakePairStore:
             for pair in self.pairs.values()
             if workspace_id
             in (pair.owner_workspace_id, pair.provider.workspace_id, pair.consumer.workspace_id)
+            and (states is None or pair.state in states)
+        ]
+
+    async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:
+        found = await self.find_pairs_of_workspace(workspace_id)
+        return [
+            VersionedPair(pair, max(self._find_versions(pair.contract_id), default=None))
+            for pair in found
         ]
 
     async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
@@ -103,6 +114,10 @@ class FakePairStore:
 
     async def load_contract(self, contract_id: str, version: int) -> Contract | None:
         return self.contracts.get((contract_id, version))
+
+    def _find_versions(self, contract_id: str) -> list[int]:
+        """The versions of the contract ``contract_id`` kept."""
+        return [version for kept_id, version in self.contracts if kept_id == contract_id]
 
     async def load_latest_contract(self, contract_id: str) -> Contract | None:
         versions = [kept for (kept_id, _), kept in self.contracts.items() if kept_id == contract_id]

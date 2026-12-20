@@ -146,6 +146,15 @@ class TaskPair:
 
 
 @dataclass(frozen=True)
+class VersionedPair:
+    """The pair ``pair`` with ``contract_version``, the latest version of its contract kept,
+    none if none is."""
+
+    pair: TaskPair
+    contract_version: int | None
+
+
+@dataclass(frozen=True)
 class PeerMessage:
     """The message ``id`` of the pair ``pair_id``, from the task ``from_task`` to ``to_task``:
     ``mail`` to the other side, or a ``contract_request`` to the planner that owns the pair,

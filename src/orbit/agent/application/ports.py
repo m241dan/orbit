@@ -26,7 +26,7 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
-from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef
+from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair
 from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole
@@ -48,6 +48,7 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     MergeResult,
+    PairState,
     ReportShown,
     ReportSummary,
     Settings,
@@ -1405,9 +1406,16 @@ class PairStore(Protocol):
         """The pair ``pair_id``, if there is one."""
         ...
 
-    async def find_pairs_of_workspace(self, workspace_id: str) -> list[TaskPair]:
-        """The pairs with a side in, or owned by, the workspace ``workspace_id``, in the order
-        they were first kept."""
+    async def find_pairs_of_workspace(
+        self, workspace_id: str, states: Collection[PairState] | None = None
+    ) -> list[TaskPair]:
+        """The pairs with a side in, or owned by, the workspace ``workspace_id``, in ``states``,
+        or in any state if none are given, in the order they were first kept."""
+        ...
+
+    async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:
+        """The pairs with a side in, or owned by, the workspace ``workspace_id``, each with the
+        latest version of its contract, in the order they were first kept, in one read."""
         ...
 
     async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:
