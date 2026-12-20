@@ -14,8 +14,8 @@ A session is what orbit is working on, kept so that quitting orbit, or a crash, 
 and so that you can keep several lines of work apart and switch between them: its task list, its
 review batches and rounds (see [Batches and rounds](../reviews/batches.md)), the planner's conversation,
 the planner's model and new tasks' workspace level and web access, the depth picked for the
-planner, if one was (see [How deep the planner asks](../planning/depth.md)),
-and its name and when it was created and last active. The count of commits towards the next super
+planner, if one was (see [How deep the planner asks](../planning/depth.md)), what its agents
+have spent, and its name and when it was created and last active. The count of commits towards the next super
 review isn't a session's: it belongs to the repository, kept in the store beside its sessions, and
 carries on across sessions and restarts.
 
@@ -56,7 +56,16 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   on and the handle that runtime carries it on by, so its next prompt resumes that conversation;
   one from another runtime than its role now runs on isn't resumed, and messages to that role are
   refused until it's reset;
-- each conversational role's model, tool access and effort, the planner's also new tasks';
+- each conversational role's model, workspace level, web access and effort, the planner's also
+  new tasks';
+- the copy each conversational role works in, if it works in one, with when its conversation
+  last took a turn there (`copies`, version 12; an older record has none);
+- the consultations pending, each with its number, the role asking, the role asked, the message's
+  title and why it's interrupted as the session opens again (`consultations`, version 13), and
+  the number of the last consultation asked, so a number isn't handed out twice
+  (`last_consultation`, version 17; an older record asked none);
+- the number of the last agent's call held for approval (`last_tool_call`, version 29; an older
+  record held none);
 - the depth picked for the planner, if one was, which it asks at over its role's (version 33; an
   older record picks none; from version 36 it may be `autonomous`, and from version 37 `auto`,
   so an older orbit refuses the record as newer than it reads);
@@ -71,7 +80,11 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   next wake-up waits for, the summary the planner marked the goal done with, if it did, and the
   drafts of planner turns a limit or an outage cut off, with the summary one of them held. A
   session with no goal saves none. The waits to carry on aren't saved, as runs' aren't; see [The
-  auto depth](../planning/auto-depth.md#switching-sessions-and-quitting).
+  auto depth](../planning/auto-depth.md#switching-sessions-and-quitting);
+- what its agents have spent in all, the planner and tasks since removed included (`spent`,
+  version 2), the same by role (`role_spent`, version 11), and what each role caused the
+  consultants it asked to spend, by asker then consultant (`caused_spent`, version 14); an older
+  record's are none.
 
 From version 34, the store keeps the record's tasks apart from the rest of it, each in a row of
 its own in the `session_tasks` table, at its place in run order; an older record holds its tasks
@@ -86,18 +99,20 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version. Older versions are upgraded as they're read (version 2 added
-what the session spent, version 3 dropped the review planner's rounds, version 4 added why each
-task ended badly, version 5 the tasks each review reviews, version 6 the titles the review planner
-has suggested, version 7 the notes the planner is still to hear, version 8 the effort in the
-session's and its tasks' settings, which a record of an older version reads as unset, version 9
-the conversation and settings of each conversational role, which an older record reads as the
+Each record carries a format version, 44 as orbit writes it now (`FORMAT_VERSION`). Older versions
+are upgraded as they're read, each by its step in `_MIGRATIONS` in `orbit.agent.domain.sessions`,
+whose comment tells what every version added. This lists only the early ones (version 2 added what
+the session spent, version 3 dropped the review planner's rounds, version 4 added why each task
+ended badly, version 5 the tasks each review reviews, version 6 the titles the review planner has
+suggested, version 7 the notes the planner is still to hear, version 8 the effort in the session's
+and its tasks' settings, which a record of an older version reads as unset, version 9 the
+conversation and settings of each conversational role, which an older record reads as the
 planner's, version 10 the runtime each conversation ran on, which an older record reads as
-`claude`, and version 11 the credits in what the session and its tasks spent, which an older
-record reads as none); a newer one, or a record that isn't valid JSON or doesn't fit the record,
-is unreadable. Records are kept as raw JSON text in their `sessions` row, so an unreadable one
-stays as it was: it is listed with the reason, can be deleted, and is never opened, renamed or
-overwritten.
+`claude`, and version 11 the credits in what the session and its tasks spent, which an older record
+reads as none). A record of a newer version than orbit writes, or one that isn't valid JSON or
+doesn't fit the record, is unreadable. Records are kept as raw JSON text in their `sessions` row,
+so an unreadable one stays as it was: it is listed with the reason, can be deleted, and is never
+opened, renamed or overwritten.
 
 ## Where it's built
 
