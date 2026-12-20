@@ -9,6 +9,7 @@ from orbit.agent.application.ports import CoderTree, Publish, SessionStore, Stor
 from orbit.agent.domain.habitat_inputs import find_habitat_inputs
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord, detect_habitat, show_habitat
+from orbit.agent.domain.run_images import DetectionPhase
 from orbit.protocol import HabitatAwaiting, HabitatChanged
 from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, no_span
 
@@ -56,7 +57,8 @@ class HabitatDetection:
     def __init__(self, parts: DetectionParts) -> None:
         self._parts = parts
         self._record: HabitatRecord | None = None
-        # Set once the first detection has ended, however, or what would run it has stopped.
+        self._phase = DetectionPhase.NOT_STARTED
+        # Set as the phase becomes detected, waking the waits for the first detection.
         self._detected = asyncio.Event()
         # How the proposal awaiting the owner, if any, is shown beside a record.
         self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
@@ -67,6 +69,19 @@ class HabitatDetection:
     def record(self) -> HabitatRecord | None:
         """The workspace's habitat record; none until one is read or detected."""
         return self._record
+
+    @property
+    def phase(self) -> DetectionPhase:
+        """How far the first detection has got."""
+        return self._phase
+
+    def start(self) -> bool:
+        """Mark the first detection as started, unless it has started or ended already; whether
+        it was marked."""
+        if self._phase is not DetectionPhase.NOT_STARTED:
+            return False
+        self._phase = DetectionPhase.DETECTING
+        return True
 
     async def change(self, record: HabitatRecord) -> None:
         """Make ``record`` the workspace's habitat, saving it and publishing it. Raises
@@ -102,7 +117,7 @@ class HabitatDetection:
             except (TreeFailed, StoreFailed) as exc:
                 span.error(f"The habitat couldn't be detected: {exc}", exc)
             finally:
-                self._detected.set()
+                self._end()
 
     async def wait_detected(self) -> None:
         """Wait until the first detection has ended, however it ended, so the record it read or
@@ -112,6 +127,11 @@ class HabitatDetection:
     def stop_waiting(self) -> None:
         """End the waits for the first detection, as what would run it has stopped, whether it
         ran or not."""
+        self._end()
+
+    def _end(self) -> None:
+        """Mark the first detection as detected, waking the waits for it."""
+        self._phase = DetectionPhase.DETECTED
         self._detected.set()
 
     async def _detect(self, span: Span) -> None:

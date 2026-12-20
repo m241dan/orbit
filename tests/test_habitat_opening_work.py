@@ -16,6 +16,7 @@ from orbit.agent.domain.habitats import HabitatRecord, detect_habitat
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.refusals import STOPPING
 from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.run_images import DetectionPhase
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
     INVALID,
@@ -235,6 +236,48 @@ async def test_the_wait_for_the_first_detection_ends_when_told_to_stop_waiting()
     await asyncio.wait_for(waiting, 5)
 
     assert detection.record is None
+
+
+def test_a_detection_not_started_is_in_no_phase_yet() -> None:
+    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+
+    assert detection.phase is DetectionPhase.NOT_STARTED
+
+
+async def test_the_detection_moves_from_not_started_to_detecting_to_detected() -> None:
+    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    started = detection.start()
+    during = detection.phase
+    await detection.detect()
+
+    assert started and during is DetectionPhase.DETECTING
+    assert detection.phase is DetectionPhase.DETECTED
+
+
+def test_a_detection_starts_only_once() -> None:
+    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    first = detection.start()
+    again = detection.start()
+
+    assert first and not again and detection.phase is DetectionPhase.DETECTING
+
+
+def test_a_detection_told_to_stop_waiting_is_detected() -> None:
+    detection = HabitatDetection(DetectionParts("w1", None, FakeTree(), FakeStore(), unheard))
+    detection.start()
+    detection.stop_waiting()
+
+    assert detection.phase is DetectionPhase.DETECTED
+
+
+async def test_a_detection_that_fails_is_detected_and_starts_no_more() -> None:
+    detection = HabitatDetection(
+        DetectionParts("w1", None, unlistable_tree(), FakeStore(), unheard)
+    )
+    detection.start()
+    await detection.detect()
+
+    assert detection.phase is DetectionPhase.DETECTED and not detection.start()
 
 
 def unlistable_tree() -> FakeTree:

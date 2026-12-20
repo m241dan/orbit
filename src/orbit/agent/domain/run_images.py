@@ -5,6 +5,7 @@ there's none; and every role's work refused in a workspace that isn't a git repo
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Literal
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
@@ -53,6 +54,27 @@ def find_work_refusal(
     if workspace == "directory":
         return NOT_A_REPOSITORY
     return None if check_habitat_ready(role, record) is None else HABITAT_NOT_READY
+
+
+class DetectionPhase(Enum):
+    """How far a workspace's first habitat detection has got: not started, as on a read-only
+    orbit, detecting, or detected, however it ended, or stopped before it ran."""
+
+    NOT_STARTED = auto()
+    DETECTING = auto()
+    DETECTED = auto()
+
+
+def find_detected_refusal(
+    role: str | None, phase: DetectionPhase, record: HabitatRecord | None
+) -> WorkRefusal | None:
+    """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named, is
+    refused in a repository whose first habitat detection is at ``phase`` and whose habitat
+    ``record`` keeps, ``None`` if none is read yet: never until the detection starts; else as
+    :func:`find_work_refusal` says of a repository."""
+    if phase is DetectionPhase.NOT_STARTED:
+        return None
+    return find_work_refusal(role, record, "repository")
 
 
 def find_no_refusal(role: str | None) -> WorkRefusal | None:

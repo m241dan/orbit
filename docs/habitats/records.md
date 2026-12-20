@@ -119,7 +119,8 @@ orbit, one whose repository another orbit owns, detects nothing: the record is t
 keep. Once it takes the repository over (see
 [Read-only orbits](../protocol/read-only-orbits.md#taking-the-repository-over)), it detects the
 habitat then, as it would have on opening; declining detects nothing. Each orbit detects it at
-most once while it runs. With habitats off, nothing is detected, saved or sent, and Snapshots carry no habitat.
+most once while it runs: its first detection is not started, detecting, or detected, however it
+ended, and until it starts, work is judged ready whatever the record. With habitats off, nothing is detected, saved or sent, and Snapshots carry no habitat.
 
 Detection reads the files git tracks at the base commit (none outside a git repository) and finds
 the Dockerfile with `find_dockerfile`:

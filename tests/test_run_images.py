@@ -9,12 +9,14 @@ from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habi
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.run_images import (
     BootstrapRun,
+    DetectionPhase,
     HabitatNotReady,
     WorkspaceKind,
     check_habitat_ready,
     check_role_work,
     choose_kept_images,
     choose_run_start,
+    find_detected_refusal,
     find_no_refusal,
     find_work_refusal,
     is_exempt_trigger,
@@ -92,6 +94,41 @@ def test_work_is_refused_in_a_plain_directory_and_else_until_the_habitat_is_read
     refusal: WorkRefusal | None,
 ) -> None:
     assert find_work_refusal(role, record, workspace) == refusal
+
+
+@pytest.mark.parametrize("record", [None, NONE, PROVEN])
+@pytest.mark.parametrize("role", [None, CODER, PLANNER, HABITAT_BUILDER])
+def test_work_is_never_refused_before_the_habitats_detection_starts(
+    role: str | None, record: HabitatRecord | None
+) -> None:
+    assert find_detected_refusal(role, DetectionPhase.NOT_STARTED, record) is None
+
+
+@pytest.mark.parametrize("phase", [DetectionPhase.DETECTING, DetectionPhase.DETECTED])
+@pytest.mark.parametrize(
+    ("role", "record", "refusal"),
+    [
+        (None, None, HABITAT_NOT_READY),
+        (CODER, None, HABITAT_NOT_READY),
+        (PLANNER, None, None),
+        (HABITAT_BUILDER, None, None),
+        (None, NONE, HABITAT_NOT_READY),
+        (CODER, NONE, HABITAT_NOT_READY),
+        (PLANNER, NONE, None),
+        (HABITAT_BUILDER, NONE, None),
+        (None, PROVEN, None),
+        (CODER, PROVEN, None),
+        (PLANNER, PROVEN, None),
+        (HABITAT_BUILDER, PROVEN, None),
+    ],
+)
+def test_work_is_refused_once_detection_starts_until_the_habitat_is_proven(
+    phase: DetectionPhase,
+    role: str | None,
+    record: HabitatRecord | None,
+    refusal: WorkRefusal | None,
+) -> None:
+    assert find_detected_refusal(role, phase, record) == refusal
 
 
 def test_role_work_given_a_refusal_is_refused_with_its_wording() -> None:

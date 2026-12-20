@@ -165,7 +165,7 @@ from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
-from orbit.agent.domain.run_images import find_work_refusal
+from orbit.agent.domain.run_images import DetectionPhase, find_detected_refusal
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
@@ -550,7 +550,6 @@ class WorkspaceHost:
         self._sleep = parts.sleep
         self._copy_keeper = Background("copies", self._events.put)
         self._detecting = Background("habitat detection", self._events.put)
-        self._detection_started = False  # Whether the habitat's detection has been started.
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
         self._lane = self._review_lane()
@@ -724,18 +723,17 @@ class WorkspaceHost:
 
     def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
         """Why work of ``role``, or of every role but those exempt when none is named, may not
-        start, as :func:`~orbit.agent.domain.run_images.find_work_refusal` says of the workspace
-        and the habitat's record: always in a workspace that isn't a git repository, which has
-        no habitat checkouts; else never until the habitat's detection starts, as on a read-only
-        orbit, whose work is queued and judged as it runs once this orbit owns the repository
-        and has detected it; never without agents, whose own refusals say why nothing runs."""
+        start: always in a workspace that isn't a git repository, which has no habitat
+        checkouts; else as :func:`~orbit.agent.domain.run_images.find_detected_refusal` says of
+        the habitat's detection phase and record, never until the detection starts, as on a
+        read-only orbit, whose work is queued and judged as it runs once this orbit owns the
+        repository and has detected it; never without agents, whose own refusals say why
+        nothing runs."""
         if self._desk is None:
             return None
         if self._habitat_checkouts is None:
             return NOT_A_REPOSITORY
-        if not self._detection_started:
-            return None
-        return find_work_refusal(role, self._habitat.record, "repository")
+        return find_detected_refusal(role, self._habitat.phase, self._habitat.record)
 
     async def _wait_changed(self) -> None:
         """Publish the work lane's pause and save the session, as its wait for the habitat
@@ -1802,7 +1800,7 @@ class WorkspaceHost:
         """Wait until the habitat's first detection has ended, if it has started, so a work
         command sent as the workspace opens is judged by the habitat stored, not refused for
         want of a record not yet read."""
-        if self._detection_started:
+        if self._habitat.phase is not DetectionPhase.NOT_STARTED:
             await self._habitat.wait_detected()
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
@@ -2086,9 +2084,8 @@ class WorkspaceHost:
         """Start opening the habitat ``detection`` owns, then its build if it's due, once; the
         waits for its first detection end as that work stops, even if closing stops it before
         it starts, or closed already, it never starts."""
-        if self._detection_started:
+        if not detection.start():
             return
-        self._detection_started = True
         self._detecting.ended = detection.stop_waiting
         if not self._detecting.start(self._open_habitat(detection)):
             detection.stop_waiting()
