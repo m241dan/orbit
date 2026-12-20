@@ -20,6 +20,14 @@ from tests.telemetry_helpers import close_every_traced
 # tests check where it lands, not the slide. Set before Textual is imported, which reads it then.
 os.environ.setdefault("TEXTUAL_ANIMATIONS", "none")
 
+# The tests depend on nothing the machine sets: git finds an identity below every other config, so
+# a repository's or a test's own still wins, and requests to the servers a test starts, on any
+# address, go straight there rather than to the proxy a habitat's container names.
+os.environ["GIT_CONFIG_SYSTEM"] = str(Path(__file__).parent / "fixtures" / "system.gitconfig")
+for proxy_variable in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
+    os.environ.pop(proxy_variable, None)
+    os.environ.pop(proxy_variable.lower(), None)
+
 # Fixtures more than one test module uses.
 pytest_plugins = [
     "tests.cli_fakes",

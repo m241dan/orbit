@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- The tests depend on nothing the machine sets ([Setup](development/setup.md)): git finds an identity in `tests/fixtures/system.gitconfig`, and the proxy's variables are dropped. Real-Podman tests whose containers call back to the tests' process run only with `ORBIT_TEST_UPSTREAM_HOST` set, and skip elsewhere, Orbit's own checks included, rather than waiting out their 35 minutes.
 - A habitat's proof runs its setup and checks as the mapped user, as verification steps run, instead of the image's root ([Building a habitat](habitats/building.md#the-proof)), so a check that relies on file permissions no longer fails the proof alone.
 - Orbit's habitat has `npx`, which the web app's browser tests start their server with, and runs four test workers, as many as a check's 4 GB holds ([Hosting in a container](serving/container.md)).
 - A contained run reaches the servers it starts itself ([Network modes](habitats/network.md#through-the-proxy)): `NO_PROXY` names `localhost`, `127.0.0.1` and `::1` beside the gateway's host, so a test's request to its own container no longer goes to the gateway's proxy, which refused it.

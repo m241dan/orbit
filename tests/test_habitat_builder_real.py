@@ -2,6 +2,7 @@
 Podman, its mirror and checkouts in a state directory under the scratch; these run only when
 asked for, as ``tests/real_podman.py`` says."""
 
+import subprocess
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -23,6 +24,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BuildSpec
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.runner_networks import name_run_network
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.container_spawner import ContainerSpawner
@@ -34,7 +36,14 @@ from orbit.agent.external.runner_client import RunnerClient
 from orbit.protocol import Event
 from tests.agent_fakes import FakeStore
 from tests.git_repo import commit_file, init_repo
-from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman, remove_images
+from tests.real_podman import (
+    IMAGE,
+    TEST_LABEL,
+    PodmanRun,
+    build_env,
+    needs_podman,
+    remove_images,
+)
 from tests.runner_sockets import served
 from tests.waiting import eventually
 
@@ -65,11 +74,21 @@ def write_repository(root: Path) -> Path:
     return root
 
 
+def podman(run: PodmanRun, *arguments: str) -> None:
+    """Run the test Podman with ``arguments``, which must succeed."""
+    command = [*run.podman, *arguments]
+    subprocess.run(command, env=build_env(run.home), capture_output=True, check=True, timeout=60)
+
+
 @asynccontextmanager
 async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     """A runner serving the test Podman, confined to ``scratch``, with a tools image built,
-    every container and image it made removed when the block ends."""
-    podman_runner = PodmanRunner(run.podman, f"test{uuid.uuid4().hex}", [str(scratch)])
+    and the workspace's run network, which a proof's containers join, made; every container,
+    network and image it made removed when the block ends."""
+    runner_id = f"test{uuid.uuid4().hex}"
+    podman_runner = PodmanRunner(run.podman, runner_id, [str(scratch)])
+    network = name_run_network(runner_id, "w1")
+    podman(run, "network", "create", "--internal", network)
     socket_path = scratch / "r.sock"
     tools = scratch / "tools"
     tools.mkdir()
@@ -83,6 +102,7 @@ async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
             yield rig
     finally:
         await podman_runner.remove_leftovers()
+        podman(run, "network", "rm", "--force", network)
         remove_images(run, rig.images)
 
 

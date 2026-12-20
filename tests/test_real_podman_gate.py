@@ -5,7 +5,15 @@ import os
 
 import pytest
 
-from tests.real_podman import is_enabled, is_userns_enabled, needs_podman, needs_podman_userns
+from tests.real_podman import (
+    UPSTREAM_VARIABLE,
+    find_upstream_host,
+    is_enabled,
+    is_userns_enabled,
+    needs_podman,
+    needs_podman_userns,
+    needs_upstream,
+)
 
 ALL_SET = {
     "ORBIT_PODMAN_TESTS": "1",
@@ -70,3 +78,16 @@ def test_the_userns_gate_is_off_when_a_real_podman_variable_is_missing(name: str
 def test_the_userns_skip_reason_names_all_four_variables() -> None:
     reason = needs_podman_userns.kwargs["reason"]
     assert all(name in reason for name in (*VARIABLES, "ORBIT_PODMAN_USERNS_TESTS"))
+
+
+def test_the_upstream_host_is_the_one_the_variable_names() -> None:
+    assert find_upstream_host({UPSTREAM_VARIABLE: "orbit"}) == "orbit"
+
+
+@pytest.mark.parametrize("env", [{}, {UPSTREAM_VARIABLE: ""}])
+def test_without_the_variable_there_is_no_upstream_host(env: dict[str, str]) -> None:
+    assert find_upstream_host(env) is None
+
+
+def test_the_upstream_skip_names_its_variable() -> None:
+    assert UPSTREAM_VARIABLE in needs_upstream.kwargs["reason"]

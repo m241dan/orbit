@@ -9,6 +9,7 @@ end-to-end test does; a case needing a public host the test Podman can't reach i
 import asyncio
 import hashlib
 import io
+import os
 import random
 import subprocess
 import uuid
@@ -50,8 +51,10 @@ from tests.real_podman import (
     TEST_LABEL,
     PodmanRun,
     build_env,
+    find_upstream_host,
     needs_podman,
     needs_podman_userns,
+    needs_upstream,
     remove_images,
 )
 from tests.runner_sockets import served
@@ -66,7 +69,7 @@ WAIT = 60
 
 pytestmark = [pytest.mark.podman, needs_podman, pytest.mark.timeout(2 * BUILD_WAIT + 4 * WAIT)]
 
-UPSTREAM_HOST = "orbit"
+UPSTREAM_HOST = find_upstream_host(os.environ) or "orbit"
 """The name the test Podman's containers reach this process by, as in
 ``tests/test_habitat_runs_real.py``."""
 
@@ -340,6 +343,7 @@ async def curling(
 
 @pytest.mark.podman_userns
 @needs_podman_userns
+@needs_upstream
 async def test_in_allow_list_a_run_reaches_an_allowed_host_alone_and_its_refusals_are_recorded(
     test_podman: PodmanRun, scratch_dir: Path
 ) -> None:

@@ -3,7 +3,7 @@ scratch, and a runner of its own serving the test Podman, its gateway relaying
 MCP to this process, run a stand-in ``claude`` (``tests/contained_claude.py``) in each turn's
 container. These start user-namespaced containers, so they run only when asked for, as
 ``tests/real_podman.py`` says, and need the test Podman's containers to reach this process by
-:data:`UPSTREAM_HOST`, as the development stack's ``podman-test`` does."""
+:data:`UPSTREAM_HOST`, which ``ORBIT_TEST_UPSTREAM_HOST`` names; they skip without it."""
 
 import asyncio
 import json
@@ -70,7 +70,9 @@ from tests.real_podman import (
     TEST_LABEL,
     PodmanRun,
     build_env,
+    find_upstream_host,
     needs_podman_userns,
+    needs_upstream,
     remove_images,
 )
 from tests.runner_sockets import served
@@ -81,7 +83,7 @@ OWNER_ID = 0
 """The id the tests' own user has as the test Podman sees it, as in
 ``tests/test_podman_userns_real.py``."""
 
-UPSTREAM_HOST = "orbit"
+UPSTREAM_HOST = find_upstream_host(os.environ) or "orbit"
 """The name the test Podman's containers reach this process by: the development stack's
 ``orbit`` service, which ``podman-test`` shares the ``edge`` network with."""
 
@@ -95,6 +97,7 @@ pytestmark = [
     pytest.mark.podman,
     pytest.mark.podman_userns,
     needs_podman_userns,
+    needs_upstream,
     pytest.mark.timeout(BUILD_WAIT + 2 * WAIT),
 ]
 

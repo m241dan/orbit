@@ -68,6 +68,22 @@ needs_podman_userns = pytest.mark.skipif(
 """Skips a real-Podman test that starts user-namespaced containers unless those tests are asked
 for, once the test Podman has their options, as well as the real-Podman tests."""
 
+UPSTREAM_VARIABLE = "ORBIT_TEST_UPSTREAM_HOST"
+"""The variable naming the host the test Podman's containers reach the tests' process by."""
+
+
+def find_upstream_host(env: Mapping[str, str]) -> str | None:
+    """The host ``env`` says the test Podman's containers reach the tests' process by; none
+    where they can't, as from a habitat's check container."""
+    return env.get(UPSTREAM_VARIABLE) or None
+
+
+needs_upstream = pytest.mark.skipif(
+    find_upstream_host(os.environ) is None,
+    reason=f"set {UPSTREAM_VARIABLE} to the host the test Podman's containers reach the tests by",
+)
+"""Skips a real-Podman test whose containers call back to the tests' process unless they can."""
+
 
 @dataclass(frozen=True)
 class PodmanRun:

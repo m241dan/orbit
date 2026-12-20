@@ -139,11 +139,12 @@ in a repository with a Dockerfile (from `docker.io/library/python:3.14-slim`, wh
 is verified in a second container and lands, its file the test's user's; the stand-ins report what
 they see from inside their containers, the reviewer's read-only checkout included; and a repository
 without one answers its planner and refuses a coder's task with `habitat-not-ready`. Besides the
-variables above, it needs the test Podman's containers to reach the test's process by the name
-`orbit`, as the stack's `podman-test` does, sharing the `edge` network with the `orbit` service; its
+variables above, it needs `ORBIT_TEST_UPSTREAM_HOST`, the name the test Podman's containers reach
+the test's process by, and skips without it. Orbit's check containers don't set it, as nothing
+reaches into them, so Orbit's own checks skip it; its
 MCP host listens on every address of the test's machine while it runs, refusing requests without a
 token Orbit issued. `tests/test_egress_real.py`'s `allow-list` case runs among them too, as it
-needs the same name: a run reaches `https://pypi.org/`, a public registry, and is refused
+needs the same variable: a run reaches `https://pypi.org/`, a public registry, and is refused
 `https://example.org/` with the proxy's 403, reaches nothing with `--noproxy '*'`, and the refusal
 reaches Orbit's `/egress/refused`, recorded as an `orbit.egress.refused` event with the task id
 of the run's container's labels.
