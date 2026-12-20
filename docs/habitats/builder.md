@@ -71,7 +71,13 @@ Its instructions, `habitat-builder.md`, tell it to:
 - when the repository's Dockerfile builds its production image, add a dev stage or a separate dev
   Dockerfile and point `[habitat]` at it, rather than putting dev tools into production;
 - keep an existing Dockerfile's base, and base a new one on a Chainguard `-dev` image or
-  `wolfi-base`, Debian slim when none fits;
+  `wolfi-base`, or a Debian image that has certificates when none fits;
+- fetch packages as the [proxy](network.md#through-the-proxy) allows: from `packages.wolfi.dev` on
+  Wolfi, whose own `apk.cgr.dev` isn't allowed, and over `https` on Debian, which
+  `debian:trixie-slim` can't do for want of certificates; and name the hosts other downloads
+  redirect to in `allowed_hosts`;
+- install tools where user 1000 can run them, and keep what a setup step downloads inside the
+  repository's directory, as each step runs in a container of its own;
 - inline helper scripts as `RUN` steps rather than `COPY`ing new files;
 - never put orbit's runtimes, users or proxy settings in it, as orbit adds them;
 - propose its work with `propose_habitat`, which ends its turn.

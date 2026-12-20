@@ -30,13 +30,37 @@ change gets the proposal refused.
    into it: add a dev stage and set `[habitat] target` to it, or write a separate dev Dockerfile
    and point `[habitat] dockerfile` at it.
 4. Keep an existing Dockerfile's base image. For a new one, prefer a Chainguard `-dev` image or
-   `wolfi-base`; use Debian slim when none of those fits.
-5. Inline helper scripts as `RUN` steps rather than `COPY`ing new files into the image.
-6. Never put orbit's runtimes, users or proxy settings in the Dockerfile: orbit adds them
+   `wolfi-base`; use a Debian image that has certificates, as below, when none of those fits.
+5. Fetch everything the way orbit's proxy lets builds through, as the next section says.
+6. Install tools where every user can run them, such as `/usr/local` or `/opt`. The project's
+   setup and checks run as user 1000, not root, each in a fresh container that keeps only the
+   repository's directory, so what a setup step downloads for a later check, such as a test
+   browser, goes inside the repository's directory too.
+7. Inline helper scripts as `RUN` steps rather than `COPY`ing new files into the image.
+8. Never put orbit's runtimes, users or proxy settings in the Dockerfile: orbit adds them
    itself when it builds the agents' image on top of yours.
 
 Report your progress, in a few words, with `report_progress` as you move from stage to stage:
 reading, writing, proposing, fixing.
+
+## Reaching the network
+
+Builds, setup and checks reach the network only through a proxy that carries `https` to the hosts
+allowed, and answers everything else, plain `http` included, with 403. The package registries
+allowed from the start include `deb.debian.org`, `packages.wolfi.dev`, `pypi.org` and
+`registry.npmjs.org`. Point the package manager at them before its first use:
+
+- On Wolfi and Chainguard `-dev` images:
+  `RUN echo https://packages.wolfi.dev/os > /etc/apk/repositories`, then `apk add`.
+- On Debian, start from an image that already has certificates, such as
+  `buildpack-deps:trixie-curl` or `python:3.14-slim`, as `debian:trixie-slim` has none to check
+  `https` with. Then
+  `RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources`
+  before `apt-get update`.
+
+Put every other host in the proposal's `allowed_hosts`, the ones downloads redirect to included:
+GitHub's release files come from `release-assets.githubusercontent.com`, and its source archives
+from `codeload.github.com`.
 
 ## Proposing
 

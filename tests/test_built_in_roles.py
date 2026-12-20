@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.habitat_settings import PUBLIC_REGISTRIES
 from orbit.agent.external.built_in_roles import (
     read_built_in_roles,
     read_instruction_files,
@@ -945,6 +946,30 @@ def test_no_shipped_instruction_or_skill_points_agents_at_the_readme_for_behavio
     phrase: str,
 ) -> None:
     assert not any(phrase in text for text in shipped_texts())
+
+
+HABITAT_BUILDER_FETCHES = (
+    "carries `https` to the hosts allowed, and answers everything else, plain `http` included,"
+    " with 403",
+    "`RUN echo https://packages.wolfi.dev/os > /etc/apk/repositories`",
+    "start from an image that already has certificates",
+    "s|http://deb.debian.org|https://deb.debian.org|g",
+    "the ones downloads redirect to included",
+    "run as user 1000, not root, each in a fresh container",
+)
+"""What a habitat's build must do to get through the gateway's proxy and pass its proof."""
+
+
+def test_the_habitat_builder_is_told_how_builds_reach_the_network() -> None:
+    text = " ".join((FOLDER / "habitat-builder.md").read_text(encoding="utf-8").split())
+    for passage in HABITAT_BUILDER_FETCHES:
+        assert passage in text, passage
+
+
+def test_the_package_hosts_the_habitat_builder_is_told_of_are_allowed_by_default() -> None:
+    text = (FOLDER / "habitat-builder.md").read_text(encoding="utf-8")
+    for host in ("deb.debian.org", "packages.wolfi.dev", "pypi.org", "registry.npmjs.org"):
+        assert f"`{host}`" in text and host in PUBLIC_REGISTRIES
 
 
 PLANNER_READS_ATTACHMENTS = (

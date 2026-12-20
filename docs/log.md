@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- The habitat builder's instructions say how to fetch packages behind the gateway's proxy ([The habitat builder](habitats/builder.md#the-role)), where a Dockerfile on `debian:trixie-slim` or an unchanged `wolfi-base` can't: Wolfi's packages from `packages.wolfi.dev`, Debian's over `https` from an image with certificates, and the hosts downloads redirect to in `allowed_hosts`. They also say to install tools for user 1000 and keep a setup step's downloads in the repository's directory.
 - Orbit reads a habitat-builder's proposal again ([Mirrors](habitats/mirrors.md)): its copy is a checkout of the mirror while habitats are on, and `read_changes` still looked for a linked worktree of the main repository, so every proposal was refused with `isn't one of the repository's worktrees` and no project without a habitat could get one. `read_changes` moved from the coder's tree to the `Checkouts` port, and compares the files through the mirror, running nothing the copy's `.git` sets.
 - A habitat-builder that stops without a landed proposal fails its task ([The habitat builder](habitats/builder.md)) instead of completing it: it has no checks, so stopping used to count as done. Its brief asks for `propose_habitat`, not the `complete_task` it doesn't have.
 - Hosts added by hand to `[habitat] allowed_hosts` reach a habitat orbit already has a record of the next time it opens the workspace ([Habitat records](habitats/records.md#detection)): `detect_habitat` adds them to the stored record's, where it kept the record's list as it was first detected.
