@@ -62,8 +62,8 @@ runs in before its repository's habitat is proven, and every habitat-builder run
 slice added: `deploy/Containerfile`'s `bootstrap` stage, by default
 `localhost/orbit-bootstrap:latest`, built locally as
 [The bootstrap image](bootstrap.md#the-bootstrap-stage) says; it can't start with `-` either.
-`mcp_listen` is the address orbit serve's MCP server also listens on, with `enabled` on, for the
-runner's gateway, an IP address: orbit's address on the network it shares with the runner,
+`mcp_listen` is the address orbit serve's MCP server also listens on, for the runner's
+gateway, an IP address: orbit's address on the network it shares with the runner,
 read in its canonical spelling, so `::0` is `::` and `::ffff:127.0.0.1` is `127.0.0.1`. It
 has no default: unset, the MCP server listens on `127.0.0.1` alone and the gateway can't reach
 it; set to `127.0.0.1` it listens there alone too. Loopback, `127.0.0.1` or `::1`, takes

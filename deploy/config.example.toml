@@ -16,12 +16,11 @@ endpoint = "http://otel-collector:4318"   # the collector service in deploy/comp
 protocol = "http/protobuf"
 metrics_interval_s = 15                   # Prometheus scrapes its own targets as often
 
-# Habitats, experimental and off: with enabled = true, agents' work runs in containers through
-# orbit runner, whose gateway reaches orbit serve's MCP server where mcp_listen says. 0.0.0.0, every
-# address in the container, belongs here alone; straight on a workstation, set orbit's address on
-# the network it shares with the runner instead.
+# Habitats: agents' work runs in containers through orbit runner, whose gateway reaches orbit
+# serve's MCP server where mcp_listen says. 0.0.0.0, every address in the container, belongs here
+# alone; straight on a workstation, set orbit's address on the network it shares with the runner
+# instead.
 [habitats]
-# enabled = true
 mcp_listen = "0.0.0.0"
 
 # This orbit, which the TUI joins from inside the container:
