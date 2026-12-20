@@ -23,7 +23,6 @@ from functools import partial
 from pathlib import Path
 
 from orbit.agent.application.ports import (
-    CopyChanges,
     Merge,
     Replay,
     Restore,
@@ -226,9 +225,6 @@ class CheckoutCoderTree:
 
     async def copies(self) -> list[str]:
         return await self._main.copies()
-
-    async def read_changes(self, path: str, base: str) -> CopyChanges:
-        return await self._main.read_changes(path, base)
 
     async def untracked(self) -> frozenset[str]:
         return await list_untracked(*await self._open())

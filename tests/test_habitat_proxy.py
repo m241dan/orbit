@@ -39,7 +39,7 @@ from tests.agent_fakes import (
     served,
     until_marked,
 )
-from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import ON, builder_tasks, built, opening, proven_store, tree_tracking
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -202,11 +202,11 @@ async def proposing(
     """A host with ``settings`` whose builder proposed a Containerfile needing ``pypi.org``,
     each reply it got noted in ``replies``, once its task ended; the other ``parts`` go to
     :func:`gated`."""
-    tree = tree_tracking("README.md")
+    tree, made_in = tree_tracking("README.md"), FakeCheckouts()
 
     async def proposes(call: Call) -> TurnEndReason:
         await call("get_task")
-        tree.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
+        made_in.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
         reply = await call(
             "propose_habitat",
             dockerfile_path="Containerfile",
@@ -216,7 +216,8 @@ async def proposing(
         replies.append(reply.text)
         return "completed"
 
-    session = gated(runtime, settings, tree=tree, scripts=(proposes,), copies=FakeCopies(), **parts)
+    given = {"tree": tree, "checkouts": made_in, "copies": FakeCopies(), **parts}
+    session = gated(runtime, settings, scripts=(proposes,), **given)
     await built(session)
     await send(session, RunTasks())
     await eventually(lambda: builder_tasks(session)[0].status not in ("queued", "running"))

@@ -34,6 +34,7 @@ from orbit.agent.domain.agent_task import (
     AgentTask,
     CallAccepted,
     CallRefused,
+    choose_task_end,
     read_give_up_reason,
     unknown_step,
     visible_steps,
@@ -236,8 +237,9 @@ class AgentRun:
         self._landing: Ending | None = None  # Why its proposal ended the task unlanded, if so.
         self._need: HabitatNeed | None = None  # What it asked the habitat for, if it did.
         state = self._board.get(task_id)
-        self._work = AgentTask(state.task, desk.agents.limits)
-        self._role: Role | None = desk.agents.roles.get(self._work.task.role)
+        self._role: Role | None = desk.agents.roles.get(state.task.role)
+        granted = () if self._role is None else self._role.granted_tools
+        self._work = AgentTask(state.task, desk.agents.limits, choose_task_end(granted))
         # Its trigger's tab, if any, and if that trigger queues its role.
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
@@ -284,7 +286,7 @@ class AgentRun:
         """Have the agent get ``prompt`` as its task in place of the one on the board, as a
         review of commits gets the diff its stored prompt leaves out."""
         task = self._work.task.model_copy(update={"prompt": prompt})
-        self._work = AgentTask(task, self._work.limits)
+        self._work = AgentTask(task, self._work.limits, self._work.end)
 
     async def run(
         self,
@@ -491,8 +493,9 @@ class AgentRun:
 
     async def _exited(self, before: object, reason: AgentExitReason) -> None:
         """Act on the agent's process ending as ``reason`` says: verify its work if it was
-        working and didn't crash; a crash ends the task in error with the error kept, and an
-        agent that never fetched its task fails it."""
+        working and didn't crash; a crash ends the task in error with the error kept, as does
+        stopping without the proposal it was to end with, and an agent that never fetched its
+        task fails it."""
         match self._work.exited(reason):
             case "verify":
                 await self._verify_exit(before)
@@ -501,7 +504,7 @@ class AgentRun:
                 await self._publish(
                     ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
                 )
-            case "crashed" | "settled":
+            case "crashed" | "settled" | "unproposed":
                 pass
             case unexpected:
                 assert_never(unexpected)

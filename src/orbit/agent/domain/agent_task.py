@@ -3,16 +3,18 @@
 The agent asks for its task, works, and claims it's done. Orbit verifies the claim; a failure
 goes back to the same agent to fix, up to a limit, after which the task falls back to a fresh
 agent. An agent that exits without claiming done is taken to have finished, unless its process
-ended in an error, which fails the task.
+ended in an error, or it was to end its task by proposing a habitat, either of which fails the
+task.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.tool_arguments import read_text
+from orbit.agent.domain.tools import COMPLETE_TASK, PROPOSE_HABITAT
 from orbit.agent.domain.verification import (
     VerificationStep,
     describe_kill,
@@ -43,13 +45,18 @@ in an error while it worked, which fails the task, as a crash isn't a claim of d
 ``habitat``: the agent asked for what the habitat lacks, so the task waits for it, to run again.
 """
 
-ExitOutcome = Literal["verify", "crashed", "unfetched", "settled"]
+TaskEnd = Literal["claim", "proposal"]
+"""How an agent ends its task: ``claim``, by claiming it's done, or ``proposal``, by proposing a
+habitat, which orbit lands."""
+
+ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 """What becomes of an agent's work once its process ends.
 
 ``verify``: it was working and didn't crash, so its work is verified as if claimed done.
 ``crashed``: it crashed while working, so the task ends in error unverified. ``unfetched``: it
 never asked for its task, which fails it. ``settled``: its work was already past working, so
-nothing more is done.
+nothing more is done. ``unproposed``: it was to end its task by proposing, and stopped with no
+proposal landed, which fails the task, as there's no work of its to verify.
 """
 
 FINISHED: frozenset[Phase] = frozenset(
@@ -145,20 +152,40 @@ def read_progress_note(arguments: Mapping[str, Any]) -> str:
     return read_text(arguments, "note")
 
 
+_FINISHING: dict[TaskEnd, str] = {
+    "claim": (
+        "When you have finished, call complete_task with a one-line summary of what you did;"
+        " orbit then verifies your work and replies."
+    ),
+    "proposal": (
+        "When you have finished, call propose_habitat; orbit then builds and proves your proposal"
+        " and replies. The task is done only once a proposal lands."
+    ),
+}
+"""What an agent is told of finishing its task, by how it ends it."""
+
+
+def choose_task_end(tools: Collection[str]) -> TaskEnd:
+    """How an agent that may call ``tools`` ends its task: by proposing only when it can propose
+    a habitat and can't claim the task done."""
+    proposes = PROPOSE_HABITAT in tools and COMPLETE_TASK not in tools
+    return "proposal" if proposes else "claim"
+
+
 def task_brief(
     task: TaskSpec,
     steps: Sequence[str] = (),
     max_checks: int = 0,
     pairing: Pairing | None = None,
+    end: TaskEnd = "claim",
 ) -> str:
     """The reply to ``get_task``: the task, the verification ``steps`` its work must pass, and
-    how to report back. With ``max_checks``, the agent may run that many steps itself; with a
-    ``pairing``, its task's place in a working pair, it ends with :func:`word_pair_brief`."""
+    how to report back, as it's to ``end``. With ``max_checks``, the agent may run that many
+    steps itself; with a ``pairing``, its task's place in a working pair, it ends with
+    :func:`word_pair_brief`."""
     brief = (
-        f"{task.prompt}\n\n"
-        "When you have finished, call complete_task with a one-line summary of what you did;"
-        " orbit then verifies your work and replies. If you can't do the task, call give_up"
-        " with the reason."
+        f"{task.prompt}\n\n{_FINISHING[end]} If you can't do the task, call give_up with the"
+        " reason."
     )
     if steps:
         brief += f"\n\nOrbit verifies your work with these checks, in order: {step_list(steps)}."
@@ -175,10 +202,12 @@ def task_brief(
 
 
 class AgentTask:
-    """The state of one agent working on ``task``, driven by what the agent asks for."""
+    """The state of one agent working on ``task``, which it's to ``end`` so, driven by what the
+    agent asks for."""
 
-    def __init__(self, task: TaskSpec, limits: Limits) -> None:
+    def __init__(self, task: TaskSpec, limits: Limits, end: TaskEnd = "claim") -> None:
         self.task = task
+        self.end = end
         self.limits = limits
         self.phase: Phase = "assigned"
         self.alive = True
@@ -195,7 +224,7 @@ class AgentTask:
         if self.phase == "assigned":
             self.phase = "working"
         max_checks = self.limits.max_checks if can_check else 0
-        return task_brief(self.task, steps, max_checks, pairing)
+        return task_brief(self.task, steps, max_checks, pairing, self.end)
 
     def claim_done(self, summary: str) -> Claim:
         if self.phase != "working":
@@ -232,14 +261,20 @@ class AgentTask:
 
     def exited(self, reason: AgentExitReason) -> ExitOutcome:
         """What becomes of the work now the agent's process ended, as ``reason`` says: verify it
-        if the agent was working and didn't crash, as a crash ends the task in error."""
+        if the agent was working and didn't crash, as a crash ends the task in error, and as
+        does stopping when it was to end the task by proposing."""
         self.alive = False
         if self.phase == "assigned":
             return "unfetched"
         if self.phase != "working":
             return "settled"
-        self.phase = "crashed" if reason == "crashed" else "verifying"
-        return "crashed" if reason == "crashed" else "verify"
+        if reason == "crashed":
+            self.phase = "crashed"
+            return "crashed"
+        if self.end == "proposal":
+            return "unproposed"
+        self.phase = "verifying"
+        return "verify"
 
     def give_up(self, reason: str) -> CallAnswer:
         """Give the task up, taking the work to ``gave_up``: accepted while ``working``, else

@@ -12,17 +12,19 @@ and runs with hooks, fsmonitor, the ssh command, signing, submodule recursion an
 driver pinned off. Those checks are made once, as a command starts: a filter driver defined
 later, or a ``.git`` swapped for a symlink or a ``gitdir:`` file after them, goes unseen. So
 ``collect`` must run only once nothing else can write to the checkout, such as with its
-container stopped.
+container stopped. ``read_changes``, which runs while the agent may still be working, asks the
+checkout's ``.git`` only for its ``HEAD``, and compares its files through the mirror's.
 """
 
 import asyncio
 import contextlib
 import os
+import tempfile
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import CopyChanges, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.confined_files import (
@@ -202,6 +204,23 @@ class GitCheckouts:
             await read_git(mirror.path, "fetch", "--quiet", str(tree), f"+HEAD:{RUN_REFS}{name}")
         return commit
 
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
+        """The files the checkout at ``path`` changed since the commit its ``HEAD`` shares with
+        ``base``, committed or not, untracked ones included, by path, each one's text, or
+        ``None`` for one deleted; and that commit. They're compared through the mirror, caught
+        up with the main checkout, so nothing the checkout's ``.git`` sets runs.
+
+        Raises ``TreeFailed`` when ``path`` isn't one of these checkouts, its config holds
+        anything ``git clone`` doesn't write, a changed file isn't a regular file of its own or
+        isn't UTF-8 text, or git fails.
+        """
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        head = await read_git(tree, "rev-parse", "--verify", "HEAD", env=await pin_config(tree))
+        mirror = Path(await self._mirrors(workspace_id).sync())
+        with _make_index(tree) as index:
+            return await _read_changes(tree, head, base, _build_read_env(mirror, tree, index))
+
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into the checkout at ``path``, by path from its root, each one's
         text, or ``None`` to delete it, through directories opened without following a
@@ -263,6 +282,68 @@ class GitCheckouts:
         if tree.parent.parent != self._root.resolve():
             raise TreeFailed(f"{path} isn't a checkout in {self._root}.")
         return tree.parent.name, tree.name
+
+
+@contextlib.contextmanager
+def _make_index(tree: Path) -> Iterator[Path]:
+    """Where git may keep an index of its own while it reads the checkout at ``tree``, deleted
+    on the way out.
+
+    Raises ``TreeFailed`` when its directory can't be made or deleted.
+    """
+    try:
+        with tempfile.TemporaryDirectory(prefix="orbit-index-") as directory:
+            yield Path(directory) / "index"
+    except OSError as error:
+        raise TreeFailed(f"Couldn't make an index to read {tree} with: {error}") from error
+
+
+def _build_read_env(mirror: Path, tree: Path, index: Path) -> dict[str, str]:
+    """The environment that has git read the files of the checkout at ``tree`` against the
+    commits of ``mirror`` and the checkout's own, with the config of ``mirror`` and the index
+    ``index``."""
+    return {
+        "GIT_DIR": str(mirror),
+        "GIT_WORK_TREE": str(tree),
+        "GIT_INDEX_FILE": str(index),
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(tree / ".git" / "objects"),
+    }
+
+
+async def _read_changes(
+    tree: Path, head: str, base: str, located: Mapping[str, str]
+) -> CopyChanges:
+    """What the files of the checkout at ``tree`` changed since the commit ``head`` shares with
+    ``base``, and that commit, git reading them as the environment ``located`` has it, with
+    whatever config could run a command pinned off.
+
+    Raises ``TreeFailed`` when git fails or a changed file can't be read.
+    """
+    drivers = await list_filter_drivers(tree, {**located, **write_pinned_env()})
+    env = {**located, **write_pinned_env(drivers)}
+    start = await read_git(tree, "merge-base", head, base, env=env)
+    await read_git(tree, "read-tree", start, env=env)
+    # A submodule's own .git is the agent's too: git only compares its commit, running nothing.
+    diff = ("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=dirty", start)
+    changed = await read_git(tree, *diff, env=env)
+    untracked = await read_git(tree, "ls-files", "--others", "--exclude-standard", "-z", env=env)
+    names = sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+    files = {name: await asyncio.to_thread(_read_changed, tree, name) for name in names}
+    return CopyChanges(start, files)
+
+
+def _read_changed(tree: Path, name: str) -> str | None:
+    """The text of the file ``name`` in the tree at ``tree``, none if it's gone.
+
+    Raises ``TreeFailed`` when it isn't a regular file of the tree's own, or can't be read as
+    UTF-8 text.
+    """
+    try:
+        return read_confined(tree, Path(name))
+    except NotOwnFile as error:
+        raise TreeFailed(f"{name} in {tree} isn't a regular file of the tree's own.") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise TreeFailed(f"Couldn't read {name} in {tree}: {error}") from error
 
 
 def _write_checkout_file(tree: Path, relative: Path, text: str | None) -> None:

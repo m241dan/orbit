@@ -11,6 +11,7 @@ from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import (
     ContainerInfo,
     ContainerPlace,
+    CopyChanges,
     MakeUploads,
     RunningProcess,
     RuntimeFailed,
@@ -411,6 +412,8 @@ class FakeCheckouts:
     :attr:`made`, with its commit, each dropped in :attr:`dropped`, both in order in
     :attr:`calls`, and those in :attr:`left`, by name, are found as left from earlier; the files
     written into each are in :attr:`written`, and each workroom made is in :attr:`workrooms`.
+    :attr:`copy_changes` holds the files changed in each, by path, as :meth:`read_changes` tells
+    them, and a ``read_failure`` has it raise :class:`TreeFailed` instead.
     Given a ``make_failure``, making raises :class:`TreeFailed` with it, recording nothing; given
     a ``drop_failure``, dropping raises :class:`TreeFailed` with it once the drop is recorded."""
 
@@ -423,6 +426,8 @@ class FakeCheckouts:
         self.left: dict[str, str] = {}
         self.written: list[tuple[str, dict[str, str | None]]] = []
         self.workrooms: list[str] = []
+        self.copy_changes: dict[str, dict[str, str | None]] = {}
+        self.read_failure: str | None = None
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         if self.make_failure is not None:
@@ -442,6 +447,11 @@ class FakeCheckouts:
 
     async def collect(self, path: str, message: str) -> str | None:
         return None
+
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
+        if self.read_failure is not None:
+            raise TreeFailed(self.read_failure)
+        return CopyChanges(base, dict(self.copy_changes.get(path, {})))
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         self.written.append((path, dict(files)))

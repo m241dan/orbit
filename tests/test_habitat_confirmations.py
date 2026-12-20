@@ -37,7 +37,7 @@ from tests.agent_fakes import (
     send,
     until_marked,
 )
-from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
+from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
 
@@ -64,11 +64,11 @@ def awaiting_of(events: list[Event]) -> list[HabitatAwaiting | None]:
 async def holding_a_new_host() -> tuple[WorkspaceHost, FakeStore, FakeBuildRuntime, list[Event]]:
     """A host whose builder proposed a Containerfile needing the new host ``pypi.org``, held
     for the owner, with its store, its runtime and the events it published meanwhile."""
-    tree = tree_tracking("README.md")
+    tree, made_in = tree_tracking("README.md"), FakeCheckouts()
 
     async def proposes(call: Call) -> TurnEndReason:
         await call("get_task")
-        tree.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
+        made_in.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
         await call(
             "propose_habitat",
             dockerfile_path="Containerfile",
@@ -79,7 +79,12 @@ async def holding_a_new_host() -> tuple[WorkspaceHost, FakeStore, FakeBuildRunti
 
     runtime = FakeBuildRuntime()
     session, store, _ = opening(
-        runtime, PlacedSteps(), tree=tree, scripts=(proposes,), copies=FakeCopies()
+        runtime,
+        PlacedSteps(),
+        tree=tree,
+        scripts=(proposes,),
+        copies=FakeCopies(),
+        checkouts=made_in,
     )
     events = await built(session)
     await send(session, RunTasks())

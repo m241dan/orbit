@@ -173,19 +173,24 @@ async def test_opening_with_no_dockerfile_queues_one_builder_task() -> None:
 
 
 async def test_a_hosts_builder_task_proposing_has_its_habitat_built_and_landed() -> None:
-    tree = tree_tracking("README.md")
+    tree, made_in = tree_tracking("README.md"), FakeCheckouts()
     replies: list[str] = []
 
     async def proposes(call: Call) -> TurnEndReason:
         await call("get_task")
-        tree.copy_changes["/copies/copy-1"] = {"Containerfile": "FROM wolfi-base\n"}
+        made_in.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
         reply = await call("propose_habitat", dockerfile_path="Containerfile", notes="Wolfi.")
         replies.append(reply.text)
         return "completed"
 
     runtime = FakeBuildRuntime()
     session, _, _ = opening(
-        runtime, PlacedSteps(), tree=tree, scripts=(proposes,), copies=FakeCopies()
+        runtime,
+        PlacedSteps(),
+        tree=tree,
+        scripts=(proposes,),
+        copies=FakeCopies(),
+        checkouts=made_in,
     )
     await built(session)
     await send(session, RunTasks())
@@ -265,7 +270,7 @@ async def test_a_need_with_no_builder_task_queues_one_asking_for_it() -> None:
 async def test_a_proposal_whose_files_cant_be_read_is_tried_again() -> None:
     setup = set_up("Containerfile")
     await setup.detection.detect()
-    setup.tree.failures["read_changes"] = TreeFailed("git broke")
+    setup.checkouts.read_failure = "git broke"
 
     verdict = await setup.proposals.take(taken())
 
@@ -284,7 +289,7 @@ async def test_a_last_proposal_whose_habitat_isnt_detected_is_broken_with_nothin
 async def test_a_last_failing_proposal_breaks_the_habitats_record() -> None:
     setup = set_up("Containerfile")
     await setup.detection.detect()
-    setup.tree.failures["read_changes"] = TreeFailed("git broke")
+    setup.checkouts.read_failure = "git broke"
 
     await setup.proposals.take(taken(last=True))
 
@@ -320,7 +325,7 @@ async def test_a_proposal_changing_nothing_is_proven_at_the_base_without_landing
 async def test_a_proposal_git_fails_to_write_is_tried_again_its_checkout_dropped() -> None:
     setup = set_up("Containerfile", checkouts=FailingWrites())
     await setup.detection.detect()
-    setup.tree.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
+    setup.checkouts.copy_changes[COPY] = {"Containerfile": "FROM wolfi-base\n"}
 
     verdict = await setup.proposals.take(taken())
 
@@ -419,7 +424,7 @@ async def holding(setup: Setup, dockerfile: str = "FROM wolfi-base\n") -> None:
     """Have ``setup``'s proposals hold :data:`HOSTED`, its Containerfile ``dockerfile``, for
     the owner's confirmation."""
     await setup.detection.detect()
-    setup.tree.copy_changes[COPY] = {"Containerfile": dockerfile}
+    setup.checkouts.copy_changes[COPY] = {"Containerfile": dockerfile}
     await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
 
 
@@ -501,7 +506,7 @@ async def test_a_confirmed_proposal_the_bases_config_no_longer_finds_breaks_the_
 async def test_a_confirmed_proposal_whose_tracked_dockerfile_the_base_removed_breaks_it() -> None:
     setup = set_up("Containerfile", checkouts=Committing())
     await setup.detection.detect()
-    setup.tree.copy_changes[COPY] = {".dockerignore": ".git\n"}
+    setup.checkouts.copy_changes[COPY] = {".dockerignore": ".git\n"}
     await setup.proposals.take(ProposalTaken("1", COPY, HOSTED, False))
     setup.tree.base = "moved"
     setup.tree.tracked["moved"] = ["README.md"]
@@ -600,7 +605,7 @@ async def test_a_later_proposal_whose_landing_is_blocked_keeps_the_one_held() ->
     setup = set_up("Containerfile", checkouts=Committing())
     await holding(setup)
     held = setup.proposals.awaiting
-    setup.tree.copy_changes[COPY] = {"Containerfile": "FROM alpine\n"}
+    setup.checkouts.copy_changes[COPY] = {"Containerfile": "FROM alpine\n"}
     setup.tree.merges.append(Merge("blocked", "main has moved on since the proposal"))
 
     verdict = await setup.proposals.take(taken())

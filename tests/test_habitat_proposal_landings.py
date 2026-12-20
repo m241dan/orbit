@@ -24,7 +24,7 @@ from orbit.agent.application.habitat_proposals import (
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.outcomes import Outcome
-from orbit.agent.application.ports import CopyChanges, TreeFailed
+from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -126,8 +126,9 @@ Turn = Callable[[Call, Path], Awaitable[TurnEndReason]]
 
 
 async def run_builder(rig: Rig, turns: Turn) -> Outcome:
-    """How a habitat builder's task ended, its agent playing ``turns`` in a copy of the base."""
-    copy = Path(await rig.tree.copy(await rig.tree.base_commit()))
+    """How a habitat builder's task ended, its agent playing ``turns`` in a copy of the base, a
+    checkout of the mirror as a contained run's is."""
+    copy = Path(await rig.checkouts.make("w1", await rig.tree.base_commit(), "copy-1"))
     task_id = rig.tasks.board.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
 
     async def script(call: Call) -> TurnEndReason:
@@ -142,7 +143,7 @@ async def run_builder(rig: Rig, turns: Turn) -> Outcome:
             AgentRun(task_id, rig.tasks, None, desk).run(None, str(copy)), 30
         )
     finally:
-        await rig.tree.drop_copy(str(copy))
+        await rig.checkouts.drop(str(copy))
 
 
 def write(copy: Path, name: str, text: str) -> None:
@@ -477,6 +478,50 @@ async def test_a_proposal_changing_a_dockerfile_the_base_changed_since_is_refuse
     assert (rig.repo / "Containerfile").read_text().endswith("RUN apk add git\n")
 
 
+async def test_a_copy_that_merged_the_moved_base_as_orbit_asked_then_lands(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(tmp_path, {"Containerfile": WOLFI})
+    replies: list[str] = []
+
+    async def merges(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        commit_file(rig.repo, "src.py", "print('hi')\n", "A coder lands code")
+        commit_file(rig.repo, "Containerfile", f"{WOLFI}RUN apk add git\n", "And a package")
+        write(copy, "Containerfile", f"{WOLFI}RUN apk add py3-pytest\n")
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        git(copy, "checkout", "-q", "Containerfile")
+        git(copy, "fetch", "-q", "origin")
+        git(copy, "merge", "-q", "--ff-only", "origin/main")
+        write(copy, "Containerfile", f"{WOLFI}RUN apk add git py3-pytest\n")
+        replies.append((await call("propose_habitat", **PROPOSAL)).text)
+        return "completed"
+
+    outcome = await run_builder(rig, merges)
+
+    assert "merge the base's latest commit" in replies[0]
+    assert replies[1] == "Orbit proved your habitat and landed it. End your turn now."
+    assert outcome.status == "completed"
+    assert landed_files(rig.repo) == ["Containerfile"]
+
+
+async def test_a_builder_that_stops_without_a_landed_habitat_fails_its_task(
+    tmp_path: Path,
+) -> None:
+    rig = await make_rig(tmp_path)
+
+    async def stops(call: Call, copy: Path) -> TurnEndReason:
+        await call("get_task")
+        write(copy, "Containerfile", WOLFI)
+        return "completed"
+
+    outcome = await run_builder(rig, stops)
+
+    assert outcome.status == "error"
+    assert outcome.reason == "Error: The agent stopped before finishing its task"
+    assert rig.runtime.builds == []
+
+
 async def test_a_proposal_pointing_the_habitat_at_a_new_dev_dockerfile_lands(
     tmp_path: Path,
 ) -> None:
@@ -546,42 +591,6 @@ async def test_a_users_checkout_blocking_the_landing_ends_the_task_with_the_reco
     assert (rig.head(), rig.record) == (start, before)
     assert git(rig.repo, "log", "--format=%s", "-1", LANDED_REF) == LANDING
     assert (rig.repo / "Containerfile").read_text() == "FROM mine\n"
-
-
-async def test_a_copy_reads_as_its_changes_since_the_base_committed_or_not(
-    tmp_path: Path,
-) -> None:
-    rig = await make_rig(tmp_path, {"old.txt": "old\n"})
-    base = rig.head()
-    copy = Path(await rig.tree.copy(base))
-    write(copy, "a.txt", "a\n")
-    git(copy, "add", "a.txt")
-    git(copy, "-c", "user.name=T", "-c", "user.email=t@x", "commit", "-q", "-m", "a")
-    write(copy, "b.txt", "b\n")
-    (copy / "old.txt").unlink()
-    commit_file(rig.repo, "c.txt", "c\n", "Moves the base on")
-
-    changes = await rig.tree.read_changes(str(copy), rig.head())
-
-    assert changes == CopyChanges(base, {"a.txt": "a\n", "b.txt": "b\n", "old.txt": None})
-
-
-@pytest.mark.parametrize(
-    ("make", "message"),
-    [
-        (lambda copy: (copy / "Containerfile").symlink_to("/etc/hostname"), "isn't a regular file"),
-        (lambda copy: (copy / "Containerfile").write_bytes(b"\xff\xfe"), "Couldn't read"),
-    ],
-)
-async def test_a_changed_file_that_isnt_its_own_text_fails_to_read(
-    tmp_path: Path, make: Callable[[Path], object], message: str
-) -> None:
-    rig = await make_rig(tmp_path)
-    copy = Path(await rig.tree.copy(rig.head()))
-    make(copy)
-
-    with pytest.raises(TreeFailed, match=message):
-        await rig.tree.read_changes(str(copy), rig.head())
 
 
 async def test_the_worktree_tree_lands_no_checkouts_commits(tmp_path: Path) -> None:

@@ -76,6 +76,10 @@ Its instructions, `habitat-builder.md`, tell it to:
 - never put orbit's runtimes, users or proxy settings in it, as orbit adds them;
 - propose its work with `propose_habitat`, which ends its turn.
 
+It has no `complete_task`, so what `get_task` hands it asks for a proposal instead, and its task is
+completed only once one lands. A builder that stops any other way, without giving up, as when it
+can't reach orbit, fails its task: `Error: The agent stopped before finishing its task`.
+
 ## `propose_habitat`
 
 `propose_habitat(dockerfile_path, target, verify, allowed_hosts, notes)` ends the builder's turn,
@@ -113,7 +117,7 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
 
 1. **Its files.** Orbit reads the files the builder's copy changed since the commit it shares
    with the base, committed or not, untracked ones included, and that commit, its start
-   (`read_changes` on the tree). Where the base has moved on since the start, the files are
+   (`read_changes` on the checkouts, see [Mirrors](mirrors.md)). Where the base has moved on since the start, the files are
    carried onto it first (`rebase_proposal_files`): a Dockerfile or `.dockerignore` the base
    changed too, other than to the copy's text, is refused rather than reverted, `Orbit refused
    your proposal: The base changed Containerfile since your copy was made from it; merge the

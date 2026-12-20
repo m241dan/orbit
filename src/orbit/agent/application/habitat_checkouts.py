@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager
 
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
-from orbit.agent.application.ports import Checkouts
+from orbit.agent.application.ports import Checkouts, CopyChanges
 from orbit.agent.domain.mounts import name_checkout
 
 
@@ -33,6 +33,11 @@ class NumberedCheckouts:
         numbers it from this owner's count, so no two names it gives are alike."""
         self._made += 1
         return name_checkout(kind, self._made)
+
+    async def read_changes(self, checkout: str, base: str) -> CopyChanges:
+        """What ``checkout`` changed since the commit it shares with ``base``, as
+        :meth:`Checkouts.read_changes` reads it. Raises :class:`TreeFailed` when git fails."""
+        return await self._checkouts.read_changes(checkout, base)
 
     async def write_files(self, checkout: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into ``checkout``, as :meth:`Checkouts.write_files` does. Raises

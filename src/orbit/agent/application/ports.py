@@ -890,6 +890,11 @@ class Checkouts(Protocol):
         in the mirror; returns it, or ``None`` when there was nothing to commit."""
         ...
 
+    async def read_changes(self, path: str, base: str) -> CopyChanges:
+        """The files the checkout at ``path`` changed since the commit it shares with ``base``,
+        committed or not, untracked ones included, and that commit."""
+        ...
+
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into the checkout at ``path``: by path from its root, each one's
         text, or ``None`` to delete it."""
@@ -1034,11 +1039,6 @@ class CoderTree(Protocol):
 
     async def copies(self) -> list[str]:
         """The paths of the copies in the copies' folder that this tree didn't make."""
-        ...
-
-    async def read_changes(self, path: str, base: str) -> CopyChanges:
-        """The files the copy at ``path`` changed since the commit it shares with ``base``,
-        committed or not, untracked ones included, and that commit."""
         ...
 
     async def untracked(self) -> frozenset[str]:

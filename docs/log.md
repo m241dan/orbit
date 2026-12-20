@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- Orbit reads a habitat-builder's proposal again ([Mirrors](habitats/mirrors.md)): its copy is a checkout of the mirror while habitats are on, and `read_changes` still looked for a linked worktree of the main repository, so every proposal was refused with `isn't one of the repository's worktrees` and no project without a habitat could get one. `read_changes` moved from the coder's tree to the `Checkouts` port, and compares the files through the mirror, running nothing the copy's `.git` sets.
+- A habitat-builder that stops without a landed proposal fails its task ([The habitat builder](habitats/builder.md)) instead of completing it: it has no checks, so stopping used to count as done. Its brief asks for `propose_habitat`, not the `complete_task` it doesn't have.
 - Hosts added by hand to `[habitat] allowed_hosts` reach a habitat orbit already has a record of the next time it opens the workspace ([Habitat records](habitats/records.md#detection)): `detect_habitat` adds them to the stored record's, where it kept the record's list as it was first detected.
 - The tests depend on nothing the machine sets ([Setup](development/setup.md)): git finds an identity in `tests/fixtures/system.gitconfig`, and the proxy's variables are dropped. Real-Podman tests whose containers call back to the tests' process run only with `ORBIT_TEST_UPSTREAM_HOST` set, and skip elsewhere, Orbit's own checks included, rather than waiting out their 35 minutes.
 - A habitat's proof runs its setup and checks as the mapped user, as verification steps run, instead of the image's root ([Building a habitat](habitats/building.md#the-proof)), so a check that relies on file permissions no longer fails the proof alone.

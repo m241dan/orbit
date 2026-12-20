@@ -1,6 +1,7 @@
 """The config orbit pins for git in a tree whatever works in it can change: a shared checkout,
-or a habitat-builder's copy. Their ``.git`` is untrusted, so git there runs with hooks,
-fsmonitor, the ssh command, signing, submodule recursion and every filter driver pinned off."""
+such as the coder's or a habitat-builder's copy. Its ``.git`` is untrusted, so git there runs
+with hooks, fsmonitor, the ssh command, signing, submodule recursion and every filter driver
+pinned off."""
 
 from collections.abc import Iterable
 

@@ -4,12 +4,13 @@ import asyncio
 import os
 import re
 import shutil
-from collections.abc import Mapping
+import tempfile
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import Checkouts, TreeFailed
+from orbit.agent.application.ports import Checkouts, CopyChanges, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external import git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
@@ -1030,3 +1031,162 @@ async def test_make_workroom_refuses_a_name_that_isnt_one_segment(
 ) -> None:
     with pytest.raises(TreeFailed, match="can't name a checkout"):
         await checkouts_of(repo, tmp_path / "state").make_workroom("ws1", "../x")
+
+
+async def test_a_checkouts_changes_are_those_since_the_base_committed_or_not(
+    repo: Path, tmp_path: Path
+) -> None:
+    commit_file(repo, "old.txt", "old\n", "old")
+    base = git(repo, "rev-parse", "HEAD")
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", base, "copy-1"))
+    commit_file(path, "b.txt", "b\n", "The agent commits")
+    (path / "c.txt").write_text("c\n")
+    (path / "old.txt").unlink()
+    commit_file(repo, "d.txt", "d\n", "Moves the base on")
+
+    changes = await checkouts.read_changes(str(path), git(repo, "rev-parse", "HEAD"))
+
+    assert changes == CopyChanges(base, {"b.txt": "b\n", "c.txt": "c\n", "old.txt": None})
+
+
+async def test_a_checkout_that_merged_a_moved_base_changed_only_whats_its_own(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    commit_file(path, "b.txt", "b\n", "The agent commits")
+    commit_file(repo, "d.txt", "d\n", "Moves the base on")
+    moved = git(repo, "rev-parse", "HEAD")
+    git(path, "fetch", "-q", str(repo), "main")
+    git(path, "merge", "-q", "--no-edit", "FETCH_HEAD")
+
+    changes = await checkouts.read_changes(str(path), moved)
+
+    assert changes == CopyChanges(moved, {"b.txt": "b\n"})
+
+
+async def test_an_unchanged_checkout_has_no_changes_and_reading_leaves_its_index(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    index = (path / ".git" / "index").read_bytes()
+
+    changes = await checkouts.read_changes(str(path), "main")
+
+    assert changes == CopyChanges(git(repo, "rev-parse", "HEAD"), {})
+    assert (path / ".git" / "index").read_bytes() == index
+
+
+async def test_reading_changes_hides_none_the_checkouts_own_git_dir_ignores(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / ".git" / "info").mkdir(exist_ok=True)
+    (path / ".git" / "info" / "exclude").write_text("hidden.txt\n")
+    (path / "hidden.txt").write_text("hidden\n")
+
+    changes = await checkouts.read_changes(str(path), "main")
+
+    assert changes.files == {"hidden.txt": "hidden\n"}
+
+
+async def test_reading_changes_refuses_a_checkout_whose_config_isnt_trusted(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    marker = tmp_path / "ran"
+    write_marker_script(tmp_path / "monitor.sh", marker)
+    git(path, "config", "core.fsmonitor", str(tmp_path / "monitor.sh"))
+
+    with pytest.raises(TreeFailed, match=r"config orbit doesn't trust: core\.fsmonitor"):
+        await checkouts.read_changes(str(path), "main")
+
+    assert not marker.exists()
+
+
+async def test_reading_changes_runs_nothing_set_in_the_checkout_once_its_config_is_checked(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    marker = tmp_path / "ran"
+    script = tmp_path / "evil.sh"
+    write_marker_script(script, marker)
+    checked = git_checkouts.pin_config
+
+    async def check_then_plant(tree: Path) -> dict[str, str]:
+        env = await checked(tree)
+        git(tree, "config", "filter.evil.clean", f"{script} %f")
+        git(tree, "config", "core.fsmonitor", str(script))
+        return env
+
+    monkeypatch.setattr(git_checkouts, "pin_config", check_then_plant)
+    (path / ".gitattributes").write_text("*.txt filter=evil\n")
+    (path / "a.txt").write_text("changed\n")
+
+    changes = await checkouts.read_changes(str(path), "main")
+
+    assert not marker.exists()
+    assert changes.files == {".gitattributes": "*.txt filter=evil\n", "a.txt": "changed\n"}
+
+
+async def test_reading_changes_runs_nothing_set_in_a_submodule_of_the_checkout(
+    repo: Path, tmp_path: Path
+) -> None:
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{head},sub")
+    git(repo, "commit", "-q", "-m", "A submodule")
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    marker = tmp_path / "ran"
+    write_marker_script(tmp_path / "monitor.sh", marker)
+    shutil.rmtree(path / "sub")
+    git(path, "clone", "-q", str(repo), "sub")
+    git(path / "sub", "checkout", "-q", "--detach", head)
+    git(path / "sub", "config", "core.fsmonitor", str(tmp_path / "monitor.sh"))
+    (path / "sub" / "a.txt").write_text("changed\n")
+
+    changes = await checkouts.read_changes(str(path), "main")
+
+    assert not marker.exists()
+    assert changes.files == {}
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda path: (path / "x").symlink_to("/etc/hostname"), "isn't a regular file"),
+        (lambda path: (path / "x").write_bytes(b"\xff\xfe"), "Couldn't read"),
+    ],
+)
+async def test_a_changed_file_that_isnt_its_own_text_fails_to_read(
+    repo: Path, tmp_path: Path, make: Callable[[Path], object], message: str
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    make(path)
+
+    with pytest.raises(TreeFailed, match=message):
+        await checkouts.read_changes(str(path), "main")
+
+
+async def test_reading_changes_raises_tree_failed_without_room_for_its_index(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "copy-1")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+
+    with pytest.raises(TreeFailed, match="Couldn't make an index to read"):
+        await checkouts.read_changes(path, "main")
+
+
+async def test_reading_changes_refuses_a_path_that_isnt_a_checkout(
+    repo: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(TreeFailed, match="isn't a checkout in"):
+        await checkouts_of(repo, tmp_path / "state").read_changes(str(repo), "main")

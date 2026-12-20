@@ -13,6 +13,8 @@ from orbit.agent.domain.agent_task import (
     ExitOutcome,
     Limits,
     Phase,
+    TaskEnd,
+    choose_task_end,
     task_brief,
     unknown_step,
     visible_steps,
@@ -162,6 +164,48 @@ def test_exiting_while_working_counts_as_claiming_done() -> None:
     assert agent_task.phase == "verifying"
     assert not agent_task.alive
     assert agent_task.summaries == []
+
+
+def habitat_builder() -> AgentTask:
+    """The work of an agent that ends its task by proposing, fetched."""
+    agent_task = AgentTask(TaskSpec(prompt="Write the habitat."), Limits(), "proposal")
+    agent_task.get_task()
+    return agent_task
+
+
+def test_the_brief_of_a_proposer_asks_for_a_proposal_not_a_claim() -> None:
+    brief = AgentTask(TaskSpec(prompt="Write it."), Limits(), "proposal").get_task()
+    assert "call propose_habitat" in brief and "give_up" in brief
+    assert "complete_task" not in brief
+
+
+@pytest.mark.parametrize("reason", ["finished", "killed"])
+def test_a_proposer_stopping_without_landing_one_isnt_taken_to_have_finished(
+    reason: AgentExitReason,
+) -> None:
+    agent_task = habitat_builder()
+    assert agent_task.exited(reason) == "unproposed"
+    assert agent_task.phase == "working"
+    assert not agent_task.alive
+
+
+def test_a_proposer_crashing_ends_the_task_as_any_crash_does() -> None:
+    assert habitat_builder().exited("crashed") == "crashed"
+
+
+@pytest.mark.parametrize(
+    ("tools", "ending"),
+    [
+        (("get_task", "complete_task"), "claim"),
+        (("get_task", "propose_habitat"), "proposal"),
+        (("get_task", "complete_task", "propose_habitat"), "claim"),
+        (("get_task",), "claim"),
+    ],
+)
+def test_an_agent_ends_its_task_by_proposing_only_when_thats_its_one_way(
+    tools: tuple[str, ...], ending: TaskEnd
+) -> None:
+    assert choose_task_end(tools) == ending
 
 
 def test_crashing_while_working_ends_the_task_without_verifying_it() -> None:

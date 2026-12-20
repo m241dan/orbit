@@ -41,7 +41,8 @@ verified. Verification then reuses them, showing each such step reused (see
 ## Edge cases
 
 - An agent that ends its turn normally without calling `complete_task` is taken to have finished,
-  and its work is verified. If it stops after being asked for a fix without changing anything, it
+  and its work is verified, but for the [habitat builder](../habitats/builder.md), whose task fails
+  unless a proposal of its landed. If it stops after being asked for a fix without changing anything, it
   isn't verified again; the task falls back straight away (see
   [Fixing failed checks](../verification/fixes.md)).
 - An agent whose process ends in an error, its turn ending in error or its CLI failing, fails its

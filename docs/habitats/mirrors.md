@@ -171,16 +171,18 @@ it runs, and a step that mounts a checkout into a container must stop the contai
 `find` check the alternates file, so a checkout can't borrow objects from elsewhere unseen.
 Step 7 mustn't mount a checkout's `.git` read-write without these.
 
-A habitat-builder's copy is a linked worktree of the main repository, and its `.git` file is
-just as much the agent's to change: it could point it at a git dir of its own with
-`core.fsmonitor` set to a command, or set `core.fsmonitor` in the worktree's config. So
-`read_changes`, which runs `git merge-base`, `git diff` and `git ls-files` in the copy when the
-agent calls `propose_habitat`, never reads the copy's `.git`. It finds the directory the main
-repository keeps the worktree in, `<git dir>/worktrees/<name>`, whose `gitdir` names the
-copy's `.git` and whose `commondir` leads back to the repository's own git dir, refusing with
-`TreeFailed` a copy the repository has no such record of; and it runs git with `GIT_DIR` set
-to that directory and `GIT_WORK_TREE` to the copy, under the same pinned config
-(`orbit.agent.external.pinned_config`), every filter driver git's config defines there blanked.
+A habitat-builder's copy is one of these checkouts, and its agent is still running when orbit
+reads it: `propose_habitat` waits for the answer. So `read_changes`, which tells the files a
+checkout changed since the commit it shares with the base, can't rely on checking the config
+once. It asks the checkout's `.git` for one thing, its `HEAD`, after the check above, so a copy
+that merged a moved base starts from there. Everything else goes through the mirror, caught up
+first: git runs with `GIT_DIR` set to the mirror, `GIT_WORK_TREE` to the checkout, an index of
+its own in a temporary directory, read from the shared commit, and the checkout's objects
+borrowed for the commits its agent made. A filter driver or `core.fsmonitor` set in the
+checkout after the check is never read, its `.git/info/exclude` hides no file, and
+`--ignore-submodules=dirty` keeps git from running `git status` in a submodule, whose own `.git`
+is the agent's too. A changed file that isn't a regular file of the checkout's own, or isn't
+UTF-8 text, fails with `TreeFailed`.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
 `ignore`, with `.git/info/exclude`, and `prepare`, with the setup record `.git/coder.synced`,

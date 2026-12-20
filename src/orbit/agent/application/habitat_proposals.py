@@ -296,9 +296,8 @@ class HabitatProposals:
     async def _read(self, taken: ProposalTaken) -> _Read:
         """``taken``'s files, as its copy changed them since the commit it shares with the
         base, carried onto the base and checked. Raises :class:`TreeFailed` when git fails."""
-        tree = self._parts.tree
-        base = await tree.base_commit()
-        copy = await tree.read_changes(taken.root, base)
+        base = await self._parts.tree.base_commit()
+        copy = await self._parts.checkouts.read_changes(taken.root, base)
         return _Read(base, await self._carry(copy.start, base, copy.files, taken.proposal))
 
     async def _carry(
