@@ -37,8 +37,10 @@ The Containerfile has nine stages:
   Playwright's headless Chromium needs, for the web app's browser tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
   root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
   `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
-  libraries go in: the browser itself goes in each user's `~/.cache/ms-playwright`, which the
-  worktree setup fills. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
+  libraries go in: the worktree setup fetches the browser itself, into the worktree's
+  `web/node_modules`, as the stage sets `PLAYWRIGHT_BROWSERS_PATH=0`, so the checks find it though
+  each runs in a container of its own. `toolchain` and `orbit-tools` fetch Debian's packages over
+  `https`, the only scheme [the gateway's proxy](../habitats/network.md#through-the-proxy) passes. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
   tests that need a real Podman: Podman's static release, pinned by `PODMAN_REMOTE_VERSION` at the
   minor version of the runner's Podman, downloaded with curl and checked against the sha256 the
   `PODMAN_REMOTE_SHA256_AMD64` or `PODMAN_REMOTE_SHA256_ARM64` build argument pins for this

@@ -182,7 +182,8 @@ Run each with `npm --prefix web run <script>`:
   `src/testing/` and the tests.
 - `e2e`: the browser tests, `playwright test` (see [Browser tests](#browser-tests)).
 - `e2e:browser`: fetches the headless Chromium they run in, `playwright install --only-shell
-  chromium`, into `~/.cache/ms-playwright`.
+  chromium`, into `web/node_modules` in Orbit's habitat, which sets
+  `PLAYWRIGHT_BROWSERS_PATH=0`, and into `~/.cache/ms-playwright` elsewhere.
 - `bench`: the benchmarks, `vitest bench --run --reporter=verbose` (see [Benchmarks](#benchmarks)).
 - `e2e:stack`: the full-stack test, `playwright test -c playwright.stack.config.ts` (see
   [The full-stack test](#the-full-stack-test)).
@@ -194,7 +195,8 @@ Run each with `npm --prefix web run <script>`:
 A fresh clone or worktree installs the packages with `npm --prefix web ci`.
 `tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen`,
 then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/package-lock.json`
-changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first worktree downloads it. Orbit verifies the app with
+changes; in Orbit's habitat each worktree downloads its own Chromium, as its setup and its checks run
+in containers that share only the worktree. Orbit verifies the app with
 five task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
 `Web types (tsc)`, `Web protocol types`, `Web tests with 100% coverage` and
 `Web browser tests (Playwright)`; Biome and tsc cover

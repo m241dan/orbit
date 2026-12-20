@@ -1109,6 +1109,21 @@ def test_the_toolchain_cleans_apts_lists_and_npms_cache_with_chromiums_libraries
     assert "rm -rf /var/lib/apt/lists/* /root/.npm" in found[0]
 
 
+@pytest.mark.parametrize("stage", ["toolchain", "orbit-tools"])
+def test_a_habitats_stage_has_apt_fetch_over_https_before_its_first_update(stage: str) -> None:
+    runs = stage_runs(named_stage(CONTAINERFILE, stage).body)
+    updating = next(run for run in runs if "apt-get update" in run)
+    before, _, _ = updating.partition("apt-get update")
+    assert "s|http://deb.debian.org|https://deb.debian.org|g" in before
+
+
+def test_the_toolchain_keeps_playwrights_browser_in_the_worktree() -> None:
+    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    assert "PLAYWRIGHT_BROWSERS_PATH=0" in [
+        step.arguments.strip() for step in steps if step.keyword == "ENV"
+    ]
+
+
 def test_the_final_stage_takes_only_orbits_bundle_from_another_stage() -> None:
     assert final_sources(CONTAINERFILE) == {"orbit-bundle"}
 

@@ -1299,7 +1299,11 @@ def test_orbits_habitat_is_its_toolchain_stage(config_dir: Path) -> None:
     assert habitat is not None
     assert habitat.dockerfile == "deploy/Containerfile"
     assert habitat.target == "toolchain"
-    assert habitat.allowed_hosts == ("cdn.playwright.dev",)
+    assert habitat.allowed_hosts == (
+        "cdn.playwright.dev",
+        "release-assets.githubusercontent.com",
+        "storage.googleapis.com",
+    )
 
 
 ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit")

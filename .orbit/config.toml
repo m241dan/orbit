@@ -143,11 +143,12 @@ command = ["sh", "tools/setup-worktree.sh"]
 watch = ["uv.lock", "web/package-lock.json"]
 
 # The container image the project's work will run in, built from its own Dockerfile.
-# Orbit's toolchain stage, reaching Playwright's CDN for headless Chromium beyond the registries.
+# Orbit's toolchain stage, reaching beyond the registries Playwright's CDN, which redirects to
+# storage.googleapis.com for headless Chromium, and GitHub's release files, for podman-remote.
 [habitat]
 dockerfile = "deploy/Containerfile"
 target = "toolchain"
-allowed_hosts = ["cdn.playwright.dev"]
+allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com", "storage.googleapis.com"]
 # More paths whose changes rebuild the habitat, beside lockfiles, its Dockerfile and tool versions.
 # inputs = []
 # Mount the runner's test Podman into check containers, for tests needing a real one; Orbit's only.

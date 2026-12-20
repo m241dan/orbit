@@ -22,7 +22,7 @@ while uncommented (see [`.orbit/config.toml`](project-config.md)). Orbit's own
 [`.orbit/config.toml`](../../.orbit/config.toml) is the worked example: the reference with orbit's
 twelve task checks, its Benchmarks and Web benchmarks steps in the `bench` check set and its full-stack test in the `stack` set, each run by its trigger, the `stack-report` trigger reporting a failed run to the `tests-reviewer`, and its setup (`sh tools/setup-worktree.sh`, syncing Python's and the
 web app's packages and fetching headless Chromium) and its `[habitat]` (`deploy/Containerfile`'s
-`toolchain` stage, reaching `cdn.playwright.dev`) filled in, and its `[triggers.knowledge-review]`
+`toolchain` stage, reaching the hosts Chromium and `podman-remote` download from) filled in, and its `[triggers.knowledge-review]`
 firing every 30 landings (`every = 30`), under its own comments on why.
 
 ## `orbit init`

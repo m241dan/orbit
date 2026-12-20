@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- Orbit's own habitat builds and passes its checks behind the gateway's proxy ([Hosting in a container](serving/container.md), [`.orbit/config.toml`](configuration/project-config.md)): the `toolchain` and `orbit-tools` stages fetch Debian's packages over `https`; `allowed_hosts` adds `release-assets.githubusercontent.com` and `storage.googleapis.com`, which GitHub's release downloads and Playwright's CDN redirect to; and `toolchain` sets `PLAYWRIGHT_BROWSERS_PATH=0`, so the Chromium the setup fetches stays in the worktree for the checks, each in a container of its own ([The web app's code](development/web-frontend.md)).
 - Orbit's own [knowledge review](plans/00087-feature-knowledge-review-every-200.md) fires every 30 landings of planned or manual tasks instead of 200, about every 200 commits once their reviews' fixes are counted ([`.orbit/config.toml`](configuration/project-config.md)). The knowledge sweep still fires every 50.
 - `TaskPairs` no longer has the test-only `has_landed_sides`: `LandingParts` carries `make_landings`, how `TaskPairs` builds its `PairLandings` (`build_landings` by default), so a test records the landings it builds and asks them. Behaviour is unchanged.
 - `PairStore.find_pairs_of_workspace` requires its states ([Paired tasks](habitats/pairs.md#storage)): its any-state mode is gone, so a workspace's pairs in every state are read only through `find_versioned_pairs_of_workspace`. Behaviour is unchanged.

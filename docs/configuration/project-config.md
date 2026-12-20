@@ -71,8 +71,10 @@ allowed_hosts = ["cdn.playwright.dev"]
 `allowed_hosts` when it isn't a plain host name of letters, digits, `-` and `.`, with no scheme,
 port or path (`'x.com:443' isn't a host name, without a scheme, port or path`), and an unknown
 key such as `habitat.foo`. Orbit's own file sets `dockerfile = "deploy/Containerfile"`,
-`target = "toolchain"`, `allowed_hosts = ["cdn.playwright.dev"]`, the one host its setup
-downloads from beyond the public registries (Playwright's browsers), and `test_podman = true`.
+`target = "toolchain"`, `allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com",
+"storage.googleapis.com"]`, the hosts its build and setup download from beyond the public registries
+(Playwright's CDN, which redirects to `storage.googleapis.com` for Chromium, and where GitHub keeps
+the release files `podman-remote` comes from), and `test_podman = true`.
 
 Beside `fix_attempts` at the top of the file, `habitat_attempts` (default 3, at least 1; `0` is
 refused, `habitat_attempts: Input should be greater than or equal to 1`) is how many proposals

@@ -40,7 +40,8 @@ FROM node:24-bookworm-slim AS node
 
 FROM python:3.14-slim AS toolchain
 
-RUN apt-get update \
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends git curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -50,10 +51,13 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 # The system libraries Playwright's headless Chromium needs, for the web app's browser tests, from
-# the Playwright web/package.json pins. Only the libraries: the browser itself goes in each user's
-# ~/.cache/ms-playwright, which the worktree setup fills.
+# the Playwright web/package.json pins. Only the libraries: the worktree setup fetches the browser
+# itself.
 RUN npm exec --yes -- playwright@1.65.2 install-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
+# The browser goes in web/node_modules rather than a home: a habitat's setup and checks each run in
+# a container of their own, sharing only the checkout.
+ENV PLAYWRIGHT_BROWSERS_PATH=0
 
 # podman-remote, the static build from Podman's releases, for the tests that need a real Podman:
 # pinned at the minor version of the Podman it talks to (the runner's quay.io/podman/stable), and
@@ -79,7 +83,8 @@ RUN set -eu; \
 
 FROM python:3.14-slim AS orbit-tools
 
-RUN apt-get update \
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
