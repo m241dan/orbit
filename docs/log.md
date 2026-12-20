@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- `PairLandings` looks up a side's lane once when deciding whether it gets an integration or landing fix, or counts as served with no work parked on a reopen: `_find_parked_lane` returns the lane only when it's served with work parked for the side. Behaviour is unchanged.
 - A contract revision that escalates a pair forgets its landed sides ([Paired tasks](habitats/pairs.md)): `TaskPairs.revise` calls the new `PairLandings.forget` as it saves the pair escalated, so a pair whose provider landed and whose consumer's landing was refused no longer stays remembered for `orbit serve`'s lifetime once its sides are given up. `TaskPairs.has_landed_sides` answers as `PairLandings`' does.
 - [Habitat settings](habitats/settings.md) no longer says `mcp_listen` applies with `enabled` on, and `deploy/config.example.toml`'s `[habitats]` block no longer calls habitats experimental and off or carries `# enabled = true`, which would stop the backend if uncommented.
 - [Habitats on the wire](protocol/habitats.md#work-before-a-proven-habitat) says `FireTrigger` before a proven habitat is allowed only for a trigger queuing only the exempt roles' tasks that is neither a review's nor one that runs checks, as `is_exempt_trigger` decides, so a checks-only trigger no longer reads as exempt.

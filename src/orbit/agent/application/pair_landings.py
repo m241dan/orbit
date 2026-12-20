@@ -238,14 +238,19 @@ class PairLandings:
             await self._save(pair)
         await self.note_parked(pair.provider)
 
+    def _find_parked_lane(self, ref: TaskRef) -> PairLane | None:
+        """The lane of ``ref``, if it's served with work parked for ``ref``; none otherwise."""
+        lane = self._find_lane(ref)
+        return lane if lane is not None and lane.is_parked(ref.task_id) else None
+
     def _is_parked_in_lane(self, ref: TaskRef) -> bool:
         """Whether ``ref``'s lane is served with work parked for it."""
-        lane = self._find_lane(ref)
-        return lane is not None and lane.is_parked(ref.task_id)
+        return self._find_parked_lane(ref) is not None
 
     def _is_served_unparked(self, ref: TaskRef) -> bool:
         """Whether ``ref``'s lane is served with no work parked for it, as once it landed."""
-        return self._find_lane(ref) is not None and not self._is_parked_in_lane(ref)
+        lane = self._find_lane(ref)
+        return lane is not None and not lane.is_parked(ref.task_id)
 
     async def close(self) -> None:
         """Stop every pair's check and landing, and wait for them to end."""
@@ -426,8 +431,8 @@ class PairLandings:
         if await self._move(pair, "working") is None:
             return
         for ref in (pair.provider, pair.consumer):
-            lane = self._find_lane(ref)
-            if lane is not None and self._is_parked_in_lane(ref):
+            lane = self._find_parked_lane(ref)
+            if lane is not None:
                 await lane.queue_fix(ref.task_id, word_integration_fix(failed, ref.workspace_id))
 
     async def _land(self, pair: TaskPair) -> None:
@@ -496,8 +501,8 @@ class PairLandings:
         the reason needs one, as a conflict or a failed recheck does, so it parks again; a
         halt or a hold on merges needs none, as its lane tells the pair it's parked again once
         they lift."""
-        lane = self._find_lane(ref)
-        if lane is not None and self._is_parked_in_lane(ref) and is_mended_by_fix(reason):
+        lane = self._find_parked_lane(ref)
+        if lane is not None and is_mended_by_fix(reason):
             await lane.queue_fix(ref.task_id, word_landing_fix(reason))
 
     async def _move_through(self, pair: TaskPair, states: tuple[PairState, ...]) -> TaskPair | None:
