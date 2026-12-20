@@ -1,7 +1,8 @@
 /**
  * The real stack the full-stack journey runs against: a throwaway git repository served by
- * `orbit serve`, its agents played by `tests/fake_claude.py`, and `orbit web` serving a build of
- * the app in front of it, each in a temp dir removed as the stack stops.
+ * `orbit serve`, its agents played by `tests/fake_claude.py` through the stand-in runner of
+ * `tests/local_runner.py`, and `orbit web` serving a build of the app in front of it, each in a
+ * temp dir removed as the stack stops.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -59,6 +60,7 @@ interface Dirs {
   readonly config: string;
   readonly bin: string;
   readonly assets: string;
+  readonly runner: string;
 }
 
 const SESSION_ID = "6f1c2a52-0d6e-4c1b-9a43-2b8e3f7d9c10";
@@ -110,6 +112,7 @@ function makeDirs(): Dirs {
     config: join(root, "config"),
     bin: join(root, "bin"),
     assets: join(root, "assets"),
+    runner: join(root, "runner.sock"),
   };
   for (const dir of [dirs.repo, dirs.state, dirs.config, dirs.bin]) {
     mkdirSync(dir, { mode: 0o700 });
@@ -144,6 +147,12 @@ function makeClaude(dirs: Dirs): void {
   chmodSync(claude, 0o700);
 }
 
+/** Point orbit's runner, in `dirs.config`'s `config.toml`, at the stand-in's socket. */
+function makeConfig(dirs: Dirs): void {
+  const runner = JSON.stringify(`unix://${dirs.runner}`);
+  writeFileSync(join(dirs.config, "config.toml"), `[habitats]\nrunner = ${runner}\n`);
+}
+
 /** Build the app into `dirs.assets`. */
 function buildApp(dirs: Dirs): void {
   execFileSync("npx", ["vite", "build"], {
@@ -153,11 +162,11 @@ function buildApp(dirs: Dirs): void {
   });
 }
 
-/** Start `uv run orbit <args>` as `name`, leading its own process group, logging to the root. */
+/** Start `uv run <args>` as `name`, leading its own process group, logging to the root. */
 function startServer(dirs: Dirs, name: string, args: readonly string[]): Server {
   const log = join(dirs.root, `${name}.log`);
   const out = openSync(log, "w");
-  const child = spawn("uv", ["run", "orbit", ...args], {
+  const child = spawn("uv", ["run", ...args], {
     cwd: REPO_ROOT,
     env: serverEnv(dirs),
     detached: true,
@@ -238,9 +247,20 @@ async function awaitReady(url: string): Promise<void> {
   }
 }
 
+/** Start the stand-in runner, serving `LocalRuntime` on `dirs.runner`. */
+function startRunner(dirs: Dirs): Server {
+  return startServer(dirs, "runner", ["python", "-m", "tests.local_runner", dirs.runner]);
+}
+
+/** Wait for the stand-in runner (`server`) to say it answers on its socket. */
+async function readyRunner(server: Server): Promise<void> {
+  await readyLine(server, /(Stand-in runner listening on) /);
+}
+
 /** Start `orbit serve` on `dirs`, serving the repository on a port the system chooses. */
 function startServe(dirs: Dirs): Server {
   return startServer(dirs, "orbit-serve", [
+    "orbit",
     "serve",
     "--no-usage",
     "--add",
@@ -266,6 +286,7 @@ async function readyServe(server: Server): Promise<string> {
 /** Start `orbit web` on `dirs`, relaying to `upstream`, on a port the system chooses. */
 function startWeb(dirs: Dirs, upstream: string): Server {
   return startServer(dirs, "orbit-web", [
+    "orbit",
     "web",
     "--connect",
     upstream,
@@ -308,9 +329,12 @@ function withOutput(error: unknown, servers: readonly Server[]): Error {
 
 /**
  * Start the servers on `dirs`, adding each to `servers` as it starts, so a failure stops it and
- * reports its output; the URL `orbit web` serves the app at, once both are ready.
+ * reports its output; the URL `orbit web` serves the app at, once all are ready.
  */
 async function startServers(dirs: Dirs, servers: Server[]): Promise<string> {
+  const runner = startRunner(dirs);
+  servers.push(runner);
+  await readyRunner(runner);
   const serve = startServe(dirs);
   servers.push(serve);
   const upstream = await readyServe(serve);
@@ -329,6 +353,7 @@ export async function startStack(): Promise<void> {
   try {
     makeRepo(dirs);
     makeClaude(dirs);
+    makeConfig(dirs);
     buildApp(dirs);
     const url = await startServers(dirs, servers);
     const stack: Stack = { root: dirs.root, url, servers };

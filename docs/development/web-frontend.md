@@ -392,7 +392,13 @@ new temp dir, `orbit-e2e-stack-*`:
   with a commit identity in `GIT_AUTHOR_*` and `GIT_COMMITTER_*`;
 - a `claude` first on `PATH` that runs `tests/fake_claude.py` with a scenario whose every turn
   replies `Hello from the stand-in planner.` in `claude`'s stream-json shapes;
+- a `config.toml` in the config directory whose `[habitats] runner` is
+  `unix://<temp dir>/runner.sock`;
 - a build of the app in its own assets dir (`vite build` with `ORBIT_WEB_OUT`);
+- the stand-in runner, `uv run python -m tests.local_runner <temp dir>/runner.sock`: the runner's
+  own server answering through `LocalRuntime` (see
+  [Tests on the habitat path](habitat-path-tests.md#the-full-stack-tests-runner)), so the
+  planner's turn runs the stand-in `claude` here, waited on until it says it's listening;
 - `uv run orbit serve --no-usage --add <repo> --port 0` with `--state-dir` and `--config-dir`
   (and `ORBIT_STATE_DIR` and `ORBIT_CONFIG_DIR`), its URL read from its `Serving at` line, then
   waited on until `/readyz` passes;
@@ -401,9 +407,9 @@ new temp dir, `orbit-e2e-stack-*`:
 
 Each server runs in its own process group with its output in a log in the temp dir, and each
 wait is bounded (90 seconds to be ready). Its global teardown (`globalTeardown.ts`) stops `orbit
-web`, then `orbit serve`, with SIGINT, kills a group still running after 15 seconds, and removes
+web`, then `orbit serve`, then the runner, with SIGINT, kills a group still running after 15 seconds, and removes
 the temp dir, pass or fail. A setup that fails stops what it started and removes the temp dir
-too, failing with both servers' output; a journey that fails gets that output attached to its
+too, failing with each started server's output; a journey that fails gets that output attached to its
 report.
 
 The journey, `e2e-stack/stack.spec.ts`, picks the workspace, starts a `New session` named `e2e`,

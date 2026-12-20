@@ -1,13 +1,15 @@
 ---
 type: concept
 title: Tests on the habitat path
-description: How the suite runs agents and steps in habitats, through LocalRuntime, the local stand-in HabitatRuntime, and a habitat seeded proven, the shared factories that build hosts, desks and backends that way, the contract tests the runtimes share, and the CLI's stand-in runner.
+description: How the suite runs agents and steps in habitats, through LocalRuntime, the local stand-in HabitatRuntime, and a habitat seeded proven, the shared factories that build hosts, desks and backends that way, the contract tests the runtimes share, the CLI's stand-in runner, and the stand-in runner process the full-stack test starts.
 covers:
   - tests/local_runtime.py
   - tests/habitat_path.py
   - tests/agent_fakes.py
   - tests/test_habitat_runtime_contract.py
   - tests/test_local_runtime.py
+  - tests/local_runner.py
+  - tests/test_local_runner.py
 ---
 
 # Tests on the habitat path
@@ -59,3 +61,14 @@ itself too; a host it gives no habitat checkouts is a plain directory's, whose w
 Every command that runs agents asks the runner first, and exits when none answers. An autouse
 fixture in `tests/conftest.py` has the CLI reach its runner through a fresh `LocalRuntime`, so
 every CLI test starts; the tests of the runner check put the real `RunnerClient` back.
+
+## The full-stack test's runner
+
+The web app's full-stack test runs a real `orbit serve`, which finds its runner over a socket
+rather than through the autouse fixture. `tests/local_runner.py` is that runner, run as
+`uv run python -m tests.local_runner <socket>`: the runner's own server, `serve_runner`, with a
+`LocalPodmanRunner` that hands each request to a fresh `LocalRuntime`, so containers are only
+records and their commands, the planner's stand-in `claude` among them, run on the machine with
+the runner's `PATH`. It answers a `capacity` with `LOCAL_CAPACITY`, leaves the registries alone,
+prints `Stand-in runner listening on <socket>` once it answers, and runs until interrupted.
+`tests/test_local_runner.py` drives it through the real `RunnerClient`.
