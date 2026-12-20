@@ -137,4 +137,6 @@ its first to end before the work queued runs, which is judged then; it does so e
 announcing the ownership failed, so the queued work never runs unjudged. A detection that closing
 stops, before or after it starts, ends those waits too. A work command whose wait ends once orbit
 is closing is refused `invalid` with `Orbit is stopping.`, and one whose wait ends while a storage
-halt is under way is refused `storage_failed`, as each would have been had it arrived then.
+halt is under way is refused `storage_failed`, as each would have been had it arrived then. A
+takeover whose wait ends so is refused the same way, and runs none of its queued work, which stays
+queued: the next work command handled, once a halt lifts, runs it first.

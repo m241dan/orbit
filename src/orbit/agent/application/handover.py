@@ -40,7 +40,9 @@ class HandoverParts:
     ``publish_catalog``, which sends every listening connection the catalog, ``recover``, which
     imports the fallback files the owner left and returns notes on them, ``recount``, which
     reads the repository's super review count and the holds on merges kept again, ``detect``,
-    which starts detecting the habitat and waits for its first detection to end, ``kick``,
+    which starts detecting the habitat and waits for its first detection to end,
+    ``check_modes``, which refuses the ``TakeOwnership`` once closing or while the session is
+    halted, as a work command sent directly is refused after its own wait, ``kick``,
     which starts the reviews waiting, ``start_schedules``, which starts firing the
     ``schedule`` triggers, as the owner's opening would, and ``start_owned``, which starts the
     background work only the owner does: keeping the copies and detecting the habitat."""
@@ -53,6 +55,7 @@ class HandoverParts:
     recover: Callable[[], Awaitable[Sequence[str]]]
     recount: Callable[[], Awaitable[None]]
     detect: Callable[[], Awaitable[None]]
+    check_modes: Callable[[TakeOwnership], None]
     kick: Callable[[], None]
     start_schedules: Callable[[], None]
     start_owned: Callable[[], None]
@@ -71,8 +74,13 @@ class Handover:
     announcing failing otherwise is reported the same way, the rest
     of the announcement skipped. It then detects the habitat, waiting for its first detection
     to end, so the work queued is judged by the habitat stored, and runs that work, in order,
-    even if announcing the ownership failed; and it kicks the reviews waiting and starts the
-    schedules even if detecting the habitat or running the queued work fails.
+    even if announcing the ownership failed; but if orbit began closing or the session was
+    halted meanwhile, ``check_modes``' refusal propagates instead, as it does for a work command
+    sent directly, and the work stays queued, for the next command once owning to run. It
+    kicks the reviews waiting and starts the schedules and the owner's background work even if
+    detecting the habitat or running the queued work fails or is refused; once closing, those
+    start nothing, as the host's ``kick`` and ``start_schedules`` check for closing and what
+    ``start_owned`` starts was closed already.
     """
 
     def __init__(self, parts: HandoverParts) -> None:
@@ -80,7 +88,8 @@ class Handover:
 
     async def answer(self, command: TakeOwnership, command_id: str) -> None:
         """Answer the offer of the repository: own it, if ``command`` takes it, and run the work
-        queued for ``command_id``; refused when no offer is open."""
+        queued for ``command_id``; refused when no offer is open, and, once owning, if closing or
+        halted by the time the habitat is detected."""
         self._parts.offer.answer(command.take)
         if not command.take:
             await self._parts.events.put(OwnershipDeclined())
@@ -92,16 +101,18 @@ class Handover:
         finally:
             # Owned even if announcing it failed, and no offer comes again to run the queue.
             try:
-                await self._run_queued(command_id)
+                await self._run_queued(command, command_id)
             finally:
                 self._parts.queue.taken()
 
-    async def _run_queued(self, command_id: str) -> None:
-        """Detect the habitat and run the work queued for ``command_id``, then kick the reviews
-        waiting and start the schedules and the owner's background work, even if detecting the
-        habitat or running the queued work fails."""
+    async def _run_queued(self, command: TakeOwnership, command_id: str) -> None:
+        """Detect the habitat and run the work queued for ``command_id``, unless ``command`` is
+        refused by then, then kick the reviews waiting and start the schedules and the owner's
+        background work, even if detecting the habitat or running the queued work fails."""
         try:
             await self._parts.detect()
+            # Closing or a halt may have begun during the wait.
+            self._parts.check_modes(command)
             await self._parts.queue.own(command_id)
         finally:  # After the queued work, so its tasks get agents first, even if it fails.
             self._parts.kick()

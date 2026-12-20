@@ -1226,6 +1226,7 @@ class WorkspaceHost:
             self._recover,
             self._reread_saved,
             self._detect_owned,
+            self._check_modes,
             self._kick_lanes,
             self._start_schedules if opens_session else lambda: None,
             # Offers open only once start_background has started the takeover.

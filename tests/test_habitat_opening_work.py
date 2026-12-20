@@ -11,7 +11,7 @@ from typing import Any, Literal
 from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.ports import StoreFailed, TreeFailed
-from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
 from orbit.agent.domain.habitats import HabitatRecord, detect_habitat
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.refusals import STOPPING
@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     FakeLock,
     FakeStore,
     FakeTree,
+    ScriptedLauncher,
     claims_done,
     events_until,
     greeted,
@@ -202,6 +203,46 @@ async def test_taking_the_repository_over_detects_the_habitat_before_its_queued_
 
     assert before == []
     assert [launch.agent.role for launch in launcher.launches] == ["coder"]
+
+
+async def take_over_held() -> tuple[
+    WorkspaceHost, ScriptedLauncher, HeldTree, asyncio.Future[None]
+]:
+    """A read-only session with a ``RunTasks`` queued, its launcher and its tree, and the
+    ``TakeOwnership`` sent, held in the habitat's detection."""
+    lock = FakeLock()
+    tree = HeldTree()
+    session, _, launcher = session_for(claims_done, owner=OWNER, lock=lock, tree=tree)
+    await send(session, RunTasks())
+    lock.free = True
+    await events_until(session, offered)
+    taking = asyncio.ensure_future(send(session, TakeOwnership(take=True)))
+    await asyncio.wait_for(tree.listing.wait(), 5)
+    return session, launcher, tree, taking
+
+
+async def test_taking_over_as_the_session_closes_runs_none_of_the_queued_work() -> None:
+    session, launcher, tree, taking = await take_over_held()
+    await session.close()
+    tree.gate.set()
+    await asyncio.wait_for(taking, 5)
+    await quiet_within(0.05)
+
+    assert launcher.launches == []
+    assert session._commands.queued == (RunTasks(),)
+
+
+async def test_taking_over_as_a_storage_halt_begins_leaves_the_queued_work_queued() -> None:
+    session, launcher, tree, taking = await take_over_held()
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
+    tree.gate.set()
+    await asyncio.wait_for(taking, 5)
+    await quiet_within(0.05)
+    queued = session._commands.queued
+    await session.close()
+
+    assert launcher.launches == []
+    assert queued == (RunTasks(),)
 
 
 async def test_taking_over_as_the_session_closes_waits_for_no_detection() -> None:

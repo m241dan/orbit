@@ -633,13 +633,15 @@ async def test_the_queued_work_does_not_start_once_recovering_on_taking_over_hal
     await events_until(session, offered)
 
     await send(session, TakeOwnership(take=True))
-    events = await events_until(session, lambda event: event == ACCEPTED)
+    events = await events_until(session, lambda event: isinstance(event, CommandRefused))
+    queued = session._commands.queued
     await session.close()
 
-    errors = [event for event in events if isinstance(event, ErrorOccurred)]
-    assert errors and all(error.code == STORAGE_FAILED for error in errors)
+    refusal = events[-1]
+    assert isinstance(refusal, CommandRefused) and refusal.code == STORAGE_FAILED
     assert launcher.launches == []
     assert tasks_of(session).board.tasks[0].status == "pending"
+    assert queued == (RunTasks(),)
 
 
 async def test_declining_the_offer_recovers_nothing() -> None:
