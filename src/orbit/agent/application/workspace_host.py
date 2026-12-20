@@ -165,7 +165,7 @@ from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import merging_lane, review_lane, task_lanes
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
-from orbit.agent.domain.run_images import DetectionPhase, find_detected_refusal
+from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, find_work_refusal
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.storage import StorageSettings
@@ -210,7 +210,7 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
-from orbit.protocol.habitats import NOT_A_REPOSITORY, NOTHING_AWAITING, WorkRefusal
+from orbit.protocol.habitats import NOTHING_AWAITING, WorkRefusal
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry, current_span
 
 
@@ -265,6 +265,12 @@ def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
     checkouts, if there are any; none otherwise."""
     made = parts.habitat_checkouts
     return None if made is None else NumberedCheckouts(made.checkouts, parts.workspace_id)
+
+
+def _find_workspace_kind(parts: HostParts) -> WorkspaceKind:
+    """What the ``parts``' workspace is: a git repository when they have habitat checkouts,
+    which Entry makes only in one; else a plain directory."""
+    return "directory" if parts.habitat_checkouts is None else "repository"
 
 
 NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
@@ -561,6 +567,7 @@ class WorkspaceHost:
         self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
         self._habitat_checkouts = _make_habitat_checkouts(parts)
+        self._workspace_kind = _find_workspace_kind(parts)
         self._builder = self._make_habitat_builder(parts)
         self._rebuilds = self._make_habitat_rebuilds(parts)
         self._proposals = self._make_habitat_proposals(parts)
@@ -723,17 +730,16 @@ class WorkspaceHost:
 
     def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
         """Why work of ``role``, or of every role but those exempt when none is named, may not
-        start: always in a workspace that isn't a git repository, which has no habitat
-        checkouts; else as :func:`~orbit.agent.domain.run_images.find_detected_refusal` says of
-        the habitat's detection phase and record, never until the detection starts, as on a
-        read-only orbit, whose work is queued and judged as it runs once this orbit owns the
-        repository and has detected it; never without agents, whose own refusals say why
-        nothing runs."""
-        if self._desk is None:
-            return None
-        if self._habitat_checkouts is None:
-            return NOT_A_REPOSITORY
-        return find_detected_refusal(role, self._habitat.phase, self._habitat.record)
+        start, as :func:`~orbit.agent.domain.run_images.find_work_refusal` says of the
+        workspace's kind, whether it has a desk, and the habitat's detection phase and
+        record."""
+        return find_work_refusal(
+            role,
+            self._habitat.record,
+            self._workspace_kind,
+            "no desk" if self._desk is None else "desk",
+            self._habitat.phase,
+        )
 
     async def _wait_changed(self) -> None:
         """Publish the work lane's pause and save the session, as its wait for the habitat

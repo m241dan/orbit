@@ -118,7 +118,13 @@ The reasons are `HABITAT_NOT_READY` (`habitat-not-ready`) and `NOT_A_REPOSITORY`
 (`not-a-repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
 and coded by `find_work_refusal_code` there; the backend's `find_work_refusal` and `refuse_work`,
 in `orbit.agent.domain.run_images`, use them, and a verification step that can't run for want of
-a proven habitat, or in a plain directory, fails with the same words.
+a proven habitat, or in a plain directory, fails with the same words. `find_work_refusal` is the
+one rule, taking the role, the habitat record, the workspace's kind (`repository` or
+`directory`), whether it has a desk (`desk` or `no desk`) and the first detection's
+`DetectionPhase`, in that order of precedence: no desk refuses nothing, a plain directory
+refuses every role, and a repository refuses nothing until its detection starts. The host only
+gathers those, its workspace kind derived once from whether Entry gave it habitat checkouts,
+which it does only in a git repository.
 
 The habitat is judged by the record its detection holds, which the workspace's first detection
 reads from the store as the orbit owning the repository opens it. A work command sent before that

@@ -43,17 +43,9 @@ WorkspaceKind = Literal["repository", "directory"]
 """What a workspace is: a git repository, whose habitat is built from a mirror of it, or a plain
 directory, where no habitat can be."""
 
-
-def find_work_refusal(
-    role: str | None, record: HabitatRecord | None, workspace: WorkspaceKind
-) -> WorkRefusal | None:
-    """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named, is
-    refused in a ``workspace`` whose habitat ``record`` keeps, ``None`` if none is detected yet:
-    every role's in a plain directory; else as :func:`check_habitat_ready` says; none if it may
-    start."""
-    if workspace == "directory":
-        return NOT_A_REPOSITORY
-    return None if check_habitat_ready(role, record) is None else HABITAT_NOT_READY
+DeskPresence = Literal["desk", "no desk"]
+"""Whether a workspace has agents to run its work: a desk, or none, whose own refusals say why
+nothing runs."""
 
 
 class DetectionPhase(Enum):
@@ -65,16 +57,35 @@ class DetectionPhase(Enum):
     DETECTED = auto()
 
 
-def find_detected_refusal(
-    role: str | None, phase: DetectionPhase, record: HabitatRecord | None
+def find_work_refusal(
+    role: str | None,
+    record: HabitatRecord | None,
+    workspace: WorkspaceKind,
+    desk: DeskPresence,
+    phase: DetectionPhase,
 ) -> WorkRefusal | None:
     """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named, is
-    refused in a repository whose first habitat detection is at ``phase`` and whose habitat
-    ``record`` keeps, ``None`` if none is read yet: never until the detection starts; else as
-    :func:`find_work_refusal` says of a repository."""
-    if phase is DetectionPhase.NOT_STARTED:
+    refused in a ``workspace`` with the ``desk`` presence, whose first habitat detection is at
+    ``phase`` and whose habitat ``record`` keeps, ``None`` if none is read yet: never without a
+    desk; every role's in a plain directory; else never until the detection starts, as on a
+    read-only orbit, whose work is judged as it runs; else as :func:`check_habitat_ready` says;
+    none if it may start."""
+    if desk == "no desk":
         return None
-    return find_work_refusal(role, record, "repository")
+    if workspace == "directory":
+        return NOT_A_REPOSITORY
+    return _find_repository_refusal(role, record, phase)
+
+
+def _find_repository_refusal(
+    role: str | None, record: HabitatRecord | None, phase: DetectionPhase
+) -> WorkRefusal | None:
+    """Why work of ``role`` is refused in a repository whose first habitat detection is at
+    ``phase`` and whose habitat ``record`` keeps: never until the detection starts; else as
+    :func:`check_habitat_ready` says."""
+    if phase is DetectionPhase.NOT_STARTED or check_habitat_ready(role, record) is None:
+        return None
+    return HABITAT_NOT_READY
 
 
 def find_no_refusal(role: str | None) -> WorkRefusal | None:

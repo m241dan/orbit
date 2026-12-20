@@ -299,7 +299,9 @@ async def test_an_unpaired_task_lands_while_its_workspaces_paired_task_is_held()
     assert hold == MergeHold(set=paired.pair.id, commit=hold.commit, reason=PAIR_INTEGRATION)
     await outcome_of(paired.api_connection, AddTask(task=TaskSpec(prompt="Tidy the README.")))
     await outcome_of(paired.api_connection, RunTasks())
-    await eventually(lambda: pods.landings == ["api"], timeout=WAIT)
+    await eventually(
+        lambda: pods.landings == ["api"] and len(merged(pods.api_store)) == 1, timeout=WAIT
+    )
 
     [unpaired] = merged(pods.api_store)
     assert unpaired != paired.pair.provider.task_id
