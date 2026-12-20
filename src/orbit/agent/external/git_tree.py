@@ -26,7 +26,9 @@ from orbit.agent.application.ports import (
     Merge,
     Replay,
     Restore,
+    RunSetup,
     SetAside,
+    SetupRunners,
     TreeFailed,
 )
 from orbit.agent.domain.checks import Setup
@@ -73,6 +75,21 @@ async def run_setup(command: Sequence[str], cwd: Path) -> tuple[bool, str]:
     except OSError as error:
         raise TreeFailed(start_failure(command, cwd, error)) from error
     return returncode == 0, output.decode(errors="replace").strip()
+
+
+async def run_setup_beside_orbit(setup: Setup, path: str) -> str | None:
+    """Run ``setup`` in the tree at ``path`` as a process of orbit's own; returns why it failed,
+    none once it's done.
+
+    Raises ``TreeFailed`` when it can't be started.
+    """
+    ok, output = await run_setup(setup.command, Path(path))
+    return None if ok else output
+
+
+BESIDE_ORBIT = SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit)
+"""Setups run as orbit's own processes, until a workspace's host says where its habitat runs
+them."""
 
 
 def _fingerprint(setup: Setup, path: Path) -> str:
@@ -360,8 +377,9 @@ async def set_up_tree(
     path: Path,
     read_stamp: Callable[[], str | None],
     write_stamp: Callable[[str], None],
+    run: RunSetup,
 ) -> None:
-    """Run ``setup``, if there is one, in the tree at ``path``, unless the digest
+    """Run ``setup``, if there is one, with ``run`` in the tree at ``path``, unless the digest
     ``read_stamp`` gives says it ran with the same command and watched files; then record it
     with ``write_stamp``. Each is called in a thread, and raises ``TreeFailed`` when it can't
     read or record the digest."""
@@ -370,9 +388,9 @@ async def set_up_tree(
     digest = await asyncio.to_thread(_fingerprint, setup, path)
     if await asyncio.to_thread(read_stamp) == digest:
         return
-    ok, output = await run_setup(setup.command, path)
-    if not ok:
-        raise TreeFailed(f"Setting up the coder's tree failed: {output}")
+    why = await run(setup, str(path))
+    if why is not None:
+        raise TreeFailed(f"Setting up the coder's tree failed: {why}")
     await asyncio.to_thread(write_stamp, digest)
 
 
@@ -559,6 +577,7 @@ class GitCoderTree:
     def __init__(self, root: str, setup: Setup | None = None) -> None:
         self._root = Path(root)
         self.setup = setup
+        self.setup_runners = BESIDE_ORBIT
         self.branch = BRANCH
         self._started = False
         self._base: str | None = None
@@ -579,7 +598,11 @@ class GitCoderTree:
         await catch_up(path, await self._clean_base(path), str(self._base))
         stamp = await self._stamp()
         await set_up_tree(
-            self.setup, path, partial(_read_stamp, stamp), partial(_write_stamp, stamp)
+            self.setup,
+            path,
+            partial(_read_stamp, stamp),
+            partial(_write_stamp, stamp),
+            self.setup_runners.tree,
         )
         return str(path)
 
@@ -760,9 +783,9 @@ class GitCoderTree:
         """Run the setup, if there is one, in the copy at ``path``."""
         if self.setup is None:
             return
-        ok, output = await run_setup(self.setup.command, path)
-        if not ok:
-            raise TreeFailed(f"Setting up the copy at {path} failed: {output}")
+        why = await self.setup_runners.copy(self.setup, str(path))
+        if why is not None:
+            raise TreeFailed(f"Setting up the copy at {path} failed: {why}")
 
     async def drop(self, path: str) -> None:
         # Twice forced: a snapshot may be locked, as a killed ``git worktree add`` leaves it.
@@ -801,6 +824,9 @@ class GitCoderTree:
 
     def use_setup(self, setup: Setup | None) -> None:
         self.setup = setup
+
+    def use_setup_runners(self, runners: SetupRunners) -> None:
+        self.setup_runners = runners
 
     async def leftovers(self) -> list[str]:
         notes = [

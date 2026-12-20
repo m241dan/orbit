@@ -11,6 +11,7 @@ covers:
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py
   - src/orbit/agent/application/role_copies.py
+  - src/orbit/agent/application/tree_setup.py
   - src/orbit/agent/application/snapshots.py
 ---
 
@@ -56,6 +57,16 @@ prepared, and again whenever a file it watches changes. Set it in `.orbit/config
 command = ["uv", "sync", "--frozen"]
 watch = ["uv.lock"]   # rerun when any of these files change
 ```
+
+The command runs in the habitat, never beside orbit, whose image holds no project's tools: as the
+step `setup` in a fresh container from the habitat's slice, the checkout mounted writable, as the
+habitat's proof runs it, so what it installs is there for the agent and the checks
+(`make_setup_runners`, `orbit.agent.application.tree_setup`, which the workspace's host hands the
+tree with `use_setup_runners`). It holds a check slot of the open session, and its container's
+memory, and runs again if the system kills it. The copy a paired task's integration checks is set
+up the same way, under the slot that check already holds. The checkout's git config is checked
+again after it, before git runs there. A setup that fails fails the task, with `Setting up the
+coder's tree failed:` and the end of what it printed, and runs again for the next one.
 
 The sets' runs are set up with the same command first (see
 [Check sets](../verification/check-sets.md)). A landing that changes `[setup]` sets up the checkout

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.external.git_tree import GitCoderTree
 from tests.git_repo import commit_file, git
@@ -21,6 +21,22 @@ FAIL = (sys.executable, "-c", "import sys; print('no network'); sys.exit(1)")
 
 def copies_dir(repo: Path) -> Path:
     return repo / ".git" / "orbit" / "copies"
+
+
+async def test_a_copy_is_set_up_with_the_runner_given_for_copies(repo: Path) -> None:
+    ran: list[str] = []
+
+    async def run(setup: Setup, path: str) -> str | None:
+        ran.append(path)
+        return None
+
+    async def refuse(setup: Setup, path: str) -> str | None:
+        return "not a copy"
+
+    tree = GitCoderTree(str(repo), Setup(command=("orbit-no-such-command",)))
+    tree.use_setup_runners(SetupRunners(refuse, run))
+    copy = await tree.copy("HEAD")
+    assert ran == [copy]
 
 
 async def test_a_copy_is_a_writable_set_up_tree_of_the_commit_under_git(repo: Path) -> None:

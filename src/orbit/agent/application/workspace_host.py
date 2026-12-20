@@ -118,6 +118,7 @@ from orbit.agent.application.task_pairs import (
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
+from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
@@ -565,6 +566,7 @@ class WorkspaceHost:
         self._memory = self._make_memory_seat()
         self._checks = self._make_session_seat()
         self._verifier.seat = self._checks
+        self._place_setups()
         self._record_moves = self._moves_kept_in(parts.store)
         self._habitat_checkouts = _make_habitat_checkouts(parts)
         self._workspace_kind = _find_workspace_kind(parts)
@@ -814,6 +816,16 @@ class WorkspaceHost:
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
         return verifier
+
+    def _place_setups(self) -> None:
+        """Have the desk's agents' tree, if any, run its setup where the host's step images say,
+        as the named sets do, holding a check slot of the open session."""
+        tree = None if self._desk is None else self._desk.agents.tree
+        if tree is None:
+            return
+        run_step = self._verifier.verification.run_step
+        site = SetupSite(self._images, run_step, self._checks, self._events.put)
+        tree.use_setup_runners(make_setup_runners(site))
 
     def _agent_desk(self, agents: Agents | None, parts: HostParts) -> AgentDesk | None:
         """The desk launching ``agents`` for the ``parts``' workspace, in the session open,

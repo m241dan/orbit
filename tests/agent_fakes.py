@@ -55,6 +55,7 @@ from orbit.agent.application.ports import (
     Restore,
     SessionStore,
     SetAside,
+    SetupRunners,
     StepRunner,
     StoredSession,
     StoreFailed,
@@ -1131,6 +1132,7 @@ class FakeTree:
         self.copies_left: list[str] = []  # What copies() says: those it didn't make.
         self.setups: list[Setup | None] = []  # Each setup it was told to use, in order.
         self.setup: Setup | None = None
+        self.setup_runners: SetupRunners | None = None  # How it was told to run setups.
         self.failures: dict[str, Exception] = {}  # Method name -> what its next call raises.
         self.since: dict[str, list[str]] = {}  # Commit -> the subjects landed after it.
         # The (start, end) pairs landed_since() was asked for; no end is the base's head.
@@ -1293,6 +1295,9 @@ class FakeTree:
     def use_setup(self, setup: Setup | None) -> None:
         self.setups.append(setup)
         self.setup = setup
+
+    def use_setup_runners(self, runners: SetupRunners) -> None:
+        self.setup_runners = runners
 
     def _fail(self, method: str) -> None:
         """Raise the failure scripted for ``method``, if any; it fails once."""

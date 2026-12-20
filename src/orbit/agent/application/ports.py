@@ -911,6 +911,20 @@ class Checkouts(Protocol):
         ...
 
 
+RunSetup = Callable[[Setup, str], Awaitable[str | None]]
+"""Runs a setup in the tree at a path; returns why it failed, none once it's done. Raises
+:class:`TreeFailed` when it can't be started."""
+
+
+@dataclass(frozen=True)
+class SetupRunners:
+    """How a tree's setups run: its own with ``tree``, as :meth:`CoderTree.prepare` readies it,
+    and a copy's with ``copy``."""
+
+    tree: RunSetup
+    copy: RunSetup
+
+
 class CoderTree(Protocol):
     """The working tree the coding agent works in, apart from the user's checkout, and the
     branch its commits are merged into from there.
@@ -1056,6 +1070,10 @@ class CoderTree(Protocol):
 
     def use_setup(self, setup: Setup | None) -> None:
         """Set the tree up with ``setup`` from the next :meth:`prepare` on."""
+        ...
+
+    def use_setup_runners(self, runners: SetupRunners) -> None:
+        """Run the tree's setup, and its copies', with ``runners`` from now on."""
         ...
 
 

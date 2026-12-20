@@ -27,6 +27,7 @@ from orbit.agent.application.ports import (
     Replay,
     Restore,
     SetAside,
+    SetupRunners,
     TreeFailed,
 )
 from orbit.agent.domain.checks import Setup
@@ -84,7 +85,7 @@ ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 class CheckoutCoderTree:
     """The coder's tree in the checkout ``coder`` of the workspace ``workspace_id``, made by
     ``checkouts`` from its ``mirror``, reading the repository's history, snapshots and copies
-    through ``main``, the worktree tree over it, whose setup it runs.
+    through ``main``, the worktree tree over it, whose setup it runs, as that tree's runners do.
 
     The setup runs in the tree once, then whenever a file it watches changes; ``None`` skips it.
     """
@@ -116,8 +117,15 @@ class CheckoutCoderTree:
         if not keep:
             await put_aside(path, env)
         await catch_up(path, await self._clean_base(path, env), str(self._base), env)
-        await set_up_tree(self.setup, path, partial(read_stamp, path), partial(write_stamp, path))
-        await self._publish(path, env)
+        await set_up_tree(
+            self.setup,
+            path,
+            partial(read_stamp, path),
+            partial(write_stamp, path),
+            self._main.setup_runners.tree,
+        )
+        # Pinned again, as the setup had the checkout to write to, its config included.
+        await self._publish(path, await pin_config(path))
         return str(path)
 
     async def commit(self, message: str) -> bool:
@@ -235,6 +243,9 @@ class CheckoutCoderTree:
 
     def use_setup(self, setup: Setup | None) -> None:
         self.setup = setup
+
+    def use_setup_runners(self, runners: SetupRunners) -> None:
+        self._main.use_setup_runners(runners)
 
     async def leftovers(self) -> list[str]:
         found = await self._checkouts.find(self._workspace_id, NAME)

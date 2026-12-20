@@ -123,7 +123,8 @@ workspace](../storage/forgetting.md)).
 The CLI wires it: `_place_tree` in `orbit.cli.backend` builds the workspace's `GitMirror` and
 `GitCheckouts` in the store's state directory and hands them to `CheckoutCoderTree` with the
 `GitCoderTree` over the main repository, which it reads history, snapshots and copies through,
-so each repository has one tree, whose setup the checkout runs and `use_setup` changes.
+so each repository has one tree, whose setup the checkout runs, in the habitat (see
+[Where tasks run](../tasks/worktree.md#the-base-and-the-setup-command)), and `use_setup` changes.
 
 ## A checkout's `.git` is untrusted
 

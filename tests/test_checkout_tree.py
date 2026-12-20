@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import CoderTree, SetAside, TreeFailed
+from orbit.agent.application.ports import CoderTree, SetAside, SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external.checkout_tree import (
@@ -40,6 +40,11 @@ def checkout_tree(repo: Path, state: Path, setup: Setup | None = None) -> Checko
     mirror = GitMirror(state, "ws1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     return CheckoutCoderTree(GitCoderTree(str(repo), setup), mirror, checkouts, "ws1")
+
+
+async def refuse_setup(setup: Setup, path: str) -> str | None:
+    """A setup runner whose every setup fails for want of a network."""
+    return "no network"
 
 
 def log(cwd: Path, ref: str = "HEAD") -> list[str]:
@@ -640,6 +645,49 @@ async def test_setup_runs_in_the_checkout_once_and_after_a_swap(repo: Path, stat
     await tree.prepare(keep=True)
     assert (path / "ran.txt").read_text() == "x\ny\n"
     assert (path / ".git" / "coder.synced").exists()
+
+
+async def test_the_checkouts_setup_runs_with_the_runner_its_given(repo: Path, state: Path) -> None:
+    setup = Setup(command=("orbit-no-such-command",))  # It would fail beside orbit.
+    ran: list[tuple[Setup, str]] = []
+
+    async def run(setup: Setup, path: str) -> str | None:
+        ran.append((setup, path))
+        return None
+
+    tree = checkout_tree(repo, state, setup)
+    tree.use_setup_runners(SetupRunners(run, refuse_setup))
+    path = await tree.prepare(keep=False)
+    await tree.prepare(keep=False)
+
+    assert ran == [(setup, path)]
+
+
+async def test_a_setup_its_runner_says_failed_fails_the_prepare_and_runs_again(
+    repo: Path, state: Path
+) -> None:
+    tree = checkout_tree(repo, state, Setup(command=("uv", "sync")))
+    tree.use_setup_runners(SetupRunners(refuse_setup, refuse_setup))
+    for _ in range(2):
+        with pytest.raises(TreeFailed, match=r"^Setting up the coder's tree failed: no network$"):
+            await tree.prepare(keep=False)
+
+
+async def test_a_setup_that_sets_untrusted_config_is_refused_before_git_runs_again(
+    repo: Path, state: Path, tmp_path: Path
+) -> None:
+    marker, hooks = tmp_path / "ran", tmp_path / "hooks"
+    install_marker_hooks(hooks, marker)
+
+    async def tamper(setup: Setup, path: str) -> str | None:
+        git(Path(path), "config", "core.hooksPath", str(hooks))
+        return None
+
+    tree = checkout_tree(repo, state, Setup(command=("uv", "sync")))
+    tree.use_setup_runners(SetupRunners(tamper, refuse_setup))
+    with pytest.raises(TreeFailed, match=r"doesn't trust: core\.hookspath"):
+        await tree.prepare(keep=False)
+    assert not marker.exists()
 
 
 async def test_history_reads_see_the_checkouts_commits_before_they_land(
