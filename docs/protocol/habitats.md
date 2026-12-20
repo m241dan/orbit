@@ -126,8 +126,9 @@ detection has ended waits for it, so one sent as the workspace opens, as `orbit 
 its task right after attaching, is judged by the habitat stored rather than refused for a record
 not read yet. A read-only orbit detects no habitat, so it judges none: its work is taken, and
 `RunTasks` queued until it owns the repository, as without habitats. Taking the repository over
-starts the detection and waits for its first to end, with the super review count and the merge
-holds read again, before the work queued runs, which is judged then. A detection that closing
+reads the super review count and the merge holds again, then starts the detection and waits for
+its first to end before the work queued runs, which is judged then; it does so even when
+announcing the ownership failed, so the queued work never runs unjudged. A detection that closing
 stops, before or after it starts, ends those waits too. A work command whose wait ends once orbit
 is closing is refused `invalid` with `Orbit is stopping.`, and one whose wait ends while a storage
 halt is under way is refused `storage_failed`, as each would have been had it arrived then.

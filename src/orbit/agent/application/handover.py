@@ -39,7 +39,8 @@ class HandoverParts:
     owning, the ``events`` it publishes into, ``owned``, called as the repository is taken,
     ``publish_catalog``, which sends every listening connection the catalog, ``recover``, which
     imports the fallback files the owner left and returns notes on them, ``recount``, which
-    reads the repository's super review count and the holds on merges kept again, ``kick``,
+    reads the repository's super review count and the holds on merges kept again, ``detect``,
+    which starts detecting the habitat and waits for its first detection to end, ``kick``,
     which starts the reviews waiting, ``start_schedules``, which starts firing the
     ``schedule`` triggers, as the owner's opening would, and ``start_owned``, which starts the
     background work only the owner does: keeping the copies and detecting the habitat."""
@@ -51,6 +52,7 @@ class HandoverParts:
     publish_catalog: Callable[[], Awaitable[None]]
     recover: Callable[[], Awaitable[Sequence[str]]]
     recount: Callable[[], Awaitable[None]]
+    detect: Callable[[], Awaitable[None]]
     kick: Callable[[], None]
     start_schedules: Callable[[], None]
     start_owned: Callable[[], None]
@@ -67,9 +69,10 @@ class Handover:
     left for the next owner's start, and the takeover goes on. It then reads the super review
     count and the holds on merges the owner left again, so the work queued acts on them;
     announcing failing otherwise is reported the same way, the rest
-    of the announcement skipped. It then runs the work queued, in order, kicks the reviews
-    waiting and starts the schedules, even if announcing the ownership or running the queued
-    work fails.
+    of the announcement skipped. It then detects the habitat, waiting for its first detection
+    to end, so the work queued is judged by the habitat stored, and runs that work, in order,
+    even if announcing the ownership failed; and it kicks the reviews waiting and starts the
+    schedules even if detecting the habitat or running the queued work fails.
     """
 
     def __init__(self, parts: HandoverParts) -> None:
@@ -94,9 +97,11 @@ class Handover:
                 self._parts.queue.taken()
 
     async def _run_queued(self, command_id: str) -> None:
-        """Run the work queued for ``command_id``, then kick the reviews waiting and start the
-        schedules and the owner's background work, even if running the queued work fails."""
+        """Detect the habitat and run the work queued for ``command_id``, then kick the reviews
+        waiting and start the schedules and the owner's background work, even if detecting the
+        habitat or running the queued work fails."""
         try:
+            await self._parts.detect()
             await self._parts.queue.own(command_id)
         finally:  # After the queued work, so its tasks get agents first, even if it fails.
             self._parts.kick()

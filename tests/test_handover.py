@@ -34,6 +34,7 @@ class Effects:
         self.catalog_failure: BaseException | None = None
         self.recount_failure: Exception | None = None
         self.own_failure: Exception | None = None
+        self.detect_failure: Exception | None = None
 
     def answer(self, take: bool) -> None:
         if not self.answerable:
@@ -76,6 +77,11 @@ class Effects:
         if self.recount_failure is not None:
             raise self.recount_failure
 
+    async def detect(self) -> None:
+        self.log.append("detect")
+        if self.detect_failure is not None:
+            raise self.detect_failure
+
     def kick(self) -> None:
         self.log.append("kick")
 
@@ -95,6 +101,7 @@ def handover_on(effects: Effects) -> Handover:
         effects.publish_catalog,
         effects.recover,
         effects.recount,
+        effects.detect,
         effects.kick,
         effects.start_schedules,
         effects.start_owned,
@@ -102,7 +109,9 @@ def handover_on(effects: Effects) -> Handover:
     return Handover(parts)
 
 
-async def test_taking_the_repository_announces_recovers_recounts_then_runs_the_queue() -> None:
+async def test_taking_the_repository_announces_recovers_recounts_detects_then_runs_the_queue() -> (
+    None
+):
     effects = Effects()
     effects.notes = ("Recovered 3 events.",)
 
@@ -118,6 +127,7 @@ async def test_taking_the_repository_announces_recovers_recounts_then_runs_the_q
         "recover",
         Notice(message="Recovered 3 events."),
         "recount",
+        "detect",
         ("own", COMMAND_ID),
         "kick",
         "schedules",
@@ -155,6 +165,7 @@ async def test_a_failed_recovery_is_reported_as_internal_and_the_takeover_goes_o
     assert effects.log[recovered_at + 1 :] == [
         ErrorOccurred(code=INTERNAL, message=str(failure)),
         "recount",
+        "detect",
         ("own", COMMAND_ID),
         "kick",
         "schedules",
@@ -171,6 +182,7 @@ async def test_a_failed_catalog_publish_is_reported_and_the_queue_still_runs() -
 
     assert effects.log[effects.log.index("catalog") + 1 :] == [
         ErrorOccurred(code=INTERNAL, message="store gone"),
+        "detect",
         ("own", COMMAND_ID),
         "kick",
         "schedules",
@@ -187,6 +199,7 @@ async def test_a_failed_recount_is_reported_and_the_queue_still_runs() -> None:
 
     assert effects.log[effects.log.index("recount") + 1 :] == [
         ErrorOccurred(code=INTERNAL, message="count unreadable"),
+        "detect",
         ("own", COMMAND_ID),
         "kick",
         "schedules",
@@ -204,6 +217,7 @@ async def test_an_unexpected_recovery_failure_is_reported_and_the_takeover_goes_
     assert effects.log[effects.log.index("recover") + 1 :] == [
         ErrorOccurred(code=INTERNAL, message="bad record"),
         "recount",
+        "detect",
         ("own", COMMAND_ID),
         "kick",
         "schedules",
@@ -229,8 +243,24 @@ async def test_reviews_are_kicked_and_schedules_started_even_when_running_the_qu
     with pytest.raises(RuntimeError, match="outbox closed"):
         await handover_on(effects).answer(TakeOwnership(take=True), COMMAND_ID)
 
-    assert effects.log[-5:] == [
+    assert effects.log[-6:] == [
+        "detect",
         ("own", COMMAND_ID),
+        "kick",
+        "schedules",
+        "owned work",
+        "taken",
+    ]
+
+
+async def test_a_failed_detection_skips_the_queue_but_kicks_reviews_and_starts_schedules() -> None:
+    effects = Effects()
+    effects.detect_failure = RuntimeError("detection gone")
+
+    with pytest.raises(RuntimeError, match="detection gone"):
+        await handover_on(effects).answer(TakeOwnership(take=True), COMMAND_ID)
+
+    assert effects.log[effects.log.index("detect") + 1 :] == [
         "kick",
         "schedules",
         "owned work",

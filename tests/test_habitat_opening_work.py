@@ -5,10 +5,16 @@ work runs; the waits end however the detection does, closing stopping it first i
 work whose wait ends as orbit closes or a storage halt begins is refused."""
 
 import asyncio
+from collections.abc import Callable
+from typing import Any, Literal
 
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
+from orbit.agent.domain.habitats import detect_habitat
+from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.refusals import STOPPING
+from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
     INVALID,
@@ -17,6 +23,7 @@ from orbit.protocol import (
     AddTask,
     CommandAccepted,
     CommandRefused,
+    ErrorOccurred,
     Event,
     OwnershipOffered,
     RunTasks,
@@ -37,6 +44,7 @@ from tests.agent_fakes import (
     halt_of,
     send,
     session_for,
+    track_dockerfile,
     unheard,
 )
 from tests.loop_quiet import quiet_within
@@ -224,3 +232,92 @@ async def test_the_wait_for_the_first_detection_ends_when_told_to_stop_waiting()
     await asyncio.wait_for(waiting, 5)
 
     assert detection.record is None
+
+
+class BreakingStore(FakeStore):
+    """A store whose super review count fails to be read with :attr:`count_breaking`, and whose
+    merge holds fail to be read with :attr:`holds_breaking`, while set, unexpectedly, as no
+    store failure does."""
+
+    def __init__(self) -> None:
+        super().__init__(workspace_id=UNREGISTERED_WORKSPACE)
+        self.count_breaking: Exception | None = None
+        self.holds_breaking: Exception | None = None
+
+    async def review_count(self) -> SuperReviewCount:
+        if self.count_breaking is not None:
+            raise self.count_breaking
+        return await super().review_count()
+
+    async def merge_holds(self) -> tuple[AnyHold, ...]:
+        if self.holds_breaking is not None:
+            raise self.holds_breaking
+        return await super().merge_holds()
+
+
+def failed_with(message: str) -> Callable[[Event], bool]:
+    """Whether an event reports an internal error saying ``message``."""
+    return lambda event: isinstance(event, ErrorOccurred) and event.message == message
+
+
+async def take_over_breaking(
+    breaking: Callable[[BreakingStore], str],
+    habitat: Literal["unproven", "proven"] = "unproven",
+    **options: Any,
+) -> bool:
+    """Whether the coder's task started once a read-only orbit, keeping its habitat
+    ``habitat``, takes the repository over with a run queued and its store broken by
+    ``breaking``, which returns the error the announcement reports."""
+    lock, tree, store = FakeLock(), FakeTree(), BreakingStore()
+    if habitat == "unproven":
+        store.habitat_kept = detect_habitat(
+            UNREGISTERED_WORKSPACE, None, track_dockerfile(tree), None
+        )
+    session, _, launcher = session_for(
+        claims_done, owner=OWNER, lock=lock, tree=tree, store=store, **options
+    )
+    await send(session, TASK)
+    await send(session, RunTasks())
+    lock.free = True
+    await events_until(session, offered)
+    message = breaking(store)
+    await asyncio.wait_for(send(session, TakeOwnership(take=True)), 5)
+    await events_until(session, failed_with(message))
+    await quiet_within(0.05)
+    started = any(launch.agent.role == "coder" for launch in launcher.launches)
+    await session.close()
+    return started
+
+
+def break_catalog(store: BreakingStore) -> str:
+    """Make ``store`` fail listing the sessions the catalog summarises."""
+    store.list_failure = RuntimeError("summaries gone")
+    return "summaries gone"
+
+
+def break_count(store: BreakingStore) -> str:
+    """Make ``store`` fail reading the super review count."""
+    store.count_breaking = RuntimeError("count gone")
+    return "count gone"
+
+
+def break_holds(store: BreakingStore) -> str:
+    """Make ``store`` fail reading the merge holds."""
+    store.holds_breaking = RuntimeError("holds gone")
+    return "holds gone"
+
+
+async def test_a_catalog_that_fails_on_taking_over_still_holds_work_for_the_habitat() -> None:
+    assert not await take_over_breaking(break_catalog)
+
+
+async def test_a_recount_that_fails_on_taking_over_still_holds_work_for_the_habitat() -> None:
+    assert not await take_over_breaking(break_count, review=True)
+
+
+async def test_holds_that_fail_on_taking_over_still_hold_work_for_the_habitat() -> None:
+    assert not await take_over_breaking(break_holds)
+
+
+async def test_a_failed_announcement_runs_the_queued_work_once_the_habitat_is_proven() -> None:
+    assert await take_over_breaking(break_catalog, habitat="proven")

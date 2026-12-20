@@ -1221,6 +1221,7 @@ class WorkspaceHost:
             lambda: self._switcher.publish_catalog(),
             self._recover,
             self._reread_saved,
+            self._detect_owned,
             self._kick_lanes,
             self._start_schedules if opens_session else lambda: None,
             # Offers open only once start_background has started the takeover.
@@ -1940,12 +1941,15 @@ class WorkspaceHost:
     async def _reread_saved(self) -> None:
         """Read the repository's saved super review count and the holds on merges kept again,
         now this orbit owns it: the orbit that owned it may have counted on, or started or
-        lifted holds, since they were read; and detect its habitat, waiting for the first
-        detection to end, so the work queued meanwhile is judged by the habitat stored."""
+        lifted holds, since they were read."""
         if self._lane is not None:
             await self._review_count.recount_on(self._lane.planner)
         if self._holds is not None:
             await self._holds.restore()
+
+    async def _detect_owned(self) -> None:
+        """Detect the habitat, now this orbit owns the repository, waiting for the first
+        detection to end, so the work queued meanwhile is judged by the habitat stored."""
         self._start_detection(self._habitat)
         await self._habitat.wait_detected()
 
