@@ -917,9 +917,10 @@ The web app's full-stack test failed at {commit}: report what in the stack broke
 {output}
 """
 
-# The knowledge review every 200 landings, to keep its usage down; the rest as shipped.
+# The knowledge review every 30 landings of planned or manual tasks, about 200 commits with their
+# reviews' fixes, to keep its usage down; the rest as shipped.
 [triggers.knowledge-review]
-every = 200
+every = 30
 
 # [triggers.fit-review]
 # The event it fires on, such as "task_landed", "commits" or "manual".

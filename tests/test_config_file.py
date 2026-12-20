@@ -1250,13 +1250,13 @@ def test_orbit_runs_its_full_stack_test_every_ten_landings_and_by_hand(config_di
     assert (trigger.manual, trigger.label) == (True, "Full-stack test")
 
 
-def test_orbit_runs_its_knowledge_review_every_200_landings_and_its_sweep_as_shipped(
+def test_orbit_runs_its_knowledge_review_every_30_landings_and_its_sweep_as_shipped(
     config_dir: Path,
 ) -> None:
     root = Path(__file__).parent.parent
     triggers = read_config(str(root), config_dir).triggers
     shipped = BUILT_IN_TRIGGERS[KNOWLEDGE_REVIEW]
-    assert triggers[KNOWLEDGE_REVIEW] == shipped.model_copy(update={"every": 200})
+    assert triggers[KNOWLEDGE_REVIEW] == shipped.model_copy(update={"every": 30})
     assert triggers[KNOWLEDGE_SWEEP] == BUILT_IN_TRIGGERS[KNOWLEDGE_SWEEP]
     assert triggers[KNOWLEDGE_SWEEP].every == 50
 

@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- Orbit's own [knowledge review](plans/00087-feature-knowledge-review-every-200.md) fires every 30 landings of planned or manual tasks instead of 200, about every 200 commits once their reviews' fixes are counted ([`.orbit/config.toml`](configuration/project-config.md)). The knowledge sweep still fires every 50.
 - `TaskPairs` no longer has the test-only `has_landed_sides`: `LandingParts` carries `make_landings`, how `TaskPairs` builds its `PairLandings` (`build_landings` by default), so a test records the landings it builds and asks them. Behaviour is unchanged.
 - `PairStore.find_pairs_of_workspace` requires its states ([Paired tasks](habitats/pairs.md#storage)): its any-state mode is gone, so a workspace's pairs in every state are read only through `find_versioned_pairs_of_workspace`. Behaviour is unchanged.
 - `PairLandings` looks up a side's lane once when deciding whether it gets an integration or landing fix, or counts as served with no work parked on a reopen: `_find_parked_lane` returns the lane only when it's served with work parked for the side. Behaviour is unchanged.
