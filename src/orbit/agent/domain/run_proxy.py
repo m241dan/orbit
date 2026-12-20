@@ -30,15 +30,24 @@ runtime whose own settings file keeps it quiet: Kiro's turn its telemetry and au
 off."""
 
 
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+"""The names a run reaches its own container by, which the proxy would refuse."""
+
+
 def build_proxy_env(gateway_url: str) -> dict[str, str]:
     """The variables sending a run's traffic through the proxy of the gateway whose MCP URL is
     ``gateway_url``: ``HTTPS_PROXY`` and ``HTTP_PROXY`` naming it, on :data:`PROXY_PORT` of the
-    URL's host, and ``NO_PROXY`` that host, so the run reaches orbit directly; each with its
-    lower-case twin, which many tools read instead."""
+    URL's host, and ``NO_PROXY`` that host, so the run reaches orbit directly, and
+    :data:`LOOPBACK_HOSTS`, so it reaches the servers it starts itself; each with its lower-case
+    twin, which many tools read instead."""
     host = urlsplit(gateway_url).hostname
     assert host is not None  # The runtime's gateway URL always names its host.
     proxy = build_http_url(host, PROXY_PORT, "")
-    named = {"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "NO_PROXY": host}
+    named = {
+        "HTTPS_PROXY": proxy,
+        "HTTP_PROXY": proxy,
+        "NO_PROXY": ",".join((host, *LOOPBACK_HOSTS)),
+    }
     return {**named, **{name.lower(): value for name, value in named.items()}}
 
 

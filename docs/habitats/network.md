@@ -129,7 +129,8 @@ URL, and gives the container the variables `build_run_env` (in `orbit.agent.doma
 makes of it:
 
 - `HTTPS_PROXY` and `HTTP_PROXY`, `http://<gateway>:3128`, the gateway's host on its proxy port;
-- `NO_PROXY`, the gateway's host, so the run reaches orbit's MCP relay directly;
+- `NO_PROXY`, the gateway's host, so the run reaches orbit's MCP relay directly, and `localhost`,
+  `127.0.0.1` and `::1`, so it reaches the servers it starts in its own container;
 - `https_proxy`, `http_proxy` and `no_proxy`, the same, which many tools read instead;
 - in `mirrors-only`, `mirror_env`, such as `PIP_INDEX_URL = "https://pypi.example.com/simple"`;
   no mirror variable overrides the proxy's.

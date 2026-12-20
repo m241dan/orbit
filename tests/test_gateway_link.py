@@ -37,10 +37,10 @@ from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, FakeCheckouts, Pl
 PROXY_ENV = {
     "HTTPS_PROXY": "http://orbit-gateway-fake:3128",
     "HTTP_PROXY": "http://orbit-gateway-fake:3128",
-    "NO_PROXY": "orbit-gateway-fake",
+    "NO_PROXY": "orbit-gateway-fake,localhost,127.0.0.1,::1",
     "https_proxy": "http://orbit-gateway-fake:3128",
     "http_proxy": "http://orbit-gateway-fake:3128",
-    "no_proxy": "orbit-gateway-fake",
+    "no_proxy": "orbit-gateway-fake,localhost,127.0.0.1,::1",
 }
 """The variables sending runs' traffic through the fake gateway's proxy."""
 

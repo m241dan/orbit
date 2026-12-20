@@ -28,10 +28,10 @@ def test_the_proxy_is_the_gateways_host_on_the_proxy_port_and_no_proxy_its_mcp_h
     assert build_proxy_env(GATEWAY_URL) == {
         "HTTPS_PROXY": PROXY,
         "HTTP_PROXY": PROXY,
-        "NO_PROXY": "orbit-gateway-r1",
+        "NO_PROXY": "orbit-gateway-r1,localhost,127.0.0.1,::1",
         "https_proxy": PROXY,
         "http_proxy": PROXY,
-        "no_proxy": "orbit-gateway-r1",
+        "no_proxy": "orbit-gateway-r1,localhost,127.0.0.1,::1",
     }
 
 

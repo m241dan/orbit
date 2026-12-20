@@ -1058,7 +1058,7 @@ async def test_a_build_runs_on_its_run_network_with_the_proxy_and_mirror_build_a
     socket_path = tmp_path / "r.sock"
     build_args = {
         "HTTPS_PROXY": "http://orbit-gateway-testrunner:3128",
-        "NO_PROXY": "orbit-gateway-testrunner",
+        "NO_PROXY": "orbit-gateway-testrunner,localhost,127.0.0.1,::1",
         "PIP_INDEX_URL": "https://pypi.example.com/simple",
     }
     spec = replace(

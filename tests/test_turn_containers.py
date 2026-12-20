@@ -231,10 +231,10 @@ async def test_a_claude_turns_container_goes_through_the_proxy_kept_quiet() -> N
     assert dict(spec.env) == {
         "HTTPS_PROXY": proxy,
         "HTTP_PROXY": proxy,
-        "NO_PROXY": "orbit-gateway-fake",
+        "NO_PROXY": "orbit-gateway-fake,localhost,127.0.0.1,::1",
         "https_proxy": proxy,
         "http_proxy": proxy,
-        "no_proxy": "orbit-gateway-fake",
+        "no_proxy": "orbit-gateway-fake,localhost,127.0.0.1,::1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_AUTOUPDATER": "1",
         "DISABLE_TELEMETRY": "1",

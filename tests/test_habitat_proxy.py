@@ -48,10 +48,10 @@ PROXY = "http://orbit-gateway-fake:3128"
 PROXY_ENV = {
     "HTTPS_PROXY": PROXY,
     "HTTP_PROXY": PROXY,
-    "NO_PROXY": "orbit-gateway-fake",
+    "NO_PROXY": "orbit-gateway-fake,localhost,127.0.0.1,::1",
     "https_proxy": PROXY,
     "http_proxy": PROXY,
-    "no_proxy": "orbit-gateway-fake",
+    "no_proxy": "orbit-gateway-fake,localhost,127.0.0.1,::1",
 }
 """The variables sending traffic through the fake gateway's proxy."""
 
