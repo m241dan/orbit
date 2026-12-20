@@ -43,6 +43,12 @@ def make_pair(
     )
 
 
+async def find_pairs(store: SqliteStore, workspace_id: str) -> list[TaskPair]:
+    """The pairs of the workspace ``workspace_id`` in ``store``, in any state, in the order
+    first saved."""
+    return [each.pair for each in await store.find_versioned_pairs_of_workspace(workspace_id)]
+
+
 def make_contract(pair_id: str, version: int) -> Contract:
     """The ``version`` of the pair ``pair_id``'s contract, with every part set."""
     return Contract(
@@ -94,10 +100,10 @@ async def test_pairs_are_found_by_either_sides_workspace_in_the_order_saved(
     second = make_pair("p2", TaskRef("client", "s1", "t8"), TaskRef("web", "s1", "t2"))
     await store.save_pair(first)
     await store.save_pair(second)
-    assert await store.find_pairs_of_workspace("api") == [first]
-    assert await store.find_pairs_of_workspace("client") == [first, second]
-    assert await store.find_pairs_of_workspace("web") == [second]
-    assert await store.find_pairs_of_workspace("elsewhere") == []
+    assert await find_pairs(store, "api") == [first]
+    assert await find_pairs(store, "client") == [first, second]
+    assert await find_pairs(store, "web") == [second]
+    assert await find_pairs(store, "elsewhere") == []
 
 
 async def test_a_pair_saved_again_keeps_its_place_in_the_order_first_saved(
@@ -109,7 +115,7 @@ async def test_a_pair_saved_again_keeps_its_place_in_the_order_first_saved(
     await store.save_pair(second)
     resaved = replace(first, state="landing", messages_used=5)
     await store.save_pair(resaved)
-    assert await store.find_pairs_of_workspace("api") == [resaved, second]
+    assert await find_pairs(store, "api") == [resaved, second]
 
 
 async def test_pairs_are_found_by_the_workspace_that_owns_them_though_neither_side(
@@ -121,8 +127,8 @@ async def test_pairs_are_found_by_the_workspace_that_owns_them_though_neither_si
     )
     await store.save_pair(owned)
     await store.save_pair(by_consumer)
-    assert await store.find_pairs_of_workspace("planning") == [owned]
-    assert await store.find_pairs_of_workspace("api") == [owned, by_consumer]
+    assert await find_pairs(store, "planning") == [owned]
+    assert await find_pairs(store, "api") == [owned, by_consumer]
 
 
 async def test_a_task_in_two_pairs_finds_the_first_created_however_they_are_saved_again(
@@ -252,7 +258,7 @@ async def test_purging_a_workspace_deletes_the_pairs_it_owns_or_provides_for_ano
         await store.save_pair(pair)
         await store.save_contract(make_contract(pair.id, 1))
         await store.add_peer_message(make_message(f"m-{pair.id}", pair.id, pair.consumer))
-    assert await store.find_pairs_of_workspace(ids["api"]) == [by_consumer]
+    assert await find_pairs(store, ids["api"]) == [by_consumer]
 
     await registry.purge(ids["api"])
     await registry.purge(ids["planning"])
@@ -326,7 +332,7 @@ async def test_a_pair_saved_once_the_store_is_closed_fails_as_storage(
     with pytest.raises(StorageFailed, match="Couldn't save the pair p1 to"):
         await store.save_pair(make_pair("p1", PROVIDER, CONSUMER))
     with pytest.raises(ReadFailed, match="Couldn't find the pairs of the workspace api in"):
-        await store.find_pairs_of_workspace("api")
+        await store.find_pairs_of_workspace("api", frozenset({"working"}))
 
 
 async def test_mail_whose_pair_fails_to_save_is_not_kept_and_fails_as_storage(

@@ -1407,10 +1407,10 @@ class PairStore(Protocol):
         ...
 
     async def find_pairs_of_workspace(
-        self, workspace_id: str, states: Collection[PairState] | None = None
+        self, workspace_id: str, states: Collection[PairState]
     ) -> list[TaskPair]:
         """The pairs with a side in, or owned by, the workspace ``workspace_id``, in ``states``,
-        or in any state if none are given, in the order they were first kept."""
+        in the order they were first kept."""
         ...
 
     async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:

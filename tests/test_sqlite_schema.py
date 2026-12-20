@@ -734,7 +734,7 @@ WORKSPACE_PAIRS_PLAN = [
 @pytest.mark.parametrize(
     "query",
     [
-        sqlite_pairs._select_pairs_of_workspace(None),
+        sqlite_pairs._select_pairs_of_workspace(("ready",)),
         sqlite_pairs._select_pairs_of_workspace(("ready", "landing")),
         sqlite_pairs._select_versioned_pairs(),
     ],

@@ -505,7 +505,8 @@ never scans `task_pairs`:
 JSON; and `peer_messages`, one row per message in the order sent, with a `read` flag. The
 store, the `PairStore` port (`SqliteStore` implements it, with `sqlite_pairs`), saves and loads
 a pair, finds the pairs with a side in, or owned by, a workspace, in the order first saved,
-in any state or only in those given (`find_pairs_of_workspace`), or each with its contract's
+in the states given (`find_pairs_of_workspace`, which `TaskPairs.reopen` asks for
+`REOPENED_STATES`), or in any state, each with its contract's
 latest version, none if none is kept, in one query (`find_versioned_pairs_of_workspace`, a
 `VersionedPair` each), and
 the pair a task is a side of, the first created if there are more (saving a pair again updates

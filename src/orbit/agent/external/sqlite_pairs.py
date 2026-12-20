@@ -98,14 +98,14 @@ def load_pair(connection: sqlite3.Connection, pair_id: str) -> TaskPair | None:
 
 
 def find_pairs_of_workspace(
-    connection: sqlite3.Connection, workspace_id: str, states: Collection[PairState] | None
+    connection: sqlite3.Connection, workspace_id: str, states: Collection[PairState]
 ) -> list[TaskPair]:
     """The pairs in ``connection`` with a side in, or owned by, the workspace ``workspace_id``,
-    in ``states``, or in any state if none are given, in the order they were first saved.
-    Raises :class:`UndecodablePair` if a row isn't a valid pair."""
-    chosen = None if states is None else sorted(states)
+    in ``states``, in the order they were first saved. Raises :class:`UndecodablePair` if a row
+    isn't a valid pair."""
+    chosen = sorted(states)
     parameters = {"workspace": workspace_id} | {
-        f"state{index}": state for index, state in enumerate(chosen or ())
+        f"state{index}": state for index, state in enumerate(chosen)
     }
     rows = connection.execute(_select_pairs_of_workspace(chosen), parameters).fetchall()
     return [_decode_pair(row) for row in rows]
@@ -286,15 +286,11 @@ def _select_pairs(where: str) -> str:
     return f"SELECT {', '.join(_PAIR_COLUMNS)} FROM task_pairs WHERE {where}"
 
 
-def _select_pairs_of_workspace(states: Sequence[PairState] | None) -> str:
-    """The query for the pairs of the workspace ``:workspace``, in the order first saved: in
-    ``states``, bound as ``:state0`` onwards, or in any state if none are given."""
-    in_states = (
-        ""
-        if states is None
-        else f" AND state IN ({', '.join(f':state{index}' for index in range(len(states)))})"
-    )
-    return _select_pairs(f"id IN ({_OF_WORKSPACE}){in_states}") + " ORDER BY rowid"
+def _select_pairs_of_workspace(states: Sequence[PairState]) -> str:
+    """The query for the pairs of the workspace ``:workspace`` in ``states``, bound as
+    ``:state0`` onwards, in the order first saved."""
+    in_states = ", ".join(f":state{index}" for index in range(len(states)))
+    return _select_pairs(f"id IN ({_OF_WORKSPACE}) AND state IN ({in_states})") + " ORDER BY rowid"
 
 
 def _select_versioned_pairs() -> str:

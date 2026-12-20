@@ -75,23 +75,27 @@ class FakePairStore:
         return self.pairs.get(pair_id)
 
     async def find_pairs_of_workspace(
-        self, workspace_id: str, states: Collection[PairState] | None = None
+        self, workspace_id: str, states: Collection[PairState]
     ) -> list[TaskPair]:
         if self.read_failure is not None:
             raise self.read_failure
+        return [pair for pair in self._find_pairs_of(workspace_id) if pair.state in states]
+
+    async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:
+        if self.read_failure is not None:
+            raise self.read_failure
+        return [
+            VersionedPair(pair, max(self._find_versions(pair.contract_id), default=None))
+            for pair in self._find_pairs_of(workspace_id)
+        ]
+
+    def _find_pairs_of(self, workspace_id: str) -> list[TaskPair]:
+        """The pairs with a side in, or owned by, the workspace ``workspace_id``."""
         return [
             pair
             for pair in self.pairs.values()
             if workspace_id
             in (pair.owner_workspace_id, pair.provider.workspace_id, pair.consumer.workspace_id)
-            and (states is None or pair.state in states)
-        ]
-
-    async def find_versioned_pairs_of_workspace(self, workspace_id: str) -> list[VersionedPair]:
-        found = await self.find_pairs_of_workspace(workspace_id)
-        return [
-            VersionedPair(pair, max(self._find_versions(pair.contract_id), default=None))
-            for pair in found
         ]
 
     async def find_pair_of_task(self, task: TaskRef) -> TaskPair | None:

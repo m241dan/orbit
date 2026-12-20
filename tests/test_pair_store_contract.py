@@ -115,7 +115,9 @@ async def test_pairs_with_versions_carry_each_pairs_latest_contract_version(
         VersionedPair(owned, 2),
         VersionedPair(consumed, None),
     ]
-    assert [each.pair for each in found] == await pair_store.find_pairs_of_workspace("api")
+    assert [each.pair for each in found] == await pair_store.find_pairs_of_workspace(
+        "api", frozenset({"working", "ready", "landed"})
+    )
 
 
 async def test_pairs_with_versions_are_only_those_of_the_workspace(pair_store: PairStore) -> None:
@@ -137,3 +139,21 @@ async def test_pairs_found_in_given_states_are_only_those_in_them(pair_store: Pa
     ]
     assert await pair_store.find_pairs_of_workspace("api", frozenset({"working"})) == [provided]
     assert await pair_store.find_pairs_of_workspace("api", frozenset({"escalated"})) == []
+    assert await pair_store.find_pairs_of_workspace("api", frozenset()) == []
+
+
+async def test_pairs_found_in_given_states_are_in_the_order_first_kept(
+    pair_store: PairStore,
+) -> None:
+    provided, owned, consumed = await keep_pairs(pair_store)
+    await pair_store.save_pair(replace(provided, state="landed"))
+
+    assert await pair_store.find_pairs_of_workspace("api", frozenset({"landed", "ready"})) == [
+        replace(provided, state="landed"),
+        owned,
+        consumed,
+    ]
+    assert await pair_store.find_pairs_of_workspace("web", frozenset({"landed", "ready"})) == [
+        owned,
+        consumed,
+    ]

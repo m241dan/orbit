@@ -500,7 +500,7 @@ class SqliteStore:
         return await self._or_raise(message, self._log(sqlite_pairs.load_pair), pair_id)
 
     async def find_pairs_of_workspace(
-        self, workspace_id: str, states: Collection[PairState] | None = None
+        self, workspace_id: str, states: Collection[PairState]
     ) -> list[TaskPair]:
         message = f"Couldn't find the pairs of the workspace {workspace_id} in"
         function = self._log(sqlite_pairs.find_pairs_of_workspace)
