@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- Hosts added by hand to `[habitat] allowed_hosts` reach a habitat orbit already has a record of the next time it opens the workspace ([Habitat records](habitats/records.md#detection)): `detect_habitat` adds them to the stored record's, where it kept the record's list as it was first detected.
 - The tests depend on nothing the machine sets ([Setup](development/setup.md)): git finds an identity in `tests/fixtures/system.gitconfig`, and the proxy's variables are dropped. Real-Podman tests whose containers call back to the tests' process run only with `ORBIT_TEST_UPSTREAM_HOST` set, and skip elsewhere, Orbit's own checks included, rather than waiting out their 35 minutes.
 - A habitat's proof runs its setup and checks as the mapped user, as verification steps run, instead of the image's root ([Building a habitat](habitats/building.md#the-proof)), so a check that relies on file permissions no longer fails the proof alone.
 - Orbit's habitat has `npx`, which the web app's browser tests start their server with, and runs four test workers, as many as a check's 4 GB holds ([Hosting in a container](serving/container.md)).

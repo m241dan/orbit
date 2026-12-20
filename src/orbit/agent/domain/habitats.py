@@ -124,15 +124,22 @@ def detect_habitat(
     stored: HabitatRecord | None,
 ) -> HabitatRecord:
     """The record of the workspace ``workspace_id``'s habitat, as the project's ``[habitat]``
-    table, ``config``, and ``files``, those tracked at the base commit, say: ``stored`` itself
-    if it comes from the same origin, so its digests and proofs stand; else a fresh one, saying
-    so if the configured Dockerfile isn't tracked."""
+    table, ``config``, and ``files``, those tracked at the base commit, say: ``stored`` if it
+    comes from the same origin, so its digests and proofs stand, with the hosts ``config`` adds;
+    else a fresh one, saying so if the configured Dockerfile isn't tracked."""
     config_found = config or HabitatConfig()
     origin = _find_origin(config_found, files)
     if stored is not None and _is_same_origin(stored, origin):
-        return stored
+        return _add_hosts(stored, config_found.allowed_hosts)
     failure = _word_missing_dockerfile(config_found.dockerfile, origin)
     return start_habitat(workspace_id, origin, config_found.allowed_hosts, failure)
+
+
+def _add_hosts(record: HabitatRecord, hosts: Iterable[str]) -> HabitatRecord:
+    """``record`` with those of ``hosts`` it doesn't allow yet allowed too, after its own;
+    ``record`` itself when it allows them all."""
+    new = tuple(host for host in hosts if host not in record.allowed_hosts)
+    return replace(record, allowed_hosts=(*record.allowed_hosts, *new)) if new else record
 
 
 def _find_origin(config: HabitatConfig, files: Collection[str]) -> HabitatOrigin:

@@ -239,6 +239,17 @@ def test_detection_keeps_a_stored_record_of_the_same_dockerfile_however_spelled(
     assert detect_habitat("w1", config, {"deploy/Dockerfile"}, stored) is stored
 
 
+def test_detection_adds_the_configs_new_hosts_to_a_stored_record_and_keeps_the_rest() -> None:
+    files = {"Dockerfile"}
+    first = detect_habitat("w1", HabitatConfig(allowed_hosts=("a.example",)), files, None)
+    stored = replace(first, state="proven", allowed_hosts=("a.example", "confirmed.example"))
+    config = HabitatConfig(allowed_hosts=("a.example", "b.example"))
+
+    assert detect_habitat("w1", config, files, stored) == replace(
+        stored, allowed_hosts=("a.example", "confirmed.example", "b.example")
+    )
+
+
 def test_a_missing_configured_dockerfile_is_named_as_configured() -> None:
     config = HabitatConfig(dockerfile="./deploy//Dockerfile")
 

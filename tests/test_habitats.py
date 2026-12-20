@@ -324,7 +324,8 @@ def test_a_habitat_table_without_a_dockerfile_looks_for_the_repositorys() -> Non
 
 def test_a_stored_record_from_the_same_dockerfile_and_target_is_kept() -> None:
     origin = HabitatOrigin("configured", "deploy/Containerfile", "toolchain")
-    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+    first = start_habitat("w1", origin, CONFIGURED.allowed_hosts)
+    stored = replace(first, state="proven", slice_digest="sha256:s")
 
     assert detect_habitat("w1", CONFIGURED, {"deploy/Containerfile"}, stored) is stored
 
@@ -372,7 +373,9 @@ def test_a_stored_builder_record_whose_dockerfile_and_target_hold_is_kept(
     config: HabitatConfig | None, files: set[str], dockerfile: str, target: str | None
 ) -> None:
     origin = HabitatOrigin("builder", dockerfile, target)
-    stored = replace(start_habitat("w1", origin, ()), state="proven", slice_digest="sha256:s")
+    hosts = () if config is None else config.allowed_hosts
+    first = start_habitat("w1", origin, hosts)
+    stored = replace(first, state="proven", slice_digest="sha256:s")
 
     assert detect_habitat("w1", config, files, stored) is stored
 
