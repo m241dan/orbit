@@ -415,6 +415,10 @@ or, for work that no longer applies on the base, `The paired work no longer appl
 the base, so it stays parked under its ref.` If the provider didn't land, the consumer stays
 parked; once the provider has landed it stays landed, as landings in two repositories aren't
 atomic, and the next check after the consumer parks again lands only the consumer.
+`PairLandings` remembers each pair's landed sides by its id only until the pair is over
+(`is_pair_over`: `landed`, `given_up` or `escalated`), as its check and landing save it so, are
+refused a move because it is, or find it so as it would integrate, so a long-running orbit
+keeps nothing for pairs that stopped moving.
 
 What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 

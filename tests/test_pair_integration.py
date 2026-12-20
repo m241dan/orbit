@@ -52,6 +52,7 @@ from orbit.agent.domain.pair_integration import (
     Rebase,
     build_step_command,
     is_mended_by_fix,
+    is_pair_over,
     move_pair,
     name_step,
     start_integrating,
@@ -221,6 +222,23 @@ def test_a_pairs_check_and_landing_move_it_nowhere_they_dont_lead(
     before: PairState, after: PairState
 ) -> None:
     assert move_pair(replace(PAIR, state=before), after) is None
+
+
+@pytest.mark.parametrize(
+    ("state", "over"),
+    [
+        ("landed", True),
+        ("given_up", True),
+        ("escalated", True),
+        ("draft", False),
+        ("working", False),
+        ("integrating", False),
+        ("ready", False),
+        ("landing", False),
+    ],
+)
+def test_a_pair_is_over_once_landed_given_up_or_escalated(state: PairState, over: bool) -> None:
+    assert is_pair_over(replace(PAIR, state=state)) is over
 
 
 def test_a_failure_before_any_step_ran_names_no_workspace() -> None:
@@ -489,6 +507,15 @@ async def test_a_pair_passing_its_check_lands_provider_then_consumer() -> None:
     assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
 
 
+async def test_a_pair_landed_end_to_end_remembers_none_of_its_sides_as_landed() -> None:
+    landed = await landings_of()
+
+    await landed.park()
+
+    assert landed.state == "landed"
+    assert not landed.landings.has_landed_sides(PAIR.id)
+
+
 async def test_a_side_refusing_its_place_in_the_pod_gives_both_sides_a_fix() -> None:
     landed = await landings_of()
     landed.client.refusal = "client runs no steps in containers."
@@ -588,12 +615,38 @@ async def test_a_pair_whose_consumer_didnt_land_lands_it_alone_once_it_parks_aga
     landed.client.reasons = [LANDING_HALTED]
     await landed.park()
     assert landed.api.landed == ["1"]
+    assert landed.landings.has_landed_sides(PAIR.id)
 
     await landed.landings.note_parked(CLIENT)
     await eventually(lambda: landed.state == "landed")
 
     assert landed.api.landed == ["1"]
     assert landed.client.landed == ["7"]
+    assert not landed.landings.has_landed_sides(PAIR.id)
+
+
+async def test_a_provider_landed_before_its_consumers_conflict_isnt_landed_again() -> None:
+    landed = await landings_of()
+    landed.client.rebases = ["conflict"]
+    await landed.park()
+
+    await landed.landings.note_parked(CLIENT)
+    await eventually(lambda: landed.state == "landed")
+
+    assert (landed.api.landed, landed.client.landed) == (["1"], ["7"])
+
+
+async def test_a_pair_escalated_while_working_after_its_provider_landed_forgets_it() -> None:
+    landed = await landings_of()
+    landed.client.reasons = [LANDING_HALTED]
+    await landed.park()
+    await landed.store.save_pair(replace(PAIR, state="escalated"))
+
+    await landed.landings.note_parked(CLIENT)
+
+    assert landed.state == "escalated"
+    assert not landed.landings.has_landed_sides(PAIR.id)
+    await landed.landings.close()
 
 
 @pytest.mark.parametrize("reason", [LANDING_HELD, LANDING_HALTED])
@@ -1215,6 +1268,8 @@ async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
     assert await quiet_within(1.0)
     assert landed.state == "escalated"
     assert (landed.client.landed, landed.client.fixes, landed.events) == ([], [], [])
+    assert landed.api.landed == ["1"]
+    assert not landed.landings.has_landed_sides(PAIR.id)
 
 
 async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:

@@ -238,6 +238,11 @@ _MOVES: dict[PairState, frozenset[PairState]] = {
 other, such as ``escalated`` or ``landed``, as nothing the check and landing do moves it there."""
 
 
+def is_pair_over(pair: TaskPair) -> bool:
+    """Whether ``pair`` is landed, given up or escalated, so nothing moves it on again."""
+    return pair.state in ("landed", "given_up", "escalated")
+
+
 def move_pair(pair: TaskPair, state: PairState) -> TaskPair | None:
     """``pair`` in ``state``, as its integration check and landing go on; none if its check and
     landing may not move it there from the state it's in, as once it's escalated meanwhile."""

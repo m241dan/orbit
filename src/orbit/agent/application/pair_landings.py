@@ -35,6 +35,7 @@ from orbit.agent.domain.pair_integration import (
     Rebase,
     find_pair_job_retry_delay,
     is_mended_by_fix,
+    is_pair_over,
     move_pair,
     reopen_pair,
     start_integrating,
@@ -130,10 +131,11 @@ class PairLandings:
     each change of a pair told to both its sides by ``tell`` and each notice by ``publish``,
     a pod's services waited on and traced with ``parts``. Each pair's check and landing runs in
     the background, one at a time per pair, in an ``orbit.pair.integration`` span of its own
-    that starts its own trace; the sides that landed are remembered
-    while this runs, so a pair sent back to working after its provider landed doesn't land it
-    again; as a restart forgets them, a pair reopened (:meth:`reopen`) takes a side whose lane
-    is served with no work parked for it as landed while the other side's work is parked."""
+    that starts its own trace; the sides that landed are remembered while this runs, so a pair
+    sent back to working after its provider landed doesn't land it again, and forgotten once
+    the pair is landed, given up or escalated; as a restart forgets them, a pair reopened
+    (:meth:`reopen`) takes a side whose lane is served with no work parked for it as landed
+    while the other side's work is parked."""
 
     def __init__(
         self,
@@ -151,7 +153,8 @@ class PairLandings:
         self._telemetry = parts.telemetry
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
         self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
-        self._landed: set[TaskRef] = set()
+        # Each pair's sides that landed, by its id, until it's over; changed with the lock held.
+        self._landed: dict[str, frozenset[TaskRef]] = {}
         # The pairs whose job still reads notes, set and cleared with the lock held; those a
         # side was noted parked for while their job read notes, and those whose landing that
         # job saw refused for a halt or a hold.
@@ -164,6 +167,10 @@ class PairLandings:
         """The lock held while a pair is loaded here and saved changed, for whatever else does
         so to hold too, so neither loses the other's change."""
         return self._moving
+
+    def has_landed_sides(self, pair_id: str) -> bool:
+        """Whether a side of the pair ``pair_id`` is remembered as landed."""
+        return pair_id in self._landed
 
     async def note_parked(self, task: TaskRef) -> None:
         """Start the integration check of the pair ``task`` is a side of, the pair integrating,
@@ -192,8 +199,10 @@ class PairLandings:
 
     async def _integrate(self, pair: TaskPair) -> TaskPair | None:
         """``pair`` integrating, kept and told to both sides, once both its sides' work is
-        parked, or landed; none, and nothing kept, otherwise. Called with :attr:`moving`
-        held."""
+        parked, or landed; none, and nothing kept, otherwise, its landed sides forgotten if
+        it's over. Called with :attr:`moving` held."""
+        if is_pair_over(pair):
+            self._landed.pop(pair.id, None)
         integrating = start_integrating(pair, self._find_parked(pair))
         if integrating is not None:
             await self._save(integrating)
@@ -213,9 +222,14 @@ class PairLandings:
         the restart, a side served with no work parked while the other's is parked is taken as
         landed."""
         sides = (pair.provider, pair.consumer)
-        if any(self._has_parked(ref) for ref in sides):
-            self._landed.update(ref for ref in sides if self._has_landed(ref))
+        landed = (
+            frozenset(ref for ref in sides if self._has_landed(ref))
+            if any(self._has_parked(ref) for ref in sides)
+            else frozenset()
+        )
         async with self._moving:
+            if landed:
+                self._landed[pair.id] = landed
             await self._save(pair)
         await self.note_parked(pair.provider)
 
@@ -235,12 +249,16 @@ class PairLandings:
 
     def _find_parked(self, pair: TaskPair) -> tuple[bool, bool]:
         """Whether each of ``pair``'s sides, provider first, has its work parked or landed."""
-        return (self._is_parked(pair.provider), self._is_parked(pair.consumer))
+        return (self._is_parked(pair, pair.provider), self._is_parked(pair, pair.consumer))
 
-    def _is_parked(self, ref: TaskRef) -> bool:
-        """Whether ``ref``'s work is parked in its lane, or landed."""
+    def _is_parked(self, pair: TaskPair, ref: TaskRef) -> bool:
+        """Whether ``pair``'s side ``ref`` has its work parked in its lane, or landed."""
         lane = self._find_lane(ref)
-        return ref in self._landed or (lane is not None and lane.is_parked(ref.task_id))
+        return self._is_landed(pair, ref) or (lane is not None and lane.is_parked(ref.task_id))
+
+    def _is_landed(self, pair: TaskPair, ref: TaskRef) -> bool:
+        """Whether ``pair``'s side ``ref`` is remembered as landed."""
+        return ref in self._landed.get(pair.id, frozenset())
 
     async def _run_job(self, pair: TaskPair) -> None:
         """Check and land ``pair``, as :meth:`_check_and_land` does, in an
@@ -446,14 +464,15 @@ class PairLandings:
     async def _land_side(self, pair: TaskPair, ref: TaskRef) -> bool:
         """Land ``pair``'s side ``ref``, unless it landed already; returns whether it has. One
         that doesn't sends the pair back to working, saying why."""
-        if ref in self._landed:
+        if self._is_landed(pair, ref):
             return True
         lane = self._find_lane(ref)
         reason = word_side_gone(ref.workspace_id) if lane is None else await lane.land(ref.task_id)
         if reason is not None:
             await self._refuse_landing(pair, ref, reason)
             return False
-        self._landed.add(ref)
+        async with self._moving:
+            self._landed[pair.id] = self._landed.get(pair.id, frozenset()) | {ref}
         return True
 
     async def _refuse_landing(self, pair: TaskPair, ref: TaskRef, reason: str) -> None:
@@ -505,11 +524,14 @@ class PairLandings:
         return pair if kept is None else kept
 
     async def _move_kept(self, kept: TaskPair, state: PairState) -> TaskPair | None:
-        """``kept`` moved to ``state``, kept and told to both sides, as :meth:`_move` does.
+        """``kept`` moved to ``state``, kept and told to both sides, as :meth:`_move` does, its
+        landed sides forgotten once it's over, moved there or refused for being there already.
         Called with :attr:`moving` held."""
         moved = move_pair(kept, state)
         if moved is not None:
             await self._save(moved)
+        if is_pair_over(kept if moved is None else moved):
+            self._landed.pop(kept.id, None)
         return moved
 
     async def _save(self, pair: TaskPair) -> None:
