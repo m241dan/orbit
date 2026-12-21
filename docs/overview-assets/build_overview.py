@@ -1,8 +1,9 @@
 """Assemble ``docs/overview.html`` from ``page.html`` and the artifacts it includes.
 
 Run from the project's root as ``uv run python docs/overview-assets/build_overview.py``, after
-``build-reference.py`` (the code reference), ``capture_tui.py`` (the TUI screenshot) and
-``capture_web.py`` (the web app's screenshots, ``web.html``). Each
+``build-reference.py`` (the code reference), the orbit-tui repository's
+``tools/capture_tui.py`` (the TUI screenshot, kept here as ``tui.svg``) and ``capture_web.py``
+(the web app's screenshots, ``web.html``). Each
 ``<!-- @include NAME -->`` in the page is replaced by the file ``NAME`` beside it, so the page
 comes out as one self-contained file.
 """
