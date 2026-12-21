@@ -271,7 +271,7 @@ a container opens goes through. The kernel's own overlay is faster: orbit's unit
 `orbit-runner-start` tries the kernel's overlay on the store, with a mount in a directory it then
 removes, and where that works it takes `mount_program` and `fsync=0` out of
 `/etc/containers/storage.conf` and marks the store with the file `.orbit-native-overlay`. It tries
-only a store with no layers yet or one it marked, as the kernel can't read the whiteouts
+only a store with no layers yet, a new one or one `podman system reset` emptied, or one it marked, as the kernel can't read the whiteouts
 fuse-overlayfs wrote: a store fuse-overlayfs filled stays on it, and so does a host whose kernel
 refuses the mount, which is why the service keeps `/dev/fuse`.
 

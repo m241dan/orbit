@@ -1956,15 +1956,25 @@ def test_the_runner_entry_keeps_fuse_overlayfs_where_the_kernels_overlay_cant_mo
 def test_the_runner_entry_keeps_fuse_overlayfs_on_a_store_it_already_filled(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "store" / "overlay").mkdir(parents=True)
+    (tmp_path / "store" / "overlay" / "l" / "ABC").mkdir(parents=True)
     assert run_storage_step(tmp_path, mounts=True) == FUSE_SETTINGS
     assert sorted(path.name for path in (tmp_path / "store").iterdir()) == ["overlay"]
+
+
+def test_the_runner_entry_uses_the_kernels_overlay_on_a_store_podman_reset(
+    tmp_path: Path,
+) -> None:
+    overlay = tmp_path / "store" / "overlay"
+    (overlay / "l").mkdir(parents=True)
+    (overlay / ".has-mount-program").touch()
+    assert run_storage_step(tmp_path, mounts=True) == NATIVE_SETTINGS
+    assert sorted(path.name for path in overlay.iterdir()) == ["l"]
 
 
 def test_the_runner_entry_stays_on_the_kernels_overlay_in_a_store_it_marked(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "store" / "overlay").mkdir(parents=True)
+    (tmp_path / "store" / "overlay" / "l" / "ABC").mkdir(parents=True)
     (tmp_path / "store" / NATIVE_MARK).touch()
     assert run_storage_step(tmp_path, mounts=True) == NATIVE_SETTINGS
 
