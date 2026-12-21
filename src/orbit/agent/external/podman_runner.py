@@ -87,6 +87,7 @@ from orbit.agent.domain.runner_networks import (
     read_network_removal,
 )
 from orbit.agent.domain.runner_rules import (
+    BUILD_ATTEMPTS,
     FORWARDED_SIGNALS,
     IMAGE_ID_PREFIX,
     ImageRemoval,
@@ -115,6 +116,7 @@ from orbit.agent.domain.runner_rules import (
     build_slice_dockerfile,
     build_user_arguments,
     build_wrapped_command,
+    can_retry_build,
     check_exec,
     check_image_build,
     check_image_user,
@@ -129,6 +131,7 @@ from orbit.agent.domain.runner_rules import (
     read_image_removal,
     select_own,
     word_build_failure,
+    word_build_retry,
     word_not_own,
     word_not_own_pod,
 )
@@ -643,15 +646,42 @@ class PodmanRunner:
         Raises ``PodmanFailed`` when Podman fails or writes no id.
         """
         gateway_address = await self._find_gateway_address(spec.network)
-        with tempfile.TemporaryDirectory(prefix="orbit-build-") as scratch:
-            image_id_file = os.path.join(scratch, "image-id")
+
+        def build_arguments(image_id_file: str) -> Sequence[str]:
+            """The build's arguments, writing its image id to ``image_id_file``."""
             arguments = build_build_arguments(
                 spec, self._runner_id, real_context, real_dockerfile, image_id_file
             )
-            await self._stream(
-                add_gateway_host(arguments, self._runner_id, gateway_address), on_output
-            )
-            return _read_image_id(Path(image_id_file))
+            return add_gateway_host(arguments, self._runner_id, gateway_address)
+
+        with tempfile.TemporaryDirectory(prefix="orbit-build-") as scratch:
+            return await self._attempt_build(build_arguments, Path(scratch), on_output)
+
+    async def _attempt_build(
+        self,
+        build_arguments: Callable[[str], Sequence[str]],
+        scratch: Path,
+        on_output: OutputSink,
+        attempt: int = 1,
+    ) -> str:
+        """Run the build whose arguments ``build_arguments`` gives for an image-id file, as its
+        attempt number ``attempt``, handing its output to ``on_output``, and return the id it
+        writes to a file in ``scratch`` that is this attempt's own, so no earlier attempt's id
+        is read; one that met a store race, as ``can_retry_build`` tells, is run again, a line
+        saying so handed to ``on_output`` as stderr first, ``BUILD_ATTEMPTS`` times at most.
+
+        Raises ``PodmanFailed`` when Podman fails, the last time or any other way, or writes
+        no id.
+        """
+        image_id_file = scratch / f"image-id-{attempt}"
+        arguments = build_arguments(str(image_id_file))
+        status, output, errors = await self._stream(arguments, on_output)
+        if status == 0:
+            return _read_image_id(image_id_file)
+        if attempt == BUILD_ATTEMPTS or not can_retry_build(status, errors):
+            raise PodmanFailed(word_build_failure(arguments[0], status, output, errors))
+        await on_output("stderr", word_build_retry(attempt + 1).encode())
+        return await self._attempt_build(build_arguments, scratch, on_output, attempt + 1)
 
     async def _find_gateway_address(self, network: Network) -> str | None:
         """The address the runner's gateway has on ``network``, when it's a run network; none
@@ -666,12 +696,14 @@ class PodmanRunner:
         status, printed, _ = await self._run_with_status(arguments)
         return read_address(printed.decode(errors="replace")) if status == 0 else None
 
-    async def _stream(self, arguments: Sequence[str], on_output: OutputSink) -> None:
+    async def _stream(
+        self, arguments: Sequence[str], on_output: OutputSink
+    ) -> tuple[int, bytes, bytes]:
         """Run Podman with ``arguments`` and no input, handing what it prints to
-        ``on_output`` as it comes.
+        ``on_output`` as it comes, and return its exit status and the last ``FAILURE_TAIL``
+        bytes of its stdout and of its stderr.
 
-        Raises ``PodmanFailed`` when it can't start or exits other than 0, with the end of its
-        stderr, or of its stdout when its stderr is empty.
+        Raises ``PodmanFailed`` when it can't start.
         """
         command = (*self._podman, *arguments)
         try:
@@ -691,8 +723,7 @@ class PodmanRunner:
                 status = await process.wait()
         except OSError as error:
             raise PodmanFailed(start_failure(command, None, error)) from None
-        if status != 0:
-            raise PodmanFailed(word_build_failure(arguments[0], status, output, errors))
+        return status, output, errors
 
     async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
         """Remove the runner's images of the workspace ``workspace_id``, but those whose ids

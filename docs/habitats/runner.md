@@ -220,7 +220,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   workspace's run network with the proxy's variables, and the mirrors' in `mirrors-only`, as
   build arguments (see [Network modes](network.md#through-the-proxy)). The
   build's output comes as `stdout` and `stderr` frames as Podman prints it, then `{"frame":
-  "built", "image_id": …}`, the bare id without `sha256:`.
+  "built", "image_id": …}`, the bare id without `sha256:`. A build that meets a store race is
+  run again (see [Store races](#store-races)).
 - `add_slice`: `habitat_image`, `tools_image` and `labels`. The runner writes the agent slice's
   Dockerfile (see [The agent slice](#the-agent-slice)) in a temporary directory of its own, not
   under its roots and removed afterwards, and builds it as `build` does, streaming its output
@@ -290,6 +291,24 @@ why, or `{"frame": "failed", "message": …}` carrying Podman's message (or sayi
 failed, or `the runner is stopping` for a connection still open when it stops). A failed build's
 message, worded by `runner_rules`' `word_build_failure`, is `podman build exited with <status>: `
 and the last 20 lines of its stderr, or of its stdout when its stderr is empty. One connection's failure never stops the runner.
+
+### Store races
+
+Podman's builds and removals share one image store, and a `podman build` reading it for a cached
+layer while another process removes an image, as a `remove_images` for another workspace does,
+can fail on the layer that went: `podman build exited with 125: Error: checking if cached image
+exists from a previous build: getting top layer info: layer not known`. The build itself is
+sound, so the runner runs it again, for a `build` and an `add_slice` alike, 3 times in all at
+most (`BUILD_ATTEMPTS`). `runner_rules`' `can_retry_build` tells such a failure: Podman exited
+with 125, its status for an error of its own, and a line of its stderr opening `Error:` holds one
+of `STORE_RACE_MARKERS`, today `layer not known`. Every other failure fails the request at once,
+as does the last attempt's, with that attempt's message.
+
+Each attempt's output comes as `stdout` and `stderr` frames as any build's does, a failed
+attempt's included, and before each further attempt the runner sends a `stderr` line of its own,
+worded by `word_build_retry`: `orbit: an image was removed while podman build read its layers;
+building again, attempt 2 of 3`. Each attempt writes its image id to a file of its own, so the id
+answered is the one the attempt that succeeded wrote.
 
 ## Pods
 

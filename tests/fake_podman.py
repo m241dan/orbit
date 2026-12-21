@@ -5,7 +5,9 @@ Usage: python fake_podman.py SCENARIO.json SUBCOMMAND [args...]
 The scenario maps a subcommand (``run``, ``exec``, ``rm``, ``ps``, and ``network`` and ``pod``
 with their own subcommand, such as ``network ls`` or ``pod create``) to its answer,
 ``{"stdout": str, "stderr": str, "exit": int, "hang": bool}``, each part optional; a subcommand
-the scenario leaves out prints nothing and exits 0, but ``pod ps``, which lists no pods.
+the scenario leaves out prints nothing and exits 0, but ``pod ps``, which lists no pods. A
+subcommand mapped to a list of answers gets them in turn, one a run, as its recorded calls
+count them, and the last from then on.
 ``exec`` prints its stdin rather than ``stdout``, which only one not ``--interactive``, as a
 listing of processes is, prints after it; with ``"hang": true``, an interactive one
 (``--interactive``, as a command run is, rather than the ``exec`` that delivers a signal) reads
@@ -323,7 +325,25 @@ def find_answer(scenario_path: Path, subcommand: str) -> dict[str, Any]:
     store_path = find_store(scenario_path, named)
     if named not in scenario and store_path is not None:
         return answer_store(store_path, named)
-    return dict(scenario.get(named, DEFAULT_ANSWERS.get(named, {})))
+    return take_turn(scenario_path, named, scenario.get(named, DEFAULT_ANSWERS.get(named, {})))
+
+
+def take_turn(
+    scenario_path: Path, named: str, answers: dict[str, Any] | list[dict[str, Any]]
+) -> dict[str, Any]:
+    """This run's answer among ``answers`` to ``named``: the one answer, or, of a list, the one
+    after those the recorded runs of ``named`` took, the last once they're all taken."""
+    if isinstance(answers, dict):
+        return dict(answers)
+    return dict(answers[min(count_runs(scenario_path, named), len(answers) - 1)])
+
+
+def count_runs(scenario_path: Path, named: str) -> int:
+    """How many recorded runs the scenario names ``named``."""
+    calls_path = Path(f"{scenario_path}.calls")
+    words = named.split()
+    lines = calls_path.read_text().splitlines() if calls_path.exists() else []
+    return sum(json.loads(line)["argv"][: len(words)] == words for line in lines)
 
 
 DEFAULT_ANSWERS = {"pod ps": {"stdout": "[]"}}

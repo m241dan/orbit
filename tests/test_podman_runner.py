@@ -23,6 +23,7 @@ from orbit.agent.domain.containers import (
 )
 from orbit.agent.domain.runner_checks import RunnerRefused
 from orbit.agent.domain.runner_rules import (
+    BUILD_ATTEMPTS,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
@@ -45,6 +46,7 @@ from orbit.agent.domain.runner_rules import (
     build_signal_arguments,
     build_slice_dockerfile,
     check_exec,
+    word_build_retry,
 )
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import podman_runner
@@ -789,13 +791,14 @@ async def test_a_failing_build_fails_with_the_last_lines_of_podmans_stderr(
 ) -> None:
     context = make_context(tmp_path / "root")
     stderr = "".join(f"line {number}\n" for number in range(40)) + "Error: no such image\n"
-    runner, _ = make_runner(
+    runner, scenario = make_runner(
         tmp_path, {"build": {"stderr": stderr, "exit": 125}}, (tmp_path / "root",)
     )
 
     with pytest.raises(PodmanFailed) as failed:
         await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
 
+    assert len(calls(scenario)) == 1
     message = str(failed.value)
     assert message.startswith("podman build exited with 125: ")
     assert message.endswith("line 39\nError: no such image")
@@ -812,6 +815,75 @@ async def test_a_failing_build_with_no_stderr_fails_with_the_end_of_its_stdout(
 
     with pytest.raises(PodmanFailed, match="exited with 1: RUN false"):
         await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+
+STORE_RACE_ERROR = (
+    "Error: checking if cached image exists from a previous build: "
+    "getting top layer info: layer not known\n"
+)
+"""What Podman says of a build that met a layer another process removed."""
+
+STORE_RACE: dict[str, Any] = {"stderr": STORE_RACE_ERROR, "exit": 125}
+"""The stand-in's answer to a build that met a layer another process removed."""
+
+
+async def test_a_build_that_met_a_removed_layer_is_run_again_and_returns_its_image_id(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    answers = [
+        {**STORE_RACE, "iid": "sha256:stale\n"},
+        {"stdout": "built\n", "iid": "sha256:abc\n"},
+    ]
+    runner, scenario = make_runner(tmp_path, {"build": answers}, (tmp_path / "root",))
+    output = Output()
+
+    image_id = await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), output.take)
+
+    assert image_id == "abc"
+    [first, second] = calls(scenario)
+    assert first["argv"][0] == second["argv"][0] == "build"
+    assert option_value(first["argv"], "--iidfile") != option_value(second["argv"], "--iidfile")
+    assert output.read("stderr") == (STORE_RACE_ERROR + word_build_retry(2)).encode()
+    assert output.read("stdout") == b"built\n"
+
+
+async def test_a_build_run_again_that_writes_no_image_id_fails_whatever_the_first_wrote(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    answers = [{**STORE_RACE, "iid": "sha256:stale\n"}, {}]
+    runner, _ = make_runner(tmp_path, {"build": answers}, (tmp_path / "root",))
+
+    with pytest.raises(PodmanFailed, match="wrote no image id"):
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), Output().take)
+
+
+async def test_a_build_that_meets_a_removed_layer_every_time_fails_after_its_attempts(
+    tmp_path: Path,
+) -> None:
+    context = make_context(tmp_path / "root")
+    runner, scenario = make_runner(tmp_path, {"build": STORE_RACE}, (tmp_path / "root",))
+    output = Output()
+
+    with pytest.raises(PodmanFailed) as failed:
+        await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), output.take)
+
+    assert str(failed.value) == f"podman build exited with 125: {STORE_RACE_ERROR.strip()}"
+    assert len(calls(scenario)) == BUILD_ATTEMPTS
+    again = "".join(
+        word_build_retry(attempt) + STORE_RACE_ERROR for attempt in range(2, BUILD_ATTEMPTS + 1)
+    )
+    assert output.read("stderr").decode() == STORE_RACE_ERROR + again
+
+
+async def test_a_slice_whose_build_met_a_removed_layer_is_built_again(tmp_path: Path) -> None:
+    answers = [STORE_RACE, {"iid": "slice1"}]
+    runner, scenario = make_runner(tmp_path, {"build": answers})
+
+    assert await runner.add_slice("habitat1", "tools", {}, Output().take) == "slice1"
+
+    assert [call["argv"][0] for call in calls(scenario)] == ["image", "build", "build"]
 
 
 async def test_a_build_writing_no_image_id_fails(tmp_path: Path) -> None:

@@ -1141,6 +1141,20 @@ exists: it adds ``orbit-agent`` when no user has uid 1000, with ``useradd`` (Deb
 FAILURE_LINES = 20
 """The most lines at the end of a failed build's output its failure says."""
 
+BUILD_ATTEMPTS = 3
+"""The most times a build is run: once, and again each time it meets a store race."""
+
+PODMAN_ERROR_STATUS = 125
+"""What Podman exits with for an error of its own, apart from a build step's."""
+
+PODMAN_ERROR_PREFIX = "Error:"
+"""What opens the line of stderr in which Podman says its own error."""
+
+STORE_RACE_MARKERS = ("layer not known",)
+"""What Podman's error holds when a build read the image store while another process removed
+an image from it, as a removal of another workspace's images does: the build itself is sound,
+and run again it finds the store whole."""
+
 
 def check_image_build(
     spec: BuildSpec,
@@ -1284,6 +1298,28 @@ def word_build_failure(command: str, status: int, output: bytes, errors: bytes) 
     is empty."""
     lines = (errors or output).decode(errors="replace").strip().splitlines()
     return f"podman {command} exited with {status}: " + "\n".join(lines[-FAILURE_LINES:])
+
+
+def can_retry_build(status: int, errors: bytes) -> bool:
+    """Whether a build that exited with ``status``, the end of its stderr ``errors``, met a
+    store race, and so may be run again: Podman's own error, holding one of
+    ``STORE_RACE_MARKERS``."""
+    lines = errors.decode(errors="replace").splitlines()
+    return status == PODMAN_ERROR_STATUS and any(
+        marker in line
+        for line in lines
+        if line.startswith(PODMAN_ERROR_PREFIX)
+        for marker in STORE_RACE_MARKERS
+    )
+
+
+def word_build_retry(attempt: int) -> str:
+    """The line a build's output carries before its attempt number ``attempt``, counted from 1,
+    run again after a store race."""
+    return (
+        "orbit: an image was removed while podman build read its layers; "
+        f"building again, attempt {attempt} of {BUILD_ATTEMPTS}\n"
+    )
 
 
 def build_slice_dockerfile(habitat_image: str, tools_image: str, user: str) -> str:

@@ -25,6 +25,7 @@ from orbit.agent.domain.containers import (
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
 from orbit.agent.domain.runner_rules import (
+    BUILD_ATTEMPTS,
     DELIVER_SIGNAL,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
@@ -70,6 +71,7 @@ from orbit.agent.domain.runner_rules import (
     build_slice_dockerfile,
     build_user_arguments,
     build_wrapped_command,
+    can_retry_build,
     check_exec,
     check_image_build,
     check_image_user,
@@ -82,6 +84,7 @@ from orbit.agent.domain.runner_rules import (
     read_image_removal,
     select_own,
     word_build_failure,
+    word_build_retry,
     word_not_own,
     word_not_own_pod,
 )
@@ -1215,6 +1218,38 @@ def test_word_build_failure_keeps_only_the_last_lines() -> None:
         *(f"line {number}" for number in range(21, 40)),
     ]
     assert len(message.splitlines()) == FAILURE_LINES
+
+
+STORE_RACE = (
+    b"STEP 1/2: FROM debian\n"
+    b"Error: checking if cached image exists from a previous build: getting top layer info: "
+    b"layer not known\n"
+)
+"""The stderr of a build that met a layer another process removed."""
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "retried"),
+    [
+        (125, STORE_RACE, True),
+        (125, b"Error: creating build container: layer not known\n", True),
+        (1, STORE_RACE, False),
+        (125, b"Error: building at STEP 2: no such image\n", False),
+        (125, b"cat: layer not known\nError: building at STEP 2: exit status 1\n", False),
+        (125, b"", False),
+    ],
+)
+def test_can_retry_build_only_for_podmans_own_error_naming_a_store_race(
+    status: int, errors: bytes, retried: bool
+) -> None:
+    assert can_retry_build(status, errors) is retried
+
+
+def test_word_build_retry_says_which_attempt_of_how_many_comes_next() -> None:
+    assert word_build_retry(2) == (
+        f"orbit: an image was removed while podman build read its layers; "
+        f"building again, attempt 2 of {BUILD_ATTEMPTS}\n"
+    )
 
 
 def test_build_slice_dockerfile_for_a_root_image_copies_the_tools_and_adds_the_user() -> None:
