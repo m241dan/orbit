@@ -65,11 +65,6 @@ def check_registry_plan(plan: RegistryPlan) -> RegistryPlan:
     return plan
 
 
-def render_registries_conf(images: ImageSettings, mode: NetworkMode) -> str:
-    """The drop-in for ``images`` in ``mode``, :func:`render_registry_plan` of its plan."""
-    return render_registry_plan(build_registry_plan(images, mode))
-
-
 def render_registry_plan(plan: RegistryPlan) -> str:
     """The drop-in for ``plan``: a ``[[registry]]`` for each public registry with mirrors, its
     mirrors in order, then one blocking each registry blocked; just its header when there are

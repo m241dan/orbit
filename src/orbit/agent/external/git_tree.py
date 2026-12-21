@@ -324,7 +324,7 @@ async def commit_all(path: Path, message: str, env: Mapping[str, str] | None = N
     if await ask_git(path, *staged, env=env):  # Yes: nothing is staged.
         return False
     # Only whitespace, whatever ``commit.cleanup`` says, so ``#`` lines in a prompt stay
-    # and ``has_commit_of`` finds the commit by its body.
+    # and ``has_commit_of_any`` finds the commit by its body.
     await read_git(path, "commit", "-q", "--cleanup=whitespace", "-m", message, env=env)
     return True
 

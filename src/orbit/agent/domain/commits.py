@@ -38,22 +38,15 @@ def commit_message(task: TaskSpec, summaries: Sequence[str], fixes: str | None =
     return message
 
 
-def has_commit_of(messages: Sequence[str], task: TaskSpec, fixes: str | None = None) -> bool:
-    """Whether one of ``messages``, whole commit messages, is the message ``task``'s work was
-    committed with, as :func:`commit_message` makes it, ``fixes`` as there. The subject is the
-    agent's summary, which isn't kept, and other tasks' commits can share it, so a message is
-    found by its body, which quotes the task, whatever its subject, and whatever trailers a
-    hook appended; git's cleanup of trailing spaces and runs of blank lines is undone on both
-    sides first."""
-    return has_commit_of_any(messages, ((task, fixes),))
-
-
 def has_commit_of_any(
     messages: Sequence[str], tasks: Sequence[tuple[TaskSpec, str | None]]
 ) -> bool:
     """Whether one of ``messages``, whole commit messages, is the message the work of one of
     ``tasks``, each paired with the id of the task it fixes, if it's a fix, was committed with,
-    as :func:`has_commit_of` finds it."""
+    as :func:`commit_message` makes it. The subject is the agent's summary, which isn't kept,
+    and other tasks' commits can share it, so a message is found by its body, which quotes the
+    task, whatever its subject, and whatever trailers a hook appended; git's cleanup of
+    trailing spaces and runs of blank lines is undone on both sides first."""
     bodies = [_clean(_body(task, fixes)) for task, fixes in tasks]
     texts = [_clean(message).partition("\n\n")[2] for message in messages]
     return any(_is_body_of(text, body) for text in texts for body in bodies)

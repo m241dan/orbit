@@ -20,7 +20,6 @@ from orbit.agent.domain.registries_conf import (
     RegistryPlan,
     build_registry_plan,
     check_registry_plan,
-    render_registries_conf,
     render_registry_plan,
 )
 from tests.registry_keys import ALLOWED_KEYS, find_drop_in_keys
@@ -32,14 +31,14 @@ DOCKER_MIRROR = ImageSettings(mirrors={"docker.io": ("mirror.example.com/docker"
 def test_without_images_outside_mirrors_only_the_drop_in_is_its_header_alone(
     mode: NetworkMode,
 ) -> None:
-    rendered = render_registries_conf(ImageSettings(), mode)
+    rendered = render_registry_plan(build_registry_plan(ImageSettings(), mode))
 
     assert rendered == DROP_IN_HEADER + "\n"
     assert "registry" not in tomllib.loads(rendered)
 
 
 def test_a_docker_io_mirror_renders_as_a_registry_with_its_mirrors_in_order() -> None:
-    rendered = render_registries_conf(DOCKER_MIRROR, "allow-list")
+    rendered = render_registry_plan(build_registry_plan(DOCKER_MIRROR, "allow-list"))
 
     assert rendered == (
         f"{DROP_IN_HEADER}\n"
@@ -67,7 +66,9 @@ def test_mirrors_only_blocks_every_well_known_registry_not_named() -> None:
         mirrors={"docker.io": ("quay.io/mirror",)},
     )
 
-    registries = tomllib.loads(render_registries_conf(images, "mirrors-only"))["registry"]
+    registries = tomllib.loads(render_registry_plan(build_registry_plan(images, "mirrors-only")))[
+        "registry"
+    ]
 
     assert registries == [
         {"location": "docker.io", "mirror": [{"location": "quay.io/mirror"}]},
@@ -82,7 +83,9 @@ def test_mirrors_only_blocks_every_well_known_registry_not_named() -> None:
 def test_mirrors_only_with_no_names_blocks_every_well_known_registry() -> None:
     images = ImageSettings(chainguard=())
 
-    registries = tomllib.loads(render_registries_conf(images, "mirrors-only"))["registry"]
+    registries = tomllib.loads(render_registry_plan(build_registry_plan(images, "mirrors-only")))[
+        "registry"
+    ]
 
     assert registries == [
         {"location": registry, "blocked": True} for registry in WELL_KNOWN_REGISTRIES
@@ -100,13 +103,6 @@ def test_the_plan_in_mirrors_only_blocks_the_well_known_registries_not_named() -
 
     assert plan.blocked == tuple(
         registry for registry in WELL_KNOWN_REGISTRIES if registry not in {"docker.io", "cgr.dev"}
-    )
-
-
-@pytest.mark.parametrize("mode", ["open", "allow-list", "mirrors-only"])
-def test_images_render_as_the_plan_they_make_renders(mode: NetworkMode) -> None:
-    assert render_registries_conf(DOCKER_MIRROR, mode) == render_registry_plan(
-        build_registry_plan(DOCKER_MIRROR, mode)
     )
 
 

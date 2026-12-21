@@ -1,14 +1,20 @@
+from collections.abc import Sequence
+
 import pytest
 
 from orbit.agent.domain.commits import (
     PROMPT_LIMIT,
     SUBJECT_LIMIT,
     commit_message,
-    has_commit_of,
     has_commit_of_any,
 )
 from orbit.agent.domain.verification import VerificationStep, fix_prompt
 from orbit.protocol import TaskSpec
+
+
+def has_commit(messages: Sequence[str], task: TaskSpec, fixes: str | None = None) -> bool:
+    """Whether one of ``messages`` is the message ``task``'s work was committed with."""
+    return has_commit_of_any(messages, ((task, fixes),))
 
 
 def test_the_first_summary_is_the_subject_and_the_task_the_body() -> None:
@@ -106,19 +112,19 @@ OTHERS = (commit_message(OTHER, ["Add A"]), commit_message(TaskSpec(prompt="Add 
 def test_a_tasks_commit_is_found_by_its_body_whatever_its_subject(
     messages: tuple[str, ...], found: bool
 ) -> None:
-    assert has_commit_of(messages, OWN) == found
+    assert has_commit(messages, OWN) == found
 
 
 def test_a_fix_tasks_commit_is_found_by_its_lead() -> None:
     prompt = fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 line too long\n")
     fix = TaskSpec(prompt=prompt)
-    assert has_commit_of([commit_message(fix, ["Wrap the line"], fixes="3")], fix, fixes="3")
+    assert has_commit([commit_message(fix, ["Wrap the line"], fixes="3")], fix, fixes="3")
 
 
 def test_a_tasks_commit_is_found_after_git_cleaned_its_whitespace() -> None:
     task = TaskSpec(prompt="Add C.  \n\n\n\nWith a test.\t")
     cleaned = "Add C\n\nOrbit task:\n\nAdd C.\n\nWith a test."
-    assert has_commit_of([cleaned], task)
+    assert has_commit([cleaned], task)
 
 
 CHANGE_ID = "Change-Id: I8473b95934b5732ac55d26311a706c9c2bde9940"
@@ -140,7 +146,7 @@ CHANGE_ID = "Change-Id: I8473b95934b5732ac55d26311a706c9c2bde9940"
     ],
 )
 def test_a_tasks_commit_is_found_with_trailers_a_hook_appended(message: str) -> None:
-    assert has_commit_of([message], OWN)
+    assert has_commit([message], OWN)
 
 
 @pytest.mark.parametrize(
@@ -153,7 +159,7 @@ def test_a_tasks_commit_is_found_with_trailers_a_hook_appended(message: str) -> 
     ids=["a trailer without a paragraph break", "a prose paragraph", "two trailer paragraphs"],
 )
 def test_a_tasks_commit_isnt_found_with_more_than_trailers_after_its_body(message: str) -> None:
-    assert not has_commit_of([message], OWN)
+    assert not has_commit([message], OWN)
 
 
 TRAILER_SHAPED = TaskSpec(prompt="Fix: the login button")
@@ -179,7 +185,7 @@ TRAILER_SHAPED = TaskSpec(prompt="Fix: the login button")
 def test_a_trailer_shaped_prompts_commit_is_found_with_trailers_joined_onto_it(
     message: str, found: bool
 ) -> None:
-    assert has_commit_of([message], TRAILER_SHAPED) == found
+    assert has_commit([message], TRAILER_SHAPED) == found
 
 
 FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 too long\n"))

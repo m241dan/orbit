@@ -43,7 +43,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.registries_conf import (
     RegistryPlan,
     build_registry_plan,
-    render_registries_conf,
+    render_registry_plan,
 )
 from orbit.agent.domain.runner_networks import GatewaySettings, GatewayTarget
 from orbit.agent.domain.runner_rules import (
@@ -258,7 +258,7 @@ async def test_configure_registries_has_the_runner_write_the_drop_in_images_rend
     async with served(socket_path, runner, find_no_capacity, LocalRegistries(drop_in)):
         await RunnerClient(socket_path).configure_registries(build_registry_plan(images, mode))
 
-    assert drop_in.read_text() == render_registries_conf(images, mode)
+    assert drop_in.read_text() == render_registry_plan(build_registry_plan(images, mode))
 
 
 async def test_configure_registries_naming_what_isnt_a_registry_fails_with_its_refusal(

@@ -30,7 +30,7 @@ Registry logins aren't set here but in `deploy/.env` (see [The auth file](#the-a
 As `orbit serve` starts, once it has pruned its previous run's containers
 (see [How a turn runs in a container](runs.md#a-previous-orbits-containers)), it renders
 `[images]`, in `[habitats] network`'s mode (see [Network modes](network.md)), into a
-`registries.conf.d` drop-in for the runner's Podman, `render_registries_conf` in
+`registries.conf.d` drop-in for the runner's Podman, with the functions of
 `orbit.agent.domain.registries_conf`. It sends the runner not the drop-in but its plan,
 `build_registry_plan`: each registry's mirrors and, in `mirrors-only`, the registries blocked, in a
 `configure_registries` request (see [The runner](runner.md#the-wire)). An in-process `orbit

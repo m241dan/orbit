@@ -15,7 +15,7 @@ import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.commits import Commit, commit_message, has_commit_of
+from orbit.agent.domain.commits import Commit, commit_message, has_commit_of_any
 from orbit.agent.external import git_tree, whole_files
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.git import GitResult, GitUnavailable
@@ -105,7 +105,7 @@ async def test_a_commit_keeps_heading_lines_whatever_commit_cleanup_says(repo: P
     (path / "b.txt").write_text("two\n")
     assert await tree.commit(commit_message(task, ["Add b"]))
 
-    assert has_commit_of(await tree.messages([await tree.head()]), task)
+    assert has_commit_of_any(await tree.messages([await tree.head()]), ((task, None),))
 
 
 async def test_a_failing_commit_raises_with_gits_message(repo: Path) -> None:
