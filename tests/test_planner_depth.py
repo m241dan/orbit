@@ -524,7 +524,6 @@ def reword_depth_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Have every note of a change to the planner's depth worded otherwise from now on, as a
     rewording after a session was saved would."""
     monkeypatch.setattr("orbit.agent.domain.depth_notes.word_depth_note", reword_depth_note)
-    monkeypatch.setattr("orbit.agent.domain.sessions.word_depth_note", reword_depth_note)
 
 
 async def test_a_session_saves_its_pending_depth_note_marked_with_the_depth_last_heard() -> None:

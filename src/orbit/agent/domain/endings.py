@@ -42,8 +42,8 @@ BUG = "Error: orbit hit a bug running this task"
 INTERRUPTED = "Interrupted: orbit stopped while it ran"
 """Why a task that was running when orbit stopped is cancelled."""
 QUEUED_BEFORE_LENSES = "Cancelled: queued for the reviewer before lens reviewers"
-"""Why a review that was waiting in a session saved before lens reviewers is cancelled as the
-session opens: its prompt is for the reviewer as it was."""
+"""Why a review that was waiting in a session saved before lens reviewers was cancelled as the
+session was upgraded: its prompt is for the reviewer as it was."""
 QUEUED_FOR_RETIRED_ROLE = "Cancelled: queued for a role orbit no longer ships"
 """Why a task that was waiting for a built-in role orbit no longer ships, such as the
 super-reviewer, is cancelled as its session opens: no agent can take it."""

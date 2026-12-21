@@ -78,10 +78,5 @@ super review that falls due waits while suggested tasks (or reviews) are pending
 booked as a super review, keeps a count of its own and moves none of this (see
 [Knowledge reviews](knowledge-reviews.md)).
 
-A session an older orbit saved, whose super reviews' suggestions say they're from `super_review`,
-reads them as from `super-review`, a review of commits it had queued starts with its task as it was
-queued, without what landed since, and each task its review lane had booked reads as a review orbit
-queued.
-
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md)
 records why the super review is three lenses whose findings go through the merge pass.

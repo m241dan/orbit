@@ -9,12 +9,10 @@ the clock; these rules only shape what's in them.
 """
 
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from functools import reduce
-from itertools import product
-from typing import Any, Self, get_args
+from typing import Any, Self
 
 from pydantic import (
     AwareDatetime,
@@ -33,36 +31,32 @@ from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.endings import (
     CANCELLED_AT_UPGRADE,
-    QUEUED_BEFORE_LENSES,
     QUEUED_FOR_RETIRED_ROLE,
 )
 from orbit.agent.domain.habitat_waits import HabitatWait, WaitState
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
-from orbit.agent.domain.roles import RETIRED_ROLES, word_depth_note
-from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.roles import RETIRED_ROLES
 from orbit.protocol import (
     BUSY,
     INVALID,
     LOCKED,
-    PLANNER,
-    SUPER_REVIEW,
     WRONG_SESSION,
     PlannerDepth,
     SessionSummary,
     Settings,
     TaskState,
     Usage,
-    levels_of_tool_access,
 )
 from orbit.wording import noun, shorten_commit
 
 FORMAT_VERSION = 44
 """The version of the record format this orbit writes, and the newest it reads."""
 
-ROWS_VERSION = 34
-"""The first version of the record format whose tasks are kept apart from it, each in a row of
-its own."""
+OLDEST_READABLE_VERSION = 44
+"""The oldest version of the record format this orbit reads. A record of a version before it is
+unreadable here; an orbit from before 2026-12-21, which read every version up to 44, upgrades
+it by opening it. The history of the formats before it is in git's log and ``docs/log.md``."""
 
 REMOVED_ROLE = "configurator"
 """The built-in role orbit no longer ships whose saved tasks a session drops as it opens, queued,
@@ -74,155 +68,12 @@ DROPPED_TASKS_NOTE = (
 """What the user is told on opening a session that saved tasks for :data:`REMOVED_ROLE`, once
 however many it saved."""
 
-_OLD_SUPER_REVIEW_ORIGIN = "super_review"
-"""The origin of the tasks a super review suggested before version 19, which named it so rather
-than by its trigger's name."""
-
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-Migration = Callable[[dict[str, Any]], dict[str, Any]]
-
-
-def _spent_by_tasks(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 1 ``record`` with what it spent: its tasks' usage, all that version 1 kept. With
-    tasks or usages that can't be read, it's left for the record's validation to say why."""
-    tasks = record.get("tasks", [])
-    if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
-        return record
-    try:
-        usages = [Usage.model_validate(task.get("usage", {})) for task in tasks]
-    except ValidationError:
-        return record
-    spent = sum(usages, Usage())
-    return record | {"spent": spent.model_dump()}
-
-
-def _without_rounds(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 2 ``record`` without its review planner's rounds, which the open batches hold.
-    A record whose reviews can't be read is left for its validation to say why."""
-    reviews = record.get("reviews")
-    if not isinstance(reviews, dict) or not isinstance(reviews.get("planner"), dict):
-        return record
-    planner = {key: value for key, value in reviews["planner"].items() if key != "rounds"}
-    return record | {"reviews": reviews | {"planner": planner}}
-
-
-def _unchanged(record: dict[str, Any]) -> dict[str, Any]:
-    """``record`` as it is, of a version :data:`_MIGRATIONS` has no step for: the next version
-    only added fields that have defaults, kept its tasks elsewhere, or changed nothing in the
-    record."""
-    return record
-
-
-def _per_role(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 8 ``record`` with its settings and the planner's conversation, if it had one, as
-    the planner's among those of every conversational role."""
-    fields = {k: v for k, v in record.items() if k not in ("settings", "planner_conversation")}
-    conversation = record.get("planner_conversation")
-    conversations = {} if conversation is None else {PLANNER: conversation}
-    role_settings = {PLANNER: record.get("settings", {})}
-    return fields | {"role_settings": role_settings, "conversations": conversations}
-
-
-def _on_claude(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 9 ``record`` with each conversation's handle as one on Claude, the only runtime
-    version 9 ran conversations on. Conversations that aren't an object are left for the
-    record's validation to say why."""
-    conversations = record.get("conversations", {})
-    if not isinstance(conversations, dict):
-        return record
-    saved = {role: {"runtime": CLAUDE, "handle": handle} for role, handle in conversations.items()}
-    return record | {"conversations": saved}
-
-
-def _origins_as_triggers(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 18 ``record`` with each task from the super review, ``super_review``, from the
-    trigger that queues it, ``super-review``. Tasks that aren't a list are left for the record's
-    validation to say why, as is a task that isn't an object."""
-    tasks = record.get("tasks", [])
-    if not isinstance(tasks, list):
-        return record
-    return record | {"tasks": [_origin_as_trigger(task) for task in tasks]}
-
-
-def _origin_as_trigger(task: object) -> object:
-    """``task``, a saved task, from the super-review trigger if it was from ``super_review``."""
-    if isinstance(task, dict) and task.get("origin") == _OLD_SUPER_REVIEW_ORIGIN:
-        return task | {"origin": SUPER_REVIEW}
-    return task
-
-
-def _reviews_as_booked(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 20 ``record`` with each task its review lane booked as a review, one of its
-    ``jobs``, queued as a review, whatever its role. A record without reviews, as when they were
-    off, books none; tasks that aren't a list, or reviews whose jobs aren't an object, are left
-    for the record's validation to say why, as is a task that isn't an object."""
-    reviews = record.get("reviews")
-    tasks = record.get("tasks", [])
-    jobs = reviews.get("jobs", {}) if isinstance(reviews, dict) else {}
-    if not isinstance(tasks, list) or not isinstance(jobs, dict):
-        return record
-    booked = tuple(jobs)
-    return record | {"tasks": [_booked(task, booked) for task in tasks]}
-
-
-def _merges_as_booked(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 24 ``record`` with the merge passes of each review group that raised
-    ``reviews_finished`` (see :func:`_with_merges`). Reviews, groups or batches that can't be
-    read are left for the record's validation to say why."""
-    reviews = record.get("reviews")
-    if not isinstance(reviews, dict):
-        return record
-    groups, batches = reviews.get("groups", {}), reviews.get("batches", {})
-    if not isinstance(groups, dict) or not isinstance(batches, dict):
-        return record
-    merged = {batch: _with_merges(group, batch, batches) for batch, group in groups.items()}
-    return record | {"reviews": reviews | {"groups": merged}}
-
-
-def _with_merges(group: object, batch: str, batches: dict[str, Any]) -> object:
-    """``group``, the saved group of the review behind ``batch``, with its merge passes, once it
-    raised ``reviews_finished``: the tasks ``batches`` books into it that aren't its lenses."""
-    if not isinstance(group, dict) or group.get("stage") != "merging":
-        return group
-    lenses = group.get("lenses", [])
-    if not isinstance(lenses, list):
-        return group
-    return group | {"merges": _booked_besides(batch, batches, lenses)}
-
-
-def _booked_besides(batch: str, batches: dict[str, Any], lenses: list[Any]) -> list[str]:
-    """The tasks ``batches`` books into ``batch`` that aren't among ``lenses``, in order."""
-    booked = [task for task, into in batches.items() if into == batch]
-    return [task for task in booked if task not in lenses]
-
-
-def _old_reviews_cancelled(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 25 ``record`` with each task queued as a review that hadn't started cancelled,
-    for :data:`~orbit.agent.domain.endings.QUEUED_BEFORE_LENSES`: its prompt is for the
-    reviewer as it was, before lens reviewers. Tasks that aren't a list are left for the
-    record's validation to say why, as is a task that isn't an object."""
-    tasks = record.get("tasks", [])
-    if not isinstance(tasks, list):
-        return record
-    return record | {"tasks": [_cancelled_if_waiting(task) for task in tasks]}
-
-
-def _cancelled_if_waiting(task: object) -> object:
-    """``task``, a saved task, cancelled if it's a review still to start."""
-    if not isinstance(task, dict) or not _review_to_start(task):
-        return task
-    return _cancelled(task, QUEUED_BEFORE_LENSES)
 
 
 def _cancelled(task: dict[str, Any], reason: str) -> dict[str, Any]:
     """``task``, a saved task, cancelled for ``reason``."""
     return task | {"status": "cancelled", "reason": reason, "reason_detail": ""}
-
-
-def _review_to_start(task: dict[str, Any]) -> bool:
-    """Whether ``task``, a saved task, is a review orbit queued that hasn't started."""
-    return task.get("queued_as") == "review" and _to_start(task)
 
 
 def _to_start(task: dict[str, Any]) -> bool:
@@ -231,17 +82,13 @@ def _to_start(task: dict[str, Any]) -> bool:
     return status == "pending"
 
 
-def _retired_cancelled(record: dict[str, Any]) -> dict[str, Any]:
-    """``record``, of the current version, with each task still to start for a role of
+def _retired_cancelled(rows: list[Any]) -> list[Any]:
+    """``rows``, a record's tasks as saved, with each still to start for a role of
     :data:`~orbit.agent.domain.roles.RETIRED_ROLES` cancelled, for
-    :data:`~orbit.agent.domain.endings.QUEUED_FOR_RETIRED_ROLE`: no agent can take it. Whatever
-    version saved it, a record of the current one may hold such a task, so it isn't a
-    migration. Tasks that aren't a list are left for the record's validation to say why, as is
-    a task that isn't an object."""
-    tasks = record.get("tasks", [])
-    if not isinstance(tasks, list):
-        return record
-    return record | {"tasks": [_cancelled_if_retired(task) for task in tasks]}
+    :data:`~orbit.agent.domain.endings.QUEUED_FOR_RETIRED_ROLE`: no agent can take it. A record
+    of the current version may hold such a task, so it's done whatever version saved it. A task
+    that isn't an object is left for the record's validation to say why."""
+    return [_cancelled_if_retired(task) for task in rows]
 
 
 def _cancelled_if_retired(task: object) -> object:
@@ -256,190 +103,6 @@ def _role_of(task: dict[str, Any]) -> object:
     spec = task.get("task")
     return spec.get("role") if isinstance(spec, dict) else None
 
-
-def _booked(task: object, booked: tuple[str, ...]) -> object:
-    """``task``, a saved task, queued as a review if its id is one of those ``booked``."""
-    if isinstance(task, dict) and task.get("id") in booked:
-        return task | {"queued_as": "review"}
-    return task
-
-
-def _levels_from_tool_access(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 27 ``record`` with the settings of each conversational role, and of each task,
-    those waiting included, at the workspace level and with the web access their tool access
-    gives. Parts that can't be read are left for the record's validation to say why."""
-    return record | {
-        "role_settings": _with_roles_levels(record.get("role_settings", {})),
-        "tasks": _with_each_leveled(record.get("tasks", []), _with_task_levels),
-        "waiting": _with_each_leveled(record.get("waiting", []), _with_waiting_levels),
-    }
-
-
-def _with_roles_levels(role_settings: object) -> object:
-    """``role_settings``, saved settings by role, each leveled, if they're an object."""
-    if not isinstance(role_settings, dict):
-        return role_settings
-    return {role: _leveled(each) for role, each in role_settings.items()}
-
-
-def _with_each_leveled(saved: object, leveled: Callable[[object], object]) -> object:
-    """``saved``, a saved list, with each of its items as ``leveled`` gives it, if it's a
-    list."""
-    if not isinstance(saved, list):
-        return saved
-    return [leveled(item) for item in saved]
-
-
-def _with_waiting_levels(waiting: object) -> object:
-    """``waiting``, saved work waiting for merges, with its task's settings leveled."""
-    if not isinstance(waiting, dict) or "state" not in waiting:
-        return waiting
-    return waiting | {"state": _with_task_levels(waiting["state"])}
-
-
-def _with_task_levels(task: object) -> object:
-    """``task``, a saved task, with its settings leveled."""
-    spec = task.get("task") if isinstance(task, dict) else None
-    if not isinstance(task, dict) or not isinstance(spec, dict) or "settings" not in spec:
-        return task
-    return task | {"task": spec | {"settings": _leveled(spec["settings"])}}
-
-
-def _leveled(settings: object) -> object:
-    """``settings``, saved settings, at the workspace level and with the web access their tool
-    access gives, if it's one there is."""
-    levels = (
-        levels_of_tool_access(settings.get("tool_access")) if isinstance(settings, dict) else None
-    )
-    if not isinstance(settings, dict) or levels is None:
-        return settings
-    level, web = levels
-    return settings | {"workspace_level": level, "web": web}
-
-
-def _with_last_task(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 31 ``record`` with the highest numeric id among its tasks, 0 with none, as the
-    last handed out to a task, so that the ids of the tasks dropped as it opens aren't handed
-    out again. Tasks that can't be read are left for the record's validation to say why."""
-    tasks = record.get("tasks", [])
-    if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
-        return record
-    return record | {"last_task": max((_number_of(task) for task in tasks), default=0)}
-
-
-def _number_of(task: dict[str, Any]) -> int:
-    """The id of ``task``, a saved task, as a number; 0 if it isn't one."""
-    task_id = task.get("id")
-    return int(task_id) if isinstance(task_id, str) and task_id.isdecimal() else 0
-
-
-def _mark_pending_depth_note(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 34 ``record`` with what its planner had heard of its depth: the last of its notes
-    worded as a change of depth pending, having heard the depth it changes from; with none, a
-    depth heard that isn't known. Notes that can't be read are left for the record's validation
-    to say why."""
-    notes = record.get("planner_notes", [])
-    if not isinstance(notes, list):
-        return record
-    changes = [(heard, note) for note in notes if (heard := _find_changed_from(note)) is not None]
-    if not changes:
-        return record
-    heard, pending = changes[-1]
-    return record | {"planner_depth_notes": {"heard": heard, "pending": pending}}
-
-
-def _find_changed_from(note: object) -> PlannerDepth | None:
-    """The depth ``note`` says the planner's changed from, if it's worded as such a change."""
-    return next(
-        (
-            heard
-            for heard, depth in product(get_args(PlannerDepth), repeat=2)
-            if word_depth_note(heard, depth) == note
-        ),
-        None,
-    )
-
-
-# By version N: what takes a record of version N and returns its fields in version N+1's shape.
-# The upgrade sets the version for it. Version 3 dropped the planner's rounds through a migration
-# rather than by having the snapshot ignore them, so that the format stays pinned by its fixtures
-# and the snapshot model keeps forbidding fields it doesn't know. Version 4 added the reasons tasks
-# ended for, version 5 the tasks each review reviews, version 6 the titles the review planner
-# has suggested, version 7 the notes the planner is still to hear, and version 8 the effort in
-# the session's and its tasks' settings; their versions stop an older orbit, which forbids fields
-# it doesn't know, at a clear "written by a newer orbit" rather than a field it can't read.
-# Version 9 keeps the settings and conversation of each conversational role, not just the
-# planner's, so its migration moves them into place. Version 10 keeps each conversation with the
-# runtime it ran on, as only that runtime's launcher understands its handle, so a handle can't
-# be misread; its migration puts version 9's bare handles on Claude. Version 11 added the credits
-# in what the session and its tasks spent, which an older record spent none of. Version 12
-# added the copies the conversational roles work in, which an older record has none of, and
-# version 13 the consultations pending, which an older record has none of. Version 14 added
-# what each role spent and caused its consultants to spend, which an older record has none of,
-# and version 15 the role that proposed each draft, which an older record's tasks read as none.
-# Version 16 added whether that role edited it, which an older record's drafts read as not,
-# and version 17 the number of the last consultation asked, which an older record asked none of.
-# Version 18 added the skills each task names, which an older record's tasks name none of.
-# Version 19 names each task's origin by the trigger that queued it, so a super review's
-# suggestions are from ``super-review`` rather than ``super_review``: its migration renames them.
-# Version 20 added the template and values each review of commits is rendered from, which an
-# older record keeps none of, so its reviews start with their prompts as they were queued.
-# Version 21 added what orbit queued each task as, so its reviews are told by their booking
-# rather than their role: its migration queues each task an older record's review lane booked,
-# one of its jobs, as a review, and every other as a task. Version 22 added the verified work
-# waiting in the coder's tree for merges to resume, which an older record has none of. Version
-# 23 added the subjects of each piece of work's commits, which find them after a rebase; an
-# older record doesn't know them, so its work is told of as landing with the landing's last
-# commit. Version 24 added the groups of the reviews under way, with their lenses' findings; an
-# older record has none, as each of its reviews is one task, which ends it as it ends. Version 25
-# added each group's merge passes, which its migration finds among the tasks booked into a group
-# that raised ``reviews_finished``, and the severities merge passes filed tasks at, which an
-# older record filed none at. Version 26 is the first whose reviews are lens reviewers' and the
-# merge pass's: its migration cancels the reviews an older record had waiting, whose prompts are
-# for the reviewer as it was, and the session opened ends them (see
-# :func:`reviews_cancelled_at_upgrade`). Version 27 added the named set whose report a review
-# reviews, which an older record's reviews, of commits or the codebase, review none of.
-# Version 28 added the workspace level and web access of each setting, in place of the tool
-# access it keeps for older peers: its migration gives each the level and web access its tool
-# access maps to. Version 29 added the number of the last agent's call held for approval, which
-# an older record held none of. Version 30 changed nothing in the record but when it's saved:
-# with the protocol's ``TaskChanged``, a turn's usage is saved with its task's next change rather
-# than at once, so a record may count a running task's latest turns short. Version 31 changed
-# nothing in the record either: it's the first without proposed checks, which were never saved
-# with a record, and its event log reader skips the proposals an older session logged.
-# Version 32 added the highest id handed out to a task, which numbers new tasks on past those
-# removed or dropped: its migration takes the highest among an older record's tasks, before
-# the session opened drops any (see :func:`drop_removed_tasks`), so their ids stay used.
-# Version 33 added the depth the session picks for the planner, which an older record picks
-# none of, so the planner asks at its role's. Version 34 changed nothing in the record as it's
-# read, but where its tasks are kept: each in a row of its own beside the record, which holds the
-# rest, so that saving a change to one task writes that task's row rather than every task the
-# session has had; an older record holds its tasks itself. Version 35 added what the planner had
-# heard of its depth, the pending note of a change to it marked, so a restore reads it rather than
-# telling depth notes from others by their wording: its migration does that once, taking the last
-# note worded as a change of depth as pending, from the depth it names first; an older record
-# without one heard a depth that isn't known. Version 36 changed nothing in an older record, but
-# its planner's depths may be ``autonomous``, which an older orbit can't read. Version 37 changed
-# nothing in an older record either, but its planner's depth may be ``auto``, which an older orbit
-# can't read. Version 38 added the auto depth's state; an older record has none, as if no goal
-# were set. Version 42 added the task waiting for the habitat, which an older record has none
-# of. Version 44 added the paired work parked, which an older record has none of.
-#
-# Only the versions whose records change as they're upgraded have a step here; a record of any
-# other version is upgraded as it is (see :func:`_unchanged`).
-_MIGRATIONS: dict[int, Migration] = {
-    1: _spent_by_tasks,
-    2: _without_rounds,
-    8: _per_role,
-    9: _on_claude,
-    18: _origins_as_triggers,
-    20: _reviews_as_booked,
-    24: _merges_as_booked,
-    25: _old_reviews_cancelled,
-    27: _levels_from_tool_access,
-    31: _with_last_task,
-    34: _mark_pending_depth_note,
-}
 
 EMPTY_NAME = "A session needs a name."
 OPEN_UNDELETABLE = "Can't delete the open session."
@@ -484,7 +147,7 @@ class SavedWaiting(BaseModel):
     """Verified work waiting in the coder's tree for merges to resume, as a session saves it:
     the ``count`` of commits of the task that ended as ``state``, whose id it goes by, and
     their ``subjects``, oldest first, which find them after a rebase; none if they aren't
-    known, as before version 23."""
+    known."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -498,7 +161,7 @@ class SavedParked(BaseModel):
     integration check, as a session saves it: task ``task_id``'s, a side of the pair
     ``pair_id``, the work of the task that ended as ``state``, its commits after ``start`` up
     to ``tip``, by their ``subjects``, oldest first, kept on the ref ``ref``, none if there are
-    none, parked as the base was at ``base``; none before version 44."""
+    none, parked as the base was at ``base``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -516,7 +179,7 @@ class SavedHabitatWait(BaseModel):
     """A task's wait for the habitat as a session saves it: task ``task_id``, waiting for the
     habitat to gain its ``needs``, which it asked for ``asks`` times, the habitat's slice
     ``digest`` as it last asked, if any, standing as ``state`` says, and when the habitat was
-    last proven as it last asked (``proven_at``), if ever; none as before version 43."""
+    last proven as it last asked (``proven_at``), if ever."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -711,9 +374,8 @@ def task_json(state: TaskState) -> str:
 
 def parse_record(text: str, tasks: Sequence[str] = ()) -> SessionRecord | Unreadable:
     """The record in JSON ``text``, holding the tasks whose rows are the JSON ``tasks``, in run
-    order, from :data:`ROWS_VERSION` on, or those it holds itself before; upgraded from an older
-    format if need be, its tasks still to start for a retired role cancelled, or why it's
-    unreadable."""
+    order, upgraded from an older format still read (:data:`OLDEST_READABLE_VERSION`) if need
+    be, its tasks still to start for a retired role cancelled, or why it's unreadable."""
     try:
         data = from_json(text)
     except ValueError as error:
@@ -723,7 +385,7 @@ def parse_record(text: str, tasks: Sequence[str] = ()) -> SessionRecord | Unread
     rows = _parsed_rows(tasks)
     if isinstance(rows, Unreadable):
         return rows
-    upgraded = _upgraded(_with_rows(data, rows))
+    upgraded = _upgraded(data, rows)
     if isinstance(upgraded, Unreadable):
         return upgraded
     try:
@@ -740,18 +402,11 @@ def _parsed_rows(tasks: Sequence[str]) -> list[Any] | Unreadable:
         return Unreadable(f"a task's row isn't JSON: {error}")
 
 
-def _with_rows(data: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
-    """``data``, a record, holding the tasks read from their own ``rows`` if its version keeps
-    them so; a version that can't be read is left for the upgrade to say why."""
-    version = data.get("version")
-    if type(version) is not int or version < ROWS_VERSION:
-        return data
-    return data | {"tasks": rows}
-
-
-def _upgraded(data: dict[str, Any]) -> dict[str, Any] | Unreadable:
-    """``data`` in the current format, its tasks still to start for a retired role cancelled,
-    or why its version can't be read."""
+def _upgraded(data: dict[str, Any], rows: list[Any]) -> dict[str, Any] | Unreadable:
+    """``data``, a record, in the current format, holding the tasks read from their own
+    ``rows``, those still to start for a retired role cancelled, or why its version can't be
+    read. Every version still read has the current one's fields, so the upgrade only stamps the
+    version; a version whose records need changing gets its step here."""
     version = data.get("version")
     if type(version) is not int:
         return Unreadable(f"its version isn't a whole number: {version!r}")
@@ -762,12 +417,13 @@ def _upgraded(data: dict[str, Any]) -> dict[str, Any] | Unreadable:
         )
     if version < 1:
         return Unreadable(f"its version is unknown: {version}")
-    return _retired_cancelled(reduce(_migrated, range(version, FORMAT_VERSION), data))
-
-
-def _migrated(record: dict[str, Any], old: int) -> dict[str, Any]:
-    """``record``, of version ``old``, upgraded to the next version."""
-    return _MIGRATIONS.get(old, _unchanged)(record) | {"version": old + 1}
+    if version < OLDEST_READABLE_VERSION:
+        return Unreadable(
+            f"it was written by an older orbit (format {version}; this one reads from "
+            f"{OLDEST_READABLE_VERSION}): an orbit from before 2026-12-21 upgrades it by "
+            "opening it"
+        )
+    return data | {"version": FORMAT_VERSION, "tasks": _retired_cancelled(rows)}
 
 
 def _first_problem(error: ValidationError) -> str:

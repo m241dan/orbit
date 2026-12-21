@@ -2,7 +2,6 @@
 starting a new one; refused while anything runs."""
 
 import asyncio
-import json
 from typing import Any
 
 from orbit.agent.api import HostParts, WorkspaceHost
@@ -12,7 +11,6 @@ from orbit.agent.domain.sessions import (
     DROPPED_TASKS_NOTE,
     REMOVED_ROLE,
     SessionRecord,
-    parse_record,
 )
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.protocol import (
@@ -88,7 +86,6 @@ from tests.session_builders import (
     store_with,
     switching,
 )
-from tests.task_rows_helpers import held_fields
 
 
 def state(task_id: str, status: TaskStatus) -> TaskState:
@@ -268,22 +265,15 @@ async def test_opening_a_session_drops_its_configurator_tasks_noting_it_once() -
     await session.close()
 
 
-def as_version_31(record: SessionRecord) -> SessionRecord:
-    """``record`` as an orbit at version 31 saved it, without the last task id handed out, read
-    back by this one."""
-    data = held_fields(record)
-    del data["last_task"]
-    reread = parse_record(json.dumps(data | {"version": 31}))
-    assert isinstance(reread, SessionRecord)
-    return reread
-
-
 async def test_a_task_added_after_dropping_the_newest_configurator_task_has_a_new_id() -> None:
     configuring = TaskSpec(prompt="Set up checks.", role=REMOVED_ROLE)
     record = saved(
-        "auth", state("1", "completed"), TaskState(id="2", task=configuring, status="completed")
+        "auth",
+        state("1", "completed"),
+        TaskState(id="2", task=configuring, status="completed"),
+        last_task=2,
     )
-    session, _ = switching(store_with(as_version_31(record)))
+    session, _ = switching(store_with(record))
     await opened(session, ActivateSession(session="auth"))
     await send(session, AddTask(task=TASK))
     assert [t.id for t in board(await until_marked(session))] == ["1", "3"]

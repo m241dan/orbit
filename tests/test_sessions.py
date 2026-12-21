@@ -2,7 +2,6 @@
 
 import json
 from datetime import UTC, datetime, timedelta, timezone
-from typing import Any
 
 import pytest
 
@@ -21,6 +20,7 @@ from orbit.agent.domain.sessions import (
     DROPPED_TASKS_NOTE,
     EMPTY_NAME,
     FORMAT_VERSION,
+    OLDEST_READABLE_VERSION,
     REMOVED_ROLE,
     SavedConversation,
     SessionRecord,
@@ -45,7 +45,6 @@ from orbit.agent.domain.sessions import (
     session_name,
     stored_summary,
     summarize,
-    task_json,
     tasks_summary,
     unreviewed_notes,
 )
@@ -185,145 +184,27 @@ def test_a_record_from_before_the_first_version_is_unreadable() -> None:
     assert parse_record(json.dumps(data)) == Unreadable("its version is unknown: 0")
 
 
-def rename_title(record: dict[str, Any]) -> dict[str, Any]:
-    migrated = {key: value for key, value in record.items() if key != "title"}
-    return migrated | {"name": record["title"]}
+def test_a_record_older_than_the_oldest_format_read_is_unreadable() -> None:
+    data = fields() | {"version": OLDEST_READABLE_VERSION - 1}
+    assert parse_record(json.dumps(data)) == Unreadable(
+        f"it was written by an older orbit (format {OLDEST_READABLE_VERSION - 1}; this one "
+        f"reads from {OLDEST_READABLE_VERSION}): an orbit from before 2026-12-21 upgrades it "
+        "by opening it"
+    )
 
 
-def test_an_older_record_is_migrated_and_stamped_with_the_new_version(
+def test_a_record_of_the_oldest_format_read_is_read() -> None:
+    data = fields() | {"version": OLDEST_READABLE_VERSION}
+    assert parse_record(json.dumps(data)) == record()
+
+
+def test_an_older_record_still_read_is_stamped_with_the_new_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sessions, "FORMAT_VERSION", 12)
-    monkeypatch.setitem(sessions._MIGRATIONS, 11, rename_title)
-    data = {key: value for key, value in fields().items() if key != "name"}
-    old = data | {"version": 11, "title": "Old name"}
-    result = parse_record(json.dumps(old))
+    monkeypatch.setattr(sessions, "FORMAT_VERSION", FORMAT_VERSION + 1)
+    result = parse_record(json.dumps(fields()))
     assert isinstance(result, SessionRecord)
-    assert (result.version, result.name) == (12, "Old name")
-
-
-def version_1(tasks: tuple[TaskState, ...]) -> dict[str, Any]:
-    """The fields of a version 1 record holding ``tasks``: it had no spent total."""
-    data = json.loads(record_json(record(tasks)))
-    assert isinstance(data, dict)
-    del data["spent"]
-    return data | {"version": 1, "tasks": [json.loads(task_json(state)) for state in tasks]}
-
-
-def test_a_version_1_record_has_spent_what_its_tasks_did() -> None:
-    tasks = (task("1", usage=Usage(input_tokens=10, cost_usd=0.5)), task("2", usage=Usage(turns=2)))
-    result = parse_record(json.dumps(version_1(tasks)))
-    assert isinstance(result, SessionRecord)
-    assert result.spent == Usage(input_tokens=10, cost_usd=0.5, turns=2)
-
-
-def test_a_version_1_record_without_tasks_has_spent_nothing() -> None:
-    data = version_1(())
-    del data["tasks"]
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord)
-    assert result.spent == Usage()
-
-
-def test_a_version_1_record_with_an_invalid_task_is_unreadable_for_that_task() -> None:
-    data = version_1(()) | {"tasks": [{"id": "1"}]}
-    assert parse_record(json.dumps(data)) == Unreadable("tasks.0.task: Field required")
-
-
-def test_the_version_1_migration_sums_usages_of_tasks_with_fields_it_doesnt_know() -> None:
-    usages = (Usage(input_tokens=10, cost_usd=0.5), Usage(turns=2))
-    tasks = [{"id": str(n), "renamed": True, "usage": u.model_dump()} for n, u in enumerate(usages)]
-    migrated = sessions._MIGRATIONS[1]({"tasks": tasks})
-    assert Usage.model_validate(migrated["spent"]) == Usage(input_tokens=10, cost_usd=0.5, turns=2)
-
-
-@pytest.mark.parametrize("tasks", [{"0": {}}, [3], [{"usage": {"turns": -1}}]])
-def test_a_version_1_record_with_unreadable_tasks_is_left_for_validation(tasks: object) -> None:
-    data = version_1(()) | {"tasks": tasks}
-    assert "spent" not in sessions._MIGRATIONS[1](data)
-    assert isinstance(parse_record(json.dumps(data)), Unreadable)
-
-
-def version_2(reviews: object) -> dict[str, object]:
-    """The fields of a version 2 record with ``reviews`` as saved."""
-    return fields() | {"version": 2, "reviews": reviews}
-
-
-def test_a_version_2_records_planner_rounds_are_dropped() -> None:
-    planner = {"next_batch": 2, "batches": {"b1": {"round": 1, "cap": 5}}, "rounds": {"b1": 1}}
-    result = parse_record(json.dumps(version_2({"planner": planner})))
-    assert isinstance(result, SessionRecord)
-    assert result.reviews == LaneSnapshot(
-        planner=PlannerSnapshot(next_batch=2, batches={"b1": BatchSnapshot(round=1, cap=5)})
-    )
-
-
-def test_a_version_2_record_without_reviews_reads_without_them() -> None:
-    result = parse_record(json.dumps(version_2(None)))
-    assert isinstance(result, SessionRecord)
-    assert result.reviews is None
-
-
-def test_a_version_2_record_with_an_invalid_planner_is_unreadable_for_it() -> None:
-    result = parse_record(json.dumps(version_2({"planner": 3})))
-    assert isinstance(result, Unreadable)
-    assert result.reason.startswith("reviews.planner: ")
-
-
-def test_a_version_3_records_tasks_read_without_reasons() -> None:
-    data = fields() | {"version": 3, "tasks": [{"id": "1", "task": {"prompt": "x"}}]}
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord)
-    assert result.version == FORMAT_VERSION
-    assert [(t.reason, t.reason_detail) for t in result.tasks] == [("", "")]
-
-
-def test_a_version_4_records_reviews_read_without_the_tasks_they_review() -> None:
-    batch = {"round": 1, "cap": 5, "tasks": ["2"], "commits": ["c2"]}
-    reviews = {
-        "planner": {"batches": {"b1": batch}},
-        "jobs": {"3": {"commits": ["c1"], "round": 0, "batch": None}},
-    }
-    data = fields() | {"version": 4, "reviews": reviews}
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord) and result.reviews is not None
-    assert result.version == FORMAT_VERSION
-    assert result.reviews.planner.batches["b1"].landed == ()
-    assert result.reviews.jobs["3"].reviewed == ()
-
-
-def test_a_version_5_records_planner_reads_without_the_titles_it_suggested() -> None:
-    reviews: dict[str, Any] = {"planner": {"batches": {}}, "jobs": {}}
-    data = fields() | {"version": 5, "reviews": reviews}
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord) and result.reviews is not None
-    assert result.version == FORMAT_VERSION
-    assert result.reviews.planner.suggested == frozenset()
-
-
-def test_a_version_9_records_bare_handles_load_as_conversations_on_claude() -> None:
-    data = fields() | {"version": 9, "conversations": {"planner": "c1", "architect": "c2"}}
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord)
-    assert result.conversations == {
-        "planner": SavedConversation(runtime=CLAUDE, handle="c1"),
-        "architect": SavedConversation(runtime=CLAUDE, handle="c2"),
-    }
-
-
-def test_a_version_9_record_without_conversations_has_none() -> None:
-    data = fields() | {"version": 9}
-    del data["conversations"]
-    result = parse_record(json.dumps(data))
-    assert isinstance(result, SessionRecord)
-    assert result.conversations == {}
-
-
-def test_a_version_9_record_whose_conversations_arent_an_object_is_unreadable() -> None:
-    data = fields() | {"version": 9, "conversations": ["c1"]}
-    assert parse_record(json.dumps(data)) == Unreadable(
-        "conversations: Input should be a valid dictionary"
-    )
+    assert result.version == FORMAT_VERSION + 1
 
 
 def test_a_saved_conversation_needs_its_runtime() -> None:
@@ -645,12 +526,13 @@ def test_a_super_reviewer_task_cancelled_as_its_record_is_read_is_one_cancelled_
     )
 
 
-def test_a_record_whose_tasks_cannot_be_read_is_left_for_validation_to_refuse() -> None:
-    # Of a version that holds its tasks itself, as only then may they not be a list.
-    data = json.loads(record_json(record())) | {"version": 33}
-    assert isinstance(parse_record(json.dumps(data | {"tasks": "none"})), Unreadable)
-    odd = data | {"tasks": ["odd", {"id": "1", "task": "odd", "status": "pending"}]}
-    assert isinstance(parse_record(json.dumps(odd)), Unreadable)
+def test_a_record_whose_task_rows_cannot_be_read_is_left_for_validation_to_refuse() -> None:
+    rows = ['"odd"', json.dumps({"id": "1", "task": "odd", "status": "pending"})]
+    read = parse_record(json.dumps(fields()), rows)
+    assert isinstance(read, Unreadable) and read.reason.startswith("tasks.0:")
+
+
+def test_a_record_without_reviews_has_no_unreviewed_notes() -> None:
     assert unreviewed_notes(record(), ("2",)) == ()
 
 

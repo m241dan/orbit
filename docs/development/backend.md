@@ -246,7 +246,7 @@ through them: `sample_files` and `with_sample`), commit
 messages (`commits`), `coder_tree` (how the coder's work is merged into the base branch, how
 its checkout catches up with that branch, and the notes on what earlier runs left) and `usage` (parsing the subscription's usage limits, and when to fetch
 them again). `sessions` holds the rules of saved sessions: the `SessionRecord` and its format
-(versioned, with upgrades from older ones, or why a file is unreadable), how the list of
+(versioned, with the oldest version still read, or why a record is unreadable), how the list of
 sessions summarizes and orders them, when one may be opened, renamed or deleted, and the
 notes and settings a resumed session starts with, and the note on sessions imported from an
 older orbit's files.

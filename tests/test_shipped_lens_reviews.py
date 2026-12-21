@@ -23,7 +23,7 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     pause_notice,
 )
-from orbit.agent.domain.sessions import SessionRecord, parse_record
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -402,9 +402,9 @@ def review(task_id: str, status: TaskStatus) -> TaskState:
 
 
 def saved_before_lenses() -> SessionRecord:
-    """A session as an orbit before the lens reviewers saved it, read back now: one of the
-    user's tasks, then reviews still to start (2), running (3) and completed (4), each booked
-    into a batch of its own; the batches of 2 and 3 still filling."""
+    """A session an orbit before the lens reviewers saved, as its upgrade left it: one of the
+    user's tasks, then reviews cancelled before they started (2), running (3) and completed (4),
+    each booked into a batch of its own; the batches of 2 and 3 still filling."""
     reviews = LaneSnapshot(
         planner=PlannerSnapshot(
             next_batch=4,
@@ -417,11 +417,9 @@ def saved_before_lenses() -> SessionRecord:
         batches={"2": "batch-1", "3": "batch-2"},
     )
     coder = TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed")
-    tasks = (coder, review("2", "pending"), review("3", "running"), review("4", "completed"))
-    old = held_fields(saved("old", *tasks, reviews=reviews))
-    record = parse_record(json.dumps(old | {"version": 25}))
-    assert isinstance(record, SessionRecord)
-    return record
+    cancelled = review("2", "cancelled").model_copy(update={"reason": QUEUED_BEFORE_LENSES})
+    tasks = (coder, cancelled, review("3", "running"), review("4", "completed"))
+    return saved("old", *tasks, reviews=reviews)
 
 
 async def test_a_review_waiting_in_an_older_session_is_cancelled_closing_its_batch() -> None:

@@ -21,17 +21,18 @@ queued for the next run.
 
 ## Reviews from before the lens reviewers
 
-Version 26 is the first record format whose reviews are the lens reviewers' and the merge pass's
-(see [Lens reviews](../reviews/lens-reviews.md)). A session saved by an orbit from before the lens
-reviewers comes back with the reviews it had waiting cancelled, as their prompts are for the
-reviewer as it was (`Cancelled: queued for the reviewer before lens reviewers`): each ends as if it
-suggested nothing, closing its batch, and orbit names the commits they leave unreviewed (`Reviews
-queued before lens reviewers were cancelled; unreviewed: 1a2b3c4, 5d6e7f8.`); a review that was
-running comes back interrupted, as any task does, and one that had ended stays as it was. A task
-waiting for a role orbit no longer ships, such as the `super-reviewer`, which the super review's
-three lens reviewers replaced, is cancelled too, whichever orbit saved the session, as `Cancelled:
-queued for a role orbit no longer ships`, with the same notice naming the commit its review left
-unreviewed.
+A session an orbit from before the lens reviewers saved (see
+[Lens reviews](../reviews/lens-reviews.md)) had the reviews it had waiting cancelled as it was
+upgraded, as their prompts are for the reviewer as it was (`Cancelled: queued for the reviewer
+before lens reviewers`). An orbit from before 2026-12-21 does that upgrade (see
+[Format versions](what-a-session-holds.md#format-versions)); as such a session opens, each of
+those reviews whose batch is still open ends as if it suggested nothing, closing its batch, and
+orbit names the commits they leave unreviewed (`Reviews queued before lens reviewers were
+cancelled; unreviewed: 1a2b3c4, 5d6e7f8.`); a review that was running comes back interrupted, as
+any task does, and one that had ended stays as it was. A task waiting for a role orbit no longer
+ships, such as the `super-reviewer`, which the super review's three lens reviewers replaced, is
+cancelled as its record is read, whichever orbit saved the session, as `Cancelled: queued for a
+role orbit no longer ships`, with the same notice naming the commit its review left unreviewed.
 
 ## Conversations and settings
 

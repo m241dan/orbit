@@ -35,7 +35,7 @@ def reread(record: SessionRecord) -> SessionRecord | Unreadable:
 
 
 def held_fields(record: SessionRecord) -> dict[str, Any]:
-    """``record``'s JSON fields holding its tasks itself, as a record before version 34 did."""
+    """``record``'s JSON fields with its tasks among them."""
     data = json.loads(record_json(record))
     assert isinstance(data, dict)
     return data | {"tasks": [json.loads(task_json(state)) for state in record.tasks]}

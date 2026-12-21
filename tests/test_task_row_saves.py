@@ -2,23 +2,16 @@
 writes that task's row alone, a task taken off loses its row, a failed save's changes are written
 by the retry, and a session saved before tasks had rows reopens with every task."""
 
-import json
 from pathlib import Path
 
-import pytest
-
-from orbit.agent.application.keeper import Contents, NewSessions, Opened, SessionKeeper
+from orbit.agent.application.keeper import Contents, NewSessions, SessionKeeper
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.sessions import FORMAT_VERSION, SessionRecord
-from orbit.agent.external import sqlite_schema
-from orbit.agent.external.sqlite_schema import MIGRATIONS
-from orbit.agent.external.workspace_registry import register
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import Settings, TaskSpec, Usage
 from tests.agent_fakes import FakeHalt, Ticks
 from tests.keeper_fakes import Published
-from tests.store_views import WHEN, Opener, OwnView, database, open_view
+from tests.store_views import WHEN, Opener, OwnView, database
 from tests.task_clocks import NOW
-from tests.task_rows_helpers import held_fields
 
 SPEC = TaskSpec(prompt="Add the parser", settings=Settings(model="sonnet"))
 
@@ -223,11 +216,6 @@ async def test_a_failed_save_leaves_the_session_as_last_saved(
     assert await store.load("s1") == before
 
 
-def previous_format(record: SessionRecord) -> str:
-    """``record`` as the previous format saved it, its tasks held in it."""
-    return json.dumps(held_fields(record) | {"version": 33})
-
-
 def with_tasks(count: int) -> SessionRecord:
     """The session ``s1`` holding ``count`` tasks."""
     board = TaskBoard()
@@ -236,63 +224,6 @@ def with_tasks(count: int) -> SessionRecord:
     return SessionRecord(
         id="s1", name="auth", created=WHEN, last_active=WHEN, tasks=board.tasks, last_task=count
     )
-
-
-async def test_a_session_saved_in_the_previous_format_reopens_with_every_task(
-    open_store: Opener, state: Path, workspace: Path
-) -> None:
-    store = await open_store(workspace)
-    with database(state) as connection:
-        connection.execute(
-            "INSERT INTO sessions VALUES (?, 's1', 'auth', ?, ?)",
-            (store.workspace_id, WHEN.isoformat(), previous_format(with_tasks(3))),
-        )
-    opened = await keeper_of(store, new_id="s0").open("s1", lambda record: None)
-    assert isinstance(opened, Opened) and opened.record == with_tasks(3)
-    assert await store.load("s1") == with_tasks(3)
-    [listed] = await store.sessions()
-    assert listed.record == with_tasks(3)
-
-
-async def test_a_session_saved_in_the_previous_format_keeps_its_tasks_in_rows_once_saved(
-    open_store: Opener, state: Path, workspace: Path
-) -> None:
-    store = await open_store(workspace)
-    with database(state) as connection:
-        connection.execute(
-            "INSERT INTO sessions VALUES (?, 's1', 'auth', ?, ?)",
-            (store.workspace_id, WHEN.isoformat(), previous_format(with_tasks(3))),
-        )
-    board = TaskBoard()
-    keeper = keeper_of(store, new_id="s0")
-    await keeper.open("s1", lambda record: board.restore(record.tasks, record.last_task))
-    board.set_status("2", "completed", NOW)
-    await keeper.save(lambda: contents_of(board))
-    assert task_ids(state) == ["1", "2", "3"]
-    reopened = await (await open_store(workspace)).load("s1")
-    assert isinstance(reopened, SessionRecord) and reopened.tasks == board.tasks
-    with database(state) as connection:
-        (text,) = connection.execute("SELECT record FROM sessions").fetchone()
-    assert "tasks" not in json.loads(text) and json.loads(text)["version"] == FORMAT_VERSION
-
-
-async def test_a_database_from_before_task_rows_upgrades_with_its_sessions_tasks_intact(
-    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
-) -> None:
-    with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:16])
-        connection = sqlite_schema.open_database(state / "orbit.db")
-        workspace_id = register(connection, workspace.resolve(), None).workspace_id
-        connection.execute(
-            "INSERT INTO sessions VALUES (?, 's1', 'auth', ?, ?)",
-            (workspace_id, WHEN.isoformat(), previous_format(with_tasks(4))),
-        )
-        connection.close()
-    view = await open_view(state, workspace)
-    try:
-        assert await view.load("s1") == with_tasks(4)
-    finally:
-        await view.close()
 
 
 async def test_a_deleted_session_loses_its_tasks_rows(
