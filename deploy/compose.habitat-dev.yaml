@@ -30,7 +30,8 @@
 # isolation back on, or --memory and --pids-limit would be accepted and not applied (its netns is
 # none rather than S1's bridge, so a container joins a network only when asked to); and the
 # container's processes move out of its cgroup's root, so controllers can be enabled for the
-# containers tests start.
+# containers tests start. Before it serves it chooses its storage as the runner's entry does: the
+# kernel's overlay on a store with no layers yet, fuse-overlayfs on one that program filled.
 services:
   podman-test:
     image: quay.io/podman/stable:v5.6      # pin the release you test with
@@ -54,6 +55,18 @@ services:
         echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
         mkdir -p /etc/containers/containers.conf.d
         printf '[containers]\nnetns="none"\nuserns=""\nipcns="private"\nutsns="private"\ncgroupns="private"\ncgroups="enabled"\n' > /etc/containers/containers.conf.d/90-isolated.conf
+        store="$${ORBIT_RUNNER_STORAGE:-/var/lib/containers/storage}"
+        probe="$$store/.orbit-overlay-probe"
+        if [ -z "$$(ls -A "$$store/overlay/l" 2>/dev/null)" ] || [ -e "$$store/.orbit-native-overlay" ]; then
+        mkdir -p "$$probe/lower" "$$probe/upper" "$$probe/work" "$$probe/merged"
+        if mount -t overlay overlay -o "lowerdir=$$probe/lower,upperdir=$$probe/upper,workdir=$$probe/work,userxattr" "$$probe/merged" 2>/dev/null; then
+        umount "$$probe/merged"
+        touch "$$store/.orbit-native-overlay"
+        rm -f "$$store/overlay/.has-mount-program"
+        sed -i -e "/^mount_program = /d" -e "/^mountopt = /s/,fsync=0//" "$${ORBIT_RUNNER_STORAGE_CONF:-/etc/containers/storage.conf}"
+        fi
+        rm -rf "$$probe"
+        fi
         podman system service --time=0 unix:///run/podman-test/podman.sock &
         wait
     volumes:

@@ -279,6 +279,10 @@ To move a filled store to the kernel's overlay, empty it and restart the stack: 
 running, `podman exec deploy_runner_1 podman system reset --force`, then recreate the services,
 run `deploy/load-images.sh`, and build each project's habitat again (`orbit habitat build`).
 
+The development stack's test Podman (`podman-test` in `deploy/compose.habitat-dev.yaml`) chooses
+its storage with the same step, on its own store: empty that one with
+`podman exec deploy_podman-test_1 podman system reset --force` and recreate the service.
+
 ## Setting it up
 
 `deploy/setup.sh` sets it all up, from the repository's top level or anywhere. Give it the hostnames and IP addresses other machines reach this one by, if any; for SSH

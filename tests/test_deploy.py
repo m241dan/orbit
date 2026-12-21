@@ -2541,6 +2541,14 @@ def test_a_test_podman_drop_in_back_on_a_network_is_caught(old: str, new: str) -
     assert read_test_podman_isolation(edited) != TEST_PODMAN_ISOLATION
 
 
+def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:
+    script = yaml.safe_load(HABITAT_DEV)["services"]["podman-test"]["command"][-1]
+    step = storage_step(launchers(runner_stage(CONTAINERFILE))[RUNNER_START])
+
+    assert step.removeprefix("set -eu\n") in script.replace("$$", "$")
+    assert script.index(NATIVE_MARK) < script.index("podman system service")
+
+
 def test_the_smoke_stack_check_proves_the_habitat_runs_a_task_and_checks_the_runner(
     tmp_path: Path,
 ) -> None:
