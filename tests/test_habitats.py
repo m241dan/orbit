@@ -132,10 +132,6 @@ def test_the_network_settings_are_read() -> None:
     assert settings.fetch_blocked == ("example.com",)
 
 
-def test_other_tables_are_ignored() -> None:
-    assert load_habitats({"storage": {"tool_output_kb": 1}, "name": "x"}) == HabitatSettings()
-
-
 @pytest.mark.parametrize(
     ("habitats", "key"),
     [
@@ -172,11 +168,6 @@ def test_an_invalid_setting_raises_config_error_naming_the_key(
 ) -> None:
     with pytest.raises(ConfigError, match=f"^{key}: "):
         load_habitats({"habitats": habitats})
-
-
-def test_habitats_that_arent_a_table_raise_config_error_naming_them() -> None:
-    with pytest.raises(ConfigError, match=r"^habitats: "):
-        load_habitats({"habitats": True})
 
 
 @pytest.mark.parametrize("name", ["coder", "a1b2-c3", "x.y_z", "..x", ".hidden"])

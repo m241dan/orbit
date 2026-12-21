@@ -14,7 +14,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+)
 
 from orbit.agent.domain.config_errors import dotted
 from orbit.agent.domain.habitats import HabitatRecord
@@ -55,14 +62,17 @@ class HabitatWait:
     """Task ``task_id``'s wait for the habitat to gain its ``needs``, which it has asked for
     ``asks`` times, the habitat's slice ``digest`` as it last asked (none for none), standing as
     ``state`` says, and when the habitat was last proven as it last asked (``proven_at``; none if
-    never), so a later proof is told from the same one published again."""
+    never), so a later proof is told from the same one published again. A session saves it as it
+    is, and reads back only one with a task, a need, an ask and no other key."""
 
-    task_id: str
-    needs: tuple[str, ...]
-    asks: int
-    digest: str | None
+    __pydantic_config__ = ConfigDict(extra="forbid")
+
+    task_id: Annotated[str, Field(min_length=1)]
+    needs: Annotated[tuple[str, ...], Field(min_length=1)]
+    asks: Annotated[int, Field(ge=1)]
+    digest: str | None = None
     state: WaitState = "paused"
-    proven_at: datetime | None = None
+    proven_at: AwareDatetime | None = None
 
 
 @dataclass(frozen=True)

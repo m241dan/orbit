@@ -99,16 +99,19 @@ PLAIN_NAME = re.compile(r"[A-Za-z0-9_-]+")
 """What a lane's or a role's name is made of."""
 
 
-def _plain_role_name(name: str) -> str:
-    """The role's ``name``, refused unless it's a plain name."""
-    if not PLAIN_NAME.fullmatch(name):
-        raise PydanticCustomError(
-            "role_name", "a role's name is a plain name: letters, digits, - and _"
-        )
-    return name
+def check_plain(kind: str, subject: str) -> AfterValidator:
+    """The check that refuses a name unless it's a plain name, as an error of ``kind`` saying
+    that ``subject``, such as "a role's name", is one."""
+
+    def check(name: str) -> str:
+        if not PLAIN_NAME.fullmatch(name):
+            raise PydanticCustomError(kind, f"{subject} is a plain name: letters, digits, - and _")
+        return name
+
+    return AfterValidator(check)
 
 
-RoleName = Annotated[str, AfterValidator(_plain_role_name)]
+RoleName = Annotated[str, check_plain("role_name", "a role's name")]
 """A role's name, a plain name as a lane's is, since a role's settings are keyed by it between
 dots, as in ``roles.coder.model``."""
 

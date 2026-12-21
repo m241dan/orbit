@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Self
+from typing import Any
 
 from pydantic import (
     AwareDatetime,
@@ -22,18 +22,17 @@ from pydantic import (
     ValidationError,
     ValidationInfo,
     field_validator,
-    model_validator,
 )
 from pydantic_core import from_json
 
 from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_auto
 from orbit.agent.domain.consultations import RESTARTED
-from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
+from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNotes
 from orbit.agent.domain.endings import (
     CANCELLED_AT_UPGRADE,
     QUEUED_FOR_RETIRED_ROLE,
 )
-from orbit.agent.domain.habitat_waits import HabitatWait, WaitState
+from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
 from orbit.agent.domain.roles import RETIRED_ROLES
@@ -175,41 +174,6 @@ class SavedParked(BaseModel):
     ref: str = ""
 
 
-class SavedHabitatWait(BaseModel):
-    """A task's wait for the habitat as a session saves it: task ``task_id``, waiting for the
-    habitat to gain its ``needs``, which it asked for ``asks`` times, the habitat's slice
-    ``digest`` as it last asked, if any, standing as ``state`` says, and when the habitat was
-    last proven as it last asked (``proven_at``), if ever."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    task_id: str = Field(min_length=1)
-    needs: tuple[str, ...] = Field(min_length=1)
-    asks: int = Field(ge=1)
-    digest: str | None = None
-    state: WaitState = "paused"
-    proven_at: AwareDatetime | None = None
-
-
-class SavedDepthNotes(BaseModel):
-    """What the planner had heard of its depth as a session saves it: ``heard``, the depth it was
-    last prompted at, none before its conversation's first prompt or where it isn't known, and
-    ``pending``, the note of a change from it among the planner's notes that no prompt has carried
-    yet, if there's one, which only a planner that heard a depth has."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    heard: PlannerDepth | None = None
-    pending: str | None = None
-
-    @model_validator(mode="after")
-    def _check_heard_before_pending(self) -> Self:
-        """Refuse a pending note without a depth heard for it to change from."""
-        if self.pending is not None and self.heard is None:
-            raise ValueError("a pending depth note needs the depth heard")
-        return self
-
-
 class SavedAutopilot(BaseModel):
     """The auto depth's state as a session saves it: how many phases ``finished`` with a
     wake-up, how many of them ``in_a_row`` toward the cap, the tasks the next wake-up waits for
@@ -261,13 +225,13 @@ class SessionRecord(BaseModel):
     last_tool_call: int = Field(default=0, ge=0)
     last_task: int = Field(default=0, ge=0)
     planner_notes: tuple[str, ...] = ()
-    planner_depth_notes: SavedDepthNotes = SavedDepthNotes()
+    planner_depth_notes: DepthNotes = NOTHING_HEARD
     planner_depth: PlannerDepth | None = None
     autopilot: SavedAutopilot | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
     parked: tuple[SavedParked, ...] = ()
-    habitat_wait: SavedHabitatWait | None = None
+    habitat_wait: HabitatWait | None = None
     reviews: LaneSnapshot | None = None
     spent: Usage = Usage()
     role_spent: dict[str, Usage] = Field(default={})
@@ -275,11 +239,12 @@ class SessionRecord(BaseModel):
 
     @field_validator("planner_depth_notes")
     @classmethod
-    def _check_pending_among_notes(
-        cls, depth_notes: SavedDepthNotes, info: ValidationInfo
-    ) -> SavedDepthNotes:
-        """Refuse ``depth_notes`` whose pending note isn't among the planner's notes."""
+    def _check_pending_note(cls, depth_notes: DepthNotes, info: ValidationInfo) -> DepthNotes:
+        """Refuse ``depth_notes`` whose pending note has no depth heard for it to change from,
+        or isn't among the planner's notes."""
         pending = depth_notes.pending
+        if pending is not None and depth_notes.heard is None:
+            raise ValueError("a pending depth note needs the depth heard")
         if pending is not None and pending not in info.data.get("planner_notes", ()):
             raise ValueError("the planner's pending depth note isn't among its notes")
         return depth_notes
@@ -287,37 +252,7 @@ class SessionRecord(BaseModel):
 
 def load_planner_notes(record: SessionRecord) -> PlannerNotes:
     """What ``record``'s planner is still to hear, with what it had heard of its depth."""
-    saved = record.planner_depth_notes
-    return PlannerNotes(record.planner_notes, DepthNotes(saved.heard, saved.pending))
-
-
-def save_depth_notes(depth_notes: DepthNotes) -> SavedDepthNotes:
-    """``depth_notes``, what the planner has heard of its depth, as a session saves it."""
-    return SavedDepthNotes(heard=depth_notes.heard, pending=depth_notes.pending)
-
-
-def load_habitat_wait(record: SessionRecord) -> HabitatWait | None:
-    """The task's wait for the habitat ``record`` saved; none if it saved none."""
-    saved = record.habitat_wait
-    if saved is None:
-        return None
-    return HabitatWait(
-        saved.task_id, saved.needs, saved.asks, saved.digest, saved.state, saved.proven_at
-    )
-
-
-def save_habitat_wait(wait: HabitatWait | None) -> SavedHabitatWait | None:
-    """The task's ``wait`` for the habitat, if any, as a session saves it."""
-    if wait is None:
-        return None
-    return SavedHabitatWait(
-        task_id=wait.task_id,
-        needs=wait.needs,
-        asks=wait.asks,
-        digest=wait.digest,
-        state=wait.state,
-        proven_at=wait.proven_at,
-    )
+    return PlannerNotes(record.planner_notes, record.planner_depth_notes)
 
 
 def load_autopilot(record: SessionRecord) -> AutoState:

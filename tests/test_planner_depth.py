@@ -11,8 +11,9 @@ import pytest
 from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
+from orbit.agent.domain.depth_notes import DepthNotes
 from orbit.agent.domain.roles import Role, word_depth_note
-from orbit.agent.domain.sessions import SavedConversation, SavedDepthNotes, SessionRecord
+from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.protocol import (
@@ -529,7 +530,7 @@ def reword_depth_notes(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_a_session_saves_its_pending_depth_note_marked_with_the_depth_last_heard() -> None:
     record = await saved_after(("product",))
     note = word_depth_note("behaviour", "product")
-    assert record.planner_depth_notes == SavedDepthNotes(heard="behaviour", pending=note)
+    assert record.planner_depth_notes == DepthNotes("behaviour", note)
 
 
 async def test_a_restored_session_saves_its_notes_and_what_its_planner_heard_as_restored() -> None:

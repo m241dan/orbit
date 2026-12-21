@@ -17,7 +17,8 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import CONTRACT_TARGET, NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.runner_rules import SpecAccepted, check_spec
+from orbit.agent.domain.runner_checks import RunnerAccepted
+from orbit.agent.domain.runner_rules import check_spec
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.contract_files import ContractFiles
@@ -182,7 +183,7 @@ async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
         turn = TurnFacts("ws1", "t1", "planner", "turn-1", "chat-1")
         spec = build_turn_spec(TurnSpecParts("sha256:slice", place.binds, {}, turn, None))
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
-        assert check_spec(spec, roots, real_sources, "local") == SpecAccepted()
+        assert check_spec(spec, roots, real_sources, "local") == RunnerAccepted()
         assert place.binds[-1] == BindMount(habitats.uploads, UPLOADS_TARGET, "read-only")
 
 

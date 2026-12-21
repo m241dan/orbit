@@ -12,13 +12,12 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.egress import MCP_LOOPBACK, MCP_PATH, Upstream, parse_upstream
+from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     NETWORK_LABEL,
-    GatewayAccepted,
     GatewayConnect,
     GatewayReady,
-    GatewayRefused,
     GatewayStart,
     GatewayTarget,
     ListedGateway,
@@ -88,8 +87,8 @@ def test_a_run_network_of_a_runner_and_workspace_id_is_accepted() -> None:
 def test_runners_whose_ids_would_share_a_run_networks_name_are_refused_but_one() -> None:
     accepted = check_gateway(GatewayTarget("orbit", 18779, "b-W"), "img", "a")
     refused = check_gateway(GatewayTarget("orbit", 18779, "W"), "img", "a-b")
-    assert accepted == GatewayAccepted()
-    assert refused == GatewayRefused("the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*")
+    assert accepted == RunnerAccepted()
+    assert refused == RunnerRefused("the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*")
 
 
 @pytest.mark.parametrize(
@@ -111,13 +110,13 @@ def test_a_gateway_request_is_refused_naming_the_first_offender(
     target: GatewayTarget, image: str | None, runner_id: str, reason: str
 ) -> None:
     check = check_gateway(target, image, runner_id)
-    assert isinstance(check, GatewayRefused)
+    assert isinstance(check, RunnerRefused)
     assert check.reason.startswith(reason)
 
 
 @pytest.mark.parametrize("host", ["orbit", "orbit.example.com", "10.89.0.3", "fd00::3"])
 def test_a_gateway_request_for_a_host_name_or_address_is_accepted(host: str) -> None:
-    assert check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == GatewayAccepted()
+    assert check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == RunnerAccepted()
 
 
 def test_with_no_networks_both_are_planned_on_the_pools_first_slash_24s() -> None:

@@ -11,16 +11,12 @@ from pydantic import AfterValidator, Field
 from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.path_globs import is_any_matched, sort_paths
-from orbit.agent.domain.roles import PLAIN_NAME
+from orbit.agent.domain.roles import check_plain
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
 
 
-def _set_name(name: str) -> str:
-    """A set's ``name``, refused unless it's a plain name other than :data:`TASK_CHECKS`."""
-    if not PLAIN_NAME.fullmatch(name):
-        raise PydanticCustomError(
-            "set_name", "a set's name is a plain name: letters, digits, - and _"
-        )
+def _refuse_task_checks(name: str) -> str:
+    """A set's ``name``, refused if it's :data:`TASK_CHECKS`."""
     if name == TASK_CHECKS:
         raise PydanticCustomError(
             "set_name", f"{TASK_CHECKS} names the steps in no set; a set takes another name."
@@ -28,7 +24,9 @@ def _set_name(name: str) -> str:
     return name
 
 
-SetName = Annotated[str, AfterValidator(_set_name)]
+SetName = Annotated[
+    str, check_plain("set_name", "a set's name"), AfterValidator(_refuse_task_checks)
+]
 """A set's name, a plain name as a trigger's is, since its settings are keyed by it between dots,
 as in ``verification.sets.slow.holds_merges``."""
 

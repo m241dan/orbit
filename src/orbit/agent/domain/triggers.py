@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal, get_args
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -41,7 +40,7 @@ from orbit.agent.domain.path_globs import (
     unmatchable_glob,
 )
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
-from orbit.agent.domain.roles import PLAIN_NAME
+from orbit.agent.domain.roles import check_plain
 from orbit.agent.domain.verification import VerificationStep, set_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
@@ -268,28 +267,12 @@ REMOVED_WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
 naming one is refused as naming something removed, rather than as naming an unknown value."""
 
 
-def _plain_trigger_name(name: str) -> str:
-    """The trigger's ``name``, refused unless it's a plain name."""
-    if not PLAIN_NAME.fullmatch(name):
-        raise PydanticCustomError(
-            "trigger_name", "a trigger's name is a plain name: letters, digits, - and _"
-        )
-    return name
-
-
-TriggerName = Annotated[str, AfterValidator(_plain_trigger_name)]
+TriggerName = Annotated[str, check_plain("trigger_name", "a trigger's name")]
 """A trigger's name, a plain name as a role's is, since its settings are keyed by it between
 dots, as in ``triggers.bugs-review.role``."""
 
 
-def _plain_tab(tab: str) -> str:
-    """The trigger's ``tab``, refused unless it's a plain name."""
-    if not PLAIN_NAME.fullmatch(tab):
-        raise PydanticCustomError("trigger_tab", "a tab is a plain name: letters, digits, - and _")
-    return tab
-
-
-TabName = Annotated[str, AfterValidator(_plain_tab)]
+TabName = Annotated[str, check_plain("trigger_tab", "a tab")]
 """The name of the tab a trigger's agents share, a plain name as a trigger's is."""
 
 Place = Literal["next", "end"]

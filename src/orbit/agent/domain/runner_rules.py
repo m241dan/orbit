@@ -15,6 +15,7 @@ from enum import Enum
 from typing import assert_never
 
 from orbit.agent.domain.containers import (
+    ENV_NAME,
     RUNNER_LABEL,
     WORKSPACE_LABEL,
     BindMount,
@@ -25,11 +26,14 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import NO_MEMORY
+from orbit.agent.domain.runner_checks import (
+    RunnerAccepted,
+    RunnerCheck,
+    RunnerRefused,
+    refuse_first,
+)
 from orbit.agent.domain.runner_networks import check_run_network, name_run_network
 from orbit.agent.domain.stray_processes import ProcessIdentity
-
-_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-"""What an environment variable's name may be."""
 
 _IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
 """What an image reference the slice's Dockerfile names may be: one word, so it can't add a
@@ -92,31 +96,15 @@ _MOUNT_SEPARATORS = (",", ":")
 could add a field of its own."""
 
 
-@dataclass(frozen=True)
-class SpecAccepted:
-    """The runner may start a container from the spec."""
-
-
-@dataclass(frozen=True)
-class SpecRefused:
-    """The runner won't start a container from the spec, for ``reason``."""
-
-    reason: str
-
-
-SpecCheck = SpecAccepted | SpecRefused
-"""Whether the runner accepts a container spec."""
-
-
 def check_spec(
     spec: ContainerSpec, roots: Sequence[str], real_sources: Mapping[str, str], runner_id: str
-) -> SpecCheck:
+) -> RunnerCheck:
     """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts
     ``spec``, each bind's source an absolute, normal path resolved to its real path in
     ``real_sources``, which is what :func:`build_run_arguments` mounts; refused, the reason
     names the first offender."""
     reasons = _find_spec_reasons(spec, roots, real_sources, runner_id)
-    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+    return refuse_first(reasons)
 
 
 def _find_spec_reasons(
@@ -158,7 +146,7 @@ def check_test_podman(test_podman: PodmanForTests) -> tuple[str, ...]:
 
 def check_test_access(
     specs: Sequence[ContainerSpec], test_podman: PodmanForTests | None
-) -> SpecCheck:
+) -> RunnerCheck:
     """Whether the runner, with ``test_podman`` (none without one), gives each of ``specs`` the
     test Podman it asks for: only a check's container may ask, and only of a runner that has
     one; refused, the reason names the first offender."""
@@ -168,7 +156,7 @@ def check_test_access(
         if spec.test_access == "test-podman"
         for reason in _check_test_access(spec, test_podman)
     )
-    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+    return refuse_first(reasons)
 
 
 def _check_test_access(spec: ContainerSpec, test_podman: PodmanForTests | None) -> tuple[str, ...]:
@@ -226,7 +214,7 @@ def check_pod(
     roots: Sequence[str],
     real_sources: Mapping[str, str],
     runner_id: str,
-) -> SpecCheck:
+) -> RunnerCheck:
     """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts a pod
     labelled ``labels`` of the containers ``specs``: one to :data:`MAX_POD_SPECS` of them, each
     asking for no network, as the pod has none, all mapped or none, as they share the pod's user
@@ -244,7 +232,7 @@ def check_pod(
             )
         ),
     )
-    return SpecRefused(reasons[0]) if reasons else SpecAccepted()
+    return refuse_first(reasons)
 
 
 def _check_pod_shape(specs: Sequence[ContainerSpec]) -> tuple[str, ...]:
@@ -280,23 +268,7 @@ def _check_pod_network(network: Network) -> tuple[str, ...]:
     return (f"a pod's network is none, so its container can't join {joined}",)
 
 
-@dataclass(frozen=True)
-class ExecAccepted:
-    """The runner may run the requested command."""
-
-
-@dataclass(frozen=True)
-class ExecRefused:
-    """The runner won't run the requested command, for ``reason``."""
-
-    reason: str
-
-
-ExecCheck = ExecAccepted | ExecRefused
-"""Whether the runner accepts an ``exec`` request."""
-
-
-def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> ExecCheck:
+def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> RunnerCheck:
     """Whether the runner accepts running ``command`` in ``cwd`` with the variables ``env``,
     which :func:`build_exec_arguments` then builds; refused, the reason names the first
     offender."""
@@ -309,7 +281,7 @@ def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> Exec
         ),
         *_check_env_names(env),
     )
-    return ExecRefused(reasons[0]) if reasons else ExecAccepted()
+    return refuse_first(reasons)
 
 
 def _check_names(spec: ContainerSpec) -> tuple[str, ...]:
@@ -326,7 +298,7 @@ def _check_env_names(env: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(
         f"the environment variable name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
         for name in env
-        if not _ENV_NAME.fullmatch(name)
+        if not ENV_NAME.fullmatch(name)
     )
 
 
@@ -810,14 +782,7 @@ class ListAccepted:
     arguments: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class ListRefused:
-    """The runner won't list containers or images by the requested labels, for ``reason``."""
-
-    reason: str
-
-
-ListCheck = ListAccepted | ListRefused
+ListCheck = ListAccepted | RunnerRefused
 """Whether the runner accepts a request to list its containers or images, and how it lists
 them."""
 
@@ -828,7 +793,7 @@ def build_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListCheck
     words it, so a request can't name another runner's label."""
     reasons = _check_labels(labels)
     if reasons:
-        return ListRefused(reasons[0])
+        return RunnerRefused(reasons[0])
     return ListAccepted(
         (
             "ps",
@@ -898,7 +863,7 @@ def build_pod_list_arguments(labels: Mapping[str, str], runner_id: str) -> ListC
     every one of ``labels``, or why a label is refused, as :func:`build_list_arguments` says."""
     reasons = _check_labels(labels)
     if reasons:
-        return ListRefused(reasons[0])
+        return RunnerRefused(reasons[0])
     return ListAccepted(("pod", "ps", "--format", "json", *_build_label_filters(labels, runner_id)))
 
 
@@ -973,7 +938,7 @@ def build_image_list_arguments(workspace_id: str, runner_id: str) -> ListCheck:
     workspace ``workspace_id``, or why the workspace is refused: an empty id would name no
     workspace."""
     if not workspace_id:
-        return ListRefused("the workspace id is empty")
+        return RunnerRefused("the workspace id is empty")
     return ListAccepted(
         (
             "images",
@@ -1188,29 +1153,13 @@ FAILURE_LINES = 20
 """The most lines at the end of a failed build's output its failure says."""
 
 
-@dataclass(frozen=True)
-class ImageBuildAccepted:
-    """The runner may build the image."""
-
-
-@dataclass(frozen=True)
-class ImageBuildRefused:
-    """The runner won't build the image, for ``reason``."""
-
-    reason: str
-
-
-ImageBuildCheck = ImageBuildAccepted | ImageBuildRefused
-"""Whether the runner accepts a ``build`` or ``add_slice`` request."""
-
-
 def check_image_build(
     spec: BuildSpec,
     roots: Sequence[str],
     real_context: str,
     real_dockerfile: str,
     runner_id: str,
-) -> ImageBuildCheck:
+) -> RunnerCheck:
     """Whether runner ``runner_id``, with the resolved root directories ``roots``, accepts
     building ``spec``, its context resolved to the real path ``real_context`` and its
     Dockerfile to ``real_dockerfile``, which is what :func:`build_build_arguments` builds from;
@@ -1223,7 +1172,7 @@ def check_image_build(
         *_check_network(spec.network, runner_id),
         *_check_build_arg_names(spec.build_args),
     )
-    return ImageBuildRefused(reasons[0]) if reasons else ImageBuildAccepted()
+    return refuse_first(reasons)
 
 
 def _check_build_arg_names(build_args: Mapping[str, str]) -> tuple[str, ...]:
@@ -1232,11 +1181,11 @@ def _check_build_arg_names(build_args: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(
         f"the build argument name {name!r} isn't [A-Za-z_][A-Za-z0-9_]*"
         for name in build_args
-        if not _ENV_NAME.fullmatch(name)
+        if not ENV_NAME.fullmatch(name)
     )
 
 
-def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> ImageBuildCheck:
+def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str]) -> RunnerCheck:
     """Whether the runner accepts adding the agent slice from ``tools_image`` to
     ``habitat_image``, labelled ``labels``; refused, the reason names the first offender."""
     reasons = (
@@ -1244,7 +1193,7 @@ def check_slice(habitat_image: str, tools_image: str, labels: Mapping[str, str])
         *_check_image_reference("tools", tools_image),
         *_check_labels(labels),
     )
-    return ImageBuildRefused(reasons[0]) if reasons else ImageBuildAccepted()
+    return refuse_first(reasons)
 
 
 def _check_context(context: str, roots: Sequence[str], real_context: str) -> tuple[str, ...]:
@@ -1329,13 +1278,13 @@ def build_user_arguments(image: str) -> tuple[str, ...]:
     return ("image", "inspect", "--format", "{{.Config.User}}", image)
 
 
-def check_image_user(image: str, user: str) -> ImageBuildCheck:
+def check_image_user(image: str, user: str) -> RunnerCheck:
     """Whether the slice's Dockerfile can restore ``user``, the default user of the image
     ``image``, empty for root: a name or id, and optionally a group; refused, the reason names
     the user."""
     if not user or _IMAGE_USER.fullmatch(user):
-        return ImageBuildAccepted()
-    return ImageBuildRefused(
+        return RunnerAccepted()
+    return RunnerRefused(
         f"the image {image!r} has the user {user!r}, more than a name or id and a group"
     )
 

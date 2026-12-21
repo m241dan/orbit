@@ -17,7 +17,8 @@ from orbit.agent.domain.hosts import (
     parse_written_address,
     unwrap_ipv4_mapped,
 )
-from orbit.agent.domain.runner_networks import GatewayAccepted, GatewayTarget, check_gateway
+from orbit.agent.domain.runner_checks import RunnerAccepted
+from orbit.agent.domain.runner_networks import GatewayTarget, check_gateway
 from orbit.agent.external.gateway_wire import WireEgress, decode_egress
 
 HOSTS = [
@@ -45,7 +46,7 @@ def is_config_upstream_host(host: str) -> bool:
 
 def is_runner_upstream_host(host: str) -> bool:
     """Whether the runner takes ``host`` as a gateway's upstream host."""
-    return check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == GatewayAccepted()
+    return check_gateway(GatewayTarget(host, 18779, "w1"), "img", "r1") == RunnerAccepted()
 
 
 def is_config_host_name(host: str, key: str) -> bool:
@@ -211,4 +212,4 @@ def test_an_upstream_takes_ports_from_1(port: str, accepted: bool) -> None:
 )
 def test_the_runner_takes_upstream_ports_from_1(port: int, accepted: bool) -> None:
     check = check_gateway(GatewayTarget("orbit", port, "w1"), "img", "r1")
-    assert (check == GatewayAccepted()) is accepted
+    assert (check == RunnerAccepted()) is accepted

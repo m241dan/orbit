@@ -11,10 +11,9 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.containers import BindMount, ContainerKind, ContainerSpec
+from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
 from orbit.agent.domain.runner_rules import (
     PodmanForTests,
-    SpecAccepted,
-    SpecRefused,
     build_pod_run_arguments,
     build_run_arguments,
     check_test_access,
@@ -56,7 +55,7 @@ TEST_ENV = {
 
 
 def test_a_checks_spec_asking_for_the_test_podman_is_accepted() -> None:
-    assert check_test_access((CHECK,), TEST_PODMAN) == SpecAccepted()
+    assert check_test_access((CHECK,), TEST_PODMAN) == RunnerAccepted()
 
 
 def test_a_check_given_the_test_podman_gets_its_directories_and_variables() -> None:
@@ -91,13 +90,13 @@ def test_the_test_podmans_variables_override_the_specs_own_by_those_names() -> N
 def test_a_spec_not_a_checks_asking_for_the_test_podman_is_refused(kind: ContainerKind) -> None:
     spec = replace(CHECK, kind=kind)
 
-    assert check_test_access((spec,), TEST_PODMAN) == SpecRefused(
+    assert check_test_access((spec,), TEST_PODMAN) == RunnerRefused(
         f"only a check's container may reach the test Podman, not a {kind}'s"
     )
 
 
 def test_a_runner_without_a_test_podman_refuses_a_check_asking_for_it() -> None:
-    assert check_test_access((CHECK,), None) == SpecRefused(
+    assert check_test_access((CHECK,), None) == RunnerRefused(
         "the runner has no test Podman (--test-socket and --test-scratch)"
     )
 
@@ -105,14 +104,14 @@ def test_a_runner_without_a_test_podman_refuses_a_check_asking_for_it() -> None:
 def test_a_pod_with_one_turn_asking_for_the_test_podman_is_refused() -> None:
     turn = replace(CHECK, kind="turn")
 
-    assert isinstance(check_test_access((CHECK, turn), TEST_PODMAN), SpecRefused)
+    assert isinstance(check_test_access((CHECK, turn), TEST_PODMAN), RunnerRefused)
 
 
 @pytest.mark.parametrize("kind", ["check", "turn", "other"])
 def test_a_spec_asking_for_no_test_podman_is_accepted_and_left_alone(kind: ContainerKind) -> None:
     spec = replace(SPEC, kind=kind)
 
-    assert check_test_access((spec,), None) == SpecAccepted()
+    assert check_test_access((spec,), None) == RunnerAccepted()
     assert grant_test_access(spec, TEST_PODMAN) == spec
 
 

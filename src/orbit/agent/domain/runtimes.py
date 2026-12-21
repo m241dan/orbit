@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, load_section
 from orbit.protocol import DEFAULT_RUNTIME, Effort, WorkspaceLevel
 from orbit.protocol.attachments import AttachmentKind
 from orbit.wording import join_in_words
@@ -286,14 +286,6 @@ class _RuntimeTable(BaseModel):
     models: dict[ModelName, ModelName] = {}
 
 
-class _RuntimeTables(BaseModel):
-    """The part of a file the runtimes are in; the rest is left to others."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    runtimes: dict[str, _RuntimeTable] = {}
-
-
 def load_model_tables(data: dict[str, Any]) -> dict[str, dict[str, str]]:
     """The aliases the ``[runtimes.<name>.models]`` tables of ``data``, a file's contents, give
     each runtime, by name, each with the id it resolves to, in order. Its tables but
@@ -302,10 +294,7 @@ def load_model_tables(data: dict[str, Any]) -> dict[str, dict[str, str]]:
     Raises :class:`ConfigError` naming each key that's invalid, or each runtime this version of
     orbit doesn't know.
     """
-    try:
-        tables = _RuntimeTables.model_validate(data).runtimes
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    tables = load_section(data, "runtimes", dict[str, _RuntimeTable])
     unknown = [f"runtimes.{name}: {known_runtimes()}" for name in tables if not knows_runtime(name)]
     if unknown:
         raise ConfigError("\n".join(unknown))

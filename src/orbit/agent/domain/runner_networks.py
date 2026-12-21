@@ -23,6 +23,7 @@ from orbit.agent.domain.egress import (
     build_http_url,
 )
 from orbit.agent.domain.hosts import HIGHEST_PORT, is_host_or_address, is_port
+from orbit.agent.domain.runner_checks import RunnerCheck, refuse_first
 
 DEFAULT_RUN_SUBNETS = IPv4Network("10.213.0.0/16")
 """The pool the runner's networks take their subnets from, unless ``--run-subnets`` names
@@ -139,22 +140,6 @@ class GatewayTarget:
 
 
 @dataclass(frozen=True)
-class GatewayAccepted:
-    """The runner may start or reuse its gateway for the request."""
-
-
-@dataclass(frozen=True)
-class GatewayRefused:
-    """The runner won't start a gateway for the request, for ``reason``."""
-
-    reason: str
-
-
-GatewayCheck = GatewayAccepted | GatewayRefused
-"""Whether the runner accepts a request for its gateway."""
-
-
-@dataclass(frozen=True)
 class GatewayReady:
     """The gateway runs, relaying to the upstream asked for, on the run network asked for."""
 
@@ -239,7 +224,7 @@ def check_run_network(network: RunNetwork, runner_id: str) -> tuple[str, ...]:
     )
 
 
-def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> GatewayCheck:
+def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> RunnerCheck:
     """Whether runner ``runner_id``, given the gateway image ``image`` or none, accepts
     ``request``; refused, the reason names the first offender."""
     reasons = (
@@ -247,7 +232,7 @@ def check_gateway(request: GatewayTarget, image: str | None, runner_id: str) -> 
         *check_run_network(RunNetwork(request.workspace_id), runner_id),
         *_check_upstream(request),
     )
-    return GatewayRefused(reasons[0]) if reasons else GatewayAccepted()
+    return refuse_first(reasons)
 
 
 def _check_image(image: str | None) -> tuple[str, ...]:

@@ -23,6 +23,7 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.runner_checks import RunnerAccepted, RunnerRefused
 from orbit.agent.domain.runner_rules import (
     DELIVER_SIGNAL,
     FAILURE_LINES,
@@ -39,20 +40,13 @@ from orbit.agent.domain.runner_rules import (
     RECORD_PID,
     SLICE_USER_SCRIPT,
     WRITE_HOME_FILE,
-    ExecAccepted,
-    ExecRefused,
     IdMap,
-    ImageBuildAccepted,
-    ImageBuildRefused,
     ImageRemoval,
     ListAccepted,
     ListedImage,
-    ListRefused,
     Parents,
     RemovableImage,
     SignalSlots,
-    SpecAccepted,
-    SpecRefused,
     StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
@@ -124,7 +118,7 @@ def own_sources(spec: ContainerSpec) -> dict[str, str]:
 
 def check_own_sources(
     spec: ContainerSpec, roots: tuple[str, ...] = ROOTS
-) -> SpecAccepted | SpecRefused:
+) -> RunnerAccepted | RunnerRefused:
     """How ``spec`` is checked against ``roots`` when each source is its own real path."""
     return check_spec(spec, roots, own_sources(spec), "local")
 
@@ -146,11 +140,11 @@ def check_own_sources(
     ],
 )
 def test_check_spec_accepts_a_spec_whose_binds_stay_inside_the_roots(spec: ContainerSpec) -> None:
-    assert check_own_sources(spec) == SpecAccepted()
+    assert check_own_sources(spec) == RunnerAccepted()
 
 
 def test_check_spec_accepts_a_root_of_slash_for_any_absolute_source() -> None:
-    assert check_own_sources(bind_spec("/anything/at/all"), ("/",)) == SpecAccepted()
+    assert check_own_sources(bind_spec("/anything/at/all"), ("/",)) == RunnerAccepted()
 
 
 @pytest.mark.parametrize(
@@ -169,7 +163,7 @@ def test_check_spec_refuses_a_source_outside_the_roots_naming_it(
 ) -> None:
     refusal = check_own_sources(spec)
 
-    assert isinstance(refusal, SpecRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -178,7 +172,7 @@ def test_check_spec_refuses_a_source_whose_real_path_leaves_the_roots() -> None:
         bind_spec("/scratch/checkouts/link"), ROOTS, {"/scratch/checkouts/link": "/etc"}, "local"
     )
 
-    assert refusal == SpecRefused(
+    assert refusal == RunnerRefused(
         "the bind source '/scratch/checkouts/link', really '/etc', is outside the runner's roots"
     )
 
@@ -192,7 +186,7 @@ def test_check_spec_refuses_a_source_whose_real_path_is_not_normal(real_source: 
         "local",
     )
 
-    assert refusal == SpecRefused(
+    assert refusal == RunnerRefused(
         f"the bind source '/scratch/checkouts/link', really {real_source!r}, is outside the "
         "runner's roots"
     )
@@ -206,7 +200,7 @@ def test_check_spec_refuses_a_source_that_is_not_an_absolute_normal_path_naming_
 
     refusal = check_spec(spec, ROOTS, {source: "/scratch/checkouts/cache"}, "local")
 
-    assert refusal == SpecRefused(f"the bind source {source!r} isn't an absolute, normal path")
+    assert refusal == RunnerRefused(f"the bind source {source!r} isn't an absolute, normal path")
 
 
 @pytest.mark.parametrize(
@@ -220,30 +214,30 @@ def test_check_spec_refuses_a_source_whose_real_path_holds_a_separator(real_sour
         "local",
     )
 
-    assert refusal == SpecRefused(
+    assert refusal == RunnerRefused(
         f"the bind source '/scratch/checkouts/link', really {real_source!r}, holds ',' or ':'"
     )
 
 
 def test_check_spec_refuses_a_source_with_no_real_path() -> None:
-    assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}, "local") == SpecRefused(
+    assert check_spec(bind_spec("/scratch/checkouts/x"), ROOTS, {}, "local") == RunnerRefused(
         "the bind source '/scratch/checkouts/x' has no known real path"
     )
 
 
 def test_check_spec_refuses_a_run_network_for_a_runner_whose_id_has_a_dash() -> None:
-    assert check_spec(replace(SPEC, network=RunNetwork("W")), ROOTS, {}, "a-b") == SpecRefused(
+    assert check_spec(replace(SPEC, network=RunNetwork("W")), ROOTS, {}, "a-b") == RunnerRefused(
         "the runner's id 'a-b' isn't [A-Za-z0-9][A-Za-z0-9_.]*"
     )
-    assert check_spec(replace(SPEC, network=RunNetwork("b-W")), ROOTS, {}, "a") == SpecAccepted()
+    assert check_spec(replace(SPEC, network=RunNetwork("b-W")), ROOTS, {}, "a") == RunnerAccepted()
 
 
 def test_check_spec_refuses_a_relative_root() -> None:
-    assert isinstance(check_own_sources(bind_spec("/scratch/x"), ("scratch",)), SpecRefused)
+    assert isinstance(check_own_sources(bind_spec("/scratch/x"), ("scratch",)), RunnerRefused)
 
 
 def test_check_spec_refuses_any_bind_when_there_are_no_roots() -> None:
-    assert check_own_sources(bind_spec("/scratch/checkouts/x"), ()) == SpecRefused(
+    assert check_own_sources(bind_spec("/scratch/checkouts/x"), ()) == RunnerRefused(
         "the runner has no roots, so the bind of '/scratch/checkouts/x' is refused"
     )
 
@@ -255,12 +249,12 @@ def test_check_spec_refuses_any_bind_when_there_are_no_roots() -> None:
 def test_check_spec_refuses_a_target_that_is_not_allowed_naming_it(target: str) -> None:
     refusal = check_own_sources(bind_spec("/scratch/checkouts/x", target))
 
-    assert isinstance(refusal, SpecRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert repr(target) in refusal.reason
 
 
 def test_check_spec_accepts_an_ordinary_absolute_target() -> None:
-    assert check_own_sources(bind_spec("/scratch/checkouts/x", "/work/repo")) == SpecAccepted()
+    assert check_own_sources(bind_spec("/scratch/checkouts/x", "/work/repo")) == RunnerAccepted()
 
 
 @pytest.mark.parametrize(
@@ -283,7 +277,7 @@ def test_check_spec_accepts_an_ordinary_absolute_target() -> None:
 def test_check_spec_refuses_a_bad_name_or_limit_naming_it(spec: ContainerSpec, named: str) -> None:
     refusal = check_own_sources(spec)
 
-    assert isinstance(refusal, SpecRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -520,7 +514,7 @@ _FORBIDDEN_ARGUMENTS = frozenset(
 
 @_PROPERTY_SETTINGS
 @given(
-    spec=_SPECS.filter(lambda spec: check_own_sources(spec) == SpecAccepted()),
+    spec=_SPECS.filter(lambda spec: check_own_sources(spec) == RunnerAccepted()),
     owner_id=st.integers(min_value=0, max_value=1 << 20),
 )
 def test_build_run_arguments_never_gives_a_privileged_argument_for_an_accepted_spec(
@@ -551,7 +545,7 @@ def test_build_exec_arguments_runs_the_command_in_the_container() -> None:
 
 def test_check_exec_accepts_a_command_in_an_absolute_cwd_with_well_named_variables() -> None:
     assert check_exec(["sh", "-c", "echo hi"], "/work/repo", {"A_1": "x", "_b": ""}) == (
-        ExecAccepted()
+        RunnerAccepted()
     )
 
 
@@ -573,7 +567,7 @@ def test_check_exec_refuses_a_bad_variable_cwd_or_command_naming_it(
 ) -> None:
     refusal = check_exec(command, cwd, env)
 
-    assert isinstance(refusal, ExecRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -704,7 +698,7 @@ def test_build_list_arguments_refuses_a_bad_label_naming_it(
 ) -> None:
     refusal = build_list_arguments(labels, "r1")
 
-    assert isinstance(refusal, ListRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -754,7 +748,7 @@ def test_build_image_list_arguments_list_every_image_of_the_workspace_and_the_ru
 
 
 def test_build_image_list_arguments_refuses_an_empty_workspace() -> None:
-    assert build_image_list_arguments("", "r1") == ListRefused("the workspace id is empty")
+    assert build_image_list_arguments("", "r1") == RunnerRefused("the workspace id is empty")
 
 
 OWN = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
@@ -991,7 +985,7 @@ BUILD = BuildSpec(
 
 def check_own_build(
     spec: BuildSpec, roots: tuple[str, ...] = ROOTS, real_dockerfile: str = ""
-) -> ImageBuildAccepted | ImageBuildRefused:
+) -> RunnerAccepted | RunnerRefused:
     """How ``spec`` is checked against ``roots`` when its context is its own real path, and its
     Dockerfile ``real_dockerfile`` or, when that's empty, where it says."""
     return check_image_build(
@@ -1015,7 +1009,7 @@ def check_own_build(
 def test_check_image_build_accepts_a_context_and_dockerfile_inside_the_roots(
     spec: BuildSpec,
 ) -> None:
-    assert check_own_build(spec) == ImageBuildAccepted()
+    assert check_own_build(spec) == RunnerAccepted()
 
 
 @pytest.mark.parametrize(
@@ -1042,14 +1036,14 @@ def test_check_image_build_refuses_a_bad_context_dockerfile_target_or_label_nami
 ) -> None:
     refusal = check_own_build(spec)
 
-    assert isinstance(refusal, ImageBuildRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
 def test_check_image_build_refuses_a_context_whose_real_path_leaves_the_roots() -> None:
     refusal = check_image_build(BUILD, ROOTS, "/elsewhere/repo", "/elsewhere/repo/Dockerfile", "r1")
 
-    assert refusal == ImageBuildRefused(
+    assert refusal == RunnerRefused(
         "the build context '/scratch/checkouts/repo', really '/elsewhere/repo', is outside the"
         " runner's roots"
     )
@@ -1061,14 +1055,14 @@ def test_check_image_build_refuses_a_dockerfile_whose_real_path_leaves_the_conte
 ) -> None:
     refusal = check_own_build(BUILD, real_dockerfile=real_dockerfile)
 
-    assert isinstance(refusal, ImageBuildRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert "is outside the build context" in refusal.reason
 
 
 def test_check_image_build_refuses_any_build_when_there_are_no_roots() -> None:
     refusal = check_own_build(BUILD, ())
 
-    assert isinstance(refusal, ImageBuildRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert "has no roots" in refusal.reason
 
 
@@ -1134,7 +1128,7 @@ _FORBIDDEN_BUILD_ARGUMENTS = frozenset(
 
 
 @_PROPERTY_SETTINGS
-@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == ImageBuildAccepted()))
+@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == RunnerAccepted()))
 def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted_build(
     spec: BuildSpec,
 ) -> None:
@@ -1153,7 +1147,7 @@ def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted
     ],
 )
 def test_check_slice_accepts_image_references(habitat: str, tools: str) -> None:
-    assert check_slice(habitat, tools, {"orbit.test": "x"}) == ImageBuildAccepted()
+    assert check_slice(habitat, tools, {"orbit.test": "x"}) == RunnerAccepted()
 
 
 @pytest.mark.parametrize(
@@ -1172,7 +1166,7 @@ def test_check_slice_refuses_a_bad_image_or_label_naming_it(
 ) -> None:
     refusal = check_slice(habitat, tools, labels)
 
-    assert isinstance(refusal, ImageBuildRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -1188,16 +1182,16 @@ def test_build_user_arguments_prints_the_images_default_user() -> None:
 
 @pytest.mark.parametrize("user", ["", "root", "1000", "node", "1000:1000", "app.user:staff"])
 def test_check_image_user_accepts_root_or_a_name_or_id_and_group(user: str) -> None:
-    assert check_image_user("habitat", user) == ImageBuildAccepted()
+    assert check_image_user("habitat", user) == RunnerAccepted()
 
 
 @pytest.mark.parametrize("user", ["a b", "node\nRUN x", ":", "a:", "$USER"])
 def test_check_image_user_refuses_what_could_add_to_the_dockerfile(user: str) -> None:
-    assert isinstance(check_image_user("habitat", user), ImageBuildRefused)
+    assert isinstance(check_image_user("habitat", user), RunnerRefused)
 
 
 def test_check_image_user_refused_names_the_image_the_user_and_the_rule() -> None:
-    assert check_image_user("habitat", "a b") == ImageBuildRefused(
+    assert check_image_user("habitat", "a b") == RunnerRefused(
         "the image 'habitat' has the user 'a b', more than a name or id and a group"
     )
 
@@ -1257,7 +1251,7 @@ def _refuse_labels(labels: dict[str, str]) -> tuple[str, ...]:
     return tuple(
         refusal.reason
         for refusal in refusals
-        if isinstance(refusal, SpecRefused | ListRefused | ImageBuildRefused)
+        if isinstance(refusal, RunnerRefused | RunnerRefused | RunnerRefused)
     )
 
 
@@ -1285,14 +1279,14 @@ def test_a_bad_label_is_refused_with_the_same_first_reason_by_every_request(
     ],
 )
 def test_check_spec_accepts_home_files_relative_to_the_home(home_files: dict[str, str]) -> None:
-    assert check_spec(replace(SPEC, home_files=home_files), ROOTS, {}, "local") == SpecAccepted()
+    assert check_spec(replace(SPEC, home_files=home_files), ROOTS, {}, "local") == RunnerAccepted()
 
 
 @pytest.mark.parametrize("path", ["../x", "a/../../x", "/etc/x", "", "a/", "a/.", "a\0b", ".."])
 def test_check_spec_refuses_a_home_file_that_could_leave_the_home_naming_it(path: str) -> None:
     refusal = check_spec(replace(SPEC, home_files={path: ""}), ROOTS, {}, "local")
 
-    assert refusal == SpecRefused(
+    assert refusal == RunnerRefused(
         f"the home file {path!r} isn't a relative path to a file without '..'"
     )
 
@@ -1302,7 +1296,7 @@ def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
 
     refusal = check_spec(replace(SPEC, home_files={"a": half, "b": half}), ROOTS, {}, "local")
 
-    assert refusal == SpecRefused(
+    assert refusal == RunnerRefused(
         f"the home files hold {len(half) * 2} bytes, more than {HOME_FILES_LIMIT}"
     )
 
@@ -1310,9 +1304,9 @@ def test_check_spec_refuses_home_files_over_the_limit_together() -> None:
 def test_check_spec_counts_the_home_files_in_utf8_bytes() -> None:
     text = "é" * (HOME_FILES_LIMIT // 2)
 
-    assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}, "local") == SpecAccepted()
+    assert check_spec(replace(SPEC, home_files={"a": text}), ROOTS, {}, "local") == RunnerAccepted()
     assert isinstance(
-        check_spec(replace(SPEC, home_files={"a": text + "é"}), ROOTS, {}, "local"), SpecRefused
+        check_spec(replace(SPEC, home_files={"a": text + "é"}), ROOTS, {}, "local"), RunnerRefused
     )
 
 
@@ -1463,7 +1457,7 @@ POD_SPEC = replace(SPEC, network="none")
 
 def check_own_pod(
     specs: tuple[ContainerSpec, ...], labels: dict[str, str] | None = None
-) -> SpecAccepted | SpecRefused:
+) -> RunnerAccepted | RunnerRefused:
     """How a pod of ``specs`` labelled ``labels`` is checked against :data:`ROOTS` when each
     source is its own real path."""
     sources = {source: real for spec in specs for source, real in own_sources(spec).items()}
@@ -1482,7 +1476,7 @@ def check_own_pod(
 def test_check_pod_accepts_one_to_four_specs_on_no_network_run_alike(
     specs: tuple[ContainerSpec, ...],
 ) -> None:
-    assert check_own_pod(specs, {"orbit.pair": "p1"}) == SpecAccepted()
+    assert check_own_pod(specs, {"orbit.pair": "p1"}) == RunnerAccepted()
 
 
 @pytest.mark.parametrize(
@@ -1515,7 +1509,7 @@ def test_check_pod_refuses_a_bad_pod_or_spec_naming_it(
 ) -> None:
     refusal = check_own_pod(specs, labels)
 
-    assert isinstance(refusal, SpecRefused)
+    assert isinstance(refusal, RunnerRefused)
     assert named in refusal.reason
 
 
@@ -1574,7 +1568,7 @@ def test_build_pod_list_arguments_filter_by_the_labels_and_the_runners_own() -> 
 def test_build_pod_list_arguments_refuse_the_runners_own_label() -> None:
     refusal = build_pod_list_arguments({RUNNER_LABEL: "other"}, "r1")
 
-    assert refusal == ListRefused(f"the label '{RUNNER_LABEL}' is the runner's own")
+    assert refusal == RunnerRefused(f"the label '{RUNNER_LABEL}' is the runner's own")
 
 
 def test_build_own_pod_arguments_filter_by_the_id_and_the_runners_label() -> None:

@@ -21,12 +21,12 @@ from orbit.agent.domain.containers import (
     ContainerSpec,
     RunNetwork,
 )
+from orbit.agent.domain.runner_checks import RunnerRefused
 from orbit.agent.domain.runner_rules import (
     FAILURE_LINES,
     FORWARDED_SIGNALS,
     HOME_FILES_LIMIT,
     RECORD_PID,
-    ExecRefused,
     ListAccepted,
     Parents,
     RemovableImage,
@@ -528,7 +528,7 @@ async def test_exec_refuses_what_the_exec_rules_refuse_without_calling_podman(
 ) -> None:
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN)})
     check = check_exec(command, cwd, {})
-    assert isinstance(check, ExecRefused)
+    assert isinstance(check, RunnerRefused)
 
     with pytest.raises(ContainerRefused) as refused:
         async with runner.exec("own", command, cwd, {}):

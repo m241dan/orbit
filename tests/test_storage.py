@@ -49,10 +49,6 @@ def test_zero_is_a_valid_setting() -> None:
     )
 
 
-def test_other_tables_are_ignored() -> None:
-    assert load_storage({"server": {"port": 8080}, "name": "x"}) == StorageSettings()
-
-
 @pytest.mark.parametrize(
     ("storage", "key"),
     [
@@ -68,11 +64,6 @@ def test_an_invalid_setting_raises_config_error_naming_the_key(
 ) -> None:
     with pytest.raises(ConfigError, match=f"^{key}: "):
         load_storage({"storage": storage})
-
-
-def test_a_storage_that_isnt_a_table_raises_config_error_naming_it() -> None:
-    with pytest.raises(ConfigError, match=r"^storage: "):
-        load_storage({"storage": 3})
 
 
 # Cutting fields

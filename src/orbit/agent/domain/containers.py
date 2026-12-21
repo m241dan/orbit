@@ -2,6 +2,7 @@
 limits and labels; and what an image it builds is built from."""
 
 import hashlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
@@ -26,6 +27,9 @@ proof step), an agent's turn, or anything else."""
 TestAccess = Literal["none", "test-podman"]
 """What a container may reach of the runner's test Podman: nothing, or its socket and scratch,
 which the runner gives only a check's container."""
+
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+"""What an environment variable's name may be."""
 
 RUNNER_LABEL = "orbit.runner"
 """The label every container a runner starts carries, its value the runner's id."""

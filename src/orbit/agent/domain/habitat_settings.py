@@ -7,10 +7,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, Strict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, Strict, field_validator
 
 from orbit.agent.domain.checks import check_relative_paths
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, load_section
+from orbit.agent.domain.containers import ENV_NAME
 from orbit.agent.domain.hosts import (
     HIGHEST_PORT,
     is_host_name,
@@ -19,7 +20,6 @@ from orbit.agent.domain.hosts import (
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
 
-_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _REGISTRY = re.compile(r"(?P<host>[^:/]+)(:(?P<port>[0-9]{1,5}))?(?P<path>(/[A-Za-z0-9._-]+)*)")
 """A registry as ``[images]`` names it: a host, an optional port and an optional path."""
 _UNIX_SCHEME = "unix://"
@@ -159,7 +159,7 @@ class HabitatSettings(BaseModel):
     @classmethod
     def _check_mirror_env(cls, env: Mapping[str, str]) -> Mapping[str, str]:
         for name, value in env.items():
-            if _ENV_NAME.fullmatch(name) is None:
+            if ENV_NAME.fullmatch(name) is None:
                 raise ValueError(f"{name!r} isn't an environment variable name")
             if not value:
                 raise ValueError(f"{name!r} is empty")
@@ -358,32 +358,13 @@ def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:
     return hosts
 
 
-class _UserConfig(BaseModel):
-    """The parts of the user config orbit reads; the rest is left for later orbits."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    habitats: HabitatSettings = HabitatSettings()
-
-
-class _UserImages(BaseModel):
-    """The user config's ``[images]``; the rest is read elsewhere."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    images: ImageSettings = ImageSettings()
-
-
 def load_images(data: dict[str, Any]) -> ImageSettings:
     """The image settings in ``data``, a user config file's contents, over the defaults; its
     tables but ``[images]`` are ignored.
 
     Raises :class:`ConfigError` naming the key if ``[images]`` is invalid.
     """
-    try:
-        return _UserImages.model_validate(data).images
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    return load_section(data, "images", ImageSettings)
 
 
 ENABLED_REMOVED = (
@@ -403,7 +384,4 @@ def load_habitats(data: dict[str, Any]) -> HabitatSettings:
     habitats = data.get("habitats")
     if isinstance(habitats, Mapping) and "enabled" in habitats:
         raise ConfigError(ENABLED_REMOVED)
-    try:
-        return _UserConfig.model_validate(data).habitats
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    return load_section(data, "habitats", HabitatSettings)

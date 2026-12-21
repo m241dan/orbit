@@ -3,9 +3,9 @@ fields cut from the copies it stores."""
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import load_section
 from orbit.protocol import Event
 from orbit.wording import keep_ends
 
@@ -42,24 +42,13 @@ def trim_target(limit_bytes: int) -> int:
     return limit_bytes * 9 // 10
 
 
-class _UserConfig(BaseModel):
-    """The parts of the user config orbit reads; the rest is left for later orbits."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    storage: StorageSettings = StorageSettings()
-
-
 def load_storage(data: dict[str, Any]) -> StorageSettings:
     """The storage settings in ``data``, a user config file's contents, over the defaults; its
     tables but ``[storage]`` are ignored.
 
     Raises :class:`ConfigError` naming the key if ``[storage]`` is invalid.
     """
-    try:
-        return _UserConfig.model_validate(data).storage
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    return load_section(data, "storage", StorageSettings)
 
 
 def cut_fields(event: Event, limit_bytes: int) -> Event:

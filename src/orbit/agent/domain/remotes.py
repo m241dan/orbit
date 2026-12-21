@@ -3,10 +3,10 @@
 
 from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
 
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import load_section
 
 REMOTE_PATHS = ("ca", "token_file", "cert", "key")
 """The settings of a remote that name files."""
@@ -54,21 +54,10 @@ def credential_problem(remote: RemoteSettings) -> str | None:
     return None
 
 
-class _UserConfig(BaseModel):
-    """The part of the user config the remotes are in; the rest is left to others."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    remotes: dict[str, RemoteSettings] = {}
-
-
 def load_remotes(data: dict[str, Any]) -> dict[str, RemoteSettings]:
     """The remotes in ``data``, a user config file's contents, by name; its tables but
     ``[remotes]`` are ignored.
 
     Raises :class:`ConfigError` naming the key if a remote is invalid.
     """
-    try:
-        return _UserConfig.model_validate(data).remotes
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    return load_section(data, "remotes", dict[str, RemoteSettings])

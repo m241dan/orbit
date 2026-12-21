@@ -28,17 +28,13 @@ from orbit.agent.domain.sessions import (
     SavedConsultation,
     SavedConversation,
     SavedCopy,
-    SavedDepthNotes,
-    SavedHabitatWait,
     SavedParked,
     SavedWaiting,
     SessionRecord,
     Unreadable,
-    load_habitat_wait,
     load_planner_notes,
     parse_record,
     record_json,
-    save_habitat_wait,
     task_json,
 )
 from orbit.protocol import (
@@ -302,7 +298,7 @@ def conversing() -> dict[str, Any]:
         "consultations": (asked, left),
         "last_consultation": 2,
         "planner_notes": (NOTE, AUTO_NOTE),
-        "planner_depth_notes": SavedDepthNotes(heard="behaviour", pending=AUTO_NOTE),
+        "planner_depth_notes": DepthNotes("behaviour", AUTO_NOTE),
         "planner_depth": "auto",
     }
 
@@ -310,13 +306,7 @@ def conversing() -> dict[str, Any]:
 def golden() -> SessionRecord:
     """The record the version 44 fixture holds."""
     experimenter = Usage(cost_usd=1.1, credits=0.5)
-    wait = SavedHabitatWait(
-        task_id="2",
-        needs=("protoc", "postgres"),
-        asks=2,
-        digest="sha256:slice-1",
-        proven_at=ASKED_AT,
-    )
+    wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
         version=44,
         id="s-golden",
@@ -424,14 +414,41 @@ def test_a_session_restores_its_tasks_wait_for_the_habitat_as_saved() -> None:
     read = read_golden(golden_rows()[0])
     assert isinstance(read, SessionRecord)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
-    assert load_habitat_wait(read) == wait
+    assert read.habitat_wait == wait
 
 
-def test_a_wait_for_the_habitat_saves_and_loads_as_it_was() -> None:
+def test_a_wait_for_the_habitat_is_written_and_read_back_as_it_was() -> None:
     wait = HabitatWait("3", ("ffmpeg",), 2, None, "rerunning", ASKED_AT)
-    record = golden().model_copy(update={"habitat_wait": save_habitat_wait(wait)})
-    assert load_habitat_wait(record) == wait
-    assert save_habitat_wait(None) is None
+    record = golden().model_copy(update={"habitat_wait": wait, "tasks": ()})
+    assert parse_record(record_json(record)) == record
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        ({"task_id": ""}, "habitat_wait.task_id"),
+        ({"needs": []}, "habitat_wait.needs"),
+        ({"asks": 0}, "habitat_wait.asks"),
+        ({"state": "done"}, "habitat_wait.state"),
+        ({"proven_at": "2026-12-13T09:00:00"}, "habitat_wait.proven_at"),
+        ({"since": 1}, "habitat_wait.since"),
+    ],
+)
+def test_a_record_whose_wait_for_the_habitat_is_invalid_is_unreadable_naming_the_key(
+    change: dict[str, Any], key: str
+) -> None:
+    record, _ = golden_rows()
+    read = read_golden(record | {"habitat_wait": record["habitat_wait"] | change})
+    assert isinstance(read, Unreadable)
+    assert read.reason.startswith(f"{key}:")
+
+
+def test_a_record_with_an_unknown_key_in_what_its_planner_heard_is_unreadable() -> None:
+    record, _ = golden_rows()
+    notes = record["planner_depth_notes"] | {"said": "x"}
+    read = read_golden(record | {"planner_depth_notes": notes})
+    assert isinstance(read, Unreadable)
+    assert read.reason.startswith("planner_depth_notes.said:")
 
 
 def test_a_record_holds_the_tasks_of_its_rows_not_its_own() -> None:

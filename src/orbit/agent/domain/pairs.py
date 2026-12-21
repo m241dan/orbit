@@ -9,6 +9,7 @@ import difflib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from typing import Annotated, Any, Literal, Self, TypeIs
 from urllib.parse import urlsplit
 
@@ -275,19 +276,18 @@ def _check_bytes(text: str, limit: int) -> str:
     return text
 
 
-def _check_workspace(workspace: str) -> str:
-    """``workspace``, if it holds at most :data:`WORKSPACE_BYTES` bytes; raises ``ValueError``
-    if it holds more."""
-    return _check_bytes(workspace, WORKSPACE_BYTES)
+def _cap_bytes(limit: int) -> AfterValidator:
+    """The check that a text holds at most ``limit`` bytes, as :func:`_check_bytes` checks."""
+    return AfterValidator(partial(_check_bytes, limit=limit))
 
 
-def _check_ready_bytes(ready: str) -> str:
-    """``ready``, if it holds at most :data:`READY_URL_BYTES` bytes; raises ``ValueError`` if
-    it holds more."""
-    return _check_bytes(ready, READY_URL_BYTES)
+def _cap_count(noun: str, limit: int) -> AfterValidator:
+    """The check that there are at most ``limit`` of the parts named by ``noun``, as
+    :func:`_check_count` checks."""
+    return AfterValidator(partial(_check_count, noun=noun, limit=limit))
 
 
-type _Workspace = Annotated[str, AfterValidator(_check_workspace)]
+type _Workspace = Annotated[str, _cap_bytes(WORKSPACE_BYTES)]
 
 
 class _Service(BaseModel):
@@ -296,7 +296,7 @@ class _Service(BaseModel):
     workspace: _Workspace
     command: _Command
     port: int = Field(ge=1, le=65535)
-    ready: Annotated[str, AfterValidator(_check_ready_bytes)]
+    ready: Annotated[str, _cap_bytes(READY_URL_BYTES)]
 
     @model_validator(mode="after")
     def _check_ready(self) -> Self:
@@ -326,15 +326,10 @@ class _Step(BaseModel):
 class _Contract(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    text: str
+    text: Annotated[str, _cap_bytes(CONTRACT_TEXT_BYTES)]
     files: dict[str, str] = Field(default_factory=dict)
-    services: tuple[_Service, ...] = ()
-    steps: tuple[_Step, ...] = ()
-
-    @field_validator("text")
-    @classmethod
-    def _check_text(cls, text: str) -> str:
-        return _check_bytes(text, CONTRACT_TEXT_BYTES)
+    services: Annotated[tuple[_Service, ...], _cap_count("services", CONTRACT_SERVICES)] = ()
+    steps: Annotated[tuple[_Step, ...], _cap_count("steps", CONTRACT_STEPS)] = ()
 
     @field_validator("files")
     @classmethod
@@ -346,16 +341,6 @@ class _Contract(BaseModel):
         if len(files) > CONTRACT_FILES:
             raise ValueError(f"{len(files)} files are more than {CONTRACT_FILES}")
         return files
-
-    @field_validator("services")
-    @classmethod
-    def _check_services(cls, services: tuple[_Service, ...]) -> tuple[_Service, ...]:
-        return _check_count(services, "services", CONTRACT_SERVICES)
-
-    @field_validator("steps")
-    @classmethod
-    def _check_steps(cls, steps: tuple[_Step, ...]) -> tuple[_Step, ...]:
-        return _check_count(steps, "steps", CONTRACT_STEPS)
 
 
 def _is_ready_url(url: str, port: int) -> bool:

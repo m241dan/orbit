@@ -2,8 +2,9 @@
 wrong with it."""
 
 from collections.abc import Mapping
+from typing import Any
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 INVALID_CONFIG = "Invalid orbit configuration: "
 """What the message about an invalid configuration starts with."""
@@ -50,14 +51,28 @@ def _sets_table(tables: object, name: str) -> bool:
     return isinstance(tables, Mapping) and name in tables
 
 
-def validation_problems(error: ValidationError) -> str:
-    """``error``'s problems, one per line, each saying where and why. A default left unworked
-    out because another field is invalid isn't a problem of its own."""
+def load_section[T](data: Mapping[str, Any], name: str, kind: type[T]) -> T:
+    """The section ``name`` of ``data``, a config file's contents, as a ``kind``, over its
+    defaults: what ``kind`` makes of an empty table, without the section. Its other tables are
+    ignored.
+
+    Raises :class:`ConfigError` naming each key that's invalid, as ``section.key``.
+    """
+    try:
+        return TypeAdapter(kind).validate_python(data.get(name, {}))
+    except ValidationError as exc:
+        raise ConfigError(validation_problems(exc, (name,))) from None
+
+
+def validation_problems(error: ValidationError, section: tuple[str, ...] = ()) -> str:
+    """``error``'s problems, one per line, each saying where, under ``section`` if it's given,
+    and why. A default left unworked out because another field is invalid isn't a problem of
+    its own."""
     problems = []
     for problem in error.errors():
         if problem["type"] == "default_factory_not_called":
             continue
-        problems.append(f"{dotted(problem['loc'])}: {problem['msg']}")
+        problems.append(f"{dotted(section + problem['loc'])}: {problem['msg']}")
     return "\n".join(problems)
 
 

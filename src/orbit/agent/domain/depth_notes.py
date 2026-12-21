@@ -6,6 +6,8 @@ such note."""
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from pydantic import ConfigDict
+
 from orbit.agent.domain.roles import word_depth_note
 from orbit.protocol import PlannerDepth
 
@@ -14,7 +16,10 @@ from orbit.protocol import PlannerDepth
 class DepthNotes:
     """What the planner has heard of its depth: ``heard``, the depth it was last prompted at,
     none before its conversation's first prompt, and ``pending``, the note of a change from it
-    no prompt has carried yet, if there's one."""
+    no prompt has carried yet, if there's one, which only a planner that heard a depth has. A
+    session saves it as it is, and reads back no other key."""
+
+    __pydantic_config__ = ConfigDict(extra="forbid")
 
     heard: PlannerDepth | None = None
     pending: str | None = None

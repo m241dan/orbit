@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, load_section
 from orbit.agent.domain.hosts import HIGHEST_PORT, parse_written_address
 from orbit.protocol import DEFAULT_MAX_MESSAGE_MB
 from orbit.protocol.transport import LOCALHOST, is_loopback, netloc
@@ -260,24 +260,13 @@ def _bare(fingerprint: str) -> str:
     return fingerprint.replace(":", "").replace(" ", "").upper()
 
 
-class _UserConfig(BaseModel):
-    """The part of the user config the server reads; the rest is left to others."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    server: ServerSettings = ServerSettings()
-
-
 def load_server(data: dict[str, Any]) -> ServerSettings:
     """The server settings in ``data``, a user config file's contents, over the defaults; its
     tables but ``[server]`` are ignored.
 
     Raises :class:`ConfigError` naming the key if ``[server]`` is invalid.
     """
-    try:
-        return _UserConfig.model_validate(data).server
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
+    return load_section(data, "server", ServerSettings)
 
 
 _WILDCARDS = {"0.0.0.0": (LOCALHOST, "127.0.0.1"), "::": (LOCALHOST, "::1", "127.0.0.1")}

@@ -39,7 +39,6 @@ from orbit.agent.domain.sessions import (
     drop_removed_tasks,
     dropped_notes,
     load_autopilot,
-    load_habitat_wait,
     load_planner_notes,
     resumed_notes,
     reviews_cancelled_at_upgrade,
@@ -382,7 +381,7 @@ class SessionSwitcher:
         if record is None:
             self._hold_waiting((), None, ())
         else:
-            self._hold_waiting(record.waiting, load_habitat_wait(record), record.parked)
+            self._hold_waiting(record.waiting, record.habitat_wait, record.parked)
         if record is None:
             parts.seats.replace({})
             parts.tool_calls.replace(0)

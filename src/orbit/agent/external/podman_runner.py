@@ -43,11 +43,11 @@ from orbit.agent.domain.inherited_env import (
     InheritedVariables,
     inherit_variables,
 )
+from orbit.agent.domain.runner_checks import RunnerRefused
 from orbit.agent.domain.runner_networks import (
     GATEWAY_LABEL,
     GatewayConnect,
     GatewayReady,
-    GatewayRefused,
     GatewaySettings,
     GatewayStart,
     GatewayStep,
@@ -89,14 +89,10 @@ from orbit.agent.domain.runner_networks import (
 from orbit.agent.domain.runner_rules import (
     FORWARDED_SIGNALS,
     IMAGE_ID_PREFIX,
-    ExecRefused,
-    ImageBuildRefused,
     ImageRemoval,
     ListedImage,
-    ListRefused,
     PodmanForTests,
     RemovableImage,
-    SpecRefused,
     StatsUnreadable,
     build_build_arguments,
     build_exec_arguments,
@@ -335,7 +331,7 @@ class PodmanRunner:
         """
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         check = check_spec(spec, self._roots, real_sources, self._runner_id)
-        if isinstance(check, SpecRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         granted = self._grant_test_access((spec,))[0]
         sources = {**real_sources, **list_test_sources(self._test_podman)}
@@ -394,7 +390,7 @@ class PodmanRunner:
             bind.source: os.path.realpath(bind.source) for spec in specs for bind in spec.binds
         }
         check = check_pod(specs, labels, self._roots, real_sources, self._runner_id)
-        if isinstance(check, SpecRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         return real_sources
 
@@ -405,7 +401,7 @@ class PodmanRunner:
         none.
         """
         check = check_test_access(specs, self._test_podman)
-        if isinstance(check, SpecRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         return tuple(grant_test_access(spec, self._test_podman) for spec in specs)
 
@@ -476,7 +472,7 @@ class PodmanRunner:
         fails to list them.
         """
         check = check_exec(command, cwd, env)
-        if isinstance(check, ExecRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         await self._check_own(container_id)
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
@@ -539,7 +535,7 @@ class PodmanRunner:
         ``PodmanFailed`` when Podman fails or prints what isn't its list.
         """
         listing = build_list_arguments(labels, self._runner_id)
-        if isinstance(listing, ListRefused):
+        if isinstance(listing, RunnerRefused):
             raise ContainerRefused(listing.reason)
         containers = _parse_containers(await self._run(listing.arguments))
         return select_own(containers, _read_listed_labels, labels, self._runner_id)
@@ -605,7 +601,7 @@ class PodmanRunner:
         real_context = os.path.realpath(spec.context)
         real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
         check = check_image_build(spec, self._roots, real_context, real_dockerfile, self._runner_id)
-        if isinstance(check, ImageBuildRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         return await self._build_image(spec, real_context, real_dockerfile, on_output)
 
@@ -625,11 +621,11 @@ class PodmanRunner:
         user the slice can't restore.
         """
         check = check_slice(habitat_image, tools_image, labels)
-        if isinstance(check, ImageBuildRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         user = (await self._run(build_user_arguments(habitat_image))).strip()
         user_check = check_image_user(habitat_image, user)
-        if isinstance(user_check, ImageBuildRefused):
+        if isinstance(user_check, RunnerRefused):
             raise PodmanFailed(user_check.reason)
         with tempfile.TemporaryDirectory(prefix="orbit-slice-") as context:
             dockerfile = Path(context, "Dockerfile")
@@ -712,7 +708,7 @@ class PodmanRunner:
         or gone, or prints what isn't its list of images.
         """
         listing = build_image_list_arguments(workspace_id, self._runner_id)
-        if isinstance(listing, ListRefused):
+        if isinstance(listing, RunnerRefused):
             raise ContainerRefused(listing.reason)
         images = _parse_images(await self._run(listing.arguments))
         chosen = choose_removable_images(images, workspace_id, keep, self._runner_id)
@@ -757,7 +753,7 @@ class PodmanRunner:
         """
         image = self._gateway.image
         check = check_gateway(request, image, self._runner_id)
-        if isinstance(check, GatewayRefused):
+        if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
         assert image is not None  # The check refuses a request without one.
         if not await self._is_gateway_ready(request):
@@ -933,7 +929,7 @@ class PodmanRunner:
         ``PodmanFailed`` when Podman fails or prints what isn't its list of pods.
         """
         listing = build_pod_list_arguments(labels, self._runner_id)
-        if isinstance(listing, ListRefused):
+        if isinstance(listing, RunnerRefused):
             raise ContainerRefused(listing.reason)
         pods = _parse_pods(await self._run(listing.arguments))
         return [pod.id for pod in select_own(pods, _read_pod_labels, labels, self._runner_id)]
