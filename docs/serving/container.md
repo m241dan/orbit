@@ -74,7 +74,9 @@ The Containerfile has nine stages:
   `/usr/local/bin/orbit-runner-start`, which refuses to start when its `/proc/self/uid_map` is
   the identity map of rootful podman (see [Rootless only](podman.md#rootless-only)), moves the
   container's processes out of its cgroup's root, enables the cpu, memory and pids controllers, and runs `orbit runner` with the
-  container's command. Its Podman storage, `/var/lib/containers`, is a volume. It runs as root
+  container's command. Its Podman storage, `/var/lib/containers`, is a volume. The entry script
+  chooses how that storage mounts a container's files (see
+  [The runner's storage](#the-runners-storage)). It runs as root
   inside, the host's user in the default rootless namespace. Build it with
   `podman build -f deploy/Containerfile --target orbit-runner -t localhost/orbit-runner:latest .`.
 - `web-assets`, the web app, built on the `node` stage: `npm ci` from
@@ -260,6 +262,22 @@ habitat would fail until it was rebuilt. setup.sh runs it; run it again after ea
 ```sh
 podman-compose build && podman-compose up -d && deploy/load-images.sh
 ```
+
+## The runner's storage
+
+The Podman image's settings mount a container's files with fuse-overlayfs, a program every file
+a container opens goes through. The kernel's own overlay is faster: orbit's unit tests ran in
+171 s on it and 301 s on fuse-overlayfs, in the same container. So as the runner starts,
+`orbit-runner-start` tries the kernel's overlay on the store, with a mount in a directory it then
+removes, and where that works it takes `mount_program` and `fsync=0` out of
+`/etc/containers/storage.conf` and marks the store with the file `.orbit-native-overlay`. It tries
+only a store with no layers yet or one it marked, as the kernel can't read the whiteouts
+fuse-overlayfs wrote: a store fuse-overlayfs filled stays on it, and so does a host whose kernel
+refuses the mount, which is why the service keeps `/dev/fuse`.
+
+To move a filled store to the kernel's overlay, empty it and restart the stack: with nothing
+running, `podman exec deploy_runner_1 podman system reset --force`, then recreate the services,
+run `deploy/load-images.sh`, and build each project's habitat again (`orbit habitat build`).
 
 ## Setting it up
 

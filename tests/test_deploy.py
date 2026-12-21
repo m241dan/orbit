@@ -1783,6 +1783,14 @@ CGROUP_MOVE = (
     "for p in $(cat /sys/fs/cgroup/cgroup.procs); "
     'do echo "$p" > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true; done'
 )
+STORAGE_STEP_START = 'store="${ORBIT_RUNNER_STORAGE:-/var/lib/containers/storage}"'
+FUSE_SETTINGS = (
+    '[storage.options.overlay]\nmount_program = "/usr/bin/fuse-overlayfs"\n'
+    'mountopt = "nodev,fsync=0"\n'
+)
+"""The overlay settings of the Podman image's storage.conf, which mount with fuse-overlayfs."""
+NATIVE_SETTINGS = '[storage.options.overlay]\nmountopt = "nodev"\n'
+NATIVE_MARK = ".orbit-native-overlay"
 WRITTEN_FILE = re.compile(r"printf '(?P<text>[^']*)' > (?P<path>/etc/\S+)")
 
 
@@ -1824,7 +1832,40 @@ def rootless_check(script: str) -> str:
     """The entry ``script`` up to its cgroup step, ending with ``echo started`` in its place, so
     a test can run its check alone."""
     lines = script.splitlines()
-    return "\n".join([*lines[: lines.index("mkdir -p /sys/fs/cgroup/init")], "echo started\n"])
+    return "\n".join([*lines[: lines.index(STORAGE_STEP_START)], "echo started\n"])
+
+
+def storage_step(script: str) -> str:
+    """The entry ``script``'s choice of storage alone: from its first line to its cgroup step."""
+    lines = script.splitlines()
+    first, after = lines.index(STORAGE_STEP_START), lines.index("mkdir -p /sys/fs/cgroup/init")
+    return "\n".join(["set -eu", *lines[first:after], ""])
+
+
+def run_storage_step(tmp_path: Path, *, mounts: bool) -> str:
+    """The storage settings left by the entry's storage step, run on the store ``tmp_path/store``
+    with a ``mount`` that works or fails as ``mounts`` says."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, status in (("mount", 0 if mounts else 32), ("umount", 0)):
+        (tools / name).write_text(f"#!/bin/sh\nexit {status}\n")
+        (tools / name).chmod(0o755)
+    conf = tmp_path / "storage.conf"
+    conf.write_text(FUSE_SETTINGS)
+    (tmp_path / "step").write_text(
+        storage_step(launchers(runner_stage(CONTAINERFILE))[RUNNER_START])
+    )
+    subprocess.run(
+        ["sh", str(tmp_path / "step")],
+        env={
+            "PATH": f"{tools}:{os.environ['PATH']}",
+            "ORBIT_RUNNER_STORAGE": str(tmp_path / "store"),
+            "ORBIT_RUNNER_STORAGE_CONF": str(conf),
+        },
+        check=True,
+        timeout=30,
+    )
+    return conf.read_text()
 
 
 def run_rootless_check(tmp_path: Path, uid_map: str) -> subprocess.CompletedProcess[str]:
@@ -1896,6 +1937,36 @@ def test_the_runner_entry_starts_on_a_rootless_map_of_the_owners_user_and_subord
     )
     assert run.returncode == 0, run.stderr
     assert run.stdout == "started\n"
+
+
+def test_the_runner_entry_uses_the_kernels_overlay_on_a_new_store_that_can_mount_it(
+    tmp_path: Path,
+) -> None:
+    assert run_storage_step(tmp_path, mounts=True) == NATIVE_SETTINGS
+    assert sorted(path.name for path in (tmp_path / "store").iterdir()) == [NATIVE_MARK]
+
+
+def test_the_runner_entry_keeps_fuse_overlayfs_where_the_kernels_overlay_cant_mount(
+    tmp_path: Path,
+) -> None:
+    assert run_storage_step(tmp_path, mounts=False) == FUSE_SETTINGS
+    assert list((tmp_path / "store").iterdir()) == []
+
+
+def test_the_runner_entry_keeps_fuse_overlayfs_on_a_store_it_already_filled(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "store" / "overlay").mkdir(parents=True)
+    assert run_storage_step(tmp_path, mounts=True) == FUSE_SETTINGS
+    assert sorted(path.name for path in (tmp_path / "store").iterdir()) == ["overlay"]
+
+
+def test_the_runner_entry_stays_on_the_kernels_overlay_in_a_store_it_marked(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "store" / "overlay").mkdir(parents=True)
+    (tmp_path / "store" / NATIVE_MARK).touch()
+    assert run_storage_step(tmp_path, mounts=True) == NATIVE_SETTINGS
 
 
 def test_the_runner_entry_reads_proc_self_uid_map_unless_told_otherwise() -> None:
