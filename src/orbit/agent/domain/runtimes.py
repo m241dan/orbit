@@ -47,97 +47,24 @@ def unknown_runtime(key: str, runtime: str) -> str:
     return f'{key} = "{runtime}": {known_runtimes()}'
 
 
-def not_on_path(runtime: str, roles: Sequence[str], executable: str, install: str) -> str:
-    """Why orbit can't start ``roles``' agents on ``runtime``: its ``executable`` isn't on
-    PATH, so the user should do as ``install`` says or change their runtime."""
-    return (
-        f"Roles {', '.join(roles)} use the runtime {runtime}, but {executable} isn't on PATH."
-        f" {install}, or set those roles' runtime to one you have."
-    )
-
-
-Version = tuple[int, int, int]
-"""A program's version as ``(major, minor, patch)``, which compares as versions do."""
-
-_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-
-
-@dataclass(frozen=True)
-class MinimumVersion:
-    """The oldest version of a runtime's executable orbit accepts, ``minimum``: the
-    ``argument`` it's run with to print its version, and what to do to ``update`` it."""
-
-    minimum: Version
-    argument: str
-    update: str
-
-
 @dataclass(frozen=True)
 class RuntimeDescription:
     """What a runtime's launcher says of it, the same for every launch: the ``name`` the notes
-    give it, the ``executable`` it needs on PATH, what to do to ``install`` it, and the oldest
-    version of its executable orbit accepts, ``minimum``, if any; with none, its version isn't
-    checked."""
+    give it, and the ``executable`` a turn runs in its habitat's container, which the agent
+    slice puts on PATH there."""
 
     name: str
     executable: str
-    install: str
-    minimum: MinimumVersion | None = None
 
 
 def describe_missing_executable(description: RuntimeDescription) -> str:
     """What follows the message saying the executable of the runtime ``description`` describes
-    can't be started because it isn't there, naming that executable."""
-    return f"Is the {description.name} CLI ({description.executable}) installed and on PATH?"
-
-
-def parse_version(output: str) -> Version | None:
-    """The first ``<major>.<minor>.<patch>`` in ``output``, a program's version as it prints
-    it, or ``None`` if it has none."""
-    found = _VERSION.search(output)
-    if found is None:
-        return None
-    major, minor, patch = (int(part) for part in found.groups())
-    return major, minor, patch
-
-
-def is_older(version: Version, minimum: Version) -> bool:
-    """Whether ``version`` is older than ``minimum``."""
-    return version < minimum
-
-
-def format_version(version: Version) -> str:
-    """``version`` as programs print it, such as ``2.32.0``."""
-    return ".".join(str(part) for part in version)
-
-
-def describe_outdated(
-    runtime: str, roles: Sequence[str], executable: str, required: MinimumVersion, version: Version
-) -> str:
-    """Why orbit can't start ``roles``' agents on ``runtime``: its ``executable`` is at
-    ``version``, older than ``required`` asks, so the user should update it or change their
-    runtime."""
+    can't be started because it isn't in the turn's container, naming that executable and the
+    setting whose image the container's tools come from."""
     return (
-        f"Roles {', '.join(roles)} use the runtime {runtime}, which needs {executable}"
-        f" {format_version(required.minimum)} or later; you have {format_version(version)}."
-        f" {required.update}, or set those roles' runtime to one you have."
+        f"Is the {description.name} CLI ({description.executable}) in the habitat's tools image"
+        " ([habitats] tools_image)?"
     )
-
-
-def refuse_outdated(
-    runtime: str,
-    roles: Sequence[str],
-    executable: str,
-    required: MinimumVersion,
-    output: str | None,
-) -> str | None:
-    """Why orbit can't start ``roles``' agents on ``runtime``, if its ``executable``, asked its
-    version, printed ``output`` naming one older than ``required`` asks, or ``None``: an
-    executable that printed nothing, or no version, is let be."""
-    version = None if output is None else parse_version(output)
-    if version is None or not is_older(version, required.minimum):
-        return None
-    return describe_outdated(runtime, roles, executable, required, version)
 
 
 def not_running(runtime: str) -> str:

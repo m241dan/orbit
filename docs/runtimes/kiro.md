@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running agents on Kiro
-description: Putting roles on Kiro, how orbit finds kiro-cli and runs each agent's turn over ACP, what it reads from Kiro's updates, and Kiro's credits.
+description: Putting roles on Kiro, where kiro-cli comes from and how orbit runs each agent's turn over ACP, what it reads from Kiro's updates, and Kiro's credits.
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
   - src/orbit/agent/domain/inherited_env.py
@@ -24,16 +24,11 @@ runtime = "kiro"
 model = "sonnet"  # Kiro's claude-sonnet-4.5; left out, Kiro picks with auto
 ```
 
-Orbit looks for `kiro-cli` only when an enabled role runs on Kiro, and `orbit-tui chat` stops with
-status 2 when it's missing (`Roles coder use the runtime kiro, but kiro-cli isn't on PATH. Install
-the Kiro CLI and log in, or set those roles' runtime to one you have.`).
-
-Orbit needs `kiro-cli` 2.32.0 or later. Once it's found, orbit runs `kiro-cli --version` and reads
-the first `<major>.<minor>.<patch>` it prints; an older version stops `orbit-tui chat` with status 2 as
-well (`Roles coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you have 2.20.1.
-Update the Kiro CLI, or set those roles' runtime to one you have.`). When the version can't be
-told, because `kiro-cli --version` fails, exits non-zero, prints no version or doesn't answer
-within 10 seconds, orbit carries on. Claude Code's version is never checked.
+`kiro-cli` runs only in the habitat's container of a Kiro agent's turn, which gets it from the
+tools image `[habitats] tools_image` names (see [Habitat settings](../habitats/settings.md));
+orbit's own machine needs none, and orbit neither looks for it nor asks its version as a
+workspace opens. Orbit's ACP engine needs `kiro-cli` 2.32.0 or later, so the tools image must
+hold one that recent. A turn whose container has no `kiro-cli` fails as it starts.
 
 ## Starting an agent
 

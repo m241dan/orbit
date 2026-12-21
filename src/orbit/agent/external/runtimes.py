@@ -1,9 +1,7 @@
 """What each runtime this version of orbit knows is, can do and the models it takes, as its
 launcher declares them and the package's ``runtimes.toml`` and the user config give its aliases:
-what start-up looks for, the notes call it, and the roles are held to as they're loaded."""
+what a turn runs, the notes call it, and the roles are held to as they're loaded."""
 
-import subprocess
-from datetime import timedelta
 from pathlib import Path
 
 from orbit.agent.domain.runtimes import (
@@ -19,7 +17,6 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.external.built_in_roles import ROLE_DIRECTORY
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
-from orbit.agent.external.processes import run_first_to_kill
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
 
@@ -37,8 +34,7 @@ read, and given its launcher here, in the same order; a test keeps the two in st
 
 def describe_runtimes() -> dict[str, RuntimeDescription]:
     """What each runtime this version of orbit knows is, by name, in order, as its launcher
-    says: its name in the notes, its executable, what to do to install it, and the oldest
-    version of it orbit accepts."""
+    says: its name in the notes and its executable."""
     return {runtime: runner.description for runtime, runner in RUNNERS.items()}
 
 
@@ -86,24 +82,3 @@ def read_runtime_rules(config_dir: Path) -> RuntimeRules:
         read_package_models(), read_user_models(config_dir), list_full_model_ids()
     )
     return RuntimeRules(list_runtime_capabilities(), models)
-
-
-VERSION_WAIT = timedelta(seconds=10)
-"""How long a runtime's executable has to print its version before orbit stops asking."""
-
-
-def read_version(executable: str, argument: str) -> str | None:
-    """What ``executable`` prints when run with ``argument`` to tell its version, or ``None``
-    if it can't be run, exits with a failure or doesn't answer within
-    :data:`VERSION_WAIT`."""
-    try:
-        result = run_first_to_kill(
-            (executable, argument),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=VERSION_WAIT,
-        )
-    except OSError, subprocess.TimeoutExpired:
-        return None
-    return result.stdout.decode(errors="replace") if result.returncode == 0 else None

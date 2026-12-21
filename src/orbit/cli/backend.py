@@ -319,8 +319,7 @@ def _opened(
     """The workspace at ``root`` opened over ``store`` for a chat, configured as
     ``configuring`` says, its host made by ``make``.
 
-    Exits with status 2 if it can't be opened, as when a runtime its roles run on isn't on
-    PATH.
+    Exits with status 2 if it can't be opened, as when its config is invalid.
     """
     with exit_on(WorkspaceUnavailable):
         opening = Opening(configuring, flag=False)
@@ -538,10 +537,7 @@ def _agents(
     starting through ``spawner``; orbit's MCP host also listens where the ``user`` config's
     habitats say, for the runner's gateway, and takes the refusals it reports as ``reports``
     say, and ``fetch_page`` fetches pages as they say. They work in no tree until
-    :func:`_place_tree` houses them in one.
-
-    Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
-    """
+    :func:`_place_tree` houses them in one."""
     where = str(root)
     config_dir = user.directory
     runtime = backend.runtime

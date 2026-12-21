@@ -4,7 +4,7 @@ Orbit command-line tool.
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) and the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) on your `PATH`. Orbit runs on Python 3.14, which uv fetches if it isn't installed. Roles you put on Kiro need the Kiro CLI (`kiro-cli`) instead (see [Running agents on Kiro](docs/runtimes/kiro.md)).
+Requires [uv](https://docs.astral.sh/uv/). Orbit runs on Python 3.14, which uv fetches if it isn't installed. Agents run in habitat containers, which get the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) and, for roles you put on Kiro, the Kiro CLI (`kiro-cli`) from the tools image `[habitats] tools_image` names, so orbit's own machine needs neither (see [Habitat settings](docs/habitats/settings.md) and [Running agents on Kiro](docs/runtimes/kiro.md)).
 
 Install orbit once, from a clone or straight from git, and use it on any project:
 

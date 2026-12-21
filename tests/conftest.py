@@ -103,9 +103,11 @@ def stand_in_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def claude_on_path(monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path) -> None:
-    """Put a stand-in ``claude`` first on PATH, so the CLI finds Claude Code's executable
-    whether or not whoever runs the tests has it. A test can still set PATH itself."""
+def stand_in_claude(monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path) -> None:
+    """Put a stand-in ``claude`` first on PATH, so a turn that
+    :class:`~tests.local_runtime.LocalRuntime` starts here, as a container's command, runs the
+    stand-in whether or not whoever runs the tests has Claude Code. A test can still set PATH
+    itself."""
     monkeypatch.setenv("PATH", f"{stand_in_bin}{os.pathsep}{os.environ.get('PATH', '')}")
 
 

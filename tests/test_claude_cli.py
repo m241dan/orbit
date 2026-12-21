@@ -665,7 +665,7 @@ async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
         await run(runner, "hi")
     assert str(raised.value) == (
         f"Could not start {str(tmp_path / 'no-such-claude')!r}: no such program. "
-        "Is the Claude CLI (claude) installed and on PATH?"
+        "Is the Claude CLI (claude) in the habitat's tools image ([habitats] tools_image)?"
     )
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ContractFilesFailed, TreeFailed
-from orbit.agent.application.role_workspace import place_for, workspace_for
+from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import CONTRACT_TARGET, NO_CHECKOUT_WORKDIR, UPLOADS_TARGET
@@ -302,12 +302,6 @@ async def test_a_runs_checkouts_and_workrooms_are_numbered_from_one_count(
     assert roots == tuple(
         str(habitats.checkouts_dir / name) for name in ("snapshot-1", "workroom-2", "copy-3")
     )
-
-
-async def test_a_host_run_works_in_the_checkout_the_place_names(habitats: Habitats) -> None:
-    async with workspace_for("snapshot", habitats.desk) as path:
-        assert path == str(habitats.checkouts_dir / "snapshot-1")
-        assert Path(path, "a.txt").is_file()
 
 
 async def test_each_run_gets_a_checkout_of_its_own(habitats: Habitats) -> None:

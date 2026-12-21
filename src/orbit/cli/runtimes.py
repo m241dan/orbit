@@ -1,7 +1,6 @@
 """The runtimes agents run on, by name, and the launchers a workspace's roles need: one for each
-runtime an enabled role runs on, once its executable is found on PATH and recent enough."""
+runtime an enabled role runs on."""
 
-import shutil
 from collections.abc import Mapping
 
 import typer
@@ -12,12 +11,8 @@ from orbit.agent.api import (
     Role,
     RunnerWiring,
     Spawner,
-    WorkspaceUnavailable,
     known_runtimes,
     knows_runtime,
-    not_on_path,
-    read_version,
-    refuse_outdated,
     runtime_roles,
 )
 from orbit.telemetry import AgentCollector
@@ -39,41 +34,9 @@ def build_runtimes(
 ) -> dict[str, AgentLauncher]:
     """The launchers of the runtimes the enabled ``roles`` run on, by name, in order, whose
     agents start through ``spawner`` and send their own telemetry to ``collector``: a runtime
-    no enabled role runs on is neither looked for nor built.
-
-    Raises :class:`WorkspaceUnavailable`, naming the roles, the runtime and what to install, if
-    a runtime's executable isn't on PATH, or what to update, if it's older than the runtime
-    accepts.
-    """
-    used = runtime_roles(roles)
-    for name, users in used.items():
-        _check_on_path(name, users)
-        _check_version(name, users)
-    return {name: build_launcher(name, spawner, collector) for name in used}
-
-
-def _check_on_path(name: str, users: tuple[str, ...]) -> None:
-    """Raise :class:`WorkspaceUnavailable` unless the executable of the runtime ``name``, which
-    the roles ``users`` run on, is on PATH."""
-    description = RUNNERS[name].description
-    if shutil.which(description.executable) is None:
-        raise WorkspaceUnavailable(
-            not_on_path(name, users, description.executable, description.install)
-        )
-
-
-def _check_version(name: str, users: tuple[str, ...]) -> None:
-    """Raise :class:`WorkspaceUnavailable` if the executable of the runtime ``name``, which the
-    roles ``users`` run on, says it's older than the runtime accepts. An executable whose
-    version can't be told is let be."""
-    description = RUNNERS[name].description
-    required = description.minimum
-    if required is None:
-        return
-    output = read_version(description.executable, required.argument)
-    refusal = refuse_outdated(name, users, description.executable, required, output)
-    if refusal is not None:
-        raise WorkspaceUnavailable(refusal)
+    no enabled role runs on isn't built. Each runtime's executable is looked for only where a
+    turn runs it, in its habitat's container."""
+    return {name: build_launcher(name, spawner, collector) for name in runtime_roles(roles)}
 
 
 def given_runtime(runtime: str | None) -> str | None:

@@ -61,7 +61,7 @@ its place, with the same arguments, directory and session, and the same environm
 a shell adds (`PWD`, and `SHLVL` in some shells); this costs about 1ms a
 process, where the interpreter orbit used before cost a dozen for each of the thousands of git
 commands a task runs. That holds for the programs orbit runs while blocking too, such as `git status` when
-listing workspaces and a runtime's `--version`, which go through `run_first_to_kill`, the
+listing workspaces, which go through `run_first_to_kill`, the
 blocking twin of the async start. orbit looks for the program first, where the system would, so one that's missing or can't be run raises the same error as before; a file that is executable but no program is run as a shell script, as the system's own search would. orbit's own
 score is left as it was, and where the score can't be set (not Linux) the program runs as
 before. With `max_checks` and the gate on containers' memory limits holding back check runs and

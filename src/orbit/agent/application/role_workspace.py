@@ -20,16 +20,6 @@ NO_COPIES = "This workspace can't make copies for a role whose workspace is copy
 
 
 @asynccontextmanager
-async def workspace_for(
-    where: Workspace, desk: AgentDesk, keep: bool = False
-) -> AsyncIterator[str]:
-    """The directory an agent whose role works ``where`` runs in with ``desk``'s agents, on the
-    host, as :func:`place_for` makes it."""
-    async with place_for(where, desk, keep) as place:
-        yield place.root
-
-
-@asynccontextmanager
 async def place_for(
     where: Workspace,
     desk: AgentDesk,

@@ -138,7 +138,7 @@ TOKEN_KINDS = (
     "cache_read_input_tokens",
 )
 USAGE_TOTALS = {"total_cost_usd": "cost_usd", "num_turns": "turns", "duration_ms": "duration_ms"}
-DESCRIPTION = RuntimeDescription("Claude", "claude", "Install Claude Code")
+DESCRIPTION = RuntimeDescription("Claude", "claude")
 """What Claude Code is, the same for every launch: its CLI, ``claude``, of any version."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 

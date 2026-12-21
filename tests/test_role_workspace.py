@@ -1,14 +1,14 @@
-"""Where an agent works, as its role's workspace says: the coder's tree, readied; a fresh snapshot
-of the base commit, dropped after the run; the user's checkout; or an empty temporary directory,
-removed after the run, however it ends. Without a tree, the worktree and a snapshot are the
-checkout."""
+"""Where an agent works without mounts, as its role's workspace says: the coder's tree, readied; a
+fresh snapshot of the base commit, dropped after the run; the user's checkout; an empty temporary
+directory or a fresh copy, removed after the run, however it ends. Without a tree, the worktree
+and a snapshot are the checkout."""
 
 import asyncio
 
 import pytest
 
 from orbit.agent.application.ports import TempDirFailed, TreeFailed
-from orbit.agent.application.role_workspace import NO_COPIES, workspace_for
+from orbit.agent.application.role_workspace import NO_COPIES, place_for
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol import Event
 from tests.agent_fakes import FakeCopies, FakeTempDirs, FakeTree, desk_for
@@ -36,28 +36,25 @@ class Places:
 
 async def entered(where: Workspace, places: Places, keep: bool = False) -> str:
     """The directory an agent whose role works ``where`` runs in with ``places``."""
-    async with workspace_for(where, places.desk, keep) as path:
-        return path
+    async with place_for(where, places.desk, keep) as place:
+        return place.root
 
 
-async def test_a_worktree_role_works_in_the_coders_tree_readied_and_left_in_place() -> None:
+@pytest.mark.parametrize("keep", [False, True])
+async def test_a_worktree_role_works_in_the_coders_tree_readied_keeping_its_changes_if_asked(
+    keep: bool,
+) -> None:
     tree = FakeTree()
     places = Places(tree)
-    assert await entered("worktree", places) == "/work/coder"
-    assert tree.prepared == [False]
+    assert await entered("worktree", places, keep) == "/work/coder"
+    assert tree.prepared == [keep]
     assert (tree.snapshots, tree.dropped, places.temp_dirs.made) == ([], [], [])
-
-
-async def test_a_worktree_role_can_keep_the_changes_left_in_the_tree() -> None:
-    tree = FakeTree()
-    await entered("worktree", Places(tree), keep=True)
-    assert tree.prepared == [True]
 
 
 async def test_a_snapshot_role_works_in_a_fresh_snapshot_of_the_base_dropped_after() -> None:
     tree = FakeTree()
-    async with workspace_for("snapshot", Places(tree).desk) as path:
-        assert (path, tree.snapshots, tree.dropped) == ("/work/review-base", ["base"], [])
+    async with place_for("snapshot", Places(tree).desk) as place:
+        assert (place.root, tree.snapshots, tree.dropped) == ("/work/review-base", ["base"], [])
     assert tree.dropped == ["/work/review-base"]
     assert tree.prepared == []
 
@@ -72,8 +69,8 @@ async def test_a_checkout_role_works_in_the_workspace_root_leaving_nothing_behin
 async def test_a_role_working_in_none_gets_an_empty_temporary_directory_removed_after() -> None:
     tree = FakeTree()
     places = Places(tree)
-    async with workspace_for("none", places.desk) as path:
-        assert (path, places.temp_dirs.removed) == ("/tmp/orbit-1", [])
+    async with place_for("none", places.desk) as place:
+        assert (place.root, places.temp_dirs.removed) == ("/tmp/orbit-1", [])
     assert places.temp_dirs.removed == ["/tmp/orbit-1"]
     assert (tree.prepared, tree.snapshots) == ([], [])
 
@@ -84,7 +81,7 @@ async def test_a_runs_own_directory_is_removed_when_the_run_is_cancelled(where: 
     places = Places(tree)
 
     async def run() -> None:
-        async with workspace_for(where, places.desk):
+        async with place_for(where, places.desk):
             inside.set()
             await asyncio.Event().wait()
 
@@ -101,7 +98,7 @@ async def test_a_runs_own_directory_is_removed_when_the_run_is_cancelled(where: 
 async def test_a_temporary_directory_is_removed_when_the_run_fails() -> None:
     places = Places()
     with pytest.raises(RuntimeError, match="broke"):
-        async with workspace_for("none", places.desk):
+        async with place_for("none", places.desk):
             raise RuntimeError("broke")
     assert places.temp_dirs.removed == ["/tmp/orbit-1"]
 
@@ -132,11 +129,11 @@ async def test_a_temporary_directory_that_cant_be_made_fails_with_nothing_to_rem
 async def test_a_copy_role_works_in_a_fresh_copy_removed_after_its_run() -> None:
     copies = FakeCopies()
     desk = desk_for(Places().publish, root="/src/app", copies=copies)
-    async with workspace_for("copy", desk) as path:
-        assert (path, copies.removed) == ("/copies/copy-1", [])
+    async with place_for("copy", desk) as place:
+        assert (place.root, copies.removed) == ("/copies/copy-1", [])
     assert copies.removed == ["/copies/copy-1"]
-    async with workspace_for("copy", desk) as again:
-        assert again == "/copies/copy-2"
+    async with place_for("copy", desk) as again:
+        assert again.root == "/copies/copy-2"
 
 
 async def test_a_copy_role_cant_run_without_copies() -> None:

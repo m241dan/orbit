@@ -31,27 +31,25 @@ runs take their runtime from `orbit serve`'s.
 
 ## Finding the runtimes
 
-Orbit starts agents only on the runtimes its enabled roles run on, once it finds each one's
-executable on your `PATH`; one that's missing stops `orbit-tui chat` with status 2 before anything
-runs, naming the roles, the runtime and what to install (`Roles planner, coder, reviewer use the
-runtime claude, but claude isn't on PATH. Install Claude Code, or set those roles' runtime to one
-you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each role's
-`runtime`, and telemetry's `orbit.runtime` is it.
+Orbit builds a launcher only for the runtimes its enabled roles run on. A runtime's executable
+runs in the habitat's container of each turn, where the agent slice puts it on `PATH` from
+`[habitats] tools_image` (see [Habitat settings](../habitats/settings.md)); orbit's own machine
+needs neither `claude` nor `kiro-cli`, and a workspace opens without them. An executable the
+container lacks fails the turn that starts it. The Catalog lists each role's `runtime`, and
+telemetry's `orbit.runtime` is it.
 
 Each runtime's launcher describes it once, beside what it can do: the name the notes give it
-(`Claude`, `Kiro`), the executable it needs, what to do to install it, and the oldest version of
-that executable orbit accepts, if any (Kiro's `kiro-cli` 2.32.0; Claude Code's is never checked).
+(`Claude`, `Kiro`) and the executable its turns run (`claude`, `kiro-cli`).
 `orbit.agent.external.runtimes` names each runtime's launcher class once, in `RUNNERS` (Claude,
 then Kiro), and derives from it each runtime's description (`describe_runtimes`), what it can do
 (`list_runtime_capabilities`) and how it tells a full model id (`list_full_model_ids`). Adding a
 runtime takes two entries: its name in the domain's `RUNTIME_NAMES`
 (`orbit.agent.domain.runtimes`), which config and role validation read, so a runtime missing there
 is refused as unknown, and its launcher in `RUNNERS`, in the same order; a test keeps the two in
-step. Start-up, the launchers' own commands, the hint a launcher adds when its executable can't be
-started (`Is the Kiro CLI (kiro-cli) installed and on PATH?`, built by
-`describe_missing_executable`) and the pause and outage notes all read the description from
-the launcher, so changing a runtime's executable or minimum version is one edit in its
-launcher's module. Every launcher class builds its launcher with the same classmethod,
+step. The launchers' own commands, the hint a launcher adds when its spawner finds no such
+program (`Is the Kiro CLI (kiro-cli) in the habitat's tools image ([habitats] tools_image)?`,
+built by `describe_missing_executable`) and the pause and outage notes all read the description
+from the launcher, so changing a runtime's executable is one edit in its launcher's module. Every launcher class builds its launcher with the same classmethod,
 `build(wiring)`, given a `RunnerWiring` (in `orbit.agent.external.cli_turns`): the spawner
 through which every agent process starts (required, with no default), the agents' telemetry
 collector's endpoint and protocol, and the clock start-up recovery reads, each runtime taking

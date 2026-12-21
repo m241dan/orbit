@@ -1,11 +1,12 @@
-"""What each runtime is, as its launcher describes it: the executable start-up looks for, what to
-do to install it, the oldest version orbit accepts, and the name the notes give it."""
+"""What each runtime is, as its launcher describes it: the executable a turn runs in its
+container, and the name the notes give it."""
+
+import pytest
 
 from orbit.agent.domain.runtimes import (
     CLAUDE,
     KIRO,
     RUNTIME_NAMES,
-    MinimumVersion,
     RuntimeDescription,
     describe_missing_executable,
 )
@@ -27,38 +28,38 @@ def test_each_runtimes_description_comes_from_its_launcher() -> None:
     assert describe_runtimes()[KIRO] is KiroAcpRunner.description
 
 
-def test_claude_is_claude_codes_cli_of_any_version() -> None:
-    expected = RuntimeDescription("Claude", "claude", "Install Claude Code")
-    assert describe_runtimes()[CLAUDE] == expected
-
-
-def test_kiro_is_kiros_cli_at_2_32_0_or_later() -> None:
-    expected = RuntimeDescription(
-        "Kiro",
-        "kiro-cli",
-        "Install the Kiro CLI and log in",
-        MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
-    )
-    assert describe_runtimes()[KIRO] == expected
+@pytest.mark.parametrize(
+    ("runtime", "description"),
+    [
+        (CLAUDE, RuntimeDescription("Claude", "claude")),
+        (KIRO, RuntimeDescription("Kiro", "kiro-cli")),
+    ],
+)
+def test_each_runtime_is_its_cli_under_the_name_the_notes_give_it(
+    runtime: str, description: RuntimeDescription
+) -> None:
+    assert describe_runtimes()[runtime] == description
 
 
 def test_the_notes_name_each_runtime_as_its_description_does() -> None:
     assert list_runtime_names() == {CLAUDE: "Claude", KIRO: "Kiro"}
 
 
-def test_kiros_missing_cli_hint_names_its_executable() -> None:
-    assert kiro_acp_runner.MISSING_HINT == "Is the Kiro CLI (kiro-cli) installed and on PATH?"
-
-
-def test_claudes_missing_cli_hint_names_its_executable() -> None:
-    assert claude_cli.MISSING_HINT == "Is the Claude CLI (claude) installed and on PATH?"
-
-
-def test_a_missing_cli_hint_follows_its_descriptions_executable() -> None:
-    description = RuntimeDescription("Claude", "claude-next", "Install Claude Code")
-    assert describe_missing_executable(description) == (
-        "Is the Claude CLI (claude-next) installed and on PATH?"
-    )
+@pytest.mark.parametrize(
+    ("hint", "named"),
+    [
+        (kiro_acp_runner.MISSING_HINT, "Kiro CLI (kiro-cli)"),
+        (claude_cli.MISSING_HINT, "Claude CLI (claude)"),
+        (
+            describe_missing_executable(RuntimeDescription("Claude", "claude-next")),
+            "Claude CLI (claude-next)",
+        ),
+    ],
+)
+def test_a_missing_cli_hint_names_its_executable_and_the_tools_image_setting(
+    hint: str, named: str
+) -> None:
+    assert hint == f"Is the {named} in the habitat's tools image ([habitats] tools_image)?"
 
 
 def test_claude_is_the_protocols_default_runtime() -> None:

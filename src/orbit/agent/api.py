@@ -113,11 +113,8 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import (
     CLAUDE,
     KIRO,
-    MinimumVersion,
     known_runtimes,
     knows_runtime,
-    not_on_path,
-    refuse_outdated,
 )
 from orbit.agent.domain.server import (
     LocalTls,
@@ -212,7 +209,6 @@ from orbit.agent.external.runtimes import (
     RUNNERS,
     list_runtime_names,
     read_package_models,
-    read_version,
 )
 from orbit.agent.external.served_workspaces import (
     Configuring,
@@ -331,7 +327,6 @@ __all__ = [
     "LockHold",
     "McpHost",
     "McpProxying",
-    "MinimumVersion",
     "NamesHeld",
     "NoCertificates",
     "OpenedStore",
@@ -449,7 +444,6 @@ __all__ = [
     "local_tls",
     "make_container_scanner",
     "make_uploads",
-    "not_on_path",
     "open_workspace",
     "open_workspace_store",
     "orbit_dir",
@@ -470,8 +464,6 @@ __all__ = [
     "read_server",
     "read_storage",
     "read_user_config",
-    "read_version",
-    "refuse_outdated",
     "renew_server",
     "resolve_config_dir",
     "resolve_state_dir",

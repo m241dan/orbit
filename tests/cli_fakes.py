@@ -29,8 +29,8 @@ FAKE_RUNTIME = "fake"
 can."""
 
 FAKE_EXECUTABLE = "fake-agent"
-"""The executable :data:`FAKE_RUNTIME` and :data:`~tests.agent_fakes.LIMITED_RUNTIME` need on
-PATH."""
+"""The executable :data:`FAKE_RUNTIME`'s and :data:`~tests.agent_fakes.LIMITED_RUNTIME`'s turns
+run."""
 
 
 class FakeRuntimeLauncher(ClaudeCliRunner):
@@ -38,7 +38,7 @@ class FakeRuntimeLauncher(ClaudeCliRunner):
     any model name as a full id, started by ``spawner``, whose agents send their telemetry to the
     OTLP collector at ``endpoint`` over ``protocol``, if given."""
 
-    description = RuntimeDescription(FAKE_RUNTIME, FAKE_EXECUTABLE, "Install the fake")
+    description = RuntimeDescription(FAKE_RUNTIME, FAKE_EXECUTABLE)
     full_model_ids = FullIdRule(".+", "any name")
 
     def __init__(
@@ -56,7 +56,7 @@ class LimitedLauncher(FakeRuntimeLauncher):
     :data:`~tests.agent_fakes.LIMITED` says."""
 
     capabilities = LIMITED
-    description = RuntimeDescription(LIMITED_RUNTIME, FAKE_EXECUTABLE, "Install the fake")
+    description = RuntimeDescription(LIMITED_RUNTIME, FAKE_EXECUTABLE)
 
 
 def know_runtime(

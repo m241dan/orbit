@@ -38,7 +38,6 @@ from orbit.agent.domain.runtimes import (
     Capabilities,
     Failure,
     FullIdRule,
-    MinimumVersion,
     RuntimeDescription,
     describe_missing_executable,
 )
@@ -82,14 +81,9 @@ SETTLED_MCP_STATES: tuple[McpState, ...] = ("connected", "failed")
 PERMISSION_METHOD = "session/request_permission"
 DEFAULT_MODEL = "auto"
 """The model Kiro picks when given none."""
-DESCRIPTION = RuntimeDescription(
-    "Kiro",
-    "kiro-cli",
-    "Install the Kiro CLI and log in",
-    MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
-)
-"""What Kiro is, the same for every launch: its CLI, ``kiro-cli``, at 2.32.0 or later, which
-the ACP agent engine V3 needs."""
+DESCRIPTION = RuntimeDescription("Kiro", "kiro-cli")
+"""What Kiro is, the same for every launch: its CLI, ``kiro-cli``, of which the ACP agent engine
+V3 needs 2.32.0 or later."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 # Kiro resumes sessions, reports credits, and takes every workspace level, web access and

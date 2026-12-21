@@ -803,17 +803,6 @@ def test_serve_refuses_a_runtime_it_doesnt_know_naming_those_it_does() -> None:
     )
 
 
-def test_adding_a_workspace_whose_runtime_isnt_on_path_exits_naming_the_roles(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    result = runner.invoke(app, ["serve", *QUIET, "--add", ".", "--port", "0"])
-    assert result.exit_code == 2
-    assert result.stderr.startswith(
-        f"Roles {', '.join(BUILT_IN_ROLE_NAMES)} use the runtime claude, but claude isn't on PATH."
-    )
-
-
 @pytest.mark.usefixtures("fake_runtime")
 def test_serve_runs_every_role_that_doesnt_name_its_own_runtime_on_the_one_given(
     project: Path, state: Path, config_dir: Path
