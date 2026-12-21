@@ -124,11 +124,16 @@ def user_file(config_dir: Path, text: str) -> Path:
     return path
 
 
+def is_shipped(path: Path) -> bool:
+    """Whether ``path`` is a skill's file orbit ships: a file that isn't hidden or compiled."""
+    return path.is_file() and not path.name.startswith(".") and "__pycache__" not in path.parts
+
+
 def shipped_files(name: str) -> dict[str, str]:
     """The text of each file of the skill ``name`` orbit ships, by its path in the folder, in
-    order."""
+    order: not Python's compiled files, which orbit leaves out and a compiled checkout holds."""
     folder = SHIPPED / name
-    paths = (path for path in folder.rglob("*") if path.is_file() and not path.name.startswith("."))
+    paths = (path for path in folder.rglob("*") if is_shipped(path))
     texts = {
         path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8") for path in paths
     }
