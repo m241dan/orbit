@@ -29,7 +29,7 @@ from orbit.agent.external.processes import (
     start_failure,
     word_start_failure,
 )
-from tests.process_checks import DETACHED, gone, ordinary_score
+from tests.process_checks import DETACHED, drop_shell_variables, gone, ordinary_score
 from tests.waiting import eventually, eventually_awaited
 
 
@@ -396,11 +396,11 @@ async def test_spawned_marks_the_process_first_to_kill(tmp_path: Path) -> None:
         (sys.executable, "-c", "import sys; sys.stdin.read()"),
         stdin=asyncio.subprocess.PIPE,
     ) as process:
-        score = Path(f"/proc/{process.pid}/oom_score_adj").read_text()
+        score = Path(f"/proc/{process.pid}/oom_score_adj")
+        await eventually(lambda: score.read_text().strip() == "1000")
         assert process.stdin is not None
         process.stdin.close()
         await process.wait()
-    assert score.strip() == "1000"
 
 
 @LINUX_ONLY
@@ -496,7 +496,8 @@ async def test_the_program_ignores_the_signals_a_plain_start_would(tmp_path: Pat
 async def test_an_unset_lc_ctype_stays_unset_in_the_c_locale(tmp_path: Path) -> None:
     env = {"PATH": os.environ["PATH"], "LANG": "C"}
     _, output = await run_process(("env",), tmp_path, env=env)
-    assert sorted(output.decode().split()) == sorted(f"{k}={v}" for k, v in env.items())
+    seen = dict(line.split("=", 1) for line in output.decode().split())
+    assert drop_shell_variables(seen) == env
 
 
 async def test_a_given_lc_ctype_reaches_the_program(tmp_path: Path) -> None:
@@ -537,6 +538,44 @@ async def test_a_program_that_cant_be_run_raises_its_error(tmp_path: Path) -> No
     assert start_failure((str(program),), tmp_path, raised.value) == (
         f"Could not start {str(program)!r} in {tmp_path}: Permission denied."
     )
+
+
+async def test_a_directory_named_as_the_program_cant_be_run(tmp_path: Path) -> None:
+    with pytest.raises(PermissionError) as raised:
+        await run_process((str(tmp_path),), tmp_path)
+    assert raised.value.filename == str(tmp_path)
+
+
+async def test_a_program_is_searched_for_on_the_path_it_is_started_with(tmp_path: Path) -> None:
+    program = tmp_path / "bin" / "orbit-only-here"
+    program.parent.mkdir()
+    program.write_text("#!/bin/sh\necho found\n")
+    program.chmod(0o755)
+    env = {"PATH": f"{tmp_path / 'empty'}:{program.parent}"}
+    assert await run_process(("orbit-only-here",), tmp_path, env=env) == (0, b"found\n")
+    with pytest.raises(FileNotFoundError):
+        await run_process(("orbit-only-here",), tmp_path, env={"PATH": str(tmp_path)})
+
+
+async def test_a_program_on_the_path_but_not_executable_cant_be_run(tmp_path: Path) -> None:
+    (tmp_path / "orbit-only-here").write_text("echo hi\n")
+    with pytest.raises(PermissionError):
+        await run_process(("orbit-only-here",), tmp_path, env={"PATH": str(tmp_path)})
+
+
+async def test_a_program_named_by_a_relative_path_is_found_from_its_directory(
+    tmp_path: Path,
+) -> None:
+    program = tmp_path / "tool"
+    program.write_text("#!/bin/sh\necho here\n")
+    program.chmod(0o755)
+    assert await run_process(("./tool",), tmp_path) == (0, b"here\n")
+
+
+async def test_a_program_without_a_path_to_search_is_looked_for_where_the_system_does(
+    tmp_path: Path,
+) -> None:
+    assert await run_process(("true",), tmp_path, env={}) == (0, b"")
 
 
 # Running a program to completion, blocking

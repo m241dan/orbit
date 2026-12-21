@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+- Every program orbit starts is marked for the OOM killer by a one-line shell script rather than a Python interpreter: 1.8 ms a start where it took 13 ms, for each git command among them, and orbit's own tests, which start some 12,000, run in 67 s where they took 93 s ([server settings](serving/server-settings.md)). orbit checks the program can be run before starting it, as the shell can't report that; a program's environment may gain `PWD` and `SHLVL`.
+
 - Orbit's habitat compiles Python once rather than in every check: the `toolchain` stage compiles its Python's library, which no check can write to, and `tools/setup-worktree.sh` compiles the packages, `src` and `tests` when it sets a worktree up. Five imports of orbit took 10.3 s without the library's compiled files and 7.7 s with them.
 
 - Orbit's habitat runs its checks on the Python uv installs: the `toolchain` stage of `deploy/Containerfile` installs it in `/opt/python` and has uv prefer it, as measured on the unit tests, 269 s against 446 s on the image's own Python in the same container ([the container image](serving/container.md)).

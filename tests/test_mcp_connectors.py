@@ -26,6 +26,7 @@ from orbit.agent.external.mcp_stdio import StdioConnector
 from orbit.agent.external.processes import process_alive
 from tests.mcp_fakes import STAND_IN_TOOLS, FakeConnector
 from tests.mcp_http_stand_in import HttpStandIn, served
+from tests.process_checks import drop_shell_variables
 from tests.waiting import eventually
 
 STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
@@ -200,7 +201,8 @@ async def test_the_process_gets_only_path_home_and_its_own_variables(tmp_path: P
         seen = json.loads((await session.call_tool("whoami", {})).text)
     finally:
         await session.close()
-    assert seen["env"] == {"PATH": _path(), "HOME": "/home/me", "GITHUB_TOKEN": "secret"}
+    given = {"PATH": _path(), "HOME": "/home/me", "GITHUB_TOKEN": "secret"}
+    assert drop_shell_variables(seen["env"]) == given
 
 
 async def test_a_missing_directory_is_made(tmp_path: Path) -> None:

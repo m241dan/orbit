@@ -2,12 +2,12 @@
 
 import asyncio
 import contextlib
+import errno
 import os
 import signal
 import subprocess
-import sys
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
@@ -57,33 +57,15 @@ class GroupStop(Enum):
     ALWAYS = "always"
 
 
-# Run by the interpreter orbit runs on, in the child, in place of each program: it makes itself
-# the OOM killer's first choice, so nothing the program starts can escape the score, then execs
-# the program, reporting the errno to the report pipe if that fails. It undoes what starting
-# Python changed that would outlive the exec: the signals it ignores, and LC_CTYPE, which it
-# sets when coercing the C locale. Its arguments: the score file, the score, the report pipe's
-# descriptor, LC_CTYPE as given ("=" and its value, or "" for unset) and the command.
-_MARK_THEN_EXEC = """\
-import os, signal, sys
-score_file, score, report, lc_ctype = sys.argv[1:5]
-try:
-    with open(score_file, "w") as file:
-        file.write(score)
-except OSError:
-    pass
-for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
-    signal.signal(ignored, signal.SIG_DFL)
-if lc_ctype:
-    os.environ["LC_CTYPE"] = lc_ctype[1:]
-else:
-    os.environ.pop("LC_CTYPE", None)
-os.set_inheritable(int(report), False)
-try:
-    os.execvp(sys.argv[5], sys.argv[5:])
-except OSError as error:
-    os.write(int(report), str(error.errno).encode())
-    os._exit(127)
-"""
+# Run by the shell, in the child, in place of each program: it makes itself the OOM killer's
+# first choice, so nothing the program starts can escape the score, then execs the program. Its
+# arguments: the score file, the score and the command. A shell starts in a millisecond, where
+# an interpreter of orbit's own took a dozen for each of the thousands of git commands a task
+# runs.
+_MARK_THEN_EXEC = '{ echo "$2" > "$1"; } 2>/dev/null; shift 2; exec "$@"'
+
+# The shell that runs it.
+SHELL = "/bin/sh"
 
 
 @contextlib.asynccontextmanager
@@ -244,16 +226,11 @@ async def _start_first_to_kill(
     # A server running out of memory should lose a build or an agent, not orbit itself. The
     # score is set in the child, as the score is inherited at fork: set from orbit after the
     # start, what the program had started meanwhile would escape it, and the pid might be reused.
-    # An interpreter start (about 9ms) is the price; preexec_fn isn't safe with threads.
-    with _marked(command, options) as marked:
-        process = await asyncio.create_subprocess_exec(
-            *marked.command, start_new_session=True, **marked.options
-        )
-        report = await asyncio.to_thread(marked.read_report)
-    if not report:
-        return process
-    await process.wait()
-    raise _build_exec_error(command, report)
+    # A shell's start (about 1ms) is the price; preexec_fn isn't safe with threads.
+    _refuse_unrunnable(command, options)
+    return await asyncio.create_subprocess_exec(
+        *_wrap_in_marking(command), start_new_session=True, **options
+    )
 
 
 def run_first_to_kill(
@@ -265,49 +242,9 @@ def run_first_to_kill(
 
     Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started, and
     ``subprocess.TimeoutExpired``, having killed it, when it outlasts ``timeout``."""
-    with _marked(command, options) as marked:
-        process = subprocess.Popen(marked.command, **marked.options)
-        report = marked.read_report()
-    with process:
-        if report:
-            process.wait()
-            raise _build_exec_error(command, report)
+    _refuse_unrunnable(command, options)
+    with subprocess.Popen(_wrap_in_marking(command), **options) as process:
         return _finish(process, command, timeout)
-
-
-@dataclass(frozen=True)
-class _Marked:
-    """What starts a program marked first to kill: ``command`` and ``options`` to start it
-    with, passing on the write end of the pipe its exec failure is reported to, whose read end
-    is ``read_end``; ``close_writer`` closes orbit's copy of the write end, once."""
-
-    command: tuple[str, ...]
-    options: Mapping[str, Any]
-    read_end: int
-    close_writer: Callable[[], None]
-
-    def read_report(self) -> bytes:
-        """What the started program reports of a failed exec: an errno, or nothing once it
-        has exec'd. Closes orbit's copy of the write end first, so the read can end."""
-        self.close_writer()
-        return _read_to_end(self.read_end)
-
-
-@contextlib.contextmanager
-def _marked(command: Sequence[str], options: Mapping[str, Any]) -> Iterator[_Marked]:
-    """The arguments that start ``command`` with ``options``, marked first to kill and reporting
-    a failed exec to a pipe, whose ends are both closed when the block ends, however it ends."""
-    read_end, write_end = os.pipe()
-    with contextlib.ExitStack() as ends:
-        ends.callback(os.close, read_end)
-        writer = ends.enter_context(contextlib.ExitStack())
-        writer.callback(os.close, write_end)
-        yield _Marked(
-            command=_wrap_in_marking(command, write_end, options.get("env")),
-            options={**options, "pass_fds": (write_end,)},
-            read_end=read_end,
-            close_writer=writer.close,
-        )
 
 
 def _finish(
@@ -327,36 +264,35 @@ def _finish(
     return subprocess.CompletedProcess(command, process.returncode, output, errors)
 
 
-def _build_exec_error(command: Sequence[str], report: bytes) -> OSError:
-    """The error for ``command``'s program failing to exec, with the errno in ``report``."""
-    errno = int(report)
-    return OSError(errno, os.strerror(errno), command[0])
+def _wrap_in_marking(command: Sequence[str]) -> tuple[str, ...]:
+    """``command`` run through ``_MARK_THEN_EXEC``."""
+    score_file = str(PROC / "self" / "oom_score_adj")
+    return (SHELL, "-c", _MARK_THEN_EXEC, SHELL, score_file, str(FIRST_TO_KILL), *command)
 
 
-def _wrap_in_marking(
-    command: Sequence[str], report: int, env: Mapping[str, str] | None
-) -> tuple[str, ...]:
-    """``command`` run through ``_MARK_THEN_EXEC``, reporting a failed exec to descriptor
-    ``report``, in ``env`` (this process's environment when ``None``)."""
-    lc_ctype = (os.environ if env is None else env).get("LC_CTYPE")
-    return (
-        sys.executable,
-        "-I",
-        "-S",
-        "-c",
-        _MARK_THEN_EXEC,
-        str(PROC / "self" / "oom_score_adj"),
-        str(FIRST_TO_KILL),
-        str(report),
-        "" if lc_ctype is None else f"={lc_ctype}",
-        *command,
-    )
+def _refuse_unrunnable(command: Sequence[str], options: Mapping[str, Any]) -> None:
+    """Raise the ``OSError`` starting ``command`` with ``options`` would fail with for its
+    program, as the shell that execs it in the child can only say so on its stderr: none
+    there to run (``FileNotFoundError``), or none that may be run (``PermissionError``)."""
+    program = command[0]
+    candidates = _list_candidates(program, options.get("cwd"), options.get("env"))
+    if any(candidate.is_file() and os.access(candidate, os.X_OK) for candidate in candidates):
+        return
+    number = errno.EACCES if any(each.exists() for each in candidates) else errno.ENOENT
+    raise OSError(number, os.strerror(number), program)
 
 
-def _read_to_end(descriptor: int) -> bytes:
-    """What's written to pipe ``descriptor`` until every writer has closed it."""
-    chunks = iter(lambda: os.read(descriptor, 64), b"")
-    return b"".join(chunks)
+def _list_candidates(
+    program: str, cwd: Path | str | None, env: Mapping[str, str] | None
+) -> tuple[Path, ...]:
+    """The files ``program`` may be, started in ``cwd`` (this process's own directory when
+    ``None``) with ``env`` (this process's environment when ``None``), in the order they're
+    tried: the path it names, or it in each directory of the ``PATH``."""
+    start = Path(cwd or ".")
+    if "/" in program:
+        return (start / program,)
+    path = (os.environ if env is None else env).get("PATH", os.defpath)
+    return tuple(start / directory / program for directory in path.split(os.pathsep))
 
 
 async def _stop_group(process: asyncio.subprocess.Process) -> None:

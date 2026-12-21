@@ -55,12 +55,14 @@ step ends stops everything it started. On Linux, every process orbit starts itse
 servers, and the runner's Podman commands) gets an
 `oom_score_adj` of 1000 before its program runs, and what those start in turn, such as builds
 and test runners, inherits it, even what they start at once, so when memory runs out the kernel
-kills a build or an agent rather than `orbit serve`. Each program is started through a short
-script on orbit's own Python interpreter, which sets its own score and then execs the program in
-its place, with the same arguments, environment, directory and session; this costs about 9ms a
-process. That holds for the programs orbit runs while blocking too, such as `git status` when
+kills a build or an agent rather than `orbit serve`. Each program is started through a one-line
+script run by `/bin/sh`, which sets its own score and then execs the program in
+its place, with the same arguments, directory and session, and the same environment but for what
+a shell adds (`PWD`, and `SHLVL` in some shells); this costs about 1ms a
+process, where the interpreter orbit used before cost a dozen for each of the thousands of git
+commands a task runs. That holds for the programs orbit runs while blocking too, such as `git status` when
 listing workspaces and a runtime's `--version`, which go through `run_first_to_kill`, the
-blocking twin of the async start. A program that's missing or can't be run raises the same error as before. orbit's own
+blocking twin of the async start. orbit looks for the program first, where the system would, so one that's missing or can't be run raises the same error as before; a file that is executable but no program is run as a shell script, as the system's own search would. orbit's own
 score is left as it was, and where the score can't be set (not Linux) the program runs as
 before. With `max_checks` and the gate on containers' memory limits holding back check runs and
 coders, this keeps a server from running out of memory.

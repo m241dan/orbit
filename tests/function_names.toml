@@ -1689,7 +1689,6 @@ nouns = [
     "orbit.agent.external.machine:_positive",
     "orbit.agent.external.mcp_host:_build_proxy.proxy",
     "orbit.agent.external.mcp_host:_proxy_call",
-    "orbit.agent.external.processes:_marked",
     "orbit.agent.external.processes:_started",
     "orbit.agent.external.processes:_unstartable",
     "orbit.agent.external.processes:process_alive",

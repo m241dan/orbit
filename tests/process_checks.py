@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -39,6 +39,16 @@ DETACHED = (
 )
 """Python that starts a sleep in a session of its own, as an agent's shell tool starts each
 command, prints the sleep's pid and goes on: what stopping a process group can't reach."""
+
+
+SHELL_VARIABLES = frozenset({"PWD", "SHLVL", "_"})
+"""The variables the shell that starts each program may add to its environment, whichever
+shell ``/bin/sh`` is."""
+
+
+def drop_shell_variables(env: Mapping[str, str]) -> dict[str, str]:
+    """``env`` without the variables a shell adds."""
+    return {name: value for name, value in env.items() if name not in SHELL_VARIABLES}
 
 
 OWN_SCORE = Path("/proc/self/oom_score_adj")
