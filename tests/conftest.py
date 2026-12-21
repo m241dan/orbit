@@ -1,8 +1,10 @@
 """Settings for every test."""
 
 import gc
+import itertools
 import logging
 import os
+import re
 from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
@@ -105,6 +107,21 @@ def claude_on_path(monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path) -> None:
     """Put a stand-in ``claude`` first on PATH, so the CLI finds Claude Code's executable
     whether or not whoever runs the tests has it. A test can still set PATH itself."""
     monkeypatch.setenv("PATH", f"{stand_in_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+
+
+_TMP_PATHS = itertools.count()
+"""Numbers this process's tests' directories."""
+
+
+@pytest.fixture
+def tmp_path(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A new directory of the test's own, as pytest's ``tmp_path`` is, but numbered by a count:
+    pytest's reads the whole base directory for the next free number, once for every test, and
+    every test here has one."""
+    name = re.sub(r"\W", "_", request.node.name)[:30]
+    path = tmp_path_factory.getbasetemp() / f"{name}{next(_TMP_PATHS)}"
+    path.mkdir()
+    return path
 
 
 @pytest.fixture(autouse=True)

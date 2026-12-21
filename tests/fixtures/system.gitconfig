@@ -1,3 +1,7 @@
 [user]
 	name = Orbit Tests
 	email = tests@example.com
+[maintenance]
+	auto = false
+[gc]
+	auto = 0

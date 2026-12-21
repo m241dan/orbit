@@ -254,10 +254,12 @@ async def test_cancelling_a_turn_stops_its_cli_and_its_stderr_reader(tmp_path: P
 
 
 async def test_a_finished_turn_stops_reading_a_stderr_its_cli_left_open(tmp_path: Path) -> None:
-    # The CLI's child keeps its stderr open after the CLI exits.
+    # The CLI's child keeps its stderr open after the CLI exits, and its stderr alone: holding
+    # its stdout too, the turn's events would end only once the child had.
     code = (
         "import subprocess, sys; "
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)']); "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)'], "
+        "stdout=subprocess.DEVNULL); "
         f"print({END!r})"
     )
     before = asyncio.all_tasks()

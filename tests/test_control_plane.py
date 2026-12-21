@@ -93,7 +93,9 @@ async def serving(
 
 def frontend(url: str, token: str | None = TOKEN) -> connect:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return connect(url, additional_headers=headers, max_size=None)
+    # With no limit on the events it holds unread: at its limit it stops reading, the server's
+    # close with them, and its own close then waits ten seconds for nothing.
+    return connect(url, additional_headers=headers, max_size=None, max_queue=None)
 
 
 async def say(websocket: ClientConnection, command_id: str, command: Command) -> None:
