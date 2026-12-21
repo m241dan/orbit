@@ -944,28 +944,6 @@ def pause_notice(rounds: int) -> str:
     )
 
 
-def review_prompt(
-    job: ReviewJob,
-    diff: str,
-    cap: int,
-    pending: Sequence[str],
-    landed_since: LandedSince = _NOTHING_LANDED,
-) -> str:
-    """The task for the reviewer of ``job``, whose commits' messages and diffs are ``diff``,
-    allowed ``cap`` suggestions, told the tasks titled ``pending`` are queued already and that
-    the commits ``landed_since`` landed: after the last one it reviews or, for a super review,
-    since the last super review, with the files they changed and those it samples.
-
-    Its first line titles it. It holds only the facts: how to review is the role's instructions.
-    """
-    parts = [_review_title(job), *_missing(job), f"You may make at most {cap} suggestions."]
-    parts += _pending(pending)
-    if job.whole:
-        sampled = _sampled(landed_since.sampled)
-        return "\n\n".join([*parts, *_since_super(landed_since), *sampled])
-    return "\n\n".join([*parts, *_landed(landed_since.subjects), _trimmed(diff)])
-
-
 def review_values(
     job: ReviewJob,
     cap: int,
@@ -973,8 +951,8 @@ def review_values(
     landed_since: LandedSince = _NOTHING_LANDED,
     kind: WholeKind = "super",
 ) -> dict[str, str]:
-    """The variables a trigger's template renders ``job``'s review task from, as
-    :func:`review_prompt` writes it from the same ``cap``, ``pending`` and ``landed_since``,
+    """The variables a trigger's template renders ``job``'s review task from: the ``cap`` on
+    its suggestions, the tasks titled ``pending``, queued already, and what ``landed_since``,
     each list as its block or, with nothing in it, empty: for a super review, or a knowledge
     review, those of ``commits``; for a review of commits, those of ``task_landed`` but
     ``{task}`` and ``{task_skills}``, which come with the landing, and ``{diff}``, which
@@ -1087,13 +1065,7 @@ def _landed(subjects: Sequence[str]) -> list[str]:
     return [_capped_list(_LANDED_HEADING, subjects, LANDED_LIMIT)]
 
 
-def _since_super(landed: LandedSince) -> list[str]:
-    """The parts of a super review's task listing the commits ``landed`` since the last super
-    review and the files they changed (see :func:`_since_commits` and :func:`_changed_files`)."""
-    return [*_since_commits(landed), *_changed_files(landed)]
-
-
-def _since_commits(landed: LandedSince, kind: WholeKind = "super") -> list[str]:
+def _since_commits(landed: LandedSince, kind: WholeKind) -> list[str]:
     """The part of a super or knowledge review's task, as its ``kind`` says, listing the
     commits ``landed`` since the last review of that kind, every one; none when no commit
     landed."""
@@ -1139,9 +1111,8 @@ def _cut(text: str, limit: int, noun: str) -> str:
 
 
 def _review_title(job: ReviewJob) -> str:
-    """The first line of ``job``'s review task."""
-    if job.whole:
-        return f"Super review of the codebase at {shorten_commit(job.commits[0])}"
+    """The first line of ``job``'s review task, a review of commits; a review of the whole
+    codebase is titled by its trigger's template."""
     if job.batch is None:
         return f"Review commit {shorten_commit(job.commits[0])}"
     return f"Review the {len(job.commits)} commits made for review {job.batch}"

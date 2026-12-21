@@ -29,8 +29,8 @@ from orbit.agent.domain.reviews import (
     kept_groups,
     pause_notice,
     pending_titles,
+    quote_diff,
     raised_roles,
-    review_prompt,
     review_skills,
     review_values,
     runnable_tasks,
@@ -295,83 +295,60 @@ def test_landing_after_its_batch_closed_is_not_reviewed_again() -> None:
     assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
 
 
-def test_a_commit_review_prompt_is_its_title_its_limit_and_the_diff() -> None:
-    prompt = review_prompt(ReviewJob(commits=("abc1234def",), round=0, batch=None), "+new", 5, ())
-    assert prompt == "Review commit abc1234\n\nYou may make at most 5 suggestions.\n\n+new"
+QUEUED = "Tasks already queued (don't suggest these):"
+LANDED = "Landed since (check your findings against these):"
+SAMPLED = "Sampled files (read these too):"
 
 
-def test_a_batch_review_prompt_names_its_commits_and_what_did_not_land() -> None:
-    job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, batch="batch-1", missing=("7",))
-    prompt = review_prompt(job, "diffs", 3, ())
-    assert prompt == (
-        "Review the 2 commits made for review batch-1\n\n"
-        "Task 7 of that review ended without landing a commit.\n\n"
-        "You may make at most 3 suggestions.\n\n"
-        "diffs"
-    )
-
-
-def test_a_review_prompt_lists_the_tasks_queued_before_the_diff() -> None:
+def test_a_commit_reviews_values_are_its_title_its_limit_and_what_it_is_told() -> None:
     job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
-    prompt = review_prompt(job, "+new", 5, ("Add tests", "Rename x"))
-    assert prompt == (
-        "Review commit abc1234\n\n"
-        "You may make at most 5 suggestions.\n\n"
-        "Tasks already queued (don't suggest these):\n- Add tests\n- Rename x\n\n"
-        "+new"
+    landed = LandedSince(("Add B", "Add C"), ("b.py",), ("src/a.py",))
+    assert review_values(job, 5, ("Add tests", "Rename x"), landed) == {
+        "commit": "abc1234",
+        "cap": "5",
+        "title": "Review commit abc1234",
+        "missing": "",
+        "queued": f"{QUEUED}\n- Add tests\n- Rename x",
+        "landed_since": f"{LANDED}\n- Add B\n- Add C",
+    }
+
+
+def test_a_commit_reviews_values_with_nothing_queued_or_landed_leave_them_empty() -> None:
+    values = review_values(ReviewJob(commits=("abc1234def",), round=0, batch=None), 5, ())
+    assert (values["queued"], values["landed_since"]) == ("", "")
+
+
+def test_a_batch_reviews_values_name_its_commits_and_what_did_not_land() -> None:
+    job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, batch="batch-1", missing=("7", "9"))
+    values = review_values(job, 3, ())
+    assert (values["commit"], values["cap"]) == ("bbbbbbb", "3")
+    assert values["title"] == "Review the 2 commits made for review batch-1"
+    assert values["missing"] == (
+        "Task 7 of that review ended without landing a commit.\n\n"
+        "Task 9 of that review ended without landing a commit."
     )
 
 
-def test_a_review_prompt_names_only_so_many_queued_tasks_and_counts_the_rest() -> None:
+def test_a_reviews_values_name_only_so_many_queued_tasks_and_count_the_rest() -> None:
     job = ReviewJob(commits=("abc1234def",), round=0, batch=None, whole=True)
     pending = tuple(f"Task {n}" for n in range(PENDING_LIMIT + 3))
-    prompt = review_prompt(job, "", 10, pending)
-    listed = prompt.split("Tasks already queued (don't suggest these):\n", 1)[1]
-    assert listed == "\n".join([*(f"- {line}" for line in pending[:PENDING_LIMIT]), "… and 3 more"])
-    assert f"- Task {PENDING_LIMIT}" not in prompt
+    names = [f"- {line}" for line in pending[:PENDING_LIMIT]]
+    assert review_values(job, 10, pending)["queued"] == "\n".join([QUEUED, *names, "… and 3 more"])
 
 
-def test_a_review_prompt_lists_exactly_the_limit_without_a_count() -> None:
+def test_a_reviews_values_list_exactly_the_limit_without_a_count() -> None:
     job = ReviewJob(commits=("a",), round=0, batch=None)
-    prompt = review_prompt(job, "", 5, tuple(f"Task {n}" for n in range(PENDING_LIMIT)))
-    assert f"- Task {PENDING_LIMIT - 1}\n\n" in prompt and "more" not in prompt
+    queued = review_values(job, 5, tuple(f"Task {n}" for n in range(PENDING_LIMIT)))["queued"]
+    assert queued.endswith(f"- Task {PENDING_LIMIT - 1}") and "more" not in queued
 
 
-LANDED = "Landed since (check your findings against these):"
-
-
-def test_a_review_prompt_lists_what_landed_since_oldest_first_before_the_diff() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
-    landed = LandedSince(("Add B", "Add C"))
-    prompt = review_prompt(job, "+new", 5, ("Add tests",), landed)
-    assert prompt == (
-        "Review commit abc1234\n\n"
-        "You may make at most 5 suggestions.\n\n"
-        "Tasks already queued (don't suggest these):\n- Add tests\n\n"
-        f"{LANDED}\n- Add B\n- Add C\n\n"
-        "+new"
-    )
-
-
-def test_a_review_prompt_with_nothing_landed_since_has_no_such_section() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
-    assert "Landed since" not in review_prompt(job, "+new", 5, (), LandedSince())
-
-
-def test_a_review_prompt_names_only_so_many_landed_commits_and_counts_the_rest() -> None:
+def test_a_reviews_values_name_only_so_many_landed_commits_and_count_the_rest() -> None:
     job = ReviewJob(commits=("a" * 10, "b" * 10), round=1, batch="batch-1")
     landed = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
-    prompt = review_prompt(job, "diffs", 5, (), LandedSince(landed))
-    listed = prompt.split(f"{LANDED}\n", 1)[1]
     names = [f"- {line}" for line in landed[:LANDED_LIMIT]]
-    assert listed == "\n".join([*names, "… and 5 more", "", "diffs"])
+    listed = review_values(job, 5, (), LandedSince(landed))["landed_since"]
+    assert listed == "\n".join([LANDED, *names, "… and 5 more"])
     assert LANDED_LIMIT == 40
-
-
-def test_a_review_prompt_lists_no_files_the_commits_landed_since_changed() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
-    prompt = review_prompt(job, "+new", 5, (), LandedSince(("Add B",), ("b.py",)))
-    assert "b.py" not in prompt and "Files" not in prompt
 
 
 VALUES = {"commit": "abc1234", "diff": "+new", "landed_since": ""}
@@ -406,70 +383,57 @@ FILES = "Files they changed:"
 SUPER = ReviewJob(commits=("abc1234def",), round=0, batch=None, whole=True)
 
 
-def test_a_super_review_prompt_lists_the_commits_since_the_last_and_their_files_sorted() -> None:
-    landed = LandedSince(("Add D", "Add E"), ("src/e.py", "README.md", "src/d.py"))
-    prompt = review_prompt(SUPER, "", 10, ("Add tests",), landed)
-    assert prompt == (
-        "Super review of the codebase at abc1234\n\n"
-        "You may make at most 10 suggestions.\n\n"
-        "Tasks already queued (don't suggest these):\n- Add tests\n\n"
-        f"{SINCE_SUPER}\n- Add D\n- Add E\n\n"
-        f"{FILES}\n- README.md\n- src/d.py\n- src/e.py"
-    )
+def test_a_super_reviews_values_list_the_commits_since_the_last_and_their_files_sorted() -> None:
+    landed = LandedSince(("Add D", "Add E"), ("src/e.py", "README.md", "src/d.py"), ("src/a.py",))
+    assert review_values(SUPER, 10, ("Add tests",), landed) == {
+        "commit": "abc1234",
+        "cap": "10",
+        "queued": f"{QUEUED}\n- Add tests",
+        "since_commits": f"{SINCE_SUPER}\n- Add D\n- Add E",
+        "changed_files": f"{FILES}\n- README.md\n- src/d.py\n- src/e.py",
+        "sample": f"{SAMPLED}\n- src/a.py",
+        "touched_concepts": "",
+        "concept_sample": "",
+        "all_concepts": "",
+    }
 
 
-def test_a_super_review_prompt_lists_every_commit_since_the_last() -> None:
+def test_a_knowledge_reviews_values_head_the_commits_since_the_last_of_its_kind() -> None:
+    values = review_values(SUPER, 10, (), LandedSince(("Add D",)), "knowledge")
+    assert values["since_commits"] == "Commits since the last knowledge review:\n- Add D"
+
+
+def test_a_super_reviews_values_list_every_commit_since_the_last() -> None:
     subjects = tuple(f"Commit {n}" for n in range(LANDED_LIMIT + 5))
-    prompt = review_prompt(SUPER, "", 10, (), LandedSince(subjects))
-    listed = prompt.split(f"{SINCE_SUPER}\n", 1)[1]
-    assert listed == "\n".join(f"- {subject}" for subject in subjects)
+    listed = review_values(SUPER, 10, (), LandedSince(subjects))["since_commits"]
+    assert listed == "\n".join([SINCE_SUPER, *(f"- {subject}" for subject in subjects)])
 
 
-def test_a_super_review_prompt_names_only_so_many_files_and_counts_the_rest() -> None:
+def test_a_super_reviews_values_name_only_so_many_files_and_count_the_rest() -> None:
     files = tuple(f"src/f{n:03}.py" for n in range(FILES_LIMIT + 20))
-    prompt = review_prompt(SUPER, "", 10, (), LandedSince(("Add F",), files[::-1]))
-    listed = prompt.split(f"{FILES}\n", 1)[1]
+    values = review_values(SUPER, 10, (), LandedSince(("Add F",), files[::-1]))
     names = [f"- {path}" for path in files[:FILES_LIMIT]]
-    assert listed == "\n".join([*names, "… and 20 more"])
+    assert values["changed_files"] == "\n".join([FILES, *names, "… and 20 more"])
     assert FILES_LIMIT == 100
 
 
-def test_a_super_review_prompt_with_no_commits_since_the_last_lists_neither() -> None:
+def test_a_super_reviews_values_with_no_commits_since_the_last_list_neither() -> None:
     for landed in (LandedSince(), LandedSince((), ("b.py",))):
-        prompt = review_prompt(SUPER, "", 10, (), landed)
-        assert prompt == (
-            "Super review of the codebase at abc1234\n\nYou may make at most 10 suggestions."
-        )
+        values = review_values(SUPER, 10, (), landed)
+        assert (values["queued"], values["since_commits"], values["changed_files"]) == ("", "", "")
+        assert values["sample"] == ""
 
 
-def test_a_super_review_prompt_with_commits_that_changed_no_files_lists_no_files() -> None:
-    prompt = review_prompt(SUPER, "", 10, (), LandedSince(("Empty commit",)))
-    assert prompt.endswith(f"{SINCE_SUPER}\n- Empty commit") and FILES not in prompt
+def test_a_super_reviews_values_with_commits_that_changed_no_files_list_no_files() -> None:
+    values = review_values(SUPER, 10, (), LandedSince(("Empty commit",)))
+    assert values["since_commits"] == f"{SINCE_SUPER}\n- Empty commit"
+    assert values["changed_files"] == ""
 
 
-SAMPLED = "Sampled files (read these too):"
-
-
-def test_a_super_review_prompt_lists_the_sampled_files_after_the_changed_ones() -> None:
-    landed = LandedSince(("Add D",), ("src/d.py",), ("src/a.py", "src/b.cpp"))
-    prompt = review_prompt(SUPER, "", 10, (), landed)
-    assert prompt.endswith(
-        f"{SINCE_SUPER}\n- Add D\n\n{FILES}\n- src/d.py\n\n{SAMPLED}\n- src/a.py\n- src/b.cpp"
-    )
-
-
-def test_the_first_super_review_prompt_lists_the_sampled_files_alone() -> None:
-    prompt = review_prompt(SUPER, "", 10, (), LandedSince(sampled=("src/a.py",)))
-    assert prompt == (
-        "Super review of the codebase at abc1234\n\n"
-        "You may make at most 10 suggestions.\n\n"
-        f"{SAMPLED}\n- src/a.py"
-    )
-
-
-def test_a_super_review_prompt_with_nothing_sampled_has_no_such_section() -> None:
-    prompt = review_prompt(SUPER, "", 10, (), LandedSince(("Add D",), ("src/d.py",)))
-    assert SAMPLED not in prompt
+def test_a_first_super_reviews_values_list_the_sampled_files_alone() -> None:
+    values = review_values(SUPER, 10, (), LandedSince(sampled=("src/a.py", "src/b.cpp")))
+    assert values["sample"] == f"{SAMPLED}\n- src/a.py\n- src/b.cpp"
+    assert (values["since_commits"], values["changed_files"]) == ("", "")
 
 
 TOUCHED = "Concepts the changes touched (read these):"
@@ -496,12 +460,6 @@ def test_a_super_reviews_values_list_every_concept_under_its_heading() -> None:
     landed = LandedSince(every_concept=("docs/a.md", "docs/b.md (unreadable: why)"))
     values = review_values(SUPER, 10, (), landed)
     assert values["all_concepts"] == f"{EVERY}\n- docs/a.md\n- docs/b.md (unreadable: why)"
-
-
-def test_a_review_prompt_lists_no_sampled_files() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
-    prompt = review_prompt(job, "+new", 5, (), LandedSince(sampled=("src/a.py",)))
-    assert "src/a.py" not in prompt and SAMPLED not in prompt
 
 
 def test_the_tasks_still_to_run_or_running_are_listed_by_their_first_lines() -> None:
@@ -533,23 +491,18 @@ def test_the_tasks_orbit_queued_for_itself_are_not_listed() -> None:
 
 
 def test_long_diffs_are_trimmed_from_the_end() -> None:
-    prompt = review_prompt(
-        ReviewJob(commits=("a",), round=0, batch=None), "d" * (DIFF_LIMIT + 50), 5, ()
-    )
-    assert prompt.endswith("d" * DIFF_LIMIT + "\n… (diff trimmed)")
+    quoted = quote_diff({"commit": "a"}, "d" * (DIFF_LIMIT + 50))
+    assert quoted == {"commit": "a", "diff": "d" * DIFF_LIMIT + "\n… (diff trimmed)"}
 
 
 def test_a_diff_that_fits_with_its_note_is_quoted_whole() -> None:
     diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)"))
-    prompt = review_prompt(ReviewJob(commits=("a",), round=0, batch=None), diff, 5, ())
-    assert prompt.endswith(diff)
-    assert "(diff trimmed)" not in prompt
+    assert quote_diff({}, diff) == {"diff": diff}
 
 
 def test_a_diff_one_past_fitting_with_its_note_is_trimmed() -> None:
     diff = "d" * (DIFF_LIMIT + len("\n… (diff trimmed)") + 1)
-    prompt = review_prompt(ReviewJob(commits=("a",), round=0, batch=None), diff, 5, ())
-    assert prompt.endswith("\n" + "d" * DIFF_LIMIT + "\n… (diff trimmed)")
+    assert quote_diff({}, diff) == {"diff": "d" * DIFF_LIMIT + "\n… (diff trimmed)"}
 
 
 def test_a_super_review_is_of_the_whole_codebase_at_its_commit() -> None:
@@ -729,14 +682,6 @@ def test_a_batchs_cap_is_the_one_it_opened_with_even_once_restored_under_other_l
     assert (again.cap_of(batch), again.cap_of(whole)) == (1, 2)
 
 
-def test_a_super_review_prompt_is_its_title_and_its_limit() -> None:
-    job = ReviewJob(commits=("abc1234def",), round=0, batch=None, whole=True)
-    prompt = review_prompt(job, "", 10, ())
-    assert (
-        prompt == "Super review of the codebase at abc1234\n\nYou may make at most 10 suggestions."
-    )
-
-
 def test_a_batch_is_not_reviewed_while_its_review_is_still_suggesting() -> None:
     reviews = planner()
     batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
@@ -809,7 +754,6 @@ def test_a_removed_task_that_ended_without_a_commit_is_not_reported_missing() ->
     assert reviews.removed(state("2", status="gave_up", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
     assert job == ReviewJob(commits=("c3",), round=1, batch=batch, reviewed=("3",))
-    assert "ended without landing a commit" not in review_prompt(job, "", 5, ())
 
 
 def test_removing_a_batchs_only_task_closes_it_with_nothing_to_review() -> None:

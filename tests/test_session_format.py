@@ -64,50 +64,31 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 BUMP = (
     "The saved session format changed. Don't edit {fixture}: bump FORMAT_VERSION, add a "
-    "_MIGRATIONS entry from the old version, and pin the new one with a fixture of its own "
-    "and a test that the old fixture migrates to it."
+    "_MIGRATIONS entry from the old version if its records need changing, and pin the new one "
+    "with a fixture of its own and a test that the old fixture migrates to it."
 )
 
 # Never edit these for a format change: they're what orbits at versions 1 to 44 wrote, and
 # they still need to read. A new version gets its own fixture (session-v45.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
+# Only the fixtures a test names are listed here; :func:`read_fixture` reads the others.
 SESSION_V1 = FIXTURES / "session-v1.json"
 SESSION_V2 = FIXTURES / "session-v2.json"
-SESSION_V3 = FIXTURES / "session-v3.json"
-SESSION_V4 = FIXTURES / "session-v4.json"
-SESSION_V5 = FIXTURES / "session-v5.json"
-SESSION_V6 = FIXTURES / "session-v6.json"
-SESSION_V7 = FIXTURES / "session-v7.json"
 SESSION_V8 = FIXTURES / "session-v8.json"
 SESSION_V9 = FIXTURES / "session-v9.json"
-SESSION_V10 = FIXTURES / "session-v10.json"
-SESSION_V11 = FIXTURES / "session-v11.json"
-SESSION_V12 = FIXTURES / "session-v12.json"
-SESSION_V13 = FIXTURES / "session-v13.json"
-SESSION_V14 = FIXTURES / "session-v14.json"
-SESSION_V15 = FIXTURES / "session-v15.json"
-SESSION_V16 = FIXTURES / "session-v16.json"
-SESSION_V17 = FIXTURES / "session-v17.json"
 SESSION_V18 = FIXTURES / "session-v18.json"
-SESSION_V19 = FIXTURES / "session-v19.json"
 SESSION_V20 = FIXTURES / "session-v20.json"
-SESSION_V21 = FIXTURES / "session-v21.json"
-SESSION_V22 = FIXTURES / "session-v22.json"
 SESSION_V23 = FIXTURES / "session-v23.json"
 SESSION_V24 = FIXTURES / "session-v24.json"
 SESSION_V25 = FIXTURES / "session-v25.json"
-SESSION_V26 = FIXTURES / "session-v26.json"
 SESSION_V27 = FIXTURES / "session-v27.json"
 SESSION_V28 = FIXTURES / "session-v28.json"
-SESSION_V29 = FIXTURES / "session-v29.json"
-SESSION_V30 = FIXTURES / "session-v30.json"
 SESSION_V31 = FIXTURES / "session-v31.json"
 SESSION_V32 = FIXTURES / "session-v32.json"
 SESSION_V33 = FIXTURES / "session-v33.json"
 SESSION_V34 = FIXTURES / "session-v34.json"
 SESSION_V35 = FIXTURES / "session-v35.json"
-SESSION_V36 = FIXTURES / "session-v36.json"
 SESSION_V37 = FIXTURES / "session-v37.json"
 SESSION_V38 = FIXTURES / "session-v38.json"
 SESSION_V39 = FIXTURES / "session-v39.json"
@@ -252,31 +233,15 @@ def test_a_version_2_session_file_migrates_to_dropping_the_planners_rounds() -> 
     assert parse_record(SESSION_V2.read_text(encoding="utf-8")) == expected()
 
 
-def test_a_version_3_session_file_migrates_to_tasks_without_reasons() -> None:
-    assert parse_record(SESSION_V3.read_text(encoding="utf-8")) == expected()
-
-
-def test_a_version_4_session_file_migrates_to_reviews_without_their_tasks() -> None:
-    assert parse_record(SESSION_V4.read_text(encoding="utf-8")) == expected(states=ended())
-
-
 def reviewing() -> SessionRecord:
     """The golden record as version 5 keeps it, its reviews naming their tasks."""
     return expected(states=ended(), lane=reviews(landed=("5",), reviewed=("1", "2")))
-
-
-def test_a_version_5_session_file_migrates_to_a_planner_without_suggested_titles() -> None:
-    assert parse_record(SESSION_V5.read_text(encoding="utf-8")) == reviewing()
 
 
 def suggesting() -> SessionRecord:
     """The golden record as version 6 keeps it, its planner naming the titles it suggested."""
     lane = reviews(landed=("5",), reviewed=("1", "2"), suggested=frozenset({"fix the parser"}))
     return expected(states=ended(), lane=lane)
-
-
-def test_a_version_6_session_file_migrates_to_a_planner_told_nothing() -> None:
-    assert parse_record(SESSION_V6.read_text(encoding="utf-8")) == suggesting()
 
 
 NOTE = (
@@ -288,10 +253,6 @@ NOTE = (
 def telling() -> SessionRecord:
     """The golden record as version 7 keeps it, with a note its planner is still to hear."""
     return suggesting().model_copy(update={"planner_notes": (NOTE,)})
-
-
-def test_a_version_7_session_file_migrates_to_settings_without_effort() -> None:
-    assert parse_record(SESSION_V7.read_text(encoding="utf-8")) == telling()
 
 
 def with_effort(state: TaskState, effort: Effort) -> TaskState:
@@ -345,10 +306,6 @@ def test_a_version_9_session_file_migrates_to_conversations_on_claude() -> None:
     assert parse_record(SESSION_V9.read_text(encoding="utf-8")) == conversing()
 
 
-def test_a_version_10_session_file_migrates_to_spending_no_credits() -> None:
-    assert parse_record(SESSION_V10.read_text(encoding="utf-8")) == conversing()
-
-
 def crediting() -> SessionRecord:
     """The golden record as version 11 keeps it, with credits in what its first task and the
     session spent."""
@@ -359,10 +316,6 @@ def crediting() -> SessionRecord:
     return record.model_copy(update={"tasks": (credited, *others), "spent": spent})
 
 
-def test_a_version_11_session_file_migrates_to_having_no_copies() -> None:
-    assert parse_record(SESSION_V11.read_text(encoding="utf-8")) == crediting()
-
-
 def copying() -> SessionRecord:
     """The golden record as version 12 keeps it, with the copy its architect works in."""
     last_turn = datetime(2026, 10, 17, 14, 25, tzinfo=timezone(timedelta(hours=2)))
@@ -370,19 +323,11 @@ def copying() -> SessionRecord:
     return crediting().model_copy(update={"copies": {"architect": copy}})
 
 
-def test_a_version_12_session_file_migrates_to_having_no_consultations() -> None:
-    assert parse_record(SESSION_V12.read_text(encoding="utf-8")) == copying()
-
-
 def consulting() -> SessionRecord:
     """The golden record as version 13 keeps it, with a consultation pending and one left."""
     pending = SavedConsultation(number=1, asker="planner", consultant="architect", title="Check X")
     left = pending.model_copy(update={"number": 2, "why": "the session was switched"})
     return copying().model_copy(update={"consultations": (pending, left)})
-
-
-def test_a_version_13_session_file_migrates_to_having_spent_nothing_by_role() -> None:
-    assert parse_record(SESSION_V13.read_text(encoding="utf-8")) == consulting()
 
 
 def charging() -> SessionRecord:
@@ -397,10 +342,6 @@ def charging() -> SessionRecord:
     )
 
 
-def test_a_version_14_session_file_migrates_to_drafts_proposed_by_no_one() -> None:
-    assert parse_record(SESSION_V14.read_text(encoding="utf-8")) == charging()
-
-
 def proposing() -> SessionRecord:
     """The golden record as version 15 keeps it, its draft proposed by the planner."""
     states = tuple(
@@ -408,10 +349,6 @@ def proposing() -> SessionRecord:
         for state in charging().tasks
     )
     return charging().model_copy(update={"tasks": states})
-
-
-def test_a_version_15_session_file_migrates_to_drafts_no_role_edited() -> None:
-    assert parse_record(SESSION_V15.read_text(encoding="utf-8")) == proposing()
 
 
 def editing() -> SessionRecord:
@@ -423,17 +360,9 @@ def editing() -> SessionRecord:
     return proposing().model_copy(update={"tasks": states})
 
 
-def test_a_version_16_session_file_migrates_to_having_asked_no_consultations() -> None:
-    assert parse_record(SESSION_V16.read_text(encoding="utf-8")) == editing()
-
-
 def numbering() -> SessionRecord:
     """The golden record as version 17 keeps it, having asked its two consultations."""
     return editing().model_copy(update={"last_consultation": 2})
-
-
-def test_a_version_17_session_file_migrates_to_tasks_naming_no_skills() -> None:
-    assert parse_record(SESSION_V17.read_text(encoding="utf-8")) == numbering()
 
 
 def skilled() -> SessionRecord:
@@ -471,10 +400,6 @@ def test_a_version_18_record_whose_tasks_are_not_a_list_is_left_for_validation()
     golden = json.loads(SESSION_V18.read_text(encoding="utf-8"))
     record = parse_record(json.dumps(golden | {"tasks": "none"}))
     assert isinstance(record, Unreadable) and record.reason.startswith("tasks:")
-
-
-def test_a_version_19_session_file_migrates_to_reviews_keeping_no_templates() -> None:
-    assert parse_record(SESSION_V19.read_text(encoding="utf-8")) == skilled()
 
 
 def templated() -> SessionRecord:
@@ -532,19 +457,11 @@ def test_a_version_20_record_whose_jobs_are_not_an_object_is_left_for_validation
     assert isinstance(record, Unreadable) and record.reason.startswith("reviews.jobs:")
 
 
-def test_a_version_21_session_file_migrates_to_having_no_work_waiting() -> None:
-    assert parse_record(SESSION_V21.read_text(encoding="utf-8")) == templated()
-
-
 def waited() -> SessionRecord:
     """The golden record as version 22 keeps it, with its first task's work of two commits
     waiting in the tree for merges to resume."""
     done = tasks()[0]
     return templated().model_copy(update={"waiting": (SavedWaiting(state=done, count=2),)})
-
-
-def test_a_version_22_session_file_migrates_to_work_waiting_whose_subjects_are_unknown() -> None:
-    assert parse_record(SESSION_V22.read_text(encoding="utf-8")) == waited()
 
 
 def subjected() -> SessionRecord:
@@ -712,10 +629,6 @@ def test_a_version_25_task_that_isnt_an_object_is_left_to_validation() -> None:
     assert isinstance(record, Unreadable) and record.reason.startswith("tasks.4:")
 
 
-def test_a_version_26_session_file_migrates_with_its_reviews_of_no_set() -> None:
-    assert parse_record(SESSION_V26.read_text(encoding="utf-8")) == merging()
-
-
 def test_a_version_27_session_file_migrates_to_the_levels_its_tool_access_gives() -> None:
     assert parse_record(SESSION_V27.read_text(encoding="utf-8")) == merging()
 
@@ -792,14 +705,6 @@ def holding_calls() -> SessionRecord:
     return merging().model_copy(update={"last_tool_call": 3})
 
 
-def test_a_version_29_session_file_migrates_to_the_same_record() -> None:
-    assert parse_record(SESSION_V29.read_text(encoding="utf-8")) == holding_calls()
-
-
-def test_a_version_30_session_file_migrates_to_the_same_record() -> None:
-    assert parse_record(SESSION_V30.read_text(encoding="utf-8")) == holding_calls()
-
-
 def test_a_version_31_session_file_migrates_to_the_highest_task_id_as_the_last() -> None:
     record = parse_record(SESSION_V31.read_text(encoding="utf-8"))
     assert record == holding_calls()
@@ -847,10 +752,6 @@ def picking_depth() -> SessionRecord:
     return removing().model_copy(update={"planner_depth": "product"})
 
 
-def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in_it() -> None:
-    assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
-
-
 def golden_rows(fixture: Path = SESSION_V44) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
     rows."""
@@ -863,11 +764,6 @@ def read_golden(fixture: Path, record: dict[str, Any]) -> SessionRecord | Unread
     fixture's tasks' rows."""
     _, rows = golden_rows(fixture)
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-
-
-def test_a_version_34_session_reads_as_its_record_holding_its_tasks_rows() -> None:
-    record, _ = golden_rows(SESSION_V34)
-    assert read_golden(SESSION_V34, record) == picking_depth()
 
 
 def test_a_version_34_session_without_a_depth_note_migrates_to_a_depth_heard_unknown() -> None:
@@ -910,11 +806,6 @@ def noting_depth() -> SessionRecord:
             "planner_depth_notes": SavedDepthNotes(heard="behaviour", pending=DEPTH_NOTE),
         }
     )
-
-
-def test_a_version_35_session_migrates_to_the_same_record() -> None:
-    record, _ = golden_rows(SESSION_V35)
-    assert read_golden(SESSION_V35, record) == noting_depth()
 
 
 def test_a_version_35_session_restores_its_planners_notes_and_depth_heard_as_saved() -> None:
@@ -973,11 +864,6 @@ def going_autonomous() -> SessionRecord:
     )
 
 
-def test_a_version_36_session_migrates_to_the_same_record() -> None:
-    record, _ = golden_rows(SESSION_V36)
-    assert read_golden(SESSION_V36, record) == going_autonomous()
-
-
 AUTO_NOTE = (
     "The user changed your depth from behaviour to auto: from now on, ask as the Depth "
     "section of your instructions says. Decisions already made stand."
@@ -1012,11 +898,6 @@ def running_auto() -> SessionRecord:
     return going_auto().model_copy(update={"autopilot": autopilot})
 
 
-def test_a_version_38_session_reads_as_its_record_with_its_auto_state() -> None:
-    record, _ = golden_rows(SESSION_V38)
-    assert read_golden(SESSION_V38, record) == running_auto()
-
-
 def test_a_version_38_sessions_tasks_migrate_to_saying_no_merge() -> None:
     record, _ = golden_rows(SESSION_V38)
     read = read_golden(SESSION_V38, record)
@@ -1033,11 +914,6 @@ def landing_work() -> SessionRecord:
         for state in record.tasks
     )
     return record.model_copy(update={"tasks": states})
-
-
-def test_a_version_39_session_reads_as_its_record_with_its_tasks_merges() -> None:
-    record, _ = golden_rows(SESSION_V39)
-    assert read_golden(SESSION_V39, record) == landing_work()
 
 
 def test_a_version_39_sessions_tasks_migrate_to_no_reviews_findings_commit_or_times() -> None:
@@ -1078,11 +954,6 @@ def reviewing_work() -> SessionRecord:
     return record.model_copy(update={"tasks": states})
 
 
-def test_a_version_40_session_reads_as_its_record_with_its_tasks_reviews_and_times() -> None:
-    record, _ = golden_rows(SESSION_V40)
-    assert read_golden(SESSION_V40, record) == reviewing_work()
-
-
 def test_a_version_40_sessions_findings_migrate_reported_in_no_task() -> None:
     record, _ = golden_rows(SESSION_V40)
     read = read_golden(SESSION_V40, record)
@@ -1100,11 +971,6 @@ def reporting_work() -> SessionRecord:
     findings = tuple(replace(finding, reported_in="3") for finding in group.findings)
     groups = {"b2": replace(group, findings=findings)}
     return record.model_copy(update={"reviews": lane.model_copy(update={"groups": groups})})
-
-
-def test_a_version_41_session_reads_as_its_record_with_where_its_findings_were_reported() -> None:
-    record, _ = golden_rows(SESSION_V41)
-    assert read_golden(SESSION_V41, record) == reporting_work()
 
 
 def test_a_version_41_session_migrates_to_no_task_waiting_for_the_habitat() -> None:
@@ -1186,9 +1052,53 @@ def test_a_version_43_session_migrates_to_no_work_parked() -> None:
     assert isinstance(read, SessionRecord) and read.parked == ()
 
 
-def test_a_version_44_session_reads_as_its_record_with_its_paired_work_parked() -> None:
-    record, _ = golden_rows()
-    assert read_golden(SESSION_V44, record) == parking_work()
+def read_fixture(version: int) -> SessionRecord | Unreadable:
+    """What the fixture an orbit at ``version`` wrote reads as: its record alone before version
+    34, and from then on its record with its tasks' rows."""
+    fixture = FIXTURES / f"session-v{version}.json"
+    if version < 34:
+        return parse_record(fixture.read_text(encoding="utf-8"))
+    record, _ = golden_rows(fixture)
+    return read_golden(fixture, record)
+
+
+@pytest.mark.parametrize(
+    ("version", "record"),
+    [
+        (3, expected),
+        (4, lambda: expected(states=ended())),
+        (5, reviewing),
+        (6, suggesting),
+        (7, telling),
+        (10, conversing),
+        (11, crediting),
+        (12, copying),
+        (13, consulting),
+        (14, charging),
+        (15, proposing),
+        (16, editing),
+        (17, numbering),
+        (19, skilled),
+        (21, templated),
+        (22, waited),
+        (26, merging),
+        (29, holding_calls),
+        (30, holding_calls),
+        (33, picking_depth),
+        (34, picking_depth),
+        (35, noting_depth),
+        (36, going_autonomous),
+        (38, running_auto),
+        (39, landing_work),
+        (40, reviewing_work),
+        (41, reporting_work),
+        (44, parking_work),
+    ],
+)
+def test_a_session_file_of_a_version_that_only_added_to_the_record_reads_as_its_record(
+    version: int, record: Callable[[], SessionRecord]
+) -> None:
+    assert read_fixture(version) == record()
 
 
 def test_a_session_record_is_written_in_the_version_44_format_its_tasks_in_rows() -> None:

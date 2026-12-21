@@ -313,7 +313,7 @@ def load_layered(
     came from.
 
     A role it names that's built in keeps the fields it doesn't set; any other role is new. Each
-    role's fields are resolved as :func:`~orbit.agent.domain.layers.resolve_roles` says; each
+    role's fields are resolved as :func:`~orbit.agent.domain.layers.merge_roles` says; each
     role's model is held to the models its runtime takes, and each enabled role to what its
     runtime can do, as ``rules`` say by runtime. A trigger it names that the package has keeps
     the fields it doesn't set; any other trigger is new, after the package's (see

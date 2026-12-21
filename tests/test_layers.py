@@ -1,4 +1,4 @@
-"""The layers orbit's configuration is resolved from, and the roles resolved across them."""
+"""The layers orbit's configuration is resolved from, and the roles merged across them."""
 
 import pytest
 
@@ -8,6 +8,7 @@ from orbit.agent.domain.layers import (
     NO_USER_ROLES,
     PACKAGE,
     Layer,
+    MergedRoles,
     PersonalRoleError,
     PlannerFields,
     ProjectRoles,
@@ -17,13 +18,11 @@ from orbit.agent.domain.layers import (
     load_user_roles,
     merge_roles,
     replaced_note,
-    resolve_roles,
     with_runtime,
 )
 from orbit.agent.domain.roles import ROLE_KEYS, Role, RoleTools, built_in_roles
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import BUILT_IN_ROLE_NAMES, PLANNER
-from tests.agent_fakes import KNOWN_RULES
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 PACKAGE_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
@@ -48,6 +47,16 @@ def user(data: dict[str, object]) -> UserRoles:
 def project(roles: dict[str, object]) -> ProjectRoles:
     """The roles of a project file whose ``[roles]`` is ``roles``."""
     return ProjectRoles(PROJECT, roles)
+
+
+def merge(user: UserRoles = NO_USER_ROLES, project: ProjectRoles = NO_PROJECT_ROLES) -> MergedRoles:
+    """The package's roles merged with those ``user`` and ``project`` set, unvalidated."""
+    return merge_roles(PACKAGE_ROLES, user, project)
+
+
+def validate(merged: MergedRoles) -> dict[str, Role]:
+    """The roles the ``merged`` tables describe, by name, each validated on its own."""
+    return {name: Role.model_validate(table) for name, table in merged.tables.items()}
 
 
 # Layers
@@ -322,61 +331,54 @@ def test_a_depth_the_planner_doesnt_have_is_refused_listing_those_it_does() -> N
 
 
 def test_the_users_planner_depth_applies_when_the_project_sets_none() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {PLANNER: {"depth": "product"}}}), NO_PROJECT_ROLES
-    )
-    assert resolved.roles[PLANNER].depth == "product"
-    assert resolved.layers[PLANNER]["depth"] == USER
+    merged = merge(user({"roles": {PLANNER: {"depth": "product"}}}))
+    assert merged.tables[PLANNER]["depth"] == "product"
+    assert merged.layers[PLANNER]["depth"] == USER
 
 
 def test_the_users_planner_depth_wins_over_the_projects() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
+    merged = merge(
         user({"roles": {PLANNER: {"model": "opus", "depth": "product"}}}),
         project({PLANNER: {"model": "sonnet", "depth": "technical"}}),
     )
-    planner = resolved.roles[PLANNER]
-    assert (planner.depth, resolved.layers[PLANNER]["depth"]) == ("product", USER)
-    assert (planner.model, resolved.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
+    planner = merged.tables[PLANNER]
+    assert (planner["depth"], merged.layers[PLANNER]["depth"]) == ("product", USER)
+    assert (planner["model"], merged.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
 
 
 def test_a_project_depth_the_planner_doesnt_have_is_refused_under_the_users_depth() -> None:
     with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
-        resolve_roles(
-            PACKAGE_ROLES,
-            user({"roles": {PLANNER: {"depth": "product"}}}),
-            project({PLANNER: {"depth": "deep"}}),
+        merge(
+            user({"roles": {PLANNER: {"depth": "product"}}}), project({PLANNER: {"depth": "deep"}})
         )
     assert type(raised.value) is ConfigError
     assert "'technical', 'behaviour', 'product', 'auto' or 'autonomous'" in str(raised.value)
 
 
-def test_a_project_planner_given_as_no_table_is_refused_as_before_under_the_users_depth() -> None:
-    with pytest.raises(ConfigError, match=r"^roles\.planner: "):
-        resolve_roles(
-            PACKAGE_ROLES, user({"roles": {PLANNER: {"depth": "product"}}}), project({PLANNER: 3})
-        )
+def test_a_project_planner_given_as_no_table_is_kept_as_given_under_the_users_depth() -> None:
+    merged = merge(user({"roles": {PLANNER: {"depth": "product"}}}), project({PLANNER: 3}))
+    assert (merged.tables[PLANNER], merged.layers[PLANNER]) == (3, {})
 
 
 def test_the_projects_planner_depth_applies_when_the_user_sets_none() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
-        user({"roles": {PLANNER: {"model": "opus"}}}),
-        project({PLANNER: {"depth": "technical"}}),
+    merged = merge(
+        user({"roles": {PLANNER: {"model": "opus"}}}), project({PLANNER: {"depth": "technical"}})
     )
-    assert resolved.roles[PLANNER].depth == "technical"
-    assert resolved.layers[PLANNER]["depth"] == PROJECT
+    assert merged.tables[PLANNER]["depth"] == "technical"
+    assert merged.layers[PLANNER]["depth"] == PROJECT
 
 
-# Resolving the roles
+# Merging the roles
 
 
 def test_without_user_or_project_roles_the_packages_roles_are_the_roles() -> None:
-    assert resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, NO_PROJECT_ROLES).roles == PACKAGE_ROLES
+    merged = merge()
+    assert validate(merged) == PACKAGE_ROLES
+    assert (merged.personal, merged.replaced) == (frozenset(), ())
 
 
 def test_a_field_the_package_sets_comes_from_it_and_any_other_from_the_defaults() -> None:
-    layers = resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, NO_PROJECT_ROLES).layers
+    layers = merge().layers
     assert set(layers) == set(PACKAGE_ROLES)
     assert set(layers["coder"]) == set(ROLE_KEYS)
     assert layers["drift-reviewer"]["model"] == PACKAGE
@@ -386,138 +388,95 @@ def test_a_field_the_package_sets_comes_from_it_and_any_other_from_the_defaults(
 
 
 def test_each_field_of_a_roles_tools_is_merged_across_the_layers_on_its_own() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, NO_USER_ROLES, project({"reviewer": {"tools": {"workspace": "none"}}})
-    )
-    reviewer = resolved.roles["reviewer"]
+    merged = merge(project=project({"reviewer": {"tools": {"workspace": "none"}}}))
     shipped = PACKAGE_ROLES["reviewer"].tools
-    assert reviewer.tools == RoleTools(orbit=shipped.orbit, workspace="none", web=shipped.web)
-    layers = resolved.layers["reviewer"]
+    assert validate(merged)["reviewer"].tools == RoleTools(
+        orbit=shipped.orbit, workspace="none", web=shipped.web
+    )
+    layers = merged.layers["reviewer"]
     assert (layers["tools.orbit"], layers["tools.workspace"]) == (PACKAGE, PROJECT)
 
 
 def test_a_tools_field_a_role_leaves_to_its_default_comes_from_the_defaults() -> None:
     package = {"coder": Role(instructions="Code.", tools=RoleTools(workspace="shell"))}
-    layers = resolve_roles(package, NO_USER_ROLES, NO_PROJECT_ROLES).layers["coder"]
+    layers = merge_roles(package, NO_USER_ROLES, NO_PROJECT_ROLES).layers["coder"]
     assert (layers["tools.workspace"], layers["tools.web"]) == (PACKAGE, DEFAULT)
 
 
-def test_a_projects_tools_given_as_something_else_are_refused_as_given() -> None:
-    with pytest.raises(ConfigError, match=r"^roles\.coder\.tools: Input should be a valid"):
-        resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, project({"coder": {"tools": "all"}}))
-
-
 def test_a_projects_skills_replace_a_built_in_roles_whole() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, NO_USER_ROLES, project({"reviewer": {"skills": ["code-style"]}})
-    )
-    assert resolved.roles["reviewer"].skills == ("code-style",)
-    assert resolved.layers["reviewer"]["skills"] == PROJECT
+    merged = merge(project=project({"reviewer": {"skills": ["code-style"]}}))
+    assert validate(merged)["reviewer"].skills == ("code-style",)
+    assert merged.layers["reviewer"]["skills"] == PROJECT
 
 
 def test_the_packages_roles_run_on_claude() -> None:
-    resolved = resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, NO_PROJECT_ROLES)
-    assert {role.runtime for role in resolved.roles.values()} == {"claude"}
-    assert {layers["runtime"] for layers in resolved.layers.values()} == {PACKAGE}
+    merged = merge()
+    assert {table["runtime"] for table in merged.tables.values()} == {"claude"}
+    assert {layers["runtime"] for layers in merged.layers.values()} == {PACKAGE}
 
 
 def test_the_users_runtime_for_every_role_is_every_roles_runtime() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {"runtime": "claude"}}), NO_PROJECT_ROLES
-    )
-    assert {role.runtime for role in resolved.roles.values()} == {"claude"}
-    assert {layers["runtime"] for layers in resolved.layers.values()} == {USER}
+    merged = merge(user({"roles": {"runtime": "claude"}}))
+    assert {table["runtime"] for table in merged.tables.values()} == {"claude"}
+    assert {layers["runtime"] for layers in merged.layers.values()} == {USER}
 
 
 def test_the_projects_runtime_for_a_role_wins_over_the_users_for_every_role() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
-        user({"roles": {"runtime": "claude"}}),
-        project({"coder": {"runtime": "claude"}}),
+    merged = merge(
+        user({"roles": {"runtime": "claude"}}), project({"coder": {"runtime": "claude"}})
     )
-    assert resolved.layers["coder"]["runtime"] == PROJECT
-    assert resolved.layers["reviewer"]["runtime"] == USER
-
-
-def test_a_project_role_on_a_runtime_this_version_doesnt_know_is_refused() -> None:
-    with pytest.raises(ConfigError) as raised:
-        resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, project({"coder": {"runtime": "nope"}}))
-    assert str(raised.value) == (
-        'roles.coder.runtime = "nope": this version of orbit knows the runtimes claude, kiro.'
-    )
-
-
-def test_the_packages_roles_resolve_unchanged_against_claudes_capabilities() -> None:
-    resolved = resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, NO_PROJECT_ROLES, KNOWN_RULES)
-    assert resolved.roles == PACKAGE_ROLES
-
-
-@pytest.mark.usefixtures("limited_runtime")
-def test_a_resolved_role_asking_for_what_its_runtime_cant_do_is_refused() -> None:
-    every = user({"roles": {"effort": "high"}})
-    on_lite = project({"reviewer": {"runtime": "lite"}})
-    with pytest.raises(ConfigError) as raised:
-        resolve_roles(PACKAGE_ROLES, every, on_lite, KNOWN_RULES)
-    assert str(raised.value) == (
-        'roles.reviewer asks for effort "high", but its runtime lite accepts no effort setting.'
-    )
+    assert merged.layers["coder"]["runtime"] == PROJECT
+    assert merged.layers["reviewer"]["runtime"] == USER
 
 
 def test_the_user_configs_role_table_sets_that_roles_model() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {PLANNER: {"model": "opus"}}}), NO_PROJECT_ROLES
-    )
-    assert resolved.roles[PLANNER].model == "opus"
-    assert resolved.layers[PLANNER]["model"] == USER
-    assert resolved.roles["coder"].model is None
+    merged = merge(user({"roles": {PLANNER: {"model": "opus"}}}))
+    assert merged.tables[PLANNER]["model"] == "opus"
+    assert merged.layers[PLANNER]["model"] == USER
+    assert merged.tables["coder"]["model"] is None
 
 
 def test_the_projects_role_value_wins_over_the_users() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
+    merged = merge(
         user({"roles": {PLANNER: {"model": "opus", "effort": "high"}}}),
         project({PLANNER: {"model": "sonnet"}}),
     )
-    planner = resolved.roles[PLANNER]
-    assert (planner.model, resolved.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
-    assert (planner.effort, resolved.layers[PLANNER]["effort"]) == ("high", USER)
+    planner = merged.tables[PLANNER]
+    assert (planner["model"], merged.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
+    assert (planner["effort"], merged.layers[PLANNER]["effort"]) == ("high", USER)
 
 
 def test_the_users_value_for_every_role_wins_over_the_packages() -> None:
-    resolved = resolve_roles(PACKAGE_ROLES, user({"roles": {"model": "haiku"}}), NO_PROJECT_ROLES)
-    assert {role.model for role in resolved.roles.values()} == {"haiku"}
-    assert {layers["model"] for layers in resolved.layers.values()} == {USER}
+    merged = merge(user({"roles": {"model": "haiku"}}))
+    assert {table["model"] for table in merged.tables.values()} == {"haiku"}
+    assert {layers["model"] for layers in merged.layers.values()} == {USER}
 
 
 def test_the_users_value_for_one_role_wins_over_the_users_value_for_every_role() -> None:
     roles = {"model": "haiku", "effort": "low", "drift-reviewer": {"model": "opus"}}
-    resolved = resolve_roles(PACKAGE_ROLES, user({"roles": roles}), NO_PROJECT_ROLES)
-    reviewer = resolved.roles["drift-reviewer"]
-    assert (reviewer.model, reviewer.effort) == ("opus", "low")
-    assert resolved.roles["reviewer"].model == "haiku"
+    tables = merge(user({"roles": roles})).tables
+    reviewer = tables["drift-reviewer"]
+    assert (reviewer["model"], reviewer["effort"]) == ("opus", "low")
+    assert tables["reviewer"]["model"] == "haiku"
 
 
 def test_the_projects_role_value_wins_over_the_users_value_for_every_role() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
-        user({"roles": {"model": "haiku"}}),
-        project({"drift-reviewer": {"model": "opus"}}),
+    merged = merge(
+        user({"roles": {"model": "haiku"}}), project({"drift-reviewer": {"model": "opus"}})
     )
-    assert resolved.roles["drift-reviewer"].model == "opus"
-    assert resolved.layers["drift-reviewer"]["model"] == PROJECT
-    assert resolved.roles["coder"].model == "haiku"
+    assert merged.tables["drift-reviewer"]["model"] == "opus"
+    assert merged.layers["drift-reviewer"]["model"] == PROJECT
+    assert merged.tables["coder"]["model"] == "haiku"
 
 
 def test_a_role_the_project_adds_takes_the_users_fields_after_the_packages_roles() -> None:
     writer = {"instructions": "Write docs.", "verify": False}
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {"effort": "max"}}), project({"docs-writer": writer})
-    )
-    assert list(resolved.roles) == [*PACKAGE_ROLES, "docs-writer"]
-    assert resolved.roles["docs-writer"] == Role(
+    merged = merge(user({"roles": {"effort": "max"}}), project({"docs-writer": writer}))
+    assert list(merged.tables) == [*PACKAGE_ROLES, "docs-writer"]
+    assert validate(merged)["docs-writer"] == Role(
         instructions="Write docs.", verify=False, effort="max"
     )
-    layers = resolved.layers["docs-writer"]
+    layers = merged.layers["docs-writer"]
     assert (layers["instructions"], layers["effort"], layers["tools.orbit"]) == (
         PROJECT,
         USER,
@@ -527,34 +486,30 @@ def test_a_role_the_project_adds_takes_the_users_fields_after_the_packages_roles
 
 def test_a_personal_role_comes_after_the_packages_roles_and_before_the_projects() -> None:
     writer = {"instructions": "Write docs.", "verify": False}
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {"helper": HELPER}}), project({"docs-writer": writer})
-    )
-    assert list(resolved.roles) == [*PACKAGE_ROLES, "helper", "docs-writer"]
-    assert resolved.roles["helper"] == Role.model_validate(HELPER)
-    layers = resolved.layers["helper"]
+    merged = merge(user({"roles": {"helper": HELPER}}), project({"docs-writer": writer}))
+    assert list(merged.tables) == [*PACKAGE_ROLES, "helper", "docs-writer"]
+    assert validate(merged)["helper"] == Role.model_validate(HELPER)
+    layers = merged.layers["helper"]
     assert (layers["instructions"], layers["lane"], layers["tools.orbit"]) == (USER, USER, DEFAULT)
-    assert resolved.personal == {"helper"}
-    assert resolved.replaced == ()
+    assert merged.personal == {"helper"}
+    assert merged.replaced == ()
 
 
 def test_a_personal_role_takes_the_users_fields_for_every_role_beneath_its_own() -> None:
     roles = {"model": "haiku", "effort": "low", "helper": {**HELPER, "effort": "max"}}
-    resolved = resolve_roles(PACKAGE_ROLES, user({"roles": roles}), NO_PROJECT_ROLES)
-    helper = resolved.roles["helper"]
-    assert (helper.model, helper.effort) == ("haiku", "max")
-    assert resolved.layers["helper"]["model"] == USER
+    merged = merge(user({"roles": roles}))
+    helper = merged.tables["helper"]
+    assert (helper["model"], helper["effort"]) == ("haiku", "max")
+    assert merged.layers["helper"]["model"] == USER
 
 
 def test_a_project_role_of_a_personal_roles_name_replaces_it_entirely() -> None:
     roles = {"effort": "low", "helper": {**HELPER, "model": "opus"}}
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": roles}), project({"helper": {"instructions": "Ours."}})
-    )
-    assert resolved.roles["helper"] == Role(instructions="Ours.", effort="low")
-    assert resolved.layers["helper"]["instructions"] == PROJECT
-    assert list(resolved.roles) == [*PACKAGE_ROLES, "helper"]
-    assert (resolved.personal, resolved.replaced) == (frozenset(), ("helper",))
+    merged = merge(user({"roles": roles}), project({"helper": {"instructions": "Ours."}}))
+    assert validate(merged)["helper"] == Role(instructions="Ours.", effort="low")
+    assert merged.layers["helper"]["instructions"] == PROJECT
+    assert list(merged.tables) == [*PACKAGE_ROLES, "helper"]
+    assert (merged.personal, merged.replaced) == (frozenset(), ("helper",))
 
 
 def test_the_notice_of_a_replaced_personal_role_names_it() -> None:
@@ -582,41 +537,22 @@ def test_a_personal_role_breaking_a_rule_across_the_roles_is_a_personal_role_err
     helper: dict[str, object], problem: str
 ) -> None:
     with pytest.raises(PersonalRoleError) as raised:
-        resolve_roles(PACKAGE_ROLES, user({"roles": {"helper": helper}}), NO_PROJECT_ROLES)
+        check_personal(merge(user({"roles": {"helper": helper}})))
     assert str(raised.value) == problem
 
 
 def test_the_projects_own_clash_isnt_blamed_on_a_personal_role() -> None:
     clashing = {"instructions": "Audit.", "lane": "audit"}
-    resolved = resolve_roles(
-        PACKAGE_ROLES,
+    merged = merge(
         user({"roles": {"helper": {"instructions": "You help.", "lane": "helper"}}}),
         project({"auditor": clashing}),
     )
-    assert resolved.personal == {"helper"}
+    check_personal(merged)
+    assert merged.personal == {"helper"}
 
 
 def test_a_role_only_the_user_config_names_isnt_a_role() -> None:
-    resolved = resolve_roles(
-        PACKAGE_ROLES, user({"roles": {"ghost": {"model": "opus"}}}), NO_PROJECT_ROLES
-    )
-    assert "ghost" not in resolved.roles
-
-
-@pytest.mark.parametrize(
-    ("roles", "message"),
-    [
-        ({"coder": {"tools": {"orbit": ["launch_rockets"]}}}, "roles.coder.tools.orbit: "),
-        ({"coder": "everything"}, "roles.coder: "),
-        ({"new": {"tools": {"orbit": ["get_task"]}}}, "roles.new.instructions: "),
-        ({"qa.lead": {"instructions": "Lead."}}, f"roles.qa.lead: {ROLE_NAME_RULE}$"),
-    ],
-)
-def test_an_invalid_project_role_is_refused_naming_it_and_the_field(
-    roles: dict[str, object], message: str
-) -> None:
-    with pytest.raises(ConfigError, match=f"^{message}"):
-        resolve_roles(PACKAGE_ROLES, user({"roles": {"model": "haiku"}}), project(roles))
+    assert "ghost" not in merge(user({"roles": {"ghost": {"model": "opus"}}})).tables
 
 
 # A run's runtime
@@ -625,8 +561,7 @@ def test_an_invalid_project_role_is_refused_naming_it_and_the_field(
 def runtimes(user: UserRoles, project: ProjectRoles) -> dict[str, str]:
     """Each role's runtime, by name, as unvalidated merging resolves it from the package's
     roles, ``user`` and ``project``."""
-    merged = merge_roles(PACKAGE_ROLES, user, project)
-    return {name: table["runtime"] for name, table in merged.tables.items()}
+    return {name: table["runtime"] for name, table in merge(user, project).tables.items()}
 
 
 def test_a_runs_runtime_is_every_roles_runtime_over_the_packages() -> None:
@@ -659,71 +594,24 @@ def test_without_a_runs_runtime_the_users_roles_are_as_they_are() -> None:
     assert with_runtime(every, None) is every
 
 
-# Merging the roles without validating them
-
-
-def test_merged_roles_are_the_resolved_roles_tables_with_their_layers() -> None:
-    roles = {"model": "haiku", "helper": HELPER}
-    layers = (PACKAGE_ROLES, user({"roles": roles}), project({PLANNER: {"model": "opus"}}))
-    merged, resolved = merge_roles(*layers), resolve_roles(*layers)
-    assert {name: Role.model_validate(table) for name, table in merged.tables.items()} == (
-        resolved.roles
-    )
-    assert merged.layers == resolved.layers
-    assert (merged.personal, merged.replaced) == (resolved.personal, resolved.replaced)
+# What merging leaves to validation
 
 
 def test_merged_roles_keep_an_invalid_project_role_as_given() -> None:
     roles: dict[str, object] = {"coder": {"tools": ["launch_rockets"]}, "new": "everything"}
-    merged = merge_roles(PACKAGE_ROLES, NO_USER_ROLES, project(roles))
+    merged = merge(user({"roles": {"model": "haiku"}}), project(roles))
     assert merged.tables["coder"]["tools"] == ["launch_rockets"]
     assert merged.layers["coder"]["tools"] == PROJECT
     assert (merged.tables["new"], merged.layers["new"]) == ("everything", {})
 
 
-def test_a_merged_personal_role_breaking_a_rule_across_the_roles_is_a_personal_role_error() -> None:
-    helper = {"instructions": "You help.", "lane": "helper"}
-    merged = merge_roles(PACKAGE_ROLES, user({"roles": {"helper": helper}}), NO_PROJECT_ROLES)
-    with pytest.raises(PersonalRoleError, match=r"^roles: the enabled roles"):
-        check_personal(merged)
-
-
 def test_the_personal_roles_check_leaves_an_invalid_role_to_be_reported_with_the_rest() -> None:
     helper = {"instructions": "You help.", "lane": "helper"}
-    merged = merge_roles(
-        PACKAGE_ROLES,
+    merged = merge(
         user({"roles": {"helper": helper}}),
         project({"coder": {"tools": {"orbit": ["launch_rockets"]}}}),
     )
     check_personal(merged)
-
-
-TALKER: dict[str, object] = {
-    "instructions": "Talk.",
-    "conversation": True,
-    "tools": {"orbit": ["propose_task"]},
-    "verify": False,
-    "workspace": "checkout",
-    "lane": "talk",
-}
-
-
-def test_resolving_a_role_consulting_no_role_is_refused() -> None:
-    roles = {"talker": {**TALKER, "consults": ["nobody"]}}
-    with pytest.raises(PersonalRoleError, match=r"'talker'.*'nobody'"):
-        resolve_roles(PACKAGE_ROLES, user({"roles": roles}), NO_PROJECT_ROLES)
-
-
-def test_resolving_leaves_a_disabled_consulted_role_out() -> None:
-    roles = {"talker": {**TALKER, "consults": ["planner"]}, "planner": {"enabled": False}}
-    resolved = resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, project(roles))
-    assert resolved.roles["talker"].consults == ()
-
-
-def test_resolving_leaves_a_disabled_consulted_task_role_out() -> None:
-    roles = {"talker": {**TALKER, "consults": ["coder"]}, "coder": {"enabled": False}}
-    resolved = resolve_roles(PACKAGE_ROLES, NO_USER_ROLES, project(roles))
-    assert resolved.roles["talker"].consults == ()
 
 
 def test_the_user_configs_mcp_table_is_kept_as_given_for_merging_the_servers() -> None:

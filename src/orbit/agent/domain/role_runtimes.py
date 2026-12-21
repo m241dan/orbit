@@ -10,7 +10,6 @@ what its runtime can do.
 from collections.abc import Mapping, Sequence
 from typing import get_args
 
-from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import (
@@ -135,14 +134,6 @@ def _level_ask(
         return []
     shown = [each for each in levels if each in supported]
     return [(f'{setting} "{level}"', accepted(setting, shown))]
-
-
-def check_runtimes(roles: Mapping[str, Role], rules: RuntimeRules = UNCHECKED) -> None:
-    """Raise :class:`ConfigError` naming each of ``roles`` refused for its runtime, as
-    :func:`runtime_problems` says with ``rules``, on a line of its own, if any."""
-    problems = runtime_problems(roles, rules)
-    if problems:
-        raise ConfigError("\n".join(problems))
 
 
 def check_model(name: str, model: str | None, models: ModelAliases | None) -> None:

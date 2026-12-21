@@ -3,12 +3,10 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.role_runtimes import (
     capability_problems,
     check_model,
-    check_runtimes,
     check_settings,
     runtime_problems,
     runtime_roles,
@@ -43,23 +41,6 @@ def test_each_role_on_a_runtime_this_version_doesnt_know_is_a_runtime_problem() 
     assert runtime_problems(roles) == [
         'roles.coder.runtime = "nope": this version of orbit knows the runtimes claude, kiro.'
     ]
-
-
-def test_roles_refused_for_their_runtimes_raise_config_error_a_line_each() -> None:
-    roles = {
-        "coder": Role(instructions="Code.", runtime="nope"),
-        "helper": Role(instructions="Help.", runtime="other"),
-    }
-    with pytest.raises(ConfigError) as error:
-        check_runtimes(roles)
-    assert str(error.value) == (
-        'roles.coder.runtime = "nope": this version of orbit knows the runtimes claude, kiro.\n'
-        'roles.helper.runtime = "other": this version of orbit knows the runtimes claude, kiro.'
-    )
-
-
-def test_roles_their_runtimes_take_raise_nothing() -> None:
-    check_runtimes(BUILT_IN_ROLES, KNOWN_RULES)
 
 
 # What a role asks of its runtime

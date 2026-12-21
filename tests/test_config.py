@@ -672,6 +672,12 @@ def test_a_depth_orbit_doesnt_know_is_refused_when_the_users_depth_would_replace
     assert "'technical', 'behaviour', 'product', 'auto' or 'autonomous'" in str(raised.value)
 
 
+def test_a_project_planner_given_as_no_table_is_refused_as_before_under_the_users_depth() -> None:
+    user = load_user_roles({"roles": {PLANNER: {"depth": "product"}}}, USER, BUILT_IN_ROLES)
+    with pytest.raises(ConfigError, match=r"^roles\.planner: "):
+        load_layered({"roles": {PLANNER: 3}}, Package(BUILT_IN_ROLES), user)
+
+
 def test_the_users_depth_is_in_effect_over_a_valid_project_depth() -> None:
     user = load_user_roles({"roles": {PLANNER: {"depth": "product"}}}, USER, BUILT_IN_ROLES)
     data = {"roles": {PLANNER: {"depth": "technical"}}}
@@ -783,6 +789,25 @@ def test_a_project_role_problem_beside_a_personal_role_is_refused_with_the_rest(
         "fix_attempts",
         "roles.coder.tools.workspace",
     ]
+
+
+@pytest.mark.parametrize(
+    ("roles", "message"),
+    [
+        ({"coder": {"tools": {"orbit": ["launch_rockets"]}}}, "roles.coder.tools.orbit: "),
+        ({"coder": {"tools": "all"}}, "roles.coder.tools: Input should be a valid"),
+        ({"coder": "everything"}, "roles.coder: "),
+        ({"new": {"tools": {"orbit": ["get_task"]}}}, "roles.new.instructions: "),
+        ({"qa.lead": {"instructions": "Lead."}}, r"roles\.qa\.lead: a role's name is a plain name"),
+    ],
+)
+def test_an_invalid_project_role_is_refused_naming_it_and_the_field_over_the_users_fields(
+    roles: dict[str, object], message: str
+) -> None:
+    user = load_user_roles({"roles": {"model": "haiku"}}, USER, BUILT_IN_ROLES)
+    with pytest.raises(ConfigError, match=f"^{message}") as raised:
+        load_layered({"roles": roles}, Package(BUILT_IN_ROLES), user)
+    assert not isinstance(raised.value, UserConfigError)
 
 
 @pytest.mark.parametrize("key", ["personal", "notices"])

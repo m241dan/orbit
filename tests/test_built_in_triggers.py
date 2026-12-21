@@ -14,7 +14,6 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     finished_values,
     quote_diff,
-    review_prompt,
     review_values,
     tell_landed_since,
 )
@@ -268,60 +267,75 @@ DIFF = "Add the thing\n\ndiff --git a/x.py b/x.py\n+x = 1\n\n\n+y = 2\n"
 PENDING = ("Tidy the parser", "Speed up the tests")
 LANDED = LandedSince(subjects=("Fix the lexer", "Name the tokens"))
 LANDED_HEADING = "Landed since (check your findings against these):"
+QUEUED = "Tasks already queued (don't suggest these):\n- Tidy the parser\n- Speed up the tests"
 REVIEWS = {
-    "a commit": (ReviewJob(commits=(COMMIT,), round=0, batch=None), (), LandedSince()),
+    "a commit": (
+        ReviewJob(commits=(COMMIT,), round=0, batch=None),
+        (),
+        LandedSince(),
+        ("Review commit 0123456",),
+    ),
     "a commit with queued tasks and landings since": (
         ReviewJob(commits=(COMMIT,), round=0, batch=None),
         PENDING,
         LANDED,
+        (
+            "Review commit 0123456",
+            QUEUED,
+            f"{LANDED_HEADING}\n- Fix the lexer\n- Name the tokens",
+        ),
     ),
     "a batch with missing tasks": (
         ReviewJob(commits=("aaaaaaaaa", COMMIT), round=1, batch="batch-2", missing=("4", "7")),
         PENDING,
         LandedSince(),
+        (
+            "Review the 2 commits made for review batch-2",
+            "Task 4 of that review ended without landing a commit.",
+            "Task 7 of that review ended without landing a commit.",
+            QUEUED,
+        ),
     ),
     "a batch with a missing task and landings since": (
         ReviewJob(commits=(COMMIT,), round=2, batch="batch-3", missing=("9",)),
         (),
         LANDED,
+        (
+            "Review the 1 commits made for review batch-3",
+            "Task 9 of that review ended without landing a commit.",
+            f"{LANDED_HEADING}\n- Fix the lexer\n- Name the tokens",
+        ),
     ),
 }
-"""Reviews of commits by what they're told: each job, the titles queued and what landed since."""
-
-
-def lens_prompt(job: ReviewJob, diff: str, pending: tuple[str, ...], landed: LandedSince) -> str:
-    """Today's review prompt for ``job`` without its cap on suggestions, as a lens files none."""
-    prompt = review_prompt(job, diff, 5, pending, landed)
-    return prompt.replace("\n\nYou may make at most 5 suggestions.", "", 1)
+"""Reviews of commits by what they're told: each job, the titles queued, what landed since, and
+the paragraphs of its lens's task before the diff, which holds no cap on suggestions, as a lens
+files none."""
 
 
 @pytest.mark.parametrize("lens", LENSES)
 @pytest.mark.parametrize("case", list(REVIEWS))
-def test_each_lens_template_renders_todays_review_prompt_without_a_cap(
-    lens: str, case: str
-) -> None:
-    job, pending, landed = REVIEWS[case]
+def test_each_lens_template_renders_a_review_of_commits_without_a_cap(lens: str, case: str) -> None:
+    job, pending, landed, paragraphs = REVIEWS[case]
     values = quote_diff(review_values(job, 5, pending, landed), DIFF) | {
         "trigger": f"{lens}-review",
         "task": "3",
         "task_skills": "python",
     }
     rendered = render_template(template(f"{lens}-review"), values)
-    assert rendered == lens_prompt(job, DIFF, pending, landed)
-    assert "suggestions" not in rendered
+    assert rendered == "\n\n".join([*paragraphs, DIFF])
 
 
 @pytest.mark.parametrize("case", list(REVIEWS))
 @pytest.mark.parametrize("diff", [DIFF, f"\n+new\n\n{LANDED_HEADING}\n- x\n\n+more"])
 @pytest.mark.parametrize("listed", [(), ("Fix the lexer",)])
-def test_the_review_template_told_what_landed_as_it_starts_renders_todays_prompt(
+def test_the_review_template_told_what_landed_as_it_starts_lists_only_that(
     case: str, diff: str, listed: tuple[str, ...]
 ) -> None:
-    job, pending, landed = REVIEWS[case]
+    job, pending, landed, paragraphs = REVIEWS[case]
     queued = review_values(job, 5, pending, LandedSince(listed)) | {"trigger": "fit-review"}
     values = quote_diff(tell_landed_since(queued, landed.subjects), diff)
     rendered = render_template(template("fit-review"), values)
-    assert rendered == lens_prompt(job, diff, pending, landed)
+    assert rendered == "\n\n".join([*paragraphs, diff])
 
 
 FINDINGS = (
@@ -362,7 +376,7 @@ def test_the_merge_pass_template_leaves_out_empty_lists() -> None:
 
 SUPER = ReviewJob(commits=(COMMIT,), round=0, batch=None, whole=True)
 SUPER_REVIEWS = {
-    "the first": ((), LandedSince()),
+    "the first": ((), LandedSince(), ("Super review of the codebase at 0123456",)),
     "commits, changed files and a sample": (
         PENDING,
         LandedSince(
@@ -370,23 +384,41 @@ SUPER_REVIEWS = {
             files=("src/b.py", "src/a.py"),
             sampled=("src/c.py", "src/d.py"),
         ),
+        (
+            "Super review of the codebase at 0123456",
+            QUEUED,
+            "Commits since the last super review:\n- Fix the lexer\n- Name the tokens",
+            "Files they changed:\n- src/a.py\n- src/b.py",
+            "Sampled files (read these too):\n- src/c.py\n- src/d.py",
+        ),
     ),
-    "commits that changed no files, without a sample": ((), LandedSince(subjects=("Empty",))),
-    "only a sample": (PENDING, LandedSince(sampled=("src/c.py",))),
+    "commits that changed no files, without a sample": (
+        (),
+        LandedSince(subjects=("Empty",)),
+        (
+            "Super review of the codebase at 0123456",
+            "Commits since the last super review:\n- Empty",
+        ),
+    ),
+    "only a sample": (
+        PENDING,
+        LandedSince(sampled=("src/c.py",)),
+        (
+            "Super review of the codebase at 0123456",
+            QUEUED,
+            "Sampled files (read these too):\n- src/c.py",
+        ),
+    ),
 }
-"""Super reviews by what they're told: the titles queued and what landed since."""
+"""Super reviews by what they're told: the titles queued, what landed since, and the paragraphs
+of the task, which holds no cap on suggestions, as a lens files none."""
 
 
 @pytest.mark.parametrize("case", list(SUPER_REVIEWS))
-def test_the_super_review_template_renders_todays_super_review_prompt_without_a_cap(
-    case: str,
-) -> None:
-    pending, landed = SUPER_REVIEWS[case]
+def test_the_super_review_template_renders_a_super_review_without_a_cap(case: str) -> None:
+    pending, landed, paragraphs = SUPER_REVIEWS[case]
     values = review_values(SUPER, 10, pending, landed) | {"trigger": "super-review"}
-    rendered = render_template(template("super-review"), values)
-    prompt = review_prompt(SUPER, "", 10, pending, landed)
-    assert rendered == prompt.replace("\n\nYou may make at most 10 suggestions.", "", 1)
-    assert "suggestions" not in rendered
+    assert render_template(template("super-review"), values) == "\n\n".join(paragraphs)
 
 
 TESTS = VerificationStep("Tests", ("uv", "run", "pytest"))

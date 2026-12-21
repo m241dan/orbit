@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+- The backend's domain lost code only its tests called: `review_prompt`, which wrote a review's task beside the trigger templates that render it, `resolve_roles` with its `ResolvedRoles`, which merged and validated the roles beside `merge_roles` and `load_layered`, and `check_runtimes`, which only `resolve_roles` called. The tests that compared against them now pin the templates' text and `merge_roles`' tables. `_MIGRATIONS` lists only the versions whose records change as they're upgraded ([What a session holds](sessions/what-a-session-holds.md#format-versions)); a record of any other version is upgraded as it is, as before.
+
 - Importing a module of the backend's domain loads no layer above it ([The backend's code](development/backend.md)): the names `orbit.agent` gathered for its callers moved to `orbit.agent.api`, so the package imports nothing. `import orbit.agent.domain.board` took 1.3 s, loading the application, the adapters, the web servers and the MCP library, and takes 0.3 s.
 
 - The tests set up faster: a test's repository is copied from one made once a process, its directory is numbered by a count, and git runs no maintenance.

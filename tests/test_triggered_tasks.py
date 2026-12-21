@@ -16,8 +16,6 @@ from orbit.agent.domain.reviews import (
     DIFF_HELD,
     ReviewLimits,
     ReviewPlanner,
-    commit_review,
-    review_prompt,
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import CODER, REVIEWER, AgentStarted, Event, TaskSpec, TaskState
@@ -65,9 +63,11 @@ async def test_a_coder_task_landing_queues_the_review_it_always_had_from_the_rev
     None
 ):
     tasks = await ran("Add a flag.", reviewers=1)
-    coder, review = tasks
+    _, review = tasks
     assert (review.task.role, review.origin, review.task.skills) == (REVIEWER, "review", ())
-    assert review.task.prompt == review_prompt(commit_review(coder.id, "c1"), DIFF_HELD, 5, ())
+    assert review.task.prompt == (
+        f"Review commit c1\n\nYou may make at most 5 suggestions.\n\n{DIFF_HELD}"
+    )
 
 
 async def test_with_the_review_trigger_disabled_landed_work_is_not_reviewed() -> None:

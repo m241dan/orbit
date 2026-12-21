@@ -100,8 +100,8 @@ from `.orbit/config.toml`, which is read at startup as before.
 ## Format versions
 
 Each record carries a format version, 44 as orbit writes it now (`FORMAT_VERSION`). Older versions
-are upgraded as they're read, each by its step in `_MIGRATIONS` in `orbit.agent.domain.sessions`,
-whose comment tells what every version added. This lists only the early ones (version 2 added what
+are upgraded as they're read, each whose record changes by its step in `_MIGRATIONS` in
+`orbit.agent.domain.sessions`, whose comment tells what every version added. This lists only the early ones (version 2 added what
 the session spent, version 3 dropped the review planner's rounds, version 4 added why each task
 ended badly, version 5 the tasks each review reviews, version 6 the titles the review planner has
 suggested, version 7 the notes the planner is still to hear, version 8 the effort in the session's

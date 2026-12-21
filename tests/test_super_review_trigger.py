@@ -10,7 +10,7 @@ from typing import Any
 
 from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, Package, load_layered
-from orbit.agent.domain.reviews import ReviewJob, SuperReviewCount, review_prompt
+from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -105,16 +105,10 @@ def supers(tasks: list[TaskState]) -> list[TaskState]:
     return [state for state in tasks if state.task.role in SUPER_LENS_REVIEWERS]
 
 
-def whole(commit: str) -> ReviewJob:
-    """The super review of the codebase at ``commit``."""
-    return ReviewJob(commits=(commit,), round=0, batch=None, whole=True)
-
-
 def lens_prompt(commit: str) -> str:
-    """Today's super review prompt of the codebase at ``commit`` without its cap on
-    suggestions, as a lens files none."""
-    prompt = review_prompt(whole(commit), "", 10, ())
-    return prompt.replace("\n\nYou may make at most 10 suggestions.", "", 1)
+    """The super review's task of the codebase at ``commit``, with nothing queued, landed since
+    or sampled: its title alone, without a cap on suggestions, as a lens files none."""
+    return f"Super review of the codebase at {commit}"
 
 
 def described(tasks: list[TaskState]) -> list[tuple[str, str, str, str | None, str]]:

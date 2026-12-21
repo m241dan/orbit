@@ -27,7 +27,6 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewTemplate,
     commit_review,
-    review_prompt,
     review_values,
     set_review,
     word_unshown_diff,
@@ -406,7 +405,10 @@ async def test_review_rounds_reviews_the_review_due_and_books_its_task() -> None
     [task_id] = await engine.engine.landed(ended(), COMMIT, ReviewRound(job, booked.__setitem__))
     review = engine.board.get(task_id)
     assert (review.task.role, review.origin, review.queued_as) == (REVIEWER, "review", "review")
-    assert review.task.prompt == review_prompt(job, DIFF_HELD, 5, ["Make it faster."])
+    assert review.task.prompt == (
+        "Review commit c1abcde\n\nYou may make at most 5 suggestions.\n\n"
+        f"Tasks already queued (don't suggest these):\n- Make it faster.\n\n{DIFF_HELD}"
+    )
     assert review.task.skills == ("python",)  # Those of the task it reviews.
     assert list(booked) == [task_id]
     assert "diff" not in booked[task_id].values
@@ -759,7 +761,10 @@ async def test_a_batchs_review_fires_only_the_triggers_review_rounds_guards() ->
     [task_id] = await engine.engine.reviewed(ReviewRound(BATCH, booked.__setitem__))
     review = engine.board.get(task_id)
     assert review.origin == "review"
-    assert review.task.prompt == review_prompt(BATCH, DIFF_HELD, 5, ["Add tests"])
+    assert review.task.prompt == (
+        "Review the 2 commits made for review batch-1\n\nYou may make at most 5 suggestions.\n\n"
+        f"Tasks already queued (don't suggest these):\n- Add tests\n\n{DIFF_HELD}"
+    )
     assert list(booked) == [task_id]
     assert isinstance(engine.events[-1], TasksChanged)
 
@@ -948,10 +953,10 @@ async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_boo
     assert [(t.task.role, t.origin, t.queued_as) for t in reviews] == [
         (role, SUPER_REVIEW, "review") for role in SUPER_LENS_REVIEWERS
     ]
-    uncapped = review_prompt(WHOLE, "", 10, ["Make it faster."]).replace(
-        "\n\nYou may make at most 10 suggestions.", "", 1
-    )
-    assert {review.task.prompt for review in reviews} == {uncapped}
+    assert {review.task.prompt for review in reviews} == {
+        "Super review of the codebase at c1abcde\n\n"
+        "Tasks already queued (don't suggest these):\n- Make it faster."
+    }
     assert {review.task.skills for review in reviews} == {()}  # They review no particular task.
     assert list(booked) == list(queued)
     first, *others = booked.values()

@@ -108,9 +108,9 @@ def _without_rounds(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _unchanged(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 26, 32 or 33
-    ``record`` as it is: the next version only added fields that have defaults, or kept its
-    tasks elsewhere."""
+    """``record`` as it is, of a version :data:`_MIGRATIONS` has no step for: the next version
+    only added fields that have defaults, kept its tasks elsewhere, or changed nothing in the
+    record."""
     return record
 
 
@@ -424,50 +424,21 @@ def _find_changed_from(note: object) -> PlannerDepth | None:
 # can't read. Version 38 added the auto depth's state; an older record has none, as if no goal
 # were set. Version 42 added the task waiting for the habitat, which an older record has none
 # of. Version 44 added the paired work parked, which an older record has none of.
+#
+# Only the versions whose records change as they're upgraded have a step here; a record of any
+# other version is upgraded as it is (see :func:`_unchanged`).
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
-    3: _unchanged,
-    4: _unchanged,
-    5: _unchanged,
-    6: _unchanged,
-    7: _unchanged,
     8: _per_role,
     9: _on_claude,
-    10: _unchanged,
-    11: _unchanged,
-    12: _unchanged,
-    13: _unchanged,
-    14: _unchanged,
-    15: _unchanged,
-    16: _unchanged,
-    17: _unchanged,
     18: _origins_as_triggers,
-    19: _unchanged,
     20: _reviews_as_booked,
-    21: _unchanged,
-    22: _unchanged,
-    23: _unchanged,
     24: _merges_as_booked,
     25: _old_reviews_cancelled,
-    26: _unchanged,
     27: _levels_from_tool_access,
-    28: _unchanged,
-    29: _unchanged,
-    30: _unchanged,
     31: _with_last_task,
-    32: _unchanged,
-    33: _unchanged,
     34: _mark_pending_depth_note,
-    35: _unchanged,
-    36: _unchanged,
-    37: _unchanged,
-    38: _unchanged,
-    39: _unchanged,
-    40: _unchanged,
-    41: _unchanged,
-    42: _unchanged,
-    43: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -796,7 +767,7 @@ def _upgraded(data: dict[str, Any]) -> dict[str, Any] | Unreadable:
 
 def _migrated(record: dict[str, Any], old: int) -> dict[str, Any]:
     """``record``, of version ``old``, upgraded to the next version."""
-    return _MIGRATIONS[old](record) | {"version": old + 1}
+    return _MIGRATIONS.get(old, _unchanged)(record) | {"version": old + 1}
 
 
 def _first_problem(error: ValidationError) -> str:

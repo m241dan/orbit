@@ -278,11 +278,6 @@ def test_a_version_3_records_tasks_read_without_reasons() -> None:
     assert [(t.reason, t.reason_detail) for t in result.tasks] == [("", "")]
 
 
-def test_the_version_3_migration_leaves_the_record_as_it_is() -> None:
-    data: dict[str, Any] = {"tasks": [{"id": "1"}], "spent": {}}
-    assert sessions._MIGRATIONS[3](data) == data
-
-
 def test_a_version_4_records_reviews_read_without_the_tasks_they_review() -> None:
     batch = {"round": 1, "cap": 5, "tasks": ["2"], "commits": ["c2"]}
     reviews = {

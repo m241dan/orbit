@@ -20,10 +20,8 @@ from orbit.agent.domain.config_errors import (
     ConfigError,
     dotted,
     refuse_removed_tables,
-    validation_problems,
 )
 from orbit.agent.domain.role_lanes import role_clashes, with_enabled_consults
-from orbit.agent.domain.role_runtimes import check_runtimes
 from orbit.agent.domain.roles import (
     DEPTH_DESCRIPTION,
     ONLY_THE_PLANNER,
@@ -34,7 +32,7 @@ from orbit.agent.domain.roles import (
     find_depth_problems,
     old_tools_problems,
 )
-from orbit.agent.domain.runtimes import UNCHECKED, RuntimeRules, knows_runtime, unknown_runtime
+from orbit.agent.domain.runtimes import knows_runtime, unknown_runtime
 from orbit.protocol import PLANNER, Effort, PlannerDepth
 
 LayerName = Literal["default", "package", "user", "project"]
@@ -130,18 +128,6 @@ class ProjectRoles:
 
     layer: Layer
     roles: Mapping[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class ResolvedRoles:
-    """The ``roles`` resolved across the layers, and the ``layers`` each of their fields came
-    from, by role and field name; the names of the roles that are ``personal``, and of the
-    personal roles project roles ``replaced``, in order."""
-
-    roles: dict[str, Role]
-    layers: dict[str, dict[str, Layer]]
-    personal: frozenset[str]
-    replaced: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -362,12 +348,7 @@ class _Roles(BaseModel):
         return with_enabled_consults(roles)
 
 
-def resolve_roles(
-    package: Mapping[str, Role],
-    user: UserRoles,
-    project: ProjectRoles,
-    rules: RuntimeRules = UNCHECKED,
-) -> ResolvedRoles:
+def merge_roles(package: Mapping[str, Role], user: UserRoles, project: ProjectRoles) -> MergedRoles:
     """The ``package``'s roles, then the ``user``'s personal roles, then those ``project`` adds,
     each field resolved most specific first: the ``project``'s value, the ``user``'s value for
     the role (a personal role's own), the ``user``'s value for every role, the ``package``'s
@@ -375,26 +356,8 @@ def resolve_roles(
     role's ``merge`` is the default, which merges if it can, when the ``project`` changes its
     ``verify`` or ``workspace`` but not its ``merge``. A project role replaces a personal role of
     its name entirely; a role the ``user`` only sets fields bound to the machine for, and no
-    other layer has, isn't a role. Each role's model is held to the
-    models its runtime takes, and each enabled role to what its runtime can do, as ``rules``
-    say by runtime.
-
-    Raises :class:`ConfigError` naming the role and field if a role is invalid, or each role
-    whose runtime this version of orbit doesn't know, doesn't take its model or can't do what
-    it asks (see :func:`~orbit.agent.domain.role_runtimes.runtime_problems`), and
-    :class:`PersonalRoleError` if the personal roles break a rule across the roles that the
-    others keep.
-    """
-    merged = merge_roles(package, user, project)
-    roles = _validated(merged.tables)
-    check_runtimes(roles, rules)
-    _check_personal(roles, merged.personal)
-    return ResolvedRoles(roles, merged.layers, merged.personal, merged.replaced)
-
-
-def merge_roles(package: Mapping[str, Role], user: UserRoles, project: ProjectRoles) -> MergedRoles:
-    """The roles :func:`resolve_roles` resolves from the ``package``, ``user`` and ``project``,
-    left unvalidated so that a caller can validate them with the rest of its file.
+    other layer has, isn't a role. The roles are left unvalidated, so that a caller can validate
+    them with the rest of its file.
 
     Raises :class:`ConfigError` naming ``roles.planner.depth`` if the ``project`` gives the
     planner a depth it doesn't have that the ``user``'s depth replaces, which validating the
@@ -412,9 +375,9 @@ def merge_roles(package: Mapping[str, Role], user: UserRoles, project: ProjectRo
 
 
 def check_personal(merged: MergedRoles) -> None:
-    """Raise :class:`PersonalRoleError`, as :func:`resolve_roles` does, if the ``merged`` roles
-    are each valid but the personal ones among them break a rule across the roles that the
-    others keep. An invalid role is left for the caller to report with the rest of its file."""
+    """Raise :class:`PersonalRoleError` if the ``merged`` roles are each valid but the personal
+    ones among them break a rule across the roles that the others keep. An invalid role is left
+    for the caller to report with the rest of its file."""
     try:
         roles = _Roles.model_validate({"roles": merged.tables}).roles
     except ValidationError:
@@ -450,17 +413,6 @@ def _personal_in_effect(
     replaced = tuple(name for name in user.personal if name in project.roles)
     personal = {name: role for name, role in user.personal.items() if name not in replaced}
     return replace(user, personal=personal), replaced
-
-
-def _validated(data: dict[str, Any]) -> dict[str, Role]:
-    """The roles ``data`` describes, by name.
-
-    Raises :class:`ConfigError` naming the role and field if a role is invalid.
-    """
-    try:
-        return _Roles.model_validate({"roles": data}).roles
-    except ValidationError as exc:
-        raise ConfigError(validation_problems(exc)) from None
 
 
 def _check_personal(roles: Mapping[str, Role], personal: Collection[str]) -> None:
