@@ -29,8 +29,8 @@ firing it is then refused as an unknown trigger.
 A message to a disabled `planner`, or resetting its conversation, is refused (`planner is disabled
 in this project's configuration.`), as are adding a task in a disabled role, editing one into it or
 accepting a draft in it, naming the role, and `ctrl+r` while a task in one is still to run. Nothing
-runs such a task, which stays on the task list until you edit or remove it, and a failing startup
-check adds no draft while the `coder` is disabled. Nor can agents add coder tasks then: a
+runs such a task, which stays on the task list until you edit or remove it. Nor can agents add
+coder tasks while the `coder` is disabled: a
 reviewer's `suggest_task` and a conversational role's `propose_task` get an error reply naming the
 `coder` as disabled, adding nothing to the task list or the review's batch. A disabled `planner`'s
 settings can still be picked with `ctrl+o`, `ctrl+l` and `ctrl+y`, as new tasks start with its

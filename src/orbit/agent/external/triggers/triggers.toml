@@ -110,17 +110,6 @@ when = { review = "batch" }
 guards = ["review-rounds", "raised-finding"]
 tab = "review"
 
-[triggers.startup-check]
-on = "session_started"
-checks = "task-checks"
-when = { verification = "configured" }
-
-[triggers.startup-fix]
-on = "startup_check_failed"
-role = "coder"
-prompt = "startup-fix.md"
-draft = true
-
 [triggers.overview]
 on = "manual"
 role = "overview-writer"

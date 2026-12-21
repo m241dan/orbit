@@ -34,7 +34,15 @@ skips it as an event type it doesn't know, which loses nothing it would show (se
 ## Deprecated
 
 Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, to be removed at
-the next major `PROTOCOL_VERSION`. There are none: version 2 removed `OpenSession`,
+the next major `PROTOCOL_VERSION`. Version 6 deprecated one, `StartupChecked`: nothing sends it
+since the habitat's proof replaced the startup check, and it stays in `Event` so a session's log
+holding one still reads, and a frontend showing that log still shows it (see
+[Verification events](verification-events.md)). The `startup_check` kind of a session's
+`activity` isn't sent any more either; the value stays in its `Literal` until the next major
+version too, as removing a message or a `Literal`'s value needs one (see
+[Session state](session-state.md)).
+
+Version 2 removed `OpenSession`,
 `ListSessions` and `SessionsListed`, which version 1 deprecated, along with the `"default"`
 workspace id; `Attach` and `ActivateSession` replace `OpenSession`, and the `Catalog` and
 `SessionStateChanged` say what `SessionsListed` did.

@@ -10,8 +10,9 @@ The package's triggers aren't kept here: whoever builds them passes in the conte
 ``triggers.toml`` and the templates it names. A trigger fired by hand fires whatever its event:
 a review's, as :func:`is_review_trigger` says, as its review, and any other with ``manual`` raised
 for it alone. A trigger that runs a
-named set fires on any event, and one that runs the task checks only on ``session_started``, as the
-startup check.
+named set fires on any event, and one that names the task checks only on ``session_started``, as
+the startup check did before the habitat's proof replaced it; a config still naming the startup
+check's event is told it was removed.
 """
 
 import re
@@ -30,7 +31,12 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.code_changes import changes_code
-from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
+from orbit.agent.domain.config_errors import (
+    PROOF_CHECKS,
+    ConfigError,
+    removal_error,
+    validation_problems,
+)
 from orbit.agent.domain.cron import cron_problem
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
 from orbit.agent.domain.path_globs import (
@@ -61,16 +67,15 @@ EventName = Literal[
     "task_landed",
     "task_finished",
     "commits",
-    "startup_check_failed",
     "manual",
     "reviews_finished",
     "set_finished",
     "schedule",
 ]
 """What a trigger fires on: orbit opening a workspace with its session, a task's work landing, a
-task finishing, landings counted up to a trigger's ``every``, a step of the startup check
-failing, the user firing it, every finding role's task of a review having ended, a run of a
-named set ending, or its ``cron`` expression coming due."""
+task finishing, landings counted up to a trigger's ``every``, the user firing it, every finding
+role's task of a review having ended, a run of a named set ending, or its ``cron`` expression
+coming due."""
 
 GuardName = Literal[
     "review-rounds",
@@ -118,9 +123,13 @@ SET_STATUSES: tuple[str, ...] = get_args(SetStatus)
 """The values of ``set_finished``'s ``status`` field, in order."""
 
 SESSION_STARTED = "session_started"
-STARTUP_CHECK_FAILED = "startup_check_failed"
-"""The events of opening a workspace: orbit opening it with its session, the only event a
-trigger that runs the task checks fires on, and a step of the startup check failing."""
+"""The event of orbit opening a workspace with its session, the only event a trigger that runs
+the task checks fires on."""
+
+REMOVED_EVENTS: Mapping[str, str] = {"startup_check_failed": PROOF_CHECKS}
+"""The events orbit no longer raises, by name, each with what a config whose trigger fires on it
+is told to do instead: a step of the startup check failing went with the startup check, which
+the habitat's proof replaced."""
 
 GATE = "gate"
 """What a trigger's ``checks`` called the task checks before they had their name, read as
@@ -223,7 +232,6 @@ EVENTS: Mapping[str, Event] = {
             ALL_CONCEPTS,
         ),
     ),
-    STARTUP_CHECK_FAILED: Event(("step",), (TRIGGER_VARIABLE, "step", "output")),
     MANUAL: Event((), (TRIGGER_VARIABLE, "checks")),
     REVIEWS_FINISHED: Event(
         ("findings", "review"),
@@ -257,8 +265,8 @@ WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
 }
 """The values each event gives the ``when`` fields orbit fixes them for, by event and field
 name. Besides these, :data:`ROLE_FIELD`'s are the roles, and ``origin``, ``task_finished``'s
-``status``, ``step`` and ``set`` take any value: origins include trigger names, steps are the
-project's own, and a set may be renamed, so a ``set`` no set has simply never matches."""
+``status`` and ``set`` take any value: origins include trigger names, and a set may be renamed,
+so a ``set`` no set has simply never matches."""
 
 REMOVED_WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
     SESSION_STARTED: {"verification": ("off",)},
@@ -406,6 +414,31 @@ def _refuse_unknown_event(on: object) -> object:
             "trigger_event", f"{on} isn't an event; the events are {', '.join(EVENT_NAMES)}."
         )
     return on
+
+
+def refuse_removed_events(triggers: object) -> None:
+    """Raise :class:`ConfigError` naming each trigger of ``triggers``, a config file's
+    ``[triggers]`` table, if it is one, that fires ``on`` an event of :data:`REMOVED_EVENTS`,
+    on a line of its own, as :func:`removal_error` says, at
+    ``triggers.<name>.on = "<event>"``, if one does."""
+    removed = [
+        removal_error(f'triggers.{name}.on = "{on}"', REMOVED_EVENTS[on])
+        for name, on in _list_events(triggers)
+        if on in REMOVED_EVENTS
+    ]
+    if removed:
+        raise ConfigError("\n".join(removed))
+
+
+def _list_events(triggers: object) -> list[tuple[str, str]]:
+    """Each trigger of ``triggers``, a config file's ``[triggers]`` table, if it is one, that
+    sets ``on`` to a name, with that name."""
+    tables = triggers.items() if isinstance(triggers, dict) else ()
+    return [
+        (str(name), on)
+        for name, table in tables
+        if isinstance(table, dict) and isinstance(on := table.get("on"), str)
+    ]
 
 
 def _strings(value: object) -> list[str]:
@@ -798,7 +831,6 @@ FIRING_PHRASES: Mapping[str, str] = {
     SESSION_STARTED: "when orbit opens",
     TASK_LANDED: "when a task lands",
     TASK_FINISHED: "when a task finishes",
-    STARTUP_CHECK_FAILED: "when the startup check fails",
     MANUAL: "by hand",
     REVIEWS_FINISHED: "when a review's lenses have finished",
     SET_FINISHED: "when a set finishes",
@@ -1100,8 +1132,8 @@ def takes(when: Mapping[str, str | tuple[str, ...]], fields: Mapping[str, str]) 
 
 def _acts(trigger: Trigger, event: str, roles: Collection[str]) -> bool:
     """Whether ``trigger`` does something on the event named ``event``: queues a task for one of
-    ``roles``, runs a named set, on any event, or runs the task checks, only on
-    ``session_started``, as the startup check."""
+    ``roles``, runs a named set, on any event, or names the task checks, only on
+    ``session_started``, as the startup check did."""
     if trigger.checks is None:
         return _queues_for(trigger, roles)
     return trigger.checks != TASK_CHECKS or event == SESSION_STARTED
@@ -1216,7 +1248,7 @@ def restart_counts(counts: Mapping[str, int], fired: Iterable[str]) -> dict[str,
 def fires_by_hand(trigger: Trigger, roles: Collection[str]) -> bool:
     """Whether ``trigger`` fires when it's fired by hand, with ``roles`` the enabled roles: if
     it's enabled and queues a task for one of them or runs a named set, whatever its ``when``
-    and guards. The task checks run only as the startup check, so not by hand."""
+    and guards. The task checks ran only as the startup check, so not by hand."""
     acts = _queues_for(trigger, roles) or trigger.checks not in (None, TASK_CHECKS)
     return trigger.enabled and acts
 

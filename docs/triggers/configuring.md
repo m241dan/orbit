@@ -67,11 +67,14 @@ missing.`), a `findings` other than `some` or `none`, or a `review` other than `
 `super` or `set` on `reviews_finished`, or other than `commit` or `batch` on `task_landed`
 (`triggers.tidy-up.when: nothing isn't a value of review; its values are commit, batch.`), or a
 `status` other than `passed` or `failed` on `set_finished` (`triggers.mutation-report.when: maybe
-isn't a value of status; its values are passed, failed.`), while `origin`, `step`,
+isn't a value of status; its values are passed, failed.`), while `origin`,
 `task_finished`'s `status` and `set_finished`'s `set` take any value: a `set` naming no set, as
 after a rename, simply never matches. `verification = "off"`, which only `--no-verify` gave before
 it was removed, is refused as removed (`triggers.tidy-up.when.verification = "off" was removed:
-set up verification with the planner.`). The `tab`, `place`, `paths` and `cron` fields' refusals
+set up verification with the planner.`). A trigger on `startup_check_failed`, the event the
+startup check raised before the habitat's proof replaced it, is refused as removed likewise, as
+are the `[triggers.startup-check]` and `[triggers.startup-fix]` tables (see
+[The startup check](../verification/startup-check.md)). The `tab`, `place`, `paths` and `cron` fields' refusals
 are with their fields (see [A trigger's fields](fields.md), [Path filters](paths.md) and
 [Scheduled triggers](schedules.md)).
 

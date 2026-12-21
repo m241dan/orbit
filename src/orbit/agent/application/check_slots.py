@@ -1,5 +1,5 @@
 """How many check runs go at once across the workspaces a control plane serves: a task's
-verification, an agent's ``run_check``, a startup check or a named set's run each takes a slot for
+verification, an agent's ``run_check``, a habitat's proof or a named set's run each takes a slot for
 its whole run, setup included, and gives it back however it ends, and while every slot is taken
 it waits in line, behind those that asked before it, as coders do for theirs. Holding its slot,
 it passes the memory gate before it runs, then, while habitats are enabled, holds its container's
@@ -17,7 +17,7 @@ from orbit.agent.domain.memory import Memory
 from orbit.execution.slots import Seat, Slots
 
 BACKGROUND = ""
-"""The session of the check runs no session owns, the startup check and the sets' runs, so
+"""The session of the check runs no session owns, the habitat's proof and the sets' runs, so
 switching sessions leaves their places in line, and a session's wait doesn't count them."""
 
 

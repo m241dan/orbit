@@ -150,7 +150,7 @@
       "type": "object"
     },
     "AddWorkspace": {
-      "description": "Serve the workspace at ``path``, or a clone of the repository at ``url``; exactly one is\ngiven, else it's refused with ``invalid``. A control-plane command: its envelope's\n``workspace`` is ``null``; a local orbit, which serves its own repository alone, refuses it\nwith ``invalid``.\n\n``path`` is an absolute path on the server's host to a directory: a repository's top level,\nwhich a path inside it stands for, or a plain directory. It's registered, or found by its\npath, opens its most recently active session, takes its lock and runs its startup check, and\na ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;\nrefused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's\nnothing at.\n\n``url`` is an ``https://``, ``ssh://`` or ``file://`` URL, a scp-style ``user@host:path`` or\nan absolute path on the server's host; anything else is refused with ``invalid``, and a URL\nalready being cloned with ``busy``. It's accepted at once and cloned in the background into\nthe server's clone directory, with ``WorkspaceCloning`` events reporting git's progress; the\nclone is then served as one added by its path is, and a ``Catalog`` listing it follows, or\na control-plane ``ErrorOccurred`` coded ``git_failed`` gives git's message.",
+      "description": "Serve the workspace at ``path``, or a clone of the repository at ``url``; exactly one is\ngiven, else it's refused with ``invalid``. A control-plane command: its envelope's\n``workspace`` is ``null``; a local orbit, which serves its own repository alone, refuses it\nwith ``invalid``.\n\n``path`` is an absolute path on the server's host to a directory: a repository's top level,\nwhich a path inside it stands for, or a plain directory. It's registered, or found by its\npath, opens its most recently active session and takes its lock, and\na ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;\nrefused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's\nnothing at.\n\n``url`` is an ``https://``, ``ssh://`` or ``file://`` URL, a scp-style ``user@host:path`` or\nan absolute path on the server's host; anything else is refused with ``invalid``, and a URL\nalready being cloned with ``busy``. It's accepted at once and cloned in the background into\nthe server's clone directory, with ``WorkspaceCloning`` events reporting git's progress; the\nclone is then served as one added by its path is, and a ``Catalog`` listing it follows, or\na control-plane ``ErrorOccurred`` coded ``git_failed`` gives git's message.",
       "properties": {
         "path": {
           "anyOf": [
@@ -4598,7 +4598,7 @@
       "type": "object"
     },
     "StartupChecked": {
-      "description": "The verification steps ran once on the base commit at startup. Unless they all\n``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.",
+      "description": "Deprecated: nothing sends it now, as the habitat's proof replaced the startup check, and\nit stays until the next major version so a log holding one still reads.\n\nThe verification steps ran once on the base commit at startup. Unless they all\n``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.",
       "properties": {
         "output": {
           "default": "",
@@ -5665,7 +5665,7 @@
       "type": "object"
     },
     "VerificationChanged": {
-      "description": "The verification steps and their progress, sent on connect and after every change.\n\nNot sent when no steps are configured. ``title`` names what the steps are checking when\nit isn't the current task, such as the startup check; the panel shows it as a heading.\n``output`` is the failing step's output, trimmed, when they're a named set's and its run\nfailed; empty otherwise.",
+      "description": "The verification steps and their progress, sent on connect and after every change.\n\nNot sent when no steps are configured. ``title`` names what the steps are checking when\nit isn't the current task, such as a named set; the panel shows it as a heading.\n``output`` is the failing step's output, trimmed, when they're a named set's and its run\nfailed; empty otherwise.",
       "properties": {
         "output": {
           "default": "",

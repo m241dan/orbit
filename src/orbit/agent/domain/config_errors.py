@@ -2,7 +2,7 @@
 wrong with it."""
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Final
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -14,23 +14,37 @@ KEY_PROBLEM = "[key]"
 """What pydantic puts after a table's key in the location of a problem with the key itself."""
 
 
-REMOVED_TABLES = (
-    ("roles", "configurator"),
-    ("triggers", "configure-checks"),
-    ("triggers", "set-up-verification"),
+PLANNER_SETS_UP: Final = "set up verification with the planner."
+"""What a config naming something that setting up verification with the planner replaced is
+told to do instead."""
+
+PROOF_CHECKS: Final = (
+    "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
+    " config.toml."
 )
-"""The tables orbit no longer takes, as setting up verification with the planner replaced them,
-each by its top-level table and its name."""
+"""What a config naming a trigger or an event of the startup check, which the habitat's proof
+replaced, is told to do instead."""
+
+REMOVED_TABLES: Mapping[tuple[str, str], str] = {
+    ("roles", "configurator"): PLANNER_SETS_UP,
+    ("triggers", "configure-checks"): PLANNER_SETS_UP,
+    ("triggers", "set-up-verification"): PLANNER_SETS_UP,
+    ("triggers", "startup-check"): PROOF_CHECKS,
+    ("triggers", "startup-fix"): PROOF_CHECKS,
+}
+"""The tables orbit no longer takes, each by its top-level table and its name, with what a
+config setting it is told to do instead: setting up verification with the planner replaced the
+configurator and its triggers, and the habitat's proof the startup check and its fix."""
 
 
 class ConfigError(ValueError):
     """The configuration is invalid; the message says where and why, on one line per problem."""
 
 
-def removal_error(key: str) -> str:
-    """The config error for ``key``, a name orbit no longer takes, as setting up verification
-    with the planner replaced it."""
-    return f"{key} was removed: set up verification with the planner."
+def removal_error(key: str, instead: str = PLANNER_SETS_UP) -> str:
+    """The config error for ``key``, a name orbit no longer takes, saying what to do
+    ``instead``: by default, set up verification with the planner, which replaced it."""
+    return f"{key} was removed: {instead}"
 
 
 def refuse_removed_tables(data: Mapping[str, object]) -> None:
@@ -38,8 +52,8 @@ def refuse_removed_tables(data: Mapping[str, object]) -> None:
     config file's contents, sets, on a line of its own, as :func:`removal_error` says, if it
     sets one."""
     removed = [
-        removal_error(f"{table}.{name}")
-        for table, name in REMOVED_TABLES
+        removal_error(f"{table}.{name}", instead)
+        for (table, name), instead in REMOVED_TABLES.items()
         if _sets_table(data.get(table), name)
     ]
     if removed:

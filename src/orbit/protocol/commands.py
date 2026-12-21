@@ -268,7 +268,7 @@ class AddWorkspace(_Message):
 
     ``path`` is an absolute path on the server's host to a directory: a repository's top level,
     which a path inside it stands for, or a plain directory. It's registered, or found by its
-    path, opens its most recently active session, takes its lock and runs its startup check, and
+    path, opens its most recently active session and takes its lock, and
     a ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;
     refused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's
     nothing at.

@@ -68,7 +68,6 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "task_landed",
         "task_finished",
         "commits",
-        "startup_check_failed",
         "manual",
         "reviews_finished",
         "set_finished",
@@ -79,7 +78,6 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "task_landed": ("role", "origin", "review"),
         "task_finished": ("role", "origin", "status"),
         "commits": ("role", "origin"),
-        "startup_check_failed": ("step",),
         "manual": (),
         "reviews_finished": ("findings", "review"),
         "set_finished": ("set", "status"),
@@ -127,7 +125,6 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "concept_sample",
             "all_concepts",
         ),
-        "startup_check_failed": ("trigger", "step", "output"),
         "manual": ("trigger", "checks"),
         "reviews_finished": (
             "trigger",
@@ -220,8 +217,7 @@ def test_every_field_has_a_description() -> None:
         (
             {"on": "landed"},
             "triggers.x.on: landed isn't an event; the events are session_started, task_landed,"
-            " task_finished, commits, startup_check_failed, manual, reviews_finished,"
-            " set_finished, schedule.",
+            " task_finished, commits, manual, reviews_finished, set_finished, schedule.",
         ),
         (
             {"on": "commits", "guards": ["review-rounds", "nightly"]},
@@ -518,11 +514,6 @@ def test_the_roles_are_taken_in_when() -> None:
     check_triggers({"x": Trigger(on="task_finished", checks="gate", when=when)}, ROLES)
 
 
-def test_a_step_in_when_is_the_projects_own_and_taken() -> None:
-    trigger = Trigger(on="startup_check_failed", role="coder", prompt="Fix", when={"step": "Lint"})
-    check_triggers({"x": trigger}, ROLES)
-
-
 def test_each_unknown_value_in_when_is_refused_after_the_other_problems() -> None:
     trigger = Trigger(
         on="task_landed",
@@ -551,12 +542,12 @@ def test_a_variable_its_event_doesnt_give_is_refused_naming_it_and_the_variables
 
 
 def test_each_unknown_variable_is_refused_once() -> None:
-    message = problems(on="startup_check_failed", role="coder", prompt="{a} {b} {a} {step}")
+    message = problems(on="set_finished", role="coder", prompt="{a} {b} {a} {set}")
     assert message.splitlines() == [
-        "triggers.x.prompt: {a} isn't a variable of startup_check_failed; its variables are"
-        " {trigger}, {step}, {output}.",
-        "triggers.x.prompt: {b} isn't a variable of startup_check_failed; its variables are"
-        " {trigger}, {step}, {output}.",
+        "triggers.x.prompt: {a} isn't a variable of set_finished; its variables are"
+        " {trigger}, {set}, {status}, {commit}, {output}.",
+        "triggers.x.prompt: {b} isn't a variable of set_finished; its variables are"
+        " {trigger}, {set}, {status}, {commit}, {output}.",
     ]
 
 

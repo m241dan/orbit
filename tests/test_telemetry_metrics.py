@@ -327,9 +327,7 @@ def test_counts_that_arent_numbers_are_not_recorded(recorded: Recorded) -> None:
     assert recorded.metrics() == []
 
 
-@pytest.mark.parametrize(
-    "name", ["orbit.command", "orbit.task.run", "orbit.agent.request", "orbit.startup_check"]
-)
+@pytest.mark.parametrize("name", ["orbit.command", "orbit.task.run", "orbit.agent.request"])
 def test_other_spans_record_nothing(recorded: Recorded, name: str) -> None:
     recorded.end(name, {"orbit.role": "coder", "gen_ai.usage.input_tokens": 5})
 

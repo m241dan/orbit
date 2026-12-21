@@ -167,13 +167,12 @@ async def test_a_schedule_triggers_task_is_queued_at_its_time() -> None:
 async def test_a_schedule_runs_its_set_at_its_time_and_again_at_the_next() -> None:
     steps = Steps(True, True)
     clock = FakeScheduleClock(TUESDAY_MORNING)
-    off = TRIGGERS["startup-check"].model_copy(update={"enabled": False})
     session = scheduled(
         clock,
         FakeStore(),
         verification=checking((), steps),
         sets=(CheckSet("mutation", (MUTATION,)),),
-        triggers={**TRIGGERS, "startup-check": off, "nightly": NIGHTLY_MUTATION},
+        triggers={**TRIGGERS, "nightly": NIGHTLY_MUTATION},
     )
     await greeted(session)
     await clock.parked()

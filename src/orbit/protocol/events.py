@@ -200,7 +200,7 @@ class VerificationChanged(_Message):
     """The verification steps and their progress, sent on connect and after every change.
 
     Not sent when no steps are configured. ``title`` names what the steps are checking when
-    it isn't the current task, such as the startup check; the panel shows it as a heading.
+    it isn't the current task, such as a named set; the panel shows it as a heading.
     ``output`` is the failing step's output, trimmed, when they're a named set's and its run
     failed; empty otherwise.
     """
@@ -212,8 +212,12 @@ class VerificationChanged(_Message):
 
 
 class StartupChecked(_Message):
-    """The verification steps ran once on the base commit at startup. Unless they all
-    ``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added."""
+    """Deprecated: nothing sends it now, as the habitat's proof replaced the startup check, and
+    it stays until the next major version so a log holding one still reads.
+
+    The verification steps ran once on the base commit at startup. Unless they all
+    ``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.
+    """
 
     type: Literal["startup_checked"] = "startup_checked"
     passed: bool

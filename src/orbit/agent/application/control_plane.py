@@ -357,7 +357,7 @@ class ControlPlane:
     control plane's coder slots across every workspace served: as many run at once as
     :meth:`cap_coders` allows, any number until it's called, and the others wait in line, first
     come, first served, each session's state saying where. Check runs share its check slots
-    likewise: a task's verification, an agent's ``run_check``, a startup check or a named set's
+    likewise: a task's verification, an agent's ``run_check``, a habitat's proof or a named set's
     run each takes one for its whole run, as many at once as :meth:`cap_checks` allows, any
     number until it's called. Holding its slot, a coder or a check run passes the memory gate:
     while less memory is free, as ``free_memory`` reads it, than :meth:`gate_memory` asks,

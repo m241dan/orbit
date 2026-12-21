@@ -1,6 +1,6 @@
 """A conversational role working in a copy: its copy is made at its conversation's first turn
 and reused by the turns after it, across a switch of session and a restart; a reset removes it,
-and the startup check removes the copies past their role's TTL and those left over."""
+and starting up removes the copies past their role's TTL and those left over."""
 
 from datetime import datetime, timedelta
 

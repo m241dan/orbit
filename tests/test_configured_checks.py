@@ -70,7 +70,7 @@ def test_the_machine_line_follows_a_blank_line_when_anything_of_the_machine_is_k
 
 def test_with_steps_in_sets_each_set_is_named_with_its_steps_triggers_and_holds() -> None:
     triggers = {
-        "startup-check": Trigger(on="session_started", checks=TASK_CHECKS),
+        "at-open": Trigger(on="session_started", checks=TASK_CHECKS),  # Runs nothing: unsaid.
         "mutation": checks_trigger("slow"),
         "bench": Trigger(on="manual", checks="perf", manual=True, label="Bench"),
         "look": Trigger(on="task_landed", role="reviewer", prompt="Look"),
@@ -79,7 +79,7 @@ def test_with_steps_in_sets_each_set_is_named_with_its_steps_triggers_and_holds(
         ConfiguredChecks((LINT, TESTS), (SLOW, PERF), SETUP, triggers)
     ) == (
         "Configured now (build on these):\n\n"
-        "Task checks: every task, when orbit opens\n- Lint: ruff check\n- Tests: pytest\n\n"
+        "Task checks: every task\n- Lint: ruff check\n- Tests: pytest\n\n"
         "Set slow: every 10 commits, holds merges\n- mutation: mutmut run\n\n"
         "Set perf: by hand, reports\n- bench: pytest benchmarks\n\n"
         "Setup: uv sync (again when uv.lock changes)"
@@ -106,7 +106,6 @@ def test_each_trigger_running_a_set_is_named_in_its_order() -> None:
         ({"on": "session_started"}, "when orbit opens"),
         ({"on": "task_landed"}, "when a task lands"),
         ({"on": "task_finished"}, "when a task finishes"),
-        ({"on": "startup_check_failed"}, "when the startup check fails"),
         ({"on": "reviews_finished"}, "when a review's lenses have finished"),
         ({"on": "set_finished"}, "when a set finishes"),
         ({"on": "manual", "manual": True, "label": "Run"}, "by hand"),

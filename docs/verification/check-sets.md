@@ -33,8 +33,8 @@ holds_merges = true
 
 `holds_merges` says whether the set's failure holds merges until a fix lands (see
 [Merge holds](merge-holds.md)); left out, it only reports. A set's name is a plain name (letters,
-digits, `-` and `_`) other than `task-checks`, which names the task checks, as the shipped
-`startup-check` trigger's `checks = "task-checks"` does. A `[verification.sets.<name>]` table for a
+digits, `-` and `_`) other than `task-checks`, which names the task checks in a trigger's `checks`, where it runs
+nothing now (see [The startup check](startup-check.md)). A `[verification.sets.<name>]` table for a
 set no step is in, and a trigger whose `checks` names neither `task-checks` nor a set a step is in,
 are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
 the workspace opens (`The set mutation has no trigger, so it never runs.`).

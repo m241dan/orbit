@@ -1,13 +1,30 @@
-"""The deprecated messages: listed, documented, and gone by the next major protocol version."""
+"""The deprecated messages: listed, documented, still read from a log, and gone by the next major
+protocol version."""
 
 from typing import Any, get_args
 
 import orbit.protocol
-from orbit.protocol import DEPRECATED_MESSAGES, PROTOCOL_VERSION, Command, Event
+from orbit.protocol import (
+    DEPRECATED_MESSAGES,
+    PROTOCOL_VERSION,
+    Command,
+    Event,
+    EventEnvelope,
+    StartupChecked,
+    decode_event,
+    encode,
+)
 from tests.protocol_docs import find_section, read_concept
 
-DEPRECATED_IN_VERSION = 2
+DEPRECATED_IN_VERSION = 6
 """The protocol version the messages in ``DEPRECATED_MESSAGES`` were deprecated in."""
+
+LOGGED_STARTUP_CHECK = (
+    '{"workspace":"w1","traceparent":null,"tracestate":null,"seq":7,"session":"s1","payload":'
+    '{"type":"startup_checked","passed":false,"step":"Lint","output":"E501"}}'
+)
+"""A failed startup check's event, as a session's log holds one written before the habitat's
+proof replaced the startup check."""
 
 
 def members(union: Any) -> set[type]:
@@ -15,8 +32,15 @@ def members(union: Any) -> set[type]:
     return set(get_args(get_args(union)[0]))
 
 
-def test_nothing_is_deprecated_in_protocol_version_2() -> None:
-    assert DEPRECATED_MESSAGES == ()
+def test_version_6_deprecated_the_startup_checks_event() -> None:
+    assert (StartupChecked,) == DEPRECATED_MESSAGES
+
+
+def test_a_deprecated_event_a_log_holds_still_reads_and_is_written_as_it_was() -> None:
+    envelope = decode_event(LOGGED_STARTUP_CHECK)
+    assert isinstance(envelope, EventEnvelope)
+    assert envelope.payload == StartupChecked(passed=False, step="Lint", output="E501")
+    assert encode(envelope) == LOGGED_STARTUP_CHECK
 
 
 def test_version_2_removed_the_old_session_commands_and_listing() -> None:

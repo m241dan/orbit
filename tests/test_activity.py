@@ -62,10 +62,10 @@ def test_several_at_once_refuse_with_the_first_in_order(activity: Activity, refu
         (Activity(tasks=True, answering=PLANNING), Running.TASKS),
         (Activity(review=True, answering=PLANNING), Running.REVIEW),
         (Activity(lane_tasks=("4",), answering=PLANNING), Running.LANES),
-        (Activity(startup_check=True), None),
+        (Activity(), None),
     ],
 )
-def test_the_first_running_kind_is_in_order_and_ignores_the_startup_check(
+def test_the_first_running_kind_is_in_order_and_none_when_idle(
     activity: Activity, kind: Running | None
 ) -> None:
     assert first_running(activity) is kind
@@ -80,7 +80,7 @@ def test_the_first_running_kind_is_in_order_and_ignores_the_startup_check(
         (Activity(tasks=True, review=True, answering=PLANNING), "tasks are running"),
         (Activity(review=True, answering=PLANNING), "a review is running"),
         (Activity(lane_tasks=("4",)), "a task is running in its own lane"),
-        (Activity(startup_check=True), None),
+        (Activity(), None),
     ],
 )
 def test_what_runs_first_is_called_by_its_kind_and_nothing_when_idle(
@@ -135,18 +135,11 @@ def test_nothing_in_progress_refuses_nothing_and_is_idle() -> None:
     assert (switch_refusal(Activity()), Activity().running) == (None, False)
 
 
-def test_the_startup_check_alone_refuses_nothing_and_is_idle() -> None:
-    activity = Activity(startup_check=True)
-
-    assert (switch_refusal(activity), activity.running) == (None, False)
-
-
 def test_everything_in_progress_is_reported_in_order_with_its_task() -> None:
     activity = Activity(
         tasks=True,
         review=True,
         answering=PLANNING,
-        startup_check=True,
         task_id="t1",
         reviewing=("t2",),
         waiting_for_coder=2,
@@ -165,7 +158,6 @@ def test_everything_in_progress_is_reported_in_order_with_its_task() -> None:
         Reported(kind="task_run", task_id="t4"),
         Reported(kind="review", task_id="t2"),
         Reported(kind="planner"),
-        Reported(kind="startup_check"),
     )
 
 

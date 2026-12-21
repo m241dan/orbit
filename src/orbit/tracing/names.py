@@ -29,7 +29,6 @@ class SpanName:
     CONSULTATION: Final = "orbit.consultation"
     REVIEW: Final = "orbit.review"
     CHECK_SET: Final = "orbit.check_set"
-    STARTUP_CHECK: Final = "orbit.startup_check"
     HABITAT_DETECTION: Final = "orbit.habitat.detection"
     HABITAT_BUILD: Final = "orbit.habitat.build"
     HABITAT_PRUNE: Final = "orbit.habitat.prune"
@@ -123,7 +122,6 @@ class AttributeKey:
     VERIFY_SET: Final = "orbit.verify.set"
     VERIFY_STEP_NAME: Final = "orbit.verify.step.name"
     VERIFY_STEP_RESULT: Final = "orbit.verify.step.result"
-    STARTUP_FIX_ADDED: Final = "orbit.startup_check.fix_added"
 
     # Habitats.
     HABITAT_SOURCE: Final = "orbit.habitat.source"

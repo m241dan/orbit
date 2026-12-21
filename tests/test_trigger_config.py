@@ -77,8 +77,6 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "knowledge-review",
         "knowledge-sweep",
         "super-fix-review",
-        "startup-check",
-        "startup-fix",
         "overview",
     ]
     review = result.trigger_layers["bugs-review"]
@@ -147,8 +145,8 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
         (
             NIGHTLY | {"on": "someday"},
             "triggers.nightly.on: someday isn't an event; the events are session_started,"
-            " task_landed, task_finished, commits, startup_check_failed, manual, reviews_finished,"
-            " set_finished, schedule.",
+            " task_landed, task_finished, commits, manual, reviews_finished, set_finished,"
+            " schedule.",
         ),
         (
             NIGHTLY | {"role": "tidier"},

@@ -60,6 +60,7 @@ from orbit.agent.domain.triggers import (
     check_triggers,
     merge_triggers,
     note_unrun_sets,
+    refuse_removed_events,
 )
 from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.protocol import SUPER_REVIEW
@@ -326,6 +327,8 @@ def load_layered(
     Raises :class:`ConfigError` naming the first setting of a later version of orbit ``data`` sets,
     if any, ahead of anything else, then each removed table it sets, such as
     ``[roles.configurator]`` (see :func:`~orbit.agent.domain.config_errors.refuse_removed_tables`),
+    then each trigger of its own on an event orbit no longer raises (see
+    :func:`~orbit.agent.domain.triggers.refuse_removed_events`),
     then saying what became of a built-in role it sets that orbit no longer ships (see
     :data:`~orbit.agent.domain.roles.RETIRED_ROLES`), then showing the new form of each role's
     tools it gives the old way (see
@@ -344,6 +347,7 @@ def load_layered(
     """
     _refuse_later_settings(data)
     refuse_removed_tables(data)
+    refuse_removed_events(data.get("triggers"))
     roles = data.get("roles", {})
     if not isinstance(roles, dict):
         return LayeredConfig(_validated(data), {})  # Refused: the roles aren't a table.

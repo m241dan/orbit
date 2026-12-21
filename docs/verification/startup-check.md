@@ -1,10 +1,10 @@
 ---
 type: concept
 title: The startup check
-description: The startup check is gone, replaced by the habitat's proof, which runs the setup and the task checks in its containers, so the built-in startup-check trigger runs nothing and startup-fix never fires.
+description: The startup check is gone, replaced by the habitat's proof, which runs the setup and the task checks in its containers; its triggers and event are removed, a config still naming them is told so, and what sessions saved of it still reads.
 covers:
-  - src/orbit/agent/application/check_run.py
-  - src/orbit/agent/external/triggers/startup-fix.md
+  - src/orbit/agent/domain/config_errors.py
+  - src/orbit/protocol/deprecated.py
 ---
 
 # The startup check
@@ -15,8 +15,27 @@ and the habitat's proof, which runs the setup and the task checks in its contain
 job (see
 [Building and proving habitats](../habitats/building.md#in-place-of-the-startup-check)).
 
-The built-in `startup-check` trigger (see [The built-in triggers](../triggers/built-in.md)) still
-fires on `session_started`, but a trigger whose `checks` is `"task-checks"` runs nothing, so it
-starts no run; `startup_check_failed` is never raised, so the built-in `startup-fix` trigger
-never adds its draft. A trigger whose `checks` names a [named set](check-sets.md) runs that set
-as before, through the background check run in `check_run.py` the startup check once shared.
+## What went with it
+
+The built-in `startup-check` and `startup-fix` triggers, the `startup_check_failed` event with
+its `step` field and `{step}` variable, and the `startup-fix.md` template are removed. A project
+file or user config that sets anything under `[triggers.startup-check]` or
+`[triggers.startup-fix]` is refused at load, naming each (`triggers.startup-check was removed:
+the habitat's proof runs the setup and the task checks now; delete this trigger from your
+config.toml.`), and so is a project's own trigger on the event (`triggers.mend.on =
+"startup_check_failed" was removed: the habitat's proof runs the setup and the task checks now;
+delete this trigger from your config.toml.`), as is a landed one when orbit reads the checks
+again. Deleting the table is all there is to do.
+
+A trigger may still set `checks = "task-checks"`, on `session_started` alone, as the
+`startup-check` trigger did: it loads, and runs nothing. A trigger whose `checks` names a
+[named set](check-sets.md) runs that set as before.
+
+## What a session saved of it
+
+A session's log that holds a `StartupChecked` event still reads, and a frontend showing it still
+shows how that check went: the event is deprecated, not removed (see
+[Compatibility](../protocol/compatibility.md#deprecated)). A task the `startup-fix` trigger
+added, whose origin is `startup-fix`, stays on its session's list as it was saved, a draft still
+yours to accept or remove: it's a coder's task like any other, and its origin names a trigger
+that's no longer configured, as a task's does once you delete the trigger that added it.

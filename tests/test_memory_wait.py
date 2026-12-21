@@ -1,8 +1,8 @@
 """The memory gate across the workspaces a control plane serves: a coder's task, holding its slot,
 and a check run, holding its own, wait while too little memory is free, their session saying how
 much is free and needed, and start once enough is; ``ctrl+s``, removing the task or switching the
-session ends the wait, giving the slot back, and without a gate nothing waits. The startup check
-and a named set's run wait at the gate too, holding their slots, until enough is free or their
+session ends the wait, giving the slot back, and without a gate nothing waits. A named set's
+run waits at the gate too, holding its slot, until enough is free or its
 workspace is removed. With habitats enabled, the free-memory gate is left unset, and a
 container's wait for its memory limit is told in its session's activity as the gate's waits
 are."""

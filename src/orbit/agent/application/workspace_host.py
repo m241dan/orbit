@@ -398,7 +398,7 @@ class WorkspaceHost:
     opens the workspace with its session, unless read-only, and never again as it switches
     sessions, its ``verification`` field as the ``verification`` steps, the task checks, say;
     the agents hold the task checks, and a host without agents has none. A trigger on it with
-    ``checks = "task-checks"``, such as ``startup-check``, runs nothing, as the habitat's proof
+    ``checks = "task-checks"`` runs nothing, as the habitat's proof
     replaced the startup check. A trigger with ``checks`` naming one of ``verification``'s sets,
     on whatever event, runs that set in the background, in a snapshot of the base's latest
     commit, while the agents work in a tree; one more run is queued if it fires while the set

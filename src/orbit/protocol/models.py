@@ -483,7 +483,8 @@ ActivityKind = Literal[
 coder's slot across the workspaces served is taken, its verification or an agent's
 ``run_check`` ``waiting_for_checks`` while every check run's slot is, a task's agent or a check
 run ``waiting_for_memory`` while less memory is free than the server needs to start one, a
-``review``, a ``planner`` turn or the ``startup_check``."""
+``review`` or a ``planner`` turn. Nothing sends ``startup_check`` now, as the habitat's proof
+replaced the startup check; the value stays until the next major version."""
 
 
 class Activity(_Message):

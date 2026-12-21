@@ -176,8 +176,8 @@ landed nothing, and after a wake-up turn that planned nothing."""
 
 
 STARTUP_TASK = "startup"
-"""The task the ``AgentStarted`` of the startup check, and of a named set's run, names: the base
-commit they check; no task on the list has this id."""
+"""The task the ``AgentStarted`` of a named set's run names, as the startup check's once did:
+the base commit it checks; no task on the list has this id."""
 
 PLAN_TASK = "plan"
 """The task the planner's ``AgentStarted`` names; it works on no task of the list."""

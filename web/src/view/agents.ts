@@ -12,7 +12,7 @@ export const NO_AGENTS_LABEL = "No agents running";
 export const AGENTS_TITLE = "Agents";
 /** What a row's cancel button does, as `c` does. */
 export const CANCEL_LABEL = "Cancel";
-/** The task id of the startup check and of planning, as `orbit.protocol` has them. */
+/** The task id of a named set's run and of planning, as `orbit.protocol` has them. */
 export const STARTUP_TASK = "startup";
 export const PLAN_TASK = "plan";
 /**

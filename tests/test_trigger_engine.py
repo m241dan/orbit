@@ -2,10 +2,10 @@
 rendered from their templates, with their names as origins, unless a guard holds them back, and
 the review-rounds guard reviews the review the review lane finds due; landings count toward the
 commits triggers, and those that fire, or one fired by hand, review the whole codebase; opening a
-workspace fires the session_started triggers, those running the checks running them, and a step
-of the startup check failing the startup_check_failed ones; a trigger naming a set runs it, on any
-event, counted or by hand; a schedule come due fires its trigger alone; and a task queued without
-verification steps is queued as any other, with no notice."""
+workspace fires the session_started triggers, those naming the task checks asking for them; a
+trigger naming a set runs it, on any event, counted or by hand; a schedule come due fires its
+trigger alone; and a task queued without verification steps is queued as any other, with no
+notice."""
 
 from typing import Any
 
@@ -1016,7 +1016,7 @@ async def test_each_counted_trigger_renders_its_own_name_and_is_booked_apart() -
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 SETUP = Setup(command=("uv", "sync"))
-STARTUP_CHECK = Trigger(
+CHECKS_AT_OPEN = Trigger(
     on="session_started", checks="task-checks", when={"verification": "configured"}
 )
 
@@ -1038,7 +1038,7 @@ def hello(**fields: object) -> Trigger:
 async def test_opening_with_steps_runs_the_checks_of_a_trigger_running_them_queuing_nothing() -> (
     None
 ):
-    engine = Engine({"startup-check": STARTUP_CHECK}, task_checks=(LINT,))
+    engine = Engine({"checks-at-open": CHECKS_AT_OPEN}, task_checks=(LINT,))
     assert await engine.engine.started() == ()
     assert engine.checks_run == [TASK_CHECKS]
     assert engine.board.tasks == ()
@@ -1070,8 +1070,11 @@ async def test_opening_gives_the_checks_configured_now() -> None:
     )
 
 
-async def test_opening_without_steps_with_the_shipped_triggers_queues_nothing() -> None:
-    engine = Engine(TRIGGERS)
+@pytest.mark.parametrize("steps", [(), (LINT,)])
+async def test_opening_with_the_shipped_triggers_queues_nothing_and_runs_no_checks(
+    steps: tuple[VerificationStep, ...],
+) -> None:
+    engine = Engine(TRIGGERS, task_checks=steps)
     assert await engine.engine.started() == ()
     assert engine.board.tasks == ()
     assert engine.checks_run == []
@@ -1084,13 +1087,6 @@ async def test_opening_gives_the_machines_size_with_the_checks() -> None:
     assert engine.shown()[0][3] == describe_configured_checks(ConfiguredChecks(), machine)
 
 
-async def test_opening_with_steps_with_the_shipped_triggers_runs_the_task_checks_alone() -> None:
-    engine = Engine(TRIGGERS, task_checks=(LINT,))
-    assert await engine.engine.started() == ()
-    assert engine.board.tasks == ()
-    assert engine.checks_run == [TASK_CHECKS]
-
-
 async def test_opening_without_steps_is_told_nothing_is_configured() -> None:
     engine = Engine({"hello": hello(prompt="{checks}", when={})})
     await engine.engine.started()
@@ -1099,7 +1095,7 @@ async def test_opening_without_steps_is_told_nothing_is_configured() -> None:
 
 async def test_the_triggers_on_opening_each_fire_in_their_order() -> None:
     engine = Engine(
-        {"hello": hello(), "startup-check": STARTUP_CHECK, "bye": hello(prompt="Bye")},
+        {"hello": hello(), "checks-at-open": CHECKS_AT_OPEN, "bye": hello(prompt="Bye")},
         task_checks=(LINT,),
     )
     await engine.engine.started()
@@ -1109,7 +1105,7 @@ async def test_the_triggers_on_opening_each_fire_in_their_order() -> None:
 
 async def test_a_guard_holds_back_a_trigger_running_the_checks() -> None:
     engine = Engine(
-        {"startup-check": STARTUP_CHECK.model_copy(update={"guards": ("suggestions-pending",)})},
+        {"checks-at-open": CHECKS_AT_OPEN.model_copy(update={"guards": ("suggestions-pending",)})},
         task_checks=(LINT,),
     )
     review = TaskSpec(prompt="Review commit c0", role=REVIEWER)
@@ -1120,7 +1116,8 @@ async def test_a_guard_holds_back_a_trigger_running_the_checks() -> None:
 
 async def test_a_disabled_trigger_running_the_checks_runs_nothing() -> None:
     engine = Engine(
-        {"startup-check": STARTUP_CHECK.model_copy(update={"enabled": False})}, task_checks=(LINT,)
+        {"checks-at-open": CHECKS_AT_OPEN.model_copy(update={"enabled": False})},
+        task_checks=(LINT,),
     )
     await engine.engine.started()
     assert engine.checks_run == []

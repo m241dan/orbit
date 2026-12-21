@@ -25,7 +25,6 @@ from orbit.agent.domain.triggers import (
     listening,
     render_template,
 )
-from orbit.agent.domain.verification import VerificationStep, failure_report, startup_fix_prompt
 from orbit.agent.external.built_in_triggers import (
     TRIGGER_DIRECTORY,
     read_built_in_triggers,
@@ -145,10 +144,6 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             guards=NARROW,
             tab="review",
         ),
-        "startup-check": Trigger(
-            on="session_started", checks="task-checks", when={"verification": "configured"}
-        ),
-        "startup-fix": Trigger(on="startup_check_failed", role="coder", draft=True),
         "overview": Trigger(
             on="manual",
             role="overview-writer",
@@ -169,12 +164,10 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "knowledge-review": "knowledge-review.md",
         "knowledge-sweep": "knowledge-sweep.md",
         "super-fix-review": "lens-review.md",
-        "startup-fix": "startup-fix.md",
         "overview": "overview.md",
     } == TEMPLATES
     for name, file in TEMPLATES.items():
         assert template(name) == (FOLDER / file).read_text(encoding="utf-8").strip()
-    assert SHIPPED["startup-check"].prompt is None
 
 
 def test_every_template_beside_triggers_toml_is_one_a_trigger_names() -> None:
@@ -223,6 +216,12 @@ def test_the_package_directory_is_the_one_read_by_default() -> None:
 def test_an_inline_prompt_is_the_text_itself(tmp_path: Path) -> None:
     folder = directory(tmp_path, '[triggers.x]\non = "manual"\nrole = "coder"\nprompt = "Go"\n')
     assert read_built_in_triggers(folder)["x"].prompt == "Go"
+    assert read_template_files(folder) == {}
+
+
+def test_a_trigger_running_checks_has_no_prompt_and_no_template(tmp_path: Path) -> None:
+    folder = directory(tmp_path, '[triggers.x]\non = "session_started"\nchecks = "task-checks"\n')
+    assert read_built_in_triggers(folder)["x"].prompt is None
     assert read_template_files(folder) == {}
 
 
@@ -419,12 +418,3 @@ def test_the_super_review_template_renders_a_super_review_without_a_cap(case: st
     pending, landed, paragraphs = SUPER_REVIEWS[case]
     values = review_values(SUPER, 10, pending, landed) | {"trigger": "super-review"}
     assert render_template(template("super-review"), values) == "\n\n".join(paragraphs)
-
-
-TESTS = VerificationStep("Tests", ("uv", "run", "pytest"))
-
-
-@pytest.mark.parametrize("output", ["FAILED test_x\n\nAssertionError\n", "", "x" * 20000])
-def test_the_startup_fix_template_renders_todays_startup_fix_prompt(output: str) -> None:
-    values = {"trigger": "startup-fix", "step": TESTS.name, "output": failure_report(TESTS, output)}
-    assert render_template(template("startup-fix"), values) == startup_fix_prompt(TESTS, output)

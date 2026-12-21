@@ -108,10 +108,10 @@ async def test_an_agent_of_a_role_the_workspace_doesnt_configure_counts_while_it
     a = agent_workspace("a")[0]
     plane = gauged(traced, a)
     await joined(plane, host=a)
-    await started(a, "startup-check", "checker")
+    await started(a, "set-slow", "checker")
 
     assert by_workspace_and_role(traced.gauge(AGENTS))["a", "checker"] == 1
-    await a.outbox.put(AgentExited(agent_id="startup-check", reason="finished"))
+    await a.outbox.put(AgentExited(agent_id="set-slow", reason="finished"))
     assert ("a", "checker") not in by_workspace_and_role(traced.gauge(AGENTS))
     await plane.close()
 

@@ -1,7 +1,6 @@
 """Skills the tasks orbit makes from others inherit: a review names the skills of the tasks it
 reviews, and its reviewer gets its lenses and those; a super review names none; a reviewer's
-suggestion names its review's; a fallback fix names the failing task's; and the startup check's
-fix task, which comes from no task, names none."""
+suggestion names its review's; and a fallback fix names the failing task's."""
 
 import asyncio
 from collections.abc import Mapping

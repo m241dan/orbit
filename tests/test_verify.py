@@ -31,7 +31,6 @@ from orbit.agent.domain.verification import (
     fix_prompt,
     may_change_files,
     skip_reason,
-    startup_fix_prompt,
     step_list,
     steps_note,
     trim_output,
@@ -220,19 +219,6 @@ def test_a_passed_check_replies_with_only_its_last_line() -> None:
     output = "collected 3 items\n\n" + "." * 50 + "\n\n3 passed in 0.1s\n"
     assert check_reply(step, True, output) == "Unit tests: passed (3 passed in 0.1s)"
     assert check_reply(step, True, "\n") == "Unit tests: passed"
-
-
-def test_startup_fix_prompt_is_titled_by_the_step_and_quotes_its_output() -> None:
-    step = VerificationStep(name="Lint", command=("ruff", "check"))
-    prompt = startup_fix_prompt(step, "E501 line too long\n")
-
-    first, *rest = prompt.splitlines()
-    assert first == "Fix failing check: Lint"
-    body = "\n".join(rest)
-    assert "at startup" in body
-    assert "ruff check" in body
-    assert "E501 line too long" in body
-    assert "leaving the check as strong as it was" in body
 
 
 async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:

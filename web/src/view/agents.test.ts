@@ -158,7 +158,7 @@ test.each([
   [PLAN_TASK, "checker · planning · working"],
   ["7", "checker · task 7 · working"],
 ])("an agent on task %s reads %s", (taskId, line) => {
-  expect(describeAgentWork(row("startup-check", "checker", taskId))).toBe(line);
+  expect(describeAgentWork(row("set-slow", "checker", taskId))).toBe(line);
 });
 
 test.each([

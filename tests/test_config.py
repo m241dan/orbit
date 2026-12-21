@@ -602,21 +602,62 @@ def test_a_project_setting_anything_for_the_super_reviewer_is_told_what_it_becam
     )
 
 
+PLANNER_SETS_UP = "set up verification with the planner."
+PROOF_CHECKS = (
+    "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
+    " config.toml."
+)
+"""What replaced the things orbit no longer takes, as their removal says."""
+
+ON_STARTUP_FAILURE = {"on": "startup_check_failed", "role": "coder", "prompt": "Fix {step}"}
+"""A project's own trigger on the event the startup check once raised."""
+
 REMOVED = [
-    ({"roles": {"configurator": {"model": "sonnet"}}}, "roles.configurator"),
-    ({"triggers": {"configure-checks": {"enabled": False}}}, "triggers.configure-checks"),
-    ({"triggers": {"set-up-verification": {}}}, "triggers.set-up-verification"),
+    (
+        {"roles": {"configurator": {"model": "sonnet"}}},
+        f"roles.configurator was removed: {PLANNER_SETS_UP}",
+    ),
+    (
+        {"triggers": {"configure-checks": {"enabled": False}}},
+        f"triggers.configure-checks was removed: {PLANNER_SETS_UP}",
+    ),
+    (
+        {"triggers": {"set-up-verification": {}}},
+        f"triggers.set-up-verification was removed: {PLANNER_SETS_UP}",
+    ),
+    (
+        {"triggers": {"startup-check": {"enabled": False}}},
+        f"triggers.startup-check was removed: {PROOF_CHECKS}",
+    ),
+    (
+        {"triggers": {"startup-fix": {"draft": False}}},
+        f"triggers.startup-fix was removed: {PROOF_CHECKS}",
+    ),
+    (
+        {"triggers": {"mend": ON_STARTUP_FAILURE}},
+        f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}',
+    ),
 ]
-"""A project setting each table orbit no longer takes, and the key it's named by."""
+"""A project setting each table or event orbit no longer takes, and what it's told."""
 
 
-@pytest.mark.parametrize(("data", "key"), REMOVED)
-def test_a_project_setting_a_removed_table_is_told_to_set_up_verification_with_the_planner(
-    data: dict[str, object], key: str
+@pytest.mark.parametrize(("data", "message"), REMOVED)
+def test_a_project_setting_something_removed_is_told_what_replaced_it(
+    data: dict[str, object], message: str
 ) -> None:
     with pytest.raises(ConfigError) as raised:
         load_config(data, BUILT_IN_ROLES)
-    assert str(raised.value) == f"{key} was removed: set up verification with the planner."
+    assert str(raised.value) == message
+
+
+def test_each_trigger_on_a_removed_event_is_named_on_a_line_of_its_own() -> None:
+    triggers = {"mend": ON_STARTUP_FAILURE, "odd": 3, "also": ON_STARTUP_FAILURE | {"on": ["x"]}}
+    with pytest.raises(ConfigError) as raised:
+        load_config({"triggers": triggers | {"again": ON_STARTUP_FAILURE}}, BUILT_IN_ROLES)
+    assert str(raised.value) == (
+        f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}\n'
+        f'triggers.again.on = "startup_check_failed" was removed: {PROOF_CHECKS}'
+    )
 
 
 def test_each_removed_table_a_project_sets_is_named_on_a_line_of_its_own() -> None:

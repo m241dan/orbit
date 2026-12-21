@@ -29,11 +29,12 @@ it. A project changes the fields it sets of any of them (see
 | `knowledge-review` | `commits` | `origin = ["manual", "planner"]` | a `knowledge-reviewer` task, from `knowledge-review.md` | `every = 10`, guards `suggestions-pending` and `bundle-present`, `manual = true` and `label = "Knowledge review"` (`ctrl+d`), `tab = "knowledge-review"` |
 | `knowledge-sweep` | `commits` | `origin = ["manual", "planner"]` | a `knowledge-reviewer` task, from `knowledge-sweep.md` | `every = 50`, guards `suggestions-pending` and `bundle-present`, `manual = true` and `label = "Knowledge sweep"` (`ctrl+u`), `tab = "knowledge-review"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
-| `startup-check` | `session_started` | `verification = "configured"` | `checks = "task-checks"`, which runs nothing now | |
-| `startup-fix` | `startup_check_failed` | every one | a `coder` task, from `startup-fix.md`, never now | `draft = true` |
 | `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"` (`ctrl+a`), `tab = "overview"` |
 
-No shipped trigger sets `paths`, is scheduled, or listens on `task_finished` or `set_finished`.
+No shipped trigger sets `paths`, runs checks, adds a draft, is scheduled, or listens on
+`session_started`, `task_finished` or `set_finished`. The `startup-check` and `startup-fix`
+triggers of earlier versions are removed, and a config that still sets either is told so (see
+[The startup check](../verification/startup-check.md)).
 
 The four triggers fired by hand, `super-review`, `knowledge-review`, `knowledge-sweep` and
 `overview`, fire by hand the way their names say, whatever `on` a project gives them (see
@@ -46,6 +47,5 @@ manual, the event overview fires with by hand; the variables both commits and ma
 {trigger}.`; with `[triggers.super-review] on = "manual"`, its prompt may likewise use only
 `{trigger}`, so `{checks}` is refused as commits doesn't give it.
 What the lens reviews, the merge passes, the super review, the knowledge review and the knowledge sweep do is in
-[Reviews](../reviews/index.md), why the startup check and its fix do nothing now in
-[The startup check](../verification/startup-check.md), and the overview in
+[Reviews](../reviews/index.md), and the overview in
 [The project overview](../tasks/project-overview.md).

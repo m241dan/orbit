@@ -139,7 +139,6 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         ("knowledge-review", "knowledge-review"),
         ("knowledge-sweep", "knowledge-review"),
         ("super-fix-review", "review"),
-        ("startup-fix", None),
         (OVERVIEW, "overview"),
     ]
     assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW]

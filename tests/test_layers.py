@@ -87,20 +87,38 @@ def test_a_user_configs_role_table_sets_that_roles_model_and_effort() -> None:
     assert roles.every == RoleFields(model="haiku")
 
 
+PLANNER_SETS_UP = "set up verification with the planner."
+PROOF_CHECKS = (
+    "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
+    " config.toml."
+)
+"""What replaced the tables orbit no longer takes, as their removal says."""
+
+
 @pytest.mark.parametrize(
-    ("data", "key"),
+    ("data", "key", "instead"),
     [
-        ({"roles": {"configurator": {"model": "sonnet"}}}, "roles.configurator"),
-        ({"triggers": {"configure-checks": {}}}, "triggers.configure-checks"),
-        ({"triggers": {"set-up-verification": {}}}, "triggers.set-up-verification"),
+        ({"roles": {"configurator": {"model": "sonnet"}}}, "roles.configurator", PLANNER_SETS_UP),
+        ({"triggers": {"configure-checks": {}}}, "triggers.configure-checks", PLANNER_SETS_UP),
+        (
+            {"triggers": {"set-up-verification": {}}},
+            "triggers.set-up-verification",
+            PLANNER_SETS_UP,
+        ),
+        (
+            {"triggers": {"startup-check": {"enabled": False}}},
+            "triggers.startup-check",
+            PROOF_CHECKS,
+        ),
+        ({"triggers": {"startup-fix": {}}}, "triggers.startup-fix", PROOF_CHECKS),
     ],
 )
-def test_a_user_config_setting_a_removed_table_is_told_to_set_up_verification_with_the_planner(
-    data: dict[str, object], key: str
+def test_a_user_config_setting_a_removed_table_is_told_what_replaced_it(
+    data: dict[str, object], key: str, instead: str
 ) -> None:
     with pytest.raises(ConfigError) as raised:
         user(data)
-    assert str(raised.value) == f"{key} was removed: set up verification with the planner."
+    assert str(raised.value) == f"{key} was removed: {instead}"
 
 
 @pytest.mark.parametrize(

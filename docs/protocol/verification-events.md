@@ -74,5 +74,7 @@ titled with what is being checked as its steps run, with no `VerificationStarted
 its `AgentExited`.
 
 `StartupChecked(passed, step, output)` told the end of the startup check, which is gone (see
-[The startup check](../verification/startup-check.md)): it stays in the protocol, so a log
-holding one still reads, but nothing sends it now.
+[The startup check](../verification/startup-check.md)): it's deprecated, listed in
+`DEPRECATED_MESSAGES` (see [Compatibility](compatibility.md#deprecated)), and stays in the
+protocol until its next major version, so a log holding one still reads and a frontend still
+shows it, but nothing sends it now.

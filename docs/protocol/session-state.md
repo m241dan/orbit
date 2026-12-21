@@ -30,7 +30,8 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
   custom role's), a `review` of task `task_id`, the task whose work it reviews,
   and a `planner` turn. The `startup_check` kind, whose `task_id` is null, is no longer sent, as
-  the [startup check](../verification/startup-check.md) is gone. A server runs at most
+  the [startup check](../verification/startup-check.md) is gone; the value stays until the
+  protocol's next major version (see [Compatibility](compatibility.md#deprecated)). A server runs at most
   `max_coders` tasks whose roles work in the worktree, such as the coder's, at once across its workspaces (see
   [Taking turns](../tasks/taking-turns.md)); a task run whose next such task waits for one has
   `waiting_for_coder` with `position`, its place in line, 1 next, across every workspace, and

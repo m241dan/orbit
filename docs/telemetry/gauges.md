@@ -17,7 +17,7 @@ warning, once until it reads again; the other gauges still report.
 
 | Metric | Kind | Unit | Attributes | Source |
 | --- | --- | --- | --- | --- |
-| `orbit.agents.active` | gauge | `{agent}` | `orbit.role`, `orbit.workspace.id` | The agents running in each workspace served, by role, as their `AgentStarted` and `AgentExited` events tell it, as `AgentsChanged` does: a value for each role the workspace configures, 0 while none runs, and for any other role while one runs, such as the startup check's `checker`. |
+| `orbit.agents.active` | gauge | `{agent}` | `orbit.role`, `orbit.workspace.id` | The agents running in each workspace served, by role, as their `AgentStarted` and `AgentExited` events tell it, as `AgentsChanged` does: a value for each role the workspace configures, 0 while none runs, and for any other role while one runs, such as a named set's `checker`. |
 | `orbit.queue.depth` | gauge | `{task}` | | How many tasks wait in line for a coder's slot (`max_coders`), across the workspaces served. |
 | `orbit.tasks.pending` | gauge | `{task}` | `orbit.workspace.id` | How many tasks are `pending` in each workspace's open session. |
 | `orbit.frontends.connected` | gauge | `{connection}` | | How many frontends are connected whose `Hello` was welcomed, attached to a workspace or not. |

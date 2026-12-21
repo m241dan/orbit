@@ -1,7 +1,7 @@
 """Building, slicing and proving a workspace's habitat as it opens with habitats on: the
 record's states published in order, the proof run in fresh containers mounting a checkout as
 setup and checks need, the proof stored, every container stopped and checkout dropped however
-the build ends, and the startup check replaced by the proof."""
+the build ends, and the proof doing what the startup check once did."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence

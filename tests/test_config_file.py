@@ -507,42 +507,68 @@ def test_a_project_file_setting_the_super_reviewer_fails_to_load_saying_what_it_
     )
 
 
+PLANNER_SETS_UP = "set up verification with the planner."
+PROOF_CHECKS = (
+    "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
+    " config.toml."
+)
+"""What replaced the tables orbit no longer takes, as their removal says."""
+
 REMOVED_TABLES = {
-    "roles.configurator": '[roles.configurator]\nmodel = "sonnet"\n',
-    "triggers.configure-checks": "[triggers.configure-checks]\nenabled = false\n",
-    "triggers.set-up-verification": '[triggers.set-up-verification]\non = "manual"\n',
+    "roles.configurator": ('[roles.configurator]\nmodel = "sonnet"\n', PLANNER_SETS_UP),
+    "triggers.configure-checks": (
+        "[triggers.configure-checks]\nenabled = false\n",
+        PLANNER_SETS_UP,
+    ),
+    "triggers.set-up-verification": (
+        '[triggers.set-up-verification]\non = "manual"\n',
+        PLANNER_SETS_UP,
+    ),
+    "triggers.startup-check": ("[triggers.startup-check]\nenabled = false\n", PROOF_CHECKS),
+    "triggers.startup-fix": ("[triggers.startup-fix]\ndraft = false\n", PROOF_CHECKS),
 }
-"""Each table orbit no longer takes, by the key it's named by, as a config file sets it."""
+"""Each table orbit no longer takes, by the key it's named by, as a config file sets it, with
+what replaced it."""
 
 
 @pytest.mark.parametrize("key", list(REMOVED_TABLES))
 def test_a_project_file_setting_a_removed_table_fails_to_load_naming_it(
     tmp_path: Path, config_dir: Path, key: str
 ) -> None:
-    path = write(tmp_path, REMOVED_TABLES[key])
+    text, instead = REMOVED_TABLES[key]
+    path = write(tmp_path, text)
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
-    assert str(raised.value) == (
-        f"{path}: {key} was removed: set up verification with the planner."
-    )
+    assert str(raised.value) == f"{path}: {key} was removed: {instead}"
 
 
 @pytest.mark.parametrize("key", list(REMOVED_TABLES))
 def test_a_user_config_setting_a_removed_table_fails_to_load_naming_it(
     tmp_path: Path, config_dir: Path, key: str
 ) -> None:
-    path = write_user_config(config_dir, REMOVED_TABLES[key])
+    text, instead = REMOVED_TABLES[key]
+    path = write_user_config(config_dir, text)
+    with pytest.raises(ConfigError) as raised:
+        read_config(str(tmp_path), config_dir)
+    assert str(raised.value) == f"{path}: {key} was removed: {instead}"
+
+
+def test_a_project_file_with_a_trigger_on_the_startup_checks_failure_is_told_it_was_removed(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    text = '[triggers.mend]\non = "startup_check_failed"\nrole = "coder"\nprompt = "Fix {step}"\n'
+    path = write(tmp_path, text)
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
     assert str(raised.value) == (
-        f"{path}: {key} was removed: set up verification with the planner."
+        f'{path}: triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}'
     )
 
 
 def test_checks_landed_in_a_project_file_setting_a_removed_table_are_unreadable(
     tmp_path: Path, config_dir: Path
 ) -> None:
-    path = write(tmp_path, REMOVED_TABLES["roles.configurator"])
+    path = write(tmp_path, REMOVED_TABLES["roles.configurator"][0])
     with pytest.raises(ChecksUnreadable) as raised:
         read_checks(str(tmp_path), config_dir)
     assert str(raised.value) == (
@@ -1032,8 +1058,6 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "knowledge-review",
         "knowledge-sweep",
         "super-fix-review",
-        "startup-check",
-        "startup-fix",
         "overview",
     ]
     assert triggers == BUILT_IN_TRIGGERS

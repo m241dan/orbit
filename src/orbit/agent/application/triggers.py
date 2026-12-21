@@ -225,7 +225,7 @@ class TriggerEngine:
         """Raise ``session_started``: orbit opened the workspace with its session, verifying
         tasks with the task checks configured now, which give its ``verification`` and, with
         the rest of the checks configured, its ``{checks}``. Those of its triggers with
-        ``checks = "task-checks"`` run the task checks, and those naming a set run it. Returns
+        ``checks = "task-checks"`` run nothing, and those naming a set run it. Returns
         the ids of the tasks the others queued."""
         fields = {"verification": verification_state(self._desk.agents.checks.task_checks)}
         event = TriggerEvent(SESSION_STARTED, fields)

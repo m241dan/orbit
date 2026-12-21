@@ -233,8 +233,6 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[triggers.knowledge-review]",
                 "[triggers.knowledge-sweep]",
                 "[triggers.super-fix-review]",
-                "[triggers.startup-check]",
-                "[triggers.startup-fix]",
                 "[triggers.overview]",
                 "[[skills]]",
                 "[mcp.github]",

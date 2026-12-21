@@ -478,16 +478,6 @@ def fix_prompt(step: VerificationStep, output: str) -> str:
     )
 
 
-def startup_fix_prompt(step: VerificationStep, output: str) -> str:
-    """A task prompt asking to fix why ``step`` failed on the base commit at startup, before
-    any task ran. Its first line works as a title."""
-    return (
-        f"Fix failing check: {step.name}\n\n"
-        "Orbit ran the verification steps on the base commit at startup, and this one"
-        f" failed. {failure_report(step, output)}\n\n{FIX_INSTRUCTIONS}"
-    )
-
-
 def step_list(names: Sequence[str]) -> str:
     """The step ``names`` as Markdown code spans, joined with commas, so a name with a comma
     in it still reads as one name."""

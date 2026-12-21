@@ -1,6 +1,5 @@
 """Tracing the named sets' runs: the ``orbit.check_set`` span of each run, a root naming its set
-with ``orbit.verify.set``, with an ``orbit.verify.step`` child for each step it runs, as the
-startup check's runs are traced.
+with ``orbit.verify.set``, with an ``orbit.verify.step`` child for each step it runs.
 
 The run's span is the current one while it runs, so the run records its result on it through
 :func:`current_span`, and the events it publishes carry its trace context.

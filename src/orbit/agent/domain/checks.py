@@ -24,7 +24,6 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     step_list,
 )
-from orbit.protocol import TASK_CHECKS
 
 CONFIG_PATH = ".orbit/config.toml"
 """Where a project's config file is, relative to its root."""
@@ -65,7 +64,7 @@ class VerificationConfig(_Config):
 
     @property
     def task_checks(self) -> tuple[VerificationStep, ...]:
-        """The steps in no set, in order: those every task, and the startup check, runs."""
+        """The steps in no set, in order: those every task runs."""
         return tuple(step for step in self.steps if step.set is None)
 
     @property
@@ -243,9 +242,10 @@ def _describe_steps(steps: Sequence[VerificationStep]) -> list[str]:
 def _describe_groups(
     steps: Sequence[VerificationStep], sets: Sequence[CheckSet], triggers: Mapping[str, Trigger]
 ) -> list[str]:
-    """The task checks ``steps``, then each of ``sets``, each under a line saying when
-    ``triggers`` run it, and for a set, whether it holds merges."""
-    task_checks = _group("Task checks", ["every task", *_runs(triggers, TASK_CHECKS)], steps)
+    """The task checks ``steps``, under a line saying every task runs them, then each of
+    ``sets``, each under a line saying when ``triggers`` run it and whether it holds merges. A
+    trigger naming the task checks runs nothing, so none is said to run them."""
+    task_checks = _group("Task checks", ["every task"], steps)
     return [task_checks, *(_describe_set(check_set, triggers) for check_set in sets)]
 
 

@@ -220,12 +220,8 @@ def test_a_trigger_runs_the_task_checks_or_a_set() -> None:
 
 def test_gate_is_read_as_the_task_checks() -> None:
     assert Trigger(on="session_started", checks="gate").checks == TASK_CHECKS
-    config = loaded({"triggers": {"startup-check": {"checks": "gate"}}})
-    assert config.triggers["startup-check"] == SHIPPED["startup-check"]
-
-
-def test_the_shipped_startup_check_runs_the_task_checks() -> None:
-    assert SHIPPED["startup-check"].checks == "task-checks"
+    config = loaded({"triggers": {"at-open": {"on": "session_started", "checks": "gate"}}})
+    assert config.triggers["at-open"].checks == TASK_CHECKS
 
 
 @pytest.mark.parametrize(
@@ -269,5 +265,4 @@ def test_a_set_a_trigger_runs_isnt_noted() -> None:
 
 
 def test_the_task_checks_need_no_trigger_of_their_own() -> None:
-    triggers = {"startup-check": {"enabled": False}}
-    assert loaded({"verification": {"steps": [A]}, "triggers": triggers}).notices == ()
+    assert loaded({"verification": {"steps": [A]}}).notices == ()

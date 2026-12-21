@@ -106,8 +106,8 @@ def test_a_file_is_invalid() -> None:
     assert refusal(error) == (INVALID, "Can't add /src/c: it isn't a directory.")
 
 
-def test_the_startup_check_alone_leaves_a_workspace_idle_for_switching_and_removal() -> None:
-    activity = Activity(startup_check=True)
+def test_nothing_in_progress_leaves_a_workspace_idle_for_switching_and_removal() -> None:
+    activity = Activity()
 
     check_removable("/src/c", activity, ())
     assert (switch_refusal(activity), activity.running) == (None, False)

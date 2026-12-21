@@ -228,7 +228,7 @@ export interface Settings {
  *
  * ``path`` is an absolute path on the server's host to a directory: a repository's top level,
  * which a path inside it stands for, or a plain directory. It's registered, or found by its
- * path, opens its most recently active session, takes its lock and runs its startup check, and
+ * path, opens its most recently active session and takes its lock, and
  * a ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;
  * refused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's
  * nothing at.
@@ -1433,7 +1433,7 @@ export interface TaskStarted {
  * The verification steps and their progress, sent on connect and after every change.
  *
  * Not sent when no steps are configured. ``title`` names what the steps are checking when
- * it isn't the current task, such as the startup check; the panel shows it as a heading.
+ * it isn't the current task, such as a named set; the panel shows it as a heading.
  * ``output`` is the failing step's output, trimmed, when they're a named set's and its run
  * failed; empty otherwise.
  */
@@ -1451,6 +1451,9 @@ export interface StepState {
   status?: "pending" | "running" | "passed" | "failed" | "cancelled" | "skipped" | "reused";
 }
 /**
+ * Deprecated: nothing sends it now, as the habitat's proof replaced the startup check, and
+ * it stays until the next major version so a log holding one still reads.
+ *
  * The verification steps ran once on the base commit at startup. Unless they all
  * ``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.
  */

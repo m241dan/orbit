@@ -1503,7 +1503,6 @@ nouns = [
     "orbit.agent.domain.verification:failure_report",
     "orbit.agent.domain.verification:may_change_files",
     "orbit.agent.domain.verification:skip_reason",
-    "orbit.agent.domain.verification:startup_fix_prompt",
     "orbit.agent.domain.verification:steps_note",
     "orbit.agent.domain.workspaces:_listing",
     "orbit.agent.domain.workspaces:addressed_workspace",

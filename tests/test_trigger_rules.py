@@ -111,12 +111,12 @@ def test_a_trigger_running_the_task_checks_listens_only_on_session_started() -> 
     checks = {
         "landed": Trigger(on="task_landed", checks="task-checks"),
         "started": Trigger(on="session_started", checks="task-checks"),
-        "failed": Trigger(on="startup_check_failed", checks="task-checks"),
+        "finished": Trigger(on="set_finished", checks="task-checks"),
     }
     assert listening(checks, LANDED, ROLES, None) == []
     assert names(listening(checks, started, ROLES, None)) == ["started"]
-    failed = TriggerEvent("startup_check_failed", {"step": "Lint"})
-    assert listening(checks, failed, ROLES, None) == []
+    finished = TriggerEvent("set_finished", {"set": "slow", "status": "failed"})
+    assert listening(checks, finished, ROLES, None) == []
 
 
 def test_a_trigger_running_the_task_checks_listens_whatever_roles_are_enabled() -> None:
@@ -127,15 +127,15 @@ def test_a_trigger_running_the_task_checks_listens_whatever_roles_are_enabled() 
 
 def test_a_trigger_running_a_named_set_listens_on_any_event_whatever_roles_are_enabled() -> None:
     started = TriggerEvent("session_started", {"verification": "configured"})
-    failed = TriggerEvent("startup_check_failed", {"step": "Lint"})
+    finished = TriggerEvent("set_finished", {"set": "quick", "status": "failed"})
     sets = {
         "started": Trigger(on="session_started", checks="slow"),
         "landed": Trigger(on="task_landed", checks="slow", when={"role": "coder"}),
-        "failed": Trigger(on="startup_check_failed", checks="slow"),
+        "finished": Trigger(on="set_finished", checks="slow"),
     }
     assert names(listening(sets, started, (), None)) == ["started"]
     assert names(listening(sets, LANDED, (), None)) == ["landed"]
-    assert names(listening(sets, failed, (), None)) == ["failed"]
+    assert names(listening(sets, finished, (), None)) == ["finished"]
 
 
 def test_a_trigger_does_not_listen_to_an_event_a_task_it_queued_caused() -> None:

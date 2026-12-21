@@ -74,10 +74,9 @@ class CheckPlace:
 class Activity:
     """What's in progress in a session: a task run (``tasks``) on task ``task_id``, a
     ``review`` of the tasks ``reviewing``, the turns of the conversational roles ``answering``,
-    the planner first, and the ``startup_check``. The task run's task and the reviewed tasks
+    the planner first. The task run's task and the reviewed tasks
     are none while they aren't known; a review of no particular task, such as a super review,
-    reviews no tasks. The startup check runs on the base commit rather than in a session, so it
-    leaves the session idle. A task run waiting in line for a coder's slot waits at position
+    reviews no tasks. A task run waiting in line for a coder's slot waits at position
     ``waiting_for_coder``, 1 next, while ``coders_busy`` coders hold the slots, and both are
     none otherwise; a task's verification or an agent's ``run_check`` waiting in line for a
     check run's slot waits at one of the places ``waiting_for_checks``, in line's order, while
@@ -89,7 +88,6 @@ class Activity:
     tasks: bool = False
     review: bool = False
     answering: tuple[str, ...] = ()
-    startup_check: bool = False
     task_id: str | None = None
     reviewing: tuple[str, ...] | None = None
     waiting_for_coder: int | None = None
@@ -101,8 +99,7 @@ class Activity:
 
     @property
     def running(self) -> bool:
-        """Whether anything but the startup check is in progress; the session is idle
-        otherwise."""
+        """Whether anything is in progress; the session is idle otherwise."""
         return first_running(self) is not None
 
 
@@ -147,7 +144,7 @@ def reported(activity: Activity) -> tuple[Reported, ...]:
     """What's in progress in ``activity`` as connections are told it: a task run, its wait for
     a coder, each waiting task's checks' wait for a slot, at the task's first place, each run's
     wait for free memory, the tasks running in lanes of their own, each as a task run, a review,
-    the conversational roles' turns, told as one planner turn, and the startup check, in that
+    and the conversational roles' turns, told as one planner turn, in that
     order; a task run or a review once its tasks are known. A review is told once per task it
     reviews, in order, or once without a task if it reviews no particular one."""
     task_run = activity.tasks and activity.task_id is not None
@@ -161,7 +158,6 @@ def reported(activity: Activity) -> tuple[Reported, ...]:
         (True, tuple(Reported(kind="task_run", task_id=task) for task in activity.lane_tasks)),
         (activity.review, _reviews(activity.reviewing)),
         (bool(activity.answering), (Reported(kind="planner"),)),
-        (activity.startup_check, (Reported(kind="startup_check"),)),
     )
     return tuple(entry for runs, group in entries if runs for entry in group)
 

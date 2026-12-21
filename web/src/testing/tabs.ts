@@ -25,8 +25,6 @@ export const SHIPPED_TRIGGERS: readonly TriggerEntry[] = [
   manual("knowledge-review", "Knowledge review", ["knowledge-reviewer"], "knowledge-review"),
   manual("knowledge-sweep", "Knowledge sweep", ["knowledge-reviewer"], "knowledge-review"),
   trigger("super-fix-review", SUPER_LENSES, "review"),
-  trigger("startup-check", []),
-  trigger("startup-fix", ["coder"]),
   manual("overview", "Update overview", ["overview-writer"], "overview"),
 ];
 

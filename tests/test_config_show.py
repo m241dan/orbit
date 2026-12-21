@@ -36,8 +36,8 @@ LENS_TEMPLATE_LINES = len(
 )
 """How many lines the shipped lens review triggers' template has."""
 
-STARTUP_FIX_TEMPLATE = (TRIGGER_DIRECTORY / "startup-fix.md").read_text(encoding="utf-8").strip()
-"""The text of the shipped startup-fix trigger's template."""
+OVERVIEW_TEMPLATE = (TRIGGER_DIRECTORY / "overview.md").read_text(encoding="utf-8").strip()
+"""The text of the shipped overview trigger's template."""
 
 SHIPPED = Path(str(SKILL_DIRECTORY))
 """The folder of the skills shipped with orbit, a folder each."""
@@ -58,8 +58,6 @@ TRIGGER_NAMES = (
     "knowledge-review",
     "knowledge-sweep",
     "super-fix-review",
-    "startup-check",
-    "startup-fix",
     "overview",
 )
 """The names of the triggers shipped with orbit, in order."""
@@ -446,9 +444,9 @@ def test_a_trigger_listing_roles_shows_them_as_a_list(project: Path) -> None:
 
 
 def test_full_prints_a_triggers_prompt_text(project: Path) -> None:
-    result = show(project, "triggers.startup-fix.prompt", "--full")
+    result = show(project, "triggers.overview.prompt", "--full")
     assert result.stdout == (
-        f'triggers.startup-fix.prompt = """\n{STARTUP_FIX_TEMPLATE}\n"""   package\n'
+        f'triggers.overview.prompt = """\n{OVERVIEW_TEMPLATE}\n"""   package\n'
     )
 
 

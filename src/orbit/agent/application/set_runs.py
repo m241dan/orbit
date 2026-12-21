@@ -8,7 +8,7 @@ A run shows in the verification panel under its set's name, with the steps' stat
 check shows, until a task's verification takes the panel over for the rest of that run, and in
 the agents pane as a ``checker`` that can be cancelled. A trigger firing while its set runs
 queues one more run, on the base's latest commit as it starts once that run ends; firings
-meanwhile fold into it. As for the startup check, a halt cancels the runs, and the runs queued
+meanwhile fold into it. A halt cancels the runs, and the runs queued
 with them, and a firing while halted runs once the halt lifts.
 
 A run that fails shows the failing step's output, trimmed, in the panel, if it still has it,

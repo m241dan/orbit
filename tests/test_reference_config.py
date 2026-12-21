@@ -428,7 +428,6 @@ def test_shipped_trigger_tables_show_shipped_values() -> None:
     assert "# every = 10" in super_review
     assert {"# manual = true", '# label = "Super review"'} <= set(super_review)
     assert '# role = ["style-reviewer", "drift-reviewer", "scaling-reviewer"]' in super_review
-    assert "# draft = true" in trigger_table("startup-fix")
     assert '# when = {findings = "some", review = ["commit", "batch", "set"]}' in trigger_table(
         "merge-pass"
     )
@@ -442,10 +441,9 @@ def test_shipped_prompts_name_the_template_shipped_with_orbit() -> None:
 
 
 def test_a_shipped_triggers_unset_fields_say_so() -> None:
-    check = trigger_table("startup-check")
+    review = trigger_table("bugs-review")
 
-    assert {"# role: unset", "# prompt: unset", "# every: unset", "# label: unset"} <= set(check)
-    assert '# checks = "task-checks"' in check
+    assert {"# checks: unset", "# every: unset", "# label: unset", "# cron: unset"} <= set(review)
 
 
 def test_every_key_is_under_a_line_explaining_it() -> None:

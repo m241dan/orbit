@@ -29,9 +29,8 @@ so `merge-pass` and `super-merge-pass` start the review's merge pass. A task fin
 it ended, fires the `task_finished` triggers, which no built-in trigger uses, and a project's own
 triggers on any of these events queue their tasks. Orbit opening a workspace fires the
 `session_started` triggers, once, not as you switch sessions, nor while another orbit owns the
-repository: `startup-check` once ran the [startup check](../verification/startup-check.md), and
-now runs nothing, as the habitat's proof replaced it, so `startup_check_failed` never fires and
-`startup-fix` never adds its draft. Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace
+repository; no built-in trigger uses it, now that the habitat's proof replaced the
+[startup check](../verification/startup-check.md). Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace
 is open (see [Scheduled triggers](schedules.md)).
 
 `task_landed` and `task_finished` are the work lane's tasks' (a review's end isn't one), and

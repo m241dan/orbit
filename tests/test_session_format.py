@@ -457,6 +457,21 @@ def test_a_record_holds_the_tasks_of_its_rows_not_its_own() -> None:
     assert isinstance(read, SessionRecord) and [t.id for t in read.tasks] == ["2"]
 
 
+@pytest.mark.parametrize("status", ["draft", "pending", "completed"])
+def test_a_task_the_startup_fix_trigger_once_added_still_reads_as_it_was_saved(status: str) -> None:
+    record, rows = golden_rows()
+    fix = rows[0] | {"id": "9", "origin": "startup-fix", "status": status}
+    read = parse_record(json.dumps(record), [json.dumps(fix)])
+    assert isinstance(read, SessionRecord)
+    (state,) = read.tasks
+    assert (state.id, state.origin, state.status, state.task.role) == (
+        "9",
+        "startup-fix",
+        status,
+        rows[0]["task"]["role"],
+    )
+
+
 def test_a_record_with_a_task_row_that_isnt_json_is_unreadable() -> None:
     record, _ = golden_rows()
     read = parse_record(json.dumps(record), ["{not json"])
