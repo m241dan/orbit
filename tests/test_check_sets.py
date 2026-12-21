@@ -10,7 +10,7 @@ from orbit.agent.domain.checks import VerificationSet
 from orbit.agent.domain.config import OrbitConfig, Package, load_layered
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.roles import built_in_roles
-from orbit.agent.domain.triggers import Trigger, verification_state
+from orbit.agent.domain.triggers import verification_state
 from orbit.agent.domain.verification import (
     CheckSet,
     VerificationStep,
@@ -18,7 +18,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
-from orbit.protocol import BUILT_IN_ROLE_NAMES, TASK_CHECKS
+from orbit.protocol import BUILT_IN_ROLE_NAMES
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
@@ -27,7 +27,6 @@ A = {"name": "A", "command": ["a"]}
 B = {"name": "B", "command": ["b"]}
 C = {"name": "C", "command": ["c"], "set": "slow"}
 SLOW_CHECK = {"on": "commits", "checks": "slow"}
-MANUAL_CHECK = {"on": "manual", "checks": "task-checks", "manual": True, "label": "Check"}
 
 
 def loaded(data: dict[str, Any]) -> OrbitConfig:
@@ -212,16 +211,20 @@ def test_each_set_no_step_is_in_is_refused_on_a_line_of_its_own() -> None:
 # The triggers that run them
 
 
-def test_a_trigger_runs_the_task_checks_or_a_set() -> None:
-    config = with_steps(A, C, triggers={"slow": SLOW_CHECK, "check": MANUAL_CHECK})
+def test_a_trigger_runs_a_set() -> None:
+    config = with_steps(A, C, triggers={"slow": SLOW_CHECK})
     assert config.triggers["slow"].checks == "slow"
-    assert config.triggers["check"].checks == TASK_CHECKS
 
 
-def test_gate_is_read_as_the_task_checks() -> None:
-    assert Trigger(on="session_started", checks="gate").checks == TASK_CHECKS
-    config = loaded({"triggers": {"at-open": {"on": "session_started", "checks": "gate"}}})
-    assert config.triggers["at-open"].checks == TASK_CHECKS
+@pytest.mark.parametrize("checks", ["task-checks", "gate"])
+def test_a_trigger_naming_the_task_checks_is_refused_as_removed(checks: str) -> None:
+    manual = {"on": "manual", "checks": checks, "manual": True, "label": "Check"}
+    data = {"verification": {"steps": [A, C]}, "triggers": {"slow": SLOW_CHECK, "check": manual}}
+    assert refusal(data) == (
+        f'triggers.check.checks = "{checks}" was removed: every task runs the task checks, and'
+        " the habitat's proof runs them when the habitat is built; delete this trigger from your"
+        " config.toml."
+    )
 
 
 @pytest.mark.parametrize(
@@ -229,13 +232,11 @@ def test_gate_is_read_as_the_task_checks() -> None:
     [
         (
             [A, C],
-            'triggers.nope.checks: nope isn\'t "task-checks" or a set a step is in; the sets are'
-            " slow.",
+            "triggers.nope.checks: nope isn't a set a step is in; the sets are slow.",
         ),
         (
             [A],
-            'triggers.nope.checks: nope isn\'t "task-checks" or a set a step is in; no step is in'
-            " a set.",
+            "triggers.nope.checks: nope isn't a set a step is in; no step is in a set.",
         ),
     ],
 )

@@ -177,7 +177,7 @@ def test_role_work_given_no_refusal_is_accepted() -> None:
     [
         ("habitat", None, False),
         ("habitat", BUILDER, True),
-        ("habitat", BUILDER.model_copy(update={"checks": "task-checks"}), False),
+        ("habitat", BUILDER.model_copy(update={"checks": "slow"}), False),
         ("habitat", BUILDER.model_copy(update={"role": (PLANNER, CODER)}), False),
         (SUPER_REVIEW, BUILDER, False),
     ],

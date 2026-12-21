@@ -106,25 +106,6 @@ def test_a_trigger_whose_role_is_not_enabled_does_not_listen() -> None:
     assert names(listening(triggers, LANDED, ROLES, None)) == ["look"]
 
 
-def test_a_trigger_running_the_task_checks_listens_only_on_session_started() -> None:
-    started = TriggerEvent("session_started", {"verification": "configured"})
-    checks = {
-        "landed": Trigger(on="task_landed", checks="task-checks"),
-        "started": Trigger(on="session_started", checks="task-checks"),
-        "finished": Trigger(on="set_finished", checks="task-checks"),
-    }
-    assert listening(checks, LANDED, ROLES, None) == []
-    assert names(listening(checks, started, ROLES, None)) == ["started"]
-    finished = TriggerEvent("set_finished", {"set": "slow", "status": "failed"})
-    assert listening(checks, finished, ROLES, None) == []
-
-
-def test_a_trigger_running_the_task_checks_listens_whatever_roles_are_enabled() -> None:
-    started = TriggerEvent("session_started", {"verification": "configured"})
-    check = Trigger(on="session_started", checks="task-checks", when={"verification": "configured"})
-    assert names(listening({"check": check}, started, (), None)) == ["check"]
-
-
 def test_a_trigger_running_a_named_set_listens_on_any_event_whatever_roles_are_enabled() -> None:
     started = TriggerEvent("session_started", {"verification": "configured"})
     finished = TriggerEvent("set_finished", {"set": "quick", "status": "failed"})
@@ -593,10 +574,9 @@ def test_a_trigger_fires_by_hand_if_it_and_its_role_are_enabled_whatever_its_whe
     assert not fires_by_hand(every(10), ("coder",))
 
 
-def test_a_set_fires_by_hand_if_its_trigger_is_enabled_but_the_task_checks_do_not() -> None:
+def test_a_set_fires_by_hand_if_its_trigger_is_enabled() -> None:
     assert fires_by_hand(Trigger(on="manual", checks="slow", when={}), ())
     assert not fires_by_hand(Trigger(on="manual", checks="slow", enabled=False), ())
-    assert not fires_by_hand(Trigger(on="manual", checks="task-checks"), ROLES)
 
 
 # What session_started says of verification

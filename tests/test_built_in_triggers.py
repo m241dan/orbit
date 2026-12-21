@@ -219,9 +219,16 @@ def test_an_inline_prompt_is_the_text_itself(tmp_path: Path) -> None:
     assert read_template_files(folder) == {}
 
 
-def test_a_trigger_running_checks_has_no_prompt_and_no_template(tmp_path: Path) -> None:
-    folder = directory(tmp_path, '[triggers.x]\non = "session_started"\nchecks = "task-checks"\n')
-    assert read_built_in_triggers(folder)["x"].prompt is None
+def test_a_trigger_running_a_set_is_refused_with_no_template_as_the_package_has_no_sets(
+    tmp_path: Path,
+) -> None:
+    folder = directory(tmp_path, '[triggers.x]\non = "session_started"\nchecks = "slow"\n')
+    with pytest.raises(ConfigError) as raised:
+        read_built_in_triggers(folder)
+    assert str(raised.value) == (
+        f"{tmp_path / 'triggers.toml'}: triggers.x.checks: slow isn't a set a step is in; no step"
+        " is in a set."
+    )
     assert read_template_files(folder) == {}
 
 

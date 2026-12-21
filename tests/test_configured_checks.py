@@ -13,7 +13,6 @@ from orbit.agent.domain.checks import (
 from orbit.agent.domain.machine import ADVICE, Bytes, Machine
 from orbit.agent.domain.triggers import Trigger, describe_firing
 from orbit.agent.domain.verification import CheckSet, VerificationStep
-from orbit.protocol import TASK_CHECKS
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 TESTS = VerificationStep("Tests", ("pytest",))
@@ -70,7 +69,6 @@ def test_the_machine_line_follows_a_blank_line_when_anything_of_the_machine_is_k
 
 def test_with_steps_in_sets_each_set_is_named_with_its_steps_triggers_and_holds() -> None:
     triggers = {
-        "at-open": Trigger(on="session_started", checks=TASK_CHECKS),  # Runs nothing: unsaid.
         "mutation": checks_trigger("slow"),
         "bench": Trigger(on="manual", checks="perf", manual=True, label="Bench"),
         "look": Trigger(on="task_landed", role="reviewer", prompt="Look"),

@@ -25,6 +25,13 @@ PROOF_CHECKS: Final = (
 """What a config naming a trigger or an event of the startup check, which the habitat's proof
 replaced, is told to do instead."""
 
+TASK_CHECKS_RUN: Final = (
+    "every task runs the task checks, and the habitat's proof runs them when the habitat is"
+    " built; delete this trigger from your config.toml."
+)
+"""What a config whose trigger names the task checks as its ``checks``, which ran nothing once
+the habitat's proof replaced the startup check, is told instead."""
+
 REMOVED_TABLES: Mapping[tuple[str, str], str] = {
     ("roles", "configurator"): PLANNER_SETS_UP,
     ("triggers", "configure-checks"): PLANNER_SETS_UP,

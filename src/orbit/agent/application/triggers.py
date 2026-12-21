@@ -25,8 +25,7 @@ review the whole codebase at the commit, each task booked into that review's bat
 ``bundle-present`` guards fire only if the commit tracks the docs bundle's index, asked of git
 only while one is due; if git can't list what it tracks they fire all the same.
 
-The host raises ``session_started`` as it opens the workspace with its session; its triggers
-with ``checks = "task-checks"`` run nothing, as the habitat's proof replaced the startup check.
+The host raises ``session_started`` as it opens the workspace with its session.
 The schedules raise ``schedule`` for the
 triggers whose cron expressions came due, and the user firing a trigger on ``manual`` by hand
 raises it for that trigger.
@@ -114,9 +113,8 @@ Kick = Callable[[str], None]
 itself."""
 
 RunChecks = Callable[[str, str], None]
-"""What runs the checks a trigger's ``checks`` names, by that name, as the trigger named second
-fired: nothing for ``"task-checks"``, as the habitat's proof replaced the startup check, else the
-named set, in the background."""
+"""What runs the set a trigger's ``checks`` names, by that name, as the trigger named second
+fired, in the background."""
 
 
 @dataclass(frozen=True)
@@ -225,8 +223,7 @@ class TriggerEngine:
         """Raise ``session_started``: orbit opened the workspace with its session, verifying
         tasks with the task checks configured now, which give its ``verification`` and, with
         the rest of the checks configured, its ``{checks}``. Those of its triggers with
-        ``checks = "task-checks"`` run nothing, and those naming a set run it. Returns
-        the ids of the tasks the others queued."""
+        ``checks`` run the set they name. Returns the ids of the tasks the others queued."""
         fields = {"verification": verification_state(self._desk.agents.checks.task_checks)}
         event = TriggerEvent(SESSION_STARTED, fields)
         return await self.fire(event, partial(_given, self._describe_checks_field()))

@@ -553,16 +553,37 @@ def test_a_user_config_setting_a_removed_table_fails_to_load_naming_it(
     assert str(raised.value) == f"{path}: {key} was removed: {instead}"
 
 
-def test_a_project_file_with_a_trigger_on_the_startup_checks_failure_is_told_it_was_removed(
-    tmp_path: Path, config_dir: Path
+TASK_CHECKS_RUN = (
+    "every task runs the task checks, and the habitat's proof runs them when the habitat is"
+    " built; delete this trigger from your config.toml."
+)
+"""What a trigger naming the task checks as its ``checks`` is told, as its removal says."""
+
+REMOVED_VALUES = [
+    (
+        '[triggers.mend]\non = "startup_check_failed"\nrole = "coder"\nprompt = "Fix {step}"\n',
+        f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}',
+    ),
+    (
+        '[triggers.at-open]\non = "session_started"\nchecks = "task-checks"\n',
+        f'triggers.at-open.checks = "task-checks" was removed: {TASK_CHECKS_RUN}',
+    ),
+    (
+        '[triggers.at-open]\non = "session_started"\nchecks = "gate"\n',
+        f'triggers.at-open.checks = "gate" was removed: {TASK_CHECKS_RUN}',
+    ),
+]
+"""A config file's trigger setting each value orbit no longer takes, and what it's told."""
+
+
+@pytest.mark.parametrize(("text", "message"), REMOVED_VALUES)
+def test_a_project_file_with_a_trigger_setting_a_removed_value_is_told_it_was_removed(
+    tmp_path: Path, config_dir: Path, text: str, message: str
 ) -> None:
-    text = '[triggers.mend]\non = "startup_check_failed"\nrole = "coder"\nprompt = "Fix {step}"\n'
     path = write(tmp_path, text)
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
-    assert str(raised.value) == (
-        f'{path}: triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}'
-    )
+    assert str(raised.value) == f"{path}: {message}"
 
 
 def test_checks_landed_in_a_project_file_setting_a_removed_table_are_unreadable(

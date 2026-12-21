@@ -1,9 +1,10 @@
 ---
 type: concept
 title: The startup check
-description: The startup check is gone, replaced by the habitat's proof, which runs the setup and the task checks in its containers; its triggers and event are removed, a config still naming them is told so, and what sessions saved of it still reads.
+description: The startup check is gone, replaced by the habitat's proof, which runs the setup and the task checks in its containers; its triggers and event and a trigger's `checks = "task-checks"` are removed, a config still naming them is told so, and what sessions saved of it still reads.
 covers:
   - src/orbit/agent/domain/config_errors.py
+  - src/orbit/agent/domain/triggers.py
   - src/orbit/protocol/deprecated.py
 ---
 
@@ -27,8 +28,13 @@ config.toml.`), and so is a project's own trigger on the event (`triggers.mend.o
 delete this trigger from your config.toml.`), as is a landed one when orbit reads the checks
 again. Deleting the table is all there is to do.
 
-A trigger may still set `checks = "task-checks"`, on `session_started` alone, as the
-`startup-check` trigger did: it loads, and runs nothing. A trigger whose `checks` names a
+A trigger's `checks` no longer takes `"task-checks"`, which the `startup-check` trigger set, nor
+`"gate"`, its old name: once the startup check went, such a trigger fired only on
+`session_started` and ran nothing. One still setting either is refused at load likewise
+(`triggers.at-open.checks = "task-checks" was removed: every task runs the task checks, and the
+habitat's proof runs them when the habitat is built; delete this trigger from your
+config.toml.`). The domain's `REMOVED_VALUES` holds each value a trigger's keys no longer take,
+the event and these two, with what its config is told. A trigger whose `checks` names a
 [named set](check-sets.md) runs that set as before.
 
 ## What a session saved of it

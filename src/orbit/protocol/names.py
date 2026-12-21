@@ -18,8 +18,9 @@ PLANNER_LANE = "planner"
 
 
 TASK_CHECKS = "task-checks"
-"""What a trigger's ``checks`` calls the task checks, the steps in no set, which every task
-runs; no set takes the name."""
+"""The task checks' name: the steps in no set, which every task runs. No set takes the name,
+and a trigger's ``checks`` naming it, which once ran them as the startup check, is refused as
+removed."""
 
 
 SUPER_REVIEW = "super-review"

@@ -247,8 +247,9 @@ def test_a_shipped_triggers_prompt_is_in_the_template_it_names() -> None:
 
 
 def test_a_trigger_without_a_prompt_has_none_by_default() -> None:
-    at_open = {"on": "session_started", "checks": "task-checks"}
-    settings = report({"triggers": {"at-open": at_open}})
+    at_open = {"on": "session_started", "checks": "slow"}
+    steps = [{"name": "Slow", "command": ["slow"], "set": "slow"}]
+    settings = report({"verification": {"steps": steps}, "triggers": {"at-open": at_open}})
     assert settings["triggers.at-open.prompt"] == Setting(None, DEFAULT)
 
 

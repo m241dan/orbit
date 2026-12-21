@@ -53,7 +53,6 @@ from orbit.protocol import (
     STYLE_REVIEWER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
-    TASK_CHECKS,
     TESTS_REVIEWER,
     ErrorOccurred,
     Event,
@@ -1016,9 +1015,7 @@ async def test_each_counted_trigger_renders_its_own_name_and_is_booked_apart() -
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 SETUP = Setup(command=("uv", "sync"))
-CHECKS_AT_OPEN = Trigger(
-    on="session_started", checks="task-checks", when={"verification": "configured"}
-)
+CHECKS_AT_OPEN = Trigger(on="session_started", checks="slow", when={"verification": "configured"})
 
 
 def hello(**fields: object) -> Trigger:
@@ -1035,12 +1032,10 @@ def hello(**fields: object) -> Trigger:
     )
 
 
-async def test_opening_with_steps_runs_the_checks_of_a_trigger_running_them_queuing_nothing() -> (
-    None
-):
+async def test_opening_with_steps_runs_the_set_of_a_trigger_running_one_queuing_nothing() -> None:
     engine = Engine({"checks-at-open": CHECKS_AT_OPEN}, task_checks=(LINT,))
     assert await engine.engine.started() == ()
-    assert engine.checks_run == [TASK_CHECKS]
+    assert engine.checks_run == ["slow"]
     assert engine.board.tasks == ()
     assert engine.events == []
 
@@ -1100,7 +1095,7 @@ async def test_the_triggers_on_opening_each_fire_in_their_order() -> None:
     )
     await engine.engine.started()
     assert [prompt for _, _, _, prompt in engine.shown()] == ["Say hello", "Bye"]
-    assert engine.checks_run == [TASK_CHECKS]
+    assert engine.checks_run == ["slow"]
 
 
 async def test_a_guard_holds_back_a_trigger_running_the_checks() -> None:
@@ -1227,12 +1222,6 @@ async def test_a_trigger_naming_a_set_fired_by_hand_on_manual_runs_it() -> None:
     assert engine.engine.fire_checks(engine.engine.by_hand("nightly")) == []
     assert engine.checks_run == ["slow"]
     assert engine.events == []
-
-
-async def test_a_trigger_running_the_task_checks_does_not_fire_by_hand() -> None:
-    check = Trigger(on="manual", checks="task-checks", manual=True, label="Check")
-    engine = Engine({"check": check})
-    assert engine.engine.by_hand("check") == []
 
 
 # Without verification steps

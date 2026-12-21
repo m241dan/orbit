@@ -78,7 +78,7 @@ def test_a_shipped_built_in_trigger_is_manual_and_keeps_its_tab() -> None:
 
 def test_disabled_triggers_and_those_running_checks_are_left_out() -> None:
     off = TIDY.model_copy(update={"enabled": False})
-    checks = Trigger(on="session_started", checks="task-checks")
+    checks = Trigger(on="session_started", checks="slow")
     assert trigger_entries({"tidy": off, "check": checks}, ROLES) == ()
 
 
@@ -193,7 +193,7 @@ def test_the_overview_moved_off_manual_with_its_writer_disabled_is_refused_as_no
             {OVERVIEW: SHIPPED_TRIGGERS[OVERVIEW].model_copy(update={"enabled": False})},
             (OVERVIEW_WRITER,),
         ),
-        (OVERVIEW, {OVERVIEW: Trigger(on="manual", checks="task-checks")}, ()),
+        (OVERVIEW, {OVERVIEW: Trigger(on="manual", checks="slow")}, ()),
         (SUPER_REVIEW, SHIPPED_TRIGGERS, SUPER_LENS_REVIEWERS),
         (
             SUPER_REVIEW,

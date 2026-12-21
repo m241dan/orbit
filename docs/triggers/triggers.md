@@ -11,8 +11,8 @@ covers:
 
 # Triggers
 
-A **trigger** turns an event into a task for a role, or into a run of checks: the task checks, or
-a named set of verification steps. What starts an agent is configuration rather than lane code, so
+A **trigger** turns an event into a task for a role, or into a run of checks: a named set of
+verification steps. What starts an agent is configuration rather than lane code, so
 a project can change what orbit does, or add to it, without changing orbit.
 
 Orbit ships triggers that describe what it does (see [The built-in triggers](built-in.md)), and a
@@ -41,9 +41,10 @@ them. Every event, what its `when` can match and the variables it gives are in
 ## Tasks or checks
 
 A trigger with a `role` and a `prompt` queues a task for that role. One with `checks` runs checks
-instead: a trigger with `checks = "task-checks"` fires only on `session_started`, and runs nothing,
-as the habitat's proof runs the task checks; one naming a set fires on any event, and runs that set (see
-[Check sets](../verification/check-sets.md)). A check run shows in the verification panel and as
+instead: it names a set, fires on any event, and runs that set (see
+[Check sets](../verification/check-sets.md)). The task checks need no trigger, as every task runs
+them and the habitat's proof runs them when the habitat is built, so `checks = "task-checks"` is
+refused as removed (see [A trigger's fields](fields.md)). A check run shows in the verification panel and as
 `checker`, not in the task list, so the list doesn't fill with check runs. This one runs the set
 `mutation` after every second landing:
 

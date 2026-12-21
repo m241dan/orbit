@@ -183,7 +183,7 @@ async def test_firing_a_trigger_queuing_only_the_habitat_builders_task_is_accept
 
 async def test_firing_a_planners_trigger_that_runs_checks_is_refused() -> None:
     checking = Trigger(
-        on="manual", role=PLANNER, checks="task-checks", prompt="Plan", manual=True, label="Plan"
+        on="manual", role=PLANNER, checks="slow", prompt="Plan", manual=True, label="Plan"
     )
     session = await hosting(triggers={**TRIGGERS, "checking": checking})
     assert await answer_to(session, FireTrigger(trigger="checking")) == NOT_READY

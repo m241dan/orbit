@@ -187,7 +187,6 @@ from orbit.protocol import (
     INVALID,
     PLANNER,
     REVIEW_ROLES,
-    TASK_CHECKS,
     ActivateSession,
     Attach,
     ConfirmHabitat,
@@ -397,9 +396,8 @@ class WorkspaceHost:
     With ``opens_session``, starting its background work raises ``session_started``, as it
     opens the workspace with its session, unless read-only, and never again as it switches
     sessions, its ``verification`` field as the ``verification`` steps, the task checks, say;
-    the agents hold the task checks, and a host without agents has none. A trigger on it with
-    ``checks = "task-checks"`` runs nothing, as the habitat's proof
-    replaced the startup check. A trigger with ``checks`` naming one of ``verification``'s sets,
+    the agents hold the task checks, and a host without agents has none. A trigger with
+    ``checks`` naming one of ``verification``'s sets,
     on whatever event, runs that set in the background, in a snapshot of the base's latest
     commit, while the agents work in a tree; one more run is queued if it fires while the set
     runs, and a halt cancels the runs. A host without agents fires no triggers.
@@ -2121,11 +2119,9 @@ class WorkspaceHost:
             await self._switcher.between_switches(work.recheck_habitat)
 
     def _run_check(self, checks: str, trigger: str) -> None:
-        """Run the checks a trigger's ``checks`` names, as the trigger named ``trigger`` fired,
-        now, unless the session is halted, else once the halt lifts: the set it names, if sets
-        run here; nothing for ``"task-checks"``, as the habitat's proof replaced the startup
-        check."""
-        if checks != TASK_CHECKS and self._sets is not None:
+        """Run the set a trigger's ``checks`` names, as the trigger named ``trigger`` fired,
+        now, unless the session is halted, else once the halt lifts, if sets run here."""
+        if self._sets is not None:
             self._sets.run(checks, trigger)
 
     def _no_steps(self) -> bool:

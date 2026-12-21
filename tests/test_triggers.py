@@ -43,7 +43,8 @@ ROLES = ("coder", "reviewer")
 REVIEW = Trigger(
     on="task_landed", role="reviewer", prompt="Review {commit}", guards=("review-rounds",)
 )
-CHECK = Trigger(on="session_started", when={"verification": "configured"}, checks="task-checks")
+SETS = ("slow",)
+CHECK = Trigger(on="session_started", when={"verification": "configured"}, checks="slow")
 PACKAGE_TRIGGERS = {"review": REVIEW, "check": CHECK}
 
 
@@ -53,9 +54,10 @@ def loaded(fields: dict[str, Any]) -> Trigger:
 
 
 def problems(**fields: Any) -> str:
-    """Why the trigger ``x`` with ``fields`` is refused against :data:`ROLES`."""
+    """Why the trigger ``x`` with ``fields`` is refused against :data:`ROLES` and
+    :data:`SETS`."""
     with pytest.raises(ConfigError) as raised:
-        check_triggers({"x": Trigger(**fields)}, ROLES)
+        check_triggers({"x": Trigger(**fields)}, ROLES, SETS)
     return str(raised.value)
 
 
@@ -301,7 +303,7 @@ def test_the_package_keeps_its_triggers_in_order() -> None:
     data = {
         "triggers": {
             "b": {"on": "manual", "role": "coder", "prompt": "b.md"},
-            "a": {"on": "commits", "checks": "task-checks"},
+            "a": {"on": "commits", "checks": "slow"},
         }
     }
     assert list(load_built_in_triggers(data)) == ["b", "a"]
@@ -311,7 +313,7 @@ def test_the_package_keeps_its_triggers_in_order() -> None:
 
 
 def test_valid_triggers_pass() -> None:
-    check_triggers(PACKAGE_TRIGGERS, ROLES)
+    check_triggers(PACKAGE_TRIGGERS, ROLES, SETS)
 
 
 def test_an_unknown_role_is_refused_naming_it_and_the_roles() -> None:
@@ -347,41 +349,42 @@ def test_a_list_of_distinct_roles_passes_and_keeps_its_order() -> None:
 
 def test_a_trigger_needs_a_role_or_checks() -> None:
     assert problems(on="task_finished") == (
-        'triggers.x.role: a trigger needs a role, or checks = "task-checks" or a set.'
+        "triggers.x.role: a trigger needs a role, or checks naming a set."
     )
 
 
 def test_a_trigger_cant_have_both_a_role_and_checks() -> None:
-    assert problems(on="task_finished", role="coder", prompt="Go", checks="task-checks") == (
+    assert problems(on="task_finished", role="coder", prompt="Go", checks="slow") == (
         "triggers.x.checks: a trigger has a role or checks, not both."
     )
 
 
-def test_a_trigger_runs_the_task_checks_or_a_set_a_step_is_in() -> None:
-    triggers = {
-        "tasks": Trigger(on="commits", checks="task-checks"),
-        "slow": Trigger(on="commits", checks="slow"),
-    }
-    check_triggers(triggers, ROLES, ("slow", "fast"))
+def test_a_trigger_runs_a_set_a_step_is_in() -> None:
+    check_triggers({"slow": Trigger(on="commits", checks="slow")}, ROLES, ("slow", "fast"))
 
 
 def test_a_trigger_running_a_set_no_step_is_in_is_refused_naming_the_sets() -> None:
     with pytest.raises(ConfigError) as raised:
         check_triggers({"x": Trigger(on="commits", checks="slwo")}, ROLES, ("slow", "fast"))
     assert str(raised.value) == (
-        'triggers.x.checks: slwo isn\'t "task-checks" or a set a step is in; the sets are slow,'
-        " fast."
+        "triggers.x.checks: slwo isn't a set a step is in; the sets are slow, fast."
     )
 
 
 def test_a_trigger_running_a_set_without_sets_is_refused_saying_there_are_none() -> None:
-    assert problems(on="commits", checks="slow") == (
-        'triggers.x.checks: slow isn\'t "task-checks" or a set a step is in; no step is in a set.'
+    with pytest.raises(ConfigError) as raised:
+        check_triggers({"x": Trigger(on="commits", checks="slow")}, ROLES)
+    assert str(raised.value) == (
+        "triggers.x.checks: slow isn't a set a step is in; no step is in a set."
     )
 
 
-def test_gate_is_read_as_the_task_checks() -> None:
-    assert loaded({"on": "session_started", "checks": "gate"}).checks == "task-checks"
+@pytest.mark.parametrize("checks", ["task-checks", "gate"])
+def test_a_trigger_built_naming_the_task_checks_is_refused_as_naming_no_set(checks: str) -> None:
+    assert loaded({"on": "session_started", "checks": checks}).checks == checks
+    assert problems(on="session_started", checks=checks) == (
+        f"triggers.x.checks: {checks} isn't a set a step is in; the sets are slow."
+    )
 
 
 def test_a_trigger_with_a_role_needs_a_prompt() -> None:
@@ -391,45 +394,45 @@ def test_a_trigger_with_a_role_needs_a_prompt() -> None:
 
 
 def test_a_checks_trigger_takes_no_prompt() -> None:
-    assert problems(on="manual", checks="gate", prompt="Go", manual=True, label="Check") == (
+    assert problems(on="manual", checks="slow", prompt="Go", manual=True, label="Check") == (
         "triggers.x.prompt: checks queues no task, so it takes no prompt."
     )
 
 
 def test_a_when_field_its_event_lacks_is_refused_naming_it_and_the_fields() -> None:
-    assert problems(on="task_landed", checks="gate", when={"status": "done"}) == (
+    assert problems(on="task_landed", checks="slow", when={"status": "done"}) == (
         "triggers.x.when: status isn't a field of task_landed; its fields are role, origin, review."
     )
 
 
 def test_a_when_field_of_an_event_without_fields_is_refused() -> None:
-    assert problems(on="manual", checks="gate", manual=True, label="C", when={"role": "x"}) == (
+    assert problems(on="manual", checks="slow", manual=True, label="C", when={"role": "x"}) == (
         "triggers.x.when: role isn't a field of manual; it has none."
     )
 
 
 def test_an_unknown_verification_is_refused_naming_it_and_the_values() -> None:
-    assert problems(on="session_started", checks="gate", when={"verification": "missng"}) == (
+    assert problems(on="session_started", checks="slow", when={"verification": "missng"}) == (
         "triggers.x.when: missng isn't a value of verification; its values are configured, missing."
     )
 
 
 def test_verification_off_is_refused_as_removed() -> None:
-    assert problems(on="session_started", checks="gate", when={"verification": "off"}) == (
+    assert problems(on="session_started", checks="slow", when={"verification": "off"}) == (
         'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
     )
 
 
 def test_verification_off_among_values_is_refused_as_removed_alone() -> None:
     when: dict[str, str | tuple[str, ...]] = {"verification": ("missing", "off")}
-    assert problems(on="session_started", checks="gate", when=when) == (
+    assert problems(on="session_started", checks="slow", when=when) == (
         'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
     )
 
 
 def test_a_removed_value_is_named_before_the_trigger_s_other_problems() -> None:
     when: dict[str, str | tuple[str, ...]] = {"verification": ("off", "missng")}
-    assert problems(on="session_started", checks="gate", when=when).splitlines() == [
+    assert problems(on="session_started", checks="slow", when=when).splitlines() == [
         'triggers.x.when.verification = "off" was removed: set up verification with the planner.',
         "triggers.x.when: missng isn't a value of verification; its values are configured,"
         " missing.",
@@ -437,28 +440,30 @@ def test_a_removed_value_is_named_before_the_trigger_s_other_problems() -> None:
 
 
 def test_off_is_only_removed_from_session_started_s_verification() -> None:
-    assert problems(on="set_finished", checks="gate", when={"status": "off"}) == (
+    assert problems(on="set_finished", checks="slow", when={"status": "off"}) == (
         "triggers.x.when: off isn't a value of status; its values are passed, failed."
     )
 
 
 def test_an_unknown_landing_review_is_refused_naming_its_two_values() -> None:
-    assert problems(on="task_landed", checks="gate", when={"review": "nothing"}) == (
+    assert problems(on="task_landed", checks="slow", when={"review": "nothing"}) == (
         "triggers.x.when: nothing isn't a value of review; its values are commit, batch."
     )
 
 
 def test_a_landing_review_of_the_super_review_is_refused_though_reviews_finished_takes_it() -> None:
-    assert problems(on="task_landed", checks="gate", when={"review": "super"}) == (
+    assert problems(on="task_landed", checks="slow", when={"review": "super"}) == (
         "triggers.x.when: super isn't a value of review; its values are commit, batch."
     )
     check_triggers(
-        {"x": Trigger(on="reviews_finished", checks="gate", when={"review": "super"})}, ROLES
+        {"x": Trigger(on="reviews_finished", checks="slow", when={"review": "super"})},
+        ROLES,
+        SETS,
     )
 
 
 def test_an_unknown_set_status_is_refused_naming_its_two_values() -> None:
-    assert problems(on="set_finished", checks="gate", when={"status": "maybe"}) == (
+    assert problems(on="set_finished", checks="slow", when={"status": "maybe"}) == (
         "triggers.x.when: maybe isn't a value of status; its values are passed, failed."
     )
 
@@ -481,14 +486,15 @@ def test_a_set_finished_trigger_using_another_events_variable_is_refused() -> No
 
 @pytest.mark.parametrize("review", ["commit", "batch", ("commit", "batch")])
 def test_each_landing_review_is_taken(review: str | tuple[str, ...]) -> None:
-    check_triggers({"x": Trigger(on="task_landed", checks="gate", when={"review": review})}, ROLES)
+    trigger = Trigger(on="task_landed", checks="slow", when={"review": review})
+    check_triggers({"x": trigger}, ROLES, SETS)
 
 
 @pytest.mark.parametrize("role", ["codr", ("coder", "codr")])
 def test_an_unknown_role_in_when_is_refused_naming_it_and_the_roles(
     role: str | tuple[str, ...],
 ) -> None:
-    assert problems(on="task_landed", checks="gate", when={"role": role}) == (
+    assert problems(on="task_landed", checks="slow", when={"role": role}) == (
         "triggers.x.when: codr isn't a role; the roles are coder, reviewer."
     )
 
@@ -502,7 +508,7 @@ def test_an_unknown_role_in_when_is_refused_naming_it_and_the_roles(
     ],
 )
 def test_each_verification_state_is_taken(when: dict[str, Any]) -> None:
-    check_triggers({"x": Trigger(on="session_started", checks="gate", when=when)}, ROLES)
+    check_triggers({"x": Trigger(on="session_started", checks="slow", when=when)}, ROLES, SETS)
 
 
 def test_the_roles_are_taken_in_when() -> None:
@@ -511,7 +517,7 @@ def test_the_roles_are_taken_in_when() -> None:
         "origin": "anyone",
         "status": "whatever",
     }
-    check_triggers({"x": Trigger(on="task_finished", checks="gate", when=when)}, ROLES)
+    check_triggers({"x": Trigger(on="task_finished", checks="slow", when=when)}, ROLES, SETS)
 
 
 def test_each_unknown_value_in_when_is_refused_after_the_other_problems() -> None:
@@ -776,7 +782,7 @@ def test_review_rounds_on_a_landing_takes_any_role() -> None:
 
 def test_review_rounds_may_guard_several_enabled_triggers() -> None:
     coder = REVIEW.model_copy(update={"role": "coder"})
-    check_triggers({"review": REVIEW, "check": CHECK, "again": REVIEW, "more": coder}, ROLES)
+    check_triggers({"review": REVIEW, "check": CHECK, "again": REVIEW, "more": coder}, ROLES, SETS)
 
 
 # raised-finding, which narrows only a batch's review, by the roles a trigger queues for

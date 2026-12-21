@@ -607,6 +607,10 @@ PROOF_CHECKS = (
     "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
     " config.toml."
 )
+TASK_CHECKS_RUN = (
+    "every task runs the task checks, and the habitat's proof runs them when the habitat is"
+    " built; delete this trigger from your config.toml."
+)
 """What replaced the things orbit no longer takes, as their removal says."""
 
 ON_STARTUP_FAILURE = {"on": "startup_check_failed", "role": "coder", "prompt": "Fix {step}"}
@@ -637,8 +641,16 @@ REMOVED = [
         {"triggers": {"mend": ON_STARTUP_FAILURE}},
         f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}',
     ),
+    (
+        {"triggers": {"at-open": {"on": "session_started", "checks": "task-checks"}}},
+        f'triggers.at-open.checks = "task-checks" was removed: {TASK_CHECKS_RUN}',
+    ),
+    (
+        {"triggers": {"at-open": {"on": "manual", "checks": "gate", "label": "Check"}}},
+        f'triggers.at-open.checks = "gate" was removed: {TASK_CHECKS_RUN}',
+    ),
 ]
-"""A project setting each table or event orbit no longer takes, and what it's told."""
+"""A project setting each table, event or checks orbit no longer takes, and what it's told."""
 
 
 @pytest.mark.parametrize(("data", "message"), REMOVED)
@@ -650,14 +662,30 @@ def test_a_project_setting_something_removed_is_told_what_replaced_it(
     assert str(raised.value) == message
 
 
-def test_each_trigger_on_a_removed_event_is_named_on_a_line_of_its_own() -> None:
-    triggers = {"mend": ON_STARTUP_FAILURE, "odd": 3, "also": ON_STARTUP_FAILURE | {"on": ["x"]}}
+def test_each_removed_value_of_each_trigger_is_named_on_a_line_of_its_own() -> None:
+    triggers = {
+        "mend": ON_STARTUP_FAILURE,
+        "odd": 3,
+        "also": ON_STARTUP_FAILURE | {"on": ["x"], "checks": 3},
+        "again": {"checks": "gate", "on": "startup_check_failed"},
+        "at-open": {"on": "session_started", "checks": "task-checks"},
+    }
     with pytest.raises(ConfigError) as raised:
-        load_config({"triggers": triggers | {"again": ON_STARTUP_FAILURE}}, BUILT_IN_ROLES)
-    assert str(raised.value) == (
-        f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}\n'
-        f'triggers.again.on = "startup_check_failed" was removed: {PROOF_CHECKS}'
-    )
+        load_config({"triggers": triggers}, BUILT_IN_ROLES)
+    assert str(raised.value).splitlines() == [
+        f'triggers.mend.on = "startup_check_failed" was removed: {PROOF_CHECKS}',
+        f'triggers.again.checks = "gate" was removed: {TASK_CHECKS_RUN}',
+        f'triggers.again.on = "startup_check_failed" was removed: {PROOF_CHECKS}',
+        f'triggers.at-open.checks = "task-checks" was removed: {TASK_CHECKS_RUN}',
+    ]
+
+
+def test_a_removed_value_under_another_key_of_a_trigger_is_not_named_as_removed() -> None:
+    swapped = {"on": "gate", "role": "coder", "prompt": "startup_check_failed", "tab": "gate"}
+    with pytest.raises(ConfigError) as raised:
+        load_config({"triggers": {"x": swapped}}, BUILT_IN_ROLES)
+    assert "was removed" not in str(raised.value)
+    assert str(raised.value).startswith("triggers.x.on: gate isn't an event;")
 
 
 def test_each_removed_table_a_project_sets_is_named_on_a_line_of_its_own() -> None:

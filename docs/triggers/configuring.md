@@ -73,7 +73,8 @@ after a rename, simply never matches. `verification = "off"`, which only `--no-v
 it was removed, is refused as removed (`triggers.tidy-up.when.verification = "off" was removed:
 set up verification with the planner.`). A trigger on `startup_check_failed`, the event the
 startup check raised before the habitat's proof replaced it, is refused as removed likewise, as
-are the `[triggers.startup-check]` and `[triggers.startup-fix]` tables (see
+are the `[triggers.startup-check]` and `[triggers.startup-fix]` tables and a trigger whose
+`checks` is `"task-checks"` or `"gate"`, the task checks, which no trigger runs any more (see
 [The startup check](../verification/startup-check.md)). The `tab`, `place`, `paths` and `cron` fields' refusals
 are with their fields (see [A trigger's fields](fields.md), [Path filters](paths.md) and
 [Scheduled triggers](schedules.md)).

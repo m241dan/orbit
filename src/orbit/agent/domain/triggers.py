@@ -1,5 +1,5 @@
-"""Triggers, which turn an event into a task for a role or a run of checks, the task checks or a
-named set: the events and guards orbit knows, a trigger's fields, the package's triggers merged with
+"""Triggers, which turn an event into a task for a role or a run of a named set of checks: the
+events and guards orbit knows, a trigger's fields, the package's triggers merged with
 a project's and checked against its roles and sets, the sets no trigger runs, which of them fire on
 an event and which guards hold one back, which of them a landing's changed paths let fire, when one
 fires in words, the cron expressions of the ``schedule`` triggers, the tab a task's agent shows
@@ -10,9 +10,8 @@ The package's triggers aren't kept here: whoever builds them passes in the conte
 ``triggers.toml`` and the templates it names. A trigger fired by hand fires whatever its event:
 a review's, as :func:`is_review_trigger` says, as its review, and any other with ``manual`` raised
 for it alone. A trigger that runs a
-named set fires on any event, and one that names the task checks only on ``session_started``, as
-the startup check did before the habitat's proof replaced it; a config still naming the startup
-check's event is told it was removed.
+named set fires on any event. A config still naming the startup check's event, or the task
+checks as a trigger's ``checks``, is told it was removed, as :data:`REMOVED_VALUES` says.
 """
 
 import re
@@ -33,6 +32,7 @@ from pydantic_core import PydanticCustomError
 from orbit.agent.domain.code_changes import changes_code
 from orbit.agent.domain.config_errors import (
     PROOF_CHECKS,
+    TASK_CHECKS_RUN,
     ConfigError,
     removal_error,
     validation_problems,
@@ -123,17 +123,17 @@ SET_STATUSES: tuple[str, ...] = get_args(SetStatus)
 """The values of ``set_finished``'s ``status`` field, in order."""
 
 SESSION_STARTED = "session_started"
-"""The event of orbit opening a workspace with its session, the only event a trigger that runs
-the task checks fires on."""
+"""The event of orbit opening a workspace with its session."""
 
-REMOVED_EVENTS: Mapping[str, str] = {"startup_check_failed": PROOF_CHECKS}
-"""The events orbit no longer raises, by name, each with what a config whose trigger fires on it
-is told to do instead: a step of the startup check failing went with the startup check, which
-the habitat's proof replaced."""
-
-GATE = "gate"
-"""What a trigger's ``checks`` called the task checks before they had their name, read as
-:data:`~orbit.protocol.TASK_CHECKS`."""
+REMOVED_VALUES: Mapping[tuple[str, str], str] = {
+    ("on", "startup_check_failed"): PROOF_CHECKS,
+    ("checks", TASK_CHECKS): TASK_CHECKS_RUN,
+    ("checks", "gate"): TASK_CHECKS_RUN,
+}
+"""The values a trigger's keys no longer take, by key and value, each with what a config whose
+trigger sets it is told instead: a step of the startup check failing, an event, went with the
+startup check, which the habitat's proof replaced, and ``checks`` naming the task checks, by
+their name or ``gate``, their old one, ran them only as the startup check."""
 
 VerificationState = Literal["configured", "missing"]
 """What ``session_started``'s ``verification`` field says: at least one task check, or none."""
@@ -304,8 +304,8 @@ class _Config(BaseModel):
 
 class Trigger(_Config):
     """A trigger, as a file sets it: what it fires ``on``, the ``role`` of the task it queues with
-    its ``prompt``, or a list of roles, one task each, or the checks it runs, the task checks or a
-    named set, as ``checks`` (``gate`` read as the task checks), the events it takes ``when`` they
+    its ``prompt``, or a list of roles, one task each, or the named set of checks it runs, as
+    ``checks``, the events it takes ``when`` they
     match, the ``guards`` that may hold it back, how many landings it fires after, ``every``,
     whether it's ``manual``, under its ``label``, whether its task is a ``draft``, whether it's
     ``enabled``, the ``tab`` its agents share, if any, the ``place`` the tasks its merge pass
@@ -320,8 +320,7 @@ class Trigger(_Config):
         description="The role of the task it queues, or a list of roles, queuing one task each.",
     )
     checks: str | None = Field(
-        default=None,
-        description='Instead of a role, the checks it runs: "task-checks", or a named set.',
+        default=None, description="Instead of a role, the checks it runs: a named set."
     )
     prompt: str | None = Field(
         default=None,
@@ -382,11 +381,6 @@ class Trigger(_Config):
     def _known_place(cls, place: object) -> object:
         return _refuse_unknown_place(place)
 
-    @field_validator("checks", mode="before")
-    @classmethod
-    def _gate_as_task_checks(cls, checks: object) -> object:
-        return TASK_CHECKS if checks == GATE else checks
-
     @field_validator("guards", mode="before")
     @classmethod
     def _known_guards(cls, guards: object) -> object:
@@ -416,28 +410,30 @@ def _refuse_unknown_event(on: object) -> object:
     return on
 
 
-def refuse_removed_events(triggers: object) -> None:
-    """Raise :class:`ConfigError` naming each trigger of ``triggers``, a config file's
-    ``[triggers]`` table, if it is one, that fires ``on`` an event of :data:`REMOVED_EVENTS`,
-    on a line of its own, as :func:`removal_error` says, at
-    ``triggers.<name>.on = "<event>"``, if one does."""
+def refuse_removed_values(triggers: object) -> None:
+    """Raise :class:`ConfigError` naming each value of :data:`REMOVED_VALUES` a trigger of
+    ``triggers``, a config file's ``[triggers]`` table, if it is one, sets, on a line of its
+    own, as :func:`removal_error` says, at ``triggers.<name>.<key> = "<value>"``, if one
+    does."""
     removed = [
-        removal_error(f'triggers.{name}.on = "{on}"', REMOVED_EVENTS[on])
-        for name, on in _list_events(triggers)
-        if on in REMOVED_EVENTS
+        removal_error(f'triggers.{name}.{key} = "{value}"', REMOVED_VALUES[key, value])
+        for name, key, value in _list_values(triggers)
+        if (key, value) in REMOVED_VALUES
     ]
     if removed:
         raise ConfigError("\n".join(removed))
 
 
-def _list_events(triggers: object) -> list[tuple[str, str]]:
-    """Each trigger of ``triggers``, a config file's ``[triggers]`` table, if it is one, that
-    sets ``on`` to a name, with that name."""
+def _list_values(triggers: object) -> list[tuple[str, str, str]]:
+    """Each key a trigger of ``triggers``, a config file's ``[triggers]`` table, if it is one,
+    sets to a string, as the trigger's name, the key and the string, in the file's order."""
     tables = triggers.items() if isinstance(triggers, dict) else ()
     return [
-        (str(name), on)
+        (str(name), str(key), value)
         for name, table in tables
-        if isinstance(table, dict) and isinstance(on := table.get("on"), str)
+        if isinstance(table, dict)
+        for key, value in table.items()
+        if isinstance(value, str)
     ]
 
 
@@ -519,8 +515,8 @@ def check_triggers(
 ) -> None:
     """Raise :class:`ConfigError` naming each problem of each of ``triggers``, on a line of its
     own, if any, each at ``triggers.<name>.<field>``: a role that isn't among ``roles`` (a
-    disabled one is), neither a role nor ``checks``, or both, ``checks`` naming neither the task
-    checks nor one of ``sets``, those a step is in, a role without a prompt or ``checks`` with
+    disabled one is), neither a role nor ``checks``, or both, ``checks`` naming none of ``sets``,
+    those a step is in, a role without a prompt or ``checks`` with
     one, a ``when`` field or a template variable its event doesn't give, or, for a trigger
     fired by hand, that the event it fires with by hand doesn't, as :func:`find_hand_event`
     says, a ``when`` value its field never takes on its event, a role not among ``roles`` or a
@@ -563,7 +559,7 @@ def _removed_keys(trigger: Trigger) -> list[str]:
 @dataclass(frozen=True)
 class _Targets:
     """What a trigger may act on: the ``roles`` it may queue a task for, and the ``sets`` it may
-    run, besides the task checks."""
+    run."""
 
     roles: Collection[str]
     sets: Collection[str]
@@ -587,8 +583,8 @@ def _problems(name: str, trigger: Trigger, targets: _Targets) -> list[tuple[str,
 
 def _target_problems(trigger: Trigger, targets: _Targets) -> list[tuple[str, str]]:
     """What's wrong with what ``trigger`` does: it needs a role among the ``targets``' roles, or
-    a list of at least one, each among them and listed once, or ``checks`` naming the task checks
-    or one of their sets, and not both."""
+    a list of at least one, each among them and listed once, or ``checks`` naming one of
+    their sets, and not both."""
     if trigger.role is None:
         return _checks_problems(trigger.checks, targets.sets)
     if trigger.checks is not None:
@@ -616,14 +612,14 @@ def _how_often(count: int) -> str:
 
 
 def _checks_problems(checks: str | None, sets: Collection[str]) -> list[tuple[str, str]]:
-    """What's wrong with the ``checks`` of a trigger without a role: it needs them, naming the
-    task checks or one of ``sets``, those a step is in."""
+    """What's wrong with the ``checks`` of a trigger without a role: it needs them, naming one
+    of ``sets``, those a step is in."""
     if checks is None:
-        return [("role", f'a trigger needs a role, or checks = "{TASK_CHECKS}" or a set.')]
-    if checks == TASK_CHECKS or checks in sets:
+        return [("role", "a trigger needs a role, or checks naming a set.")]
+    if checks in sets:
         return []
     known = f"the sets are {', '.join(sets)}" if sets else "no step is in a set"
-    return [("checks", f'{checks} isn\'t "{TASK_CHECKS}" or a set a step is in; {known}.')]
+    return [("checks", f"{checks} isn't a set a step is in; {known}.")]
 
 
 def _not_a_role(name: str, roles: Collection[str]) -> str:
@@ -904,7 +900,7 @@ def listening(
 ) -> list[tuple[str, Trigger]]:
     """The ``triggers`` that may fire on ``event``, by name, in their order: the enabled ones on
     it that queue a task for one of ``roles``, the enabled roles, by their role or one of their
-    list, run a named set, or run the task checks, on ``session_started`` only, whose ``when``
+    list, or run a named set, whose ``when``
     takes it and that didn't queue the task that caused it, if any, as its origin says (decision
     9). One guarded by ``review-rounds`` only listens while today's rounds and batches find a
     ``review`` due, and one guarded by ``raised-finding``, on a batch's review, only if one of
@@ -1105,7 +1101,7 @@ def can_queue_reviews(triggers: Mapping[str, Trigger], roles: Collection[str]) -
     guards is enabled and queues a task for one of ``roles``, the enabled roles, or runs a
     named set."""
     return any(
-        trigger.enabled and REVIEW_ROUNDS in trigger.guards and _acts(trigger, TASK_LANDED, roles)
+        trigger.enabled and REVIEW_ROUNDS in trigger.guards and _acts(trigger, roles)
         for trigger in triggers.values()
     )
 
@@ -1116,7 +1112,7 @@ def _hears(name: str, trigger: Trigger, event: TriggerEvent, roles: Collection[s
     return (
         trigger.enabled
         and trigger.on == event.name
-        and _acts(trigger, event.name, roles)
+        and _acts(trigger, roles)
         and takes(trigger.when, event.fields)
         and (event.cause is None or event.cause.origin != name)
     )
@@ -1130,13 +1126,10 @@ def takes(when: Mapping[str, str | tuple[str, ...]], fields: Mapping[str, str]) 
     )
 
 
-def _acts(trigger: Trigger, event: str, roles: Collection[str]) -> bool:
-    """Whether ``trigger`` does something on the event named ``event``: queues a task for one of
-    ``roles``, runs a named set, on any event, or names the task checks, only on
-    ``session_started``, as the startup check did."""
-    if trigger.checks is None:
-        return _queues_for(trigger, roles)
-    return trigger.checks != TASK_CHECKS or event == SESSION_STARTED
+def _acts(trigger: Trigger, roles: Collection[str]) -> bool:
+    """Whether ``trigger`` does something when it fires: queues a task for one of ``roles``, or
+    runs a named set."""
+    return trigger.checks is not None or _queues_for(trigger, roles)
 
 
 def _queues_for(trigger: Trigger, roles: Collection[str]) -> bool:
@@ -1248,9 +1241,8 @@ def restart_counts(counts: Mapping[str, int], fired: Iterable[str]) -> dict[str,
 def fires_by_hand(trigger: Trigger, roles: Collection[str]) -> bool:
     """Whether ``trigger`` fires when it's fired by hand, with ``roles`` the enabled roles: if
     it's enabled and queues a task for one of them or runs a named set, whatever its ``when``
-    and guards. The task checks ran only as the startup check, so not by hand."""
-    acts = _queues_for(trigger, roles) or trigger.checks not in (None, TASK_CHECKS)
-    return trigger.enabled and acts
+    and guards."""
+    return trigger.enabled and _acts(trigger, roles)
 
 
 REVIEW_TRIGGERS: Final = frozenset({SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP})

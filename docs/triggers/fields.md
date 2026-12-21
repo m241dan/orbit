@@ -23,12 +23,15 @@ A `[triggers.<name>]` table sets these:
   by its guards once, as the board stood before any of them; `not-queued` holds it back while a
   task of any of its roles waits, and `raised-finding` lets through only the roles that raised one
   of the batch's findings. `orbit config show` and the reference config show a list as a list.
-- `checks`: in place of a role, the checks it runs rather than queue a task: `"task-checks"`, or a
-  named set (see [Check sets](../verification/check-sets.md)). `"task-checks"` runs nothing, as the
-  habitat's proof runs the task checks, and a set runs each time the trigger fires, or as you fire
+- `checks`: in place of a role, the checks it runs rather than queue a task: a named set (see
+  [Check sets](../verification/check-sets.md)), run each time the trigger fires, or as you fire
   it by hand, shown in the verification panel and as `checker`, not in the task list.
-  `"gate"`, their old name, is read as `"task-checks"`. A trigger has a role or `checks`, not
-  both; a role needs a prompt, and `checks` takes none.
+  `"task-checks"`, and `"gate"`, the task checks' old name, are refused as the config loads
+  (`triggers.at-open.checks = "task-checks" was removed: every task runs the task checks, and the
+  habitat's proof runs them when the habitat is built; delete this trigger from your
+  config.toml.`): such a trigger ran nothing once the habitat's proof replaced the startup check
+  (see [The startup check](../verification/startup-check.md)). A trigger has a role or `checks`,
+  not both; a role needs a prompt, and `checks` takes none.
 - `when`: the events it takes, by their fields, each a value or a list of values, such as
   `when = { origin = ["manual", "planner"] }` for your own tasks' and the planner's; left out,
   every one.
