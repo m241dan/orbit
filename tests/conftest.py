@@ -165,9 +165,11 @@ def stack() -> ExitStack:
 
 @pytest.fixture
 def no_git_identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Git configured with no identity beyond a repository's own config."""
+    """Git configured with no identity beyond a repository's own config, on any machine: it
+    doesn't make an email up from the machine's name, as it does where that name is a full
+    one."""
     empty = tmp_path / "empty-gitconfig"
-    empty.write_text("")
+    empty.write_text("[user]\n\tuseConfigOnly = true\n")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(empty))

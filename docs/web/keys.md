@@ -14,7 +14,6 @@ covers:
   - web/src/control/agent-keys.ts
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
-  - web/src/keys-parity.test.ts
   - web/src/control/run-keys.ts
   - web/src/control/trigger-keys.ts
   - web/src/control/spending-keys.ts
@@ -42,9 +41,9 @@ The web app takes the TUI's keys (see Keys), but for three that browsers keep
 for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n`. Each works where
 the TUI's does, and so while typing, and does what it does; see
 [Differences from the TUI](#differences-from-the-tui) for the few the browser forces.
-`web/src/keys-parity.test.ts` reads both pages and fails naming every key in the first column of
-the TUI's table, or in its pickers' prose, that the table below lacks, the three `alt` keys
-standing in for theirs.
+The TUI's keys page lives in the `orbit-tui` repository since the TUI moved there, so no test
+compares the two tables any more; `web/src/keys-journeys.test.ts` still holds every key below to a
+browser journey that presses it.
 
 ## The keys
 

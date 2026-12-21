@@ -2,7 +2,7 @@
 
 ## 2026-12-21
 
-- The TUI moved to its own repository, `orbit-tui`: `orbit.tui`, `orbit chat` (now `orbit-tui chat`, taking the same options) and their tests and docs. Orbit keeps the backend, the web app and the command-line frontends; `orbit status` words sessions with `orbit.protocol.status_words`, and Textual is no longer a dependency. A change that touches neither the TUI nor the protocol no longer runs the TUI's tests.
+- The TUI moved to its own repository, `orbit-tui`: `orbit.tui`, `orbit chat` (now `orbit-tui chat`, taking the same options) and their tests and docs. Orbit keeps the backend, the web app and the command-line frontends; `orbit status` words sessions with `orbit.protocol.status_words`, and Textual is no longer a dependency. A change that touches neither the TUI nor the protocol no longer runs the TUI's tests. The web app's keys are no longer compared with the TUI's keys page, which left with it (`web/src/keys-parity.test.ts` is removed), and the TUI's screenshot script is orbit-tui's `tools/capture_tui.py`.
 
 ## 2026-12-20
 

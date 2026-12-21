@@ -42,10 +42,9 @@ and [The web app's conversation](../web/conversation.md)). Beside it are the
 [settings](../web/settings.md); [approvals](../web/approvals.md); [reports](../web/reports.md);
 [storage halts](../web/storage-halt.md); adding workspaces through the explorer and removing them;
 [batches](../web/batches.md); renaming and deleting sessions in the session picker; and
-[viewing a session read-only and taking it over](../web/read-only.md). Its keys are audited
-against the TUI's: `web/src/keys-parity.test.ts` checks [the web app's keys](../web/keys.md)
-against the TUI's, and `web/src/keys-journeys.test.ts` that a browser journey
-presses each (see [Tagging a journey with its keys](#tagging-a-journey-with-its-keys)).
+[viewing a session read-only and taking it over](../web/read-only.md). Its keys are audited:
+`web/src/keys-journeys.test.ts` checks that a browser journey presses each of
+[the web app's keys](../web/keys.md) (see [Tagging a journey with its keys](#tagging-a-journey-with-its-keys)).
 
 ## Where the code types live
 
@@ -356,7 +355,7 @@ Playwright presses as `Escape` or `ArrowDown` is tagged `@key:esc` or `@key:down
 doesn't list, such as `End` in the task editor or `ctrl+w` left to the browser, and text typed,
 aren't tagged. `npx playwright test --grep @key:ctrl+k` runs the journeys pressing a key.
 `web/src/keys-journeys.test.ts`, a Vitest test, reads the table's keys (through
-`src/testing/keys-table.ts`, which `keys-parity.test.ts` shares) and every `@key:` tag in
+`src/testing/keys-table.ts`, which `src/view/shortcuts.test.ts` shares) and every `@key:` tag in
 `web/e2e/**/*.spec.ts`, and fails naming each key of the table no journey is tagged with, and
 each tag naming a key the table doesn't have, so a key added to the table fails until a journey
 presses it.
