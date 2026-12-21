@@ -61,19 +61,26 @@ class EmbeddedServer(uvicorn.Server):
         started.
 
         Raises :class:`HostFailed` saying ``failure`` if serving ends before it starts. If
-        starting fails or is cancelled, serving is stopped and every socket closed.
+        starting fails or is cancelled, serving is stopped. However serving ends, every socket
+        is closed, and the loop reads none of them.
         """
         sockets = [sock, *also]
-        serving = asyncio.create_task(self.serve(sockets=sockets))
+        serving = asyncio.create_task(self._serve_on(sockets))
         try:
             await self._started(serving, failure)
         except BaseException:
             self.should_exit = True
             await stop_all([serving])
-            for each in sockets:
-                each.close()
+            _release(sockets)
             raise
         return serving
+
+    async def _serve_on(self, sockets: list[socket.socket]) -> None:
+        """Serve on ``sockets`` until told to stop, releasing them however serving ends."""
+        try:
+            await self.serve(sockets=sockets)
+        finally:
+            _release(sockets)
 
     async def _started(self, serving: asyncio.Task[None], failure: str) -> None:
         """Wait until the server has started; raises :class:`HostFailed` saying ``failure``,
@@ -148,3 +155,15 @@ class EmbeddedServer(uvicorn.Server):
         """Wait until ``pending`` is empty, unless forced to exit."""
         while pending and not self.force_exit:
             await asyncio.sleep(POLL_INTERVAL.total_seconds())
+
+
+def _release(sockets: Sequence[socket.socket]) -> None:
+    """Close each of ``sockets`` still open, having the loop stop reading it first."""
+    # Serving cancelled before it shuts down leaves the loop listening. A socket closed under
+    # the loop's reader leaves the reader on its number, and the loop then reads nothing from
+    # the next file opened there: a program's exit, say, which is then waited on for ever.
+    loop = asyncio.get_running_loop()
+    for sock in sockets:
+        if sock.fileno() != -1:
+            loop.remove_reader(sock)
+            sock.close()

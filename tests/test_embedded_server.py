@@ -2,6 +2,8 @@
 as it's told to and its connections and tasks have finished, within its graceful shutdown."""
 
 import asyncio
+import contextlib
+import os
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -76,6 +78,58 @@ async def test_starting_cancelled_stops_serving_and_closes_the_socket(
     assert server.should_exit
     assert asyncio.all_tasks() == {asyncio.current_task()}
     assert sock.fileno() == -1
+
+
+async def is_read_in_place_of(fd: int) -> bool:
+    """Whether the loop reads a pipe opened at ``fd``, the number a closed socket had: it reads
+    nothing there while it still holds the socket's reader."""
+    read, write = os.pipe()
+    readable = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    try:
+        assert read == fd
+        loop.add_reader(read, readable.set)
+        os.write(write, b"x")
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(readable.wait(), 1)
+        return readable.is_set()
+    finally:
+        loop.remove_reader(read)
+        os.close(read)
+        os.close(write)
+
+
+async def test_starting_cancelled_once_the_loop_listens_leaves_the_loop_no_reader_on_the_socket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listening = asyncio.Event()
+
+    async def listen_and_hang(self: object, sockets: list[socket.socket]) -> None:
+        await asyncio.get_running_loop().create_server(asyncio.Protocol, sock=sockets[0])
+        listening.set()
+        await forever()
+
+    monkeypatch.setattr("uvicorn.Server.serve", listen_and_hang)
+    sock = bound()
+    fd = sock.fileno()
+    starting = asyncio.create_task(embedded().start_serving(sock, "It failed."))
+    await eventually(listening.is_set)
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+    assert sock.fileno() == -1
+    assert await is_read_in_place_of(fd)
+
+
+async def test_serving_cancelled_leaves_the_loop_no_reader_on_its_sockets() -> None:
+    server, sock = embedded(), bound()
+    fd = sock.fileno()
+    serving = await server.start_serving(sock, "It failed.")
+    serving.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await serving
+    assert sock.fileno() == -1
+    assert await is_read_in_place_of(fd)
 
 
 class Lingering:

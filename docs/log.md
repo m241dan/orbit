@@ -2,6 +2,8 @@
 
 ## 2026-12-21
 
+- A web server of orbit's whose start or serving is cancelled closes its sockets through the event loop: `EmbeddedServer` closed them under the loop's reader, which stayed on the socket's number, so the loop read nothing from the next file opened there. When that was a program's exit, orbit waited on the program for ever: removing a workspace while its MCP server started could hang the next git command, and with it `orbit serve`'s shutdown.
+
 - The runner mounts its containers' files with the kernel's overlay where it can ([the runner's storage](serving/container.md#the-runners-storage)): its entry script tries the mount on a store with no layers yet and, where it works, takes fuse-overlayfs out of Podman's settings and marks the store. Orbit's unit tests ran in 171 s on the kernel's overlay and 301 s on fuse-overlayfs in the same container. A store fuse-overlayfs filled keeps it until it's emptied.
 
 - Every program orbit starts is marked for the OOM killer by a one-line shell script rather than a Python interpreter: 1.8 ms a start where it took 13 ms, for each git command among them, and orbit's own tests, which start some 12,000, run in 67 s where they took 93 s ([server settings](serving/server-settings.md)). orbit checks the program can be run before starting it, as the shell can't report that; a program's environment may gain `PWD` and `SHLVL`.
