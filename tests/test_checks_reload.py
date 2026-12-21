@@ -12,7 +12,7 @@ from typing import Any, Literal
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import Verification
+from orbit.agent.api import Verification
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, TreeFailed

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.domain.roles import Role, word_depth_note

@@ -11,7 +11,10 @@ covers:
 `orbit.agent` is the backend, with no UI imports. It has three layers, `external`,
 `application` and `domain`, each importing only the ones below it, as the import contracts hold
 (see [Code types](code-types.md)). The CLI wires its adapters in (see
-[Architecture](architecture.md)).
+[Architecture](architecture.md)), taking the names it needs from `orbit.agent.api`, which
+gathers them from the three layers. The package itself imports nothing, so importing a module
+of the domain loads the domain and the protocol alone: about 0.3 s, where it took 1.3 s while
+the package gathered the names and loaded every layer with them.
 
 ## External
 

@@ -11,7 +11,7 @@ from typing import Annotated, Protocol
 import typer
 
 from orbit import __version__
-from orbit.agent import list_tracked_files, resolve_config_dir, resolve_state_dir
+from orbit.agent.api import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (

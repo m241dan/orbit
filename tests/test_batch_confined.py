@@ -6,7 +6,7 @@ as they are."""
 
 from pathlib import Path
 
-from orbit.agent import Browsing, ControlPlane, DirectoryLister
+from orbit.agent.api import Browsing, ControlPlane, DirectoryLister
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.protocol import INVALID, BatchChanged, CommandAccepted, Event, StartBatch

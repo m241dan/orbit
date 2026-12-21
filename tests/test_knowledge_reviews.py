@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger

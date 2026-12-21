@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     RUNNERS,
     AgentLauncher,
     Role,

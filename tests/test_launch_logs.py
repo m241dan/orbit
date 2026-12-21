@@ -9,7 +9,7 @@ from typing import Any
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent import ControlPlane, PlaneParts
+from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.layers import PACKAGE
 from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary

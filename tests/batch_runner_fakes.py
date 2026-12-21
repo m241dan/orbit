@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.batches import BatchRunner
 from orbit.agent.application.connection import SessionConnection

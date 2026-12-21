@@ -9,7 +9,7 @@ from functools import partial
 
 import pytest
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from orbit.agent import ConfigError, read_user_config
+from orbit.agent.api import ConfigError, read_user_config
 from orbit.cli.errors import exit_on, read_configured
 from orbit.telemetry import (
     AgentCollector,

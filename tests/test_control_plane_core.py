@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from orbit import __version__
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.outbox import SEQ_BLOCK

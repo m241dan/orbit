@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (

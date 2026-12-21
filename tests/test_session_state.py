@@ -3,7 +3,7 @@ it's running, and how many connections view it."""
 
 import asyncio
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.protocol import (
     PLANNER,
     SUPER_REVIEW,

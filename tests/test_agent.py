@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from orbit.agent import (
+from orbit.agent.api import (
     ContainerSpawner,
     HostParts,
     VerificationStep,

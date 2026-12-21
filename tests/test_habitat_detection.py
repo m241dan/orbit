@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.agent.application.habitat_detection import (
     DetectionParts,
     HabitatDetection,

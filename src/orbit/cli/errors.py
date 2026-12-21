@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import typer
 
-from orbit.agent import INVALID_CONFIG, ConfigError
+from orbit.agent.api import INVALID_CONFIG, ConfigError
 
 
 @contextmanager

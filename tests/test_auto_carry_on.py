@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 
-from orbit.agent import Role, WorkspaceHost
+from orbit.agent.api import Role, WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import CARRY_ON_CANCELLED_NOTE, CARRYING_ON_NOTE
 from orbit.agent.domain.runtimes import Failure

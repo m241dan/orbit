@@ -11,7 +11,7 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import (
     Merge,
 )

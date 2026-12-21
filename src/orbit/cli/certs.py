@@ -9,7 +9,7 @@ from typing import Annotated, assert_never
 import tomlkit
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     CA_DAYS,
     CERTIFICATE_DAYS,
     REMOTE_FILE,

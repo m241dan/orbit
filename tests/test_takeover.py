@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.takeover import NO_OFFER, Takeover

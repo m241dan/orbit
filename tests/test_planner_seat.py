@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from orbit.agent import ConfigError, Role
+from orbit.agent.api import ConfigError, Role
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,

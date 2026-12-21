@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner, Result
 
-from orbit.agent import RunFile
+from orbit.agent.api import RunFile
 from orbit.cli import app
 from orbit.cli.batch import FOLLOW_NEEDS_NAME, NEEDS_SERVE
 from orbit.headless.batch_progress import CLOSED, DETACHED, Finished

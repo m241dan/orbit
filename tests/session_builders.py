@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.triggers import Trigger

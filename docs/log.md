@@ -2,6 +2,10 @@
 
 ## 2026-12-21
 
+- Importing a module of the backend's domain loads no layer above it ([The backend's code](development/backend.md)): the names `orbit.agent` gathered for its callers moved to `orbit.agent.api`, so the package imports nothing. `import orbit.agent.domain.board` took 1.3 s, loading the application, the adapters, the web servers and the MCP library, and takes 0.3 s.
+
+- The tests set up faster: a test's repository is copied from one made once a process, its directory is numbered by a count, and git runs no maintenance.
+
 - A web server of orbit's whose start or serving is cancelled closes its sockets through the event loop: `EmbeddedServer` closed them under the loop's reader, which stayed on the socket's number, so the loop read nothing from the next file opened there. When that was a program's exit, orbit waited on the program for ever: removing a workspace while its MCP server started could hang the next git command, and with it `orbit serve`'s shutdown.
 
 - The runner mounts its containers' files with the kernel's overlay where it can ([the runner's storage](serving/container.md#the-runners-storage)): its entry script tries the mount on a store with no layers yet and, where it works, takes fuse-overlayfs out of Podman's settings and marks the store. Orbit's unit tests ran in 171 s on the kernel's overlay and 301 s on fuse-overlayfs in the same container. A store fuse-overlayfs filled keeps it until it's emptied.

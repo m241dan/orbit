@@ -30,7 +30,7 @@ from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as open_websocket
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from orbit.agent import (
+from orbit.agent.api import (
     INVALID_CONFIG,
     USER_CONFIG_FILE,
     ClaudeCliRunner,

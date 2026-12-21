@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application.ports import AgentLaunch, Spawner
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent

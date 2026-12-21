@@ -4,7 +4,7 @@ agent is cancelled, declined as orbit closes, and numbered from the session's sa
 
 import asyncio
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.desk import STOPPED_HANDLING
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.tool_proxy import McpProxying

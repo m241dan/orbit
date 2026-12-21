@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,

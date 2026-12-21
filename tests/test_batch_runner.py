@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from orbit.agent import WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import RETRY_WAIT
 from orbit.agent.domain.batch_file import PathFacts

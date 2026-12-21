@@ -4,7 +4,7 @@ and the startup check removes the copies past their role's TTL and those left ov
 
 from datetime import datetime, timedelta
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.sessions import SavedCopy

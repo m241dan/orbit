@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts

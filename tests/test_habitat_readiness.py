@@ -7,7 +7,7 @@ refused with ``not-a-repository``."""
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.triggers import Trigger

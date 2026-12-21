@@ -3,7 +3,7 @@ role is read again from the project's config."""
 
 from dataclasses import replace
 
-from orbit.agent import ConfigError, Role, WorkspaceHost
+from orbit.agent.api import ConfigError, Role, WorkspaceHost
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,

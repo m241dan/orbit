@@ -3,7 +3,7 @@ the events of the workspace it's attached to alone, and its commands go there.""
 
 import asyncio
 
-from orbit.agent import ControlPlane, WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import ControlPlane, WorkspaceHost, WorkspaceOwner
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.workspaces import ATTACH_FIRST
 from orbit.protocol import (

@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from orbit import __version__
-from orbit.agent import HostParts, Verification, WorkspaceHost
+from orbit.agent.api import HostParts, Verification, WorkspaceHost
 from orbit.agent.application.handshake import HELLO_AGAIN_MESSAGE, HELLO_FIRST_MESSAGE
 from orbit.agent.domain.usage import UsageReport
 from orbit.agent.domain.workspaces import ATTACH_FIRST

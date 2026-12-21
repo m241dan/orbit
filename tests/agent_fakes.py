@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, get_args
 from weakref import WeakKeyDictionary
 
-from orbit.agent import (
+from orbit.agent.api import (
     Agents,
     ControlPlane,
     PlaneParts,

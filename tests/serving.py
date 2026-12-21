@@ -4,7 +4,7 @@ serve`` does, for the tests that clone and purge them."""
 from contextlib import ExitStack
 from pathlib import Path
 
-from orbit.agent import ControlPlane, SqliteStore, StorageSettings
+from orbit.agent.api import ControlPlane, SqliteStore, StorageSettings
 from orbit.agent.application.connection import SessionConnection
 from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime
 from orbit.cli.served import _workspaces

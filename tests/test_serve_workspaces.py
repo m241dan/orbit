@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     Browsing,
     DirectoryLister,
     HostParts,

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import VerificationStep
+from orbit.agent.api import VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note, refuse_arguments
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed

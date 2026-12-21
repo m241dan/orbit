@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.reviews import BatchSnapshot, LaneSnapshot, PlannerSnapshot, ReviewJob

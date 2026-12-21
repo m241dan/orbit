@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink

@@ -9,7 +9,7 @@ import typer
 
 import orbit.web
 from orbit import __version__
-from orbit.agent import resolve_config_dir, resolve_state_dir
+from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (
     LOCAL_ERRORS,

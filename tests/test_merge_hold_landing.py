@@ -8,7 +8,7 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import Hold, title_fix

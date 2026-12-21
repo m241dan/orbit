@@ -5,7 +5,7 @@ habitats off, there's no site and steps run on the host."""
 import asyncio
 from collections.abc import Sequence
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts

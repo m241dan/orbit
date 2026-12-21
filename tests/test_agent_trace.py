@@ -11,7 +11,7 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
 from orbit.agent.application.agent_trace import tool_attributes
 from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT, AgentDesk
 from orbit.agent.application.ports import (

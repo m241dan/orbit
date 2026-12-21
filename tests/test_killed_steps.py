@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent import Verification
+from orbit.agent.api import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.tasks import Tasks

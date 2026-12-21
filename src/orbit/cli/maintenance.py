@@ -8,7 +8,7 @@ from typing import Annotated
 import typer
 
 from orbit import __version__
-from orbit.agent import (
+from orbit.agent.api import (
     HabitatRuntime,
     Purged,
     PurgeRefused,

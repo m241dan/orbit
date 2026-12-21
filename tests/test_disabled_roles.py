@@ -4,7 +4,7 @@ for the coder, agents' suggestions and proposals."""
 
 import asyncio
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (

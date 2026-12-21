@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ServedWorkspaces, SqliteStore, StorageSettings
+from orbit.agent.api import ServedWorkspaces, SqliteStore, StorageSettings
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.external.cloner import Cloner

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
 
-from orbit.agent import Verification, VerificationStep
+from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory

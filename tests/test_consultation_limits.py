@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.consultations import word_consultant_held
 from orbit.agent.application.conversation_seats import ConversationSeats

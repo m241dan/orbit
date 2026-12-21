@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from orbit import __version__
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.agent.application.connection import (
     QUEUE_LIMIT,
     TOO_FAR_BEHIND,

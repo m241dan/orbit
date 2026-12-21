@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ControlPlane
+from orbit.agent.api import ControlPlane
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.external.sqlite_store import SqliteStore

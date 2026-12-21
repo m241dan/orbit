@@ -12,7 +12,7 @@ import itertools
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent import ControlPlane, PlaneParts, Verification, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import (

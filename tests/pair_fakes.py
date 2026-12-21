@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from itertools import count
 from typing import Any
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts

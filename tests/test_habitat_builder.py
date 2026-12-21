@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import PlaneParts, WorkspaceHost
+from orbit.agent.api import PlaneParts, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts

@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from orbit.agent import CLAUDE, TlsMode, known_runtimes, read_package_models
+from orbit.agent.api import CLAUDE, TlsMode, known_runtimes, read_package_models
 from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.protocol import WorkspaceLevel
 

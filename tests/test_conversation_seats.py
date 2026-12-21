@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks

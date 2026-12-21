@@ -2,7 +2,7 @@
 is refused, naming it and listing the skills, and changes nothing; one naming skills there are,
 or none, is taken with them."""
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.skills import Skill, SkillLibrary
 from orbit.protocol import (
     UNKNOWN,

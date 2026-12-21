@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.serialization import (
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from websockets.asyncio.client import connect
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.ports import CertificateError, KeyType
 from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
 from orbit.agent.domain.server import ServerSettings, client_fingerprint

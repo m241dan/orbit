@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import DirectoryLister
+from orbit.agent.api import DirectoryLister
 from orbit.agent.domain.listings import FoundDirectory
 
 

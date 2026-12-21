@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from orbit.agent import RunFile, WorkspaceHost
+from orbit.agent.api import RunFile, WorkspaceHost
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, run_in_process
 from orbit.client import TokenRejected, messages

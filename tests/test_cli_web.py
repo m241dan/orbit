@@ -15,7 +15,7 @@ from websockets.asyncio.client import connect
 from websockets.sync.server import ServerConnection, serve
 from websockets.typing import Origin
 
-from orbit.agent import LocalTls, RunFile
+from orbit.agent.api import LocalTls, RunFile
 from orbit.cli import app
 from orbit.cli.web import BUILT_ASSETS, NO_SERVE
 from orbit.client import HandshakeRefused, TokenRejected, messages

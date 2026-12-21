@@ -9,7 +9,7 @@ from typing import Any
 
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent import ControlPlane, PlaneParts
+from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.protocol import (
     AddTask,

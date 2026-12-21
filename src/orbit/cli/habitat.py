@@ -11,7 +11,7 @@ from typing import Annotated, NoReturn, Protocol
 import typer
 
 from orbit import __version__
-from orbit.agent import resolve_config_dir, resolve_state_dir
+from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import resolve_workspace
 from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption

@@ -3,7 +3,7 @@ the reviews its crash interrupted ended."""
 
 import asyncio
 
-from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.domain.reviews import (
     DIFF_HELD,

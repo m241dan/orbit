@@ -12,7 +12,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application import connection as connection_module
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import HostFailed

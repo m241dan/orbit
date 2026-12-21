@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, Package, load_layered
 from orbit.agent.domain.reviews import ReviewJob, SuperReviewCount, review_prompt
 from orbit.agent.domain.roles import Role

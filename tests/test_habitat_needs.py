@@ -14,7 +14,7 @@ from datetime import timedelta
 from itertools import count
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge, Reply
 from orbit.agent.domain.habitat_waits import HabitatPaused, HabitatWait, word_broken_wait
 from orbit.agent.domain.habitats import HabitatRecord

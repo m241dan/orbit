@@ -7,7 +7,7 @@ to tell it, or to start the host it relays to, recorded on the span and carried 
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import PlaneParts, WorkspaceHost
+from orbit.agent.api import PlaneParts, WorkspaceHost
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.domain.containers import RunNetwork
 from orbit.agent.domain.egress import EgressList

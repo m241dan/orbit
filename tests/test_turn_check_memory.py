@@ -5,7 +5,7 @@ the control plane's gate, rather than waiting forever behind it."""
 
 import asyncio
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.gateway_link import GatewayLink

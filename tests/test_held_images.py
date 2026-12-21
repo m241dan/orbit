@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent import Verification, VerificationStep
+from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.container_steps import ContainerSite, StepImages

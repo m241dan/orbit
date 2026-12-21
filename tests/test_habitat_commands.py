@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_builder import ASKED
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.protocol import (

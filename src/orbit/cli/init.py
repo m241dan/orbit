@@ -9,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     INVALID_CONFIG,
     ConfigError,
     ConfigExists,

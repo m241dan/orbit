@@ -6,7 +6,7 @@ roles it queues reviewed as one report of the set, fanning in to a merge pass wi
 import asyncio
 from typing import Any
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import (

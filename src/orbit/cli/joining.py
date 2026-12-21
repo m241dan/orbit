@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     USER_CONFIG_FILE,
     RemoteSettings,
     RunningServer,

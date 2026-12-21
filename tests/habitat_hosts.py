@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection
 from orbit.agent.domain.checks import Setup

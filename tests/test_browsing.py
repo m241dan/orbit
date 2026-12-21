@@ -4,7 +4,7 @@ connection that asked alone, refused as the path calls for, confined to the brow
 
 from pathlib import Path
 
-from orbit.agent import Browsing, ControlPlane, DirectoryLister, HostParts, WorkspaceHost
+from orbit.agent.api import Browsing, ControlPlane, DirectoryLister, HostParts, WorkspaceHost
 from orbit.agent.domain.listings import LOCAL_BROWSING, FoundDirectory
 from orbit.protocol import (
     INTERNAL,

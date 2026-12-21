@@ -14,7 +14,7 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.client import Backoff, TokenUnreadable, WebSocketSession, messages, read_token
 from orbit.client import session as session_module
 from orbit.client.upgrade import open_connection

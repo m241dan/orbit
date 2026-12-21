@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from orbit.agent import (
+from orbit.agent.api import (
     ControlPlane,
     HostParts,
     PathKind,

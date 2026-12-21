@@ -10,7 +10,7 @@ import pytest
 from cryptography import x509
 from typer.testing import CliRunner, Result
 
-from orbit.agent import INVALID_CONFIG
+from orbit.agent.api import INVALID_CONFIG
 from orbit.agent.external.certificates import CertsDir, fingerprint
 from orbit.cli import app
 from tests.tls_certs import DAY, Ca, make_server

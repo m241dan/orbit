@@ -3,7 +3,7 @@ records how the step came out and the tree before and after it."""
 
 import asyncio
 
-from orbit.agent import Verification, VerificationStep
+from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import (

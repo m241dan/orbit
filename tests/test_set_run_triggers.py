@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Callable
 from typing import Any
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import (
     ContainerPlace,
     StoreFailed,

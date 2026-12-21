@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import CODER, OwnershipOffered, TakeOwnership, TasksChanged

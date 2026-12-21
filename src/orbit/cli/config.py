@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     ConfigReport,
     UnknownKey,
     config_report,

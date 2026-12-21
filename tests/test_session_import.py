@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ImportBlocked
+from orbit.agent.api import ImportBlocked
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import (
     SessionRecord,

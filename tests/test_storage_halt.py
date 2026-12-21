@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.keeper import SessionKeeper
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.ports import StorageFailed, StoreFailed

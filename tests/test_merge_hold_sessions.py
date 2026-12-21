@@ -9,7 +9,7 @@ holds read again on taking the repository over; and none without a set that hold
 import asyncio
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (

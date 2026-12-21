@@ -7,7 +7,7 @@ from functools import partial
 
 import pytest
 
-from orbit.agent import Verification
+from orbit.agent.api import Verification
 from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk

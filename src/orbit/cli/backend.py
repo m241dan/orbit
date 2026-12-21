@@ -11,7 +11,7 @@ from typing import Protocol
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     CONTRACTS_DIR,
     AddressingRuntime,
     Agents,

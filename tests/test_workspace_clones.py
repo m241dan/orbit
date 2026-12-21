@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.clones import clone_served

@@ -10,7 +10,7 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner
+from orbit.agent.api import ClaudeCliRunner
 from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,

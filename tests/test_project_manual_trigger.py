@@ -2,7 +2,7 @@
 task, raising ``manual`` for it, and is among the triggers a refusal names; one without it is
 refused as unknown."""
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     UNKNOWN,

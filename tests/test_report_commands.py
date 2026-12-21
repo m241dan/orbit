@@ -1,6 +1,6 @@
 """Frontends browsing the workspace's reports: listing them, showing one and deleting one."""
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.workspace_host import NO_REPORTS_KEPT, HostParts
 from orbit.agent.domain.reports import NewReport
 from orbit.protocol import (

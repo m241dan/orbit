@@ -11,7 +11,7 @@ from pathlib import Path
 
 import typer
 
-from orbit.agent import (
+from orbit.agent.api import (
     INVALID_CONFIG,
     USER_CONFIG_FILE,
     Browsing,

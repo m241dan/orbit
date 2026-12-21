@@ -1,7 +1,7 @@
 """Each turn an agent finishes with usage is recorded with its workspace, session, role and
 model, in the background."""
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
 from orbit.agent.domain.usage_totals import UsageRow
 from orbit.protocol import (

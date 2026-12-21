@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from pathlib import PurePath
 from typing import Any
 
-from orbit.agent import (
+from orbit.agent.api import (
     CloneFailed,
     ControlPlane,
     HostParts,

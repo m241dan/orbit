@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import ExitStack
 from pathlib import Path
 
-from orbit.agent import SqliteStore, WorkspaceRegistry
+from orbit.agent.api import SqliteStore, WorkspaceRegistry
 from orbit.agent.application.connection import SessionConnection
 from orbit.protocol import (
     BUSY,

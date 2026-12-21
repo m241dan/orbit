@@ -8,7 +8,7 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.endings import QUEUED_FOR_RETIRED_ROLE
 from orbit.agent.domain.reviews import (
     BatchSnapshot,

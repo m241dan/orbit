@@ -5,7 +5,7 @@ session publishes, gathered as it runs."""
 import asyncio
 from collections.abc import Callable
 
-from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.ports import (
     ContainerPlace,

@@ -3,7 +3,7 @@ runtime accepts: refused when added, edited or set if it doesn't accept them."""
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.protocol import (
     CODER,
     INVALID,

@@ -4,7 +4,7 @@ that grows with each outage in a row."""
 import asyncio
 from datetime import timedelta
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.runtimes import Failure

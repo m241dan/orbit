@@ -9,7 +9,7 @@ import typer
 from typer.testing import CliRunner
 
 from orbit import __version__
-from orbit.agent import (
+from orbit.agent.api import (
     ConfigError,
     WorkspaceLock,
     WorkspaceOwner,

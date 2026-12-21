@@ -3,7 +3,7 @@ lands the work waiting, in order; it's refused while no hold is on; a set failin
 release starts a new hold; and one sent while read-only is queued, then run on taking the
 repository over, on the holds the owner left."""
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.domain.merge_holds import NOT_HELD, Hold, word_released
 from orbit.protocol import (

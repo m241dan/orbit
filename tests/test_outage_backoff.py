@@ -7,7 +7,7 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import outage_paused_note

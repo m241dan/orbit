@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from orbit.agent import TokenFile
+from orbit.agent.api import TokenFile
 from orbit.cli import app, serve
 
 runner = CliRunner()

@@ -6,7 +6,7 @@ them."""
 
 import asyncio
 
-from orbit.agent import ControlPlane
+from orbit.agent.api import ControlPlane
 from orbit.agent.application.batches import Batches
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batch_file import PathFacts

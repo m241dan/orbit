@@ -5,7 +5,7 @@ or replaced by a run the user starts."""
 import asyncio
 from datetime import datetime, timedelta
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.protocol import (

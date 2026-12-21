@@ -6,7 +6,7 @@ that fails to land counts failed, however its session's state is told meanwhile.
 import itertools
 from datetime import UTC, datetime
 
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.outbox import TRANSCRIPT_LENGTH
 from orbit.agent.application.ports import Merge, ReadFailed
 from orbit.agent.domain.merge_holds import Hold

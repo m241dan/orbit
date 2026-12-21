@@ -5,7 +5,7 @@ others are told neither."""
 import asyncio
 from datetime import UTC, datetime
 
-from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.purging import Purged
