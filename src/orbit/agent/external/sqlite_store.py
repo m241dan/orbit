@@ -479,10 +479,6 @@ class SqliteStore:
         message = f"Couldn't save the batch {batch.name} to"
         await self._or_raise(message, self._log(sqlite_batches.save), batch, write=True)
 
-    async def load_batch(self, name: str) -> BatchSummary | None:
-        message = f"Couldn't read the batch {name} from"
-        return await self._or_raise(message, self._log(sqlite_batches.load), name)
-
     async def list_batches(self) -> list[BatchSummary]:
         message = "Couldn't list the batches in"
         return await self._or_raise(message, self._log(sqlite_batches.listed))
@@ -619,7 +615,7 @@ class SqliteStore:
 
         Raises, saying ``message`` and the database, when the database fails: a
         :class:`StorageFailed` when it's a ``write``, or else a :class:`ReadFailed`, as also
-        when a read finds an event, batch, habitat, pair, contract or peer message that isn't
+        when a read finds an event, habitat, pair, contract or peer message that isn't
         valid.
         """
         try:
@@ -629,7 +625,6 @@ class SqliteStore:
             raise (self._failed(text, error) if write else ReadFailed(text)) from error
         except (
             sqlite_log.UndecodableEvent,
-            sqlite_batches.UndecodableBatch,
             sqlite_habitats.UndecodableHabitat,
             sqlite_pairs.UndecodablePair,
         ) as error:

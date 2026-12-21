@@ -1400,11 +1400,6 @@ class BatchStore(Protocol):
         place in the list; raises :class:`StorageFailed` when the database failed."""
         ...
 
-    async def load_batch(self, name: str) -> BatchSummary | None:
-        """The batch named ``name``, if there is one; raises :class:`ReadFailed` when it can't
-        be read."""
-        ...
-
     async def list_batches(self) -> list[BatchSummary]:
         """Every batch kept, in the order they were first kept; raises :class:`ReadFailed` when
         they can't be read."""

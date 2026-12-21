@@ -593,14 +593,6 @@ async def test_a_users_checkout_blocking_the_landing_ends_the_task_with_the_reco
     assert (rig.repo / "Containerfile").read_text() == "FROM mine\n"
 
 
-async def test_the_worktree_tree_lands_no_checkouts_commits(tmp_path: Path) -> None:
-    repo = init_repo(tmp_path / "repo")
-    commit_file(repo, "a.txt", "a\n", "Start")
-
-    with pytest.raises(TreeFailed, match="lands no checkout's commits"):
-        await GitCoderTree(str(repo)).land(str(tmp_path / "checkout"), "HEAD")
-
-
 async def committed_checkout(rig: Rig, name: str) -> tuple[str, str]:
     """A checkout ``name`` of the base holding a new commit, and that commit."""
     checkout = await rig.checkouts.make("w1", rig.head(), name)

@@ -42,7 +42,7 @@ async def test_a_record_with_a_newer_orbits_fields_is_read_without_them(
         connection.execute(
             "INSERT INTO batches (name, record) VALUES (?, ?)", (BATCH.name, json.dumps(newer))
         )
-    assert await store.load_batch(BATCH.name) == BATCH
+    assert await store.list_batches() == [BATCH]
 
 
 async def test_a_corrupt_record_is_left_out_of_the_list_and_logged(
@@ -76,15 +76,6 @@ async def test_a_connection_is_greeted_with_the_batches_beside_a_corrupt_one(
 
     assert isinstance(catalog, Catalog)
     assert catalog.batches == (BATCH,)
-
-
-async def test_a_corrupt_record_is_refused_as_unreadable_when_loaded(
-    store: SqliteStore, state: Path
-) -> None:
-    with database(state) as connection:
-        connection.execute("INSERT INTO batches (name, record) VALUES ('bad', '{oops')")
-    with pytest.raises(ReadFailed, match=r"Couldn't read the batch bad from .*orbit\.db"):
-        await store.load_batch("bad")
 
 
 async def test_batches_that_cant_be_read_are_refused_as_a_failed_read(state: Path) -> None:

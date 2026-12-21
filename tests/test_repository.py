@@ -8,7 +8,6 @@ from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     find_git_common_dir,
-    git_common_dir,
     git_top_level,
     has_git_identity,
     in_git_work_tree,
@@ -35,13 +34,13 @@ def test_in_git_work_tree_is_false_inside_the_git_directory(repo: Path) -> None:
     assert not in_git_work_tree(str(repo / ".git"))
 
 
-def test_without_git_nothing_is_found(
+async def test_without_git_nothing_is_found(
     monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
     assert not in_git_work_tree(str(repo))
     assert git_top_level(str(repo)) is None
-    assert git_common_dir(str(repo)) is None
+    assert await find_git_common_dir(str(repo)) is None
     assert not has_git_identity(str(repo))
     assert list_tracked_files(str(repo)) is None
 
@@ -85,17 +84,18 @@ def test_git_top_level_is_the_work_trees_root(repo: Path, outside: Path) -> None
     assert git_top_level(str(outside)) is None
 
 
-def test_git_common_dir_is_the_repositorys_git_directory(repo: Path, outside: Path) -> None:
+async def test_the_common_dir_is_the_repositorys_git_directory_from_a_subdirectory(
+    repo: Path,
+) -> None:
     sub = repo / "sub"
     sub.mkdir()
-    assert git_common_dir(str(sub)) == str(repo.resolve() / ".git")
-    assert git_common_dir(str(outside)) is None
+    assert await find_git_common_dir(str(sub)) == str(repo.resolve() / ".git")
 
 
-def test_git_common_dir_of_a_linked_worktree_is_the_main_repositorys(repo: Path) -> None:
+async def test_the_common_dir_of_a_linked_worktree_is_the_main_repositorys(repo: Path) -> None:
     linked = repo.parent / "linked"
     git(repo, "worktree", "add", "-q", str(linked))
-    assert git_common_dir(str(linked)) == str(repo.resolve() / ".git")
+    assert await find_git_common_dir(str(linked)) == str(repo.resolve() / ".git")
 
 
 def test_a_repositorys_fingerprint_is_its_root_commit(repo: Path) -> None:
@@ -184,5 +184,4 @@ async def test_the_common_dir_is_found_without_blocking(repo: Path, outside: Pat
 def test_a_missing_directory_is_not_in_a_repository(outside: Path) -> None:
     missing = outside / "missing"
     assert not in_git_work_tree(str(missing))
-    assert git_common_dir(str(missing)) is None
     assert orbit_dir(str(missing)) == missing / ".orbit"

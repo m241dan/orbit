@@ -54,14 +54,9 @@ def list_tracked_files(path: str) -> frozenset[str] | None:
     return frozenset(name for name in names if name)
 
 
-def git_common_dir(path: str) -> str | None:
-    """The git directory the repository ``path`` is in shares among its worktrees; none outside
-    one (or without git)."""
-    return _git_query(path, *_COMMON_DIR)
-
-
 async def find_git_common_dir(path: str) -> str | None:
-    """:func:`git_common_dir`, without blocking."""
+    """The git directory the repository ``path`` is in shares among its worktrees, found
+    without blocking; none outside one (or without git)."""
     try:
         return _answer(await git(path, *_COMMON_DIR, stderr=False))
     except GitUnavailable:

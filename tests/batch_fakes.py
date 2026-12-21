@@ -58,9 +58,6 @@ class FakeBatchStore:
             )
         self.kept[batch.name] = batch
 
-    async def load_batch(self, name: str) -> BatchSummary | None:
-        return self.kept.get(name)
-
     async def list_batches(self) -> list[BatchSummary]:
         self.listed += 1
         if self.list_fails:

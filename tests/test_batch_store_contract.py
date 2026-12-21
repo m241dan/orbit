@@ -44,13 +44,12 @@ async def test_a_store_that_cant_be_read_refuses_the_list_as_a_failed_read(
 
 async def test_a_new_store_keeps_no_batches(batch_store: BatchStore) -> None:
     assert await batch_store.list_batches() == []
-    assert await batch_store.load_batch("bug-sweep") is None
 
 
-async def test_a_saved_batch_is_loaded_by_its_name(batch_store: BatchStore) -> None:
+async def test_a_saved_batch_is_listed_as_it_was_saved(batch_store: BatchStore) -> None:
     batch = summary("bug-sweep", progress("/code/one"), progress("/code/two", "failed", "gone"))
     await batch_store.save_batch(batch)
-    assert await batch_store.load_batch("bug-sweep") == batch
+    assert await batch_store.list_batches() == [batch]
 
 
 async def test_batches_list_in_the_order_they_were_first_saved(batch_store: BatchStore) -> None:
@@ -88,4 +87,3 @@ async def test_a_deleted_batch_is_gone_and_the_others_keep_their_order(
     await batch_store.delete_batch("b")
     await batch_store.delete_batch("nope")
     assert await batch_store.list_batches() == [first, third]
-    assert await batch_store.load_batch("b") is None

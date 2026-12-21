@@ -26,6 +26,7 @@ from orbit.agent.domain.containers import BuildSpec
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.runner_networks import name_run_network
 from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.git_checkouts import GitCheckouts
@@ -113,11 +114,12 @@ async def build_in(
     after a setup writing ``made.txt``, through ``rig``, in a state directory in ``scratch``."""
     state = scratch / "state"
     mirror = GitMirror(state, "w1", str(repository))
-    tree = GitCoderTree(str(repository), Setup(command=("sh", "-c", "echo ready > made.txt")))
+    checkouts = GitCheckouts(state, lambda _: mirror)
+    main = GitCoderTree(str(repository), Setup(command=("sh", "-c", "echo ready > made.txt")))
+    tree = CheckoutCoderTree(main, mirror, checkouts, "w1")
     detection = HabitatDetection(DetectionParts("w1", None, tree, rig.store, publish_nothing))
     await detection.detect()
     run_step = build_step_runner(ContainerSpawner(rig.client))
-    checkouts = GitCheckouts(state, lambda _: mirror)
     site = BuilderSite(
         RunSite(rig.client),
         rig.images[0],

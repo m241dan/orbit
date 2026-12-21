@@ -1,11 +1,14 @@
-"""The coder's git worktree: where agents work, apart from the user's checkout.
+"""Git for the coder's tree: the work done in a tree, and the main repository's side of it.
 
-It lives inside the repository's git directory (``.git/orbit/coder``), on the branch
-``orbit/coder``, so the main checkout never sees it. Its commits are merged into the branch
-that was checked out when orbit started, fast-forward only. Work is never deleted: changes
-left behind are stashed, and commits that can't be merged stay on ``orbit/coder``, but for
-those set aside, as a landing refused takes its commits off it, which stay under
-``refs/orbit/set-aside/<commit>``.
+The functions work in whichever tree they're given, the coder's checkout being the one agents
+work in (``checkout_tree``). Its commits are merged into the branch that was checked out when
+orbit started, fast-forward only. Work is never deleted: changes left behind are stashed, and
+commits that can't be merged stay on ``orbit/coder``, but for those set aside, as a landing
+refused takes its commits off it, which stay under ``refs/orbit/set-aside/<commit>``.
+
+``GitCoderTree`` reads the main repository: its base branch, its history, and the snapshots
+and copies made of it as worktrees in its git directory (``.git/orbit``). It also notes what
+an older orbit, whose coder worked in a worktree there, left behind.
 """
 
 import asyncio
@@ -18,7 +21,6 @@ import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Literal
 
@@ -33,7 +35,6 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
-    MergeStep,
     catch_up_plan,
     merge_plan,
     stale_snapshots_note,
@@ -42,10 +43,8 @@ from orbit.agent.domain.coder_tree import (
 )
 from orbit.agent.domain.commits import Commit
 from orbit.agent.external.git import GitResult, git
-from orbit.agent.external.git_excludes import ExcludeFailed, add_excludes
 from orbit.agent.external.processes import run_process, start_failure
 from orbit.agent.external.repository import ORBIT_DIR, find_git_common_dir
-from orbit.agent.external.whole_files import write_whole
 from orbit.agent.external.worktree_locks import find_worktree_lock
 from orbit.execution.cancelling import shielded
 
@@ -61,7 +60,6 @@ LANDED_REF = "refs/orbit/habitat-proposal"
 """The ref, in the main repository, a checkout's commit landed by ``land`` is kept under."""
 SET_ASIDE_REFS = "refs/orbit/set-aside"
 """Where the tip of a branch whose commits were set aside is kept, under its commit's id."""
-NO_CHECKOUT_LANDINGS = "The coder's worktree lands no checkout's commits; habitats land those."
 
 
 async def run_setup(command: Sequence[str], cwd: Path) -> tuple[bool, str]:
@@ -105,41 +103,6 @@ def _fingerprint(setup: Setup, path: Path) -> str:
     return digest.hexdigest()
 
 
-def _read_stamp(stamp: Path) -> str | None:
-    """The digest ``stamp`` records; ``None`` when there isn't one, so the setup runs.
-
-    Raises ``TreeFailed`` when it's there but can't be read.
-    """
-    try:
-        return stamp.read_text()
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError) as error:
-        raise TreeFailed(f"Couldn't read the setup record in {stamp}: {error}") from error
-
-
-def _write_stamp(stamp: Path, digest: str) -> None:
-    """Record ``digest`` in ``stamp``.
-
-    Raises ``TreeFailed`` when it can't be written.
-    """
-    try:
-        write_whole(stamp, digest)
-    except OSError as error:
-        raise TreeFailed(f"Couldn't record the setup in {stamp}: {error}") from error
-
-
-def add_ignores(exclude: Path, paths: Collection[str]) -> None:
-    """Add ``paths`` to the git exclude file ``exclude`` under orbit's header, once each.
-
-    Raises ``TreeFailed`` when the file can't be read or written.
-    """
-    try:
-        add_excludes(exclude, IGNORE_HEADER, paths)
-    except ExcludeFailed as error:
-        raise TreeFailed(f"Couldn't ignore files in {exclude}: {error}") from error
-
-
 def _make_tree_dir(parent: Path, prefix: str, what: str) -> Path:
     """A new, empty directory in ``parent`` for a ``what``, whose name starts with ``prefix``,
     named so it can't collide with any other, from this process or another.
@@ -169,7 +132,7 @@ def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
         raise TreeFailed(f"Couldn't list the {what} in {parent}: {error}") from error
 
 
-# Work in a tree: the coder's worktree, or a shared checkout, whose git runs with ``env``.
+# Work in a tree, such as the coder's checkout, whose git runs with ``env``.
 
 
 async def try_git(
@@ -569,16 +532,16 @@ async def abort_rebase(path: Path, env: Mapping[str, str] | None = None) -> None
 
 
 class GitCoderTree:
-    """The coder's worktree of the repository at ``root``.
+    """The main repository at ``root``, as the coder's tree reads it: its base branch, its
+    history, and the snapshots and copies made of it.
 
-    ``setup`` runs in the tree once, then whenever a file it watches changes; ``None`` skips it.
+    ``setup`` runs in each copy, and is kept for the coder's tree to run; ``None`` skips it.
     """
 
     def __init__(self, root: str, setup: Setup | None = None) -> None:
         self._root = Path(root)
         self.setup = setup
         self.setup_runners = BESIDE_ORBIT
-        self.branch = BRANCH
         self._started = False
         self._base: str | None = None
         self._snapshots: set[Path] = set()
@@ -587,24 +550,8 @@ class GitCoderTree:
 
     @property
     def root(self) -> Path:
-        """The repository the tree is a worktree of."""
+        """The repository."""
         return self._root
-
-    async def prepare(self, keep: bool) -> str:
-        await self.fix_base()
-        path = await self._ensure()
-        if not keep:
-            await put_aside(path)
-        await catch_up(path, await self._clean_base(path), str(self._base))
-        stamp = await self._stamp()
-        await set_up_tree(
-            self.setup,
-            path,
-            partial(_read_stamp, stamp),
-            partial(_write_stamp, stamp),
-            self.setup_runners.tree,
-        )
-        return str(path)
 
     async def fix_base(self) -> str | None:
         """The base branch: the one the main checkout is on the first time this is asked, kept
@@ -616,27 +563,6 @@ class GitCoderTree:
             self._base = await find_checked_out(self._root)
             self._started = True
         return self._base
-
-    async def commit(self, message: str) -> bool:
-        return await commit_all(await self._coder(), message)
-
-    async def integrate(self) -> Merge:
-        base = coder = ""
-        coder_in_base = base_in_coder = False
-        if self._base is not None:
-            base, coder = await read_tip(self._root, self._base), await self._tip(BRANCH)
-            coder_in_base, base_in_coder = await read_ancestry(self._root, coder, base)
-        step = merge_plan(self._base is not None, coder_in_base, base_in_coder)
-        return await self._merge(step, base, coder)
-
-    async def land(self, path: str, commit: str) -> Merge:
-        raise TreeFailed(NO_CHECKOUT_LANDINGS)
-
-    async def has_changes(self) -> bool:
-        return await is_dirty(await self._coder())
-
-    async def head(self) -> str:
-        return await read_git(await self._coder(), "rev-parse", "HEAD")
 
     async def base_commit(self) -> str:
         return await read_git(self._root, "rev-parse", await self._base_ref())
@@ -677,15 +603,6 @@ class GitCoderTree:
     async def list_commits(self, start: str, end: str) -> list[Commit]:
         listed = await read_git(self._root, "log", "--format=%H %s", "--reverse", f"{start}..{end}")
         return [_listed_commit(line) for line in listed.splitlines()]
-
-    async def set_aside(self, start: str, end: str) -> SetAside:
-        return await set_commits_aside(await self._coder(), start, end)
-
-    async def replay_aside(self, start: str, end: str) -> Replay:
-        return await replay_commits(await self._coder(), start, end)
-
-    async def restore_aside(self, start: str, end: str) -> Restore:
-        return await restore_commits(await self._coder(), start, end)
 
     async def tracked_files(self, commit: str) -> list[str]:
         listed = await read_git(
@@ -816,15 +733,6 @@ class GitCoderTree:
             self._snapshots.discard(path)
             self._copies.discard(path)
 
-    async def untracked(self) -> frozenset[str]:
-        return await list_untracked(await self._coder())
-
-    async def ignore(self, paths: Collection[str]) -> None:
-        await asyncio.to_thread(add_ignores, await self._exclude(), paths)
-
-    def use_setup(self, setup: Setup | None) -> None:
-        self.setup = setup
-
     def use_setup_runners(self, runners: SetupRunners) -> None:
         self.setup_runners = runners
 
@@ -852,41 +760,6 @@ class GitCoderTree:
         )
         return stale_snapshots_note(len(snapshots - self._snapshots))
 
-    # Steps of prepare
-
-    async def _ensure(self) -> Path:
-        path = await self._coder()
-        if await asyncio.to_thread((path / ".git").exists):
-            await abort_rebase(path)  # One an interrupted run left, so its work survives.
-            return path
-        await self._run_worktree("prune")
-        if await self._exists(BRANCH):
-            await self._run_worktree("add", "-q", str(path), BRANCH)
-        else:
-            start = self._base or "HEAD"
-            await self._run_worktree("add", "-q", "-b", BRANCH, str(path), start)
-        return path
-
-    async def _clean_base(self, path: Path) -> str:
-        """The base branch's tip for the tree at ``path`` to catch up with; empty when there's
-        no base branch or the tree has changes."""
-        if self._base is None or await is_dirty(path):
-            return ""
-        return await read_tip(self._root, self._base)
-
-    # Merging
-
-    async def _merge(self, step: MergeStep, base: str, coder: str) -> Merge:
-        """Carry out ``step`` to merge the coder's tip ``coder`` into the base branch's tip
-        ``base``."""
-        match step:
-            case "detached" | "merged":
-                return merge_without_moving(step)
-            case "fast-forward":
-                assert self._base is not None
-                return await advance_branch(self._root, self._base, base, coder, BRANCH)
-        return await rebase_onto(await self._coder(), base, str(self._base))
-
     # Paths
 
     async def _run_worktree(self, *args: str) -> str:
@@ -911,24 +784,12 @@ class GitCoderTree:
         return self._common
 
     async def _snapshots_dir(self) -> Path:
-        """Orbit's directory in the repository, where the coder's tree and snapshots live."""
+        """Orbit's directory in the repository, where the snapshots live."""
         return await self._common_dir() / ORBIT_DIR
 
     async def _copies_dir(self) -> Path:
         """The folder the copies are made in."""
         return await self._snapshots_dir() / COPIES_DIR
-
-    async def _coder(self) -> Path:
-        """The coder's tree."""
-        return await self._snapshots_dir() / "coder"
-
-    async def _stamp(self) -> Path:
-        """The record of the setup last run in the coder's tree."""
-        return await self._snapshots_dir() / "coder.synced"
-
-    async def _exclude(self) -> Path:
-        """The repository's git exclude file."""
-        return await self._common_dir() / "info" / "exclude"
 
     # Refs
 
@@ -940,9 +801,6 @@ class GitCoderTree:
         """The ref of the base: the base branch, or ``HEAD`` while there's none."""
         base = await self.find_base_branch()
         return f"refs/heads/{base}" if base else "HEAD"
-
-    async def _tip(self, branch: str) -> str:
-        return await read_tip(self._root, branch)
 
     async def _exists(self, branch: str) -> bool:
         return await ask_git(self._root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")

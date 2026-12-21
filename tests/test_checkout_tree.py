@@ -1,5 +1,4 @@
-"""The coder's tree in a mirror checkout, against real throwaway git repositories, landing work
-as the worktree does."""
+"""The coder's tree in a mirror checkout, against real throwaway git repositories."""
 
 import os
 import subprocess
@@ -21,9 +20,6 @@ from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
 from tests.git_repo import commit_file, git, init_repo
-
-TreeMaker = Callable[[Path], CoderTree]
-"""What makes a coder tree over a repository."""
 
 
 @pytest.fixture(autouse=True)
@@ -55,14 +51,6 @@ def files_under(directory: Path) -> list[Path]:
     return [path for path in directory.rglob("*") if path.is_file()]
 
 
-@pytest.fixture(params=["worktree", "checkout"])
-def make_tree(request: pytest.FixtureRequest, state: Path) -> TreeMaker:
-    """Each real coder tree in turn: the worktree, and the mirror checkout."""
-    if request.param == "worktree":
-        return lambda repo: GitCoderTree(str(repo))
-    return lambda repo: checkout_tree(repo, state)
-
-
 async def committed(tree: CoderTree, name: str, text: str, message: str) -> Path:
     """The tree's path, prepared, once ``text`` is committed to ``name`` in it."""
     path = Path(await tree.prepare(keep=False))
@@ -71,13 +59,11 @@ async def committed(tree: CoderTree, name: str, text: str, message: str) -> Path
     return path
 
 
-# Landing, as the worktree does
+# Landing
 
 
-async def test_integrate_fast_forwards_the_checked_out_base(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_integrate_fast_forwards_the_checked_out_base(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     await committed(tree, "b.txt", "two\n", "Add b")
 
     assert (await tree.integrate()).result == "merged"
@@ -86,16 +72,14 @@ async def test_integrate_fast_forwards_the_checked_out_base(
     assert git(repo, "status", "--porcelain") == ""
 
 
-async def test_integrate_with_nothing_new_is_merged(make_tree: TreeMaker, repo: Path) -> None:
-    tree = make_tree(repo)
+async def test_integrate_with_nothing_new_is_merged(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     await tree.prepare(keep=False)
     assert (await tree.integrate()).result == "merged"
 
 
-async def test_a_moved_base_is_rebased_onto_first_then_merged(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_a_moved_base_is_rebased_onto_first_then_merged(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     path = await committed(tree, "b.txt", "two\n", "Add b")
     commit_file(repo, "c.txt", "three\n", "user's commit")
 
@@ -107,8 +91,8 @@ async def test_a_moved_base_is_rebased_onto_first_then_merged(
     assert log(repo)[:2] == ["Add b", "user's commit"]
 
 
-async def test_a_conflicting_base_is_left_alone(make_tree: TreeMaker, repo: Path) -> None:
-    tree = make_tree(repo)
+async def test_a_conflicting_base_is_left_alone(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     before = git(repo, "rev-parse", "HEAD")
@@ -122,10 +106,8 @@ async def test_a_conflicting_base_is_left_alone(make_tree: TreeMaker, repo: Path
     assert git(repo, "status", "--porcelain") == ""
 
 
-async def test_a_checkout_with_changes_in_the_way_blocks_the_merge(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_a_checkout_with_changes_in_the_way_blocks_the_merge(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
     (repo / "a.txt").write_text("user's unsaved edit\n")
 
@@ -142,9 +124,9 @@ async def test_a_checkout_with_changes_in_the_way_blocks_the_merge(
 
 
 async def test_a_base_no_longer_checked_out_is_moved_without_touching_the_checkout(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     path = Path(await tree.prepare(keep=False))
     git(repo, "checkout", "-q", "-b", "elsewhere")
     (path / "b.txt").write_text("two\n")
@@ -155,40 +137,32 @@ async def test_a_base_no_longer_checked_out_is_moved_without_touching_the_checko
     assert not (repo / "b.txt").exists()
 
 
-async def test_a_detached_checkout_has_no_base_to_merge_into(
-    make_tree: TreeMaker, repo: Path
-) -> None:
+async def test_a_detached_checkout_has_no_base_to_merge_into(repo: Path, state: Path) -> None:
     git(repo, "checkout", "-q", "--detach")
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     await tree.prepare(keep=False)
     assert (await tree.integrate()).result == "detached"
     assert await tree.leftovers() == []
 
 
-async def test_prepare_catches_up_with_a_base_that_moved_ahead(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_prepare_catches_up_with_a_base_that_moved_ahead(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     path = Path(await tree.prepare(keep=False))
     commit_file(repo, "c.txt", "three\n", "user's commit")
     await tree.prepare(keep=False)
     assert log(path)[0] == "user's commit"
 
 
-async def test_prepare_rebases_unmerged_work_onto_a_moved_base(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_prepare_rebases_unmerged_work_onto_a_moved_base(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     path = await committed(tree, "b.txt", "two\n", "Add b")
     commit_file(repo, "c.txt", "three\n", "user's commit")
     await tree.prepare(keep=False)
     assert log(path)[:2] == ["Add b", "user's commit"]
 
 
-async def test_leftovers_report_unmerged_commits_and_stashed_work(
-    make_tree: TreeMaker, repo: Path
-) -> None:
-    tree = make_tree(repo)
+async def test_leftovers_report_unmerged_commits_and_stashed_work(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     assert await tree.leftovers() == []
     path = await committed(tree, "a.txt", "orbit\n", "Orbit edits a")
     (repo / "a.txt").write_text("in the way\n")
@@ -202,8 +176,8 @@ async def test_leftovers_report_unmerged_commits_and_stashed_work(
     assert "stash" in notes[1]
 
 
-async def test_no_leftovers_once_everything_is_merged(make_tree: TreeMaker, repo: Path) -> None:
-    tree = make_tree(repo)
+async def test_no_leftovers_once_everything_is_merged(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state)
     await committed(tree, "b.txt", "two\n", "Add b")
     await tree.integrate()
     assert await tree.leftovers() == []
@@ -213,9 +187,9 @@ async def test_no_leftovers_once_everything_is_merged(make_tree: TreeMaker, repo
 
 
 async def test_setting_aside_the_tip_takes_its_commits_off_kept_under_a_ref(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()
@@ -230,9 +204,9 @@ async def test_setting_aside_the_tip_takes_its_commits_off_kept_under_a_ref(
 
 
 async def test_setting_aside_onto_a_base_that_moved_since_the_tree_committed(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()
     commit_file(repo, "c.txt", "three\n", "user's commit")
@@ -246,9 +220,9 @@ async def test_setting_aside_onto_a_base_that_moved_since_the_tree_committed(
 
 
 async def test_setting_aside_commits_beneath_replays_those_after_onto_the_start(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     await committed(tree, "b.txt", "two\n", "Add b")
     beneath = await tree.head()
@@ -264,9 +238,9 @@ async def test_setting_aside_commits_beneath_replays_those_after_onto_the_start(
 
 
 async def test_commits_that_conflict_without_those_set_aside_are_taken_off_too(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     await committed(tree, "b.txt", "two\n", "Add b")
     beneath = await tree.head()
@@ -285,9 +259,9 @@ async def test_commits_that_conflict_without_those_set_aside_are_taken_off_too(
 
 
 async def test_commits_set_aside_are_brought_back_onto_a_base_that_moved(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()
@@ -304,9 +278,9 @@ async def test_commits_set_aside_are_brought_back_onto_a_base_that_moved(
 
 
 async def test_commits_that_conflict_on_their_way_back_leave_the_tree_as_it_was(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()
@@ -323,9 +297,9 @@ async def test_commits_that_conflict_on_their_way_back_leave_the_tree_as_it_was(
 
 
 async def test_commits_brought_back_for_a_fix_replay_as_they_were_when_they_can(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()
@@ -341,9 +315,9 @@ async def test_commits_brought_back_for_a_fix_replay_as_they_were_when_they_can(
 
 
 async def test_commits_conflicting_on_their_way_back_for_a_fix_leave_their_conflicts_to_it(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     (path / "d.txt").write_text("four\n")
@@ -366,9 +340,9 @@ async def test_commits_conflicting_on_their_way_back_for_a_fix_leave_their_confl
 
 
 async def test_commits_that_apply_cleanly_squashed_come_back_for_a_fix_as_changes(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     (path / "b.txt").write_text("other\n")
@@ -390,9 +364,9 @@ async def test_commits_that_apply_cleanly_squashed_come_back_for_a_fix_as_change
 
 
 async def test_commits_git_cant_bring_back_for_a_fix_leave_the_tree_as_it_was(
-    make_tree: TreeMaker, repo: Path
+    repo: Path, state: Path
 ) -> None:
-    tree = make_tree(repo)
+    tree = checkout_tree(repo, state)
     base = git(repo, "rev-parse", "HEAD")
     path = await committed(tree, "b.txt", "two\n", "Add b")
     tip = await tree.head()

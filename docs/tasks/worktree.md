@@ -30,7 +30,7 @@ its own stash, runs the setup command (recording it in its `.git/coder.synced`) 
 the checks create, sorted, to its own `.git/info/exclude` under the comment
 `# Created by orbit's verification checks:`, each once; nothing in it names your repository.
 Reading the repository's history, snapshots and copies stays on your repository, through the
-`GitCoderTree` the checkout delegates to, which adds, removes, prunes and lists the repository's
+`GitCoderTree` the checkout delegates to, which adds, removes and lists the repository's
 worktrees under `.git/orbit` one command at a time, as git fails on one while another is
 registering or removing a worktree, across all the sessions one orbit runs. The checkout's
 `orbit/coder` is fetched into your repository under `refs/orbit/coder` whenever it moves, and its

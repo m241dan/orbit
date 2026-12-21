@@ -1,15 +1,15 @@
-"""The coder's tree in a shared checkout of the workspace's mirror, when habitats are enabled.
+"""The coder's tree in a shared checkout of the workspace's mirror.
 
 It's the checkout ``coder`` in orbit's state directory (``checkouts/<workspace-id>/coder``), on
-the branch ``orbit/coder``, kept between tasks as the worktree is. Its commits land on the base
-branch as the worktree's do: rebased onto a moved base in the checkout, then fetched into the
-main repository and fast-forwarded there, after which the mirror catches up. Work is never
+the branch ``orbit/coder``, kept between tasks. Its commits land on the base branch fast-forward
+only: rebased onto a moved base in the checkout, then fetched into the main repository and
+fast-forwarded there, after which the mirror catches up. Work is never
 deleted: changes left behind are stashed in the checkout, and commits that can't be merged stay
 on its ``orbit/coder``, but for those set aside, which stay under their ref in the checkout and,
 fetched there, in the main repository.
 
 The main repository's history, snapshots and copies are read through a ``GitCoderTree`` over
-it, as without habitats. So that its history reads see the checkout's commits before they land,
+it. So that its history reads see the checkout's commits before they land,
 the checkout's ``orbit/coder`` is fetched into the main repository under ``refs/orbit/coder``
 whenever it moves: after a commit, a prepare and a rebase. Its ``HEAD`` is fetched beside it,
 under ``refs/orbit/coder-head``, so the head the tree reports reads there even when the agent
@@ -85,7 +85,8 @@ ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 class CheckoutCoderTree:
     """The coder's tree in the checkout ``coder`` of the workspace ``workspace_id``, made by
     ``checkouts`` from its ``mirror``, reading the repository's history, snapshots and copies
-    through ``main``, the worktree tree over it, whose setup it runs, as that tree's runners do.
+    through ``main``, the tree over the main repository, whose setup it runs, as that tree's
+    runners do.
 
     The setup runs in the tree once, then whenever a file it watches changes; ``None`` skips it.
     """
@@ -250,8 +251,8 @@ class CheckoutCoderTree:
     async def leftovers(self) -> list[str]:
         found = await self._checkouts.find(self._workspace_id, NAME)
         kept = await self._note_work(Path(found)) if found is not None else []
-        # The main repository's notes: the work the worktree held back before habitats were on,
-        # and the stale snapshots.
+        # The main repository's notes: the work an older orbit's worktree held back, and the
+        # stale snapshots.
         return [note for note in kept if note] + await self._main.leftovers()
 
     async def _note_work(self, path: Path) -> list[str | None]:

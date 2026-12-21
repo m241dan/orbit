@@ -1,6 +1,7 @@
 """The rules every coder tree keeps on the files commits changed, on reading files at a commit
 and on its changes and commits beyond the base, checked on the fake the other tests use and on
-the real git tree alike, so that tests built on the fake hold for the real one."""
+the real tree, the coder's checkout, alike, so that tests built on the fake hold for the real
+one."""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -9,6 +10,9 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import CoderTree, TreeFailed
+from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from tests.agent_fakes import FakeTree
 from tests.git_repo import commit_file, git
@@ -48,7 +52,23 @@ def fake_subject() -> Subject:
     return Subject(tree, move, add)
 
 
-def git_subject(repo: Path) -> Subject:
+@pytest.fixture(autouse=True)
+def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
+
+
+def checkout_tree(repo: Path, state: Path) -> CheckoutCoderTree:
+    """The checkout tree of the workspace ``ws1`` over ``repo``, its mirror and checkouts in
+    ``state``."""
+    mirror = GitMirror(state, "ws1", str(repo))
+    checkouts = GitCheckouts(state, lambda _: mirror)
+    return CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "ws1")
+
+
+def git_subject(repo: Path, state: Path) -> Subject:
     async def move(old: str, new: str) -> tuple[str, str]:
         (repo / old).parent.mkdir(parents=True, exist_ok=True)
         commit_file(repo, old, "secret\n", "Add the file")
@@ -63,7 +83,7 @@ def git_subject(repo: Path) -> Subject:
             commit_file(repo, path, text, f"Add {path}")
         return git(repo, "rev-parse", "HEAD")
 
-    return Subject(GitCoderTree(str(repo)), move, add)
+    return Subject(checkout_tree(repo, state), move, add)
 
 
 @dataclass(frozen=True)
@@ -92,8 +112,8 @@ async def fake_holder() -> Holder:
     return Holder(tree, change, commit)
 
 
-async def git_holder(repo: Path) -> Holder:
-    tree = GitCoderTree(str(repo))
+async def git_holder(repo: Path, state: Path) -> Holder:
+    tree = checkout_tree(repo, state)
     path = Path(await tree.prepare(keep=False))
 
     async def change() -> None:
@@ -107,19 +127,19 @@ async def git_holder(repo: Path) -> Holder:
 
 
 @pytest.fixture(params=["fake", "git"])
-async def holder(request: pytest.FixtureRequest, repo: Path) -> Holder:
+async def holder(request: pytest.FixtureRequest, repo: Path, state: Path) -> Holder:
     """Each coder tree in turn, to hold work: the fake, and a real one over ``repo``."""
     if request.param == "fake":
         return await fake_holder()
-    return await git_holder(repo)
+    return await git_holder(repo, state)
 
 
 @pytest.fixture(params=["fake", "git"])
-def subject(request: pytest.FixtureRequest, repo: Path) -> Subject:
+def subject(request: pytest.FixtureRequest, repo: Path, state: Path) -> Subject:
     """Each coder tree in turn: the fake, and a real one over the throwaway ``repo``."""
     if request.param == "fake":
         return fake_subject()
-    return git_subject(repo)
+    return git_subject(repo, state)
 
 
 async def test_a_moved_file_changed_both_its_old_and_its_new_path(subject: Subject) -> None:

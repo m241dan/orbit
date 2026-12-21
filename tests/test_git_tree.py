@@ -1,26 +1,37 @@
-"""The coder's worktree, against real throwaway git repositories."""
+"""Git for the coder's tree and the main repository's side of it, against real throwaway git
+repositories."""
 
 import asyncio
-import os
 import re
-import subprocess
 import sys
 import tempfile
 import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.commits import Commit, commit_message, has_commit_of_any
-from orbit.agent.external import git_tree, whole_files
+from orbit.agent.external import git_tree
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.git import GitResult, GitUnavailable
 from orbit.agent.external.git import git as run_git
-from orbit.agent.external.git_tree import GitCoderTree
+from orbit.agent.external.git_tree import (
+    GitCoderTree,
+    Landing,
+    advance_branch,
+    catch_up,
+    commit_all,
+    is_dirty,
+    land_commit,
+    list_untracked,
+    read_tip,
+    rebase_onto,
+    run_setup_beside_orbit,
+    set_up_tree,
+)
 from orbit.agent.external.repository import find_git_common_dir
 from orbit.protocol import TaskSpec
 from tests.git_repo import commit_file, git, init_repo
@@ -32,67 +43,24 @@ def log(cwd: Path, ref: str = "HEAD") -> list[str]:
     return git(cwd, "log", "--format=%s", ref).splitlines()
 
 
-async def test_prepare_creates_the_coder_worktree_inside_git(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-
-    assert path == repo / ".git" / "orbit" / "coder"
-    assert (path / "a.txt").read_text() == "one\n"
-    assert git(path, "branch", "--show-current") == "orbit/coder"
-    assert git(repo, "status", "--porcelain") == ""  # Invisible to the main checkout.
+def coder_worktree(repo: Path) -> Path:
+    """A worktree of ``repo`` on a new branch ``orbit/coder``, in its git directory, where an
+    older orbit kept the coder's tree."""
+    path = repo / ".git" / "orbit" / "coder"
+    git(repo, "worktree", "add", "-q", "-b", "orbit/coder", str(path), "HEAD")
+    return path
 
 
-async def test_prepare_reuses_the_worktree(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    first = await tree.prepare(keep=False)
-    (Path(first) / "marker").write_text("x")
-    git(Path(first), "add", "marker")
-    git(Path(first), "commit", "-q", "-m", "marker")
-    assert await tree.prepare(keep=False) == first
-    assert (Path(first) / "marker").exists()
-
-
-async def test_prepare_recreates_a_worktree_deleted_behind_its_back(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    subprocess.run(["rm", "-rf", str(path)], check=True)
-    assert await tree.prepare(keep=False) == str(path)
-    assert (path / "a.txt").exists()
-
-
-async def test_leftover_changes_are_stashed_unless_kept(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "a.txt").write_text("half done\n")
-    (path / "new.txt").write_text("new\n")
-
-    await tree.prepare(keep=True)
-    assert (path / "a.txt").read_text() == "half done\n"
-
-    await tree.prepare(keep=False)
-    assert (path / "a.txt").read_text() == "one\n"
-    assert not (path / "new.txt").exists()
-    assert "orbit: unverified work" in git(repo, "stash", "list")
-
-
-async def test_the_tree_has_changes_until_they_are_committed(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    assert not await tree.has_changes()
-
-    (path / "b.txt").write_text("two\n")
-    assert await tree.has_changes()
-    await tree.commit("Add b")
-    assert not await tree.has_changes()
+def main_tip(repo: Path) -> str:
+    return git(repo, "rev-parse", "main")
 
 
 async def test_commit_records_the_work_or_reports_there_was_none(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    assert not await tree.commit("nothing")
+    path = coder_worktree(repo)
+    assert not await commit_all(path, "nothing")
 
     (path / "b.txt").write_text("two\n")
-    assert await tree.commit("Add b\n\nadded the b file")
+    assert await commit_all(path, "Add b\n\nadded the b file")
     assert log(path)[0] == "Add b"
     assert git(path, "status", "--porcelain") == ""
 
@@ -100,28 +68,26 @@ async def test_commit_records_the_work_or_reports_there_was_none(repo: Path) -> 
 async def test_a_commit_keeps_heading_lines_whatever_commit_cleanup_says(repo: Path) -> None:
     git(repo, "config", "commit.cleanup", "strip")
     task = TaskSpec(prompt="Add b\n\n# Where\n\nIn b.txt.")
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    assert await tree.commit(commit_message(task, ["Add b"]))
+    assert await commit_all(path, commit_message(task, ["Add b"]))
 
-    assert has_commit_of_any(await tree.messages([await tree.head()]), ((task, None),))
+    messages = await GitCoderTree(str(repo)).messages([git(path, "rev-parse", "HEAD")])
+    assert has_commit_of_any(messages, ((task, None),))
 
 
 async def test_a_failing_commit_raises_with_gits_message(repo: Path) -> None:
     hook = repo / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\necho 'hook says no' >&2\nexit 1\n")
     hook.chmod(0o755)
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
     with pytest.raises(TreeFailed, match="hook says no"):
-        await tree.commit("Add b")
+        await commit_all(path, "Add b")
 
 
 async def test_commit_raises_when_git_cant_tell_whats_staged(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     commit_file(path, "b.txt", "two\n", "Add b")
     before = git(path, "rev-parse", "HEAD")
     tree_id = git(path, "rev-parse", "HEAD^{tree}")
@@ -129,68 +95,19 @@ async def test_commit_raises_when_git_cant_tell_whats_staged(repo: Path) -> None
     (path / "c.txt").write_text("three\n")
 
     with pytest.raises(TreeFailed, match=r"git diff failed: .*bad tree object"):
-        await tree.commit("Add c")
+        await commit_all(path, "Add c")
     assert git(path, "rev-parse", "HEAD") == before
 
 
-async def test_integrate_fast_forwards_the_checked_out_base(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-
-    merge = await tree.integrate()
-    assert merge.result == "merged"
-    assert log(repo)[0] == "Add b"
-    assert (repo / "b.txt").read_text() == "two\n"
-
-
-async def test_integrate_with_nothing_new_is_merged(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    assert (await tree.integrate()).result == "merged"
-
-
-async def test_a_moved_base_is_rebased_onto_first_then_merged(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    commit_file(repo, "c.txt", "three\n", "user's commit")
-
-    assert (await tree.integrate()).result == "rebased"
-    assert log(path)[:2] == ["Add b", "user's commit"]
-    assert log(repo)[0] == "user's commit"  # Not merged until verified again.
-
-    assert (await tree.integrate()).result == "merged"
-    assert log(repo)[:2] == ["Add b", "user's commit"]
-
-
-async def test_a_conflicting_base_is_left_alone(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
-    commit_file(repo, "a.txt", "user\n", "user edits a")
-
-    merge = await tree.integrate()
-    assert merge.result == "conflict"
-    assert "a.txt" in merge.detail
-    assert log(path)[0] == "Orbit edits a"
-    assert not (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
-    assert git(path, "status", "--porcelain") == ""
-
-
 async def test_a_rebase_failing_without_conflicts_raises_with_gits_message(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
+    await commit_all(path, "Add b")
     commit_file(repo, "c.txt", "three\n", "user's commit")
     (path / "c.txt").write_text("in the way\n")
 
     with pytest.raises(TreeFailed, match=r"(?s)git rebase failed: .*c\.txt") as raised:
-        await tree.integrate()
+        await rebase_onto(path, main_tip(repo), "main")
     assert "no rebase in progress" not in str(raised.value)
     assert not (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
     assert log(path)[0] == "Add b"
@@ -198,10 +115,9 @@ async def test_a_rebase_failing_without_conflicts_raises_with_gits_message(repo:
 
 
 async def test_a_rebase_refused_before_it_starts_raises_with_gits_message(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
+    await commit_all(path, "Add b")
     before = git(path, "rev-parse", "HEAD")
     commit_file(repo, "c.txt", "three\n", "user's commit")
     hook = repo / ".git" / "hooks" / "pre-rebase"
@@ -210,7 +126,7 @@ async def test_a_rebase_refused_before_it_starts_raises_with_gits_message(repo: 
 
     refused = r"(?s)git rebase failed: .*refused by the hook"
     with pytest.raises(TreeFailed, match=refused) as raised:
-        await tree.integrate()
+        await rebase_onto(path, main_tip(repo), "main")
     assert "no rebase in progress" not in str(raised.value).lower()
     assert git(path, "rev-parse", "HEAD") == before
     assert git(path, "branch", "--show-current") == "orbit/coder"
@@ -219,10 +135,9 @@ async def test_a_rebase_refused_before_it_starts_raises_with_gits_message(repo: 
 async def test_a_rebase_is_aborted_even_when_listing_its_conflicts_fails(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     before = git(path, "rev-parse", "HEAD")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     real = run_git
@@ -234,7 +149,7 @@ async def test_a_rebase_is_aborted_even_when_listing_its_conflicts_fails(
 
     monkeypatch.setattr(git_tree, "git", failing_diff)
     with pytest.raises(TreeFailed, match="out of memory"):
-        await tree.integrate()
+        await rebase_onto(path, main_tip(repo), "main")
     assert not (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
     assert git(path, "rev-parse", "HEAD") == before
     assert git(path, "branch", "--show-current") == "orbit/coder"
@@ -243,10 +158,9 @@ async def test_a_rebase_is_aborted_even_when_listing_its_conflicts_fails(
 async def test_a_rebase_cancelled_while_running_is_aborted(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     before = git(path, "rev-parse", "HEAD")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     real = run_git
@@ -260,7 +174,7 @@ async def test_a_rebase_cancelled_while_running_is_aborted(
         return result
 
     monkeypatch.setattr(git_tree, "git", hanging_rebase)
-    task = asyncio.create_task(tree.integrate())
+    task = asyncio.create_task(rebase_onto(path, main_tip(repo), "main"))
     await rebasing.wait()
     assert (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
     task.cancel()
@@ -274,10 +188,9 @@ async def test_a_rebase_cancelled_while_running_is_aborted(
 async def test_a_rebase_cancelled_while_handling_its_conflict_is_still_aborted(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     before = git(path, "rev-parse", "HEAD")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     real = run_git
@@ -293,7 +206,7 @@ async def test_a_rebase_cancelled_while_handling_its_conflict_is_still_aborted(
         return await real(cwd, *args)
 
     monkeypatch.setattr(git_tree, "git", slow_conflict_handling)
-    task = asyncio.create_task(tree.integrate())
+    task = asyncio.create_task(rebase_onto(path, main_tip(repo), "main"))
     await listing.wait()
     task.cancel()
     await aborting.wait()
@@ -310,10 +223,9 @@ async def test_a_rebase_cancelled_while_handling_its_conflict_is_still_aborted(
 async def test_a_failing_abort_doesnt_hide_a_cancelled_rebase(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     rebasing = asyncio.Event()
 
@@ -326,7 +238,7 @@ async def test_a_failing_abort_doesnt_hide_a_cancelled_rebase(
         return await run_git(cwd, *args)
 
     monkeypatch.setattr(git_tree, "git", failing_abort)
-    task = asyncio.create_task(tree.integrate())
+    task = asyncio.create_task(rebase_onto(path, main_tip(repo), "main"))
     await rebasing.wait()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -336,10 +248,9 @@ async def test_a_failing_abort_doesnt_hide_a_cancelled_rebase(
 async def test_a_failing_abort_doesnt_hide_why_the_rebase_failed(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     commit_file(repo, "a.txt", "user\n", "user edits a")
     real = run_git
 
@@ -352,119 +263,51 @@ async def test_a_failing_abort_doesnt_hide_why_the_rebase_failed(
 
     monkeypatch.setattr(git_tree, "git", failing)
     with pytest.raises(TreeFailed, match="out of memory"):
-        await tree.integrate()
-
-
-async def test_prepare_aborts_a_rebase_an_earlier_run_left_in_progress(repo: Path) -> None:
-    path = Path(await GitCoderTree(str(repo)).prepare(keep=False))
-    (path / "a.txt").write_text("orbit\n")
-    git(path, "commit", "-q", "-am", "Orbit edits a")
-    before = git(path, "rev-parse", "HEAD")
-    commit_file(repo, "a.txt", "user\n", "user edits a")
-    interrupted = subprocess.run(["git", "rebase", "-q", "main"], cwd=path, capture_output=True)
-    assert interrupted.returncode != 0
-    assert (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
-
-    assert Path(await GitCoderTree(str(repo)).prepare(keep=False)) == path
-    assert not (repo / ".git" / "worktrees" / "coder" / "rebase-merge").exists()
-    assert git(path, "branch", "--show-current") == "orbit/coder"
-    assert git(path, "rev-parse", "HEAD") == before
-    assert log(path)[:2] == ["Orbit edits a", "start"]
-    assert git(path, "status", "--porcelain") == ""
-    assert git(repo, "stash", "list") == ""
-
-
-async def test_a_checkout_with_changes_in_the_way_blocks_the_merge(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
-    (repo / "a.txt").write_text("user's unsaved edit\n")
-
-    merge = await tree.integrate()
-    assert merge.result == "blocked"
-    assert merge.detail
-    assert (repo / "a.txt").read_text() == "user's unsaved edit\n"
-    assert log(repo)[0] == "start"
-
-    git(repo, "checkout", "--", "a.txt")
-    assert (await tree.integrate()).result == "merged"
-
-
-async def test_a_base_no_longer_checked_out_is_moved_without_touching_the_checkout(
-    repo: Path,
-) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    git(repo, "checkout", "-q", "-b", "elsewhere")
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-
-    assert (await tree.integrate()).result == "merged"
-    assert log(repo, "main")[0] == "Add b"
-    assert not (repo / "b.txt").exists()
-
-
-async def test_a_detached_checkout_has_no_base_to_merge_into(repo: Path) -> None:
-    git(repo, "checkout", "-q", "--detach")
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    merge = await tree.integrate()
-    assert merge.result == "detached"
+        await rebase_onto(path, main_tip(repo), "main")
 
 
 async def test_a_git_failure_reading_the_checked_out_branch_fails_the_merge_and_moves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
+    await commit_all(path, "Add b")
+    base, coder = main_tip(repo), git(path, "rev-parse", "HEAD")
     ran = failing_git(monkeypatch, "symbolic-ref")
     with pytest.raises(TreeFailed, match="git symbolic-ref failed: fatal: bad object deadbeef"):
-        await tree.integrate()
+        await advance_branch(repo, "main", base, coder, "orbit/coder")
     assert not [args for args in ran if args[0] in ("merge", "update-ref")]
     assert log(repo, "main")[0] == "start"
     assert git(repo, "status", "--porcelain") == ""
 
 
-async def test_a_git_failure_reading_the_checked_out_branch_fails_prepare(
+async def test_a_git_failure_reading_the_checked_out_branch_fails_fixing_the_base(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     failing_git(monkeypatch, "symbolic-ref")
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match="git symbolic-ref failed: fatal: bad object deadbeef"):
-        await tree.prepare(keep=False)
+        await tree.fix_base()
 
 
 async def test_symbolic_ref_exiting_1_still_means_a_detached_checkout(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     failing_git(monkeypatch, "symbolic-ref", status=1)
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    merge = await tree.integrate()
+    path = coder_worktree(repo)
+    assert await GitCoderTree(str(repo)).fix_base() is None
+    merge = await land_commit(repo, None, Landing(path, "refs/heads/orbit/coder", "HEAD"))
     assert merge.result == "detached"
     assert merge.detail == (
         "There's no branch to merge into (detached HEAD); the work is on orbit/coder."
     )
 
 
-async def test_a_git_failure_checking_for_the_coder_branch_fails_prepare_before_adding_a_tree(
-    monkeypatch: pytest.MonkeyPatch, repo: Path
-) -> None:
-    ran = failing_git(monkeypatch, "rev-parse", "--verify")
-    tree = GitCoderTree(str(repo))
-    with pytest.raises(TreeFailed, match="git rev-parse failed: fatal: bad object deadbeef"):
-        await tree.prepare(keep=False)
-    assert not [args for args in ran if args[:2] == ("worktree", "add")]
-
-
 async def test_a_git_failure_checking_for_the_coder_branch_fails_leftovers(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
+    coder_worktree(repo)
     failing_git(monkeypatch, "rev-parse", "--verify")
     with pytest.raises(TreeFailed, match="git rev-parse failed: fatal: bad object deadbeef"):
         await tree.leftovers()
@@ -474,39 +317,20 @@ async def test_rev_parse_verify_exiting_1_still_means_a_missing_coder_branch(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
+    await commit_all(path, "Add b")
     assert await tree.leftovers()
     failing_git(monkeypatch, "rev-parse", "--verify", status=1)
     assert await tree.leftovers() == []
 
 
-async def test_prepare_catches_up_with_a_base_that_moved_ahead(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    commit_file(repo, "c.txt", "three\n", "user's commit")
-    await tree.prepare(keep=False)
-    assert log(path)[0] == "user's commit"
-
-
-async def test_prepare_rebases_unmerged_work_onto_a_moved_base(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    commit_file(repo, "c.txt", "three\n", "user's commit")
-    await tree.prepare(keep=False)
-    assert log(path)[:2] == ["Add b", "user's commit"]
-
-
-async def test_prepare_leaves_unmerged_work_that_conflicts_with_the_base(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+async def test_catching_up_leaves_unmerged_work_that_conflicts_with_the_base(repo: Path) -> None:
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     commit_file(repo, "a.txt", "user\n", "user edits a")
-    await tree.prepare(keep=False)
+    await catch_up(path, main_tip(repo), "main")
     assert log(path)[:2] == ["Orbit edits a", "start"]
     assert git(path, "status", "--porcelain") == ""
 
@@ -533,28 +357,27 @@ def failing_merge_base(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]
     return failing_git(monkeypatch, "merge-base")
 
 
-async def test_integrate_raises_when_git_cant_tell_an_ancestor_and_doesnt_rebase(
+async def test_landing_raises_when_git_cant_tell_an_ancestor_and_moves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
+    await commit_all(path, "Add b")
+    landing = Landing(path, "refs/heads/orbit/coder", git(path, "rev-parse", "HEAD"))
     ran = failing_merge_base(monkeypatch)
     with pytest.raises(TreeFailed, match="git merge-base failed: fatal: bad object deadbeef"):
-        await tree.integrate()
+        await land_commit(repo, "main", landing)
     assert not [args for args in ran if args[0] in ("rebase", "merge", "update-ref")]
 
 
-async def test_prepare_raises_when_git_cant_tell_an_ancestor_and_doesnt_catch_up(
+async def test_catching_up_raises_when_git_cant_tell_an_ancestor_and_moves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
+    path = coder_worktree(repo)
     commit_file(repo, "c.txt", "three\n", "user's commit")
     ran = failing_merge_base(monkeypatch)
     with pytest.raises(TreeFailed, match="git merge-base failed: fatal: bad object deadbeef"):
-        await tree.prepare(keep=False)
+        await catch_up(path, main_tip(repo), "main")
     assert not [args for args in ran if args[0] in ("rebase", "merge")]
 
 
@@ -572,15 +395,13 @@ async def test_a_git_warning_doesnt_change_what_the_tree_reads(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     warning_git(monkeypatch)
-    assert not await tree.has_changes()  # Clean, so not dirty despite the warning.
+    assert not await is_dirty(path)  # Clean, so not dirty despite the warning.
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
-    (repo / "a.txt").write_text("in the way\n")
-    await tree.integrate()
-    assert await tree.head() == git(path, "rev-parse", "HEAD")
-    assert await tree.untracked() == frozenset()
+    await commit_all(path, "Orbit edits a")
+    assert await read_tip(repo, "orbit/coder") == git(path, "rev-parse", "HEAD")
+    assert await list_untracked(path) == frozenset()
     assert await tree.leftovers() == ["1 commit on orbit/coder not yet merged into main."]
 
 
@@ -595,9 +416,9 @@ async def test_a_failing_command_still_raises_with_gits_message_beside_a_warning
 
 async def test_a_tag_named_like_the_coder_branch_doesnt_change_the_leftovers(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
+    await commit_all(path, "Orbit edits a")
     git(repo, "tag", "orbit/coder", "main")  # Behind the branch, so it would count none.
     assert await tree.leftovers() == ["1 commit on orbit/coder not yet merged into main."]
 
@@ -609,96 +430,101 @@ def counting_setup(repo: Path, watch: tuple[str, ...] = ()) -> tuple[Setup, Path
     return Setup(command=command, watch=watch), runs
 
 
+async def set_up(setup: Setup | None, path: Path, stamps: list[str]) -> None:
+    """Set the tree at ``path`` up with ``setup``, run beside orbit, the last of ``stamps``
+    its record, which a new one is added to."""
+    await set_up_tree(
+        setup,
+        path,
+        lambda: stamps[-1] if stamps else None,
+        stamps.append,
+        run_setup_beside_orbit,
+    )
+
+
 async def test_setup_reruns_only_when_a_watched_file_changes(repo: Path) -> None:
-    commit_file(repo, "uv.lock", "v1\n", "lock")
+    (repo / "uv.lock").write_text("v1\n")
     setup, runs = counting_setup(repo, watch=("uv.lock",))
-    tree = GitCoderTree(str(repo), setup=setup)
+    stamps: list[str] = []
 
-    await tree.prepare(keep=False)
-    await tree.prepare(keep=False)
+    await set_up(setup, repo, stamps)
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
-    commit_file(repo, "a.txt", "two\n", "unwatched change")
-    await tree.prepare(keep=False)
+    (repo / "a.txt").write_text("two\n")  # An unwatched change.
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
-    commit_file(repo, "uv.lock", "v2\n", "lock changed")
-    await tree.prepare(keep=False)
+    (repo / "uv.lock").write_text("v2\n")
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "xx"
 
 
 async def test_any_of_several_watched_files_changing_reruns_setup(repo: Path) -> None:
-    commit_file(repo, "uv.lock", "v1\n", "lock")
+    (repo / "uv.lock").write_text("v1\n")
     setup, runs = counting_setup(repo, watch=("uv.lock", "deps/extra.txt"))
-    tree = GitCoderTree(str(repo), setup=setup)
-    await tree.prepare(keep=False)
+    stamps: list[str] = []
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
     (repo / "deps").mkdir()
-    commit_file(repo, "deps/extra.txt", "pin\n", "a watched file appears")
-    await tree.prepare(keep=False)
+    (repo / "deps" / "extra.txt").write_text("pin\n")  # A watched file appears.
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "xx"
 
 
 async def test_setup_without_watched_files_runs_once(repo: Path) -> None:
     setup, runs = counting_setup(repo)
-    tree = GitCoderTree(str(repo), setup=setup)
-    await tree.prepare(keep=False)
-    commit_file(repo, "uv.lock", "v1\n", "lock")
-    await tree.prepare(keep=False)
+    stamps: list[str] = []
+    await set_up(setup, repo, stamps)
+    (repo / "uv.lock").write_text("v1\n")
+    await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
 
 async def test_a_changed_setup_command_runs_again(repo: Path) -> None:
     setup, runs = counting_setup(repo)
-    await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
+    stamps: list[str] = []
+    await set_up(setup, repo, stamps)
     other = Setup(command=(*setup.command, "again"))
-    await GitCoderTree(str(repo), setup=other).prepare(keep=False)
+    await set_up(other, repo, stamps)
     assert runs.read_text() == "xx"
 
 
 async def test_a_failing_setup_raises_and_runs_again_next_time(repo: Path) -> None:
     command = (sys.executable, "-c", "import sys; print('no network'); sys.exit(1)")
-    tree = GitCoderTree(str(repo), setup=Setup(command=command))
-    with pytest.raises(TreeFailed, match="no network"):
-        await tree.prepare(keep=False)
-    with pytest.raises(TreeFailed, match="no network"):
-        await tree.prepare(keep=False)
+    stamps: list[str] = []
+    for _ in range(2):
+        with pytest.raises(TreeFailed, match="no network"):
+            await set_up(Setup(command=command), repo, stamps)
+    assert stamps == []
 
 
 async def test_setup_checks_its_files_off_the_event_loops_thread(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    commit_file(repo, "uv.lock", "v1\n", "lock")
+    (repo / "uv.lock").write_text("v1\n")
     setup, runs = counting_setup(repo, watch=("uv.lock",))
     threads: list[threading.Thread] = []
-    real_read_bytes, real_read, real_write = (
-        Path.read_bytes,
-        Path.read_text,
-        whole_files.write_whole,
-    )
+    stamps: list[str] = []
+    real_read_bytes = Path.read_bytes
 
     def read_bytes(self: Path) -> bytes:
         if self.name == "uv.lock":
             threads.append(threading.current_thread())
         return real_read_bytes(self)
 
-    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
-        if self.name == "coder.synced":
-            threads.append(threading.current_thread())
-        return real_read(self, *args, **kwargs)
+    def read_stamp() -> str | None:
+        threads.append(threading.current_thread())
+        return stamps[-1] if stamps else None
 
-    def write_whole(path: Path, text: str) -> None:
-        if path.name == "coder.synced":
-            threads.append(threading.current_thread())
-        real_write(path, text)
+    def write_stamp(digest: str) -> None:
+        threads.append(threading.current_thread())
+        stamps.append(digest)
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(Path, "read_text", read_text)
-    monkeypatch.setattr(git_tree, "write_whole", write_whole)
-    tree = GitCoderTree(str(repo), setup=setup)
-    await tree.prepare(keep=False)
-    await tree.prepare(keep=False)
+    for _ in range(2):
+        await set_up_tree(setup, repo, read_stamp, write_stamp, run_setup_beside_orbit)
 
     assert runs.read_text() == "x"
     # Two reads of the watched file, two of the stamp (the first finds none), one write.
@@ -706,56 +532,11 @@ async def test_setup_checks_its_files_off_the_event_loops_thread(
     assert threading.current_thread() not in threads
 
 
-async def test_without_setup_nothing_runs(repo: Path) -> None:
-    commit_file(repo, "uv.lock", "v1\n", "lock")
-    path = Path(await GitCoderTree(str(repo)).prepare(keep=False))
-    assert not (path.parent / "coder.synced").exists()
-
-
-async def test_leftovers_report_unmerged_commits_and_stashed_work(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    assert await tree.leftovers() == []
-    path = Path(await tree.prepare(keep=False))
-    (path / "a.txt").write_text("orbit\n")
-    await tree.commit("Orbit edits a")
-    (repo / "a.txt").write_text("in the way\n")
-    await tree.integrate()
-    (path / "b.txt").write_text("half done\n")
-    await tree.prepare(keep=False)
-
-    notes = await tree.leftovers()
-    assert len(notes) == 2
-    assert "1 commit" in notes[0] and "orbit/coder" in notes[0]
-    assert "stash" in notes[1]
-
-
-def test_outside_a_repository_prepare_fails(tmp_path: Path) -> None:
-    with pytest.raises(TreeFailed, match="git"):
-        asyncio.run(GitCoderTree(str(tmp_path)).prepare(keep=False))
-
-
-async def test_no_leftovers_once_everything_is_merged(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    await tree.integrate()
-    assert await tree.leftovers() == []
-
-
-async def test_head_is_the_trees_latest_commit(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    assert await tree.head() == git(path, "rev-parse", "HEAD")
-
-
-async def test_head_before_the_coder_tree_exists_raises_a_tree_failure(repo: Path) -> None:
-    # git can't run in a directory that isn't there; callers expect a TreeFailed, not an OSError.
-    tree = GitCoderTree(str(repo))
-    with pytest.raises(TreeFailed, match=r"there.s no directory .*coder to run it in"):
-        await tree.head()
+async def test_without_setup_nothing_is_run_or_recorded(repo: Path) -> None:
+    (repo / "uv.lock").write_text("v1\n")
+    stamps: list[str] = []
+    await set_up(None, repo, stamps)
+    assert stamps == []
 
 
 async def test_base_commit_is_the_checkouts_head_before_the_tree_is_prepared(repo: Path) -> None:
@@ -766,7 +547,7 @@ async def test_base_commit_is_the_checkouts_head_before_the_tree_is_prepared(rep
 
 async def test_base_commit_follows_the_base_branch(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     commit_file(repo, "c.txt", "three\n", "user's commit")
     assert await tree.base_commit() == git(repo, "rev-parse", "main")
     assert await tree.base_commit() != git(path, "rev-parse", "HEAD")  # The tree lags behind.
@@ -775,43 +556,41 @@ async def test_base_commit_follows_the_base_branch(repo: Path) -> None:
 async def test_base_commit_on_a_detached_checkout_is_its_head(repo: Path) -> None:
     git(repo, "checkout", "-q", "--detach")
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
+    assert await tree.fix_base() is None
     assert await tree.base_commit() == git(repo, "rev-parse", "HEAD")
 
 
 async def test_show_gives_each_commits_message_and_diff(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    first = await tree.head()
+    await commit_all(path, "Add b")
+    first = git(path, "rev-parse", "HEAD")
     (path / "c.txt").write_text("three\n")
-    await tree.commit("Add c")
-    shown = await tree.show([first, await tree.head()])
+    await commit_all(path, "Add c")
+    shown = await tree.show([first, git(path, "rev-parse", "HEAD")])
     assert shown.index("Add b") < shown.index("+two") < shown.index("Add c") < shown.index("+three")
 
 
 async def test_messages_gives_each_commits_whole_message_in_the_order_asked(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b\n\nPlan: docs/x.md\n\nAdd it.")
-    first = await tree.head()
+    await commit_all(path, "Add b\n\nPlan: docs/x.md\n\nAdd it.")
+    first = git(path, "rev-parse", "HEAD")
     (path / "c.txt").write_text("three\n")
-    await tree.commit("Add c")
-    messages = await tree.messages([await tree.head(), first])
+    await commit_all(path, "Add c")
+    messages = await tree.messages([git(path, "rev-parse", "HEAD"), first])
     assert messages == ["Add c", "Add b\n\nPlan: docs/x.md\n\nAdd it."]
 
 
 async def test_messages_of_no_commits_is_nothing(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
     assert await tree.messages([]) == []
 
 
 async def test_messages_of_an_unknown_commit_fails(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
     with pytest.raises(TreeFailed, match="git show failed"):
         await tree.messages(["0" * 40])
 
@@ -820,7 +599,7 @@ async def test_landed_since_gives_the_subjects_on_the_base_after_a_commit_oldest
     repo: Path,
 ) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
+    await tree.fix_base()
     reviewed = git(repo, "rev-parse", "HEAD")
     commit_file(repo, "b.txt", "two\n", "Add B")
     commit_file(repo, "c.txt", "three\n", "Add C")
@@ -834,10 +613,10 @@ async def test_landed_since_the_base_commit_is_nothing(repo: Path) -> None:
 
 async def test_landed_since_leaves_out_commits_not_on_the_base(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     reviewed = git(repo, "rev-parse", "HEAD")
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Unmerged work")
+    await commit_all(path, "Unmerged work")
     commit_file(repo, "c.txt", "three\n", "Add C")
     assert await tree.landed_since(reviewed) == ["Add C"]
 
@@ -1125,12 +904,12 @@ async def test_read_files_outside_a_repository_fails(tmp_path: Path) -> None:
 
 async def test_a_snapshot_is_a_detached_tree_at_the_commit_until_dropped(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
+    path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
-    await tree.commit("Add b")
-    commit = await tree.head()
+    await commit_all(path, "Add b")
+    commit = git(path, "rev-parse", "HEAD")
     (path / "c.txt").write_text("three\n")
-    await tree.commit("Add c")
+    await commit_all(path, "Add c")
 
     snapshot = Path(await tree.snapshot(commit))
     assert snapshot.parent == repo / ".git" / "orbit"
@@ -1145,7 +924,6 @@ async def test_a_snapshot_is_a_detached_tree_at_the_commit_until_dropped(repo: P
 
 async def test_a_locked_snapshot_is_dropped(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
     snapshot = Path(await tree.snapshot("HEAD"))
     git(repo, "worktree", "lock", str(snapshot))
 
@@ -1157,8 +935,7 @@ async def test_a_locked_snapshot_is_dropped(repo: Path) -> None:
 
 async def test_two_snapshots_of_one_commit_are_separate(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    commit = await tree.head()
+    commit = git(repo, "rev-parse", "HEAD")
     first, second = await tree.snapshot(commit), await tree.snapshot(commit)
     assert first != second
 
@@ -1510,8 +1287,7 @@ async def test_trees_of_different_repositories_dont_wait_on_each_other(
 
 async def test_snapshots_left_by_an_earlier_run_dont_block_a_later_one(repo: Path) -> None:
     earlier = GitCoderTree(str(repo))
-    await earlier.prepare(keep=False)
-    commit = await earlier.head()
+    commit = git(repo, "rev-parse", "HEAD")
     left = {await earlier.snapshot(commit), await earlier.snapshot("HEAD")}  # Never dropped.
 
     later = GitCoderTree(str(repo))
@@ -1550,145 +1326,23 @@ async def test_leftovers_report_snapshots_of_the_old_naming(repo: Path) -> None:
     ]
 
 
-async def test_the_coder_tree_is_not_a_leftover_snapshot(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
+async def test_an_older_orbits_coder_worktree_is_not_a_leftover_snapshot(repo: Path) -> None:
+    coder_worktree(repo)
     assert await GitCoderTree(str(repo)).leftovers() == []
 
 
 async def test_untracked_lists_new_files_with_new_directories_collapsed(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    assert await tree.untracked() == frozenset()
-    (path / "__pycache__").mkdir()
-    (path / "__pycache__" / "x.pyc").write_text("")
-    (path / ".coverage").write_text("")
-    assert await tree.untracked() == frozenset({"__pycache__/", ".coverage"})
-
-
-async def test_ignored_paths_are_no_longer_committed_stashed_or_listed(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    path = Path(await tree.prepare(keep=False))
-    (path / "__pycache__").mkdir()
-    (path / "__pycache__" / "x.pyc").write_text("")
-    await tree.ignore({"__pycache__/"})
-    await tree.ignore({"__pycache__/"})  # Ignoring again doesn't repeat it.
-
-    assert await tree.untracked() == frozenset()
-    assert not await tree.commit("nothing to commit")
-    exclude = (repo / ".git" / "info" / "exclude").read_text()
-    assert exclude.count("__pycache__/") == 1
-    assert "orbit" in exclude
-
-
-async def test_ignoring_paths_keeps_the_exclude_files_mode(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    exclude = repo / ".git" / "info" / "exclude"
-    exclude.chmod(0o664)
-    await tree.ignore({"__pycache__/"})
-    assert "__pycache__/" in exclude.read_text()
-    assert exclude.stat().st_mode & 0o777 == 0o664
-
-
-async def test_ignoring_paths_that_cant_replace_the_exclude_file_leaves_it_whole(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    exclude = repo / ".git" / "info" / "exclude"
-    exclude.write_text("*.log\n")
-
-    def full(source: Path, target: Path) -> None:
-        raise OSError("No space left on device")
-
-    monkeypatch.setattr(os, "replace", full)
-    with pytest.raises(TreeFailed, match="No space left on device"):
-        await tree.ignore({"__pycache__/"})
-    assert exclude.read_text() == "*.log\n"
-    assert [p.name for p in exclude.parent.iterdir()] == ["exclude"]
-
-
-async def test_ignoring_paths_that_fail_midway_leaves_the_exclude_file_whole(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    exclude = repo / ".git" / "info" / "exclude"
-    exclude.write_text("*.log\n")
-
-    def full(descriptor: int) -> None:
-        raise OSError("No space left on device")
-
-    monkeypatch.setattr(os, "fsync", full)
-    with pytest.raises(TreeFailed, match="No space left on device"):
-        await tree.ignore({"__pycache__/"})
-    assert exclude.read_text() == "*.log\n"
-    assert [p.name for p in exclude.parent.iterdir()] == ["exclude"]
-
-
-async def test_ignoring_paths_that_cant_be_written_raises_a_tree_failure(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    info = repo / ".git" / "info"
-    (info / "exclude").unlink()
-    info.rmdir()
-    info.write_text("")  # Not a directory any more.
-    with pytest.raises(TreeFailed, match="Couldn't ignore files in"):
-        await tree.ignore({"__pycache__/"})
-
-
-async def test_ignoring_paths_with_a_non_utf8_exclude_file_raises_a_tree_failure(
-    repo: Path,
-) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    exclude = repo / ".git" / "info" / "exclude"
-    exclude.write_bytes(b"# \xff\n")
-    with pytest.raises(TreeFailed, match=r"Couldn't ignore files in .*exclude"):
-        await tree.ignore({"__pycache__/"})
-
-
-async def test_a_setup_stamp_that_cant_be_read_raises_a_tree_failure(repo: Path) -> None:
-    path = Path(await GitCoderTree(str(repo)).prepare(keep=False))
-    (path.parent / "coder.synced").mkdir()  # A directory in the stamp's place.
-    setup, runs = counting_setup(repo)
-    with pytest.raises(TreeFailed, match=r"Couldn't read the setup record in .*coder\.synced"):
-        await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
-    assert not runs.exists()
-
-
-async def test_a_setup_stamp_that_vanishes_while_read_runs_the_setup(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = Path(await GitCoderTree(str(repo)).prepare(keep=False))
-    stamp = path.parent / "coder.synced"
-    stamp.write_text("stale")
-    real_read = Path.read_text
-
-    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
-        if self == stamp:
-            self.unlink(missing_ok=True)  # Gone after any check that it was there.
-        return real_read(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", read_text)
-    setup, runs = counting_setup(repo)
-    await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
-    assert runs.read_text() == "x"
-
-
-async def test_a_non_utf8_setup_stamp_raises_a_tree_failure(repo: Path) -> None:
-    path = Path(await GitCoderTree(str(repo)).prepare(keep=False))
-    (path.parent / "coder.synced").write_bytes(b"\xff")
-    setup, _ = counting_setup(repo)
-    with pytest.raises(TreeFailed, match=r"Couldn't read the setup record in .*coder\.synced"):
-        await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
+    assert await list_untracked(repo) == frozenset()
+    (repo / "__pycache__").mkdir()
+    (repo / "__pycache__" / "x.pyc").write_text("")
+    (repo / ".coverage").write_text("")
+    assert await list_untracked(repo) == frozenset({"__pycache__/", ".coverage"})
 
 
 async def test_a_watched_file_that_cant_be_read_raises_a_tree_failure(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    commit_file(repo, "uv.lock", "v1\n", "lock")
+    (repo / "uv.lock").write_text("v1\n")
     setup, runs = counting_setup(repo, watch=("uv.lock",))
 
     def read_bytes(self: Path) -> bytes:
@@ -1696,42 +1350,14 @@ async def test_a_watched_file_that_cant_be_read_raises_a_tree_failure(
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
     with pytest.raises(TreeFailed, match=r"Couldn't read .*uv\.lock to check the setup: denied"):
-        await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
+        await set_up(setup, repo, [])
     assert not runs.exists()
-
-
-async def test_a_setup_that_cant_be_recorded_raises_a_tree_failure(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    setup, _ = counting_setup(repo)
-    real_write = whole_files.write_whole
-
-    def write_whole(path: Path, text: str) -> None:
-        if path.name == "coder.synced":
-            raise PermissionError("denied")
-        real_write(path, text)
-
-    monkeypatch.setattr(git_tree, "write_whole", write_whole)
-    with pytest.raises(TreeFailed, match=r"Couldn't record the setup in .*coder\.synced: denied"):
-        await GitCoderTree(str(repo), setup=setup).prepare(keep=False)
-
-
-async def test_a_setup_swapped_in_runs_at_the_next_prepare(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    setup, runs = counting_setup(repo)
-    tree.use_setup(setup)
-    await tree.prepare(keep=False)
-    assert runs.read_text() == "x"
-    tree.use_setup(None)
-    await tree.prepare(keep=False)
-    assert runs.read_text() == "x"
 
 
 async def test_a_missing_root_isnt_in_a_repository(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
     with pytest.raises(TreeFailed, match=f"{missing} isn't in a git repository"):
-        await GitCoderTree(str(missing)).head()
+        await GitCoderTree(str(missing)).copies()
 
 
 async def test_the_repositorys_git_directory_is_found_once(
@@ -1746,16 +1372,16 @@ async def test_the_repositorys_git_directory_is_found_once(
 
     monkeypatch.setattr(git_tree, "find_git_common_dir", counting)
     tree = GitCoderTree(str(repo))
-    await tree.prepare(keep=False)
-    await tree.head()
+    await tree.drop(await tree.snapshot("HEAD"))
+    await tree.copies()
     await tree.leftovers()
     assert found == [str(repo)]
 
 
 async def test_a_setup_that_cant_start_raises_a_tree_failure(repo: Path) -> None:
-    tree = GitCoderTree(str(repo), Setup(command=("orbit-no-such-command", "--sync")))
+    setup = Setup(command=("orbit-no-such-command", "--sync"))
     with pytest.raises(TreeFailed, match=r"^Could not start 'orbit-no-such-command': no such pro"):
-        await tree.prepare(keep=False)
+        await set_up(setup, repo, [])
 
 
 async def test_dropping_a_tree_git_never_registered_says_git_worktree_failed(
