@@ -24,7 +24,7 @@ A workspace is a project orbit works on: a repository's top level, or a plain di
 its own sessions, its own active session, its own work and its own lock, and a control plane routes
 each command to the workspace its connection is attached to. `orbit serve` is a host for
 workspaces: frontends add, remove and switch between the workspaces it serves, each running its own
-work. A local `orbit chat` stays the one-repository mode: it serves exactly its own repository,
+work. A local `orbit-tui chat` stays the one-repository mode: it serves exactly its own repository,
 attaches straight to it, and refuses adding and removing workspaces (`A local orbit works on one
 repository; run orbit serve to work on several.`) and browsing for them (`A local orbit works on
 one repository; run orbit serve to browse for others.`).

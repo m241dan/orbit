@@ -18,7 +18,7 @@
 - [Keeping the CA's key offline](ca-key-offline.md): moving `ca-key.pem` off the server.
 - [Certificates with openssl](openssl.md): making them all by hand.
 - [TLS and connection errors](connection-errors.md): every message, and its fix.
-- [Connecting](connecting.md): `orbit chat --connect`, and reconnecting.
+- [Connecting](connecting.md): `orbit-tui chat --connect`, and reconnecting.
 - [Finding the server](finding-the-server.md): how a chat finds the `orbit serve` running here,
   and `--local`.
 - [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.

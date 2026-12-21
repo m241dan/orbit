@@ -317,7 +317,7 @@ async def test_a_workspace_served_while_a_local_orbit_holds_its_lock_isnt_purged
     await plane.close()
     stack.close()
 
-    message = f"Can't purge {root}: an orbit chat, pid {os.getpid()} owns its repository."
+    message = f"Can't purge {root}: an orbit-tui chat, pid {os.getpid()} owns its repository."
     assert outcome == [refused("purge", BUSY, message)]
     assert left == (1, 1, 1) and still == [workspace_id]
 

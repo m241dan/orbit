@@ -31,11 +31,7 @@ _BACKEND = (
 @pytest.mark.parametrize(
     ("args", "listed"),
     [
-        ([], ("chat", "serve", "status", "init", "config", "version", "db", "token", "certs")),
-        (
-            ["chat"],
-            (*_BACKEND, *_CHAT),
-        ),
+        ([], ("serve", "status", "init", "config", "version", "db", "token", "certs")),
         (["serve"], (*_BACKEND, "--add", "--host", "--port")),
         (["status"], (*_CONNECTION, "--json", "--state-dir", "--config-dir")),
         (
@@ -91,8 +87,6 @@ def test_help_lists_the_commands_and_options(args: list[str], listed: tuple[str,
 @pytest.mark.parametrize(
     "args",
     [
-        ["chat", "--worktree"],
-        ["chat", "--no-worktree"],
         ["serve", "--no-worktree"],
         ["overview", "--no-commit"],
     ],
@@ -104,15 +98,8 @@ def test_the_flags_that_ran_agents_in_the_working_tree_are_gone(args: list[str])
     assert f"No such option: {args[1]}" in result.stderr
 
 
-def test_serve_help_leaves_out_the_flags_only_chat_takes() -> None:
-    result = runner.invoke(app, ["serve", "--help"], env={"COLUMNS": "200"})
-
-    for name in _CHAT:
-        assert name not in result.output
-
-
 def test_the_model_option_lists_claudes_aliases_from_the_packages_table() -> None:
-    result = runner.invoke(app, ["chat", "--help"], env={"COLUMNS": "200"})
+    result = runner.invoke(app, ["serve", "--help"], env={"COLUMNS": "200"})
 
     assert "fable, opus, sonnet, haiku" in " ".join(result.output.split())
 

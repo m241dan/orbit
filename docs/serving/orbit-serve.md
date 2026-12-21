@@ -74,7 +74,7 @@ new one when there's none; frontends pick another in their session picker. Once 
 prints one line with its URL, each workspace it serves and whether it owns its repository or is
 read-only there (naming the owner), or that it serves none yet, and the token file (under mTLS,
 the client CA), such as `Serving at ws://127.0.0.1:7433/: /home/me/code/orbit as its owner;
-/home/me/code/other read-only, as an orbit chat, pid 4242 owns it. Frontends show the token in
+/home/me/code/other read-only, as an orbit-tui chat, pid 4242 owns it. Frontends show the token in
 /home/me/.config/orbit/token.`, then one line as each frontend connects (with the name its
 `Hello` gives and its address, and under mTLS its certificate's subject and SHA-256 fingerprint)
 and disconnects, and one as it stops; a connection closed without a `Hello`, like the probe `orbit

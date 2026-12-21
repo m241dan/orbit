@@ -12,7 +12,7 @@ covers:
 
 The task list belongs to the open session, which orbit saves as you go (see
 [Saving sessions](../sessions/saving.md)); how it keeps the running task in view, and is held and
-let go, is in [The task list follows the running task](../tui/task-list.md).
+let go, is in The task list follows the running task.
 
 ## Status
 

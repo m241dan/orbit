@@ -20,7 +20,7 @@ orbit certs client laptop --bundle laptop.tar
 ```
 
 ```toml
-# Add these lines to ~/.config/orbit/config.toml, then connect with orbit chat --remote laptop.
+# Add these lines to ~/.config/orbit/config.toml, then connect with orbit-tui chat --remote laptop.
 [remotes.laptop]
 url = "wss://orbit.example.lan:7433"
 ca = "~/.config/orbit/certs/laptop/ca.pem"
@@ -47,7 +47,7 @@ scp laptop.tar laptop.lan:                      # on the server, to the laptop
 mkdir -p -m 700 ~/.config/orbit/certs/laptop
 tar -xpf laptop.tar -C ~/.config/orbit/certs/laptop && rm laptop.tar
 cat ~/.config/orbit/certs/laptop/remote.toml >> ~/.config/orbit/config.toml
-orbit chat --remote laptop
+orbit-tui chat --remote laptop
 ```
 
 The bundle holds the client's key, so remove it from both machines once it's unpacked.

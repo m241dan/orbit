@@ -855,7 +855,10 @@ def test_the_setup_script_is_executable() -> None:
 
 
 def test_the_readme_says_how_to_run_the_stack() -> None:
-    tui = "podman-compose exec orbit orbit chat --remote local"
+    tui = (
+        "orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem"
+        " --token-file orbit-config/token"
+    )
     for step in ("./setup.sh", "podman-compose up -d", tui):
         assert step in README
     assert "http://localhost:3000" in README
@@ -1330,7 +1333,11 @@ def test_setup_says_how_to_run_the_stack_and_its_tui_with_podman_compose(sandbox
     run = run_setup(sandbox)
     assert run.status == 0, run.output
     assert "podman-compose up -d" in run.output
-    assert "podman-compose exec orbit orbit chat --remote local" in run.output
+    tui = (
+        "orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem"
+        " --token-file orbit-config/token"
+    )
+    assert tui in run.output
 
 
 def test_setup_stops_without_podman_compose(sandbox: Path) -> None:

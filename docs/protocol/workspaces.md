@@ -115,5 +115,5 @@ can.
 {"workspace":null,"traceparent":null,"tracestate":null,"command_id":"c83e52","session":null,"payload":{"type":"remove_workspace","workspace":"4f1c2a9e","purge":true}}
 ```
 
-A local `orbit chat` serves its own repository alone, and refuses both with `invalid`: `A local
+A local `orbit-tui chat` serves its own repository alone, and refuses both with `invalid`: `A local
 orbit works on one repository; run orbit serve to work on several.`

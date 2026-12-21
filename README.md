@@ -10,8 +10,8 @@ Install orbit once, from a clone or straight from git, and use it on any project
 
 ```sh
 uv tool install /path/to/orbit        # or: uv tool install git+<repository-url>
-cd ~/code/project && orbit chat       # work on the project you're in
-orbit chat -C ~/code/other            # or point it at another one
+cd ~/code/project && orbit-tui chat       # work on the project you're in
+orbit-tui chat -C ~/code/other            # or point it at another one
 ```
 
 `-C`/`--workspace` names the project (the current directory by default). Inside a git repository,
@@ -28,7 +28,7 @@ no setup runs. `orbit init` starts one with every setting commented out at its d
 
 Every agent and every check runs in a container, the repository's habitat, which orbit builds
 and starts through `orbit runner`, the one process that talks to Podman (see
-[Habitats](docs/habitats/index.md)). `orbit chat`, `orbit serve` and `orbit overview` ask the
+[Habitats](docs/habitats/index.md)). `orbit-tui chat`, `orbit serve` and `orbit overview` ask the
 runner at `[habitats] runner` in your own `config.toml` (by default
 `unix:///run/orbit/runner.sock`) first, and refuse to start when none answers there. The
 [compose stack](#deploying-with-podman-compose) runs one for you. Installed on your own machine,
@@ -60,7 +60,7 @@ uv run pre-commit install
 ## Quick start
 
 ```sh
-cd ~/code/project && orbit chat
+cd ~/code/project && orbit-tui chat
 ```
 
 Orbit opens on the project you're in, with the planner. Press `i` to type in the prompt, tell the
@@ -70,7 +70,7 @@ them or accept them (`h`/`j`/`k`/`l` select the task list, `enter` activates it 
 then press `ctrl+r` to let the tasks run: each is done by a coder agent in the project's habitat,
 checked by the project's verification steps, and landed on your branch once it passes (see
 [Tasks](docs/tasks/index.md)). `ctrl+s` stops the run, and `ctrl+c` quits; every key is in
-[Keys](docs/tui/keys.md), and every command in [The command line](docs/tui/commands.md).
+Keys, and every command in The command line.
 
 To write or update the project's interactive HTML overview, `docs/overview.html`, without the TUI:
 
@@ -192,11 +192,11 @@ from `claude setup-token`, in `deploy/.env`, and run `podman-compose up -d` agai
 
 ### 5. Connect with the TUI, and add your projects
 
-On the server, the TUI runs inside the orbit container, joining it by the remote `local` that
-`config.toml` names:
+On the server, the TUI runs from a checkout of `orbit-tui`, joining orbit through nginx on
+loopback, from `deploy/`:
 
 ```sh
-podman-compose exec orbit orbit chat --remote local    # flags after it go to orbit chat, such as --new
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token    # flags after it go to orbit-tui chat, such as --new
 ```
 
 From your own machine, forward the ports over SSH and connect to `localhost`, which the server's
@@ -206,7 +206,7 @@ certificate holds. Copy the CA and the token once, keeping the token readable by
 scp server:orbit/deploy/orbit-config/certs/ca.pem ~/.config/orbit/server-ca.pem
 scp server:orbit/deploy/orbit-config/token ~/.config/orbit/server-token && chmod 600 ~/.config/orbit/server-token
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server      # leave it open
-orbit chat --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
+orbit-tui chat --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
     --token-file ~/.config/orbit/server-token
 ```
 
@@ -218,7 +218,7 @@ the workspace picker. The stack remembers it from then on, and its sessions re-a
 imported them:
 
 ```sh
-podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token -C ~/orbit-projects/project
 ```
 
 Or use orbit in a browser: the stack's `orbit-web` container serves the web app through nginx,
@@ -314,7 +314,7 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
   check runs in, and `orbit runner`, the one process that talks to Podman.
 - [Storage](docs/storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
-- [The TUI](docs/tui/index.md): the conversation window, the task list, the prompt, the sidebar,
+- The TUI: the conversation window, the task list, the prompt, the sidebar,
   the keys and the command line.
 - [The orbit protocol](docs/protocol/index.md): how a frontend talks to orbit's backend: envelopes,
   the handshake, every command and event, the wire format, the transport and the codes.

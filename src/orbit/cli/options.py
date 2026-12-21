@@ -59,7 +59,7 @@ ConfigDirOption = Annotated[
     typer.Option(
         "--config-dir",
         help="The directory of your own config.toml, whose [storage] sets what orbit keeps of"
-        " sessions, [server] how orbit serve listens and [remotes] the control planes orbit chat"
+        " sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's"
         " --remote joins, of the token frontends show it and of the certificates orbit certs"
         " makes"
         " (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).",

@@ -23,7 +23,7 @@ covers:
 
 The web app shows the task list of the session it views in a sidebar on the right of the
 conversation and the prompt, as the TUI lays them out (see
-[The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
+The task list follows the running task). Under it are the sidebar's
 [panels](panels.md), the verification steps first, then its [agents pane](agents-pane.md) and the
 usage limits. The list's card turns its head the accent colour while the list is selected or
 active (see [Moving between windows](keys.md#moving-between-windows)). While
@@ -328,7 +328,7 @@ the control plane sends the new tasks (see [Tasks](../protocol/tasks.md)).
 ## Hiding the sidebar
 
 `ctrl+b`, or the top bar's `Toggle sidebar` button, hides the sidebar, in the right panel of
-[the shell](shell.md), so the conversation takes its width, and again shows it as it was (see [Hiding the sidebar](../tui/sidebar.md)); it doesn't
+[the shell](shell.md), so the conversation takes its width, and again shows it as it was (see Hiding the sidebar); it doesn't
 work while typing, and the browser doesn't act on it. Below 1100px wide the sidebar starts
 hidden, as resizing the window below 1100px hides it, and `ctrl+b` shows it as a drawer over the
 conversation (see [The drawers](shell.md#the-drawers)). While it's hidden, `h`/`j`/`k`/`l` skip the task list, and hiding it while the list is

@@ -17,7 +17,7 @@ covers:
 
 The prompt is the composer, a rounded box at the foot of the centre column, under the
 conversation, while the app views a session, and works as the TUI's does (see
-[The prompt](../tui/prompt.md)). `i` selects it and focuses its text box to type, and `esc` stops
+The prompt). `i` selects it and focuses its text box to type, and `esc` stops
 typing; clicking the box selects it too. It's a window of its own, outlined in the accent colour
 while it's selected (see [Moving between windows](keys.md#moving-between-windows)).
 

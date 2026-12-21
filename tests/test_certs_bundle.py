@@ -1,7 +1,6 @@
 """``orbit certs client --bundle``: a client's certificate, its key and the CA in an owner-only
 tar, with the ``[remotes.<name>]`` lines that connect with them once unpacked on the client."""
 
-import asyncio
 import stat
 import tarfile
 import tomllib
@@ -10,13 +9,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from orbit.agent.domain.server import ServerSettings
 from orbit.agent.external.certificates import CertsDir
-from orbit.agent.external.directories import CONFIG_DIR_VARIABLE
 from orbit.cli import app
-from orbit.client import WebSocketSession
-from orbit.protocol import Welcome
-from tests.cli_fakes import HELLO, FakeApp, control_plane
 
 runner = CliRunner()
 
@@ -146,7 +140,7 @@ def test_client_says_where_the_bundle_is_and_how_to_use_it_on_the_client(
         "  mkdir -p -m 700 ~/.config/orbit/certs/laptop\n"
         "  tar -xpf laptop.tar -C ~/.config/orbit/certs/laptop\n"
         "  cat ~/.config/orbit/certs/laptop/remote.toml >> ~/.config/orbit/config.toml\n\n"
-        "Then connect with orbit chat --remote laptop.\n"
+        "Then connect with orbit-tui chat --remote laptop.\n"
     )
 
 
@@ -246,56 +240,3 @@ def test_a_bundle_that_cant_be_written_is_refused_naming_it(
         f"Can't write {bundle}: No such file or directory. Check that you can write to"
         f" {bundle.parent}.\n"
     )
-
-
-def _unpack(bundle: Path, directory: Path) -> Path:
-    """``directory``, made owner-only, with ``bundle`` unpacked into it, keeping its modes."""
-    directory.mkdir(mode=0o700, parents=True)
-    with tarfile.open(bundle) as archive:
-        archive.extractall(directory, filter="data")
-    return directory
-
-
-async def _welcomed(session: WebSocketSession) -> bool:
-    """Whether the control plane ``session`` connects to welcomes it."""
-    events = session.events()
-    try:
-        await session.send(HELLO)
-        first = await asyncio.wait_for(anext(aiter(events)), 5)
-        return type(first.payload) is Welcome
-    finally:
-        await session.close()
-
-
-@pytest.mark.usefixtures("fakes")
-async def test_an_unpacked_bundle_connects_its_remote_to_a_server_serving_mutual_tls(
-    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "laptop"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv(CONFIG_DIR_VARIABLE, str(home / ".config" / "orbit"))
-    monkeypatch.setattr("orbit.cli.joining.WebSocketSession", WebSocketSession)
-    assert _certs(config_dir, "init", "localhost").exit_code == 0
-    certs = CertsDir(config_dir)
-    settings = ServerSettings(
-        port=0,
-        tls="mtls",
-        cert=str(certs.server),
-        key=str(certs.server_key),
-        client_ca=str(certs.ca),
-    )
-    async with control_plane(settings) as port:
-        (config_dir / "config.toml").write_text(f"[server]\nport = {port}\n")
-        bundle = tmp_path / "laptop.tar"
-        assert _certs(config_dir, "client", "laptop", "--bundle", str(bundle)).exit_code == 0
-        unpacked = _unpack(bundle, home / ".config" / "orbit" / "certs" / "laptop")
-        assert _mode(unpacked / "laptop-key.pem") == 0o600
-        (home / ".config" / "orbit" / "config.toml").write_text(
-            (unpacked / "remote.toml").read_text()
-        )
-        result = runner.invoke(app, ["chat", "--remote", "laptop"])
-
-        assert result.exit_code == 0, result.output
-        session = FakeApp.built[0].session
-        assert isinstance(session, WebSocketSession)
-        assert await _welcomed(session)

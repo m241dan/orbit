@@ -26,7 +26,7 @@ none), since a runtime may not report tokens. The total is everything the sessio
 agents have spent, the planner's turns and tasks since removed included. It's saved with the
 session, so a session opened again (or listed with `ctrl+p`) shows the same total; a new session
 starts with none, and shows no total. Token counts are rounded as in a turn's rule (see
-[The working row and turn rules](../tui/turn-endings.md)).
+The working row and turn rules).
 
 ## In every window
 

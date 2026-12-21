@@ -76,7 +76,7 @@ agent that's no longer running carries its id alone, and the control plane has n
 Every command the control plane handles is sent once its outcome is known, connection plumbing
 included (`Hello`, `Attach`, `History`, `Watch`, `ListDirectory`, `ListReports`, `ShowReport`,
 …), as it shows how the user navigates and what they read. They're sent wherever the control
-plane runs: `orbit serve`, and `orbit chat` with its own backend; `orbit chat` joined to a
+plane runs: `orbit serve`, and `orbit-tui chat` with its own backend; `orbit-tui chat` joined to a
 remote server sends none, as the server sends them.
 
 - **Name**: `orbit.command`.
@@ -132,7 +132,7 @@ no event is published, nothing is stored, and the TUI shows nothing of them.
 
 Each line orbit logs at WARNING or above, on the `orbit` logger or one under it, is sent too, so
 whoever analyses orbit's agents sees orbit's own failures beside them. They're sent by whichever
-process logs them: `orbit serve`, and `orbit chat` with its own backend or joined to a remote one,
+process logs them: `orbit serve`, and `orbit-tui chat` with its own backend or joined to a remote one,
 whose lines are its own. They still show where they did (stderr, and the chat's notes and the
 lines it prints after closing; see [Exporting and warnings](exporting.md)). Info and debug lines
 are never sent, nor are the `opentelemetry` logger's, nor anything logged while records are

@@ -16,7 +16,7 @@ agent's id in a muted row whenever the speaker changes, its tool calls, prefixed
 its requests to orbit and orbit's replies (`agent-1 → orbit complete_task … ✓ …`) in their own
 colour. Each entry is coloured by what it is: your prompts, agents' messages, tool calls and their
 output, verification and notices, and errors. How entries render, and moving through them, is in
-[The conversation](../tui/conversation.md).
+The conversation.
 
 ## The tabs
 
@@ -62,5 +62,5 @@ Click a tab to switch, cycle with `tab`/`shift+tab`, or jump to the planner tab 
 tab starts with `●` while one of its agents is running (a conversational role's while it's
 answering), and a tab with output you haven't seen, a task note included, ends in `*`. The prompt
 talks to the conversational role whose tab is shown, and to the planner on any other tab (see
-[The prompt](../tui/prompt.md)): its placeholder names the role (`Press i to talk to Planner, esc
+The prompt): its placeholder names the role (`Press i to talk to Planner, esc
 to stop typing`), its title reads `Prompt · <role>`, and the settings under it are that role's.

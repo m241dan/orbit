@@ -131,7 +131,7 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
 that fails, are the connection's greeting: they reach that connection alone, never the others
 already connected, and aren't logged, so another frontend reconnecting isn't sent them again.
 An `orbit serve` starts each workspace's background work, such as detecting its habitat, as it
-serves it, at start or once it's added, with no connection needed; a local `orbit chat` starts
+serves it, at start or once it's added, with no connection needed; a local `orbit-tui chat` starts
 it as the first connection attaches.
 
 Each frontend shows its own session picker from the Catalog, kept current by

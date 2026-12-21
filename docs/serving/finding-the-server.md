@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding the server
-description: How orbit chat finds the orbit serve running on its state directory, over TLS too, and --local.
+description: How orbit-tui chat finds the orbit serve running on its state directory, over TLS too, and --local.
 covers:
   - src/orbit/cli/joining.py
   - src/orbit/client/probe.py
@@ -10,7 +10,7 @@ covers:
 
 # Finding the server
 
-Without `--connect`, `orbit chat` looks for the `orbit serve` running on
+Without `--connect`, `orbit-tui chat` looks for the `orbit serve` running on
 its state directory, from the run file there, and connects to it as `--connect` does, the
 workspace picker highlighting the workspace of the repository it runs in, or offering to add it,
 printing nothing extra: the backend flags stop

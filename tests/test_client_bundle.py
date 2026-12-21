@@ -48,7 +48,7 @@ def test_the_remote_says_where_its_lines_go_and_how_to_connect() -> None:
     files = client_bundle("phone", CA, CERTIFICATE, KEY, "wss://box:7433")
 
     assert _remote(files) == (
-        "# Add these lines to ~/.config/orbit/config.toml, then connect with orbit chat"
+        "# Add these lines to ~/.config/orbit/config.toml, then connect with orbit-tui chat"
         " --remote phone.\n"
         "[remotes.phone]\n"
         'url = "wss://box:7433"\n'

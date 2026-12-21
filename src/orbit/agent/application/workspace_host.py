@@ -1514,11 +1514,6 @@ class WorkspaceHost:
         """The session open here, which is saved as it changes."""
         return self._keeper
 
-    @property
-    def pinned(self) -> tuple[str, ...]:
-        """The settings, by field name, that a session opened keeps as given here."""
-        return self._settings.pinned
-
     def _model_aliases(self, role: str) -> ModelAliases | None:
         """The models role ``role``'s agents may be given, those its runtime takes; none
         without agents, or if they aren't known."""

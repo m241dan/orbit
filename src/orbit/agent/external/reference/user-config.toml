@@ -128,7 +128,7 @@
 # An alias, giving the model id it resolves to.
 # fast = "claude-haiku-5-5"
 
-# A control plane orbit chat --remote work joins. For example:
+# A control plane orbit-tui chat --remote work joins. For example:
 # [remotes.work]
 # The control plane's ws:// or wss:// URL.
 # url = "wss://orbit.example.com:7433"

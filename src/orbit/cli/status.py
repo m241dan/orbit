@@ -93,7 +93,7 @@ def status(
     sessions, the agents running and what turns have cost, today and over its lifetime.
 
     It asks the orbit serve running here, or the one --connect or --remote names, showing it
-    the token or client certificate orbit chat would, and prints the answer, as text or with
+    the token or client certificate orbit-tui chat would, and prints the answer, as text or with
     --json as one JSON object. Exits with status 1 if no orbit serve is running here, and 2 if
     the control plane can't be asked: a connection, TLS or credential error, usage totals it
     can't read, or no answer within 10 seconds.

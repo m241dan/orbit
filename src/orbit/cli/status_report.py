@@ -19,9 +19,14 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.habitats import word_habitat_pause
-from orbit.tui.view.common import coder_wait
-from orbit.tui.view.sessions import ACTIVE_NOTE, paused_note, waiting_words
-from orbit.tui.view.usage import NO_COST, cost_text
+from orbit.protocol.status_words import (
+    ACTIVE_NOTE,
+    NO_COST,
+    find_coder_wait,
+    word_coder_wait,
+    word_cost,
+    word_pause,
+)
 
 
 class _Report(BaseModel):
@@ -120,7 +125,7 @@ def _workspace(entry: WorkspaceEntry) -> WorkspaceStatus:
 
 def _session(summary: SessionSummary) -> SessionStatus:
     """The session ``summary`` shows."""
-    wait = coder_wait(summary.activity)
+    wait = find_coder_wait(summary.activity)
     return SessionStatus(
         id=summary.id,
         name=summary.name,
@@ -195,7 +200,7 @@ def _session_line(session: SessionStatus, zone: tzinfo | None) -> str:
     ``main · active · running``."""
     notes = [session.name, *([ACTIVE_NOTE] if session.active else [])]
     notes.append(
-        waiting_words(session.coder_position) if session.waiting_for_coder else session.state
+        word_coder_wait(session.coder_position) if session.waiting_for_coder else session.state
     )
     paused = _pause_words(session, zone)
     return " · ".join([*notes, *([paused] if paused is not None else [])])
@@ -208,7 +213,7 @@ def _pause_words(session: SessionStatus, zone: tzinfo | None) -> str | None:
         return word_habitat_pause(session.paused_needs)
     if session.paused_until is None:
         return None
-    return paused_note(session.paused_until, session.paused_for, session.paused_runtime, zone)
+    return word_pause(session.paused_until, session.paused_for, session.paused_runtime, zone)
 
 
 def _agent_line(agent: AgentStatus) -> str:
@@ -224,7 +229,7 @@ def _usage_lines(usage: UsageStatus) -> list[str]:
 def _spend_text(spend: Spend) -> str:
     """``spend``'s tokens and cost: ``1,200 tokens · $0.25``, or with credits, ``1,200 tokens ·
     $0.25 · 0.62 credits``, or just ``2.00 credits`` for credits with no tokens."""
-    cost = cost_text(Usage(cost_usd=spend.cost_usd, credits=spend.credits))
+    cost = word_cost(Usage(cost_usd=spend.cost_usd, credits=spend.credits))
     if spend.credits and not spend.tokens:
         return cost
     return f"{spend.tokens:,} tokens · {cost or NO_COST}"

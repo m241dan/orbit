@@ -32,7 +32,7 @@ def test_an_orbit_serve_is_named_by_its_url() -> None:
 
 
 def test_an_orbit_chat_is_named_by_its_process_id() -> None:
-    assert WorkspaceOwner(pid=42).described == "an orbit chat, pid 42"
+    assert WorkspaceOwner(pid=42).described == "an orbit-tui chat, pid 42"
 
 
 def test_an_owner_that_cant_be_read_is_another_orbit() -> None:
@@ -41,7 +41,7 @@ def test_an_owner_that_cant_be_read_is_another_orbit() -> None:
 
 def test_the_read_only_note_names_the_owner_and_says_work_is_queued() -> None:
     assert read_only_note(WorkspaceOwner(pid=42)) == (
-        "Read-only: an orbit chat, pid 42 owns this repository. Tasks you run are queued until"
+        "Read-only: an orbit-tui chat, pid 42 owns this repository. Tasks you run are queued until"
         " this orbit owns it."
     )
 

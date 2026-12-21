@@ -5,8 +5,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import typer
-
 from orbit.agent import ConfigError, read_user_config
 from orbit.cli.errors import exit_on, read_configured
 from orbit.telemetry import (
@@ -40,19 +38,6 @@ def find_agent_collector(run: TelemetryRun) -> AgentCollector:
     Exits with status 2 if the config is invalid.
     """
     return agent_collector(_telemetry_settings(run.config_dir), run.environ)
-
-
-def refuse_console(config_dir: Path) -> None:
-    """Exit with status 2 if the user config in ``config_dir`` sends spans to the console,
-    which the TUI uses, or is invalid."""
-    if _telemetry_settings(config_dir).exporter != "console":
-        return
-    typer.echo(
-        "The console exporter writes over the TUI; use it with orbit serve, or set exporter = "
-        '"file" or "otlp".',
-        err=True,
-    )
-    raise typer.Exit(2)
 
 
 def load_telemetry_settings(data: dict[str, Any]) -> TelemetrySettings:

@@ -104,7 +104,7 @@ def render_user_reference() -> str:
         ),
         _render_alias_example(),
         render_example_table(
-            "A control plane orbit chat --remote work joins.",
+            "A control plane orbit-tui chat --remote work joins.",
             "[remotes.work]",
             EXAMPLE_REMOTE,
         ),

@@ -1,8 +1,9 @@
 # Orbit
 
-Orbit is a TUI (Textual, `orbit.tui`) over a backend (`orbit.agent`) that runs coding agents
+Orbit is a backend (`orbit.agent`), with a web app (`web/`) and command-line frontends over its
+protocol, that runs coding agents
 through its own MCP server, in habitat containers it starts through `orbit runner`, and verifies
-their work. README.md covers
+their work. The terminal frontend lives in its own repository, `orbit-tui`. README.md covers
 installing it and a quick start; `docs/index.md`, the root of the docs bundle, describes how it
 works, and its `docs/development/` area how orbit's code is laid out and checked.
 

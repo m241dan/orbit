@@ -8,7 +8,7 @@ export interface Backoff {
   readonly jitter: number;
 }
 
-/** Half a second at first, doubling up to ten, cut by up to half, as `orbit chat`'s. */
+/** Half a second at first, doubling up to ten, cut by up to half, as `orbit-tui chat`'s. */
 export const BACKOFF: Backoff = { firstMs: 500, mostMs: 10_000, jitter: 0.5 };
 
 // Capped, so hours of failures can't overflow.

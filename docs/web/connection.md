@@ -40,7 +40,7 @@ link is retried, and `disconnected` once it won't be.
 
 ## Reconnecting
 
-When the connection drops, the app reconnects on its own, as `orbit chat --connect` does (see
+When the connection drops, the app reconnects on its own, as `orbit-tui chat --connect` does (see
 [Connecting](../serving/connecting.md)): it waits half a second at first, doubling up to ten
 seconds, each wait cut by up to half at random, and a connection that received anything starts
 the waits over. Each new connection asks `/ws?linked=1` once the control plane has spoken on
@@ -101,7 +101,7 @@ Where the TUI offers `Quit`, the web app offers `Disconnect`, on the lost modals
 of the nav: it closes the link and shows a page saying it's disconnected, alone, without the
 nav or the sidebar (`web/src/ui/DisconnectedPage.tsx`), with a `Reconnect` button that starts a new link, as a reload does.
 `Reconnect` on a modal does the same. Each browser tab is a connection of its own, as each
-`orbit chat` is: closing a tab disconnects it and leaves the control plane running.
+`orbit-tui chat` is: closing a tab disconnects it and leaves the control plane running.
 
 ## The code
 

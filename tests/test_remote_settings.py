@@ -1,4 +1,4 @@
-"""``[remotes.<name>]`` in the user's config file: the control planes ``orbit chat`` connects to
+"""``[remotes.<name>]`` in the user's config file: the control planes ``orbit-tui chat`` connects to
 by name."""
 
 import re

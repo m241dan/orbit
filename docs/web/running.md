@@ -18,7 +18,7 @@ covers:
 
 # Running, stopping and resetting from the web app
 
-The web app runs, stops and resets as the TUI does (see [Keys](../tui/keys.md)), by key or with
+The web app runs, stops and resets as the TUI does (see Keys), by key or with
 the buttons of the top bar and the right panel's header (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)), while it views a session with
 no picker, modal or editor over it (`web/src/control/run-keys.ts`).

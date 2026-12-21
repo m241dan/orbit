@@ -33,7 +33,7 @@ git clone <url> ~/orbit-projects/<name>   # each project; then add it in the TUI
 deploy/import-state.sh         # optional: your own orbit's sessions, before adding projects
 cd deploy && podman-compose up -d
 ./load-images.sh               # after each rebuild: the images agents run on, into the runner
-podman-compose exec orbit orbit chat --remote local    # the TUI, on the server
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token    # the TUI, from an orbit-tui checkout
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server   # from your machine: orbit and Grafana
 ```
 

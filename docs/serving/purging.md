@@ -29,9 +29,9 @@ changes, stashes or commits on `orbit/coder` the main repository doesn't have (`
 <path>: deleting its checkouts would lose 1 commit on orbit/coder in the coder's checkout not in
 the repository.`), even when the workspace is a clone whose own directory is clean; when both
 hold work the refusal names each part, the clone first (`deleting its clone would lose …;
-deleting its checkouts would lose …`). Nor is a workspace another orbit owns, such as a local `orbit chat` in its repository
+deleting its checkouts would lose …`). Nor is a workspace another orbit owns, such as a local `orbit-tui chat` in its repository
 holding its lock while the server serves it read-only: the purge is refused as `busy`, naming the
-owner (`Can't purge <path>: an orbit chat, pid 4242 owns its repository.`), before anything is
+owner (`Can't purge <path>: an orbit-tui chat, pid 4242 owns its repository.`), before anything is
 removed, though removing it without purging still works, and once the server takes the repository
 over it's purged like any other. The server holds the workspace's lock until the purge is done, so
 no local orbit starts on it meanwhile. Its files go before its records, so if one can't be deleted
@@ -40,7 +40,7 @@ but couldn't purge it: …; run orbit db forget <path> to finish.`): the server 
 so purging it there again can't, but `orbit db forget` on the server's machine finishes the job,
 even while the server runs, and even for a clone's directory left partly deleted, which is moved
 aside to `.<name>.purging` before it's deleted. A workspace no server serves, such as one only a
-local `orbit chat` used, is purged with `orbit db forget` too (see [Forgetting a
+local `orbit-tui chat` used, is purged with `orbit db forget` too (see [Forgetting a
 workspace](../storage/forgetting.md)). In the TUI, `x` in the workspace picker offers `Delete its
 sessions too` beside keeping them (see [The workspace picker](../workspaces/workspace-picker.md)).
 

@@ -24,12 +24,12 @@ runtime = "kiro"
 model = "sonnet"  # Kiro's claude-sonnet-4.5; left out, Kiro picks with auto
 ```
 
-Orbit looks for `kiro-cli` only when an enabled role runs on Kiro, and `orbit chat` stops with
+Orbit looks for `kiro-cli` only when an enabled role runs on Kiro, and `orbit-tui chat` stops with
 status 2 when it's missing (`Roles coder use the runtime kiro, but kiro-cli isn't on PATH. Install
 the Kiro CLI and log in, or set those roles' runtime to one you have.`).
 
 Orbit needs `kiro-cli` 2.32.0 or later. Once it's found, orbit runs `kiro-cli --version` and reads
-the first `<major>.<minor>.<patch>` it prints; an older version stops `orbit chat` with status 2 as
+the first `<major>.<minor>.<patch>` it prints; an older version stops `orbit-tui chat` with status 2 as
 well (`Roles coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you have 2.20.1.
 Update the Kiro CLI, or set those roles' runtime to one you have.`). When the version can't be
 told, because `kiro-cli --version` fails, exits non-zero, prints no version or doesn't answer

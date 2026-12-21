@@ -16,23 +16,23 @@ A role's `runtime` is the runtime its agents run on. This version of orbit knows
 (Kiro, the `kiro-cli` CLI; see [Running agents on Kiro](../runtimes/kiro.md));
 any other value is refused, naming the role: `roles.coder.runtime = "nope": this version of orbit
 knows the runtimes claude, kiro.`. Your `config.toml` can set it for every role or for one (see
-[Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit chat`
+[Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit-tui chat`
 or `orbit serve` sets it for a run.
 
 ## A run's runtime
 
-A run's `--runtime NAME`, on `orbit chat` or `orbit serve`, is the runtime of every role that
+A run's `--runtime NAME`, on `orbit-tui chat` or `orbit serve`, is the runtime of every role that
 doesn't name its own, in the project's `.orbit/config.toml` or in a `[roles.<name>]` of yours: it
 wins over orbit's `claude` and your `[roles]` `runtime`, but a role's own runtime wins over it, so
 a project that puts one role on a runtime keeps it there. A name this version of orbit doesn't
 know stops it with status 2, naming those it does (`--runtime nope: this version of orbit knows
-the runtimes claude, kiro.`). `orbit chat` joining an `orbit serve` refuses it, as the server's
+the runtimes claude, kiro.`). `orbit-tui chat` joining an `orbit serve` refuses it, as the server's
 runs take their runtime from `orbit serve`'s.
 
 ## Finding the runtimes
 
 Orbit starts agents only on the runtimes its enabled roles run on, once it finds each one's
-executable on your `PATH`; one that's missing stops `orbit chat` with status 2 before anything
+executable on your `PATH`; one that's missing stops `orbit-tui chat` with status 2 before anything
 runs, naming the roles, the runtime and what to install (`Roles planner, coder, reviewer use the
 runtime claude, but claude isn't on PATH. Install Claude Code, or set those roles' runtime to one
 you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each role's

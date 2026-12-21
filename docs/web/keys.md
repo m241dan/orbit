@@ -38,7 +38,7 @@ covers:
 
 # The web app's keys
 
-The web app takes the TUI's keys (see [Keys](../tui/keys.md)), but for three that browsers keep
+The web app takes the TUI's keys (see Keys), but for three that browsers keep
 for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n`. Each works where
 the TUI's does, and so while typing, and does what it does; see
 [Differences from the TUI](#differences-from-the-tui) for the few the browser forces.

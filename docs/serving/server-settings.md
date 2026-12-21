@@ -78,7 +78,7 @@ inside it can't lead out, nor a path in a repository whose top level is outside 
 `clone_dir`. Unset, the server's account may browse
 whatever it can read. Browsing starts in the directory holding the workspace added last (by
 `AddWorkspace`, `--add` or a clone), if it's still there and inside `browse_root`; else at
-`browse_root`, if set, else the server account's home directory. A local `orbit chat` refuses browsing.
+`browse_root`, if set, else the server account's home directory. A local `orbit-tui chat` refuses browsing.
 
 ## Paths and errors
 

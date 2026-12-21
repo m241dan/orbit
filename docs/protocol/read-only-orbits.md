@@ -9,7 +9,7 @@ covers:
 
 # Read-only orbits
 
-The first orbit to reach a repository, an `orbit serve` or an `orbit chat` running in-process,
+The first orbit to reach a repository, an `orbit serve` or an `orbit-tui chat` running in-process,
 owns it, and runs its work. Any other orbit on it is read-only: the workspace's entry in its
 `Catalog`, and its `Snapshot`, have `read_only` true, and a `Notice` after the Snapshot names the
 owner. A read-only orbit accepts `RunTasks`, `FireTrigger` and `ReleaseHold` with a

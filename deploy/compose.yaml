@@ -6,9 +6,9 @@
 #   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the images, certificates
 #   podman-compose up -d          # nginx, orbit serve, its runner and the stack
 #   ./load-images.sh              # after each rebuild: the images agents run on, into the runner
-#   podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container
+#   orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token   # the TUI, from an orbit-tui checkout
 #
-# The TUI runs in the orbit container rather than a service of its own: podman-compose 1.3 runs
+# The TUI lives in the orbit-tui repository and joins from outside; it was never a service: podman-compose 1.3 runs
 # `up` for `run`, and its `up` takes down the whole stack when the services it's given differ
 # from those running, as a profile's do. Always `up -d` the whole stack, too.
 #
@@ -130,7 +130,7 @@ services:
       - ~/.gitconfig:/home/orbit/.gitconfig:ro
     # Where `exec` starts, as the TUI's workspace picker offers to add the directory it runs in:
     # the projects folder rather than orbit's home, which holds its token and keys. Pass the
-    # project to add, `orbit chat --remote local -C <project>`, to have it offered instead.
+    # project to add, `orbit-tui chat --remote local -C <project>`, to have it offered instead.
     working_dir: ${ORBIT_PROJECTS}
     networks: [edge, control]
     # The runner alone: orbit starts every agent and check through it. podman-compose 1.3 makes

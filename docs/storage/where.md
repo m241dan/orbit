@@ -46,6 +46,6 @@ init --user` starts one from
 with orbit, every setting commented out at its default (see
 [Your own `config.toml`](../configuration/user-reference.md)), and
 `orbit serve` writes that one when there's none (see
-[The default user config](../serving/default-user-config.md)); `orbit chat` never does.
+[The default user config](../serving/default-user-config.md)); `orbit-tui chat` never does.
 Its `[storage]` table sets how much of each session the store keeps (see
 [How much the store keeps](storage-settings.md)).

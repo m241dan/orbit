@@ -21,7 +21,7 @@ never go to the console, where their bodies would flood stderr and the TUI. With
 `content_logs = false`, orbit builds no log pipeline and records nothing.
 
 `"console"` writes each span, and the metrics each `metrics_interval_s`, to stderr as JSON, and is
-for `orbit serve` alone: as the TUI uses the terminal, `orbit chat`, running its own control plane
+for `orbit serve` alone: as the TUI uses the terminal, `orbit-tui chat`, running its own control plane
 or joining one, stops with status 2 before the TUI starts, suggesting `"file"` or `"otlp"`
 instead.
 

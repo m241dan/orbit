@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Named remotes
-description: The [remotes.<name>] tables of your config.toml, and orbit chat --remote.
+description: The [remotes.<name>] tables of your config.toml, and orbit-tui chat --remote.
 covers:
   - src/orbit/agent/domain/remotes.py
   - src/orbit/agent/external/user_config.py
@@ -11,7 +11,7 @@ covers:
 # Named remotes
 
 Each `[remotes.<name>]` table in your `config.toml` names a control plane, and
-`orbit chat --remote <name>` connects to it as `--connect` would with its settings:
+`orbit-tui chat --remote <name>` connects to it as `--connect` would with its settings:
 
 ```toml
 [remotes.work]

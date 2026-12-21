@@ -8,11 +8,9 @@ from pathlib import Path
 from typing import Any, TypeIs
 
 import orbit
-import orbit.tui
 
 TESTS = Path(__file__).parent
 PYPROJECT = TESTS.parent / "pyproject.toml"
-VIEW_CONTRACT = "TUI view is independent of Textual"
 TRACING_CONTRACT = "Tracing imports no orbit package but the shared wording"
 EXECUTION_CONTRACT = "Execution imports no orbit package"
 WORDING_CONTRACT = "Shared wording imports no orbit package"
@@ -23,16 +21,6 @@ def _contract(name: str) -> dict[str, Any]:
     config = tomllib.loads(PYPROJECT.read_text())
     contracts: list[dict[str, Any]] = config["tool"]["importlinter"]["contracts"]
     return next(contract for contract in contracts if contract["name"] == name)
-
-
-def _widget_modules() -> list[str]:
-    """The frontend's modules other than the package itself and its view."""
-    modules = pkgutil.walk_packages(orbit.tui.__path__, prefix="orbit.tui.")
-    return [
-        module.name
-        for module in modules
-        if module.name != "orbit.tui.view" and not module.name.startswith("orbit.tui.view.")
-    ]
 
 
 def _forbids(patterns: list[str], module: str) -> bool:
@@ -48,12 +36,6 @@ def _pattern_regex(pattern: str) -> str:
         for part in pattern.split(".")
     )
     return r"\.".join(parts)
-
-
-def test_the_view_may_import_no_widget_module() -> None:
-    forbidden: list[str] = _contract(VIEW_CONTRACT)["forbidden_modules"]
-    missing = [module for module in _widget_modules() if not _forbids(forbidden, module)]
-    assert not missing, f"{VIEW_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
 
 def test_contract_patterns_name_modules_as_import_linter_does() -> None:
@@ -256,7 +238,7 @@ def test_only_external_adapters_and_the_cli_may_import_the_runner() -> None:
     runner = ("gateway_wire", "runner_wire", "runner_server", "runner_client", "podman_runner")
     assert set(contract["forbidden_modules"]) == {f"orbit.agent.external.{name}" for name in runner}
     sources = set(contract["source_modules"])
-    assert {"orbit.agent.application", "orbit.agent.domain", "orbit.tui", "orbit.web"} <= sources
+    assert {"orbit.agent.application", "orbit.agent.domain", "orbit.web"} <= sources
     assert not sources & {"orbit.agent", "orbit.agent.external", "orbit.cli"}
 
 
@@ -572,7 +554,7 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
 functions had when the ratchet began, each keyed ``module:qualname``, which may only shrink."""
-NOUN_BASELINE_SIZE = 2094
+NOUN_BASELINE_SIZE = 1608
 """How many noun names the baseline lists; lower it as entries are removed, never raise it.
 Keying the baseline by ``module:qualname`` rather than bare name raised it once, and holding a
 name that ends in a result noun to a wording verb raised it again, to this."""
@@ -1235,8 +1217,6 @@ NOT_TELEMETRY_NAMES = frozenset(
     {
         # The file the SQLite store keeps its database in.
         ("agent/external/sqlite_store.py", "orbit.db"),
-        # The logger telemetry's own warnings are logged on, under the ``orbit`` logger.
-        ("tui/view/transcript.py", "orbit.telemetry"),
         # The Podman label carrying the id of the runner that started a container.
         ("agent/domain/containers.py", "orbit.runner"),
         # The Podman label carrying the id of the workspace a habitat's image or container is
@@ -1390,7 +1370,6 @@ PLAIN_DOCSTRING_MODULES = (
     SOURCE / "protocol" / "batches.py",
     SOURCE / "headless" / "batch_status.py",
     SOURCE / "headless" / "batch_progress.py",
-    SOURCE / "tui" / "view" / "batches.py",
 )
 UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who|That)\b")
 GERUND_OPENING = re.compile(r"[A-Z][a-z]*[aeiouy][a-z]*ing\b")

@@ -15,7 +15,7 @@ REMOTE_FILE = "remote.toml"
 """The file in a bundle holding the ``[remotes.<name>]`` lines."""
 
 _REMOTE_NOTE = (
-    "# Add these lines to ~/.config/orbit/config.toml, then connect with orbit chat --remote"
+    "# Add these lines to ~/.config/orbit/config.toml, then connect with orbit-tui chat --remote"
     " {name}.\n"
 )
 

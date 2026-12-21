@@ -50,6 +50,6 @@ move to; hidden directories complete only while they're shown. One match complet
 trailing `/`; several complete as far as they agree, listed under the field. `esc` returns to the
 listing.
 
-A local `orbit chat` works on one repository, so it refuses browsing. The
+A local `orbit-tui chat` works on one repository, so it refuses browsing. The
 [workspace explorer plan](../plans/00020-feature-workspace-explorer.md) records the explorer's
 design.

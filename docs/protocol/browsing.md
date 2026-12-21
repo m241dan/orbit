@@ -40,7 +40,7 @@ hidden entries are always listed, for the frontend to show or not) and, for a sy
 
 It's refused with `unknown` for a path there's nothing at, and with `invalid` for a relative
 path, a file, or a directory the server's account can't read (`Permission denied: <path>`). A
-local `orbit chat` refuses it with `invalid`: `A local orbit works on one repository; run orbit
+local `orbit-tui chat` refuses it with `invalid`: `A local orbit works on one repository; run orbit
 serve to browse for others.`
 
 ## The browsable root

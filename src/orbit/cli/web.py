@@ -68,7 +68,7 @@ def start_web(
     """Serve the web app, relaying its WebSockets to a control plane.
 
     It joins the control plane --connect or --remote names, showing it the token, or the client
-    certificate with --cert and --key, as orbit chat does, or else the orbit serve running
+    certificate with --cert and --key, as orbit-tui chat does, or else the orbit serve running
     here; it never runs one itself. Ctrl+C stops it.
     """
     user_config = resolve_config_dir(config_dir, os.environ)

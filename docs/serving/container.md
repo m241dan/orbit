@@ -375,8 +375,8 @@ otherwise set `TERM=xterm` and leave the TUI in 16 colours; for a terminal witho
 
 ```sh
 cd deploy
-podman-compose exec orbit orbit chat --remote local
-podman-compose exec orbit orbit chat --remote local --new --name review
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token --new --name review
 ```
 
 From another machine, forward nginx's ports over SSH and connect by `localhost`, which the
@@ -384,7 +384,7 @@ certificate holds, so TLS checks out end to end through the tunnel and nginx:
 
 ```sh
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 server
-orbit chat --connect wss://localhost:7433/ --ca server-ca.pem --token-file server-token
+orbit-tui chat --connect wss://localhost:7433/ --ca server-ca.pem --token-file server-token
 ```
 
 having copied `deploy/orbit-config/certs/ca.pem` and `deploy/orbit-config/token` from the server
@@ -425,7 +425,7 @@ podman-compose up -d --build
 podman ps                                 # deploy_orbit_1 healthy, once it's serving
 curl -fsk https://127.0.0.1:7433/readyz   # {"status": "pass"}, through nginx
 curl -fs http://127.0.0.1:8433/healthz    # {"status": "pass"}, orbit-web through nginx
-podman-compose exec orbit orbit chat --remote local
+orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token
 ```
 
 ## The web app's container
@@ -527,7 +527,7 @@ when it's added again:
 
 ```sh
 git clone https://github.com/you/project ~/orbit-projects/project
-cd deploy && podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
+cd deploy && orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token -C ~/orbit-projects/project
 ```
 
 The picker offers to add the directory the chat runs in, as the server is on the same machine;

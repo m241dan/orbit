@@ -16,7 +16,6 @@ dependencies = [
     "pydantic>=2.14.0",
     "pypdf>=7.3.1",
     "pyyaml>=6.0.3",
-    "textual>=8.2.8",
     "tomlkit>=0.15.1",
     "typer>=0.27.3",
     "websockets>=17.2",
@@ -85,10 +84,6 @@ allowed-confusables = ["❯", "–"]
 "benchmarks/test_stamp_board.py" = ["PLC2701"]
 # The landing's refusal check, driven without a work lane.
 "benchmarks/test_habitat_landing_checks.py" = ["PLC2701"]
-# Textual exports FooterKey only from `textual.widgets._footer`; the key footer subclasses and
-# styles it, and its tests mount it.
-"src/orbit/tui/footer.py" = ["PLC2701"]
-"tests/{test_key_footer,test_conversation_keys,test_trigger_keys}.py" = ["PLC2701"]
 # Tests that deliberately reach into one module's private helpers, kept private because no
 # other module uses them:
 # the counting log processors, beside OpenTelemetry's underscored logs modules.
@@ -151,13 +146,13 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "The backend and the frontends are independent"
 type = "independence"
-modules = ["orbit.agent", "orbit.tui", "orbit.headless"]
+modules = ["orbit.agent", "orbit.headless"]
 
 [[tool.importlinter.contracts]]
 name = "Protocol depends on neither side"
 type = "forbidden"
 source_modules = ["orbit.protocol"]
-forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.headless", "orbit.cli", "textual", "rich"]
+forbidden_modules = ["orbit.agent", "orbit.headless", "orbit.cli", "textual", "rich"]
 
 [[tool.importlinter.contracts]]
 name = "Backend has no UI dependencies"
@@ -170,12 +165,12 @@ forbidden_modules = ["textual", "rich", "typer"]
 name = "Profiling stands apart from the backend and frontend"
 type = "forbidden"
 source_modules = ["orbit.profiling"]
-forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.protocol", "orbit.cli"]
+forbidden_modules = ["orbit.agent", "orbit.protocol", "orbit.cli"]
 
 [[tool.importlinter.contracts]]
 name = "Only the CLI uses profiling"
 type = "forbidden"
-source_modules = ["orbit.agent", "orbit.tui", "orbit.protocol", "orbit.web"]
+source_modules = ["orbit.agent", "orbit.protocol", "orbit.web"]
 forbidden_modules = ["orbit.profiling"]
 
 # The frontends' side of a control plane in another process speaks only the protocol, and only
@@ -184,12 +179,12 @@ forbidden_modules = ["orbit.profiling"]
 name = "The client imports no orbit package but the protocol"
 type = "forbidden"
 source_modules = ["orbit.client"]
-forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.cli", "orbit.profiling", "textual", "rich", "typer"]
+forbidden_modules = ["orbit.agent", "orbit.cli", "orbit.profiling", "textual", "rich", "typer"]
 
 [[tool.importlinter.contracts]]
 name = "Only the CLI and the web relay use the client"
 type = "forbidden"
-source_modules = ["orbit.agent", "orbit.tui", "orbit.protocol"]
+source_modules = ["orbit.agent", "orbit.protocol"]
 forbidden_modules = ["orbit.client"]
 
 # The web relay carries the web frontend's WebSocket to the control plane through the client;
@@ -201,7 +196,6 @@ type = "forbidden"
 source_modules = ["orbit.web"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.cli",
     "orbit.profiling",
@@ -217,7 +211,6 @@ name = "Only the CLI uses the web relay"
 type = "forbidden"
 source_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.client",
@@ -237,7 +230,6 @@ type = "forbidden"
 source_modules = ["orbit.web.rules"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
@@ -264,7 +256,6 @@ type = "forbidden"
 source_modules = ["orbit.web.closes"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
@@ -294,7 +285,6 @@ type = "forbidden"
 source_modules = ["orbit.tracing"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
@@ -325,7 +315,6 @@ type = "forbidden"
 source_modules = ["orbit.execution"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
@@ -344,7 +333,6 @@ type = "forbidden"
 source_modules = ["orbit.wording"]
 forbidden_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
@@ -372,7 +360,6 @@ name = "Only the CLI uses telemetry"
 type = "forbidden"
 source_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.protocol",
     "orbit.client",
     "orbit.tracing",
@@ -391,14 +378,13 @@ ignore_imports = ["orbit.agent.external.user_reference -> orbit.telemetry.settin
 name = "Telemetry knows neither the backend nor the frontends"
 type = "forbidden"
 source_modules = ["orbit.telemetry"]
-forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.client", "orbit.cli", "orbit.profiling"]
+forbidden_modules = ["orbit.agent", "orbit.client", "orbit.cli", "orbit.profiling"]
 
 [[tool.importlinter.contracts]]
 name = "Only telemetry uses OpenTelemetry"
 type = "forbidden"
 source_modules = [
     "orbit.agent",
-    "orbit.tui",
     "orbit.protocol",
     "orbit.client",
     "orbit.tracing",
@@ -484,7 +470,6 @@ source_modules = [
     "orbit.agent.application",
     "orbit.agent.domain",
     "orbit.protocol",
-    "orbit.tui",
     "orbit.headless",
     "orbit.client",
     "orbit.cli",
@@ -500,7 +485,6 @@ source_modules = [
     "orbit.agent.application",
     "orbit.agent.domain",
     "orbit.protocol",
-    "orbit.tui",
     "orbit.headless",
     "orbit.client",
     "orbit.cli",
@@ -518,7 +502,6 @@ source_modules = [
     "orbit.agent.application",
     "orbit.agent.domain",
     "orbit.protocol",
-    "orbit.tui",
     "orbit.headless",
     "orbit.client",
     "orbit.cli",
@@ -537,7 +520,6 @@ source_modules = [
     "orbit.agent.application",
     "orbit.agent.domain",
     "orbit.protocol",
-    "orbit.tui",
     "orbit.headless",
     "orbit.client",
     "orbit.web",
@@ -550,13 +532,3 @@ forbidden_modules = [
     "orbit.agent.external.runner_client",
     "orbit.agent.external.podman_runner",
 ]
-
-# The frontend's presentation rules are plain functions; the widgets are what touch Textual.
-[[tool.importlinter.contracts]]
-name = "TUI view is independent of Textual"
-type = "forbidden"
-source_modules = ["orbit.tui.view"]
-# Every other module in the frontend is a widget or an adapter of the view's ports (local_files,
-# batch_files); the view's own modules may import each other.
-forbidden_modules = ["textual", "orbit.tui.*"]
-ignore_imports = ["orbit.tui.view.** -> orbit.tui.view.**"]

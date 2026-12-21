@@ -188,7 +188,7 @@ async def test_a_workspace_another_orbit_owns_is_refused_purging_as_busy_and_sta
     served = [host.workspace_id for host in plane.hosts]
     await plane.close()
 
-    message = "Can't purge /src/c: an orbit chat, pid 42 owns its repository."
+    message = "Can't purge /src/c: an orbit-tui chat, pid 42 owns its repository."
     assert outcome == [refused("purge", BUSY, message)]
     assert served == ["c"] and source.flags == [] and source.steps == []
 

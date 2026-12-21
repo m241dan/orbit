@@ -30,7 +30,7 @@ covers:
 In the conversation window, named by its visually hidden title (see [The title](#the-title)), the
 web app shows
 the session it views as one timeline, as the TUI's does (see
-[The conversation](../tui/conversation.md)), narrowed by the tabs above it (see
+The conversation), narrowed by the tabs above it (see
 [The web app's conversation tabs](tabs.md)). Each `Snapshot` replaces it with
 the session's `transcript`, shown as it was when it happened, and the live events of the session
 viewed, on the workspace the app is on, add to it; events of any other session or workspace are
@@ -109,7 +109,7 @@ messages render without error, and wide tables and long code lines scroll inside
 ## Tool calls and requests to orbit
 
 A tool call and its result are one entry, as the TUI's (see
-[Tool calls and requests to orbit](../tui/tool-calls.md)), matched by the call's id and updated in
+Tool calls and requests to orbit), matched by the call's id and updated in
 place. The timeline gathers each run of consecutive calls and requests by one agent, such as those
 after one of its messages, into a group (`groupToolCalls` in `web/src/view/toolGroups.ts`, drawn by
 `web/src/ui/ToolGroupView.tsx`), `orbit.css`'s `.tools`; a call with no message before it starts
@@ -164,7 +164,7 @@ among those it lists running; the calls of agents that aren't show `no result` o
 ## The working row and turn rules
 
 Below the timeline, above the prompt, the working strip (`.working`) shows what runs right now,
-as the TUI's working row (see [The working row and turn rules](../tui/turn-endings.md)): a line
+as the TUI's working row (see The working row and turn rules): a line
 (`.working-row`) for each agent under the tab shown, every one under All, whose turn has started
 and not yet ended, oldest turn first, such as `agent-3 Bash uv run pytest 0:12 3:40` after a
 running `StatusIcon`, the agent's name in bold, naming the planner `planner`, its latest call still
@@ -228,7 +228,7 @@ by a ring round the column, as the mockups show it; clicking it selects it. It s
 `h`/`j`/`k`/`l` move between, with the sidebar's windows, the [task list](task-list.md), the
 [verification steps](panels.md#verification-steps) and the [agents pane](agents-pane.md), on
 their right, in the order [The web app's keys](keys.md#moving-between-windows) gives. Its keys work while it's selected and no picker is open, as the TUI's
-(see [The conversation](../tui/conversation.md#collapsing-and-moving-through-it)), kept in
+(see The conversation), kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
 - `enter` activates it, marking the latest entry with the accent bar down its left side

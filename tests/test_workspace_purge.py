@@ -561,7 +561,7 @@ async def test_a_workspace_whose_lock_another_orbit_holds_is_refused_deleting_no
         lock.close()
 
     assert str(refusal.value) == (
-        f"Can't forget {tmp_path / 'project'}: an orbit chat, pid {os.getpid()} holds its lock."
+        f"Can't forget {tmp_path / 'project'}: an orbit-tui chat, pid {os.getpid()} holds its lock."
     )
     assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 1)
     assert len(leftovers(state, tmp_path / "project", workspace_id)) == 3
@@ -599,7 +599,7 @@ async def test_forgetting_holds_the_workspace_lock_while_deleting_and_lets_it_go
     purged = await forget_workspace(store, str(tmp_path / "project"))
 
     assert purged.workspace.id == workspace_id
-    assert holders == [f"an orbit chat, pid {os.getpid()}"]
+    assert holders == [f"an orbit-tui chat, pid {os.getpid()}"]
     assert lock.take() is None
     lock.close()
 

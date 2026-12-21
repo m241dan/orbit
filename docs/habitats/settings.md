@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
+description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/domain/hosts.py
@@ -39,7 +39,7 @@ every agent and check there is refused with `Orbit runs agents only in git repos
 init here.`, as habitats work from a mirror of a repository.
 
 Every command that starts a backend reads these settings as it starts: `orbit serve`, and
-`orbit chat` and `orbit overview` when they run their backend in-process. Each first asks the
+`orbit-tui chat` and `orbit overview` when they run their backend in-process. Each first asks the
 runner at `runner` what it can give containers, waiting up to ten seconds, and exits with status
 1 when it doesn't answer: `No orbit runner answers at /run/orbit/runner.sock. Start one
 (podman-compose up -d runner, or orbit runner --socket /run/orbit/runner.sock …) and try again.`
@@ -114,7 +114,7 @@ an IP address, a `memory_mb` that's negative or not a whole number, a `network` 
 `mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"`,
 `"mirror:8080"` or `"mirror-.lan"`), a `mirror_env` name that isn't an environment variable
 name (such as `1X`) or a value that's empty, or an `open_network` entry that isn't a string,
-stops whichever of `orbit serve`, `orbit chat` or `orbit overview` starts the backend with
+stops whichever of `orbit serve`, `orbit-tui chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.
 

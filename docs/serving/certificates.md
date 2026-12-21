@@ -52,7 +52,7 @@ each client machine over a trusted channel, such as `scp`. Then connect by a nam
 gives, trusting the CA (see [Connecting](connecting.md)):
 
 ```sh
-orbit chat --connect wss://orbit.example.lan:7433/ --ca ~/.config/orbit/tls/work-ca.pem
+orbit-tui chat --connect wss://orbit.example.lan:7433/ --ca ~/.config/orbit/tls/work-ca.pem
 ```
 
 To renew the server certificate, before it expires (`orbit certs list` shows when) or to change

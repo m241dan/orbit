@@ -44,7 +44,7 @@ and [The web app's conversation](../web/conversation.md)). Beside it are the
 [batches](../web/batches.md); renaming and deleting sessions in the session picker; and
 [viewing a session read-only and taking it over](../web/read-only.md). Its keys are audited
 against the TUI's: `web/src/keys-parity.test.ts` checks [the web app's keys](../web/keys.md)
-against [the TUI's](../tui/keys.md), and `web/src/keys-journeys.test.ts` that a browser journey
+against the TUI's, and `web/src/keys-journeys.test.ts` that a browser journey
 presses each (see [Tagging a journey with its keys](#tagging-a-journey-with-its-keys)).
 
 ## Where the code types live

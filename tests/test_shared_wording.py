@@ -9,8 +9,6 @@ bytes from both ends around a marker naming the size cut."""
 
 import pytest
 
-from orbit.agent.domain.merge_holds import word_released
-from orbit.tui.view.confirm import release_message
 from orbit.wording import (
     CUT_MARK,
     NO_STEPS_NOTE,
@@ -110,23 +108,6 @@ def test_word_undone_joins_the_unpassed_sets_and_the_unfixed_findings_with_and(
     sets: tuple[str, ...], lenses: tuple[str, ...], worded: str
 ) -> None:
     assert word_undone(sets, lenses) == worded
-
-
-@pytest.mark.parametrize(
-    ("sets", "lenses"),
-    [
-        (("stress",), ()),
-        (("stress", "soak"), ()),
-        ((), ("bugs-reviewer",)),
-        (("stress", "soak"), ("a", "b", "c")),
-    ],
-)
-def test_the_confirmation_and_the_notice_word_a_release_the_same(
-    sets: tuple[str, ...], lenses: tuple[str, ...]
-) -> None:
-    undone = word_undone(sets, lenses)
-    assert release_message(sets, lenses) == f"{undone}."
-    assert word_released(sets, lenses) == f"Merges resumed by hand; {undone}."
 
 
 def test_no_steps_note_says_to_set_steps_up_with_the_planner() -> None:

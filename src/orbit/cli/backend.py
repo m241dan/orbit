@@ -158,11 +158,6 @@ class Backend:
     collector: AgentCollector = _NO_COLLECTOR
     orbit_id: str = UNNAMED_ORBIT
 
-    @property
-    def fresh(self) -> bool:
-        """Whether a new session was asked for."""
-        return self.new or self.name is not None
-
 
 @dataclass(frozen=True)
 class Directories:

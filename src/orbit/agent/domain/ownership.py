@@ -22,7 +22,7 @@ class WorkspaceOwner(BaseModel):
         if self.url is not None:
             return f"an orbit serve at {self.url}"
         if self.pid is not None:
-            return f"an orbit chat, pid {self.pid}"
+            return f"an orbit-tui chat, pid {self.pid}"
         return "another orbit"
 
 

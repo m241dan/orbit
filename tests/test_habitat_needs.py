@@ -23,6 +23,7 @@ from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import (
     CODER,
     HABITAT_ORIGIN,
+    PAUSED_FOR_HABITAT,
     REVIEWER,
     WORK_LANE,
     ActivateSession,
@@ -38,7 +39,7 @@ from orbit.protocol import (
     TurnEndReason,
     with_state,
 )
-from orbit.tui.view.sessions import paused_words
+from orbit.protocol.habitats import word_habitat_pause
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -185,9 +186,12 @@ def reviews_of(session: WorkspaceHost) -> list[str]:
 
 
 def shown_pause(session: WorkspaceHost) -> str | None:
-    """What the TUI's status line says of ``session``'s pause, from its state as sent."""
-    summary = SessionSummary(id=session._keeper.id, name="main")
-    return paused_words(with_state(summary, state_of(session)))
+    """What a frontend says of ``session``'s wait for the habitat, from its state as sent; none
+    while it doesn't wait for it."""
+    summary = with_state(SessionSummary(id=session._keeper.id, name="main"), state_of(session))
+    if summary.paused_for != PAUSED_FOR_HABITAT:
+        return None
+    return word_habitat_pause(summary.paused_needs)
 
 
 async def test_a_coder_needing_the_habitat_queues_one_builder_task_and_pauses_the_run() -> None:

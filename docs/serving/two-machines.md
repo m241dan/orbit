@@ -37,11 +37,11 @@ scp orbit.example.lan:laptop.tar . && ssh orbit.example.lan rm laptop.tar
 mkdir -p -m 700 ~/.config/orbit/certs/laptop
 tar -xpf laptop.tar -C ~/.config/orbit/certs/laptop && rm laptop.tar
 cat ~/.config/orbit/certs/laptop/remote.toml >> ~/.config/orbit/config.toml
-orbit chat --remote laptop
+orbit-tui chat --remote laptop
 ```
 
 The remote is named `laptop`, for the certificate; rename its table, `[remotes.laptop]`, in the
-laptop's `config.toml` to connect by another name, such as `orbit chat --remote work`.
+laptop's `config.toml` to connect by another name, such as `orbit-tui chat --remote work`.
 
 Under `tls` instead (`tls = "tls"`, with `ca` in place of `client_ca`), there are no client
 certificates or bundles: `orbit serve` makes the token on first start, and you copy `ca.pem` and
@@ -64,7 +64,7 @@ ca = "tls/work-ca.pem"
 token_file = "work-token"
 ```
 
-and connect with `orbit chat --remote work`. In all, the server keeps `ca.pem`, `server.pem` and
+and connect with `orbit-tui chat --remote work`. In all, the server keeps `ca.pem`, `server.pem` and
 `server-key.pem`, and the token under `tls` (`ca-key.pem` is best moved off it once the laptop's
 certificate is made, see [Keeping the CA's key offline](ca-key-offline.md)); the laptop keeps its copy of
 `ca.pem`, with `laptop.pem` and `laptop-key.pem` under `mtls`, or the token's copy under `tls`.

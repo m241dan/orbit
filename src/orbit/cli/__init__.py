@@ -5,7 +5,6 @@ import typer
 from orbit.cli import (
     batch,
     certs,
-    chat,
     config,
     egress,
     habitat,
@@ -40,7 +39,6 @@ habitat_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(habitat_app, name="habitat")
-app.command()(chat.chat)
 app.command("web")(web.start_web)
 app.command("runner")(runner.start_runner)
 app.command("egress")(egress.start_egress)

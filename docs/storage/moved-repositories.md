@@ -11,7 +11,7 @@ covers:
 # Moved repositories
 
 A repository that's moved keeps its sessions. Orbit records each repository's root commits and
-its `origin` URL; when it starts on a path it doesn't know (a local `orbit chat`, `orbit serve`,
+its `origin` URL; when it starts on a path it doesn't know (a local `orbit-tui chat`, `orbit serve`,
 or a frontend adding a workspace), it looks for a workspace with the same root commits, and the
 same `origin` or none on one side, whose path has gone. The `origin` matches however it's
 written: `git@github.com:o/r.git`, `ssh://git@github.com/o/r` and `https://github.com/o/r` are

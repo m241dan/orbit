@@ -133,7 +133,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
   thread and event loop through
   `ThreadedSession` (from `orbit.execution.threads`), so neither side's work stalls the other. `orbit serve`
-  plugs them in the same way but hands the `ControlPlane` to `ControlPlaneServer` instead, on the main thread's event loop. `orbit chat --connect` builds no
+  plugs them in the same way but hands the `ControlPlane` to `ControlPlaneServer` instead, on the main thread's event loop. `orbit-tui chat --connect` builds no
   backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
   loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
   running `orbit serve` for.
@@ -151,7 +151,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   it's served; `telemetry` starting the telemetry the user config asks for and stopping it on
   exit; and `runtimes` the runtimes agents run on, by name, and the launchers a workspace's
   enabled roles need, once each executable is found on `PATH` and recent enough; its `__init__` registers the commands on the app. `orbit status` joins a control
-  plane as `orbit chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
+  plane as `orbit-tui chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
   loop of its own. `orbit overview` hands `orbit.headless`'s workflow the session of the `orbit
   serve` that `discover_control_plane` finds, or else of a backend it builds as chat does, on
   its own thread through `ThreadedSession`.

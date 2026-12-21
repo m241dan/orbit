@@ -16,7 +16,7 @@ covers:
 # The web app's detail pane
 
 The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane
-as the TUI's does (see [The detail pane](../tui/detail-pane.md)): `enter` on a marked tool call or
+as the TUI's does (see The detail pane): `enter` on a marked tool call or
 request to orbit, with the conversation active, or a click on one, opens it. It's an inspector
 that fills the right panel's column in place of its cards, the task list and the rest, until it
 closes, when the panel shows what it showed again. It shows even while `ctrl+b` hides the sidebar,

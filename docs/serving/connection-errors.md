@@ -1,7 +1,7 @@
 ---
 type: concept
 title: TLS and connection errors
-description: Each message orbit serve and orbit chat give for TLS and connection problems, and its fix.
+description: Each message orbit serve and orbit-tui chat give for TLS and connection problems, and its fix.
 covers:
   - src/orbit/agent/external/tls_messages.py
   - src/orbit/client/messages.py
@@ -10,7 +10,7 @@ covers:
 # TLS and connection errors
 
 Each message `orbit serve` stops (or warns) with, and each one
-`orbit chat` stops with or shows when it can't connect, starts with what's wrong, then names the
+`orbit-tui chat` stops with or shows when it can't connect, starts with what's wrong, then names the
 setting, file or URL:
 
 | Message | Fix |
@@ -36,13 +36,13 @@ setting, file or URL:
 | The token file can't be read. | Check the path given to `--token-file`, or the remote's `token_file`, and that it holds the token `orbit serve` uses. |
 | The token file is empty. | Copy into it the token `orbit serve` uses, or name another with `--token-file`. |
 | The control plane refused the token. | Give it the token `orbit serve` uses: copy it to the file named, or name another with `--token-file`. |
-| The orbit serve running here refused the token. | Give it the token `orbit serve` uses; `orbit chat` adds: or pass `--local` to run one here. |
+| The orbit serve running here refused the token. | Give it the token `orbit serve` uses; `orbit-tui chat` adds: or pass `--local` to run one here. |
 | The server requires a client certificate. | The server serves mTLS: pass `--cert` and `--key` with a certificate its client CA signed. |
 | The server rejected the client certificate. | Use a certificate signed by the CA the server has as `client_ca`. |
 | The server has revoked the client certificate. | Ask the server's operator for a new certificate, or to remove its fingerprint from `revoked`. |
 | The server wants a token, not a client certificate. | The server doesn't serve mTLS: pass `--token-file` (or nothing, for the default) rather than `--cert` and `--key`. |
 | The client certificate can't be used. | Check the paths given to `--cert` and `--key`, and that the key is the certificate's. |
 | A client certificate goes with its key. | Pass `--cert` and `--key` together. |
-| Local discovery won't work without a CA. | A warning from `orbit serve` over TLS: set `ca` (or, under mTLS, `client_ca`) in `[server]`, or join with `orbit chat --connect` and `--ca`. |
-| Local discovery won't work with this certificate. | A warning from `orbit serve` over TLS: add `localhost` (or the host it listens on) to the certificate as a subject alternative name, or join with `orbit chat --connect` by a name it gives. |
+| Local discovery won't work without a CA. | A warning from `orbit serve` over TLS: set `ca` (or, under mTLS, `client_ca`) in `[server]`, or join with `orbit-tui chat --connect` and `--ca`. |
+| Local discovery won't work with this certificate. | A warning from `orbit serve` over TLS: add `localhost` (or the host it listens on) to the certificate as a subject alternative name, or join with `orbit-tui chat --connect` by a name it gives. |
 | Local discovery under mutual TLS needs a client certificate. | Set `local_client_cert` and `local_client_key` in `[server]` to a certificate the client CA signed and its key. |

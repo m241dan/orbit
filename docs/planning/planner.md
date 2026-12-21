@@ -14,7 +14,7 @@ covers:
 On any tab but another conversational role's, the prompt talks to the planner (its title reads
 `Prompt · planner`). It wraps what you type and grows with it up to 8 lines, then scrolls, and
 shrinks again once sent; `enter` sends, and pasted text keeps its newlines (see
-[The prompt](../tui/prompt.md)). Orbit is for planning, tasks and reviews, with no free-form chat
+The prompt). Orbit is for planning, tasks and reviews, with no free-form chat
 besides. The **planner** tab, always second in the strip, shows just the planner conversation:
 your prompts, and the planner's messages, tool calls and exchanges with orbit (`ctrl+t` jumps
 there, and pressed again goes on to any other conversational role's tab, then back to the tab you

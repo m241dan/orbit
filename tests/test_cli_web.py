@@ -394,3 +394,39 @@ def test_listen_on_every_address_binds_a_port_the_system_chooses(
     assert result.exit_code == 0, result.output
     served = result.stdout.split()[3]
     assert served.startswith("http://0.0.0.0:") and not served.endswith(":0/")
+
+
+def test_an_unknown_remote_exits_listing_those_configured(
+    recording: Relay, assets: Path, config_dir: Path
+) -> None:
+    config_dir.mkdir(exist_ok=True)
+    path = config_dir / "config.toml"
+    path.write_text(f'[remotes.work]\nurl = "{URL}"\n\n[remotes.home]\nurl = "{URL}"\n')
+    result = runner.invoke(app, web(assets, "--remote", "nope"))
+    assert result.exit_code == 2
+    assert f"No remote named nope in {path}; the remotes configured are home, work." in (
+        result.stderr
+    )
+    assert recording.configs == []
+
+
+def test_an_unknown_remote_without_any_configured_says_so(
+    recording: Relay, assets: Path, config_dir: Path
+) -> None:
+    result = runner.invoke(app, web(assets, "--remote", "nope"))
+    assert result.exit_code == 2
+    assert (
+        f"No remote named nope: none are configured in {config_dir / 'config.toml'}; add a"
+        " [remotes.nope] table" in result.stderr
+    )
+
+
+@pytest.mark.usefixtures("plane")
+def test_a_client_certificate_given_is_shown_to_the_orbit_serve_running_here(
+    recording: Relay, assets: Path, tmp_path: Path
+) -> None:
+    client = make_client(make_ca(tmp_path), tmp_path)
+    result = runner.invoke(app, web(assets, "--cert", str(client.cert), "--key", str(client.key)))
+    assert result.exit_code == 0, result.output
+    ((upstream_url, token_file, _),) = recording.upstreams
+    assert (upstream_url, token_file) == (URL, None)

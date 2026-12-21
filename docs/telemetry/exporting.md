@@ -39,7 +39,7 @@ large. `prepare_record` in `orbit.tracing.redaction` decides this (see
 ## Sending and flushing
 
 Spans and log records are batched and sent in the background, and metrics every
-`metrics_interval_s`; when `orbit chat` closes, or `orbit serve` stops gracefully, orbit waits at
+`metrics_interval_s`; when `orbit-tui chat` closes, or `orbit serve` stops gracefully, orbit waits at
 most 5 seconds for the spans, metrics and log records not yet sent, side by side, then logs one
 warning naming how many spans it dropped, such as `Telemetry dropped 3 spans it couldn't export.`,
 and one naming how many log records, such as `Telemetry dropped 2 log records it couldn't
@@ -50,7 +50,7 @@ they'd be.
 ## Warnings
 
 `orbit serve` logs warnings, from orbit and OpenTelemetry alike (an unreachable collector, say, or
-a span file that can't be written), to stderr. `orbit chat` keeps them off the screen while the TUI
+a span file that can't be written), to stderr. `orbit-tui chat` keeps them off the screen while the TUI
 runs, showing each kind (the same logger and message) once per run as a transcript note (`⚠
 Telemetry: …` for telemetry's), and prints every one to stderr, in order, after it closes, followed
 by the dropped spans' warning. Orbit's unexpected errors are printed after it closes with their
@@ -59,7 +59,7 @@ failure flagging a workspace served or not as orbit cleans up after another, are
 warning.
 
 With a log pipeline (`otlp` or `file`, and `content_logs` on), orbit's own warnings and errors are
-also sent as `orbit.log` log records, by `orbit serve` and `orbit chat` alike, while still showing
+also sent as `orbit.log` log records, by `orbit serve` and `orbit-tui chat` alike, while still showing
 where they do above; OpenTelemetry's never are (see [Content logs](content-logs.md)).
 
 The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the

@@ -12,7 +12,7 @@ covers:
 
 # Owning the repository
 
-The first orbit to reach a repository, an `orbit serve` or an `orbit chat` running in-process,
+The first orbit to reach a repository, an `orbit serve` or an `orbit-tui chat` running in-process,
 owns it and runs its work; two orbits never both run work on one repository. It holds an
 exclusive lock on `.git/orbit/workspace.lock` (`.orbit/workspace.lock` outside git), which names
 its process id and, for `orbit serve`, its URL. The system lets go of the lock when the owner's
@@ -21,7 +21,7 @@ be made stops orbit with status 2, naming the file. A chat connected to an `orbi
 lock of its own: the server does.
 
 Any other orbit started on the repository meanwhile is read-only. It opens with a note naming the
-owner, such as "Read-only: an orbit chat, pid 4242 owns this repository. Tasks you run are queued
+owner, such as "Read-only: an orbit-tui chat, pid 4242 owns this repository. Tasks you run are queued
 until this orbit owns it.", and the prompt's title carries a "read-only" mark. `orbit serve`'s
 first line says so too, for each workspace it's read-only in, and the workspace's entry in its
 catalog is marked read-only. Running

@@ -12,11 +12,11 @@ covers:
 # Seeing the configuration in effect
 
 `orbit config show` prints the configuration orbit resolves for a workspace (the current
-directory's, or the one `-C PATH` names, picked as `orbit chat` picks it) from this machine's
+directory's, or the one `-C PATH` names, picked as `orbit-tui chat` picks it) from this machine's
 files, each value with the layer it came from: the limits, each role field by field, each trigger
 field by field, the verification steps and their sets' tables, the setup, the habitat, the
 `[[skills]]` entries, each MCP server field by field, every skill file, and your `config.toml`'s `[storage]`,
-`[server]`, `[telemetry]`, `[habitats]` and `[images]` (the config directory is `--config-dir`, as for `orbit chat`). It
+`[server]`, `[telemetry]`, `[habitats]` and `[images]` (the config directory is `--config-dir`, as for `orbit-tui chat`). It
 needs no running `orbit serve`, and writes nothing. Each value is a line,
 `<key> = <value>   <layer>`, the value as JSON, with the limits, each role, each trigger, each
 skill's files and each other section in groups of their own:
@@ -92,7 +92,7 @@ or `project`) and that layer's file, its whole path, or `null` for `default` and
 files nest by skill only, each keyed by its whole path,
 `{"skill_files": {"python": {"tests.md": {…}, "SKILL.md": {…}}}}`. A `KEY` that names no setting
 stops it with status 2 naming the key, and an invalid configuration with status 2 and the message
-`orbit chat` gives.
+`orbit-tui chat` gives.
 
 `--skills` prints which agents get each skill instead (see [The skill map](skill-map.md)). The
 [user layer and config show plan](../plans/00029-feature-user-layer-and-config-show.md) records

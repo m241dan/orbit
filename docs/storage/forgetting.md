@@ -13,7 +13,7 @@ covers:
 # Forgetting a workspace
 
 `orbit db forget PATH` deletes everything orbit keeps of the workspace at `PATH`, or the repository
-`PATH` is in, as `orbit chat` finds it (or with the id `PATH`): its saved sessions and their
+`PATH` is in, as `orbit-tui chat` finds it (or with the id `PATH`): its saved sessions and their
 events, its review count, its record moves, its reports, its turns' usage, its
 [habitat record and its proofs](../habitats/records.md), the
 [pairs of tasks](../habitats/pairs.md#storage) it owns or has a side in, with their contracts and
@@ -58,7 +58,7 @@ It refuses, with status 2 and deleting nothing:
 - a path no workspace is registered at;
 - a workspace the `orbit serve` running on the state directory serves (remove it there with
   `purge`, or stop the server);
-- one whose lock another orbit holds (`Can't forget /home/me/code/old: an orbit chat, pid 4242
+- one whose lock another orbit holds (`Can't forget /home/me/code/old: an orbit-tui chat, pid 4242
   holds its lock.`);
 - a clone holding work that exists nowhere else, listing it, as a frontend's purge does;
 - a workspace whose coder's checkout holds work that hasn't landed: uncommitted changes,

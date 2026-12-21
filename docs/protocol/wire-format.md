@@ -20,5 +20,5 @@ doesn't know.
 
 Decoding is tolerant only here, from the wire: it drops fields it doesn't know, while messages
 built in-process stay strict (see [Compatibility](compatibility.md)). Orbit's in-process
-frontend, a local `orbit chat`, passes the messages themselves rather than their JSON; a
+frontend, a local `orbit-tui chat`, passes the messages themselves rather than their JSON; a
 WebSocket carries the JSON (see [Transport](transport.md)).

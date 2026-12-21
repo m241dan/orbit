@@ -21,7 +21,7 @@ roles have `workspace = "worktree"`, the coder's among the built-in roles, run a
 workspace the server serves: tasks and fixes alike. Reviews, super reviews, the
 planner and tasks of roles working elsewhere don't count and never wait, and a run stopped at the
 usage limit or an API outage holds no slot until it starts again (see [Pauses](pauses.md)). A local
-`orbit chat` serves one workspace and has no cap.
+`orbit-tui chat` serves one workspace and has no cap.
 
 ## The line
 
@@ -52,7 +52,7 @@ go at once across every workspace the server serves: a task's verification, an a
 `run_check` call and a check-set run each count as one, from its setup step, if
 any, to its last step, and give the slot back however they end. Others wait in a line of their
 own, first come, first served, across workspaces. A task keeps its coder's slot while its checks
-wait for one. A local `orbit chat` has no cap.
+wait for one. A local `orbit-tui chat` has no cap.
 
 Of a session's tasks, only a task's verification and a work-lane agent's `run_check` wait for a
 check slot: lane and review agents have no steps to run, so their `run_check` is refused before

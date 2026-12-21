@@ -181,12 +181,12 @@ fi
 say "" "Clone each project orbit is to serve into $projects, such as" \
     "  git clone <url> $projects/<name>" \
     "then, with the stack up, add it: run the TUI on it and pick Add <path> in the Workspaces picker:" \
-    "  podman-compose exec orbit orbit chat --remote local -C $projects/<name>" \
+    "  orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token -C $projects/<name>" \
     "To bring your own orbit's sessions along, run deploy/import-state.sh before adding them."
 
 say "" "Ready. From deploy/:" \
     "  podman-compose up -d          # nginx, orbit serve, its runner and the observability stack" \
-    "  podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container" \
+    "  orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token   # the TUI, from an orbit-tui checkout" \
     "nginx publishes orbit (7433), Grafana (3000), OTLP (4318) and the web app (8433) on this" \
     "machine's loopback alone. From another machine, forward them over SSH:" \
     "  ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 <this-machine>" \

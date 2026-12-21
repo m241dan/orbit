@@ -449,7 +449,7 @@ def test_serve_on_a_repository_another_orbit_owns_is_read_only_naming_it(
     assert snapshot.read_only
     url, token = frontend.run_file["url"], config_dir / "token"
     assert after_default(output)[0] == (
-        f"Serving at {url}: {project} read-only, as an orbit chat, pid {os.getpid()} owns it."
+        f"Serving at {url}: {project} read-only, as an orbit-tui chat, pid {os.getpid()} owns it."
         f" Frontends show the token in {token}."
     )
 

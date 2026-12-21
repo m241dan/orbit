@@ -23,8 +23,8 @@ metrics_interval_s = 15                   # Prometheus scrapes its own targets a
 [habitats]
 mcp_listen = "0.0.0.0"
 
-# This orbit, which the TUI joins from inside the container:
-#   podman-compose exec orbit orbit chat --remote local
+# This orbit, as a frontend inside the container joins it:
+#   orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token
 # localhost is in the server's certificate, and orbit serve writes the token on first start.
 [remotes.local]
 url = "wss://localhost:7433/"

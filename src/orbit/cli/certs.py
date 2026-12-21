@@ -306,7 +306,7 @@ def _client_note(certs: CertsDir, issued: Issued, bundle: Path | None) -> str:
         return wrote + _bundle_note(certs, name, bundle)
     return wrote + (
         f"Copy them and {certs.ca} to the client machine over a trusted channel, such as scp,"
-        " for orbit chat's --cert, --key and --ca."
+        " for orbit-tui chat's --cert, --key and --ca."
     )
 
 
@@ -321,5 +321,5 @@ def _bundle_note(certs: CertsDir, name: str, bundle: Path) -> str:
         f"  mkdir -p -m 700 {directory}\n"
         f"  tar -xpf {bundle.name} -C {directory}\n"
         f"  cat {directory}/{REMOTE_FILE} >> ~/.config/orbit/config.toml\n\n"
-        f"Then connect with orbit chat --remote {name}."
+        f"Then connect with orbit-tui chat --remote {name}."
     )

@@ -69,10 +69,10 @@ copies (see [Your machine's MCP servers](../runtimes/user-mcp-servers.md)).
 
 ## When it's read
 
-`orbit chat` reads your `config.toml`'s roles as it opens its workspace, and `orbit serve`, with
+`orbit-tui chat` reads your `config.toml`'s roles as it opens its workspace, and `orbit serve`, with
 the config directory of the account it runs as, as it opens each workspace it serves; both read
 them again, with the project's, when the planner is reset. An invalid one is refused as an invalid
-`.orbit/config.toml` is: it stops `orbit chat` with status 2, and a workspace `orbit serve` can't
+`.orbit/config.toml` is: it stops `orbit-tui chat` with status 2, and a workspace `orbit serve` can't
 open.
 
 The project's role value beats yours, so a project's deliberate choice holds everywhere, while

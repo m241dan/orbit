@@ -165,7 +165,7 @@ async def test_a_workspace_not_registered_is_refused_as_invalid_touching_nothing
 
 async def test_a_workspace_another_orbit_holds_is_refused_as_busy_before_its_losses() -> None:
     purging = FakePurging()
-    purging.holder = "Can't forget /src/proj: an orbit chat, pid 42 holds its lock."
+    purging.holder = "Can't forget /src/proj: an orbit-tui chat, pid 42 holds its lock."
 
     with pytest.raises(PurgeRefused) as refusal:
         await purge(purging, "w")

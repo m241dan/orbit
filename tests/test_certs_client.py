@@ -87,7 +87,7 @@ def test_client_names_the_files_and_the_certificates_fingerprint(
         f"Wrote a certificate for the client laptop, with the SHA-256 fingerprint {fingerprint}:\n"
         f"  {certs.client('laptop')}\n  {certs.client_key('laptop')}\n\n"
         f"Copy them and {certs.ca} to the client machine over a trusted channel, such as scp,"
-        " for orbit chat's --cert, --key and --ca.\n"
+        " for orbit-tui chat's --cert, --key and --ca.\n"
     )
 
 

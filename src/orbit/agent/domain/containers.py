@@ -44,7 +44,7 @@ as :func:`name_orbit` gives it, so a restarted orbit removes only its own."""
 
 OrbitKind = Literal["serve", "chat"]
 """What kind of orbit starts run containers: ``orbit serve``, or a backend in the frontend's own
-process, as ``orbit chat`` and ``orbit overview`` run."""
+process, as ``orbit-tui chat`` and ``orbit overview`` run."""
 
 UNNAMED_ORBIT = "orbit"
 """The id of an orbit no state directory names, as in tests that name none."""

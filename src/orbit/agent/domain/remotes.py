@@ -1,4 +1,4 @@
-"""The control planes ``orbit chat --remote`` connects to by name: the user config's
+"""The control planes ``orbit-tui chat --remote`` connects to by name: the user config's
 ``[remotes.<name>]`` tables."""
 
 from typing import Any, Self

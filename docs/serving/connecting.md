@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Connecting
-description: How orbit chat --connect joins a running orbit serve, what it verifies, and how it reconnects when the connection drops.
+description: How orbit-tui chat --connect joins a running orbit serve, what it verifies, and how it reconnects when the connection drops.
 covers:
   - src/orbit/cli/joining.py
   - src/orbit/cli/chat.py
@@ -14,7 +14,7 @@ covers:
 
 # Connecting
 
-`orbit chat --connect <url>` joins a running `orbit serve`, starting with the
+`orbit-tui chat --connect <url>` joins a running `orbit serve`, starting with the
 workspace picker (see [The workspace picker](../workspaces/workspace-picker.md)), then the session
 picker, which offers to resume the session the workspace has active (see
 [The session picker](../sessions/session-picker.md)), rather than running a control

@@ -115,7 +115,7 @@ def test_a_workspace_that_would_lose_work_is_refused_naming_each_part_holding_it
 
 def test_a_workspace_another_orbit_owns_is_refused_naming_the_owner() -> None:
     assert word_owned_refusal("/c/proj", WorkspaceOwner(pid=42)) == (
-        "Can't purge /c/proj: an orbit chat, pid 42 owns its repository."
+        "Can't purge /c/proj: an orbit-tui chat, pid 42 owns its repository."
     )
     assert word_owned_refusal("/c/proj", WorkspaceOwner(pid=42, url="http://host:8000")) == (
         "Can't purge /c/proj: an orbit serve at http://host:8000 owns its repository."

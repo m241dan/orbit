@@ -20,7 +20,7 @@ A batch runs on an `orbit serve`, which keeps it in its store, so it outlasts th
 started it and the server's restarts. `orbit batch start`, `status`, `stop`, `resume` and
 `delete` find the `orbit serve` running for this account, as `orbit overview` does, and join it; with none running
 they print `orbit batch needs a running orbit serve; start one with orbit serve.` and exit with
-status 1. A local `orbit chat` refuses batches: `A local orbit works on one repository; run orbit
+status 1. A local `orbit-tui chat` refuses batches: `A local orbit works on one repository; run orbit
 serve to run batches.`
 
 ## Starting a batch
