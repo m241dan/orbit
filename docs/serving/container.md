@@ -40,7 +40,7 @@ The Containerfile has nine stages:
   libraries go in: the worktree setup fetches the browser itself, into the worktree's
   `web/node_modules`, as the stage sets `PLAYWRIGHT_BROWSERS_PATH=0`, so the checks find it though
   each runs in a container of its own. It sets `PYTEST_XDIST_AUTO_NUM_WORKERS=4`, as each of the
-  tests' workers grows to some 700 MB and a check has 4 GB. `toolchain` and `orbit-tools` fetch Debian's packages over
+  tests' workers grows to some 700 MB and a check has 4 GB. It installs uv's own build of Python 3.14 in `/opt/python` and sets `UV_PYTHON_PREFERENCE=only-managed`, so `uv sync` makes each worktree's environment on it: the image's own Python, built with a shared library, ran orbit's unit tests about two thirds slower. `toolchain` and `orbit-tools` fetch Debian's packages over
   `https`, the only scheme [the gateway's proxy](../habitats/network.md#through-the-proxy) passes. It also holds `podman-remote` at `/usr/local/bin/podman-remote`, for the
   tests that need a real Podman: Podman's static release, pinned by `PODMAN_REMOTE_VERSION` at the
   minor version of the runner's Podman, downloaded with curl and checked against the sha256 the

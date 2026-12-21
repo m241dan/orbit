@@ -1073,7 +1073,9 @@ def test_a_tools_stage_without_the_tool_has_no_install() -> None:
 def test_the_toolchain_leaves_the_agent_clis_and_uv_to_the_tools_stage() -> None:
     steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
     used = " ".join(f"{step.keyword} {step.arguments}" for step in steps)
-    assert not [marker for marker in ("claude", "kiro", "astral-sh/uv") if marker in used]
+    assert "claude" not in used
+    assert "kiro" not in used
+    assert "COPY --from=ghcr.io/astral-sh/uv" not in used
 
 
 CHROMIUM_DEPS = re.compile(r"\bplaywright@(?P<version>\S+) install-deps chromium\b")
@@ -1130,6 +1132,14 @@ def test_the_toolchain_has_npx_and_as_many_test_workers_as_a_checks_memory_holds
     assert "PYTEST_XDIST_AUTO_NUM_WORKERS=4" in [
         step.arguments.strip() for step in instructions(body) if step.keyword == "ENV"
     ]
+
+
+def test_the_toolchain_runs_checks_on_the_python_uv_installs() -> None:
+    body = named_stage(CONTAINERFILE, "toolchain").body
+    settings = [step.arguments.strip() for step in instructions(body) if step.keyword == "ENV"]
+    assert "UV_PYTHON_INSTALL_DIR=/opt/python" in settings
+    assert "UV_PYTHON_PREFERENCE=only-managed" in settings
+    assert any("uv python install 3.14" in run for run in stage_runs(body))
 
 
 def test_the_final_stage_takes_only_orbits_bundle_from_another_stage() -> None:
