@@ -4,7 +4,6 @@ builds, so no argument comes from anywhere but the request, how it reads the pro
 container, and the Dockerfile that adds the agent slice to a habitat image."""
 
 import itertools
-import math
 import posixpath
 import re
 import signal
@@ -20,6 +19,7 @@ from orbit.agent.domain.containers import (
     WORKSPACE_LABEL,
     BindMount,
     BuildSpec,
+    ContainerNetwork,
     ContainerSpec,
     Identity,
     Network,
@@ -114,7 +114,7 @@ def _find_spec_reasons(
     return (
         *_check_names(spec),
         *_check_network(spec.network, runner_id),
-        *_check_limits(spec),
+        *_check_memory(spec),
         *(reason for bind in spec.binds for reason in _check_bind(bind, roots, real_sources)),
         *_check_home_files(spec.home_files),
     )
@@ -253,19 +253,19 @@ def _check_pod_shape(specs: Sequence[ContainerSpec]) -> tuple[str, ...]:
     )
 
 
-def _check_pod_network(network: Network) -> tuple[str, ...]:
+def _check_pod_network(network: ContainerNetwork) -> tuple[str, ...]:
     """Why a container of a pod asking for ``network`` is refused, if it is: a pod's network is
     none, and its containers can join no other."""
     match network:
         case "none":
             return ()
-        case "open":
-            joined = "Podman's default network"
         case RunNetwork(workspace_id=workspace_id):
-            joined = f"the run network of the workspace {workspace_id!r}"
+            return (
+                "a pod's network is none, so its container can't join the run network of the"
+                f" workspace {workspace_id!r}",
+            )
         case _:
             assert_never(network)
-    return (f"a pod's network is none, so its container can't join {joined}",)
 
 
 def check_exec(command: Sequence[str], cwd: str, env: Mapping[str, str]) -> RunnerCheck:
@@ -335,20 +335,11 @@ def _check_network(network: Network, runner_id: str) -> tuple[str, ...]:
     return check_run_network(network, runner_id) if isinstance(network, RunNetwork) else ()
 
 
-def _check_limits(spec: ContainerSpec) -> tuple[str, ...]:
-    """Why ``spec``'s memory or CPU limit is refused, if it is."""
-    return (
-        *(
-            (f"the memory limit {spec.memory.megabytes} MB isn't positive",)
-            if spec.memory is not None and spec.memory <= NO_MEMORY
-            else ()
-        ),
-        *(
-            (f"the CPU limit {spec.cpus} isn't a positive number",)
-            if spec.cpus is not None and not (math.isfinite(spec.cpus) and spec.cpus > 0)
-            else ()
-        ),
-    )
+def _check_memory(spec: ContainerSpec) -> tuple[str, ...]:
+    """Why ``spec``'s memory limit is refused, if it is."""
+    if spec.memory is not None and spec.memory <= NO_MEMORY:
+        return (f"the memory limit {spec.memory.megabytes} MB isn't positive",)
+    return ()
 
 
 def _check_home_files(home_files: Mapping[str, str]) -> tuple[str, ...]:
@@ -516,7 +507,7 @@ def _build_run(
             for argument in _build_bind_arguments(bind, real_sources[bind.source])
         ),
         *network,
-        *_build_limit_arguments(spec),
+        *_build_memory_arguments(spec),
         "--entrypoint",
         "sleep",
         spec.image,
@@ -639,17 +630,15 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
     )
 
 
-def _build_limit_arguments(spec: ContainerSpec) -> tuple[str, ...]:
-    """The Podman arguments that limit ``spec``'s container's memory and CPUs, as it asks."""
-    return (
-        *(("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()),
-        *(("--cpus", str(spec.cpus)) if spec.cpus is not None else ()),
-    )
+def _build_memory_arguments(spec: ContainerSpec) -> tuple[str, ...]:
+    """The Podman arguments that limit ``spec``'s container's memory, when it asks."""
+    return ("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()
 
 
 def _build_network_arguments(network: Network, runner_id: str) -> tuple[str, ...]:
-    """The Podman arguments that put a container on ``network``: Podman's default one, none,
-    or runner ``runner_id``'s run network for a workspace alone."""
+    """The Podman arguments that put a container, or a build's steps, on ``network``: Podman's
+    default one, which only a build names, none, or runner ``runner_id``'s run network for a
+    workspace alone."""
     match network:
         case "open":
             return ()

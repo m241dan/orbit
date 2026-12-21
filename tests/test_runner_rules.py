@@ -95,12 +95,11 @@ SPEC = ContainerSpec(
     user="1000:1000",
     binds=(),
     env={},
-    network="open",
+    network="none",
     memory=None,
-    cpus=None,
     labels={},
 )
-"""A spec with no binds, variables, limits or labels."""
+"""A spec with no binds, variables, limits or labels, on no network."""
 
 _PROPERTY_SETTINGS = settings(database=None)
 """Hypothesis' default example count, with no saved examples carried between runs."""
@@ -135,7 +134,6 @@ def check_own_sources(
             env={"_A1": "x"},
             labels={"orbit.task": "7"},
             memory=convert_megabytes(512),
-            cpus=1.5,
         ),
     ],
 )
@@ -269,9 +267,6 @@ def test_check_spec_accepts_an_ordinary_absolute_target() -> None:
         (replace(SPEC, labels={"": "y"}), "''"),
         (replace(SPEC, user="--privileged"), "'--privileged'"),
         (replace(SPEC, memory=convert_megabytes(0)), "0 MB"),
-        (replace(SPEC, cpus=0.0), "0.0"),
-        (replace(SPEC, cpus=float("nan")), "nan"),
-        (replace(SPEC, cpus=float("inf")), "inf"),
     ],
 )
 def test_check_spec_refuses_a_bad_name_or_limit_naming_it(spec: ContainerSpec, named: str) -> None:
@@ -293,7 +288,6 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
         env={"A": "1", "B": "two words"},
         network="none",
         memory=convert_megabytes(512),
-        cpus=1.5,
         labels={"orbit.task": "7"},
     )
 
@@ -321,8 +315,6 @@ def test_build_run_arguments_gives_every_part_of_the_spec() -> None:
         "none",
         "--memory",
         "512m",
-        "--cpus",
-        "1.5",
         "--entrypoint",
         "sleep",
         "debian:bookworm-slim",
@@ -349,7 +341,7 @@ def test_build_run_arguments_mounts_each_binds_real_path_not_the_requested_one(
     assert "/r/link" not in "".join(built)
 
 
-def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> None:
+def test_build_run_arguments_puts_a_spec_on_no_network_on_none() -> None:
     assert build_run_arguments(SPEC, "local", {}, 0) == (
         "run",
         "--detach",
@@ -358,6 +350,8 @@ def test_build_run_arguments_gives_no_network_argument_for_an_open_network() -> 
         "orbit.runner=local",
         "--user",
         "1000:1000",
+        "--network",
+        "none",
         "--entrypoint",
         "sleep",
         "docker.io/library/debian:bookworm-slim",
@@ -394,6 +388,8 @@ def test_build_run_arguments_runs_a_mapped_spec_as_1000_mapped_to_an_owner_of_0(
         "--user",
         "1000:1000",
         *MAPS_FOR_ROOT,
+        "--network",
+        "none",
         "--entrypoint",
         "sleep",
         "docker.io/library/debian:bookworm-slim",
@@ -491,9 +487,8 @@ _SPECS = st.builds(
     user=_WORDS,
     binds=st.lists(_BINDS, max_size=3).map(tuple),
     env=st.dictionaries(_WORDS, _WORDS, max_size=3),
-    network=st.sampled_from(["open", "none"]),
+    network=st.just("none") | st.builds(RunNetwork, st.sampled_from(["w1", "host", "-x"])),
     memory=st.none() | st.integers(min_value=1, max_value=1 << 20).map(convert_megabytes),
-    cpus=st.none() | st.floats(min_value=0.1, max_value=64),
     labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
     identity=st.sampled_from(["image", "mapped"]),
 )
@@ -1451,10 +1446,6 @@ def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_d
     assert (record.read_text().splitlines() if record.exists() else []) == chowns
 
 
-POD_SPEC = replace(SPEC, network="none")
-"""A spec a pod accepts: :data:`SPEC` on no network."""
-
-
 def check_own_pod(
     specs: tuple[ContainerSpec, ...], labels: dict[str, str] | None = None
 ) -> RunnerAccepted | RunnerRefused:
@@ -1467,10 +1458,10 @@ def check_own_pod(
 @pytest.mark.parametrize(
     "specs",
     [
-        (POD_SPEC,),
-        (POD_SPEC, replace(bind_spec("/scratch/checkouts/task-1"), network="none")),
-        (replace(POD_SPEC, identity="mapped"), replace(POD_SPEC, identity="mapped")),
-        (POD_SPEC,) * MAX_POD_SPECS,
+        (SPEC,),
+        (SPEC, bind_spec("/scratch/checkouts/task-1")),
+        (replace(SPEC, identity="mapped"), replace(SPEC, identity="mapped")),
+        (SPEC,) * MAX_POD_SPECS,
     ],
 )
 def test_check_pod_accepts_one_to_four_specs_on_no_network_run_alike(
@@ -1483,25 +1474,24 @@ def test_check_pod_accepts_one_to_four_specs_on_no_network_run_alike(
     ("specs", "labels", "named"),
     [
         ((), {}, "the pod holds no containers"),
-        ((POD_SPEC,) * (MAX_POD_SPECS + 1), {}, "the pod holds 5 containers, more than 4"),
+        ((SPEC,) * (MAX_POD_SPECS + 1), {}, "the pod holds 5 containers, more than 4"),
         (
-            (POD_SPEC, replace(POD_SPEC, identity="mapped")),
+            (SPEC, replace(SPEC, identity="mapped")),
             {},
             "they're all mapped or none",
         ),
-        ((POD_SPEC,), {RUNNER_LABEL: "other"}, f"the label '{RUNNER_LABEL}' is the runner's own"),
-        ((POD_SPEC, SPEC), {}, "can't join Podman's default network"),
+        ((SPEC,), {RUNNER_LABEL: "other"}, f"the label '{RUNNER_LABEL}' is the runner's own"),
         (
-            (replace(POD_SPEC, network=RunNetwork("w1")),),
+            (replace(SPEC, network=RunNetwork("w1")),),
             {},
             "can't join the run network of the workspace 'w1'",
         ),
         (
-            (POD_SPEC, replace(bind_spec("/elsewhere"), network="none")),
+            (SPEC, bind_spec("/elsewhere")),
             {},
             "'/elsewhere'",
         ),
-        ((replace(POD_SPEC, image="--privileged"),), {}, "'--privileged'"),
+        ((replace(SPEC, image="--privileged"),), {}, "'--privileged'"),
     ],
 )
 def test_check_pod_refuses_a_bad_pod_or_spec_naming_it(
@@ -1533,7 +1523,7 @@ def test_build_pod_create_arguments_give_a_mapped_pod_the_maps_to_the_owner() ->
 
 
 def test_build_pod_run_arguments_are_the_run_arguments_in_the_pod_without_a_network() -> None:
-    spec = replace(bind_spec("/r/a"), network="none", env={"A": "1"}, memory=convert_megabytes(512))
+    spec = replace(bind_spec("/r/a"), env={"A": "1"}, memory=convert_megabytes(512))
     alone = build_run_arguments(spec, "local", {"/r/a": "/r/real"}, 0)
     network_at = alone.index("--network")
     without_network = (*alone[:network_at], *alone[network_at + 2 :])
@@ -1544,7 +1534,7 @@ def test_build_pod_run_arguments_are_the_run_arguments_in_the_pod_without_a_netw
 
 
 def test_build_pod_run_arguments_run_a_mapped_spec_as_1000_with_no_maps_of_its_own() -> None:
-    built = build_pod_run_arguments(replace(POD_SPEC, identity="mapped"), "pod1", "local", {})
+    built = build_pod_run_arguments(replace(SPEC, identity="mapped"), "pod1", "local", {})
 
     assert built[5:9] == ("--pod", "pod1", "--user", f"{MAPPED_ID}:{MAPPED_ID}")
     assert {"--uidmap", "--gidmap", "--network"}.isdisjoint(built)

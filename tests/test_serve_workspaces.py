@@ -749,9 +749,7 @@ def test_serving_removes_its_previous_runs_containers_and_sets_registries(
 
 def build_run(orbit_id: str) -> ContainerSpec:
     """A run container the orbit ``orbit_id`` started."""
-    return ContainerSpec(
-        "localhost/run", "1000:1000", (), {}, "none", None, None, label_run(orbit_id)
-    )
+    return ContainerSpec("localhost/run", "1000:1000", (), {}, "none", None, label_run(orbit_id))
 
 
 def name_chat_at(state: Path, root: Path) -> str:

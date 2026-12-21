@@ -26,7 +26,6 @@ def spec_labelled(labels: dict[str, str]) -> ContainerSpec:
         env={"GREETING": "hello"},
         network=RunNetwork("w1"),
         memory=None,
-        cpus=None,
         labels=labels,
     )
 

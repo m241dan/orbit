@@ -156,9 +156,10 @@ One connection carries one request. Every line is one JSON object of at most 1 M
 left out; byte chunks are base64. The request is the first line, chosen by its `request` field:
 
 - `start`: `image`, `user`, `binds` (each `{source, target, mode}`, mode `read-only`, `writable`
-  or `overlay`), `env`, `network` (`open`, `none`, or `{"workspace_id": …}`, that workspace's run
+  or `overlay`), `env`, `network` (`none`, or `{"workspace_id": …}`, that workspace's run
   network alone, `--network orbit-run-<runner id>-<workspace id>`, with no capability added;
-  see [The gateway](gateway.md#networks)), `memory_mb`, `cpus`, `labels` and
+  see [The gateway](gateway.md#networks); never Podman's default network, which only a `build`
+  may name), `memory_mb`, `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
   `home_files` (see [Home files](#home-files)), and `kind` and `test_access` (see [The test
   Podman](#the-test-podman)). Answered `{"frame": "started",
@@ -297,7 +298,7 @@ else, as a paired task's integration does (see
 [decision 14](../plans/00086-feature-paired-tasks.md)). The runner creates the pod with
 `podman pod create --network none --label orbit.runner=<id> --label …`, the request's labels,
 and then starts each spec in it, in order, as `start` starts one (its labels, user, variables,
-binds, limits and home files) but with `--pod <pod id>` and no network argument of its own, the
+binds, memory limit and home files) but with `--pod <pod id>` and no network argument of its own, the
 pod's network namespace being the one its containers share (`runner_rules`'
 `build_pod_create_arguments` and `build_pod_run_arguments`). Mapped containers share the pod's
 user namespace, so the pod itself takes the id maps (`pod create --uidmap … --gidmap …`) and its
@@ -389,8 +390,8 @@ Each refusal's reason names the field or value at fault:
 - a line that isn't JSON, isn't an object, names an unknown `request`, or is longer than 1 MiB;
 - a field the request doesn't know, such as `privileged`, `cap_add` or `devices`: every model is
   closed, so there is no field through which a flag could reach Podman;
-- a `network` other than `open`, `none` or a workspace's run network, `host` and any network's
-  name included; a run network whose workspace id isn't one word of letters, digits and `_.-`
+- a `network` other than `none` or a workspace's run network (a `build` may also name `open`),
+  `host` and any network's name included; a run network whose workspace id isn't one word of letters, digits and `_.-`
   starting with a letter or digit, or whose runner's id holds a `-` or isn't one word of
   letters, digits and `_.`; a value of the wrong type, NaN or infinity;
 - any bind at all when the runner was given no roots, with its own reason;
@@ -400,7 +401,7 @@ Each refusal's reason names the field or value at fault:
 - a bind whose target isn't an absolute, normal path (one with a `.` or `..` part), holds `,` or
   `:`, or is `/`, `/proc`, `/sys`, `/dev` or under them;
 - an image or user that could be read as an option, an empty image, a variable name that isn't
-  `[A-Za-z_][A-Za-z0-9_]*` (in a `start` or an `exec`), or a limit that isn't positive;
+  `[A-Za-z_][A-Za-z0-9_]*` (in a `start` or an `exec`), or a memory limit that isn't positive;
 - a home file whose path is empty, absolute, has a `..` component or a NUL, or ends in a
   directory, or home files holding more than 512 KiB together;
 - a label name, in a `start`, `start_pod`, `list` or `prune`, that is `orbit.runner`, the

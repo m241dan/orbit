@@ -273,7 +273,7 @@ async def start_run(rig: Rig, image: str, workspace_id: str, route: GatewayRoute
         TASK_LABEL: TASK_ID,
         ROLE_LABEL: "coder",
     }
-    spec = ContainerSpec(image, "root", (), route.env, RunNetwork(workspace_id), None, None, labels)
+    spec = ContainerSpec(image, "root", (), route.env, RunNetwork(workspace_id), None, labels)
     return (await rig.runtime.start(spec)).container_id
 
 

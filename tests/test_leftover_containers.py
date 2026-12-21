@@ -54,7 +54,6 @@ GATEWAY = ContainerSpec(
     env={},
     network=RunNetwork(WORKSPACE),
     memory=None,
-    cpus=None,
     labels={GATEWAY_LABEL: "http://orbit:18779/mcp"},
 )
 """The runner's gateway, which outlives orbit."""

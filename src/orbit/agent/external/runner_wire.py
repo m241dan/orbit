@@ -87,21 +87,19 @@ class WireRunNetwork(_Closed):
 
 class WireSpec(_Closed):
     """A container from ``image`` as ``user``, with ``binds``, the variables ``env``, the
-    ``network``, Podman's default one, none, or a workspace's run network alone, at most
-    ``memory_mb`` megabytes of memory and ``cpus`` CPUs when given, ``labels`` beside the
-    runner's own, and the ``identity`` it runs as, with ``home_files`` written into its user's
-    home before it's answered, its ``kind`` saying what it's for and ``test_access`` what of the
-    runner's test Podman it asks for; the maps of a mapped one are the runner's to choose, so a
-    request can't carry any, nor binds of the test Podman, and no other network can be
-    named."""
+    ``network``, none or a workspace's run network alone, at most ``memory_mb`` megabytes of
+    memory when given, ``labels`` beside the runner's own, and the ``identity`` it runs as,
+    with ``home_files`` written into its user's home before it's answered, its ``kind`` saying
+    what it's for and ``test_access`` what of the runner's test Podman it asks for; the maps of
+    a mapped one are the runner's to choose, so a request can't carry any, nor binds of the
+    test Podman, and no other network can be named, Podman's default one included."""
 
     image: str
     user: str
     binds: tuple[WireBind, ...] = ()
     env: dict[str, str] = Field(default_factory=dict)
-    network: NetworkPolicy | WireRunNetwork
+    network: Literal["none"] | WireRunNetwork
     memory_mb: int | None = None
-    cpus: float | None = None
     labels: dict[str, str] = Field(default_factory=dict)
     identity: Identity = "image"
     home_files: dict[str, str] = Field(default_factory=dict)

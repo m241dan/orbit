@@ -73,7 +73,6 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
         env={},
         network="none",
         memory=None,
-        cpus=None,
         labels={TEST_LABEL: test_podman.run_id},
     )
 
@@ -143,7 +142,7 @@ async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_10
     socket_path = tmp_path / "r.sock"
     client = RunnerClient(socket_path)
     labels = {TEST_LABEL: test_podman.run_id}
-    spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, None, labels)
+    spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, labels)
     habitat = write_context(
         scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
     )
@@ -197,9 +196,7 @@ async def test_removing_a_slice_keeps_its_habitat_and_a_habitat_goes_with_its_sl
     client = RunnerClient(socket_path)
     workspace = f"w-{uuid.uuid4().hex}"
     labels = {TEST_LABEL: test_podman.run_id, WORKSPACE_LABEL: workspace}
-    spec = ContainerSpec(
-        IMAGE, "root", (), {}, "none", None, None, {TEST_LABEL: test_podman.run_id}
-    )
+    spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, {TEST_LABEL: test_podman.run_id})
     habitat = write_context(
         scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
     )

@@ -160,7 +160,6 @@ async def test_a_run_on_its_run_network_lists_the_tools_through_the_gateway_alon
             {},
             RunNetwork(workspace_id),
             None,
-            None,
             {TEST_LABEL: test_podman.run_id},
         )
         container_id = (await runner.start(spec)).container_id

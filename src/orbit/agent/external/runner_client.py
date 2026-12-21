@@ -20,7 +20,6 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
-    Network,
     NetworkPolicy,
     RunNetwork,
 )
@@ -605,7 +604,6 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
         env=dict(spec.env),
         network=_build_wire_network(spec.network),
         memory_mb=None if spec.memory is None else spec.memory.megabytes,
-        cpus=spec.cpus,
         labels=dict(spec.labels),
         identity=spec.identity,
         home_files=dict(spec.home_files),
@@ -614,7 +612,9 @@ def _build_wire_spec(spec: ContainerSpec) -> WireSpec:
     )
 
 
-def _build_wire_network(network: Network) -> NetworkPolicy | WireRunNetwork:
+def _build_wire_network[Policy: NetworkPolicy](
+    network: Policy | RunNetwork,
+) -> Policy | WireRunNetwork:
     """``network`` as a ``start`` or ``build`` request names it."""
     if isinstance(network, RunNetwork):
         return WireRunNetwork(workspace_id=network.workspace_id)

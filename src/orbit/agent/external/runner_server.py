@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import assert_never
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, Network, RunNetwork
+from orbit.agent.domain.containers import (
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+    NetworkPolicy,
+    RunNetwork,
+)
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.registries_conf import (
     RegistryPlan,
@@ -551,7 +557,6 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
         env=request.env,
         network=_read_network(request.network),
         memory=None if request.memory_mb is None else convert_megabytes(request.memory_mb),
-        cpus=request.cpus,
         labels=request.labels,
         identity=request.identity,
         home_files=request.home_files,
@@ -560,7 +565,9 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
     )
 
 
-def _read_network(network: Network | WireRunNetwork) -> Network:
+def _read_network[Policy: NetworkPolicy](
+    network: Policy | WireRunNetwork,
+) -> Policy | RunNetwork:
     """The network a ``start`` or ``build`` names as ``network``."""
     if isinstance(network, WireRunNetwork):
         return RunNetwork(network.workspace_id)

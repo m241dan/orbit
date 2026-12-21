@@ -49,7 +49,6 @@ def make_spec(run: PodmanRun, binds: Sequence[BindMount] = ()) -> ContainerSpec:
         env={},
         network="none",
         memory=None,
-        cpus=None,
         labels={TEST_LABEL: run.run_id},
     )
 

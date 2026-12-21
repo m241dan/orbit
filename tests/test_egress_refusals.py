@@ -22,7 +22,7 @@ from tests.habitat_fakes import Answer, FakeBuildRuntime
 from tests.telemetry_helpers import Traced
 
 TURN_LABELS = {WORKSPACE_LABEL: "w1", TASK_LABEL: "T7", ROLE_LABEL: "coder"}
-TURN_SPEC = ContainerSpec("slice", "root", (), {}, RunNetwork("w1"), None, None, TURN_LABELS)
+TURN_SPEC = ContainerSpec("slice", "root", (), {}, RunNetwork("w1"), None, TURN_LABELS)
 PLAN = RegistryPlan({"docker.io": ("m.example.com",)})
 
 

@@ -14,7 +14,7 @@ MountMode = Literal["read-only", "writable", "overlay"]
 container."""
 
 NetworkPolicy = Literal["open", "none"]
-"""A network a container joins that no workspace names: Podman's default network, or none."""
+"""A network no workspace names: Podman's default network, or none."""
 
 Identity = Literal["mapped", "image"]
 """Whom a container runs as: the mapped user, uid and gid 1000 mapped to the owner of the
@@ -79,8 +79,11 @@ class RunNetwork:
 
 
 Network = NetworkPolicy | RunNetwork
-"""The network a container joins: Podman's default one, none, or a workspace's run network
+"""The network a build's steps run on: Podman's default one, none, or a workspace's run network
 alone."""
+
+ContainerNetwork = Literal["none"] | RunNetwork
+"""The network a container joins: none, or a workspace's run network alone."""
 
 
 @dataclass(frozen=True)
@@ -95,20 +98,19 @@ class BindMount:
 @dataclass(frozen=True)
 class ContainerSpec:
     """A container running ``image`` as ``user``, with ``binds``, the variables ``env``, the
-    ``network``, at most ``memory`` of memory and ``cpus`` CPUs when set, and
-    ``labels`` beside the runner's own; with the ``identity`` ``"mapped"``, it runs as the
-    mapped user instead of ``user``. ``home_files`` maps paths relative to its user's home to
-    the text the runner writes there, as that user, before it answers that it started. Its
-    ``kind`` says what it's for, and ``test_access`` what of the runner's test Podman it asks
-    for, which the runner gives only a check's container."""
+    ``network``, at most ``memory`` of memory when set, and ``labels`` beside the runner's own;
+    with the ``identity`` ``"mapped"``, it runs as the mapped user instead of ``user``.
+    ``home_files`` maps paths relative to its user's home to the text the runner writes there,
+    as that user, before it answers that it started. Its ``kind`` says what it's for, and
+    ``test_access`` what of the runner's test Podman it asks for, which the runner gives only a
+    check's container."""
 
     image: str
     user: str
     binds: tuple[BindMount, ...]
     env: Mapping[str, str]
-    network: Network
+    network: ContainerNetwork
     memory: Memory | None
-    cpus: float | None
     labels: Mapping[str, str]
     identity: Identity = "image"
     home_files: Mapping[str, str] = field(default_factory=dict)

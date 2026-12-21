@@ -21,7 +21,6 @@ SPEC = ContainerSpec(
     env={"GREETING": "hello", "PATH": "/nowhere"},
     network="none",
     memory=None,
-    cpus=None,
     labels={},
 )
 

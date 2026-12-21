@@ -112,7 +112,6 @@ def build_proof_spec(run: StepRun, image: str, mounts: ProofMounts) -> Container
         env=dict(run.env),
         network=RunNetwork(run.workspace_id),
         memory=run.memory,
-        cpus=None,
         labels={WORKSPACE_LABEL: run.workspace_id, **label_run(run.orbit_id)},
         identity="mapped",
         kind="check",

@@ -31,7 +31,7 @@ def test_a_turns_container_runs_its_image_as_the_mapped_user_on_its_run_network(
         RunNetwork("ws1"),
     )
     assert (spec.binds, spec.env) == ((BIND,), {"HOME": AGENT_HOME})
-    assert (spec.memory, spec.cpus) == (convert_megabytes(4096), None)
+    assert spec.memory == convert_megabytes(4096)
 
 
 def test_a_turns_container_gets_its_variables_beside_its_home() -> None:

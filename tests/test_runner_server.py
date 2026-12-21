@@ -42,7 +42,7 @@ RUNNER_ID = "testrunner"
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
 """A container ``ps`` lists carrying the runner's label."""
 
-START = {"request": "start", "image": "debian", "user": "root", "network": "open"}
+START = {"request": "start", "image": "debian", "user": "root", "network": "none"}
 """A ``start`` request the runner accepts."""
 
 
@@ -776,7 +776,8 @@ async def test_a_valid_start_pod_is_answered_with_the_pod_and_its_containers(
     [
         ([{**POD_SPEC, "privileged": True}], "specs.0.privileged"),
         ([{**POD_SPEC, "uidmap": ["0:0:65536"]}], "uidmap"),
-        ([POD_SPEC, {**POD_SPEC, "network": "open"}], "a pod's network is none"),
+        ([POD_SPEC, {**POD_SPEC, "network": "open"}], "specs.1.network"),
+        ([POD_SPEC, {**POD_SPEC, "network": {"workspace_id": "w1"}}], "a pod's network is none"),
         ([], "the pod holds no containers"),
         ([POD_SPEC] * 5, "more than 4"),
     ],

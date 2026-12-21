@@ -98,9 +98,8 @@ def make_spec(*binds: BindMount) -> ContainerSpec:
         user="root",
         binds=binds,
         env={"A": "1"},
-        network="open",
+        network="none",
         memory=None,
-        cpus=None,
         labels={"orbit.test": "x"},
     )
 
@@ -994,11 +993,6 @@ def pod_listing(*pods: dict[str, Any]) -> dict[str, Any]:
     return {"stdout": json.dumps(list(pods))}
 
 
-def make_pod_spec(*binds: BindMount) -> ContainerSpec:
-    """A spec for a debian container in a pod, on no network, with ``binds``."""
-    return replace(make_spec(*binds), network="none")
-
-
 async def test_start_pod_creates_a_pod_on_no_network_and_starts_each_spec_in_it(
     tmp_path: Path,
 ) -> None:
@@ -1006,8 +1000,8 @@ async def test_start_pod_creates_a_pod_on_no_network_and_starts_each_spec_in_it(
     (root / "work").mkdir(parents=True)
     runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}}, (root,))
     Path(f"{scenario}.containers").write_text("[]")
-    first = make_pod_spec(BindMount(str(root / "work"), "/work", "writable"))
-    second = replace(make_pod_spec(), labels={"orbit.side": "consumer"})
+    first = make_spec(BindMount(str(root / "work"), "/work", "writable"))
+    second = replace(make_spec(), labels={"orbit.side": "consumer"})
     real_sources = {str(root / "work"): str((root / "work").resolve())}
 
     started = await runner.start_pod([first, second], {"orbit.pair": "p1"})
@@ -1031,7 +1025,7 @@ async def test_a_mapped_pod_takes_the_maps_to_the_runners_owner(tmp_path: Path) 
         tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}, owner_id=1001
     )
 
-    await runner.start_pod([replace(make_pod_spec(), identity="mapped")], {})
+    await runner.start_pod([replace(make_spec(), identity="mapped")], {})
 
     assert calls(scenario)[0]["argv"] == list(
         build_pod_create_arguments("mapped", {}, RUNNER_ID, 1001)
@@ -1046,10 +1040,10 @@ async def test_a_pod_spec_binding_outside_the_roots_is_refused_without_calling_p
     root.mkdir()
     (tmp_path / "outside").mkdir()
     runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}}, (root,))
-    outside = make_pod_spec(BindMount(str(tmp_path / "outside"), "/work", "writable"))
+    outside = make_spec(BindMount(str(tmp_path / "outside"), "/work", "writable"))
 
     with pytest.raises(ContainerRefused, match="outside"):
-        await runner.start_pod([make_pod_spec(), outside], {})
+        await runner.start_pod([make_spec(), outside], {})
 
     assert calls(scenario) == []
 
@@ -1060,7 +1054,7 @@ async def test_a_pod_spec_asking_for_a_network_is_refused_without_calling_podman
     runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}})
 
     with pytest.raises(ContainerRefused, match="a pod's network is none"):
-        await runner.start_pod([make_spec()], {})
+        await runner.start_pod([replace(make_spec(), network=RunNetwork("w1"))], {})
 
     assert calls(scenario) == []
 
@@ -1072,10 +1066,10 @@ async def test_a_second_spec_failing_to_start_removes_the_pod(tmp_path: Path) ->
         "exec": {"stderr": "no home\n", "exit": 1},
     }
     runner, scenario = make_runner(tmp_path, scenario_answers)
-    failing = replace(make_pod_spec(), home_files={".config/x": "y"})
+    failing = replace(make_spec(), home_files={".config/x": "y"})
 
     with pytest.raises(PodmanFailed, match="podman exec exited with 1: no home"):
-        await runner.start_pod([make_pod_spec(), failing], {})
+        await runner.start_pod([make_spec(), failing], {})
 
     assert [call["argv"][:2] for call in calls(scenario)] == [
         ["pod", "create"],
@@ -1091,7 +1085,7 @@ async def test_a_container_printing_no_id_fails_the_pod_having_removed_it(tmp_pa
     runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}})
 
     with pytest.raises(PodmanFailed, match="podman run printed no container id"):
-        await runner.start_pod([make_pod_spec()], {})
+        await runner.start_pod([make_spec()], {})
 
     assert calls(scenario)[-1]["argv"] == ["pod", "rm", "--force", "pod1"]
 
@@ -1100,7 +1094,7 @@ async def test_a_pod_create_printing_no_id_fails(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
 
     with pytest.raises(PodmanFailed, match="podman pod create printed no pod id"):
-        await runner.start_pod([make_pod_spec()], {})
+        await runner.start_pod([make_spec()], {})
 
     assert [call["argv"][:2] for call in calls(scenario)] == [["pod", "create"]]
 
@@ -1161,7 +1155,7 @@ async def test_prune_removes_the_pod_holding_a_container_with_the_labels(tmp_pat
         tmp_path, {"pod create": {"stdout": "pod1\n"}, "pod ps": pod_listing(OWN_POD)}
     )
     Path(f"{scenario}.containers").write_text("[]")
-    await runner.start_pod([replace(make_pod_spec(), labels={"kind": "turn"})], {})
+    await runner.start_pod([replace(make_spec(), labels={"kind": "turn"})], {})
 
     await runner.prune({"kind": "turn"})
 

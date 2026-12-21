@@ -87,9 +87,8 @@ SPEC = ContainerSpec(
     user="root",
     binds=(),
     env={},
-    network="open",
+    network="none",
     memory=None,
-    cpus=None,
     labels={},
 )
 """A spec the runner accepts."""
@@ -318,7 +317,6 @@ async def test_start_carries_the_specs_binds_env_limits_and_labels(tmp_path: Pat
         env={"A": "b"},
         network="none",
         memory=convert_megabytes(512),
-        cpus=1.5,
         labels={"kind": "turn"},
     )
 
@@ -390,9 +388,8 @@ async def test_a_spec_binding_outside_the_roots_fails_with_the_runners_reason(
         user="root",
         binds=(BindMount(str(tmp_path), "/work", "writable"),),
         env={},
-        network="open",
+        network="none",
         memory=None,
-        cpus=None,
         labels={},
     )
 
@@ -1230,9 +1227,7 @@ async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path:
         SPEC,
         binds=(BindMount(str(root / "work"), "/work", "writable"),),
         env={"A": "1"},
-        network="none",
         memory=convert_megabytes(512),
-        cpus=1.5,
         labels={"orbit.side": "provider"},
         home_files={".x": "y"},
     )
@@ -1255,7 +1250,7 @@ async def test_a_start_pod_the_runner_refuses_fails_as_refused(tmp_path: Path) -
 
     async with served(socket_path, runner):
         with pytest.raises(RuntimeFailed, match="a pod's network is none"):
-            await RunnerClient(socket_path).start_pod([SPEC], {})
+            await RunnerClient(socket_path).start_pod([replace(SPEC, network=RunNetwork("w1"))], {})
 
 
 @pytest.mark.parametrize(

@@ -404,7 +404,7 @@ async def test_a_network_podman_fails_to_create_fails_the_gateway(tmp_path: Path
 
 async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "c1\n"}})
-    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, None, {})
+    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, {})
 
     assert await runner.start(spec) == StartedContainer("c1")
 
@@ -417,7 +417,7 @@ async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
     assert "--cap-add" not in argv
 
 
-RUN_SPEC = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, None, {})
+RUN_SPEC = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, {})
 """A container on workspace ``w1``'s run network."""
 
 
@@ -433,7 +433,7 @@ async def test_a_start_on_a_run_network_answers_its_address_there(tmp_path: Path
 
 async def test_a_start_on_another_network_asks_no_address(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"run": {"stdout": "c1\n"}})
-    spec = ContainerSpec("debian", "root", (), {}, "none", None, None, {})
+    spec = ContainerSpec("debian", "root", (), {}, "none", None, {})
 
     assert await runner.start(spec) == StartedContainer("c1")
     assert [argv[0] for argv in argvs(scenario)] == ["run"]
@@ -561,7 +561,7 @@ async def test_a_removed_run_network_leaves_the_allow_file(tmp_path: Path) -> No
 
 async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {})
-    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("../host"), None, None, {})
+    spec = ContainerSpec("debian", "root", (), {}, RunNetwork("../host"), None, {})
 
     with pytest.raises(ContainerRefused, match="run network's workspace id"):
         await runner.start(spec)

@@ -35,9 +35,8 @@ SPEC = ContainerSpec(
     user="root",
     binds=(BindMount("/scratch/checkouts/task-1", "/scratch/checkouts/task-1", "overlay"),),
     env={"HTTPS_PROXY": "http://gateway:3128"},
-    network="open",
+    network="none",
     memory=None,
-    cpus=None,
     labels={},
 )
 """A spec with one bind and one variable, of no kind, asking for no test Podman."""
@@ -207,11 +206,9 @@ async def test_the_runner_starts_a_pods_check_with_the_test_podman_mounted(tmp_p
     runner, scenario = make_runner(
         tmp_path, {"pod create": {"stdout": "pod1\n"}, "run": {"stdout": "c1\n"}}, TEST_PODMAN
     )
-    check = replace(UNBOUND_CHECK, network="none")
+    await runner.start_pod([UNBOUND_CHECK], {})
 
-    await runner.start_pod([check], {})
-
-    granted = grant_test_access(check, TEST_PODMAN)
+    granted = grant_test_access(UNBOUND_CHECK, TEST_PODMAN)
     sources = list_test_sources(TEST_PODMAN)
     assert calls(scenario)[1] == list(build_pod_run_arguments(granted, "pod1", RUNNER_ID, sources))
 
@@ -220,7 +217,7 @@ async def test_the_runner_refuses_a_pod_whose_turn_asks_for_the_test_podman(
     tmp_path: Path,
 ) -> None:
     runner, scenario = make_runner(tmp_path, {"pod create": {"stdout": "pod1\n"}}, TEST_PODMAN)
-    turn = replace(UNBOUND_CHECK, network="none", kind="turn")
+    turn = replace(UNBOUND_CHECK, kind="turn")
 
     with pytest.raises(ContainerRefused, match="only a check's container"):
         await runner.start_pod([turn], {})

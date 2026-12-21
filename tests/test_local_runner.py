@@ -25,7 +25,6 @@ SPEC = ContainerSpec(
     env={"GREETING": "hello"},
     network=RunNetwork("w1"),
     memory=None,
-    cpus=None,
     labels=LABELS,
 )
 

@@ -842,7 +842,6 @@ def test_a_proof_container_runs_mapped_on_the_run_network_with_the_mirror_read_o
         env=PROXIED,
         network=RunNetwork("w1"),
         memory=convert_megabytes(4096),
-        cpus=None,
         labels={"orbit.workspace": "w1", "orbit.started-by": "serve-1"},
         identity="mapped",
         kind="check",

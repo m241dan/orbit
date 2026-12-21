@@ -64,7 +64,7 @@ def test_a_start_request_names_a_run_network_by_its_workspace() -> None:
     assert request.network == WireRunNetwork(workspace_id="w1")
 
 
-@pytest.mark.parametrize("network", [b'"host"', b'"orbit-run-w1"', b'{"name": "w1"}'])
+@pytest.mark.parametrize("network", [b'"open"', b'"host"', b'"orbit-run-w1"', b'{"name": "w1"}'])
 def test_a_start_request_naming_any_other_network_is_refused(network: bytes) -> None:
     line = b'{"request": "start", "image": "d", "user": "r", "network": %s}' % network
 
@@ -90,10 +90,10 @@ def test_a_gateway_request_and_its_answer_survive_the_wire() -> None:
 
 
 def test_a_start_request_carries_its_identity_and_defaults_to_the_images() -> None:
-    line = b'{"request": "start", "image": "d", "user": "r", "network": "open", "identity": "%s"}'
+    line = b'{"request": "start", "image": "d", "user": "r", "network": "none", "identity": "%s"}'
 
     mapped = parse_request(line % b"mapped")
-    image = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+    image = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "none"}')
 
     assert isinstance(mapped, StartRequest)
     assert mapped.identity == "mapped"
@@ -103,12 +103,12 @@ def test_a_start_request_carries_its_identity_and_defaults_to_the_images() -> No
 
 def test_a_start_request_carries_its_home_files_and_defaults_to_none() -> None:
     line = (
-        b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+        b'{"request": "start", "image": "d", "user": "r", "network": "none",'
         b' "home_files": {".claude/settings.json": "{}"}}'
     )
 
     given = parse_request(line)
-    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "none"}')
 
     assert isinstance(given, StartRequest)
     assert given.home_files == {".claude/settings.json": "{}"}
@@ -118,12 +118,12 @@ def test_a_start_request_carries_its_home_files_and_defaults_to_none() -> None:
 
 def test_a_start_request_carries_its_kind_and_test_access_and_defaults_to_neither() -> None:
     line = (
-        b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+        b'{"request": "start", "image": "d", "user": "r", "network": "none",'
         b' "kind": "check", "test_access": "test-podman"}'
     )
 
     given = parse_request(line)
-    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "open"}')
+    absent = parse_request(b'{"request": "start", "image": "d", "user": "r", "network": "none"}')
 
     assert isinstance(given, StartRequest)
     assert (given.kind, given.test_access) == ("check", "test-podman")
@@ -135,17 +135,17 @@ def test_a_start_request_carries_its_kind_and_test_access_and_defaults_to_neithe
     ("line", "named"),
     [
         (
-            b'{"request": "start", "image": "d", "user": "r", "network": "open", "cpus": NaN}',
+            b'{"request": "start", "image": "d", "user": "r", "network": "none", "cpus": 1.5}',
             "cpus",
         ),
         (
-            b'{"request": "start", "image": "d", "user": "r", "network": "open", "memory_mb": "1"}',
+            b'{"request": "start", "image": "d", "user": "r", "network": "none", "memory_mb": "1"}',
             "memory_mb",
         ),
         (b'{"request": "stop", "container_id": "a", "binds": []}', "binds"),
         (b'{"request": "processes", "container_id": "a", "labels": {}}', "labels"),
         (
-            b'{"request": "start", "image": "d", "user": "r", "network": "open",'
+            b'{"request": "start", "image": "d", "user": "r", "network": "none",'
             b' "identity": "mapped", "uidmap": ["0:0:1"]}',
             "uidmap",
         ),

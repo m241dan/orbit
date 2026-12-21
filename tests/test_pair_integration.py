@@ -120,7 +120,7 @@ STEP = IntegrationStep("client", ("npm", "test"), {})
 CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (SERVICE,), (STEP,))
 PAIR = TaskPair("p1", "api", API, CLIENT, "k1", "working", 0, 0)
 ESCALATED = TaskPair("p2", "api", TaskRef("api", "s1", "2"), CLIENT, "k2", "escalated", 0, 0)
-SPEC = ContainerSpec("sha256:slice", "root", (), {}, "none", None, None, {})
+SPEC = ContainerSpec("sha256:slice", "root", (), {}, "none", None, {})
 
 
 @dataclass(frozen=True, eq=False)

@@ -73,7 +73,7 @@ def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
     """The container of ``parts``' turn: a turn's, never reaching the test Podman, from their
     image, as the mapped user, with their variables and ``HOME`` :data:`AGENT_HOME`, their binds
     and home files, on the turn's workspace's run network alone, labelled as :func:`label_turn`
-    says, limited to their memory and no CPUs."""
+    says, limited to their memory."""
     return ContainerSpec(
         image=parts.image,
         user=TURN_USER,
@@ -81,7 +81,6 @@ def build_turn_spec(parts: TurnSpecParts) -> ContainerSpec:
         env={**parts.env, "HOME": AGENT_HOME},
         network=RunNetwork(parts.turn.workspace_id),
         memory=parts.memory,
-        cpus=None,
         labels=label_turn(parts.turn),
         identity="mapped",
         home_files=dict(parts.home_files),

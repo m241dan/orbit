@@ -58,7 +58,6 @@ async def test_a_mapped_containers_files_belong_to_the_tests_user_who_commits_th
         env={},
         network="none",
         memory=None,
-        cpus=None,
         labels={TEST_LABEL: test_podman.run_id},
         identity="mapped",
     )
