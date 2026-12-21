@@ -192,7 +192,7 @@ Run each with `npm --prefix web run <script>`:
 ## Setup and checks
 
 A fresh clone or worktree installs the packages with `npm --prefix web ci`.
-`tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen`,
+`tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen --compile-bytecode` and compiles `src` and `tests`, as a check's container drops what it writes,
 then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/package-lock.json`
 changes; in Orbit's habitat each worktree downloads its own Chromium, as its setup and its checks run
 in containers that share only the worktree. Orbit verifies the app with

@@ -1142,6 +1142,16 @@ def test_the_toolchain_runs_checks_on_the_python_uv_installs() -> None:
     assert any("uv python install 3.14" in run for run in stage_runs(body))
 
 
+def test_the_toolchain_compiles_its_pythons_library_as_no_check_can_write_there() -> None:
+    [install] = [
+        run
+        for run in stage_runs(named_stage(CONTAINERFILE, "toolchain").body)
+        if "uv python install" in run
+    ]
+    assert "-m compileall -q /opt/python" in install
+    assert "os.cpython-314.pyc" in install
+
+
 def test_the_final_stage_takes_only_orbits_bundle_from_another_stage() -> None:
     assert final_sources(CONTAINERFILE) == {"orbit-bundle"}
 

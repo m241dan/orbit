@@ -64,12 +64,16 @@ ENV PYTEST_XDIST_AUTO_NUM_WORKERS=4
 
 # The Python the checks run on: the build uv installs, which uv then makes each worktree's
 # environment on. It ran orbit's unit tests in 269 s where this image's own Python, built with a
-# shared library, took 446 s. It sits where the mapped user a check runs as reads it.
+# shared library, took 446 s. It sits where the mapped user a check runs as reads it but can't
+# write, so its library is compiled here: without that every Python process a check starts
+# compiles what it imports of it again, a third of the time importing orbit takes.
 # uv itself is only borrowed for this step: the checks' uv comes with orbit's tools.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
 ENV UV_PYTHON_PREFERENCE=only-managed
 RUN --mount=type=bind,from=ghcr.io/astral-sh/uv:0.13.0,source=/uv,target=/usr/local/bin/uv \
-    uv python install 3.14 && rm -rf /root/.cache/uv
+    uv python install 3.14 && rm -rf /root/.cache/uv \
+    && { "$(uv python find 3.14)" -m compileall -q /opt/python > /dev/null || true; } \
+    && test -n "$(find /opt/python -name os.cpython-314.pyc)"
 
 # podman-remote, the static build from Podman's releases, for the tests that need a real Podman:
 # pinned at the minor version of the Podman it talks to (the runner's quay.io/podman/stable), and
