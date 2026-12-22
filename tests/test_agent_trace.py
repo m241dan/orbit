@@ -45,7 +45,6 @@ from tests.agent_fakes import (
     Call,
     FakeHost,
     FakeTree,
-    PortedHost,
     Script,
     ScriptedLauncher,
     Steps,
@@ -72,7 +71,7 @@ from tests.waiting import eventually
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 
 
-class ServerHost(PortedHost):
+class ServerHost(FakeHost):
     """A host handling each call in the context it started in, as an MCP server handles its
     requests, rather than in the agent's, on a port of its own, so its contained turns'
     gateway can relay to it."""

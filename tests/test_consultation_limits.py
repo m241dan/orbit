@@ -59,6 +59,7 @@ from tests.agent_fakes import (
     session_for,
     snapshot_of,
     sole,
+    until_idle,
 )
 from tests.session_builders import opened, saved, store_with
 from tests.telemetry_helpers import Traced
@@ -410,6 +411,7 @@ async def holding_in(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, second_turn_ends())
+    await until_idle(session, PLANNER)
     return session, launcher
 
 

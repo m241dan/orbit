@@ -18,7 +18,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.turn_specs import TASK_LABEL
 from orbit.protocol import TurnEndReason
-from tests.agent_fakes import Call, PortedHost, board_of, checking, run, session_for
+from tests.agent_fakes import Call, FakeHost, board_of, checking, run, session_for
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates, PlacedSteps
 from tests.habitat_hosts import LINT, MIRROR, ON, TRACKED, built, tree_tracking
 
@@ -56,7 +56,7 @@ def hosting(
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         orbit_id=ORBIT_ID,
         verification=checking((LINT,), steps),
-        host=PortedHost(),
+        host=FakeHost(),
         mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, no_uploads),
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
         containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:l"),

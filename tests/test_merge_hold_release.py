@@ -22,6 +22,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     ACCEPTED,
     LINT,
+    NO_TREE,
     OWNER,
     QUEUED,
     FakeLock,
@@ -217,7 +218,7 @@ async def test_a_release_queued_read_only_lifts_a_hold_the_owner_started_since()
 
 
 async def test_release_hold_sent_read_only_without_sets_that_hold_merges_is_refused() -> None:
-    session, _, _ = session_for(owner=OWNER, lock=FakeLock(free=True))
+    session, _, _ = session_for(owner=OWNER, lock=FakeLock(free=True), tree=NO_TREE)
     await events_until(session, lambda event: isinstance(event, OwnershipOffered))
     refusal = await refusal_of(session, ReleaseHold())
     queued = commands_of(session).queued

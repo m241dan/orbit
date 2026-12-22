@@ -91,7 +91,7 @@ async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> 
     assert second.prompt == "Thanks."
     assert (
         first.tools == ROLES["planner"].granted_tools  # Habitats on, with the habitat's tools.
-        and first.cwd == "/src/project"
+        and first.cwd == "/state/checkouts/unregistered/checkout-1"
     )
     drafts = board(events)
     assert [(t.status, t.origin, t.task.prompt) for t in drafts] == [

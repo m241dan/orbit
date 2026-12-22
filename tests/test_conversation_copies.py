@@ -18,6 +18,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    NO_TREE,
     ROLES,
     START,
     Call,
@@ -51,7 +52,7 @@ def experimenting(store: FakeStore, copies: FakeCopies) -> tuple[WorkspaceHost, 
     then ``session-2`` and so on."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
-    host, launcher = build_host(roles=EXPERIMENTING, copies=copies, parts=parts)
+    host, launcher = build_host(roles=EXPERIMENTING, copies=copies, parts=parts, tree=NO_TREE)
     launcher.planner_turns = [chats] * 6
     return host, launcher
 
@@ -132,7 +133,7 @@ async def test_startup_removes_expired_and_unrecorded_copies_keeping_the_others(
 async def test_messaging_the_built_in_experimenter_starts_a_turn_in_a_copy() -> None:
     copies = FakeCopies()
     parts = {"store": FakeStore(), "clock": Ticks(), "new_id": lambda: "s"}
-    session, launcher = build_host(roles=ROLES, copies=copies, parts=parts)
+    session, launcher = build_host(roles=ROLES, copies=copies, parts=parts, tree=NO_TREE)
     launcher.planner_turns = [chats]
     await send(session, SendMessage(agent=EXPERIMENTER, text="Run it."))
     await events_until(session, idle(EXPERIMENTER))

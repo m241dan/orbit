@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.ports import Merge
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
@@ -16,7 +17,6 @@ from orbit.protocol import (
     AddWorkspace,
     CommandAccepted,
     DeleteBatch,
-    MergeResult,
     ResumeBatch,
     SendMessage,
     Session,
@@ -28,7 +28,7 @@ from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
 from tests.agent_fakes import (
     HELLO,
     Call,
-    Script,
+    FakeTree,
     ScriptedLauncher,
     attach_to,
     claims_done,
@@ -314,20 +314,20 @@ async def test_a_hub_task_giving_up_counts_failed_and_the_repository_moves_on() 
 
 async def test_a_hub_task_whose_merge_did_not_land_counts_failed_until_one_lands() -> None:
     hub, hub_launcher = batch_host("hub")
+    tree = None if hub.agents is None else hub.agents.tree
+    assert isinstance(tree, FakeTree)
+    tree.merges = [Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")]
     source = AgentSource()
     running = Running(source, hosts=(hub,))
 
-    def merging(*results: MergeResult) -> Script:
-        async def merges(call: Call) -> TurnEndReason:
-            snapshot = await running.snapshot("hub")
-            task_id = next(task.id for task in snapshot.tasks if task.status == "running")
-            for result in results:
-                await hub.outbox.put(TaskMerged(task_id=task_id, result=result))
-            return await claims_done(call)
+    async def conflicts_first(call: Call) -> TurnEndReason:
+        snapshot = await running.snapshot("hub")
+        task_id = next(task.id for task in snapshot.tasks if task.status == "running")
+        await hub.outbox.put(TaskMerged(task_id=task_id, result="conflict"))
+        return await claims_done(call)
 
-        return merges
-
-    hub_launcher.scripts = [merging("conflict"), merging("conflict", "merged")]
+    # The first task's merge conflicts; the second's is told conflicting, then lands.
+    hub_launcher.scripts = [claims_done, conflicts_first]
     await running.begin()
     await running.start(hub_spec("/src/one", handoffs=(HANDOFF, HANDOFF)))
     await started(running, source, "one")

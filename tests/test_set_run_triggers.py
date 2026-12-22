@@ -31,6 +31,7 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     ACCEPTED,
     LINT,
+    NO_TREE,
     TRIGGERS,
     WORKSPACE,
     FakeStore,
@@ -186,7 +187,7 @@ async def test_without_the_set_configured_no_set_runs() -> None:
 async def test_without_a_tree_no_set_runs_as_its_trigger_fires() -> None:
     steps = Steps(True, True)
     triggers = slow_trigger(on="task_finished", when={})
-    session, _, _ = session_for(claims_done, **with_slow(steps), triggers=triggers)
+    session, _, _ = session_for(claims_done, **with_slow(steps), triggers=triggers, tree=NO_TREE)
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     await settled()

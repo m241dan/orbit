@@ -31,7 +31,6 @@ from tests.agent_fakes import (
     Call,
     FakeCopies,
     FakeHost,
-    PortedHost,
     Stop,
     UnboundHost,
     events_until,
@@ -74,11 +73,11 @@ def gated(
     **parts: Any,
 ) -> WorkspaceHost:
     """The workspace ``w1`` opening with ``settings``, building with ``runtime``, its runs
-    reaching orbit, served by ``host``, a :class:`PortedHost` by default, through
+    reaching orbit, served by ``host``, a :class:`FakeHost` by default, through
     ``runtime``'s gateway, told what they may reach as ``settings`` say; the other ``parts``
     go to :func:`opening`, its control plane traced with their ``telemetry`` too, if given."""
     gateway = GatewayLink(runtime, "orbit", "w1", GatewayPolicy(settings, None, "tok"))
-    serving = PortedHost() if host is None else host
+    serving = FakeHost() if host is None else host
     session, _, _ = opening(
         runtime, PlacedSteps(), habitats=settings, gateway=gateway, host=serving, **parts
     )

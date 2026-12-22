@@ -195,7 +195,7 @@ class FullDisk:
 async def full_disk(tmp_path: Path) -> AsyncIterator[FullDisk]:
     state = tmp_path / "state"
     store = await open_view(state, tmp_path)
-    await store.save_habitat(prove_habitat(store.workspace_id, None, ()))
+    await store.save_habitat(prove_habitat(store.workspace_id, None, ("Dockerfile",)))
     started = asyncio.Event()
     fallback = FallbackFiles(state, store.workspace_id, tmp_path / ".orbit")
     session, _, _ = session_for(waiting_agent(started), store=store, fallback=fallback)
@@ -838,6 +838,7 @@ async def test_resuming_while_the_turns_usage_still_fails_names_it() -> None:
     await send(session, SendMessage(agent=PLANNER, text="Plan it."))
     error = await halt_error(session)
     assert "saving the turns' usage" in error.message
+    await eventually(lambda: not session._halt._halting)  # The turn stopped.
 
     refusal = (await outcome_of(session, ResumeStorage()))[-1].payload
     assert isinstance(refusal, CommandRefused) and "saving the turns' usage" in refusal.message

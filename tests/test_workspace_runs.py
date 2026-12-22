@@ -47,11 +47,12 @@ from orbit.protocol import (
     TurnFinished,
 )
 from tests.agent_fakes import (
+    NO_TREE,
     ROLES,
     Call,
+    FakeHost,
     FakeTempDirs,
     FakeTree,
-    PortedHost,
     Script,
     ScriptedLauncher,
     agents_for,
@@ -140,7 +141,7 @@ async def test_a_role_working_in_none_leaves_no_temporary_directory_when_cancell
         raise AssertionError("unreachable")
 
     temp_dirs = FakeTempDirs()
-    session, _, _ = session_for(endless, roles=sketcher("none"), temp_dirs=temp_dirs)
+    session, _, _ = session_for(endless, roles=sketcher("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     await send(session, AddTask(task=sketch()))
     await asyncio.wait_for(started.wait(), 5)
     assert (temp_dirs.made, temp_dirs.removed) == (["/tmp/orbit-1"], [])
@@ -156,7 +157,7 @@ async def test_a_task_whose_temporary_directory_cant_be_made_ends_in_error() -> 
     temp_dirs = FakeTempDirs()
     message = "Couldn't make a temporary directory: disk full"
     temp_dirs.failure = TempDirFailed(message)
-    session, _, launcher = session_for(roles=sketcher("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=sketcher("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     await send(session, AddTask(task=sketch()))
     events = await events_until(session, idle("sketch"))
     assert launcher.launches == []
@@ -311,7 +312,7 @@ def chat_in_none(
 
 async def test_a_planner_working_in_none_keeps_one_temporary_directory_until_closed() -> None:
     temp_dirs = FakeTempDirs()
-    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan it.")
     await plan(session, "And then?")
@@ -323,7 +324,7 @@ async def test_a_planner_working_in_none_keeps_one_temporary_directory_until_clo
 
 async def test_a_reset_removes_the_planners_temporary_directory_and_the_next_has_its_own() -> None:
     temp_dirs = FakeTempDirs()
-    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan it.")
     await reset(session)
@@ -338,7 +339,7 @@ async def test_a_reset_reads_the_planners_workspace_again() -> None:
     temp_dirs = FakeTempDirs()
     in_none = planning_in("none")[PLANNER]
     session, _, launcher = session_for(
-        root="/src/app", temp_dirs=temp_dirs, planner_role=lambda: in_none
+        root="/src/app", temp_dirs=temp_dirs, planner_role=lambda: in_none, tree=NO_TREE
     )
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan it.")
@@ -375,7 +376,7 @@ async def test_a_planners_snapshot_left_over_at_close_is_reported_not_raised() -
 
 async def test_a_cancelled_planner_turn_leaves_its_directory_to_the_next_until_closed() -> None:
     temp_dirs = FakeTempDirs()
-    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     launcher.planner_turns = [hangs, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan it."))
     await eventually(lambda: launcher.launches)
@@ -390,7 +391,7 @@ async def test_a_cancelled_planner_turn_leaves_its_directory_to_the_next_until_c
 
 async def test_a_failed_planner_turn_leaves_its_directory_to_the_next_until_closed() -> None:
     temp_dirs = FakeTempDirs()
-    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     launcher.planner_turns = [fails, chats]
     assert sole(await plan(session, "Plan it."), TurnFinished).reason == "error"
     assert temp_dirs.removed == []
@@ -404,7 +405,7 @@ async def test_a_planner_turn_whose_temporary_directory_cant_be_made_ends_in_err
     temp_dirs = FakeTempDirs()
     message = "Couldn't make a temporary directory: disk full"
     temp_dirs.failure = TempDirFailed(message)
-    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    session, _, launcher = session_for(roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE)
     launcher.planner_turns = [chats]
     events = await plan(session, "Plan it.")
     assert launcher.launches == []
@@ -489,7 +490,7 @@ def contained_with_habitats(runtime: FakeBuildRuntime) -> tuple[WorkspaceHost, S
         habitat_runtime=runtime,
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         verification=checking((LINT,), PlacedSteps()),
-        host=PortedHost(),
+        host=FakeHost(),
         mounts=RunMounts("w1", FakeCheckouts(), MIRROR, no_uploads),
         gateway=GatewayLink(runtime, "orbit", "w1"),
         containers=TurnContainers(FakeIdentityStates(), slices, "localhost/orbit-bootstrap:latest"),

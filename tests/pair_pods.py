@@ -21,7 +21,7 @@ from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing, find_first_fixed
 from orbit.protocol import TurnEndReason
-from tests.agent_fakes import Call, FakeStore, FakeTree, PortedHost, Script, checking
+from tests.agent_fakes import Call, FakeHost, FakeStore, FakeTree, Script, checking
 from tests.habitat_fakes import (
     Answer,
     Answers,
@@ -125,7 +125,7 @@ def pod_side_on(
         workspace_id,
         store=store,
         tree=tree,
-        host=PortedHost(),
+        host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), steps),
         mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, no_uploads, write_contract),

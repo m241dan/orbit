@@ -64,6 +64,7 @@ from tests.agent_fakes import (
     snapshot_of,
     sole,
     switcher_of,
+    until_idle,
 )
 from tests.session_builders import opened, saved, store_with
 from tests.telemetry_helpers import Traced, linked_to
@@ -620,6 +621,7 @@ async def test_a_switch_saves_the_consultations_left_pending_as_switched_away_fr
     launcher.planner_turns = [consults("Check W", "Check X", heard=[]), chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1", 2))  # The reply to "Check W" heard.
+    await until_idle(session, PLANNER)
     await opened(session, NewSession())
     await session.close()
 

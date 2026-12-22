@@ -99,10 +99,10 @@ async def test_a_turns_usage_is_saved_with_its_tasks_end_not_at_once() -> None:
     store = FakeStore()
     await ran(store, "one")
 
-    saved = [(r.tasks[0].status, r.tasks[0].usage) for r in store.saved]
-    assert ("running", Usage()) in saved
-    assert ("running", USAGE) not in saved
-    assert saved[-1] == ("completed", USAGE)
+    saved = [(r.tasks[0].status, r.tasks[0].usage, r.tasks[0].merge) for r in store.saved]
+    assert ("running", Usage(), None) in saved
+    assert ("running", USAGE, None) not in saved  # Saved first as its work landed.
+    assert saved[-1] == ("completed", USAGE, "merged")
 
 
 async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:

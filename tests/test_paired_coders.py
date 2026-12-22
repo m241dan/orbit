@@ -26,7 +26,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeStore, PortedHost, Script, checking
+from tests.agent_fakes import Call, FakeHost, FakeStore, Script, checking
 from tests.habitat_fakes import (
     SLICE_ID,
     FakeBuildRuntime,
@@ -332,7 +332,7 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
     return side(
         workspace_id,
         tree=tree,
-        host=PortedHost(),
+        host=FakeHost(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), mirror),
         verification=checking((LINT,), PlacedSteps()),
         mounts=RunMounts(workspace_id, FakeCheckouts(), mirror, no_uploads, write_contract),

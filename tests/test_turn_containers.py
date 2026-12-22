@@ -69,8 +69,8 @@ from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
     Call,
+    FakeHost,
     FakeTree,
-    PortedHost,
     ScriptedLauncher,
     agents_for,
     chats,
@@ -161,7 +161,7 @@ def make_contained(
     tree = FakeTree()
     agents, launcher = agents_for(
         *scripts,
-        host=PortedHost(),
+        host=FakeHost(),
         tree=tree,
         roles=roles,
         mounts=RunMounts(WORKSPACE, checkouts, MIRROR, uploads),

@@ -289,7 +289,10 @@ def super_every(every: int) -> dict[str, Trigger]:
 SCRIPTED_REVIEWERS = frozenset({REVIEWER})
 """The roles whose agents play the ``reviewers`` scripts of :class:`ScriptedLauncher`."""
 
-URL = "http://orbit.test/mcp"
+URL = "http://127.0.0.1:8123/mcp"
+"""Where :class:`FakeHost` serves: on a port of its own, as orbit's MCP host does, so a gateway
+can relay to it."""
+
 Call = Callable[..., Awaitable[Reply]]
 Script = Callable[[Call], Awaitable[TurnEndReason]]
 
@@ -324,24 +327,6 @@ class FakeHost:
     async def list_tools(self, token: str) -> ToolListing:
         """The tools the agent with ``token`` is listed."""
         return await self.lister(token)
-
-
-PORTED_URL = "http://127.0.0.1:8123/mcp"
-"""Where :class:`PortedHost` serves."""
-
-
-class PortedHost(FakeHost):
-    """A host serving at :data:`PORTED_URL`, where a gateway can relay to it, on a port of its
-    own."""
-
-    async def start(
-        self,
-        handler: CallHandler,
-        lister: ToolLister = list_every_tool,
-        is_issued: TokenCheck = is_never_issued,
-    ) -> str:
-        await super().start(handler, lister, is_issued)
-        return PORTED_URL
 
 
 class GatedHost(FakeHost):
@@ -1451,7 +1436,8 @@ def checks_for(
 
 def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
     """A desk publishing with ``publish``, whose agents play ``scripts``, one per launch, on
-    the habitat path, as :mod:`tests.habitat_path` describes it, unless ``options`` name their
+    the habitat path, as :mod:`tests.habitat_path` describes it, in the tree among ``options``
+    or a new :class:`FakeTree`, as :func:`plant_tree` says, unless ``options`` name their
     ``habitats``, as a test that sets them up itself, or opts out, does; the other ``options``
     go to :func:`agents_for`."""
     if "habitats" in options:
@@ -1460,9 +1446,10 @@ def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
         return AgentDesk(agents, publish)
     runtime = LocalRuntime()
     checkouts = HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
-    tree = options.get("tree")
-    housed = {} if tree is None else house_agents(WORKSPACE, runtime, checkouts, options)
-    agents, _ = agents_for(*scripts, **{**options, **housed})
+    in_tree = {**options, **plant_tree(options)}
+    tree = in_tree["tree"]
+    housed = {} if tree is None else house_agents(WORKSPACE, runtime, checkouts, in_tree)
+    agents, _ = agents_for(*scripts, **{**in_tree, **housed})
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE)
     record = prove_habitat(WORKSPACE, None, track_dockerfile(tree))
     desk.habitat_record = lambda: record
@@ -1491,9 +1478,12 @@ def session_for(
     :data:`LOCK_DECLINED_RETRY` after a decline.
 
     The other ``options`` go to :func:`agents_for`, and so to :class:`Agents`, such as
-    ``limits``, ``tree`` or ``roles`` (:data:`ROLES` unless given).
+    ``limits``, ``tree`` or ``roles`` (:data:`ROLES` unless given). On the habitat path its
+    agents work in their ``tree``, a new :class:`FakeTree` unless given, as :func:`plant_tree`
+    says, each turn housed in a container; :data:`NO_TREE` leaves them none.
     """
-    on_path = {**options, **place_on_habitat_path(options)}
+    in_tree = {**options, **plant_tree(options)}
+    on_path = {**in_tree, **place_on_habitat_path(in_tree)}
     given = {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
     agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
     checks, host_options = split_checking(given)
@@ -1526,9 +1516,34 @@ def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], d
     """The options for :func:`agents_for` and those for :class:`HostParts` that ``options``
     come to on the habitat path, as :func:`place_on_habitat_path` puts them there, for a
     builder that makes its host itself."""
-    on_path = {**options, **place_on_habitat_path(options)}
+    in_tree = {**options, **plant_tree(options)}
+    on_path = {**in_tree, **place_on_habitat_path(in_tree)}
     agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
     return agent_options, {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
+
+
+class NoTree:
+    """What a test names as its ``tree`` to have none: :data:`NO_TREE`."""
+
+
+NO_TREE = NoTree()
+"""The ``tree`` of a test whose host or desk has habitat checkouts but no tree, so nothing
+houses its agents and they work in directories on the machine: a shape orbit never builds, as
+it gives a repository a tree and refuses a plain directory's work, kept for the tests of the
+code that still serves it."""
+
+
+def plant_tree(options: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``tree`` option of a host or desk the shared factories build with ``options``:
+    nothing when they name its ``habitats``, as a test that sets them up itself does; else
+    their tree, a new :class:`FakeTree` when they name none, as orbit gives every workspace
+    whose agents it runs a tree, and no tree when they name :data:`NO_TREE`."""
+    if "habitats" in options:
+        return {}
+    given = options.get("tree")
+    if isinstance(given, NoTree):
+        return {"tree": None}
+    return {"tree": FakeTree() if given is None else given}
 
 
 def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -1537,7 +1552,9 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
     ``habitats``, as a test that sets them up itself, or opts out, does; else habitats on,
     their runtime and checkouts or the local stand-in runtime and checkouts that are only
     names, and a store, theirs or a fresh one, keeping the workspace's habitat proven, unless
-    it keeps one already, its tree, if a fake one, tracking the habitat's Dockerfile."""
+    it keeps one already, its tree, if a fake one, tracking the habitat's Dockerfile; and,
+    given a tree, as :func:`plant_tree` gives every host but one that names :data:`NO_TREE`,
+    the agent options that house its agents, as :func:`house_agents` makes them."""
     if "habitats" in options:
         return {}
     workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
@@ -1585,7 +1602,7 @@ def house_agents(
     of its own, and fetching pages with ``fetch_page``, refused, as orbit does with habitats
     on."""
     housed = {
-        "host": PortedHost(),
+        "host": FakeHost(),
         "mounts": RunMounts(
             workspace_id, checkouts.checkouts, checkouts.mirror, find_no_uploads, place_contract
         ),

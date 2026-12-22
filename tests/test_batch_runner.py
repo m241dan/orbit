@@ -409,6 +409,7 @@ async def test_a_batch_finishing_running_again_and_finishing_again_is_told_finis
     await running.until(lambda batch: batch.repos[0].state == "running")
     await running.end_auto("one", "phase_cap")
     await running.until(lambda batch: batch.state == "finished")
+    await eventually_awaited(lambda: _idle(running.host("one")))  # The first stage's turn over.
     await running.end_auto("one")
     await running.until(lambda batch: batch.repos[0].state == "running")
     await running.end_auto("one")

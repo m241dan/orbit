@@ -11,7 +11,7 @@ from orbit.agent.application.ports import TempDirFailed, TreeFailed
 from orbit.agent.application.role_workspace import NO_COPIES, place_for
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol import Event
-from tests.agent_fakes import FakeCopies, FakeTempDirs, FakeTree, desk_for
+from tests.agent_fakes import NO_TREE, FakeCopies, FakeTempDirs, FakeTree, desk_for
 from tests.habitat_path import LOCAL_HABITATS
 
 
@@ -128,7 +128,7 @@ async def test_a_temporary_directory_that_cant_be_made_fails_with_nothing_to_rem
 
 async def test_a_copy_role_works_in_a_fresh_copy_removed_after_its_run() -> None:
     copies = FakeCopies()
-    desk = desk_for(Places().publish, root="/src/app", copies=copies)
+    desk = desk_for(Places().publish, root="/src/app", copies=copies, tree=NO_TREE)
     async with place_for("copy", desk) as place:
         assert (place.root, copies.removed) == ("/copies/copy-1", [])
     assert copies.removed == ["/copies/copy-1"]

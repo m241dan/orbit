@@ -307,6 +307,9 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
     def state(status: str) -> TaskState:
         return TaskState(id="1", task=TaskSpec(prompt="one"), status=status)  # type: ignore[arg-type]
 
+    def landed(status: str) -> TaskState:
+        return state(status).model_copy(update={"merge": "merged", "commit": "c1"})
+
     run_events = events[events.index(BusyChanged(busy=True)) :]
     shown = [
         e
@@ -330,7 +333,8 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         VerificationStarted(task_id="1", step=0),
         steps("passed"),
         VerificationFinished(task_id="1", step=0, result="passed"),
-        TasksChanged(tasks=(state("completed"),)),
+        TaskChanged(task=landed("verifying")),
+        TasksChanged(tasks=(landed("completed"),)),
     ]
 
 
@@ -353,7 +357,7 @@ async def test_a_task_run_to_completion_carries_when_it_and_its_verification_ran
     snapshot = await snapshot_of(session)
     await session.close()
 
-    running, verifying = timed_changes(events)[-2:]
+    running, verifying, _landed = timed_changes(events)[-3:]
     completed = [e for e in events if isinstance(e, TasksChanged)][-1].tasks[-1]
     started, verify_started, ended = (
         running.started_at,
@@ -469,6 +473,13 @@ def file_step(path: Path, name: str) -> VerificationStep:
     return VerificationStep(name=name, command=(sys.executable, "-c", code))
 
 
+def tree_at(path: Path) -> FakeTree:
+    """A coder tree at ``path``, a directory that exists, where real steps can run."""
+    tree = FakeTree()
+    tree.path = str(path)
+    return tree
+
+
 def step_fixer(root: Path) -> Callable[[Call], Awaitable[TurnEndReason]]:
     """An agent that fixes whichever step orbit says failed by creating its file."""
     prefix = "Fix the failed verification step: "
@@ -491,6 +502,7 @@ async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -
         step_fixer(tmp_path),
         verification=checking(steps, build_step_runner(ContainerSpawner(runtime))),
         habitat_runtime=runtime,
+        tree=tree_at(tmp_path),
     )
     events = await asyncio.wait_for(run(session), 10)
 
@@ -513,6 +525,7 @@ async def test_verification_stops_at_the_first_failing_step(tmp_path: Path) -> N
         ),
         limits=Limits(max_attempts=1),
         habitat_runtime=runtime,
+        tree=tree_at(tmp_path),
     )
     events = await asyncio.wait_for(run(session), 10)
     assert {e.step for e in events if isinstance(e, VerificationFinished)} == {0}
@@ -864,7 +877,8 @@ async def test_a_task_whose_tree_cant_be_readied_ends_in_error_saying_why() -> N
 
 
 async def test_a_task_whose_host_wont_start_ends_in_error_as_its_agent_failing() -> None:
-    session, _, launcher = session_for(claims_done, host=FailingHost())
+    # The first start is the gateway's, as the session opens its habitat; the second the task's.
+    session, _, launcher = session_for(claims_done, host=FailingHost(failures=2))
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
     message = "Orbit's MCP server failed to start."
     assert launcher.launches == []

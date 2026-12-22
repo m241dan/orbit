@@ -48,9 +48,9 @@ from tests.agent_fakes import (
     ROLES,
     START,
     Call,
+    FakeHost,
     FakeStore,
     FakeTree,
-    PortedHost,
     Script,
     ScriptedLauncher,
     Source,
@@ -140,7 +140,7 @@ def paused(event: Event) -> bool:
 
 async def test_the_work_lane_waits_out_claudes_pause_with_a_task_on_another_runtime_next() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     roles = {**ROLES, "drafter": DRAFTER}
     session, claude = limited(fake, waits, claims_done, roles=roles)
     await run(session, TaskSpec(prompt="Code it."), TaskSpec(prompt="Draft it.", role="drafter"))
@@ -158,7 +158,7 @@ async def test_the_work_lane_waits_out_claudes_pause_with_a_task_on_another_runt
 
 async def test_the_review_lane_runs_another_runtimes_review_in_a_pause_and_claudes_after() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     roles = {**ROLES, STYLE_REVIEWER: ROLES[STYLE_REVIEWER].model_copy(update={"runtime": FAKE})}
     reviewers = (claims_done, claims_done)  # The skipped review, then the restarted coder's.
     options = {"reviewers": reviewers, "tree": FakeTree(), "review": True, "roles": roles}
@@ -199,7 +199,7 @@ async def test_a_limit_on_another_runtime_isnt_timed_by_claudes_usage() -> None:
     waits = Waits()
     shown = START + timedelta(hours=2)
     usage = Source(UsageReport((UsageLimit(label="Session", percent=100, resets_at=shown),)))
-    fake = ScriptedLauncher(PortedHost(), errs)
+    fake = ScriptedLauncher(FakeHost(), errs)
     fake.turn_errors.append(QUOTA)
     fake.failures[QUOTA] = Failure("usage_limit")
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": FAKE})}
@@ -223,7 +223,7 @@ async def test_a_limit_on_another_runtime_isnt_timed_by_claudes_usage() -> None:
 
 
 async def test_an_agent_on_another_runtime_finishing_leaves_claudes_backoff_going() -> None:
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     roles = {**ROLES, "drafter": DRAFTER}
     options: dict[str, Any] = {"host": fake.host, "roles": roles, "launchers": {FAKE: fake}}
     session, _, claude = session_for(errs, errs, pause=Waits().pause, **options)
@@ -335,7 +335,7 @@ async def test_a_queued_review_run_again_after_an_outage_is_told_what_landed_by_
 
 async def test_a_lane_runs_another_runtimes_task_while_its_review_paused_claude() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     roles = {**ROLES, STYLE_REVIEWER: ROLES[STYLE_REVIEWER].model_copy(update={"runtime": FAKE})}
     options: dict[str, Any] = {"host": fake.host, "launchers": {FAKE: fake}, "roles": roles}
     session, claude = reviewing(waits, errs, claims_done, **options)
@@ -384,7 +384,7 @@ async def test_a_run_for_the_user_replaces_a_lanes_pause_and_runs_the_review_it_
 
 async def test_a_second_runtime_hitting_its_limit_keeps_the_first_pause_and_waits_it_out() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), errs, claims_done, claims_done)
+    fake = ScriptedLauncher(FakeHost(), errs, claims_done, claims_done)
     fake.turn_errors.append(QUOTA)
     fake.failures[QUOTA] = Failure("usage_limit")
     roles = {**ROLES, STYLE_REVIEWER: ROLES[STYLE_REVIEWER].model_copy(update={"runtime": FAKE})}
@@ -433,7 +433,7 @@ async def wake_in_the_pause(session: WorkspaceHost, task: TaskSpec) -> None:
 
 async def test_a_wake_in_a_reviews_pause_runs_work_on_another_runtime() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     session, _ = paused_by_a_review(waits, fake)
     await wake_in_the_pause(session, TaskSpec(prompt="Draft it.", role="drafter"))
     await events_until(session, idle())
@@ -445,7 +445,7 @@ async def test_a_wake_in_a_reviews_pause_runs_work_on_another_runtime() -> None:
 
 async def test_a_wake_in_a_reviews_pause_with_claude_work_next_runs_it_once_it_ends() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost())
+    fake = ScriptedLauncher(FakeHost())
     session, claude = paused_by_a_review(waits, fake, claims_done)
     await wake_in_the_pause(session, TaskSpec(prompt="Code it."))
     assert roles_of(claude) == [REVIEWER]
@@ -461,7 +461,7 @@ async def test_a_wake_in_a_reviews_pause_with_claude_work_next_runs_it_once_it_e
 
 async def test_a_wake_in_a_reviews_pause_runs_work_up_to_claude_work_and_the_rest_after() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), claims_done)
+    fake = ScriptedLauncher(FakeHost(), claims_done)
     session, claude = paused_by_a_review(waits, fake, claims_done)
     await send(session, AddTask(task=TaskSpec(prompt="Draft it.", role="drafter")))
     await wake_in_the_pause(session, TaskSpec(prompt="Code it."))
@@ -479,7 +479,7 @@ async def test_a_wake_in_a_reviews_pause_runs_work_up_to_claude_work_and_the_res
 
 async def test_a_hold_in_a_reviews_pause_cancels_the_pause_and_keeps_the_work_held() -> None:
     waits = Waits()
-    session, claude = paused_by_a_review(waits, ScriptedLauncher(PortedHost()), claims_done)
+    session, claude = paused_by_a_review(waits, ScriptedLauncher(FakeHost()), claims_done)
     await wake_in_the_pause(session, TaskSpec(prompt="Code it."))
     turns_of(session).hold()
     held = await events_until(session, idle("review"))
@@ -499,7 +499,7 @@ async def test_a_hold_in_a_reviews_pause_cancels_the_pause_and_keeps_the_work_he
 async def test_a_lanes_pause_ending_while_halted_starts_the_work_once_the_halt_lifts() -> None:
     waits, store = Waits(), FakeStore()
     session, claude = paused_by_a_review(
-        waits, ScriptedLauncher(PortedHost()), claims_done, store=store
+        waits, ScriptedLauncher(FakeHost()), claims_done, store=store
     )
     await wake_in_the_pause(session, TaskSpec(prompt="Code it."))
     store.append_failure = "disk full"
@@ -530,7 +530,7 @@ def paused_on(runtime: str) -> Stop:
 
 async def test_the_work_lanes_own_limit_replaces_a_reviews_pause_and_restarts_the_work() -> None:
     waits = Waits()
-    fake = ScriptedLauncher(PortedHost(), errs, claims_done)
+    fake = ScriptedLauncher(FakeHost(), errs, claims_done)
     fake.turn_errors.append(QUOTA)
     fake.failures[QUOTA] = Failure("usage_limit")
     session, _ = paused_by_a_review(waits, fake)

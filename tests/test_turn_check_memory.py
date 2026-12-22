@@ -18,7 +18,7 @@ from orbit.agent.domain.turn_specs import TASK_LABEL
 from orbit.protocol import TurnEndReason
 from tests.agent_fakes import (
     Call,
-    PortedHost,
+    FakeHost,
     board_of,
     checking,
     desk_of,
@@ -70,7 +70,7 @@ def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCode
         habitat_runtime=runtime,
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         verification=checking((LINT,), steps),
-        host=PortedHost(),
+        host=FakeHost(),
         mounts=RunMounts(WORKSPACE, FakeCheckouts(), MIRROR, no_uploads),
         gateway=GatewayLink(runtime, "orbit", WORKSPACE),
         containers=TurnContainers(FakeIdentityStates(), slices, BOOTSTRAP_IMAGE),

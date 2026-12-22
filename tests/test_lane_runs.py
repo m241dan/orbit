@@ -46,6 +46,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
+    NO_TREE,
     OWNER,
     ROLES,
     WORKSPACE,
@@ -184,7 +185,9 @@ async def test_a_coder_task_waits_for_ctrl_r_while_a_lane_of_its_own_runs_by_its
 
 
 async def test_a_task_in_a_lane_of_its_own_runs_in_place_without_a_tree() -> None:
-    session, _, launcher = session_for(claims_done, roles=WITH_SECURITY, root="/src/app")
+    session, _, launcher = session_for(
+        claims_done, roles=WITH_SECURITY, root="/src/app", tree=NO_TREE
+    )
     await send(session, AddTask(task=audit()))
     await events_until(session, idle("security"))
     [launch] = launcher.launches

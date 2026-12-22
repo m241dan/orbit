@@ -26,6 +26,7 @@ from orbit.protocol import (
 )
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
+    NO_TREE,
     ROLES,
     STEP,
     Call,
@@ -290,7 +291,7 @@ async def test_listening_first_after_close_doesnt_start_the_background(
 async def test_without_a_tree_tasks_work_in_the_workspaces_directory() -> None:
     steps = Steps(True)
     session, _, launcher = session_for(
-        adds_the_flag, verification=verified(steps), root="/src/project"
+        adds_the_flag, verification=verified(steps), root="/src/project", tree=NO_TREE
     )
     await asyncio.wait_for(run(session), 5)
     assert launcher.launches[0].cwd == "/src/project"

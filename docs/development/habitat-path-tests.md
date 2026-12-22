@@ -49,9 +49,15 @@ test names `habitats` itself:
   the slice `local`, detected from the tree as it stands, so nothing builds as a host opens; a
   fake tree tracks a root `Dockerfile` at its base, as a repository whose habitat is proven
   does, and a fake tree's commit that names no files tracks what its base does;
-- for agents working in a tree, as orbit houses only those: each turn in a container, each run's
-  workspace made from checkouts of the mirror, the gateway reaching orbit from a host on a port
-  of its own (`PortedHost`), and `fetch_page`, which refuses every page.
+- a tree, the test's or a fresh `FakeTree`, as orbit gives every workspace whose agents it runs
+  one, and with it each turn in a container, each run's workspace made from checkouts of the
+  mirror, the gateway reaching orbit from a host on a port of its own (`FakeHost`, at `URL`),
+  and `fetch_page`, which refuses every page.
+
+A test of the code that still serves a host with habitat checkouts and no tree, a shape orbit
+never builds, names `tree=NO_TREE`: nothing houses its agents, and they work in directories on
+the machine (the workspace's root, `FakeTempDirs`, `FakeCopies`). A test that runs real commands
+in the coder's tree gives a `FakeTree` whose `path` exists.
 
 A test waits for the habitat's detection, with `counted_on`, before it runs a set or arms a tree
 failure meant for later. A test that names `habitats` itself builds the rest of the habitat path
