@@ -35,9 +35,13 @@ class _NoLog:
     def max_seq(self) -> int:
         return 0
 
+    async def append(self, session_id: str, envelopes: Sequence[Any]) -> None:
+        """Keep nothing of what the writer hands over once a round ends."""
+
 
 def _outbox() -> Outbox:
-    """An outbox that stamps and never writes: its log's writer is woken and never runs."""
+    """An outbox that stamps and keeps nothing: its log takes what the writer hands it and drops
+    it."""
     storage = StorageSettings(tool_output_kb=0, session_log_mb=0)
     overflow = Overflow(cast(Any, None), lambda error: None)
     return Outbox(lambda: "a", cast(Any, _NoLog()), storage, overflow)
