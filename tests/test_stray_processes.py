@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.desk import Agents
 from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -24,7 +24,7 @@ from orbit.agent.domain.stray_processes import (
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.processes import TAGS_VARIABLE
 from orbit.protocol import Event, Settings, TaskSpec, TurnEndReason
-from tests.agent_fakes import Call, agents_for, claims_done
+from tests.agent_fakes import RUN_PLACE, Call, agents_for, build_desk, claims_done
 from tests.scanner_fakes import FakeContainerScanner
 from tests.spawner_fakes import RecordingSpawner, spawn_here
 
@@ -55,14 +55,13 @@ async def asks_twice(call: Call) -> TurnEndReason:
 
 
 async def finished_run(**options: Any) -> AgentRun:
-    """A coder's run, finished, whose one turn started in the container ``c1`` and whose agent
+    """A coder's run, finished, whose one turn ran in the container ``local-1`` and whose agent
     fetches its task twice; ``options`` go to :class:`Agents`."""
-    agents, _ = agents_for(asks_twice, **options)
+    desk, _ = build_desk(ignore, asks_twice, **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
-    agent_run.start_turn("c1")
-    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
     return agent_run
 
 
@@ -74,12 +73,15 @@ async def check_after_run(*scans: ProcessScan) -> ProcessCheck:
 
 async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
     tags = iter(["tag-1", "tag-2"])
-    agents, launcher = agents_for(claims_done, claims_done, new_process_tag=lambda: next(tags))
+    desk, launcher = build_desk(
+        ignore, claims_done, claims_done, new_process_tag=lambda: next(tags)
+    )
     tasks = Tasks(TaskBoard(), ignore)
-    desk = AgentDesk(agents, ignore)
     for prompt in ("a", "b"):
         task_id = tasks.board.add(TaskSpec(prompt=prompt))
-        await asyncio.wait_for(AgentRun(task_id, tasks, None, desk).run(None, "."), 5)
+        await asyncio.wait_for(
+            AgentRun(task_id, tasks, None, desk).run(None, ".", place=RUN_PLACE), 5
+        )
 
     assert [launch.process_tag for launch in launcher.launches] == ["tag-1", "tag-2"]
 
@@ -87,8 +89,7 @@ async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
 async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environment(
     tmp_path: Path,
 ) -> None:
-    agents, _ = agents_for(new_process_tag=lambda: "tag-7")
-    desk = AgentDesk(agents, ignore)
+    desk, _ = build_desk(ignore, new_process_tag=lambda: "tag-7")
     coder = desk.open(Unanswered(), "coder", "1")
     launched = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
     launch = replace(launched, place=ContainerPlace("c1", str(tmp_path)))
@@ -117,7 +118,7 @@ def test_agents_make_a_fresh_tag_for_each_launch() -> None:
 async def test_the_baseline_is_taken_at_the_first_get_task_only() -> None:
     scanner = FakeContainerScanner(RUNTIME)
     await finished_run(container_scanner=scanner)
-    assert scanner.scanned == ["c1"]
+    assert scanner.scanned == ["local-1"]
 
 
 async def test_the_baseline_processes_alone_are_clear() -> None:
@@ -147,11 +148,11 @@ async def never_asks(call: Call) -> TurnEndReason:
 
 
 async def test_without_a_get_task_the_processes_are_unknown() -> None:
-    agents, _ = agents_for(never_asks, container_scanner=FakeContainerScanner(RUNTIME))
+    desk, _ = build_desk(ignore, never_asks, container_scanner=FakeContainerScanner(RUNTIME))
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
-    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
     assert await agent_run._run_window.check_processes() == "unknown"
 
 
@@ -164,14 +165,13 @@ async def reports_then_finishes(call: Call) -> TurnEndReason:
 
 
 async def contained_run(**options: Any) -> AgentRun:
-    """A coder's run, finished, whose one turn started in the container ``c1`` and whose agent
+    """A coder's run, finished, whose one turn ran in the container ``local-1`` and whose agent
     reports progress before fetching its task; ``options`` go to :class:`Agents`."""
-    agents, _ = agents_for(reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
+    desk, _ = build_desk(ignore, reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, ignore))
-    agent_run.start_turn("c1")
-    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
     return agent_run
 
 
@@ -179,8 +179,8 @@ async def test_a_turns_baseline_is_taken_in_its_container_at_its_first_orbit_cal
     scanner = FakeContainerScanner(RUNTIME, RUNTIME | {BUILD})
     agent_run = await contained_run(container_scanner=scanner)
 
-    assert scanner.containers == ["c1"]
-    assert scanner.scanned == ["c1"]
+    assert scanner.containers == ["local-1"]
+    assert scanner.scanned == ["local-1"]
     assert await agent_run._run_window.check_processes() == "strays"
 
 

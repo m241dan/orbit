@@ -10,7 +10,6 @@ import pytest
 from orbit.agent.api import Verification
 from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ContainerScanner, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -19,7 +18,14 @@ from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.stray_processes import UNSCANNED
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import STEP, FakeHost, Steps, agents_for, local_step_images
+from tests.agent_fakes import (
+    RUN_PLACE,
+    STEP,
+    FakeHost,
+    Steps,
+    build_desk,
+    local_step_images,
+)
 from tests.claim_fakes import (
     BUILD,
     EDIT,
@@ -59,7 +65,8 @@ async def reuses_of(
     watch = Watch()
     host = FakeHost()
     launcher = FedLauncher(host, script, watch)
-    agents, _ = agents_for(
+    desk, _ = build_desk(
+        ignore,
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: launcher},
@@ -70,9 +77,8 @@ async def reuses_of(
     tasks = Tasks(board, ignore)
     verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
     verifier.images = local_step_images()
-    run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
-    run.start_turn("c1")
-    await asyncio.wait_for(run.run(None, "."), 10)
+    run = watch.run = AgentRun(task_id, tasks, verifier, desk)
+    await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 10)
     return verifier.reuses
 
 
@@ -314,7 +320,8 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
         return "completed"
 
     host = FakeHost()
-    agents, _ = agents_for(
+    desk, _ = build_desk(
+        ignore,
         host=host,
         task_checks=(STEP,),
         launchers={CLAUDE: FedLauncher(host, claims, watch)},
@@ -325,9 +332,8 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
     tasks = Tasks(board, ignore)
     verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore, None)
     verifier.images = local_step_images()
-    run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
-    run.start_turn("c1")
-    running = asyncio.create_task(run.run(None, "."))
+    run = watch.run = AgentRun(task_id, tasks, verifier, desk)
+    running = asyncio.create_task(run.run(None, ".", place=RUN_PLACE))
     await eventually(watch.waiting, poll=0)
 
     running.cancel()

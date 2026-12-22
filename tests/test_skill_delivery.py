@@ -13,7 +13,6 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.agent_trace import AgentProcess
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.domain.layers import PACKAGE
@@ -36,8 +35,8 @@ from tests.agent_fakes import (
     ROLES,
     Call,
     Script,
-    agents_for,
     board_of,
+    build_desk,
     chats,
     claims_done,
     events_until,
@@ -390,8 +389,7 @@ SECURITY = {"skill": "security", "file": "SKILL.md"}
 
 
 async def test_a_read_from_an_agent_whose_process_isnt_traced_is_still_answered() -> None:
-    agents, _ = agents_for(skill_library=LIBRARY)
-    desk = AgentDesk(agents, ignored)
+    desk, _ = build_desk(ignored, skill_library=LIBRARY)
 
     class Reader:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
@@ -402,8 +400,8 @@ async def test_a_read_from_an_agent_whose_process_isnt_traced_is_still_answered(
 
 
 async def test_a_read_for_an_agent_not_yet_opened_is_still_answered() -> None:
-    agents, _ = agents_for(skill_library=LIBRARY)
-    read_skill = AgentDesk(agents, ignored).tools(CODER, None)[READ_SKILL]
+    desk, _ = build_desk(ignored, skill_library=LIBRARY)
+    read_skill = desk.tools(CODER, None)[READ_SKILL]
     assert await read_skill(SECURITY) == Reply("security's SKILL.md")
 
 

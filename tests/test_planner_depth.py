@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.domain.depth_notes import DepthNotes
 from orbit.agent.domain.roles import Role, word_depth_note
@@ -45,7 +44,7 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     chats,
     claims_done,
     events_until,
@@ -154,8 +153,7 @@ async def test_a_coder_is_told_no_depth() -> None:
 
 
 async def test_a_reviewer_is_told_no_depth() -> None:
-    agents, _ = agents_for(planner_depths=DEPTHS)
-    desk = AgentDesk(agents, ignore)
+    desk, _ = build_desk(ignore, planner_depths=DEPTHS)
     reviewer = desk.open(Unanswered(), REVIEWER, "1")
     launch = await desk.launch(reviewer, "Review.", Settings(), ".")
     await desk.stop()

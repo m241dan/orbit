@@ -11,12 +11,12 @@ from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import ContainerPlace, RuntimeFailed, StartedContainer
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
@@ -30,7 +30,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeTree, agents_for
+from tests.agent_fakes import FakeHost, FakeTree, build_desk
 from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
@@ -44,6 +44,8 @@ from tests.waiting import eventually
 REBUILT_HABITAT = "sha256:habitat-2"
 REBUILT_SLICE = "sha256:slice-2"
 CHECKOUT = "/state/checkouts/w1/coder"
+PLACE = RunPlace(CHECKOUT, CHECKOUT, ())
+"""Where the task's agent works: in the coder's checkout."""
 CHECKS = (LINT, TESTS)
 
 
@@ -148,7 +150,8 @@ def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
 
     watch = Watch()
     host = FakeHost()
-    agents, _ = agents_for(
+    desk, _ = build_desk(
+        ignore,
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
@@ -158,7 +161,7 @@ def task_run(steps: PlacedSteps, site: ContainerSite) -> AgentRun:
     tasks = Tasks(board, ignore)
     verifier = Verifier(Verification(steps, edits_nothing), lambda: CHECKS, tasks, ignore)
     verifier.images = StepImages(site)
-    run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, ignore))
+    run = watch.run = AgentRun(task_id, tasks, verifier, desk)
     return run
 
 
@@ -184,7 +187,7 @@ async def test_a_verification_keeps_its_slice_as_a_rebuild_between_its_steps_sup
     builder = await proven_builder(runtime, held)
     steps = GatedAfterLint(runtime)
     running = asyncio.ensure_future(
-        task_run(steps, site_of(runtime, builder, held)).run("base", CHECKOUT)
+        task_run(steps, site_of(runtime, builder, held)).run("base", CHECKOUT, place=PLACE)
     )
     await asyncio.wait_for(runtime.waiting.wait(), 10)
 
@@ -203,7 +206,7 @@ async def test_a_slice_a_finished_run_held_goes_with_the_next_removal() -> None:
     builder = await proven_builder(runtime, held)
     steps = GatedAfterLint(runtime)
     running = asyncio.ensure_future(
-        task_run(steps, site_of(runtime, builder, held)).run("base", CHECKOUT)
+        task_run(steps, site_of(runtime, builder, held)).run("base", CHECKOUT, place=PLACE)
     )
     await asyncio.wait_for(runtime.waiting.wait(), 10)
     rebuilt_on_new_images(runtime)

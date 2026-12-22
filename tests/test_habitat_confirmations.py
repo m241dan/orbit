@@ -42,7 +42,7 @@ from tests.habitat_hosts import builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
 
 CONFIRM_HOST = ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",))
-COPY = "/copies/copy-1"
+COPY = "/state/checkouts/w1/copy-1"
 
 
 def _answers(event: Event) -> bool:

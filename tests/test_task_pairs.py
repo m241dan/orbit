@@ -23,6 +23,7 @@ from orbit.agent.domain.roles import disabled_note
 from orbit.agent.domain.run_images import refuse_work
 from orbit.protocol import (
     CODER,
+    HABITAT_BUILDER,
     INTERNAL,
     INVALID,
     NOT_CONFIGURED,
@@ -63,9 +64,11 @@ from tests.agent_fakes import (
     attach_to,
     board_of,
     connect,
+    gives_up,
     of_type,
 )
 from tests.connection_helpers import joined, received, say, until
+from tests.habitat_fakes import FakeBuildRuntime
 from tests.habitat_hosts import detection_of
 from tests.pair_fakes import (
     CONTRACT,
@@ -446,13 +449,16 @@ async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
 
 
 async def test_a_proposer_whose_own_habitat_isnt_proven_is_refused() -> None:
-    # No runtime, so nothing builds the habitat as the side opens.
-    unproven = side("api", habitat=habitat_of("api", proven=False), habitat_runtime=None)
+    # Its build fails as the side opens, and its builder, asked to fix it, gives up.
+    failing = FakeBuildRuntime("The base image couldn't be pulled.")
+    unproven = side("api", habitat=habitat_of("api", proven=False), habitat_runtime=failing)
+    unproven.launcher.scripts = [gives_up]
 
     paired = await pairing(api=unproven)
 
     assert paired.replies == [Reply(word_proposal_refusal(HABITAT_UNPROVEN, "api"), is_error=True)]
-    assert board_of(paired.api.host).tasks == ()
+    # The builder's own task to fix the habitat, and no draft.
+    assert [state.task.role for state in board_of(paired.api.host).tasks] == [HABITAT_BUILDER]
     assert board_of(paired.client.host).tasks == ()
     await paired.close()
 

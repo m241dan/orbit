@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-22
+
+- The tests' desks, runs and hosts are built as orbit builds a repository's, down to the ones a test assembled by hand ([Tests on the habitat path](development/habitat-path-tests.md)). `build_desk` in `tests/agent_fakes.py` gives a desk and its launcher housed at a run site, and the tests that made an `AgentDesk` from `agents_for` themselves now call it; a test that starts an `AgentRun` gives it a place (`RUN_PLACE`), so its turn runs in a container; a host a test gives its own `habitats`, tree, runtime and checkouts houses its agents too; the housed agents make their copies with `TreeCopies`; and the tests that wanted an unproven habitat give their host a runtime whose builds fail in place of none. Three options name the shapes orbit never builds, for the tests of the code that still serves them: `tree=NO_TREE`, `mounts=NO_MOUNTS`, which replaces the `unhoused()` helpers, and `containers=None`. The tests entering `role_workspace`'s `_enter_directory` went from 308 in 35 files to 40 in 9, and those whose turn the desk ran outside a container from 411 in 44 files to 33 in 8: what is left is the tests of those paths themselves.
+
 ## 2026-12-21
 
 - The tests' shared factories (`session_for`, `desk_for`, `build_host` and the builders on `split_on_habitat_path`) give a host or desk a tree when the test names none, a fresh `FakeTree`, and so house its agents' turns in containers of the stand-in runtime, as orbit wires every repository ([Tests on the habitat path](development/habitat-path-tests.md)). Until now a test that named no tree got habitat checkouts but no tree, mounts or containers, a shape orbit never builds, and its agents ran uncontained in the workspace's root. A test of the code that still serves that shape names `tree=NO_TREE`. `FakeHost` serves on a port, as the MCP host does, and `PortedHost` is folded into it.

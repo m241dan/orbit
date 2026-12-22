@@ -7,7 +7,7 @@ blocked, and lands alone; with habitats off, with a change to another Dockerfile
 Dockerfile only the checkout's config names, the work lands as it would."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
@@ -32,6 +32,7 @@ from orbit.agent.domain.habitats import (
     HABITAT_CONFIG_REFUSAL,
     HABITAT_DOCKERFILE_REFUSAL,
     HabitatOrigin,
+    HabitatRecord,
     LandingChange,
     start_habitat,
 )
@@ -53,8 +54,8 @@ from tests.agent_fakes import (
     verifier_of,
 )
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
-from tests.habitat_hosts import ON
 from tests.history_tree import ROOT, HistoryTree
+from tests.local_runtime import LOCAL_SLICE_ID
 from tests.merge_hold_helpers import NO_REVIEW
 from tests.waiting import eventually
 
@@ -135,6 +136,12 @@ async def habitat_rebuilds(
     return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, config))
 
 
+def prove_origin(origin: HabitatOrigin) -> HabitatRecord:
+    """``w1``'s habitat from ``origin``, proven, as the habitat of a workspace whose coder
+    works is."""
+    return replace(start_habitat("w1", origin, ()), state="proven", slice_digest=LOCAL_SLICE_ID)
+
+
 async def landing(
     *changes: tuple[str, ...],
     habitats: bool = True,
@@ -154,7 +161,11 @@ async def landing(
     count = len(changes) if queued is None else queued
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(count)]
     desk = desk_for(
-        seen, *([claims_done] * len(changes)), tree=tree, triggers=NO_REVIEW, habitats=ON
+        seen,
+        *([claims_done] * len(changes)),
+        tree=tree,
+        triggers=NO_REVIEW,
+        habitat_record=lambda: prove_origin(origin),
     )
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(

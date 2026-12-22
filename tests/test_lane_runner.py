@@ -11,6 +11,7 @@ from collections.abc import Collection
 import pytest
 
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.lane_runner import (
     LaneParts,
     LaneRunner,
@@ -49,7 +50,8 @@ from tests.agent_fakes import (
     claims_done,
     desk_for,
 )
-from tests.habitat_path import LOCAL_HABITATS
+from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_path import LOCAL_MIRROR
 from tests.lane_fakes import WITH_SECURITY, Gate, audit, no_work, running
 from tests.waiting import eventually
 
@@ -88,6 +90,7 @@ class Lane:
         self.unready: set[str] = set()  # The roles the habitat isn't ready for.
         self.stopped = asyncio.Event()
         self.pauses = Heard()
+        self.checkouts = FakeCheckouts()  # Each run's workspace is made from these.
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -111,7 +114,11 @@ class Lane:
         """A runner of the lane whose agents play ``scripts``, in ``tree`` if given, running
         ``work`` if given; :attr:`stopped` is set whenever it stops."""
         desk = desk_for(
-            self.publish, *scripts, tree=tree, roles=WITH_SECURITY, habitats=LOCAL_HABITATS
+            self.publish,
+            *scripts,
+            tree=tree,
+            roles=WITH_SECURITY,
+            habitat_checkouts=HabitatCheckouts(self.checkouts, LOCAL_MIRROR),
         )
         runner = LaneRunner("security", {"security"}, self.parts(desk), work)
         runner.on_stopped(self.stopped.set)
@@ -151,7 +158,9 @@ async def test_a_kicked_runner_runs_its_roles_tasks_in_snapshots_showing_busy() 
     await lane.ran(runner)
     assert lane.statuses == ["completed", "pending", "completed"]
     assert lane.posted == [BUSY, IDLE]
-    assert (tree.snapshots, tree.dropped) == (["base", "base"], ["/work/review-base"] * 2)
+    made = [path for path, _ in lane.checkouts.made]
+    assert [commit for _, commit in lane.checkouts.made] == ["base", "base"]
+    assert len(made) == 2 and lane.checkouts.dropped == made
     assert not runner.busy and runner.current is None
 
 

@@ -13,7 +13,6 @@ import pytest
 
 from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.planner import PlannerChat
@@ -21,7 +20,6 @@ from orbit.agent.application.ports import Publish, ResumeFailed, TempDirFailed, 
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
-from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import WORKSPACE_LABEL
 from orbit.agent.domain.roles import Role, Workspace
@@ -47,6 +45,7 @@ from orbit.protocol import (
     TurnFinished,
 )
 from tests.agent_fakes import (
+    NO_MOUNTS,
     NO_TREE,
     ROLES,
     Call,
@@ -55,9 +54,9 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     ScriptedLauncher,
-    agents_for,
     board,
     board_of,
+    build_desk,
     chats,
     checking,
     claims_done,
@@ -65,7 +64,6 @@ from tests.agent_fakes import (
     habitat_building,
     hangs,
     idle,
-    keep_proven,
     of_type,
     plan,
     send,
@@ -91,19 +89,7 @@ from tests.habitat_hosts import (
     proven_store,
     tree_tracking,
 )
-from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.waiting import eventually
-
-
-def unhoused() -> dict[str, Any]:
-    """The host options of agents in a repository whose turns no container houses, so their
-    roles' workspaces are made where they work: the habitat path's settings, checkouts that
-    are only names and a store keeping the habitat proven, but no runtime and no housing."""
-    return {
-        "habitats": LOCAL_HABITATS,
-        "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
-        "store": keep_proven(UNREGISTERED_WORKSPACE, {}),
-    }
 
 
 def sketcher(workspace: Workspace, lane: str = "sketch") -> dict[str, Role]:
@@ -120,7 +106,7 @@ def sketch(prompt: str = "Sketch it.") -> TaskSpec:
 async def test_a_role_working_in_none_runs_in_a_temporary_directory_gone_after_its_task() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
     session, _, launcher = session_for(
-        claims_done, roles=sketcher("none"), tree=tree, temp_dirs=temp_dirs, **unhoused()
+        claims_done, roles=sketcher("none"), tree=tree, temp_dirs=temp_dirs, mounts=NO_MOUNTS
     )
     await send(session, AddTask(task=sketch()))
     events = await events_until(session, idle("sketch"))
@@ -205,7 +191,7 @@ async def test_a_role_working_in_the_checkout_runs_in_the_workspaces_root() -> N
         tree=tree,
         root="/src/app",
         temp_dirs=temp_dirs,
-        **unhoused(),
+        mounts=NO_MOUNTS,
     )
     await send(session, AddTask(task=sketch()))
     await events_until(session, idle("sketch"))
@@ -217,7 +203,7 @@ async def test_a_role_working_in_the_checkout_runs_in_the_workspaces_root() -> N
 async def test_a_role_on_a_snapshot_gets_a_fresh_one_of_the_base_dropped_after_its_run() -> None:
     tree = FakeTree()
     session, _, launcher = session_for(
-        claims_done, claims_done, roles=sketcher("snapshot"), tree=tree, **unhoused()
+        claims_done, claims_done, roles=sketcher("snapshot"), tree=tree, mounts=NO_MOUNTS
     )
     for prompt in ("First.", "Second."):
         await send(session, AddTask(task=sketch(prompt)))
@@ -236,7 +222,7 @@ async def test_a_role_working_in_none_in_the_work_lane_runs_there_and_lands_noth
         roles=sketcher("none", "work"),
         tree=tree,
         temp_dirs=temp_dirs,
-        **unhoused(),
+        mounts=NO_MOUNTS,
     )
     await send(session, AddTask(task=sketch()))
     await send(session, AddTask(task=TaskSpec(prompt="Code it.")))
@@ -256,7 +242,7 @@ async def test_a_role_working_in_none_in_the_work_lane_runs_there_and_lands_noth
 async def test_coder_tasks_run_in_the_coders_tree_and_the_planner_in_the_checkout() -> None:
     temp_dirs, tree = FakeTempDirs(), FakeTree()
     session, _, launcher = session_for(
-        claims_done, tree=tree, root="/src/app", temp_dirs=temp_dirs, **unhoused()
+        claims_done, tree=tree, root="/src/app", temp_dirs=temp_dirs, mounts=NO_MOUNTS
     )
     launcher.planner_turns = [chats]
     await plan(session, "Plan it.")
@@ -302,11 +288,12 @@ async def unheard(event: Event) -> None:
 def chat_in_none(
     temp_dirs: FakeTempDirs, *turns: Script, publish: Publish = unheard
 ) -> tuple[PlannerChat, ScriptedLauncher]:
-    """A chat with a planner working in none, in ``temp_dirs``, playing ``turns`` and publishing
-    with ``publish``, and the launcher that plays them."""
-    agents, launcher = agents_for(roles=planning_in("none"), temp_dirs=temp_dirs)
+    """A chat with a planner working in none, with no tree and so in ``temp_dirs``, playing
+    ``turns`` and publishing with ``publish``, and the launcher that plays them."""
+    desk, launcher = build_desk(
+        publish, roles=planning_in("none"), temp_dirs=temp_dirs, tree=NO_TREE
+    )
     launcher.planner_turns = list(turns)
-    desk = AgentDesk(agents, publish)
     return PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ()), launcher
 
 
@@ -352,7 +339,7 @@ async def test_a_reset_reads_the_planners_workspace_again() -> None:
 
 async def test_a_planner_on_a_snapshot_keeps_one_snapshot_until_closed() -> None:
     tree = FakeTree()
-    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, **unhoused())
+    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, mounts=NO_MOUNTS)
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan it.")
     await plan(session, "And then?")
@@ -365,7 +352,7 @@ async def test_a_planner_on_a_snapshot_keeps_one_snapshot_until_closed() -> None
 async def test_a_planners_snapshot_left_over_at_close_is_reported_not_raised() -> None:
     tree = FakeTree()
     tree.failures["drop"] = TreeFailed("worktree locked")
-    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, **unhoused())
+    session, _, launcher = session_for(roles=planning_in("snapshot"), tree=tree, mounts=NO_MOUNTS)
     launcher.planner_turns = [chats]
     await plan(session, "Plan it.")
     await session.close()
@@ -450,7 +437,7 @@ async def reviewed(
     """Where a reviewing session's agents, playing ``scripts`` or, as reviewers, ``reviewers``,
     ran ``task``, which the user added, with ``options`` for :func:`session_for`."""
     session, _, launcher = session_for(
-        *scripts, reviewers=reviewers, review=True, **unhoused(), **options
+        *scripts, reviewers=reviewers, review=True, mounts=NO_MOUNTS, **options
     )
     await send(session, AddTask(task=task))
     await events_until(session, idle("review"))
@@ -548,7 +535,7 @@ async def test_a_rebuild_through_the_host_keeps_the_slice_a_turn_holds_until_rel
 
 async def test_a_host_without_contained_turns_removes_superseded_images_after_a_build() -> None:
     runtime = FakeBuildRuntime()
-    session, _, _ = opening(runtime, PlacedSteps())
+    session, _, _ = opening(runtime, PlacedSteps(), mounts=NO_MOUNTS)
     await built(session)
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
 

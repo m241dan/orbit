@@ -13,7 +13,7 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent.api import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
 from orbit.agent.application.agent_trace import tool_attributes
-from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT, AgentDesk
+from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT
 from orbit.agent.application.ports import (
     CallHandler,
     Reply,
@@ -48,7 +48,7 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     Steps,
-    agents_for,
+    build_desk,
     chats,
     checking,
     claims_done,
@@ -595,8 +595,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
     async def publish(event: Event) -> None:
         pass
 
-    agents, _ = agents_for()
-    desk = AgentDesk(agents, publish, traced.telemetry)
+    desk, _ = build_desk(publish, telemetry=traced.telemetry)
 
     class Target:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
@@ -613,8 +612,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
 
 async def test_a_call_with_a_token_orbit_doesnt_know_has_no_span() -> None:
     traced = Traced()
-    agents, _ = agents_for()
-    desk = AgentDesk(agents, ignored, traced.telemetry)
+    desk, _ = build_desk(ignored, telemetry=traced.telemetry)
 
     class Target:
         async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:

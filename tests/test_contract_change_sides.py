@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.task_pairs import (
     TaskPairs,
@@ -34,7 +33,7 @@ from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.protocol import PLANNER, Notice, PairChanged
-from tests.agent_fakes import agents_for
+from tests.agent_fakes import build_desk
 from tests.pair_fakes import FakePairStore, failing_storage
 from tests.pair_hands import HandSide, Served
 
@@ -210,8 +209,7 @@ async def test_a_request_where_there_are_no_pairs_is_refused() -> None:
 
 
 async def test_a_desk_no_control_plane_gave_pairs_refuses_revisions() -> None:
-    agents, _ = agents_for()
-    desk = AgentDesk(agents, HandSide("api").publish)
+    desk, _ = build_desk(HandSide("api").publish)
 
     revised = await desk.pairs.revise(PLANNER, {"pair_id": "p1"})
 

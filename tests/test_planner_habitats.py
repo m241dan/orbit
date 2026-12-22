@@ -8,8 +8,8 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import MakeUploads
 from orbit.agent.application.role_copies import RoleCopies
@@ -23,11 +23,11 @@ from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.protocol import PLANNER, Event, Settings
 from tests.agent_fakes import (
+    NO_MOUNTS,
     ROLES,
     FakeCopies,
-    FakeTree,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     chats,
 )
 from tests.habitat_fakes import FakeCheckouts
@@ -68,17 +68,17 @@ async def unheard(event: Event) -> None:
 
 
 def chat_with_habitats(
-    root: Path, role: str = PLANNER, turns: int = 1
+    root: Path, role: str = PLANNER, turns: int = 1, **options: Any
 ) -> tuple[PlannerChat, ScriptedLauncher, RecordingMounts]:
     """A chat with the conversational ``role`` over the checkout ``root``, with habitats
     enabled, playing ``turns`` turns, and the launcher and mounts it uses, which make the
-    uploads folder in ``root`` as orbit does."""
+    uploads folder in ``root`` as orbit does; the ``options`` go to :func:`build_desk`."""
     mounts = RecordingMounts(lambda: make_uploads(str(root)))
-    agents, launcher = agents_for(
-        roles=ROLES_WITH_ARCHITECT, tree=FakeTree(), root=str(root), mounts=mounts
+    desk, launcher = build_desk(
+        unheard, roles=ROLES_WITH_ARCHITECT, root=str(root), mounts=mounts, **options
     )
     launcher.planner_turns = [chats] * turns
-    chat = PlannerChat(AgentDesk(agents, unheard), Tasks(TaskBoard(), unheard), lambda: (), role)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: (), role)
     return chat, launcher, mounts
 
 
@@ -89,6 +89,13 @@ def given_copies(chat: PlannerChat) -> FakeCopies:
     return copies
 
 
+def find_on_machine(place: RunPlace, named: str) -> Path:
+    """Where the file a turn in ``place`` reads at ``named``, in its uploads folder as its
+    container mounts it, is on the machine: in the folder that bind's source names."""
+    [uploads] = [bind for bind in place.binds if bind.target == UPLOADS_TARGET]
+    return Path(uploads.source, Path(named).relative_to(UPLOADS_TARGET))
+
+
 def attached_path(prompt: str) -> str:
     """The path the first ``Attached:`` line of ``prompt`` names."""
     line = prompt.splitlines()[0]
@@ -96,17 +103,17 @@ def attached_path(prompt: str) -> str:
     return line.removeprefix("Attached: ").rsplit(" (", 1)[0]
 
 
-async def test_with_habitats_the_planners_attached_paths_exist_from_its_cwd(
+async def test_with_habitats_the_planners_attached_paths_exist_where_its_container_mounts_them(
     tmp_path: Path,
 ) -> None:
     stored = tmp_path / SPEC.path
     stored.parent.mkdir(parents=True)
     stored.write_text("# Spec")
-    chat, launcher, _ = chat_with_habitats(tmp_path)
+    chat, launcher, mounts = chat_with_habitats(tmp_path)
     assert await chat.answer("Plan from it.", Settings(), attached=(SPEC,)) == "completed"
     launch = launcher.launches[-1]
     assert launch.cwd == "/state/checkouts/ws1/checkout-1"
-    assert Path(launch.cwd, attached_path(launch.prompt)).is_file()
+    assert find_on_machine(mounts.places[0], attached_path(launch.prompt)).is_file()
 
 
 def store_spec(root: Path) -> None:
@@ -117,15 +124,15 @@ def store_spec(root: Path) -> None:
     stored.write_text("# Spec")
 
 
-async def test_with_habitats_a_spec_attached_after_the_first_turn_exists_from_the_planners_cwd(
+async def test_with_habitats_a_spec_attached_after_the_first_turn_exists_where_its_mounted(
     tmp_path: Path,
 ) -> None:
-    chat, launcher, _ = chat_with_habitats(tmp_path, turns=2)
+    chat, launcher, mounts = chat_with_habitats(tmp_path, turns=2)
     assert await chat.answer("Hello.", Settings()) == "completed"
     store_spec(tmp_path)
     assert await chat.answer("Plan from it.", Settings(), attached=(SPEC,)) == "completed"
     launch = launcher.launches[-1]
-    assert Path(launch.cwd, attached_path(launch.prompt)).is_file()
+    assert find_on_machine(mounts.places[0], attached_path(launch.prompt)).is_file()
 
 
 async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names(
@@ -136,7 +143,7 @@ async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names
     store_spec(tmp_path)
     await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
     uploads = str(tmp_path / ".orbit" / "uploads")
-    assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(uploads)
+    assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(UPLOADS_TARGET)
     assert [place.uploads for place in mounts.places] == [uploads]
     assert BindMount(uploads, UPLOADS_TARGET, "read-only") in mounts.places[0].binds
 
@@ -144,7 +151,7 @@ async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names
 async def test_with_habitats_and_no_containers_a_turn_on_the_host_is_told_the_stored_uploads(
     tmp_path: Path,
 ) -> None:
-    chat, launcher, mounts = chat_with_habitats(tmp_path)
+    chat, launcher, mounts = chat_with_habitats(tmp_path, containers=None)
     store_spec(tmp_path)
     await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
     [place] = mounts.places
@@ -168,9 +175,9 @@ async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
 
 
 async def test_without_mounts_the_planners_note_names_the_upload_from_the_checkout() -> None:
-    agents, launcher = agents_for(root="/src/app")
+    desk, launcher = build_desk(unheard, root="/src/app", mounts=NO_MOUNTS)
     launcher.planner_turns = [chats]
-    chat = PlannerChat(AgentDesk(agents, unheard), Tasks(TaskBoard(), unheard), lambda: ())
+    chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: ())
     assert await chat.answer("Plan from it.", Settings(), attached=(SPEC,)) == "completed"
     launch = launcher.launches[-1]
     assert launch.cwd == "/src/app"
@@ -229,9 +236,10 @@ async def test_with_habitats_a_copy_roles_checkout_is_dropped_as_its_conversatio
 
 
 async def test_without_mounts_a_copy_role_runs_in_its_sessions_copy() -> None:
-    agents, launcher = agents_for(roles=ROLES_WITH_ARCHITECT, root="/src/app")
+    desk, launcher = build_desk(
+        unheard, roles=ROLES_WITH_ARCHITECT, root="/src/app", mounts=NO_MOUNTS
+    )
     launcher.planner_turns = [chats]
-    desk = AgentDesk(agents, unheard)
     chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: (), EXPERIMENTER)
     copies = given_copies(chat)
     assert await chat.answer("Try it.", Settings()) == "completed"

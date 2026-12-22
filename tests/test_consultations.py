@@ -9,7 +9,6 @@ from collections.abc import Awaitable, Callable
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
@@ -52,7 +51,7 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     Ticks,
-    agents_for,
+    build_desk,
     build_host,
     chats,
     events_until,
@@ -306,8 +305,8 @@ async def test_a_chat_outside_a_seat_has_no_one_to_consult() -> None:
     async def publish(event: Event) -> None:
         pass
 
-    agents, _ = agents_for(roles=CONSULTING)
-    chat = PlannerChat(AgentDesk(agents, publish), Tasks(TaskBoard(), publish), lambda: ())
+    desk, _ = build_desk(publish, roles=CONSULTING)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
     answer = await chat.handle("consult", {"role": EXPERIMENTER, "message": "Check X"})
     assert answer == Reply("The planner has no one to consult.", is_error=True)
 

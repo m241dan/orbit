@@ -8,7 +8,6 @@ import pytest
 
 from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.conversation_seats import ConversationSeats
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -47,7 +46,7 @@ from tests.agent_fakes import (
     FakeStore,
     ScriptedLauncher,
     Ticks,
-    agents_for,
+    build_desk,
     build_host,
     chats,
     events_until,
@@ -457,11 +456,11 @@ async def nothing() -> None:
 
 
 async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_and_reset() -> None:
-    agents, launcher = agents_for(roles=SHARING)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, launcher = build_desk(events.put, roles=SHARING)
     hooks = SeatHooks(nothing, lambda: None, tuple)
     tasks = Tasks(TaskBoard(), events.put)
-    seats = ConversationSeats(AgentDesk(agents, events.put), tasks, events, hooks)
+    seats = ConversationSeats(desk, tasks, events, hooks)
     assert (seats.names, seats.lanes) == (
         (PLANNER, EXPERIMENTER, ARCHITECT, CRITIC),
         ("planner", "experimenter", DESIGN),
@@ -491,23 +490,23 @@ async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_a
 
 
 async def test_cancelling_a_lane_returns_the_roles_whose_turns_run_in_it() -> None:
-    agents, _ = agents_for(roles=SHARING)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, _ = build_desk(events.put, roles=SHARING)
     hooks = SeatHooks(nothing, lambda: None, tuple)
     tasks = Tasks(TaskBoard(), events.put)
-    seats = ConversationSeats(AgentDesk(agents, events.put), tasks, events, hooks)
+    seats = ConversationSeats(desk, tasks, events, hooks)
     assert seats.cancel(DESIGN) == (ARCHITECT, CRITIC)
     assert seats.cancel("planner") == (PLANNER,)
     await seats.close()
 
 
 async def test_a_message_delivered_while_halted_starts_its_turn_once_the_halt_lifts() -> None:
-    agents, launcher = agents_for(roles=ROLES)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, launcher = build_desk(events.put, roles=ROLES)
     lifted = asyncio.Event()
     hooks = SeatHooks(nothing, lambda: None, tuple, halted=lambda: not lifted.is_set())
     tasks = Tasks(TaskBoard(), events.put)
-    seats = ConversationSeats(AgentDesk(agents, events.put), tasks, events, hooks)
+    seats = ConversationSeats(desk, tasks, events, hooks)
     launcher.planner_turns = [chats]
     seats.planner.deliver("Heard.", None)
     seats.start_waiting()  # Still halted.

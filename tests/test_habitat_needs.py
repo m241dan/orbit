@@ -580,23 +580,15 @@ async def test_the_habitat_proven_anew_while_halted_starts_nothing_while_halted(
 
 async def test_the_habitat_proven_anew_as_the_asking_turn_runs_reruns_once_it_ends() -> None:
     prompts: list[str] = []
-    rig = hosting(
-        asks(prompts),
-        completes(prompts),
-        completes(prompts),
-        habitat_runtime=None,  # No builder, so no steps either: none verify the work.
-        checks=(),
-        store=proven_store(),
-    )
+    rig = hosting(asks(prompts), completes(prompts), completes(prompts), store=proven_store())
     rig.prompts = prompts
     waits = rig.session._waits
     assert waits is not None
-    ask_builder = waits._parts.ask_builder
 
     async def proving(need: str) -> None:
+        # In the builder's place, which no agent plays here: the habitat is proven as it's asked.
         await rig.prove_anew()
         assert turns_of(rig.session).running
-        await ask_builder(need)
 
     waits._parts = replace(waits._parts, ask_builder=proving)
     await built(rig.session)

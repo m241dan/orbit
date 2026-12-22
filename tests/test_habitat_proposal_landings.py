@@ -13,7 +13,6 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -25,6 +24,7 @@ from orbit.agent.application.habitat_proposals import (
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -37,7 +37,7 @@ from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import LANDED_REF, GitCoderTree
 from orbit.protocol import HABITAT_BUILDER, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import ROLES, Call, FakeStore, Script, agents_for, step_outcome
+from tests.agent_fakes import ROLES, Call, FakeStore, Script, build_desk, step_outcome
 from tests.git_repo import commit_file, git, init_repo
 from tests.habitat_fakes import HABITAT_ID, SLICE_ID, FakeBuildRuntime, PlacedSteps
 
@@ -135,12 +135,14 @@ async def run_builder(rig: Rig, turns: Turn) -> Outcome:
         return await turns(call, copy)
 
     scripts: tuple[Script, ...] = (script,)
-    agents, _ = agents_for(*scripts, tree=rig.tree)
-    desk = AgentDesk(agents, publish_nothing)
+    desk, _ = build_desk(
+        publish_nothing, *scripts, tree=rig.tree, habitat_record=lambda: rig.detection.record
+    )
     desk.take_proposal = rig.proposals.take
+    place = RunPlace(str(copy), str(copy), ())
     try:
         return await asyncio.wait_for(
-            AgentRun(task_id, rig.tasks, None, desk).run(None, str(copy)), 30
+            AgentRun(task_id, rig.tasks, None, desk).run(None, str(copy), place=place), 30
         )
     finally:
         await rig.checkouts.drop(str(copy))

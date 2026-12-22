@@ -63,7 +63,7 @@ MIRRORS_ONLY = ON.model_copy(
     }
 )
 ALLOW_LIST = ON.model_copy(update={"network": "allow-list", "public_registries": ()})
-COPY = "/copies/copy-1"
+COPY = "/state/checkouts/w1/copy-1"
 
 
 def gated(

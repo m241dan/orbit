@@ -28,7 +28,7 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     gives_up,
     stepless,
 )
@@ -73,8 +73,8 @@ class Halting:
     ) -> tuple[AgentDesk, ScriptedLauncher]:
         """A desk in ``tree`` whose tasks run through agents playing ``scripts`` and reviews
         through ``reviewers``, publishing into the session, with the launcher that plays them."""
-        agents, launcher = agents_for(*scripts, reviewers=reviewers, tree=tree)
-        return AgentDesk(agents, self.publish), launcher
+        desk, launcher = build_desk(self.publish, *scripts, reviewers=reviewers, tree=tree)
+        return desk, launcher
 
     def add(self, role: str | None = None) -> str:
         """Add a task, as ``role`` if given; returns its id."""

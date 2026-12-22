@@ -60,7 +60,7 @@ from tests.waiting import eventually
 
 TESTS = VerificationStep("Tests", ("pytest",))
 PROPOSAL = HabitatProposal("Containerfile", None, (), (), "Adds pytest.")
-COPY = "/copies/copy-1"
+COPY = "/state/checkouts/w1/copy-1"
 HOSTED = HabitatProposal("Containerfile", None, (), ("pypi.org",), "Adds pytest.")
 PROPOSAL_COMMIT = "proposal-commit"
 

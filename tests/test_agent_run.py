@@ -65,6 +65,7 @@ from orbit.protocol import (
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
     ROLES,
+    RUN_PLACE,
     STEP,
     URL,
     Call,
@@ -74,9 +75,9 @@ from tests.agent_fakes import (
     FakeWorkspace,
     GatedHost,
     Steps,
-    agents_for,
     board,
     boards,
+    build_desk,
     chats,
     checking,
     claims_done,
@@ -709,7 +710,7 @@ async def started(
     verifier = Verifier(checks.verification, lambda: desk.agents.checks.task_checks, board, publish)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, board, verifier, desk)
-    running = asyncio.create_task(agent_run.run(None, "."))
+    running = asyncio.create_task(agent_run.run(None, ".", place=RUN_PLACE))
     await asyncio.wait_for(fetched.wait(), 5)
     return agent_run, running
 
@@ -902,8 +903,7 @@ async def test_a_calls_request_id_comes_from_the_desks_id_source() -> None:
     async def publish(event: Event) -> None:
         events.append(event)
 
-    agents, _ = agents_for(new_id=lambda: "request-given")
-    desk = AgentDesk(agents, publish)
+    desk, _ = build_desk(publish, new_id=lambda: "request-given")
     agent = desk.open(NotingTarget(), "coder", "1")
     await desk.handle(agent.token, "report_progress", {})
     [request] = [e for e in events if isinstance(e, AgentRequest)]
@@ -1065,7 +1065,7 @@ def run_on(host: FakeHost, events: list[Event]) -> tuple[AgentDesk, asyncio.Task
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     return desk, asyncio.create_task(
-        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, ".")
+        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, ".", place=RUN_PLACE)
     )
 
 
@@ -1317,14 +1317,14 @@ async def run_streaming(
     """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done,
     its launcher naming Orbit's tools ``orbit_tools``, Claude's names when none, its events
     published to ``publish``."""
-    agents, launcher = agents_for(claims_done)
+    desk, launcher = build_desk(publish, claims_done)
     launcher.streams = [stream]
     if orbit_tools is not None:
         launcher.orbit_tools = orbit_tools
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
-    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, AgentDesk(agents, publish))
-    await asyncio.wait_for(agent_run.run(None, "."), 5)
+    agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
+    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
     return agent_run
 
 
@@ -1414,16 +1414,15 @@ async def test_a_claude_named_check_call_is_foreign_to_a_launcher_with_other_nam
 
 
 async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> None:
-    agents, launcher = agents_for(claims_done)
+    desk, launcher = build_desk(ignore, claims_done)
     launcher.streams = [(CHECK_STARTED,)]
     tasks = Tasks(TaskBoard(), ignore)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    desk = AgentDesk(agents, ignore)
     first = AgentRun(task_id, tasks, None, desk)
-    await asyncio.wait_for(first.run(None, "."), 5)
+    await asyncio.wait_for(first.run(None, ".", place=RUN_PLACE), 5)
 
     second = AgentRun(task_id, tasks, None, desk)
-    await asyncio.wait_for(second.run(None, "."), 5)
+    await asyncio.wait_for(second.run(None, ".", place=RUN_PLACE), 5)
 
     assert first._run_window.window.entries == UNIT_TESTS_PENDING
     assert second._run_window.window == EMPTY_WINDOW

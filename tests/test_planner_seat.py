@@ -52,7 +52,7 @@ from orbit.tracing import current_span
 from tests.agent_fakes import (
     ROLES,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     chats,
     gated_planner,
     hangs,
@@ -121,7 +121,6 @@ def seated(
     if None, whose planner role reads again with ``planner_role``, whose session halts as it's
     saved if ``halts``, and whose first agents' exits go as ``exits`` says."""
     events: asyncio.Queue[Event] = asyncio.Queue()
-    agents, launcher = agents_for(roles=roles or {}, planner_role=planner_role)
     replacing, failed = exits.replacing, exits.failed
 
     async def publish(event: Event) -> None:
@@ -134,7 +133,8 @@ def seated(
             raise RuntimeError(f"Publishing {event.agent_id}'s exit failed.")
         await events.put(event)
 
-    desk = AgentDesk(agents, publish) if roles is not None else None
+    built, launcher = build_desk(publish, roles=roles or {}, planner_role=planner_role)
+    desk = built if roles is not None else None
     calls: list[str] = []
     saving: list[Callable[[], None]] = []
 
@@ -414,9 +414,8 @@ def sharing() -> Sharing:
     """The seats of the planner and an experimenter in its lane, the lane's freeing advancing
     the planner's, as its session's lanes do."""
     roles = {**ROLES, EXPERIMENTER: ROLES[PLANNER]}
-    agents, launcher = agents_for(roles=roles)
     events: asyncio.Queue[Event] = asyncio.Queue()
-    desk = AgentDesk(agents, events.put)
+    desk, launcher = build_desk(events.put, roles=roles)
     lanes = SeatLanes(events.put_nowait, lambda lane: shared.planner.advance())
 
     async def save() -> None:

@@ -23,6 +23,7 @@ from tests.agent_fakes import (
     START,
     Call,
     FakeStore,
+    FakeTree,
     Script,
     Ticks,
     events_until,
@@ -33,14 +34,17 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
+from tests.local_runtime import LocalRuntime
 
 
-def unhoused() -> dict[str, Any]:
-    """The host options of agents in a repository whose turns no container houses, so their
-    roles' workspaces are made where they work: the habitat path's settings and checkouts that
-    are only names, but no runtime and no housing."""
+def name_no_store() -> dict[str, Any]:
+    """The host options of a repository's host that keeps nothing: a tree, the habitat path's
+    settings, its stand-in runtime and checkouts that are only names, named here so the shared
+    factories give it no store."""
     return {
+        "tree": FakeTree(),
         "habitats": LOCAL_HABITATS,
+        "habitat_runtime": LocalRuntime(),
         "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
     }
 
@@ -128,7 +132,7 @@ async def test_a_role_without_the_report_tools_is_refused_them() -> None:
 async def test_without_a_store_no_role_has_the_report_tools() -> None:
     heard: list[Reply] = []
     # Only a host built off the habitat path runs without a store, which keeps its record.
-    session, _, launcher = session_for(roles=REPORTING, **unhoused())
+    session, _, launcher = session_for(roles=REPORTING, **name_no_store())
     launcher.planner_turns = [calls(heard, ("list_reports", {}))]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, finished("agent-1"))

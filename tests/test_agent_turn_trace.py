@@ -11,7 +11,6 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.agent_trace import AgentTracing
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
@@ -39,7 +38,7 @@ from tests.agent_fakes import (
     Call,
     FakeHost,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     chats,
     claims_done,
     close,
@@ -303,9 +302,6 @@ async def resume_lost(call: Call) -> TurnEndReason:
 
 async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_turn_span() -> None:
     traced = Traced()
-    agents, launcher = agents_for()
-    launcher.planner_turns = [resume_lost, chats]
-    launcher.planner_usages = [USAGE]
     finishing: list[str | None] = []  # The traceparent each TurnFinished is published with.
 
     async def publish(event: Event) -> None:
@@ -314,7 +310,10 @@ async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_tu
                 traced.telemetry.carry(EventEnvelope(seq=1, payload=event)).traceparent
             )
 
-    desk = AgentDesk(agents, publish, traced.telemetry)
+    desk, launcher = build_desk(publish, telemetry=traced.telemetry)
+    launcher.planner_turns = [resume_lost, chats]
+    launcher.planner_usages = [USAGE]
+
     chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
     chat.restore("saved-1")
     assert await chat.answer("Carry on.", Settings()) == "completed"

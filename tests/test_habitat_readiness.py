@@ -41,6 +41,7 @@ from tests.agent_fakes import (
     chats,
     claims_done,
     events_until,
+    gives_up,
     lane_of,
     refused,
     send,
@@ -48,8 +49,8 @@ from tests.agent_fakes import (
     suggests,
     work_lane_of,
 )
-from tests.habitat_fakes import SLICE_ID, FakeCheckouts
-from tests.habitat_hosts import MIRROR, ON, built, detection_of, tree_tracking
+from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts
+from tests.habitat_hosts import MIRROR, ON, builder_tasks, built, detection_of, tree_tracking
 from tests.lane_fakes import WITH_SECURITY, audit
 from tests.waiting import eventually
 
@@ -89,6 +90,17 @@ async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
     )
     launcher.planner_turns = [chats]
     await built(session)
+    return session
+
+
+async def hosting_unbuilt(*scripts: Script, **parts: Any) -> WorkspaceHost:
+    """The workspace :func:`hosting` gives, with a runtime whose builds fail, so its habitat
+    stays unproven, and whose containers house its agents' turns; returned once the builder's
+    task to fix the habitat, whose agent gives up, has ended, its other agents playing
+    ``scripts``."""
+    runtime = FakeBuildRuntime("The base image couldn't be pulled.")
+    session = await hosting(gives_up, *scripts, habitat_runtime=runtime, **parts)
+    await eventually(lambda: [task.status for task in builder_tasks(session)] == ["gave_up"])
     return session
 
 
@@ -201,7 +213,7 @@ async def test_firing_the_super_review_before_the_habitat_is_proven_is_refused()
 
 
 async def test_a_prompt_to_the_planner_is_accepted_before_the_habitat_is_proven() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     assert await answer_to(session, SendMessage(agent=PLANNER, text="hello")) == ACCEPTED
     await session.close()
 
@@ -275,7 +287,7 @@ async def test_a_task_orbit_queued_waits_for_the_habitat_then_is_next_once_its_p
 
 
 async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is_proven() -> None:
-    session = await hosting(claims_done, roles=WITH_SECURITY)
+    session = await hosting_unbuilt(claims_done, roles=WITH_SECURITY)
     task_id = session._board.add(audit())  # As a trigger queues one.
     runner = session._lanes.runner("security")
     assert runner is not None
@@ -290,7 +302,7 @@ async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is
 
 
 async def test_a_review_orbit_queued_in_the_review_lane_runs_once_the_habitat_is_proven() -> None:
-    session = await hosting(reviewers=(suggests(),), review=True)
+    session = await hosting_unbuilt(reviewers=(suggests(),), review=True)
     task_id = session._board.add(TaskSpec(prompt="Review it.", role="reviewer"))  # As on landing.
     runner = lane_of(session).runner
     runner.kick()

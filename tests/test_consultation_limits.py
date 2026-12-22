@@ -12,7 +12,6 @@ from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.consultations import word_consultant_held
 from orbit.agent.application.conversation_seats import ConversationSeats
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import Reply, StoreFailed
@@ -47,7 +46,7 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     Ticks,
-    agents_for,
+    build_desk,
     build_host,
     chats,
     events_until,
@@ -230,12 +229,10 @@ def drained(events: asyncio.Queue[Event]) -> list[Event]:
 
 async def test_one_held_with_no_frontend_connected_expires_denied_after_an_hour() -> None:
     clock = Clock()
-    agents, launcher = agents_for(roles=LIMITED)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, launcher = build_desk(events.put, roles=LIMITED)
     hooks = SeatHooks(nothing, lambda: None, tuple, timer=Timer(clock, clock.sleep))
-    seats = ConversationSeats(
-        AgentDesk(agents, events.put), Tasks(TaskBoard(), events.put), events, hooks
-    )
+    seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     heard: list[Reply] = []
     gate = asyncio.Event()
     launcher.planner_turns = [consulting(heard, gate), chats, chats, chats]
@@ -256,14 +253,12 @@ async def test_one_held_with_no_frontend_connected_expires_denied_after_an_hour(
 
 async def test_one_expired_links_its_reply_turn_to_the_asking_turn() -> None:
     clock, traced = Clock(), Traced()
-    agents, launcher = agents_for(roles=LIMITED)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, launcher = build_desk(events.put, roles=LIMITED)
     tracing = PlannerTracing(traced.telemetry)
     timer = Timer(clock, clock.sleep)
     hooks = SeatHooks(nothing, lambda: None, tuple, tracing=tracing, timer=timer)
-    seats = ConversationSeats(
-        AgentDesk(agents, events.put), Tasks(TaskBoard(), events.put), events, hooks
-    )
+    seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     await seats.planner.submit("Plan.", Settings())
     told = "The experimenter's consultation 'Check Y' was interrupted: it expired waiting for"
@@ -271,21 +266,24 @@ async def test_one_expired_links_its_reply_turn_to_the_asking_turn() -> None:
     await seats.stop_turns(final=True)
     await seats.close()
 
-    asking, *_, expired = sorted(
-        traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0
-    )
-    assert expired.parent is None and asking.context is not None
-    assert [link.context.span_id for link in expired.links] == [asking.context.span_id]
+    turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
+    asking = turns[0]
+    assert asking.context is not None
+    # The turn told of the expiry, whichever of the replies starts first.
+    [expired] = [
+        turn
+        for turn in turns
+        if [link.context.span_id for link in turn.links] == [asking.context.span_id]
+    ]
+    assert expired.parent is None
 
 
 async def test_one_held_as_storage_halts_expires_only_once_the_halt_lifts() -> None:
     clock = Clock()
-    agents, launcher = agents_for(roles=LIMITED)
     events: asyncio.Queue[Event] = asyncio.Queue()
+    desk, launcher = build_desk(events.put, roles=LIMITED)
     hooks = SeatHooks(nothing, lambda: None, tuple, timer=Timer(clock, clock.sleep))
-    seats = ConversationSeats(
-        AgentDesk(agents, events.put), Tasks(TaskBoard(), events.put), events, hooks
-    )
+    seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     seats.note_viewers(1)  # Kept from expiring until the frontend leaves, as the session halts.
     await seats.planner.submit("Plan.", Settings())

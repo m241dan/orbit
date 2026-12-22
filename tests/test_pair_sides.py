@@ -6,7 +6,6 @@ closing between the check and the accept, which still works the pair."""
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.ports import ReadFailed
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPairs
@@ -25,7 +24,7 @@ from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.run_images import refuse_work
 from orbit.protocol import CODER, INTERNAL, PLANNER, ErrorOccurred, Event, PairChanged
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
-from tests.agent_fakes import ROLES, agents_for
+from tests.agent_fakes import ROLES, build_desk
 from tests.pair_fakes import FakePairStore, HeldPairStore
 
 PROPOSAL = {
@@ -186,8 +185,7 @@ async def test_a_task_of_no_pair_changes_nothing() -> None:
 
 
 async def test_a_desk_no_control_plane_gave_pairs_refuses_them_and_ignores_removals() -> None:
-    agents, _ = agents_for()
-    desk = AgentDesk(agents, HandSide("api").publish)
+    desk, _ = build_desk(HandSide("api").publish)
 
     assert await desk.pairs.propose(PLANNER, PROPOSAL) == ArgumentsRefused(PAIRS_UNAVAILABLE)
     await desk.pairs.note_removed("3")

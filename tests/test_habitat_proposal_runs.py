@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.ports import ProposalTaken, Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
@@ -27,7 +26,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import ROLES, Call, Script, agents_for
+from tests.agent_fakes import ROLES, RUN_PLACE, Call, Script, build_desk
 
 PROPOSAL: dict[str, Any] = {
     "dockerfile_path": "Containerfile",
@@ -42,13 +41,14 @@ async def run_task(role: str, *scripts: Script) -> tuple[AgentRun, Outcome]:
     """A run of one task in ``role``, played by ``scripts``, and how it ended."""
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=role))
-    agents, _ = agents_for(*scripts)
 
     async def publish(event: Event) -> None:
         pass
 
-    run = AgentRun(task_id, Tasks(tasks, publish), None, AgentDesk(agents, publish))
-    return run, await asyncio.wait_for(run.run(None, "."), 5)
+    desk, _ = build_desk(publish, *scripts)
+
+    run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
+    return run, await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
 
 
 async def test_a_proposal_ends_the_builders_turn_held_on_the_run() -> None:
@@ -126,17 +126,17 @@ async def test_a_proposal_orbit_fails_to_take_ends_the_run_raising_why() -> None
 
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
-    agents, _ = agents_for(proposes)
 
     async def publish(event: Event) -> None:
         pass
 
-    desk = AgentDesk(agents, publish)
+    desk, _ = build_desk(publish, proposes)
+
     desk.take_proposal = take
     run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
 
     with pytest.raises(StoreFailed, match="disk full"):
-        await asyncio.wait_for(run.run(None, "."), 5)
+        await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
 
 
 CANCELLED = Reply("The task was cancelled.", is_error=True)
@@ -175,13 +175,12 @@ async def started(
         raise AssertionError("unreachable")
 
     builder = ROLES[HABITAT_BUILDER].model_copy(update={"timeout_minutes": timeout_minutes})
-    agents, _ = agents_for(works, roles={**ROLES, HABITAT_BUILDER: builder})
-    desk = AgentDesk(agents, publish)
+    desk, _ = build_desk(publish, works, roles={**ROLES, HABITAT_BUILDER: builder})
     desk.take_proposal = take
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
     run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
-    running = asyncio.create_task(run.run(None, "."))
+    running = asyncio.create_task(run.run(None, ".", place=RUN_PLACE))
     await asyncio.wait_for(fetched.wait(), 5)
     return run, running
 
@@ -237,11 +236,10 @@ async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> 
 
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
-    agents, _ = agents_for(proposes_then_disconnects)
-    desk = AgentDesk(agents, publish_nothing)
+    desk, _ = build_desk(publish_nothing, proposes_then_disconnects)
     desk.take_proposal = take
     run = AgentRun(task_id, Tasks(tasks, publish_nothing), None, desk)
-    outcome = await asyncio.wait_for(run.run(None, "."), 5)
+    outcome = await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
 
     assert [taken.proposal for taken in take.taken] == [run.proposal]
     assert outcome.status == "completed"

@@ -10,7 +10,6 @@ from typing import Any
 
 from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ChangedPaths, ContainerScan, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -26,7 +25,15 @@ from orbit.protocol import (
     VerificationStarted,
 )
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
-from tests.agent_fakes import STEP, FakeHost, FakeTree, Steps, agents_for, local_step_images
+from tests.agent_fakes import (
+    RUN_PLACE,
+    STEP,
+    FakeHost,
+    FakeTree,
+    Steps,
+    build_desk,
+    local_step_images,
+)
 from tests.claim_fakes import (
     BUILD,
     RUNTIME,
@@ -166,7 +173,8 @@ async def verify(
 
     watch = Watch()
     host = FakeHost()
-    agents, _ = agents_for(
+    desk, _ = build_desk(
+        publish,
         host=host,
         task_checks=checks,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
@@ -179,10 +187,9 @@ async def verify(
     verification = Verification(steps, workspace, changed_paths=changed)
     verifier = Verifier(verification, lambda: checks, tasks, publish, FakeTree())
     verifier.images = local_step_images()
-    run = watch.run = AgentRun(task_id, tasks, verifier, AgentDesk(agents, publish))
-    run.start_turn("c1")
+    run = watch.run = AgentRun(task_id, tasks, verifier, desk)
     with use_span(EventSpan("task")) as span:
-        await asyncio.wait_for(run.run("base", "."), 10)
+        await asyncio.wait_for(run.run("base", ".", place=RUN_PLACE), 10)
     return Verified(steps.runs, events, span, replies)
 
 

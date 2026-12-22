@@ -8,7 +8,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import RESUME_FAILED_NOTE, PlannerChat
 from orbit.agent.application.ports import Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
@@ -30,6 +29,7 @@ from orbit.protocol import (
     UNKNOWN,
     AcceptTask,
     AddTask,
+    AgentContainer,
     AgentExited,
     AgentStarted,
     BusyChanged,
@@ -57,8 +57,8 @@ from tests.agent_fakes import (
     Call,
     FakeHost,
     ScriptedLauncher,
-    agents_for,
     board,
+    build_desk,
     chats,
     events_until,
     hangs,
@@ -72,8 +72,12 @@ from tests.agent_fakes import (
     until_idle,
     with_orbit_tools,
 )
+from tests.local_runtime import LOCAL_SLICE_ID
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
+
+CONTAINER = AgentContainer(container_id="local-1", digest=LOCAL_SLICE_ID)
+"""The container the first turn of a desk on the habitat path runs in."""
 
 
 async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> None:
@@ -109,9 +113,8 @@ async def test_a_turns_id_comes_from_the_planners_id_source() -> None:
     async def publish(event: Event) -> None:
         published.append(event)
 
-    agents, launcher = agents_for()
+    desk, launcher = build_desk(publish)
     launcher.planner_turns = [chats]
-    desk = AgentDesk(agents, publish)
     chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: (), new_id=lambda: "turn-given")
     assert await chat.answer("Plan it.", Settings()) == "completed"
     [finished] = [e for e in published if isinstance(e, TurnFinished)]
@@ -349,13 +352,12 @@ async def planner_launch(role: dict[str, Any], picked: Settings) -> Settings:
     """The settings the planner launches with, its role's fields changed by ``role`` and
     ``picked`` chosen for its session."""
     roles = {**ROLES, "planner": ROLES["planner"].model_copy(update=role)}
-    agents, launcher = agents_for(roles=roles)
-    launcher.planner_turns = [chats]
 
     async def publish(event: Event) -> None:
         pass
 
-    desk = AgentDesk(agents, publish)
+    desk, launcher = build_desk(publish, roles=roles)
+    launcher.planner_turns = [chats]
     chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
     async for _ in chat.run_turn("turn", "Plan.", picked):
         pass
@@ -530,7 +532,7 @@ async def test_answering_publishes_a_completed_turn_and_returns_completed() -> N
     turn_id = turn_id_of(published)
     assert published == [
         AgentStarted(agent_id="agent-1", role="planner", task_id=PLAN_TASK),
-        TurnStarted(turn_id=turn_id, agent_id="agent-1"),
+        TurnStarted(turn_id=turn_id, agent_id="agent-1", container=CONTAINER),
         TurnFinished(turn_id=turn_id, agent_id="agent-1", reason="completed"),
     ]
 
@@ -649,7 +651,7 @@ async def test_a_conversation_that_cannot_be_resumed_starts_fresh_on_the_same_pr
     turn_id = turn_id_of(published)
     assert published == [
         AgentStarted(agent_id="agent-1", role="planner", task_id=PLAN_TASK),
-        TurnStarted(turn_id=turn_id, agent_id="agent-1"),
+        TurnStarted(turn_id=turn_id, agent_id="agent-1", container=CONTAINER),
         Notice(message=RESUME_FAILED_NOTE),
         TurnFinished(turn_id=turn_id, agent_id="agent-1", reason="completed"),
     ]

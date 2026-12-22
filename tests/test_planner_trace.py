@@ -10,7 +10,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.api import ControlPlane, PlaneParts
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.tasks import Tasks
@@ -35,7 +34,7 @@ from tests.agent_fakes import (
     Call,
     Script,
     ScriptedLauncher,
-    agents_for,
+    build_desk,
     chats,
     close,
     events_until,
@@ -204,8 +203,6 @@ async def test_a_message_refused_as_busy_starts_no_turn() -> None:
 
 async def test_a_turn_cancelled_again_as_it_ends_still_ends_cancelled() -> None:
     traced = Traced()
-    agents, launcher = agents_for()
-    launcher.planner_turns = [hangs]
     ending = asyncio.Event()
 
     async def publish(event: Event) -> None:
@@ -213,7 +210,9 @@ async def test_a_turn_cancelled_again_as_it_ends_still_ends_cancelled() -> None:
             ending.set()
             await asyncio.Event().wait()
 
-    chat = PlannerChat(AgentDesk(agents, publish), Tasks(TaskBoard(), publish), lambda: ())
+    desk, launcher = build_desk(publish)
+    launcher.planner_turns = [hangs]
+    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
 
     async def answer() -> TurnEndReason:
         with traced.telemetry.span(SpanName.PLANNER_TURN):

@@ -12,7 +12,6 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
-from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE
 from orbit.agent.domain.activity import reported
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.config import load_config
@@ -68,7 +67,6 @@ from tests.agent_fakes import (
     events_until,
     files,
     gives_up,
-    keep_proven,
     keeps_claiming,
     lane_of,
     of_type,
@@ -84,20 +82,30 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
-from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
+from tests.habitat_path import LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
+SNAPSHOT = "/state/checkouts/unregistered/snapshot-1"
+"""The checkout the first review's agent works in, a snapshot of the commit it reviews."""
 
-def unhoused() -> dict[str, Any]:
-    """The host options of agents in a repository whose turns no container houses, so their
-    roles' workspaces are made where they work: the habitat path's settings, checkouts that
-    are only names and a store keeping the habitat proven, but no runtime and no housing."""
-    return {
-        "habitats": LOCAL_HABITATS,
-        "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
-        "store": keep_proven(UNREGISTERED_WORKSPACE, {}),
-    }
+
+class FailingOnce(FakeCheckouts):
+    """Checkouts whose first make raises ``failure``, making nothing."""
+
+    def __init__(self, failure: Exception) -> None:
+        super().__init__()
+        self.failures = [failure]
+
+    async def make(self, workspace_id: str, commit: str, name: str) -> str:
+        if self.failures:
+            raise self.failures.pop()
+        return await super().make(workspace_id, commit, name)
+
+
+def made_from(checkouts: FakeCheckouts) -> HabitatCheckouts:
+    """The habitat checkouts a host makes its runs' workspaces from, made by ``checkouts``."""
+    return HabitatCheckouts(checkouts, LOCAL_MIRROR)
 
 
 def _errored(events: list[Event]) -> bool:
@@ -356,27 +364,26 @@ async def test_a_crashing_reviewer_still_has_its_snapshot_dropped() -> None:
     async def crashes(call: Call) -> TurnEndReason:
         raise RuntimeError("reviewer fell over")
 
-    tree = FakeTree()
+    checkouts = FakeCheckouts()
     session, _, _ = session_for(
-        claims_done, reviewers=(crashes,), tree=tree, review=True, **unhoused()
+        claims_done, reviewers=(crashes,), review=True, habitat_checkouts=made_from(checkouts)
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.status for t in board(events)] == ["completed", "error"]
-    assert tree.dropped == ["/work/review-c1"]
+    assert checkouts.made == [(SNAPSHOT, "c1")] and checkouts.dropped == [SNAPSHOT]
 
 
-async def test_a_snapshot_that_cannot_be_dropped_leaves_the_review_completed() -> None:
-    tree = FakeTree()
-    tree.failures["drop"] = TreeFailed("git worktree remove failed")
+async def test_a_snapshots_checkout_that_cannot_be_dropped_leaves_the_review_completed() -> None:
+    checkouts = FakeCheckouts(drop_failure="git worktree remove failed")
     session, _, _ = session_for(
-        claims_done, reviewers=(suggests(),), tree=tree, review=True, **unhoused()
+        claims_done, reviewers=(suggests(),), review=True, habitat_checkouts=made_from(checkouts)
     )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.status for t in board(events)] == ["completed", "completed"]
     message = (
-        "The snapshot at /work/review-c1 couldn't be removed and is left over:"
+        f"The checkout at {SNAPSHOT} couldn't be dropped and is left over:"
         " git worktree remove failed"
     )
     assert ErrorOccurred(code=GIT_FAILED, message=message) in events
@@ -430,9 +437,9 @@ async def test_closing_stops_a_running_review() -> None:
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
-    tree = FakeTree()
+    checkouts = FakeCheckouts()
     session, _, _ = session_for(
-        claims_done, reviewers=(endless,), tree=tree, review=True, **unhoused()
+        claims_done, reviewers=(endless,), review=True, habitat_checkouts=made_from(checkouts)
     )
     await start(session)
     events: list[Event] = []
@@ -442,7 +449,7 @@ async def test_closing_stops_a_running_review() -> None:
     collecting.cancel()
     events += queued(session)
     assert AgentExited(agent_id="agent-2", reason="killed") in events
-    assert tree.dropped == ["/work/review-c1"]
+    assert checkouts.dropped == [SNAPSHOT]
 
 
 async def test_a_review_the_user_queued_works_in_place_and_cannot_suggest() -> None:
@@ -1220,15 +1227,13 @@ async def test_a_review_can_suggest_after_its_first_suggestion_landed() -> None:
 
 
 async def test_a_snapshot_that_fails_errors_the_review_and_the_next_review_still_runs() -> None:
-    tree = FakeTree()
-    tree.failures["snapshot"] = TreeFailed("git worktree add failed: no space left")
+    checkouts = FailingOnce(TreeFailed("git worktree add failed: no space left"))
     session, _, _ = session_for(
         claims_done,
         claims_done,
         reviewers=(suggests(),),
-        tree=tree,
         review=True,
-        **unhoused(),
+        habitat_checkouts=made_from(checkouts),
     )
     await start(session, "one", "two")
     events = await asyncio.wait_for(settle(session), 10)
@@ -1239,7 +1244,8 @@ async def test_a_snapshot_that_fails_errors_the_review_and_the_next_review_still
     errored = next(t for t in board(events) if t.status == "error")
     assert (errored.reason, errored.reason_detail) == (f"Error: {message}", message)
     assert [e for e in events if isinstance(e, ReviewStatus)][-1].open_batches == 0
-    assert tree.snapshots == ["c2"] and tree.dropped == ["/work/review-c2"]
+    [(second, commit)] = checkouts.made
+    assert commit == "c2" and checkouts.dropped == [second]
 
 
 async def test_a_diff_that_cannot_be_shown_still_runs_the_review_and_the_run_goes_on() -> None:
@@ -1479,9 +1485,8 @@ async def test_a_project_review_triggers_review_cant_be_edited_and_starts_as_que
 
 
 async def test_an_unexpected_error_in_the_review_lane_is_reported() -> None:
-    tree = FakeTree()
-    tree.failures["snapshot"] = ValueError("the lane tripped")
-    session, _, _ = session_for(claims_done, tree=tree, review=True, **unhoused())
+    checkouts = FailingOnce(ValueError("the lane tripped"))
+    session, _, _ = session_for(claims_done, review=True, habitat_checkouts=made_from(checkouts))
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     message = "The review lane stopped on an unexpected error: the lane tripped"

@@ -39,9 +39,8 @@ command reporting what it prints and how it exits, on those and `FakeHabitatRunt
 
 ## The shared factories
 
-`session_for`, `desk_for`, `build_host` and the builders in `tests/plane_fakes.py`,
-`tests/batch_runner_fakes.py` and `tests/session_builders.py` build on the habitat path unless a
-test names `habitats` itself:
+`session_for`, `build_desk`, `desk_for`, `build_host` and the builders in `tests/plane_fakes.py`,
+`tests/batch_runner_fakes.py` and `tests/session_builders.py` build on the habitat path:
 
 - the habitats settings `LOCAL_HABITATS` in `tests/habitat_path.py`, the runtime `LocalRuntime`
   and checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
@@ -52,16 +51,40 @@ test names `habitats` itself:
 - a tree, the test's or a fresh `FakeTree`, as orbit gives every workspace whose agents it runs
   one, and with it each turn in a container, each run's workspace made from checkouts of the
   mirror, the gateway reaching orbit from a host on a port of its own (`FakeHost`, at `URL`),
-  and `fetch_page`, which refuses every page.
+  `fetch_page`, which refuses every page, and copies the tree makes (`TreeCopies`), which the
+  host sweeps as it opens.
 
-A test of the code that still serves a host with habitat checkouts and no tree, a shape orbit
-never builds, names `tree=NO_TREE`: nothing houses its agents, and they work in directories on
-the machine (the workspace's root, `FakeTempDirs`, `FakeCopies`). A test that runs real commands
-in the coder's tree gives a `FakeTree` whose `path` exists.
+A test that names its host's `habitats` itself, as the tests of detection and builds do, gets no
+seeded store, no tree and no runtime but its own; given a tree, a `habitat_runtime` and
+`habitat_checkouts`, as a repository's host has them, its agents are housed the same way, in
+containers of its runtime and checkouts of its own. A host it gives no habitat checkouts is a
+plain directory's, whose work orbit refuses.
 
-A test waits for the habitat's detection, with `counted_on`, before it runs a set or arms a tree
-failure meant for later. A test that names `habitats` itself builds the rest of the habitat path
-itself too; a host it gives no habitat checkouts is a plain directory's, whose work orbit refuses.
+`build_desk` gives a desk and the launcher playing its agents, for a test that drives a chat, a
+lane or a run itself, and `desk_for` the desk alone. Both house the desk's turns in containers
+of a `LocalRuntime` at a run site, from the image of a habitat proven from the tree's root
+`Dockerfile`, or of the record a test's `habitat_record` reads, its runs' workspaces made from
+the test's `habitat_checkouts` if it gives them. A test that starts an `AgentRun` itself gives
+it a place, `RUN_PLACE` or one of its own, as the lanes do, so its turn runs in a container.
+
+Orbit never builds a workspace whose agents work outside containers, and three options name
+the shapes the tests of the code that still serves them build:
+
+- `tree=NO_TREE`: habitat checkouts and no tree, so nothing houses the agents, and they work in
+  directories on the machine (the workspace's root, `FakeTempDirs`, `FakeCopies`);
+- `mounts=NO_MOUNTS`: a tree and no mounts, gateway or containers, so a role's workspace is a
+  directory: the coder's tree, a snapshot of it, the root, a temporary directory or a copy;
+- `containers=None`: mounts and no containers, so a turn works in its checkouts on the machine.
+
+A host a test gives habitats and no `habitat_runtime` has no run site, so its turns run
+uncontained too: the test of a run pausing for the habitat without a builder builds one. A test
+that needs a repository's habitat unproven gives its host a runtime whose builds fail
+(`FakeBuildRuntime` with a build failure) and a builder that gives up, so its agents are housed
+as any other's.
+
+A test that runs real commands in the coder's tree gives a `FakeTree` whose `path` exists. A
+test waits for the habitat's detection, with `counted_on`, before it runs a set or arms a tree
+failure meant for later.
 
 ## The CLI's runner
 

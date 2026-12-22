@@ -8,11 +8,11 @@ import asyncio
 import pytest
 
 from orbit.agent.application.ports import TempDirFailed, TreeFailed
-from orbit.agent.application.role_workspace import NO_COPIES, place_for
+from orbit.agent.application.role_workspace import NO_COPIES, enter_snapshot_place, place_for
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.domain.roles import Workspace
 from orbit.protocol import Event
-from tests.agent_fakes import NO_TREE, FakeCopies, FakeTempDirs, FakeTree, desk_for
-from tests.habitat_path import LOCAL_HABITATS
+from tests.agent_fakes import NO_MOUNTS, NO_TREE, FakeCopies, FakeTempDirs, FakeTree, desk_for
 
 
 class Places:
@@ -24,10 +24,10 @@ class Places:
         self.temp_dirs = FakeTempDirs()
         self.desk = desk_for(
             self.publish,
-            tree=tree,
+            tree=NO_TREE if tree is None else tree,
             root="/src/app",
             temp_dirs=self.temp_dirs,
-            habitats=LOCAL_HABITATS,
+            mounts=NO_MOUNTS,
         )
 
     async def publish(self, event: Event) -> None:
@@ -49,6 +49,14 @@ async def test_a_worktree_role_works_in_the_coders_tree_readied_keeping_its_chan
     assert await entered("worktree", places, keep) == "/work/coder"
     assert tree.prepared == [keep]
     assert (tree.snapshots, tree.dropped, places.temp_dirs.made) == ([], [], [])
+
+
+async def test_a_review_of_a_commit_works_in_a_fresh_snapshot_of_it_dropped_after() -> None:
+    tree = FakeTree()
+    async with enter_snapshot_place(Places(tree).desk, tree, "c1") as place:
+        assert place == RunPlace("/work/review-c1", "/work/review-c1", ())
+        assert (tree.snapshots, tree.dropped) == (["c1"], [])
+    assert tree.dropped == ["/work/review-c1"]
 
 
 async def test_a_snapshot_role_works_in_a_fresh_snapshot_of_the_base_dropped_after() -> None:

@@ -173,7 +173,7 @@ async def test_the_build_runs_in_a_checkout_at_the_base_with_the_dockerfile_and_
     assert build.labels == {"orbit.workspace": "w1"}
     assert runtime.slices == [SliceAsked(HABITAT_ID, "localhost/tools:test", build.labels)]
     assert checkouts.made == [(BUILD_CHECKOUT, "base"), (PROOF_CHECKOUT, "base")]
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     await session.close()
 
 
@@ -207,8 +207,10 @@ async def test_proof_containers_run_the_slice_as_root_on_the_run_network() -> No
 
     await built(session)
 
-    specs = {(spec.image, spec.user, spec.network, len(spec.env)) for _, spec in runtime.started}
-    assert specs == {(SLICE_ID, "0:0", RunNetwork("w1"), 0)}
+    specs = {(spec.image, spec.user, spec.network) for _, spec in runtime.started}
+    assert specs == {(SLICE_ID, "0:0", RunNetwork("w1"))}
+    # Reaching the internet through the gateway's proxy alone, as its variables say.
+    assert all("HTTPS_PROXY" in spec.env for _, spec in runtime.started)
     await session.close()
 
 
@@ -267,7 +269,7 @@ async def test_a_check_that_fails_breaks_the_habitat_and_runs_no_later_step() ->
     assert (record.habitat_digest, record.slice_digest, record.proven_at) == (None, None, None)
     assert [run.name for run in steps.runs] == ["setup", "Lint"]
     assert runtime.running == []
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     [proof] = store.proofs_kept
     assert (proof.outcome, proof.output) == ("failed", "Lint failed:\nsh: foo: not found")
     await session.close()
@@ -311,7 +313,7 @@ async def test_a_runner_that_doesnt_answer_breaks_the_habitat_with_its_message()
     assert states(events) == ["none", "building", "broken"]
     assert kept(store).last_failure == f"Build failed:\n{message}"
     assert runtime.slices == [] and runtime.started == []
-    assert checkouts.dropped == [BUILD_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT]
     assert store.proofs_kept == []
     await session.close()
 
@@ -342,7 +344,7 @@ async def test_cancelling_mid_proof_stops_the_container_and_drops_the_checkout()
     await session.close()
 
     assert runtime.running == []
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
 
 
 async def test_a_proof_cancelled_as_its_container_starts_stops_the_container_started() -> None:
@@ -357,7 +359,7 @@ async def test_a_proof_cancelled_as_its_container_starts_stops_the_container_sta
     await closing
 
     assert (steps.runs, runtime.stopped, runtime.running) == ([], ["container-1"], [])
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
 
 
 async def test_a_build_asked_for_while_one_runs_is_refused() -> None:
@@ -412,7 +414,7 @@ async def test_a_checkout_left_by_an_earlier_orbit_is_dropped_before_its_name_is
 
     await built(session)
 
-    assert checkouts.dropped == [BUILD_CHECKOUT, BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, BUILD_CHECKOUT, PROOF_CHECKOUT]
     await session.close()
 
 
@@ -450,6 +452,13 @@ async def test_a_failing_phase_is_traced_as_failed() -> None:
     assert attributes[AttributeKey.HABITAT_BUILD_OUTCOME] == "failed"
     assert attributes[AttributeKey.HABITAT_STATE] == "broken"
     assert AttributeKey.HABITAT_SLICE_OUTCOME not in attributes
+
+
+def dropped_builds(checkouts: FakeCheckouts) -> list[str]:
+    """The checkouts dropped among ``checkouts`` but the agents' own: the builds' and the
+    proofs', as the builder's task, started once a build breaks, drops its turn's too if it
+    got as far as making one."""
+    return [path for path in checkouts.dropped if "/copy-" not in path]
 
 
 def cleanup_errors(traced: Traced) -> list[object]:
@@ -504,7 +513,7 @@ async def test_a_build_checkout_that_wont_drop_leaves_the_habitat_to_slice_and_p
     assert states(events) == ["none", "building", "proving", "proven"]
     assert len(runtime.slices) == 1
     assert [proof.outcome for proof in store.proofs_kept] == ["passed"]
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     assert cleanup_errors(traced) == ["rm: permission denied"] * 2
 
 
@@ -519,7 +528,7 @@ async def test_a_slice_that_fails_breaks_the_habitat_starting_no_proof() -> None
     assert states(events) == ["none", "building", "broken"]
     assert kept(store).last_failure == "Slice failed:\nno such image"
     assert runtime.started == [] and store.proofs_kept == []
-    assert checkouts.dropped == [BUILD_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT]
     [span] = traced.spans(SpanName.HABITAT_BUILD)
     assert dict(span.attributes or {})[AttributeKey.HABITAT_SLICE_OUTCOME] == "failed"
 
@@ -534,7 +543,7 @@ async def test_a_container_that_wont_start_breaks_the_habitat_storing_a_failed_p
     assert kept(store).last_failure == "Proof failed:\nimage not known"
     [proof] = store.proofs_kept
     assert (proof.outcome, proof.output) == ("failed", "Proof failed:\nimage not known")
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     assert runtime.running == []
     await session.close()
 
@@ -557,7 +566,7 @@ async def test_a_store_that_fails_ends_the_build_recording_the_failure() -> None
     await session.close()
 
     assert states(events) == ["none", "building", "proving", "broken"]
-    assert checkouts.dropped == [BUILD_CHECKOUT, PROOF_CHECKOUT]
+    assert dropped_builds(checkouts) == [BUILD_CHECKOUT, PROOF_CHECKOUT]
     [span] = traced.spans(SpanName.HABITAT_BUILD)
     assert "disk full" in (span.status.description or "")
 

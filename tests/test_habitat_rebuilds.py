@@ -43,9 +43,10 @@ from orbit.agent.domain.habitats import (
     start_habitat,
 )
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import Event, HabitatChanged, TaskSpec
+from orbit.protocol import Event, HabitatChanged, TaskSpec, TurnEndReason
 from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import (
+    Call,
     FakeStore,
     board_of,
     checking,
@@ -56,7 +57,7 @@ from tests.agent_fakes import (
     until_marked,
 )
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
-from tests.habitat_hosts import ON, built, opening, states
+from tests.habitat_hosts import built, opening, states
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -224,8 +225,9 @@ async def rebuilding(
     tree: InputsTree, tasks: int = 1, telemetry: Telemetry | None = None, **parts: Any
 ) -> Rebuilding:
     """A lane on ``tasks`` tasks, landing in ``tree``, as :class:`Rebuilding` says, its habitat
-    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store`` and
-    the project's ``[habitat]`` table, ``config``."""
+    proven, its tasks traced with ``telemetry``; ``parts`` may give the habitat's ``store``,
+    the project's ``[habitat]`` table, ``config``, and the ``scripts`` its coders play, each
+    claiming its task done unless given."""
     seen = Recording()
     store = parts.get("store")
     config = parts.get("config")
@@ -257,7 +259,13 @@ async def rebuilding(
     rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config))
     board = Tasks(TaskBoard(), seen)
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
-    desk = desk_for(seen, *([claims_done] * tasks), tree=tree, triggers=NO_REVIEW, habitats=ON)
+    desk = desk_for(
+        seen,
+        *parts.get("scripts", [claims_done] * tasks),
+        tree=tree,
+        triggers=NO_REVIEW,
+        habitat_record=lambda: detection.record,
+    )
     verification = checking((), PlacedSteps())
     verifier = Verifier(verification.verification, lambda: (), board, seen, tree)
     tracing = TaskTracing(telemetry if telemetry is not None else NoTelemetry())
@@ -411,8 +419,14 @@ async def test_inputs_that_cant_be_listed_leave_the_landing_and_record_it_on_its
 async def test_a_base_that_cant_be_read_before_the_landing_checks_nothing() -> None:
     traced = Traced()
     tree = InputsTree({"c1": ("uv.lock",)})
-    tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
-    rebuild = await rebuilding(tree, telemetry=traced.telemetry)
+
+    async def claims_done_as_the_base_fails(call: Call) -> TurnEndReason:
+        tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
+        return await claims_done(call)
+
+    rebuild = await rebuilding(
+        tree, telemetry=traced.telemetry, scripts=[claims_done_as_the_base_fails]
+    )
 
     await rebuild.run()
 
@@ -637,8 +651,8 @@ async def test_a_host_whose_habitat_sets_test_podman_has_its_proofs_and_checks_a
 
     await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=config)
 
-    started = {(spec.kind, spec.test_access) for _, spec in runtime.started}
-    assert started == {("check", "test-podman")}
+    asked = {spec.test_access for _, spec in runtime.started if spec.kind == "check"}
+    assert asked == {"test-podman"}
 
 
 async def test_a_host_whose_habitat_doesnt_set_test_podman_has_no_check_ask_for_it() -> None:
@@ -646,5 +660,5 @@ async def test_a_host_whose_habitat_doesnt_set_test_podman_has_no_check_ask_for_
 
     await landed_in_host({"c1": ("src/a.py",)}, runtime, habitat_config=HabitatConfig())
 
-    started = {(spec.kind, spec.test_access) for _, spec in runtime.started}
-    assert started == {("check", "none")}
+    asked = {spec.test_access for _, spec in runtime.started if spec.kind == "check"}
+    assert asked == {"none"}

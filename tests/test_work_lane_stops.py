@@ -7,7 +7,6 @@ import asyncio
 
 import pytest
 
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.board import TaskBoard
@@ -15,7 +14,7 @@ from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.protocol import AgentStarted, Event, TaskSpec, TaskStatus, TurnEndReason
-from tests.agent_fakes import Call, FakeTree, Script, agents_for, claims_done, stepless
+from tests.agent_fakes import Call, Script, build_desk, claims_done, stepless
 from tests.lane_fakes import Gate, running
 
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
@@ -58,11 +57,11 @@ class Lane:
         self.gate = gate
         self.outages = Outages()
         self.outages.stopped(RuntimeStop(CLAUDE, Failure("api_unavailable"), "Claude"), OVERLOADED)
-        agents, launcher = agents_for(*scripts, tree=FakeTree())
+        desk, launcher = build_desk(self.publish, *scripts)
         launcher.turn_errors.extend(errors)
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.lane = WorkLane(
-            AgentDesk(agents, self.publish),
+            desk,
             self.tasks,
             stepless(self.tasks),
             Beside(outages=self.outages),

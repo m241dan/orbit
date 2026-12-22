@@ -35,6 +35,7 @@ from tests.agent_fakes import (
     FakeStore,
     Script,
     board_of,
+    chats,
     claims_done,
     turns_of,
     with_orbit_tools,
@@ -185,7 +186,8 @@ async def test_an_escalation_drops_the_habitat_wait_of_a_fix_it_gives_up() -> No
     api = side("api", limits=one)
     client = side("client")
     api.launcher.planner_turns = [proposes([]), revises(replies, store)]
-    client.launcher.scripts = [asks_habitat, claims_done]
+    # The coder asking, the habitat's builder proposing nothing, then the next task's coder.
+    client.launcher.scripts = [asks_habitat, chats, claims_done]
     paired = await pairing(api=api, client=client, store=store)
     [theirs] = board_of(client.host).tasks
     await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))

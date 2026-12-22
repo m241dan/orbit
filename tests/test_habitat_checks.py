@@ -15,8 +15,8 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages, find_no_env
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import ContainerPlace, Reply
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
@@ -33,7 +33,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeTree, agents_for
+from tests.agent_fakes import FakeHost, FakeTree, build_desk
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
@@ -112,7 +112,7 @@ async def check(
     *,
     verifier: type[Verifier] = Verifier,
 ) -> Checked:
-    """Have a coder's agent play ``script`` in its checkout, in a turn in the container ``c1``,
+    """Have a coder's agent play ``script`` in its checkout, in a turn in a container of its own,
     then claim its task done, the habitat as ``record`` says, by default proven on
     ``sha256:a``."""
     habitat = Habitat(proven_on("sha256:a") if record is None else record)
@@ -132,7 +132,8 @@ async def check(
 
     watch = Watch()
     host = FakeHost()
-    agents, _ = agents_for(
+    desk, _ = build_desk(
+        ignore,
         host=host,
         task_checks=CHECKS,
         launchers={CLAUDE: FedLauncher(host, plays, watch)},
@@ -147,9 +148,8 @@ async def check(
         RunSite(checked.runtime), "w1", MIRROR, lambda: habitat.record, FakeCheckouts()
     )
     checker.images = StepImages(site)
-    run = watch.run = AgentRun(task_id, tasks, checker, AgentDesk(agents, ignore))
-    run.start_turn("c1")
-    await asyncio.wait_for(run.run("base", CHECKOUT), 10)
+    run = watch.run = AgentRun(task_id, tasks, checker, desk)
+    await asyncio.wait_for(run.run("base", CHECKOUT, place=RunPlace(CHECKOUT, CHECKOUT, ())), 10)
     return checked
 
 

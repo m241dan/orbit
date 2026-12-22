@@ -15,7 +15,6 @@ from orbit.agent.api import (
     build_step_runner,
 )
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import (
     ContainerPlace,
     TreeFailed,
@@ -74,6 +73,7 @@ from tests.agent_fakes import (
     COMMAND_ID,
     LINT,
     ROLES,
+    RUN_PLACE,
     STEP,
     TRIGGERS,
     Call,
@@ -82,9 +82,9 @@ from tests.agent_fakes import (
     FakeTree,
     FakeWorkspace,
     Steps,
-    agents_for,
     board,
     board_of,
+    build_desk,
     chats,
     checking,
     claims_done,
@@ -726,16 +726,16 @@ async def test_usage_arriving_after_the_task_was_removed_is_skipped() -> None:
         tasks.remove(task_id)
         return reason
 
-    agents, launcher = agents_for(claims_done_then_removed)
-    launcher.usages = [(Usage(input_tokens=10),)]
     events: list[Event] = []
 
     async def publish(event: Event) -> None:
         events.append(event)
 
-    desk = AgentDesk(agents, publish)
+    desk, launcher = build_desk(publish, claims_done_then_removed)
+    launcher.usages = [(Usage(input_tokens=10),)]
+
     outcome = await asyncio.wait_for(
-        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, "."), 5
+        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, ".", place=RUN_PLACE), 5
     )
     assert outcome.status == "completed"
     assert AgentExited(agent_id="agent-1", reason="finished") in events
@@ -760,7 +760,9 @@ async def test_usage_arriving_after_the_task_was_removed_is_saved_in_what_the_se
     launcher.usages = [(Usage(input_tokens=10),)]
     desk = desk_of(session)
     assert desk is not None
-    await asyncio.wait_for(AgentRun("1", tasks_of(session), None, desk).run(None, "."), 5)
+    await asyncio.wait_for(
+        AgentRun("1", tasks_of(session), None, desk).run(None, ".", place=RUN_PLACE), 5
+    )
     assert store.last.spent == Usage(input_tokens=10)
     await session.close()
 
@@ -769,20 +771,20 @@ async def test_a_turns_usage_publishes_its_task_alone_and_saves_nothing() -> Non
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     tasks.add(TaskSpec(prompt="b"))
-    agents, launcher = agents_for(claims_done)
-    launcher.usages = [(Usage(input_tokens=10),)]
     events: list[Event] = []
     saves: list[Usage] = []
 
     async def publish(event: Event) -> None:
         events.append(event)
 
+    desk, launcher = build_desk(publish, claims_done)
+    launcher.usages = [(Usage(input_tokens=10),)]
+
     async def changed() -> None:
         saves.append(tasks.get(task_id).usage)
 
-    desk = AgentDesk(agents, publish)
     run = AgentRun(task_id, Tasks(tasks, publish, changed), None, desk)
-    await asyncio.wait_for(run.run(None, "."), 5)
+    await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
     assert tasks.get(task_id).usage == Usage(input_tokens=10)
     assert TaskChanged(task=tasks.get(task_id)) in events
     assert not any(isinstance(event, TasksChanged) for event in events)
