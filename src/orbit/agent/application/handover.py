@@ -45,7 +45,7 @@ class HandoverParts:
     halted, as a work command sent directly is refused after its own wait, ``kick``,
     which starts the reviews waiting, ``start_schedules``, which starts firing the
     ``schedule`` triggers, as the owner's opening would, and ``start_owned``, which starts the
-    background work only the owner does: keeping the copies and detecting the habitat."""
+    background work only the owner does: dropping the copies left and detecting the habitat."""
 
     offer: Offer
     queue: Queue

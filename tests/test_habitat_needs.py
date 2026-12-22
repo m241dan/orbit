@@ -43,7 +43,6 @@ from orbit.protocol.habitats import word_habitat_pause
 from tests.agent_fakes import (
     ROLES,
     Call,
-    FakeCopies,
     FakeStore,
     FakeTree,
     Script,
@@ -158,7 +157,7 @@ def hosting(*scripts: Script, **parts: Any) -> Rig:
     :func:`opening` takes them."""
     tree = tree_tracking(*TRACKED)
     session, kept_in, _ = opening(
-        FakeBuildRuntime(), PlacedSteps(), tree=tree, scripts=scripts, copies=FakeCopies(), **parts
+        FakeBuildRuntime(), PlacedSteps(), tree=tree, scripts=scripts, **parts
     )
     return Rig(session, kept_in, tree, [])
 
@@ -220,9 +219,7 @@ async def test_a_coders_check_lacking_a_program_asks_the_builder_in_place_of_a_f
 
     steps = PlacedSteps()
     tree = tree_tracking(*TRACKED)
-    session, _, _ = opening(
-        FakeBuildRuntime(), steps, tree=tree, scripts=(claims, gives_up), copies=FakeCopies()
-    )
+    session, _, _ = opening(FakeBuildRuntime(), steps, tree=tree, scripts=(claims, gives_up))
     await built(session)
     steps.outcomes["Tests"] = StepFailed("collecting\nsh: 1: protoc: not found\n", 127)
     await send(session, AddTask(task=CODEC))
@@ -254,9 +251,7 @@ async def test_a_role_not_granted_needs_habitat_is_asked_to_fix_a_check_lacking_
 
     tools = tuple(tool for tool in ROLES[CODER].tools.orbit if tool != NEEDS_HABITAT)
     roles = {**ROLES, CODER: with_orbit_tools(ROLES[CODER], tools)}
-    session, _, _ = opening(
-        FakeBuildRuntime(), steps, scripts=(fixes_once,), copies=FakeCopies(), roles=roles
-    )
+    session, _, _ = opening(FakeBuildRuntime(), steps, scripts=(fixes_once,), roles=roles)
     await built(session)
     steps.outcomes["Tests"] = MISSING
     await send(session, AddTask(task=CODEC))
@@ -292,7 +287,6 @@ async def test_a_recheck_after_a_rebase_lacking_a_program_queues_a_fix_not_a_wai
         steps,
         tree=tree,
         scripts=(lands_onto_a_moved_base, fixes),
-        copies=FakeCopies(),
     )
     await built(session)
     await send(session, AddTask(task=CODEC))

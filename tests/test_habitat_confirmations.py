@@ -29,7 +29,6 @@ from tests.agent_fakes import (
     ACCEPTED,
     COMMAND_ID,
     Call,
-    FakeCopies,
     FakeStore,
     Stop,
     events_until,
@@ -83,7 +82,6 @@ async def holding_a_new_host() -> tuple[WorkspaceHost, FakeStore, FakeBuildRunti
         PlacedSteps(),
         tree=tree,
         scripts=(proposes,),
-        copies=FakeCopies(),
         checkouts=made_in,
     )
     events = await built(session)

@@ -21,7 +21,6 @@ depth, how deep its questions go.
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
-from datetime import timedelta
 from typing import Annotated, Any, Literal, Self, get_args
 
 import tomlkit
@@ -38,7 +37,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.tools import (
     COMPLETE_TASK,
@@ -82,12 +81,14 @@ def edits_files(level: WorkspaceLevel) -> bool:
     return level in EDITING_LEVELS
 
 
-DEFAULT_COPY_TTL_HOURS = 24.0
-"""How long a role's copy is kept since its conversation's last turn, in hours, unless the role
-says otherwise."""
-
-MAX_COPY_TTL_HOURS = float(timedelta.max // timedelta(hours=1))
-"""The longest copy TTL a role may set, in hours: the whole hours a timedelta can hold."""
+REMOVED_FIELDS: Mapping[str, str] = {
+    "copy_ttl_hours": (
+        "a role's copy is dropped as its conversation ends; delete this setting from your"
+        " config.toml."
+    )
+}
+"""The fields a role no longer takes, by name, each with what a config setting it is told
+instead: a copy's time to live went with the copies kept past their conversations."""
 
 RETIRED_ROLES: Mapping[str, str] = {
     "super-reviewer": "super-reviewer is now style-reviewer, drift-reviewer and scaling-reviewer."
@@ -303,13 +304,6 @@ class Role(_Config):
     consult_limit_per_hour: int = Field(
         default=6, ge=0, description="Consultations it may start in an hour; 0, no limit."
     )
-    copy_ttl_hours: float = Field(
-        default=DEFAULT_COPY_TTL_HOURS,
-        gt=0,
-        le=MAX_COPY_TTL_HOURS,
-        allow_inf_nan=False,
-        description="How long its copy is kept after its conversation's last turn, in hours.",
-    )
     skills: tuple[str, ...] = Field(
         default=(),
         description=(
@@ -434,6 +428,19 @@ def old_tools_problems(roles: Mapping[str, object]) -> list[str]:
         for name, fields in roles.items()
         if isinstance(fields, Mapping)
         for problem in _old_tools(name, fields)
+    ]
+
+
+def list_removed_fields(roles: Mapping[str, object]) -> list[str]:
+    """Why each role table among ``roles``, a config file's, that sets a field of
+    :data:`REMOVED_FIELDS` is refused, a line per field in order, as
+    :func:`~orbit.agent.domain.config_errors.removal_error` says."""
+    return [
+        removal_error(f"roles.{name}.{field}", instead)
+        for name, fields in roles.items()
+        if isinstance(fields, Mapping)
+        for field, instead in REMOVED_FIELDS.items()
+        if field in fields
     ]
 
 

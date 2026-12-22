@@ -104,7 +104,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
-        "copy_ttl_hours": 24,
         "skills": ("code-style", "security"),
     },
     "reviewer": {
@@ -123,7 +122,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
-        "copy_ttl_hours": 24,
         "skills": REVIEWER_SKILLS,
     },
     "planner": {
@@ -157,7 +155,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "runtime": "claude",
         "consults": ("experimenter",),
         "consult_limit_per_hour": 6,
-        "copy_ttl_hours": 24,
         "skills": ("code-style",),
     },
     "experimenter": {
@@ -181,7 +178,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
-        "copy_ttl_hours": 24,
         "skills": (),
     },
 }

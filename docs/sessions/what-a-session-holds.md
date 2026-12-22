@@ -54,8 +54,8 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   refused until it's reset;
 - each conversational role's model, workspace level, web access and effort, the planner's also
   new tasks';
-- the copy each conversational role works in, if it works in one, with when its conversation
-  last took a turn there (`copies`);
+- `copies`, always empty now: an older orbit recorded there the copy each conversational role
+  worked in, and a session saved with one still opens;
 - the consultations pending, each with its number, the role asking, the role asked, the message's
   title and why it's interrupted as the session opens again (`consultations`), and
   the number of the last consultation asked, so a number isn't handed out twice

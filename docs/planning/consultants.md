@@ -7,8 +7,6 @@ covers:
   - src/orbit/agent/domain/consultations.py
   - src/orbit/agent/domain/consult_limits.py
   - src/orbit/agent/application/approvals.py
-  - src/orbit/agent/application/role_copies.py
-  - src/orbit/agent/domain/copies.py
   - src/orbit/agent/external/instructions/experimenter.md
 ---
 

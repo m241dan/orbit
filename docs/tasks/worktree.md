@@ -10,7 +10,7 @@ covers:
   - src/orbit/agent/domain/exclude_lines.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/role_workspace.py
-  - src/orbit/agent/application/role_copies.py
+  - src/orbit/agent/application/left_copies.py
   - src/orbit/agent/application/tree_setup.py
   - src/orbit/agent/application/snapshots.py
 ---
@@ -64,7 +64,11 @@ habitat's proof runs it, so what it installs is there for the agent and the chec
 (`make_setup_runners`, `orbit.agent.application.tree_setup`, which the workspace's host hands the
 tree with `use_setup_runners`). It holds a check slot of the open session, and its container's
 memory, and runs again if the system kills it. The copy a paired task's integration checks is set
-up the same way, under the slot that check already holds. The checkout's git config is checked
+up the same way, under the slot that check already holds, and is dropped after the check; one
+left in `.git/orbit/copies` by an orbit that stopped meanwhile is dropped as the orbit owning the
+repository next starts (`drop_left_copies`), and one that can't be listed or dropped is said
+(`Couldn't list the copies: …`, `The copy at … couldn't be removed and is left over: …`) while
+orbit starts all the same. The checkout's git config is checked
 again after it, before git runs there. A setup that fails fails the task, with `Setting up the
 coder's tree failed:` and the end of what it printed, and runs again for the next one.
 

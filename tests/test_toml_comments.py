@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from orbit.agent.external.toml_comments import (
     choose_output_path,
     render_key_line,
@@ -43,3 +45,24 @@ def test_the_output_path_is_the_first_argument_after_the_program() -> None:
 
 def test_without_arguments_the_output_path_is_the_default() -> None:
     assert choose_output_path(["prog"], Path("default.toml")) == Path("default.toml")
+
+
+def test_asked_for_help_the_usage_is_printed_instead_of_a_path_chosen(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        choose_output_path(["prog", "--help"], Path("default.toml"))
+
+    assert exited.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: ")
+
+
+@pytest.mark.parametrize("arguments", [["--out", "x.toml"], ["-x"], ["one.toml", "two.toml"]])
+def test_an_option_or_a_second_path_is_refused_with_the_usage(
+    arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        choose_output_path(["prog", *arguments], Path("default.toml"))
+
+    assert exited.value.code == 2
+    assert capsys.readouterr().err.startswith("usage: ")

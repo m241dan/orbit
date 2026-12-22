@@ -24,7 +24,6 @@ from orbit.agent.api import (
     ContractFiles,
     ControlPlane,
     CredentialsFile,
-    DirectoryCopies,
     EnvironmentCredentials,
     FileUploads,
     GatewayLink,
@@ -68,7 +67,6 @@ from orbit.agent.api import (
     StorageSettings,
     StoreError,
     TransportConnector,
-    TreeCopies,
     TurnContainers,
     UsageApi,
     Verification,
@@ -80,7 +78,6 @@ from orbit.agent.api import (
     build_refusal_reports,
     build_registry_plan,
     build_step_runner,
-    copies_folder,
     file_names,
     find_mcp_folder,
     find_remote_host,
@@ -386,9 +383,7 @@ def _host_maker(
     in_git = in_git_work_tree(str(root))
 
     def make(opened: OpenedStore) -> WorkspaceHost:
-        agents = make_agents(
-            copies=_keep_directory_copies(opened), mcp=_offer_mcp(opened, config, user.directory)
-        )
+        agents = make_agents(mcp=_offer_mcp(opened, config, user.directory))
         housed, habitat_checkouts = (
             _place_tree(agents, opened, user.habitats, runtime, reports)
             if in_git
@@ -580,8 +575,7 @@ def _place_tree(
 ) -> tuple[Agents, HabitatCheckouts]:
     """``agents``, whose workspace is a git work tree, working in the coder's checkout of their
     workspace's mirror, in the state directory of the store ``opened`` for it, reading the main
-    repository's history and set up as their checks say, listing and removing the copies an
-    earlier orbit left in the tree's copies' folder, with the checkouts their habitat is
+    repository's history and set up as their checks say, with the checkouts their habitat is
     built in, each run's workspace made from checkouts of the mirror and the uploads
     folder, made in their root when it's missing, bound only while it's a real directory there,
     so a folder the first upload would make later is bound from the start, a paired task's
@@ -621,17 +615,8 @@ def _place_tree(
         mounts=mounts,
         gateway=gateway,
         containers=containers,
-        copies=TreeCopies(tree),
     )
     return housed, HabitatCheckouts(checkouts, str(mirror.path))
-
-
-def _keep_directory_copies(opened: OpenedStore) -> DirectoryCopies:
-    """What lists and removes the copies an earlier orbit left of a plain directory, the
-    workspace the store ``opened`` for: those in the state directory. A git repository's agents
-    have their tree's instead, as :func:`_place_tree` gives them."""
-    store = opened.store
-    return DirectoryCopies(copies_folder(store.ledger.state_dir, store.workspace_id))
 
 
 def _offer_mcp(opened: OpenedStore, config: OrbitConfig, config_dir: Path) -> McpProxying:

@@ -84,7 +84,6 @@ from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
-from orbit.agent.application.role_copies import TreeCopies
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import ScheduleClock, Schedules
@@ -1314,10 +1313,12 @@ class FakeTree:
         return f"/work/copy-{len(self.copied)}"
 
     async def drop_copy(self, path: str) -> None:
+        self._fail("drop_copy")
         self.copies_dropped.append(path)
 
     async def copies(self) -> list[str]:
-        return self.copies_left
+        self._fail("copies")
+        return list(self.copies_left)
 
     async def untracked(self) -> frozenset[str]:
         return self.untracked_sets.pop(0) if self.untracked_sets else frozenset()
@@ -1338,32 +1339,6 @@ class FakeTree:
 
     def _fail(self, method: str) -> None:
         """Raise the failure scripted for ``method``, if any; it fails once."""
-        failure = self.failures.pop(method, None)
-        if failure is not None:
-            raise failure
-
-
-class FakeCopies:
-    """Copies an earlier orbit ``left``, that record which were removed; :attr:`left` are those
-    still there, and each of :attr:`failures`, by method name, is raised by that method's next
-    call."""
-
-    def __init__(self, *left: str) -> None:
-        self.removed: list[str] = []
-        self.left = list(left)
-        self.failures: dict[str, TreeFailed] = {}
-
-    async def remove(self, path: str) -> None:
-        self._fail("remove")
-        self.removed.append(path)
-        if path in self.left:
-            self.left.remove(path)
-
-    async def leftovers(self) -> list[str]:
-        self._fail("leftovers")
-        return list(self.left)
-
-    def _fail(self, method: str) -> None:
         failure = self.failures.pop(method, None)
         if failure is not None:
             raise failure
@@ -1425,8 +1400,8 @@ def agents_for(
     those on others. What every workspace's agents have besides is a stand-in unless given:
     their ``planner_role`` reads the planner's role as it's given here, their ``read_checks``
     the checks as given here, their ``file_names`` list no file, their ``container_scanner``
-    can scan no container, their ``mcp`` proxies no server, their ``pages`` refuse every page
-    and their ``copies`` are a :class:`FakeCopies` no earlier orbit left any in.
+    can scan no container, their ``mcp`` proxies no server and their ``pages`` refuse every
+    page.
     """
     host = host or FakeHost()
     launcher = ScriptedLauncher(host, *scripts, reviewers=reviewers)
@@ -1450,7 +1425,6 @@ def agents_for(
         "container_scanner": scan_nothing,
         "mcp": McpProxying({}, FakeConnector(), FakeCredentials({}), "."),
         "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
-        "copies": FakeCopies(),
     }
     options = {**defaults, "pdfs": PypdfReader(), **options}
     options.setdefault("uploads", FileUploads(options["root"]))
@@ -1611,7 +1585,7 @@ def halt_for(publish: Callable[[Event], Awaitable[None]], **given: Any) -> Stora
 def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: Any) -> SeatHooks:
     """What a conversational role's seat asks of a session that saves with ``save``, nowhere
     unless given: what's ``given``, by :class:`SeatHooks`' fields, and for the rest it marks
-    nothing used, verifies with no steps, refuses no turn, traces nothing, works in no copy,
+    nothing used, verifies with no steps, refuses no turn, traces nothing,
     gives each role the default settings, is never halted and does nothing as a turn ends."""
     made: dict[str, Any] = {
         "save": save,
@@ -1619,7 +1593,6 @@ def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: 
         "step_names": tuple,
         "check": lambda: None,
         "tracing": trace_as(PlannerTracing),
-        "copies": None,
         "settings": lambda role: Settings(),
         "halted": lambda: False,
         "ended": ignore_ended_turn,
@@ -1972,7 +1945,6 @@ def house_agents(
             habitats.bootstrap_image,
         ),
         "pages": PageFetching(refuse_pages, habitats),
-        "copies": TreeCopies(options["tree"]),
     }
     return {name: options.get(name, made) for name, made in housed.items()}
 
@@ -2442,9 +2414,9 @@ def detects_habitat(session: WorkspaceHost) -> bool:
     return session._habitat is not None
 
 
-def copy_keeping_of(session: WorkspaceHost) -> Background:
-    """The background work keeping the session's conversational roles' copies."""
-    return session._copy_keeper
+def copy_dropping_of(session: WorkspaceHost) -> Background:
+    """The background work dropping the copies an earlier orbit left in the session's tree."""
+    return session._copy_dropping
 
 
 def start_owned_of(session: WorkspaceHost) -> Callable[[], None]:

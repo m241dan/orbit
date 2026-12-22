@@ -235,7 +235,6 @@ class SessionSwitcher:
             planner_depth_notes=self._parts.seats.depth_notes,
             planner_depth=self._settings.depth,
             autopilot=self._parts.autopilot.state,
-            copies=self._parts.seats.copies,
             consultations=self._parts.seats.consultations,
             last_consultation=self._parts.seats.last_consultation,
             last_tool_call=self._parts.tool_calls.last,
@@ -369,7 +368,7 @@ class SessionSwitcher:
     def _hold(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
         """Hold a session's ``tasks`` and what else its ``record`` holds, if it has one: its
         roles' conversations, reviews, the work waiting in the tree, the notes its planner is
-        still to hear, its roles' copies, its consultations pending and the auto depth's state,
+        still to hear, its consultations pending and the auto depth's state,
         numbering its tasks and its agents' calls held for approval on from its own; with no fix
         counts."""
         parts = self._parts
@@ -388,7 +387,6 @@ class SessionSwitcher:
             parts.seats.replace(
                 record.conversations,
                 load_planner_notes(record),
-                record.copies,
                 record.consultations,
                 record.last_consultation,
             )

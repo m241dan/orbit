@@ -29,7 +29,6 @@ from tests.agent_fakes import (
     COMMAND_ID,
     UNBOUND,
     Call,
-    FakeCopies,
     FakeHost,
     Stop,
     UnboundHost,
@@ -215,7 +214,7 @@ async def proposing(
         replies.append(reply.text)
         return "completed"
 
-    given = {"tree": tree, "checkouts": made_in, "copies": FakeCopies(), **parts}
+    given = {"tree": tree, "checkouts": made_in, **parts}
     session = gated(runtime, settings, scripts=(proposes,), **given)
     await built(session)
     await send(session, RunTasks())

@@ -51,8 +51,8 @@ and a schedule clock (`keep_records` gives a fresh `FakeStore`, and for the othe
 `HOST_STAND_INS` makes, where the test names none), and its agents always have the parts
 `agents_for` gives stand-ins for: a `planner_role` and `read_checks` that read what the test
 gave, `file_names` that list no file, a `container_scanner` that can scan no container, as
-the stand-in runtime's are only records, an `mcp` proxying no server, `pages` that refuse
-every page and `FakeCopies`. They build with:
+the stand-in runtime's are only records, an `mcp` proxying no server and `pages` that refuse
+every page. They build with:
 
 - the habitats settings `LOCAL_HABITATS` in `tests/habitat_path.py`, the runtime `LocalRuntime`
   and checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
@@ -63,8 +63,7 @@ every page and `FakeCopies`. They build with:
 - a tree, the test's or a fresh `FakeTree`, as orbit gives every workspace whose agents it runs
   one, and with it each turn in a container, each run's workspace made from checkouts of the
   mirror, the gateway reaching orbit from a host on a port of its own (`FakeHost`, at `URL`),
-  `fetch_page`, which refuses every page, and copies the tree makes (`TreeCopies`), which the
-  host sweeps as it opens.
+  and `fetch_page`, which refuses every page.
 
 A test that names its host's `habitats` itself, as the tests of detection and builds do, gets a
 store with no habitat seeded, no tree, and the stand-in runtime unless it gives its own;

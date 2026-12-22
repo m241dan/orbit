@@ -57,6 +57,7 @@ from orbit.agent.application.keeper import (
 )
 from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, RuntimePauses
 from orbit.agent.application.lanes import Background, SessionGate
+from orbit.agent.application.left_copies import drop_left_copies
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
@@ -81,7 +82,6 @@ from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
-from orbit.agent.application.role_copies import RoleCopies, copy_ttls, saved_copies
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import (
     FiredTimes,
@@ -301,7 +301,7 @@ class HostParts:
     ``name``, ``startup_notes`` and ``storage`` of its sessions, the ``recover`` of a halt, the
     ``owner``, ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
     ``managed``, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
-    triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
+    triggers tell the time by, what its takeover's tries ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]`` table,
     by which its habitat is detected, the ``habitat_checkouts`` its habitat is built and proven
     in, none in a workspace that isn't a git repository, and the ``orbit_id`` of the orbit
@@ -520,9 +520,7 @@ class WorkspaceHost:
         self._started = False
         self._owned_started = False  # Whether the owner's background work was started.
         self._opens = parts.opens_session and not self._takeover.read_only
-        self._copies = self._role_copies(parts.clock)
-        self._sleep = parts.sleep
-        self._copy_keeper = Background("copies", self._events.put)
+        self._copy_dropping = Background("copies", self._events.put)
         self._detecting = Background("habitat detection", self._events.put)
         self._seats = self._conversation_seats()
         self._triggers = self._trigger_engine()
@@ -926,7 +924,6 @@ class WorkspaceHost:
             self._step_names,
             self._halt.check,
             tracing,
-            self._copies,
             lambda role: self._settings.of(role),
             self._gate.halted,
             lambda turn: self._autopilot.turn_ended(turn),
@@ -939,23 +936,6 @@ class WorkspaceHost:
         reports = Reports(store, lambda: self._keeper.id, clock)
         self._desk.report_tools = reports.tools
         return reports
-
-    def _role_copies(self, clock: Clock) -> RoleCopies:
-        """The copies the conversational roles work in, their turns timed by ``clock``, saving
-        the session as copies are removed by age."""
-        copies = RoleCopies(self._desk.agents.copies, clock, self._events.put)
-        copies.changed = self._save
-        return copies
-
-    async def _keep_copies(self, copies: RoleCopies) -> None:
-        """Remove ``copies`` and those of the other saved sessions past their roles' TTL, and
-        those left over, then this session's past their TTL every hour."""
-        desk = self._desk
-        await copies.keep(
-            lambda: saved_copies(self._store, self._keeper.id),
-            lambda: copy_ttls(desk.agents.roles),
-            sleep=self._sleep,
-        )
 
     def _storage_halt(self) -> StorageHalt:
         """What halts the session as a write to the store fails: it stops the log and the work,
@@ -1911,9 +1891,10 @@ class WorkspaceHost:
 
     async def close(self) -> None:
         """Stop a storage halt under way, the tries of the repository's lock, the loading of
-        the super review count, the raising of ``session_started``, the schedules and the
-        keeping of the copies, then decline the agents' calls held for approval, then drop the
-        planner's wait to carry on a cut-off turn, then the work,
+        the super review count, the raising of ``session_started``, the schedules, the
+        dropping of the copies left and the detection of the habitat, then decline the agents'
+        calls held for approval, then drop the planner's wait to carry on a cut-off turn, then
+        the work,
         as :meth:`_stop_work` does: the review lane, the other lanes that start by themselves
         and the sets' runs, so that nothing wakes the work lane, then the work
         in progress, which stops its agent, and the conversational roles' turns; then stop their
@@ -1935,7 +1916,7 @@ class WorkspaceHost:
             self._count_loader.close,
             self._opening.close,
             self._schedules.close,
-            self._copy_keeper.close,
+            self._copy_dropping.close,
             self._detecting.close,
         ]
         if self._proposals is not None:
@@ -1998,8 +1979,8 @@ class WorkspaceHost:
 
     def start_background(self) -> None:
         """Start loading the super review count, raising ``session_started``, if it raises it,
-        the tries of the repository's lock, and the keeping of the copies and the detection of
-        the habitat, unless read-only, as the owner's copies would look left over and its
+        the tries of the repository's lock, and the dropping of the copies left and the detection
+        of the habitat, unless read-only, as the owner's copies would look left over and its
         habitat is the owner's to keep, unless they were started for an earlier connection
         attaching here."""
         if self._started:
@@ -2013,12 +1994,15 @@ class WorkspaceHost:
             self._start_owned_background()
 
     def _start_owned_background(self) -> None:
-        """Start the keeping of the copies, if there are any, and the detection of the habitat,
-        then its build if it's due, as only the orbit owning the repository does; once."""
+        """Start dropping the copies an earlier orbit left in the tree, if there's a tree, and
+        the detection of the habitat, then its build if it's due, as only the orbit owning the
+        repository does; once."""
         if self._owned_started:
             return
         self._owned_started = True
-        self._copy_keeper.start(self._keep_copies(self._copies))
+        tree = self._desk.agents.tree
+        if tree is not None:
+            self._copy_dropping.start(drop_left_copies(tree, self._events.put))
         self._start_detection(self._habitat)
 
     def _start_detection(self, detection: HabitatDetection) -> None:

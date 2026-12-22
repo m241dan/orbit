@@ -54,9 +54,6 @@ may report blocking findings, how hard its agents think and what they run on:
 - `consult_limit_per_hour`: how many consultations it may start in a rolling hour, 6 by default;
   0 means no limit, and a negative number is refused. Past it, a consultation is held for your
   approval (see [Consultants](../planning/consultants.md)).
-- `copy_ttl_hours`: how long, in hours, a conversational role working in a `copy` keeps its copy
-  after its conversation's last turn, 24 by default; it must be a number more than 0 and at most
-  23,999,999,999 (the hours a timedelta holds).
 - `skills`: the skills its agents get, by name, orbit's own or the project's in `.orbit/skills/`
   (see [Orbit's skills](../skills/shipped.md)); none by default, but the built-in roles get those in the
   table of [Roles](roles.md). A project's list replaces a built-in role's whole, so

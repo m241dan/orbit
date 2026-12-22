@@ -200,6 +200,12 @@ async def landed(paired: Pairing) -> None:
     await eventually(lambda: paired.pair.state == "landed", timeout=WAIT)
 
 
+async def logged_landed(store: FakeStore) -> None:
+    """Wait for ``store`` to log its side's pair as landed: the pair lands before its sides'
+    hosts write the change to their logs."""
+    await eventually(lambda: pair_states(store)[-1:] == ["landed"], timeout=WAIT)
+
+
 async def test_a_pair_passing_its_integration_pod_lands_the_provider_then_the_consumer() -> None:
     talk, api_played, client_played = make_talk(), Played([]), Played([])
     pods, paired = await paired_pods([asks(api_played, talk)], [answers(client_played, talk)])
@@ -227,6 +233,7 @@ async def test_a_pair_passing_its_integration_pod_lands_the_provider_then_the_co
     [step] = [run for run in pods.steps.runs if run.name == STEP]
     assert step.root == "/work/client-copy-1"
     assert pods.runtime.stopped_pods == [pod]
+    await logged_landed(pods.api_store)
     assert pair_states(pods.api_store) == [
         "draft",
         "working",
@@ -327,6 +334,7 @@ async def test_the_consumers_check_runs_again_when_its_base_moved_after_the_prov
     assert pods.landings == ["api", "client"]
     assert len(pods.runtime.pods) == 2
     assert pods.client_tree.replayed_aside
+    await logged_landed(pods.client_store)
     assert pair_states(pods.client_store)[-4:] == ["integrating", "ready", "landing", "landed"]
     await paired.close()
 

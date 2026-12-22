@@ -1,6 +1,7 @@
 """Commented-out TOML, as orbit's reference configs write it: each setting under a line saying
 what it does, a setting with no value written as unset."""
 
+from argparse import ArgumentParser
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -98,5 +99,14 @@ def write_rendered(path: Path, text: str) -> None:
 
 def choose_output_path(arguments: Sequence[str], default: Path) -> Path:
     """The path the command line's ``arguments`` name after the program's own, or ``default`` if
-    they name none."""
-    return Path(arguments[1]) if len(arguments) > 1 else default
+    they name none.
+
+    Raises ``SystemExit`` after printing the usage when they ask for help, or name an option or
+    more than one path, so that nothing is written under an option's name.
+    """
+    parser = ArgumentParser(description="Write the file to a path.")
+    parser.add_argument(
+        "path", nargs="?", type=Path, default=default, help=f"by default, {default}"
+    )
+    chosen: Path = parser.parse_args(arguments[1:]).path
+    return chosen

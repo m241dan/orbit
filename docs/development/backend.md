@@ -128,7 +128,7 @@ lanes, seats, halt, trigger engine, work commands and tracing are built from
 (`LaneParts`, `ReviewHooks`, `Lanes`, `SeatHooks`, `HaltHooks`, `TriggerHooks`,
 `CommandParts`, `TurnSite` and the four tracing types) are required the same way, as the
 host gives every one. Its `Agents` always have what reads the planner's role and
-the checks again, lists files, lists the copies an earlier orbit left, scans a turn's
+the checks again, lists files, scans a turn's
 container, proxies MCP servers and fetches pages; only what a plain directory lacks (the
 tree, the mounts, the gateway and the turn containers) is optional there.
 `SessionActivity`, `SessionSnapshots` and `CatalogEntries` (in `host_views`) assemble what

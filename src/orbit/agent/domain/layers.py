@@ -30,6 +30,7 @@ from orbit.agent.domain.roles import (
     Role,
     RoleName,
     find_depth_problems,
+    list_removed_fields,
     old_tools_problems,
 )
 from orbit.agent.domain.runtimes import knows_runtime, unknown_runtime
@@ -184,23 +185,23 @@ def load_user_roles(data: dict[str, Any], layer: Layer, built_in: Collection[str
     each, ``[roles.planner]``'s ``depth`` too; the personal roles it defines, each a table that
     names a role that isn't ``built_in`` and sets more than those; and its ``[mcp]`` table as it
     gives it. Its tables but ``[roles]``, ``[mcp]``, ``[[skills]]`` and ``[triggers]`` are
-    ignored.
-
-    Raises :class:`ConfigError` naming each removed table it sets, such as
+    ignored.  Raises :class:`ConfigError` naming each removed table it sets, such as
     ``[roles.configurator]`` (see :func:`~orbit.agent.domain.config_errors.refuse_removed_tables`),
-    then ``skills`` or ``triggers`` if it sets ``[[skills]]`` or ``[triggers.<name>]``, which
-    belong in the project file, then each role's tools it gives the
-    old way (see :func:`~orbit.agent.domain.roles.old_tools_problems`), then each ``depth`` it
-    sets for every role or for a role but the planner, and otherwise each key that's
-    invalid, as one setting a role's field other than its model, effort and runtime is, one that
-    breaks a personal role's rules, one giving a depth the planner doesn't have, or one giving a
-    runtime this version of orbit doesn't know.
+    then ``skills`` or ``triggers`` if it sets ``[[skills]]`` or ``[triggers.<name>]``, which belong
+    in the project file, then each role's tools it gives the old way (see
+    :func:`~orbit.agent.domain.roles.old_tools_problems`) and each field a role sets that orbit no
+    longer takes (see :func:`~orbit.agent.domain.roles.list_removed_fields`), then each ``depth``
+    it sets for every role or for a role but the planner, and otherwise each key that's invalid, as
+    one setting a role's field other than its model, effort and runtime is, one that breaks a
+    personal role's rules, one giving a depth the planner doesn't have, or one giving a runtime this
+    version of orbit doesn't know.
     """
     refuse_removed_tables(data)
     _refuse_project_tables(data)
-    if old_tools := old_tools_problems(_roles_table(data)):
-        raise ConfigError("\n".join(old_tools))
-    if misplaced := _misplaced_depths(_roles_table(data)):
+    given = _roles_table(data)
+    if outdated := [*old_tools_problems(given), *list_removed_fields(given)]:
+        raise ConfigError("\n".join(outdated))
+    if misplaced := _misplaced_depths(given):
         raise ConfigError("\n".join(misplaced))
     try:
         table = _UserConfig.model_validate(data).roles

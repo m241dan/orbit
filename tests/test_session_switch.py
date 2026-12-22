@@ -570,8 +570,7 @@ async def test_a_new_session_starts_empty_with_its_name() -> None:
 
 async def test_a_new_session_without_a_name_is_named_by_its_start() -> None:
     session, _ = switching(FakeStore())
-    # The copies' first sweep reads the clock twice between the two.
-    for name, named in ((None, "Oct 17 14:31"), ("  ", "Oct 17 14:34")):
+    for name, named in ((None, "Oct 17 14:31"), ("  ", "Oct 17 14:32")):
         events = await opened(session, NewSession(name=name))
         assert last_of(Snapshot, events).session.name == named
     await session.close()

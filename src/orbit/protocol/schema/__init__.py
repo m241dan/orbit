@@ -5,6 +5,8 @@ Run as ``python -m orbit.protocol.schema [path]`` to write it, by default to
 """
 
 import json
+from argparse import ArgumentParser
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +56,21 @@ def _tagged(model: dict[str, Any]) -> dict[str, Any]:
     if "const" not in model.get("properties", {}).get("type", {}):
         return model
     return {**model, "required": [*model.get("required", []), "type"]}
+
+
+def choose_schema_path(arguments: Sequence[str]) -> Path:
+    """The path the command line's ``arguments`` name after the program's own, or
+    :data:`SCHEMA_PATH` if they name none.
+
+    Raises ``SystemExit`` after printing the usage when they ask for help, or name an option or
+    more than one path, so that nothing is written under an option's name.
+    """
+    parser = ArgumentParser(description="Write the protocol's JSON Schema.")
+    parser.add_argument(
+        "path", nargs="?", type=Path, default=SCHEMA_PATH, help=f"by default, {SCHEMA_PATH}"
+    )
+    chosen: Path = parser.parse_args(arguments[1:]).path
+    return chosen
 
 
 def write_schema(path: Path) -> None:

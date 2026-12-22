@@ -163,6 +163,9 @@ uv run python -m orbit.protocol.schema
 npm --prefix web run protocol
 ```
 
+`python -m orbit.protocol.schema [path]` writes to `schema/protocol.schema.json` unless given
+another path; `--help` prints its usage, and an option or a second path is refused with it.
+
 ## Scripts
 
 Run each with `npm --prefix web run <script>`:

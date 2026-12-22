@@ -32,8 +32,8 @@ false, then reading again the super review count and the holds on merges the own
 it lifted gone and one it started on, the session state re-sent, then running the work queued,
 in order, a command refused now reported as an `ErrorOccurred` with the refusal's code, such as a
 `ReleaseHold` once the owner left no hold on, then starting what only an owner does in the
-background: keeping the conversational roles' copies and detecting the
-workspace's habitat, which publishes `HabitatChanged` and fills in `Snapshot.habitat` (see
+background: dropping the copies an earlier orbit left in `.git/orbit/copies` (see
+[Where tasks run](../tasks/worktree.md)) and detecting the workspace's habitat, which publishes `HabitatChanged` and fills in `Snapshot.habitat` (see
 [Habitat records](../habitats/records.md#detection)). Until that queued work has run, work sent meanwhile
 queues behind it, accepted as `queued_until_owned` too, though `read_only` is false already;
 the workspace's entry in later `Catalog`s, and later

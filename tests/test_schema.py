@@ -141,3 +141,36 @@ def test_payload_without_its_type_fails_validation() -> None:
 
     with pytest.raises(ValidationError, match="'type' is a required property"):
         Draft202012Validator(schema).validate(payload)
+
+
+def run_schema_module(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, *arguments: str
+) -> int | str | None:
+    """The code the schema's module exits with, run in ``folder`` with ``arguments``."""
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr("sys.argv", ["schema", *arguments])
+    with pytest.raises(SystemExit) as exited:
+        runpy.run_module("orbit.protocol.schema", run_name="__main__")
+    return exited.value.code
+
+
+def test_module_asked_for_help_prints_its_usage_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_schema_module(monkeypatch, tmp_path, "--help") == 0
+
+    assert capsys.readouterr().out.startswith("usage: ")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("arguments", [("--out", "x.json"), ("-x",), ("one.json", "two.json")])
+def test_module_given_an_option_or_two_paths_is_refused_with_its_usage_and_writes_nothing(
+    arguments: tuple[str, ...],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert run_schema_module(monkeypatch, tmp_path, *arguments) == 2
+
+    assert capsys.readouterr().err.startswith("usage: ")
+    assert list(tmp_path.iterdir()) == []

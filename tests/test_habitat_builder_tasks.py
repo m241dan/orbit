@@ -53,7 +53,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.tracing import SpanEventName, use_span
-from tests.agent_fakes import ROLES, Call, FakeCopies, FakeStore, FakeTree, send
+from tests.agent_fakes import ROLES, Call, FakeStore, FakeTree, send
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, SETUP, builder_tasks, built, opening, tree_tracking
 from tests.waiting import eventually
@@ -191,7 +191,6 @@ async def test_a_hosts_builder_task_proposing_has_its_habitat_built_and_landed()
         PlacedSteps(),
         tree=tree,
         scripts=(proposes,),
-        copies=FakeCopies(),
         checkouts=made_in,
     )
     await built(session)

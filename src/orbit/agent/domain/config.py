@@ -46,6 +46,7 @@ from orbit.agent.domain.roles import (
     Role,
     RoleName,
     find_depth_problems,
+    list_removed_fields,
     old_tools_problems,
 )
 from orbit.agent.domain.runtimes import (
@@ -332,7 +333,9 @@ def load_layered(
     then saying what became of a built-in role it sets that orbit no longer ships (see
     :data:`~orbit.agent.domain.roles.RETIRED_ROLES`), then showing the new form of each role's
     tools it gives the old way (see
-    :func:`~orbit.agent.domain.roles.old_tools_problems`); otherwise naming each
+    :func:`~orbit.agent.domain.roles.old_tools_problems`) and naming each field a role sets
+    that orbit no longer takes (see
+    :func:`~orbit.agent.domain.roles.list_removed_fields`); otherwise naming each
     problem if it's invalid, as it is when a set's table is for a set no step is in (see
     :func:`~orbit.agent.domain.checks.check_sets`), a trigger breaks a rule of
     :func:`~orbit.agent.domain.triggers.check_triggers`, its sets those a step is in, a role's
@@ -352,8 +355,8 @@ def load_layered(
     if not isinstance(roles, dict):
         return LayeredConfig(_validated(data), {})  # Refused: the roles aren't a table.
     _refuse_retired_roles(roles)
-    if old_tools := old_tools_problems(roles):
-        raise ConfigError("\n".join(old_tools))
+    if outdated := [*old_tools_problems(roles), *list_removed_fields(roles)]:
+        raise ConfigError("\n".join(outdated))
     project = Layer("project", path)
     merged = merge_roles(package.roles, user, ProjectRoles(project, roles))
     check_personal(merged)

@@ -24,11 +24,9 @@ from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ACCEPTED,
     OWNER,
-    FakeCopies,
     FakeLock,
     FakeStore,
     FakeTree,
-    copy_keeping_of,
     events_until,
     habitat_detecting_of,
     host_for,
@@ -239,30 +237,17 @@ async def test_taking_the_repository_over_detects_and_publishes_the_habitat() ->
     await session.close()
 
 
-async def test_taking_the_repository_over_starts_keeping_the_copies() -> None:
-    lock = FakeLock(free=True)
-    session = opening(FakeStore(), FakeTree(), owner=OWNER, lock=lock, copies=FakeCopies())
-    await until_marked(session)
-    assert not copy_keeping_of(session).running
-
-    await answered(session, take=True)
-
-    assert copy_keeping_of(session).running
-    await session.close()
-
-
-async def test_declining_the_repository_neither_detects_nor_keeps_copies() -> None:
+async def test_declining_the_repository_detects_no_habitat() -> None:
     store = FakeStore()
     tree = tree_tracking("deploy/Containerfile")
     lock = FakeLock(free=True)
-    session = opening(store, tree, owner=OWNER, lock=lock, copies=FakeCopies())
+    session = opening(store, tree, owner=OWNER, lock=lock)
     await until_marked(session)
 
     events = await answered(session, take=False)
 
     assert habitats(events) == []
     assert store.habitat_kept is None
-    assert not copy_keeping_of(session).running
     await session.close()
 
 

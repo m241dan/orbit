@@ -15,7 +15,6 @@ from orbit.agent.application.lanes import TurnSlot
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.planner import Consult, PlannerChat
 from orbit.agent.application.planner_trace import PlannerTracing
-from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.config_errors import ConfigError
@@ -143,21 +142,19 @@ class WaitingTurn:
 
 @dataclass(frozen=True)
 class SeatHooks:
-    """What the seat asks of its session: to ``save`` it, to mark it ``use``d, the
-    ``step_names`` verifying tasks now, to ``check`` it, refusing a turn by raising
-    :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
-    ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
-    role, which the turns it didn't ask for run with, the ``timer`` its consultations held
-    for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
-    starting, and what it does as each turn answering a message or the replies delivered,
-    or carrying on a turn that was cut off, has ``ended``, once saved."""
+    """What the seat asks of its session: to ``save`` it, to mark it ``use``d, the ``step_names``
+    verifying tasks now, to ``check`` it, refusing a turn by raising :class:`Refused` while it's
+    halted, the ``tracing`` its turns are traced by, the ``settings`` of each role, which the turns
+    it didn't ask for run with, the ``timer`` its consultations held for approval are timed by,
+    whether it's ``halted``, which keeps the turns waiting from starting, and what it does as each
+    turn answering a message or the replies delivered, or carrying on a turn that was cut off, has
+    ``ended``, once saved."""
 
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
     step_names: Callable[[], tuple[str, ...]]
     check: Callable[[], None]
     tracing: PlannerTracing
-    copies: RoleCopies | None
     settings: Callable[[str], Settings]
     halted: Callable[[], bool]
     ended: Callable[[EndedTurn], Awaitable[None]]
@@ -219,7 +216,6 @@ class PlannerSeat:
         self._tasks = parts.tasks
         self._events = parts.events
         self._hooks = parts.hooks
-        self._copies = parts.hooks.copies
         self._consult = parts.consult
         self._name = role
         self._line: list[WaitingTurn] = []  # The turns waiting to run, in order.
@@ -572,9 +568,9 @@ class PlannerSeat:
 
     async def reset(self) -> None:
         """Drop the turns waiting to carry on the planner's conversation, then end it, or drop
-        the one opened from another runtime than its role's, re-reading its role, and remove its
-        copy, if it has one, then start the others waiting; refused while it answers, and noted
-        when it has no conversation yet. Another role's seat keeps its role."""
+        the one opened from another runtime than its role's, re-reading its role, then start the
+        others waiting; refused while it answers, and noted when it has no conversation yet.
+        Another role's seat keeps its role."""
         if self._planner is None:
             raise self._absent()
         if self.running:
@@ -588,8 +584,6 @@ class PlannerSeat:
             await self._reread_role(self._desk)
             self.replace(None)
             await self.close_retired()
-            if self._copies is not None:
-                await self._copies.drop(self._name)
             await self._events.put(ConversationReset(agent=self._name))
             await self._hooks.save()
             self.advance()  # Messages delivered while the conversation was stale.

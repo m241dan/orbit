@@ -1,6 +1,5 @@
 import re
 import tomllib
-from datetime import UTC, datetime
 from typing import cast
 
 import pytest
@@ -15,7 +14,6 @@ from orbit.agent.domain.config import (
     load_layered,
 )
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.copies import expired
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.layers import (
     DEFAULT,
@@ -29,14 +27,12 @@ from orbit.agent.domain.layers import (
 )
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.roles import (
-    MAX_COPY_TTL_HOURS,
     Role,
     RoleTools,
     ServerGrant,
     built_in_roles,
 )
 from orbit.agent.domain.runtimes import CLAUDE, RuntimeRules
-from orbit.agent.domain.sessions import SavedCopy
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
@@ -1314,9 +1310,9 @@ def test_a_conversational_role_with_only_get_task_is_refused() -> None:
         load_config(talker(tools={"orbit": ["get_task"]}), BUILT_IN_ROLES)
 
 
-def test_consultation_fields_default_to_none_six_and_a_day() -> None:
+def test_consultation_fields_default_to_none_and_six() -> None:
     role = load_config(custom(), BUILT_IN_ROLES).roles["x"]
-    assert (role.consults, role.consult_limit_per_hour, role.copy_ttl_hours) == ((), 6, 24)
+    assert (role.consults, role.consult_limit_per_hour) == ((), 6)
 
 
 def test_a_roles_skills_default_to_none() -> None:
@@ -1328,33 +1324,28 @@ def test_a_roles_skills_are_taken_in_order() -> None:
     assert role.skills == ("security", "code-style")
 
 
-@pytest.mark.parametrize("data", [custom(consult_limit_per_hour=-1), custom(copy_ttl_hours=0)])
-def test_a_negative_consult_limit_or_a_zero_copy_ttl_is_refused(data: dict[str, object]) -> None:
+def test_a_negative_consult_limit_is_refused() -> None:
     with pytest.raises(ConfigError, match=r"^roles\.x\."):
-        load_config(data, BUILT_IN_ROLES)
+        load_config(custom(consult_limit_per_hour=-1), BUILT_IN_ROLES)
 
 
-@pytest.mark.parametrize("hours", [float("inf"), float("nan")])
-def test_a_non_finite_copy_ttl_is_refused(hours: float) -> None:
-    with pytest.raises(ConfigError, match=r"^roles\.x\."):
-        load_config(custom(copy_ttl_hours=hours), BUILT_IN_ROLES)
+def test_a_project_file_setting_a_roles_copy_ttl_is_refused_as_removed() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config(custom(copy_ttl_hours=12), BUILT_IN_ROLES)
+    assert str(raised.value) == (
+        "roles.x.copy_ttl_hours was removed: a role's copy is dropped as its conversation ends;"
+        " delete this setting from your config.toml."
+    )
 
 
-def test_a_copy_ttl_too_large_for_a_timedelta_is_refused() -> None:
-    with pytest.raises(ConfigError, match=r"^roles\.x\."):
-        load_config(custom(copy_ttl_hours=1e11), BUILT_IN_ROLES)
-
-
-def test_the_largest_copy_ttl_loads_and_expires_without_raising() -> None:
-    role = load_config(custom(copy_ttl_hours=MAX_COPY_TTL_HOURS), BUILT_IN_ROLES).roles["x"]
-    now = datetime(2026, 1, 1, tzinfo=UTC)
-    copy = SavedCopy(path="/tmp/copy", last_turn=now)
-    assert not expired(copy, role.copy_ttl_hours, now)
-
-
-def test_a_fractional_copy_ttl_loads() -> None:
-    role = load_config(custom(copy_ttl_hours=0.5), BUILT_IN_ROLES).roles["x"]
-    assert role.copy_ttl_hours == 0.5
+def test_a_project_files_old_tools_and_removed_fields_are_each_named() -> None:
+    roles = {"coder": {"tool_access": "off", "copy_ttl_hours": 1}}
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": roles}, BUILT_IN_ROLES)
+    assert [line.split(" ")[0] for line in str(raised.value).splitlines()] == [
+        "roles.coder.tool_access",
+        "roles.coder.copy_ttl_hours",
+    ]
 
 
 def test_a_conversational_role_may_consult_the_planner() -> None:

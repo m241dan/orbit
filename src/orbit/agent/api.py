@@ -52,7 +52,6 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.purge import purge
 from orbit.agent.application.recovery import RecoveryFailed
-from orbit.agent.application.role_copies import TreeCopies
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.schedules import ScheduleClock
 from orbit.agent.application.tool_proxy import McpProxying
@@ -174,7 +173,6 @@ from orbit.agent.external.contract_files import CONTRACTS_DIR, ContractFiles
 from orbit.agent.external.control_plane import ControlPlaneServer, ListenFailed
 from orbit.agent.external.credentials_file import CredentialsFile
 from orbit.agent.external.directories import resolve_config_dir, resolve_state_dir
-from orbit.agent.external.directory_copies import DirectoryCopies, copies_folder
 from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
@@ -287,7 +285,6 @@ __all__ = [
     "ControlPlane",
     "ControlPlaneServer",
     "CredentialsFile",
-    "DirectoryCopies",
     "DirectoryLister",
     "EnvironmentCredentials",
     "ExistingFile",
@@ -385,7 +382,6 @@ __all__ = [
     "TokenFile",
     "TokenOutcome",
     "TransportConnector",
-    "TreeCopies",
     "TurnContainers",
     "UnknownKey",
     "UnknownSkill",
@@ -413,7 +409,6 @@ __all__ = [
     "certificate_lines",
     "check_batch",
     "config_report",
-    "copies_folder",
     "create_user_config",
     "drop_repeats",
     "file_names",

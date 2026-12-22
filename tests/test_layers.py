@@ -206,6 +206,15 @@ def test_the_user_configs_tool_access_on_a_role_is_refused_showing_the_new_form(
     )
 
 
+def test_a_personal_roles_copy_ttl_is_refused_as_removed() -> None:
+    with pytest.raises(ConfigError) as raised:
+        user({"roles": {"helper": {**HELPER, "copy_ttl_hours": 12}}})
+    assert str(raised.value) == (
+        "roles.helper.copy_ttl_hours was removed: a role's copy is dropped as its conversation"
+        " ends; delete this setting from your config.toml."
+    )
+
+
 def test_a_personal_roles_tools_as_a_list_are_refused_showing_the_table() -> None:
     with pytest.raises(ConfigError) as raised:
         user({"roles": {"helper": {**HELPER, "tools": ["get_task"]}}})

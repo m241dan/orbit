@@ -480,9 +480,10 @@ async def test_without_an_allow_file_everything_is_refused_unreported(tmp_path: 
 async def test_a_report_orbit_cant_take_is_dropped(tmp_path: Path) -> None:
     allow_file = tmp_path / "allow.json"
     write_allowances(allow_file, EgressList(frozenset({ALLOWED})))
-    closed_port = bind_loopback()
-    port = closed_port.getsockname()[1]
-    closed_port.close()
+    # Bound but never listening, so the report's connection is refused, and held until the end,
+    # so no other socket, the proxy's or another test's, is given the port meanwhile.
+    unheard = bind_loopback()
+    port = unheard.getsockname()[1]
     sock = bind_loopback()
     task = asyncio.create_task(serve_proxy(sock, Upstream("127.0.0.1", port, "/mcp"), allow_file))
     try:
@@ -491,6 +492,7 @@ async def test_a_report_orbit_cant_take_is_dropped(tmp_path: Path) -> None:
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+        unheard.close()
 
     assert status == b"HTTP/1.1 403 Forbidden"
 

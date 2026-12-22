@@ -838,20 +838,6 @@ owner's blocked hosts, the second argument, refused wherever the fetch goes, as
 Raises :class:`PageRefused` when it's refused or fails."""
 
 
-class Copies(Protocol):
-    """Lists and removes the writable copies of the workspace an earlier orbit left, which
-    agents whose role works in a copy worked in then. Its methods raise :class:`TreeFailed` when
-    a copy can't be listed or removed."""
-
-    async def remove(self, path: str) -> None:
-        """Remove the copy at ``path``."""
-        ...
-
-    async def leftovers(self) -> list[str]:
-        """The paths of the copies there are: those earlier runs, or another orbit, made."""
-        ...
-
-
 class Checkouts(Protocol):
     """Trees made from a workspace's mirror of its repository, apart from the repository
     itself: shared checkouts, which borrow the mirror's objects and name nothing of the

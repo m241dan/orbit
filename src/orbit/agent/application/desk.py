@@ -35,7 +35,6 @@ from orbit.agent.application.ports import (
     AgentLauncher,
     CoderTree,
     ContainerScanner,
-    Copies,
     FileNames,
     HostFailed,
     LaunchPlan,
@@ -204,8 +203,7 @@ class Agents:
     again when a landing changes the config. ``file_names`` lists the files in a directory, for
     moving a record a task names whose number another record took. ``root`` is the workspace's
     directory, the user's checkout. ``pause`` times a run that a runtime's usage limit
-    or outage stopped, until it starts again. ``copies`` lists and removes the copies an earlier
-    orbit left for the roles working in a copy. ``models`` are the
+    or outage stopped, until it starts again. ``models`` are the
     models each runtime takes, by its name, which agents' models resolve through; a runtime
     without them is given models as they are. ``skill_library`` holds the skills agents can be
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
@@ -246,7 +244,6 @@ class Agents:
     pdfs: PdfReader = field(kw_only=True)
     planner_role: PlannerRoleReader = field(kw_only=True)
     file_names: FileNames = field(kw_only=True)
-    copies: Copies = field(kw_only=True)
     mcp: McpProxying = field(kw_only=True)
     read_checks: ReadChecks = field(kw_only=True)
     container_scanner: ContainerScanner = field(kw_only=True)

@@ -187,8 +187,6 @@ test_podman = true
 # consults = ["experimenter"]
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style"]
 
@@ -232,8 +230,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = []
 
@@ -277,8 +273,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
 
@@ -322,8 +316,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills: 11 of orbit's own; orbit config show roles.reviewer.skills lists them
 
@@ -367,8 +359,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-fit"]
 
@@ -412,8 +402,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-bugs"]
 
@@ -457,8 +445,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-tests"]
 
@@ -502,8 +488,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-logic"]
 
@@ -547,8 +531,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security", "review-security"]
 
@@ -592,8 +574,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-performance"]
 
@@ -637,8 +617,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-style"]
 
@@ -682,8 +660,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-drift"]
 
@@ -727,8 +703,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-scaling"]
 
@@ -772,8 +746,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "review-knowledge"]
 
@@ -817,8 +789,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "overview"]
 
@@ -862,8 +832,6 @@ test_podman = true
 # consults = []
 # Consultations it may start in an hour; 0, no limit.
 # consult_limit_per_hour = 6
-# How long its copy is kept after its conversation's last turn, in hours.
-# copy_ttl_hours = 24.0
 # The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
 # skills = ["code-style", "security"]
 

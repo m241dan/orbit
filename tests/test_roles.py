@@ -17,6 +17,7 @@ from orbit.agent.domain.roles import (
     disabled_roles,
     edits_files,
     enabled_roles,
+    list_removed_fields,
     load_built_in_roles,
     names_file,
     old_tools_problems,
@@ -330,6 +331,20 @@ def test_a_roles_list_of_tools_is_refused_showing_its_orbit_list() -> None:
     assert old_tools_problems({"coder": {"tools": ["get_task", "give_up"]}}) == [
         "roles.coder.tools is now a table; write [roles.coder.tools]"
         ' orbit = ["get_task", "give_up"].'
+    ]
+
+
+def test_a_roles_copy_ttl_is_refused_as_removed_role_by_role() -> None:
+    roles: dict[str, object] = {
+        "coder": {"copy_ttl_hours": 12, "model": "opus"},
+        "planner": "everything",
+        "helper": {"copy_ttl_hours": 0},
+        "reviewer": {"model": "opus"},
+    }
+    instead = "a role's copy is dropped as its conversation ends; delete this setting from"
+    assert list_removed_fields(roles) == [
+        f"roles.coder.copy_ttl_hours was removed: {instead} your config.toml.",
+        f"roles.helper.copy_ttl_hours was removed: {instead} your config.toml.",
     ]
 
 

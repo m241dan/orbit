@@ -119,8 +119,9 @@ class SavedConversation(BaseModel):
 
 
 class SavedCopy(BaseModel):
-    """The copy a conversational role works in, as a session saves it: its ``path``, and when
-    the role's conversation last took a turn there (``last_turn``)."""
+    """The copy a conversational role worked in, as an earlier orbit's session saved it: its
+    ``path``, and when the role's conversation last took a turn there (``last_turn``). Orbit
+    records none now, and reads those recorded so that their sessions still open."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -194,7 +195,8 @@ class SavedAutopilot(BaseModel):
 class SessionRecord(BaseModel):
     """A saved session ``id``, ``name``d by the user, with the settings each conversational role
     uses, by role (``role_settings``), the planner's for new tasks too, each one's conversation
-    (``conversations``), the copies those working in one work in (``copies``), the consultations
+    (``conversations``), the copies an earlier orbit recorded for those working in one
+    (``copies``), read so that its sessions still open and saved as none, the consultations
     pending (``consultations``) and the number of the last asked
     (``last_consultation``), the number of the last agent's call held for approval
     (``last_tool_call``), the ``planner_notes`` the planner is still to hear and what it has

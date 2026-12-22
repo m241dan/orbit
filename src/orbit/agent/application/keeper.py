@@ -30,7 +30,6 @@ from orbit.agent.domain.sessions import (
     OPEN_UNRENAMABLE,
     SavedConsultation,
     SavedConversation,
-    SavedCopy,
     SavedParked,
     SavedWaiting,
     SessionRecord,
@@ -179,8 +178,7 @@ class Contents:
     its agents have ``spent`` in all, the ``planner_notes`` its planner is still to hear and
     what it has heard of its depth (``planner_depth_notes``), the depth it picks for its
     planner (``planner_depth``; none for its role's), the auto depth's state (``autopilot``),
-    the ``copies`` its conversational roles
-    work in, by role, the ``consultations`` pending, the number of the
+    the ``consultations`` pending, the number of the
     last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
     (``last_task``), what its agents spent by role (``spend``), the task's wait for the habitat
@@ -198,7 +196,6 @@ class Contents:
     planner_depth_notes: DepthNotes = NOTHING_HEARD
     planner_depth: PlannerDepth | None = None
     autopilot: AutoState = NO_AUTO
-    copies: Mapping[str, SavedCopy] = field(default_factory=dict)
     consultations: tuple[SavedConsultation, ...] = ()
     last_consultation: int = 0
     last_tool_call: int = 0
@@ -355,7 +352,6 @@ class SessionKeeper:
             last_active=self._clock(),
             role_settings=dict(contents.role_settings),
             conversations=dict(contents.conversations),
-            copies=dict(contents.copies),
             consultations=contents.consultations,
             last_consultation=contents.last_consultation,
             last_tool_call=contents.last_tool_call,

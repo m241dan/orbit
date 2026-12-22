@@ -4,9 +4,6 @@ title: Where a role works
 description: A role's workspace, worktree, snapshot, checkout, none or copy, which sets the checkout of the workspace's mirror, or the empty workroom, its agents work in, whatever lane runs them.
 covers:
   - src/orbit/agent/application/role_workspace.py
-  - src/orbit/agent/application/role_copies.py
-  - src/orbit/agent/domain/copies.py
-  - src/orbit/agent/external/directory_copies.py
 ---
 
 # Where a role works
@@ -46,10 +43,12 @@ role's. Outside a git repository, where there's no mirror, every agent is refuse
 A task in a `copy` role gets a fresh checkout for each run, dropped after it. A conversational
 role's copy is a writable checkout of the mirror made at its conversation's first turn, reused by
 the turns after it and dropped when the conversation ends or is reset (ctrl+n), as any other
-conversation's directory is; it isn't recorded in the session. Copies an older orbit recorded in
-a session, under `.git/orbit/copies` or `copies/<workspace id>` in orbit's state directory, are
-still removed once their role's `copy_ttl_hours` have passed since the conversation's last turn,
-checked as orbit starts and every hour while it runs.
+conversation's directory is; it isn't recorded in the session. A session an older orbit saved
+with a copy recorded, under `.git/orbit/copies` or `copies/<workspace id>` in orbit's state
+directory, still opens, and is saved without it from then on; such a copy still on disk in the
+state directory is yours to delete, and one in `.git/orbit/copies` is dropped as the orbit
+owning the repository starts (see [Where tasks run](../tasks/worktree.md)). A role setting `copy_ttl_hours`, which timed those copies' removal, is refused as
+removed: delete the setting.
 
 ## A conversation's directory
 
