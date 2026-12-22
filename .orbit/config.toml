@@ -49,9 +49,19 @@ paths = ["web/**", "schema/**"]
 name = "Docs (okflint)"
 command = ["uv", "run", "okflint", "validate"]
 
+# Python's checks that take time run for every path but the web app's own (web/, less the files
+# Python's tests read: its package files and web/src/link), the web app's docs (docs/web/) and
+# the log. tests/test_config_file.py holds every tracked file to these paths or to those of
+# "Web names and docs links" below.
 [[verification.steps]]
 name = "Type check (mypy)"
 command = ["uv", "run", "mypy"]
+paths = [
+    "*", ".github/**", ".orbit/**", "benchmarks/**", "deploy/**", "design/**", "schema/**",
+    "scripts/**", "src/**", "tests/**", "tools/**",
+    "docs/index.md", "docs/overview.html", "docs/[!w]*/**/*", "docs/workspaces/**",
+    "web/package.json", "web/package-lock.json", "web/src/link/**",
+]
 
 [[verification.steps]]
 name = "Import contracts"
@@ -79,12 +89,25 @@ command = [
     "-w", "-C", "6", "-L", "100",
 ]
 
-# The slowest check, but a task check like the rest, so every task runs it. A check to run
-# less often would join a named set, which a trigger runs:
+# The two test files that read what the unit tests' paths leave out: the web app's function
+# names and the links of every doc. The unit tests run them too.
+[[verification.steps]]
+name = "Web names and docs links"
+command = ["uv", "run", "pytest", "tests/test_contracts.py", "tests/test_docs_links.py"]
+paths = ["web/**", "docs/web/**", "docs/log.md"]
+
+# The slowest check, run for the same paths as mypy. A check to run less often would join a
+# named set, which a trigger runs:
 # set = "<name>"
 [[verification.steps]]
 name = "Unit tests with 100% coverage"
 command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
+paths = [
+    "*", ".github/**", ".orbit/**", "benchmarks/**", "deploy/**", "design/**", "schema/**",
+    "scripts/**", "src/**", "tests/**", "tools/**",
+    "docs/index.md", "docs/overview.html", "docs/[!w]*/**/*", "docs/workspaces/**",
+    "web/package.json", "web/package-lock.json", "web/src/link/**",
+]
 
 # The web app's Vitest tests, on at most 4 workers, with 100% coverage of web/src.
 [[verification.steps]]

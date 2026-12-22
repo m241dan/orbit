@@ -20,6 +20,7 @@ from orbit.agent.domain.config_update import (
     update_text,
 )
 from orbit.agent.domain.layers import PACKAGE, Layer
+from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import VerificationStep
@@ -1212,6 +1213,10 @@ ORBITS_OWN_STEPS = [
             "100",
         ),
     ),
+    (
+        "Web names and docs links",
+        ("uv", "run", "pytest", "tests/test_contracts.py", "tests/test_docs_links.py"),
+    ),
     ("Unit tests with 100% coverage", ("uv", "run", "pytest", "--cov", "--cov-fail-under=100")),
     ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
     ("Web browser tests (Playwright)", ("npm", "--prefix", "web", "run", "e2e")),
@@ -1238,7 +1243,35 @@ ORBITS_BENCHMARKS = (
 )
 
 
-def test_orbit_verifies_itself_with_its_twelve_steps_quick_ones_first(config_dir: Path) -> None:
+PYTHON_PATHS = (
+    "*",
+    ".github/**",
+    ".orbit/**",
+    "benchmarks/**",
+    "deploy/**",
+    "design/**",
+    "schema/**",
+    "scripts/**",
+    "src/**",
+    "tests/**",
+    "tools/**",
+    "docs/index.md",
+    "docs/overview.html",
+    "docs/[!w]*/**/*",
+    "docs/workspaces/**",
+    "web/package.json",
+    "web/package-lock.json",
+    "web/src/link/**",
+)
+"""The paths a task must change for mypy and orbit's unit tests to verify it: every path but the
+web app's own, less what Python's tests read of it, the web app's docs and the log."""
+
+WEB_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
+"""The paths a task must change for the two test files that read the web app's sources and
+every doc's links to verify it."""
+
+
+def test_orbit_verifies_itself_with_its_thirteen_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
@@ -1250,11 +1283,47 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     narrowed = {s.name: s.paths for s in steps if s.paths}
     assert narrowed == {
         "Web lint (Biome)": WEB_PATHS,
+        "Type check (mypy)": PYTHON_PATHS,
         "Web types (tsc)": WEB_PATHS,
         "Web protocol types": WEB_PATHS,
+        "Web names and docs links": WEB_READ_PATHS,
+        "Unit tests with 100% coverage": PYTHON_PATHS,
         "Web tests with 100% coverage": WEB_PATHS,
         "Web browser tests (Playwright)": WEB_PATHS,
     }
+
+
+def test_every_tracked_file_is_checked_by_the_unit_tests_or_the_web_read_step() -> None:
+    root = Path(__file__).parent.parent
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files"], capture_output=True, text=True, check=True
+    )
+    tracked = listed.stdout.splitlines()
+    assert tracked
+    missed = [
+        path
+        for path in tracked
+        if not any(matches_path(glob, path) for glob in PYTHON_PATHS + WEB_READ_PATHS)
+    ]
+    assert missed == []
+
+
+@pytest.mark.parametrize(
+    ("path", "runs"),
+    [
+        ("web/src/view/sessions.ts", False),
+        ("docs/web/pickers.md", False),
+        ("docs/log.md", False),
+        ("web/src/link/closes.ts", True),
+        ("web/package.json", True),
+        ("docs/workspaces/index.md", True),
+        ("docs/verification/steps.md", True),
+        ("pyproject.toml", True),
+        ("src/orbit/web/server.py", True),
+    ],
+)
+def test_the_unit_tests_run_for_every_path_but_the_web_apps_own(path: str, runs: bool) -> None:
+    assert any(matches_path(glob, path) for glob in PYTHON_PATHS) is runs
 
 
 ORBITS_WEB_BENCHMARKS = ("Web benchmarks", ("npm", "--prefix", "web", "run", "bench"), "bench")

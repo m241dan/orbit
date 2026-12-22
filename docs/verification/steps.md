@@ -223,7 +223,7 @@ task's checks, quick ones first so a failure shows up in seconds; the five `Web`
 2. Ruff format: `uv run ruff format --check`
 3. Web lint (Biome): `npm --prefix web run lint`
 4. Docs (okflint): `uv run okflint validate`, which checks this docs bundle.
-5. Type check (mypy): `uv run mypy`
+5. Type check (mypy): `uv run mypy`, for the paths the unit tests run for.
 6. Import contracts: `uv run lint-imports`
 7. Web types (tsc): `npm --prefix web run typecheck`
 8. Web protocol types: `npm --prefix web run protocol:check`, failing when
@@ -235,9 +235,18 @@ task's checks, quick ones first so a failure shows up in seconds; the five `Web`
    `tests`, leaving out a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli`
    or `orbit.__main__`, may pass it with `# #lizard forgives(parameter_count): <why>` on its
    signature.
-10. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
-11. Web tests with 100% coverage: `npm --prefix web run test`
-12. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
+10. Web names and docs links: `uv run pytest tests/test_contracts.py tests/test_docs_links.py`,
+    for a change under `web/`, under `docs/web/` or to `docs/log.md`: the two test files that
+    read the web app's sources and every doc's links, which the unit tests run too.
+11. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
+    but the web app's own: its `paths` list each top-level directory but `web/`, the root's
+    files, the docs but `docs/web/` and `docs/log.md`, and what Python's tests read of the web
+    app, `web/package.json`, `web/package-lock.json` and `web/src/link/`. A task that changes
+    only the web app, its docs and the log skips it and mypy, about three minutes of five in the
+    habitat; `tests/test_config_file.py` holds every tracked file to these paths or step 10's,
+    so a new top-level directory fails until it is listed.
+12. Web tests with 100% coverage: `npm --prefix web run test`
+13. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
     headless Chromium, which needs Chromium's system libraries on the checking machine (see
     [The web app's code](../development/web-frontend.md#browser-tests)).
 
