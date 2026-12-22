@@ -114,7 +114,9 @@ write_in_orbit() {
 }
 
 # Gives the workspace $1 one task, through a one-stage batch run in the orbit container, and waits
-# up to SMOKE_TASK_TIMEOUT seconds for the batch to finish with its repository done.
+# up to SMOKE_TASK_TIMEOUT seconds for the batch to finish with its repository done, then deletes
+# the batch, whose session stays, so frontends list the workspace again; a batch whose task didn't
+# land is kept.
 run_task() {
     local repository=$1 limit=${SMOKE_TASK_TIMEOUT:-1800} name dir status
     case $limit in
@@ -142,7 +144,13 @@ run_task() {
     esac
     compose exec -T orbit orbit batch status "$name" | grep -Eq ' · done( · |$)' || {
         echo "the task in $repository didn't land: orbit batch status $name doesn't say" \
-            "done" >&2
+            "done; the batch is kept to look at, and frontends list it in the workspace's" \
+            "place until orbit batch delete $name" >&2
+        return 1
+    }
+    compose exec -T orbit orbit batch delete "$name" > /dev/null || {
+        echo "couldn't delete the batch $name, which frontends list in the workspace's place" \
+            "until orbit batch delete $name" >&2
         return 1
     }
 }

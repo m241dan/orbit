@@ -1548,13 +1548,15 @@ case "$*" in
         if [ -n "${STANDIN_HANG:-}" ]; then exec sleep "$STANDIN_HANG"; fi
         exit "${STANDIN_START:-0}" ;;
     *"batch status"*) printf '%s\n' "$STANDIN_STATUS" ;;
+    *"batch delete"*) exit "${STANDIN_DELETE:-0}" ;;
     *"$LISTING") printf '%s' "${STANDIN_LEFTOVER:-}" ;;
 esac
 """
 """A stand-in podman-compose, logging each call with the directory it ran in and what it was
 given to write: the habitat builds with ``STANDIN_BUILD``'s status, the batch starts with
 ``STANDIN_START``'s or hangs for ``STANDIN_HANG`` seconds, ``orbit batch status`` says
-``STANDIN_STATUS``, and the runner's containers labelled ``orbit.started-by`` are
+``STANDIN_STATUS``, ``orbit batch delete`` ends with ``STANDIN_DELETE``'s status, and the
+runner's containers labelled ``orbit.started-by`` are
 ``STANDIN_LEFTOVER``'s lines of an id and that label's value, listed only for the key-only filter
 and format a real runner would answer."""
 
@@ -2570,7 +2572,8 @@ def test_the_smoke_stack_check_proves_the_habitat_runs_a_task_and_checks_the_run
         r"exec -T orbit orbit batch start /tmp/orbit-smoke-\d+/batch\.toml --follow", calls[3]
     )
     assert re.fullmatch(r"exec -T orbit orbit batch status smoke-\d+", calls[4])
-    assert calls[5] == (
+    assert re.fullmatch(r"exec -T orbit orbit batch delete smoke-\d+", calls[5])
+    assert calls[6] == (
         "exec -T runner podman ps --filter label=orbit.started-by"
         ' --format {{.ID}} {{index .Labels "orbit.started-by"}}'
     )
@@ -2645,6 +2648,19 @@ def test_the_smoke_stack_check_fails_when_batch_status_says_the_task_didnt_land(
     ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": status})
     assert ran.status == 1
     assert "didn't land: orbit batch status" in ran.errors
+
+
+def test_the_smoke_stack_check_keeps_the_batch_of_a_task_that_didnt_land(tmp_path: Path) -> None:
+    status = word_smoke_status("finished", "failed", "no plan", 0)
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_STATUS": status})
+    assert not [call for call in ran.composed if "batch delete" in call]
+    assert re.search(r"until orbit batch delete smoke-\d+", ran.errors)
+
+
+def test_the_smoke_stack_check_fails_when_its_batch_cant_be_deleted(tmp_path: Path) -> None:
+    ran = run_stack(tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_DELETE": "1"})
+    assert ran.status == 1
+    assert re.search(r"couldn't delete the batch smoke-\d+", ran.errors)
 
 
 def test_the_smoke_stack_check_stops_waiting_for_the_task_at_its_timeout(tmp_path: Path) -> None:

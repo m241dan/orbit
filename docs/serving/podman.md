@@ -66,6 +66,11 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
   before their one-off runs of orbit, such as `orbit token` and `orbit db backup`, with the
   `start_runner` they share from `deploy/start-runner.sh`; with the stack down, the runner is
   left running. orbit's exporter retries until the collector is up.
+- `up --force-recreate <service>` takes down and recreates the services `<service>` depends on
+  too, `--no-deps` or not: its `down` leaves out only the services the one named doesn't depend
+  on. So `up -d --force-recreate --no-deps orbit-web` restarts orbit and the runner with it, and
+  ends what they were running; recreate the web app alone while no task runs, or expect all
+  three to restart.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.
 - It makes a missing bind source as an empty directory of yours, so `setup.sh` makes
