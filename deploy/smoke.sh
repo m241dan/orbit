@@ -56,7 +56,7 @@ WEB_URL="http://127.0.0.1:$(web_port)"
 
 # Whether the running stack's service $1 reports healthy, by podman-compose's label.
 healthy() {
-    podman ps --filter "label=io.podman.compose.service=$1" --format '{{.Status}}' \
+    podman ps --filter "label=com.docker.compose.service=$1" --format '{{.Status}}' \
         | grep -q '(healthy)'
 }
 
@@ -90,7 +90,7 @@ compose() {
 
 # Whether the running stack's service $1 is up, by podman-compose's label.
 running() {
-    podman ps --filter "label=io.podman.compose.service=$1" --format '{{.Status}}' | grep -q '^Up'
+    podman ps --filter "label=com.docker.compose.service=$1" --format '{{.Status}}' | grep -q '^Up'
 }
 
 # The batch file named $1 giving the workspace in repos.txt its one task, a line anyone reading

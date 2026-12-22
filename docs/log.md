@@ -2,6 +2,7 @@
 
 ## 2026-12-22
 
+- `deploy/smoke.sh stack` finds the stack's services by the label `com.docker.compose.service`, which podman-compose gives each container, as `start-runner.sh` and `backup.sh` do ([The container smoke test](serving/smoke-test.md)). It looked for `io.podman.compose.service`, a label podman-compose never sets, so it waited two minutes and failed on a healthy stack.
 - `python -m orbit.protocol.schema`, `orbit.agent.external.reference_config` and `orbit.agent.external.user_reference` print their usage when asked for `--help`, and refuse an option or a second path with it, writing nothing ([The web app's code](development/web-frontend.md)). Each took any argument as its output path until now, so `--help` wrote a file named `--help`.
 - The overview's code reference is regenerated from the code as it stands (`docs/overview-assets/reference.html`, and `docs/overview.html` with it), so it no longer names what the changes above and of the days before removed.
 - Three tests wait for what they assert on. The pair-landing tests that read a side's log wait for it to hold the pair's `landed`, which a side's host writes after the pair itself lands; the egress tests of an upstream that can't be reached keep its port bound, unheard, for the whole test, so no other socket is given it meanwhile.
