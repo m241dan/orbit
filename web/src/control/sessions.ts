@@ -385,7 +385,8 @@ export class SessionPicking {
   /**
    * Whether `command` was sent at `spot`, `why` taking why it's refused; an `Attach` awaits its
    * view, offering to make the session it views the active one once it's accepted if `spot`
-   * says so, and a `NewSession` the view of the session it starts.
+   * says so, a `NewSession` the view of the session it starts, and an `ActivateSession` goes at
+   * the session it activates, which the `Attach` before it attached to.
    */
   #sendOne(command: PickCommand, spot: PickSpot, why: (message: string) => void): boolean {
     const { desk, dispatch } = this.#deps;
@@ -403,7 +404,8 @@ export class SessionPicking {
         dispatch({ kind: "startSent", workspace: spot.workspace });
         return desk.send(command, { why, spot });
       default:
-        return desk.send(command, { why, spot });
+        // The Attach sent before it has the connection view the session by then.
+        return desk.send(command, { why, spot: { ...spot, session: command.session } });
     }
   }
 }

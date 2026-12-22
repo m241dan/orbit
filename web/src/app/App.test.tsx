@@ -755,7 +755,7 @@ test("picking another session while the active one is idle and unviewed activate
   expect(listSent(sockets, "activate_session")).toEqual([
     { type: "activate_session", session: "s2" },
   ]);
-  expect(readLast(sockets, "activate_session")).toMatchObject({ workspace: "w1", session: "s1" });
+  expect(readLast(sockets, "activate_session")).toMatchObject({ workspace: "w1", session: "s2" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 

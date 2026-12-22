@@ -2,6 +2,7 @@
 
 ## 2026-12-22
 
+- Picking another session in the web app's session picker makes it the active one again ([The pickers](web/pickers.md)). The `ActivateSession` sent after the `Attach` was addressed to the session the app viewed before the pick, which the connection had left by then, so orbit refused it as `wrong_session` and the picker came back with `Session '…' isn't the one viewed; this connection views ….`; it is now addressed to the session it activates.
 - `deploy/smoke.sh stack` finds the stack's services by the label `com.docker.compose.service`, which podman-compose gives each container, as `start-runner.sh` and `backup.sh` do ([The container smoke test](serving/smoke-test.md)). It looked for `io.podman.compose.service`, a label podman-compose never sets, so it waited two minutes and failed on a healthy stack.
 - `python -m orbit.protocol.schema`, `orbit.agent.external.reference_config` and `orbit.agent.external.user_reference` print their usage when asked for `--help`, and refuse an option or a second path with it, writing nothing ([The web app's code](development/web-frontend.md)). Each took any argument as its output path until now, so `--help` wrote a file named `--help`.
 - The overview's code reference is regenerated from the code as it stands (`docs/overview-assets/reference.html`, and `docs/overview.html` with it), so it no longer names what the changes above and of the days before removed.

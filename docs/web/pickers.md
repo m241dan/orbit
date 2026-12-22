@@ -183,7 +183,8 @@ session closes the picker and sends what the TUI sends for it:
 - Picking the session the app views sends nothing, keeping it.
 - Another session sends `Attach(workspace, session)` and then, while the workspace's active
   session is idle and no other frontend views it, `ActivateSession(session)`, switching what
-  runs to it. While the active session runs work or another frontend views it, only the
+  runs to it. The `ActivateSession` is addressed to the session it activates, as the `Attach`
+  has the connection view that one by then. While the active session runs work or another frontend views it, only the
   `Attach` goes, a read-only view (see [Read-only views](../protocol/read-only-views.md)); once
   it's accepted, a modal offers to make it the active session (see
   [Read-only views and orbits in the web app](read-only.md)).

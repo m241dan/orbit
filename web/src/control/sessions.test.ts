@@ -113,7 +113,7 @@ test("picking Resume attaches to the active session, at that session", () => {
   expect(sent).toEqual([{ command_id: "c1", workspace: "w1", session: "s1", payload: attach }]);
 });
 
-test("picking another session attaches to it and activates it, at the session viewed", () => {
+test("picking another session attaches to it and activates it, at the session attached to", () => {
   const { sessions, sent } = pickerOver();
 
   sessions.pick(readShown(picking()), 1);
@@ -128,7 +128,7 @@ test("picking another session attaches to it and activates it, at the session vi
     {
       command_id: "c2",
       workspace: "w1",
-      session: "s1",
+      session: "s2",
       payload: { type: "activate_session", session: "s2" },
     },
   ]);
