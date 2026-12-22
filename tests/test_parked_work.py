@@ -102,8 +102,9 @@ def parking(
     mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
     desk.pairs = mail
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), tasks, seen, history)
-    store = FakeStore() if held else None
-    parts = HoldParts(tasks, lambda: ROLES, history, seen, store, FakeHalt(), kick_none, rerun)
+    parts = HoldParts(
+        tasks, lambda: ROLES, history, seen, FakeStore(), FakeHalt(), kick_none, rerun
+    )
     holds = MergeHolds((STRESS,) if held else (), 3, parts)
     gate = SessionGate(halted=lambda: halted[0])
     lane = WorkLane(desk, tasks, verifier, Beside(gate=gate, holds=holds))

@@ -39,16 +39,14 @@ class MoveHooks:
 
 
 class RecordMoves:
-    """Moves the records ``tasks``' tasks name, keeping each move in ``store`` (if there is
-    one); a failing read of the moves kept is reported, and a failing save halts the session
-    through ``halt`` and is kept, with those after it, to be saved when the halt is retried.
-    Nothing is saved while it's halted."""
+    """Moves the records ``tasks``' tasks name, keeping each move in ``store``; a failing read of
+    the moves kept is reported, and a failing save halts the session through ``halt`` and is
+    kept, with those after it, to be saved when the halt is retried. Nothing is saved while it's
+    halted."""
 
     write = FailedWrite.RECORD_MOVES
 
-    def __init__(
-        self, tasks: Tasks, store: SessionStore | None, halt: Halting, hooks: MoveHooks
-    ) -> None:
+    def __init__(self, tasks: Tasks, store: SessionStore, halt: Halting, hooks: MoveHooks) -> None:
         self._tasks = tasks
         self._store = store
         self._halt = halt
@@ -92,17 +90,13 @@ class RecordMoves:
         return moved_records(prompt, listings, others, await self._logged())
 
     async def _logged(self) -> Mapping[str, str]:
-        """The moves kept; none without a store, or when they can't be read, the first such
+        """The moves kept; none when they can't be read, the first such
         failure since a read worked reported."""
-        if self._store is None:
-            return {}
         return await self._reads.value(self._store.record_moves()) or {}
 
     async def _keep(self, moves: Mapping[str, str]) -> None:
-        """Keep ``moves`` in the store, if there is one, unless the session is halted, halting
+        """Keep ``moves`` in the store, unless the session is halted, halting
         it if the save fails."""
-        if self._store is None:
-            return
         store = self._store
         self._pending |= moves
         async with self._saving:
@@ -111,8 +105,6 @@ class RecordMoves:
     async def retry(self) -> StoreFailed | None:
         """Keep the moves not yet kept, though the session is halted, as resuming does; returns
         the error when the save fails."""
-        if self._store is None:
-            return None
         async with self._saving:
             return await self._save(self._store)
 

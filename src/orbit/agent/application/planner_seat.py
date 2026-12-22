@@ -211,12 +211,12 @@ class SeatLanes:
 
 @dataclass(frozen=True)
 class SeatParts:
-    """What a seat works with: the ``desk`` running the session's agents, if it has any, the
+    """What a seat works with: the ``desk`` running the session's agents, the
     ``tasks`` its role proposes into, the ``events`` it publishes into, the ``hooks`` it asks
     its session by, and the ``lanes`` whose slots it shares with the other seats; without, its
     lane's slot is its own; and how its role ``consult``s others, if it can."""
 
-    desk: AgentDesk | None
+    desk: AgentDesk
     tasks: Tasks
     events: EventSink
     hooks: SeatHooks
@@ -225,8 +225,8 @@ class SeatParts:
 
 
 class PlannerSeat:
-    """The planner of a session with the ``parts``' desk's agents (none without them, without a
-    planner role or while it's disabled), proposing into their tasks and publishing into their
+    """The planner of a session with the ``parts``' desk's agents (none without a planner role
+    or while it's disabled), proposing into their tasks and publishing into their
     events. Given another conversational ``role``, it's that role's seat, its turns in that
     role's lane, as the planner's are in its role's, or in ``planner`` without one, one at a
     time with those of the other seats in the lane. A conversation opened from another runtime
@@ -327,7 +327,7 @@ class PlannerSeat:
 
     def _chat(self) -> PlannerChat | None:
         role = self._role()
-        if self._desk is None or role is None or not role.enabled:
+        if role is None or not role.enabled:
             return None
         chat = PlannerChat(self._desk, self._tasks, self._hooks.step_names, self._name)
         if self._consult is not None:
@@ -335,12 +335,12 @@ class PlannerSeat:
         return chat
 
     def _role(self) -> Role | None:
-        """The seat's role; none without agents or that role."""
-        return self._desk.agents.roles.get(self._name) if self._desk else None
+        """The seat's role; none without that role."""
+        return self._desk.agents.roles.get(self._name)
 
     def _absent(self) -> Refused:
         """The refusal of the seat's work while it has no planner: its role is disabled, or
-        there are no agents or role."""
+        there's no such role."""
         message = disabled_note(self._name) if self.disabled else NO_PLANNER_MESSAGE
         return Refused(NOT_CONFIGURED, message)
 
@@ -595,7 +595,7 @@ class PlannerSeat:
         the one opened from another runtime than its role's, re-reading its role, and remove its
         copy, if it has one, then start the others waiting; refused while it answers, and noted
         when it has no conversation yet. Another role's seat keeps its role."""
-        if self._desk is None or self._planner is None:
+        if self._planner is None:
             raise self._absent()
         if self.running:
             raise Refused(BUSY, busy_reset(self._name))

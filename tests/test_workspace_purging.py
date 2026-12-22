@@ -4,10 +4,10 @@ lock is let go, unless that would lose a clone's work."""
 
 import asyncio
 
-from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import ControlPlane, WorkspaceHost, WorkspaceOwner
 from orbit.agent.domain.purging import PurgeLosses
 from orbit.protocol import BUSY, INTERNAL, INVALID, CommandAccepted, RemoveWorkspace, TakeOwnership
-from tests.agent_fakes import FakeLock
+from tests.agent_fakes import FakeLock, parts_for
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, ids, offered, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -20,7 +20,7 @@ class Noting(WorkspaceHost):
 
     def __init__(self, name: str, steps: list[str]) -> None:
         super().__init__(
-            HostParts(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
+            parts_for(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
         )
         self.steps = steps
 

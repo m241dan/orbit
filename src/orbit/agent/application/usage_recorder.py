@@ -18,7 +18,7 @@ def _unheard() -> None:
 
 
 class UsageRecorder:
-    """Records each finished turn's usage in ``ledger``, if there is one, as a row timed by
+    """Records each finished turn's usage in ``ledger``, as a row timed by
     ``clock``, writing in the background; a failure in the background is reported with
     ``publish``. A row that can't be written halts the session through ``halt`` and is kept, with
     those after it, to be written when the halt is retried; nothing is written while it's
@@ -26,9 +26,7 @@ class UsageRecorder:
 
     write = FailedWrite.USAGE
 
-    def __init__(
-        self, ledger: UsageLedger | None, halt: Halting, publish: Publish, clock: Clock
-    ) -> None:
+    def __init__(self, ledger: UsageLedger, halt: Halting, publish: Publish, clock: Clock) -> None:
         self._ledger = ledger
         self._halt = halt
         self._clock = clock
@@ -40,8 +38,6 @@ class UsageRecorder:
     def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
         """Record ``usage``, a finished turn's, in the session ``session_id`` of the workspace
         ``workspace_id``, by the agent ``launch`` started, in its role and on its model."""
-        if self._ledger is None:
-            return
         model = launch.settings.model
         row = UsageRow(
             workspace_id, session_id, launch.agent.role, model, counted(usage), self._clock()
@@ -59,8 +55,6 @@ class UsageRecorder:
     async def retry(self) -> StoreFailed | None:
         """Write the rows not yet written, though the session is halted, as resuming does;
         returns the error when one fails."""
-        if self._ledger is None:
-            return None
         async with self._writing:
             return await self._write(self._ledger)
 

@@ -57,9 +57,7 @@ class MessageFiles:
     the role's seat has once it can take a turn, as arriving on ``day``, keeping what they were
     stored as until :meth:`discard` removes them."""
 
-    def __init__(
-        self, files: Sequence[DecodedFile], agents: Agents | None, role: str, day: date
-    ) -> None:
+    def __init__(self, files: Sequence[DecodedFile], agents: Agents, role: str, day: date) -> None:
         self._files = tuple(files)
         self._agents = agents
         self._role = role
@@ -75,7 +73,6 @@ class MessageFiles:
         if not self._files:
             return ()
         agents = self._agents
-        assert agents is not None  # A seat that takes turns has agents.
         uploads = await self._prepare(agents)
         try:
             stored = await agents.uploads.store(uploads, self._day)
@@ -97,7 +94,6 @@ class MessageFiles:
         if not stored:
             return
         agents = self._agents
-        assert agents is not None  # Files were stored with them.
         try:
             await agents.uploads.remove(stored)
         except UploadFailed as failure:

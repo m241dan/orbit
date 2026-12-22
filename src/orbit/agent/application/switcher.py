@@ -110,7 +110,7 @@ class SwitchParts:
     tasks: Tasks
     seats: ConversationSeats
     lane: ReviewLane | None
-    work: WorkLane | None
+    work: WorkLane
     activity: Callable[[], Activity]
     snapshot: Callable[[datetime | None], Awaitable[Shown]]
     entry: Callable[[tuple[SessionSummary, ...]], WorkspaceEntry]
@@ -144,10 +144,6 @@ class SessionSwitcher:
         self.spend = RoleSpend()  # The same, by role and by the role consulting.
         # What the opened session saved that no review lane here holds, kept to save back.
         self._kept_reviews: LaneSnapshot | None = None
-        # What work the opened session saved waiting that no work lane here holds, the same.
-        self._kept_waiting: tuple[SavedWaiting, ...] = ()
-        self._kept_habitat_wait: HabitatWait | None = None
-        self._kept_parked: tuple[SavedParked, ...] = ()
         # What orbit adds between switches waits for those under way, keeping new ones waiting,
         # so it lands in exactly one session.
         self._adding = asyncio.Lock()
@@ -223,16 +219,16 @@ class SessionSwitcher:
 
     def contents(self) -> Contents:
         """What the session holds now, to save, with what it was opened with in place of the
-        reviews and the work waiting and parked it has no lanes to hold, and the changes to its
+        reviews it has no lane to hold, and the changes to its
         tasks' rows since this was last asked, taken from the board."""
         lane, work = self._parts.lane, self._parts.work
         return Contents(
             role_settings=self._settings.roles,
             conversations=self._parts.seats.conversations,
             tasks=self._parts.tasks.board.tasks,
-            waiting=work.waiting if work else self._kept_waiting,
-            habitat_wait=work.habitat_wait if work else self._kept_habitat_wait,
-            parked=work.parked if work else self._kept_parked,
+            waiting=work.waiting,
+            habitat_wait=work.habitat_wait,
+            parked=work.parked,
             reviews=lane.snapshot() if lane else self._kept_reviews,
             spent=self.spent,
             planner_notes=self._parts.seats.notes,
@@ -408,13 +404,9 @@ class SessionSwitcher:
         parked: tuple[SavedParked, ...],
     ) -> None:
         """Hold the work a session saved ``waiting`` in the tree, its task's ``habitat_wait``,
-        if any, and its paired work ``parked``, in the work lane if there's one, with the fix
-        counts and the rest of the session left forgotten there."""
-        if self._parts.work is not None:
-            self._parts.work.reset(waiting, habitat_wait, parked)
-        self._kept_waiting = waiting
-        self._kept_habitat_wait = habitat_wait
-        self._kept_parked = parked
+        if any, and its paired work ``parked``, in the work lane, with the fix counts and the
+        rest of the session left forgotten there."""
+        self._parts.work.reset(waiting, habitat_wait, parked)
 
     def _replace_board(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
         """Have ``tasks`` on the board, numbering new ones on past the highest id its ``record``
@@ -448,9 +440,8 @@ class SessionSwitcher:
         await parts.seats.settle()
         if parts.lane is not None:
             await parts.lane.note_pause()
-        if parts.work is not None:
-            parts.work.release()
-            await parts.work.recheck_habitat()
+        parts.work.release()
+        await parts.work.recheck_habitat()
 
     def summary(self, last_active: datetime | None = None) -> SessionSummary:
         """The session open here, last active at ``last_active``, as the list of sessions

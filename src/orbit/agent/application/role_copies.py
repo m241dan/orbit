@@ -54,12 +54,10 @@ class OtherCopies:
     complete: bool = True
 
 
-async def saved_copies(store: SessionStore | None, open_id: str) -> OtherCopies:
+async def saved_copies(store: SessionStore, open_id: str) -> OtherCopies:
     """The copies recorded in the sessions saved in ``store`` but the open one, ``open_id``:
-    none, completely, without a store, as there are no others; none, incompletely, when the
-    sessions can't be listed; and those of the readable ones, incompletely if any can't be."""
-    if store is None:
-        return OtherCopies()
+    none, incompletely, when the sessions can't be listed; and those of the readable ones,
+    incompletely if any can't be."""
     try:
         stored = await store.sessions()
     except ReadFailed:

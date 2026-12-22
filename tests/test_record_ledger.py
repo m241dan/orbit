@@ -25,7 +25,7 @@ class Moves:
     """Record moves over a board holding :data:`LATER`, with what they publish, tell the planner
     and halt for."""
 
-    def __init__(self, store: FakeStore | None, names: bool = True) -> None:
+    def __init__(self, store: FakeStore, names: bool = True) -> None:
         self.events: list[Event] = []
         self.notes: list[str] = []
         self.halt = FakeHalt()
@@ -97,9 +97,3 @@ async def test_a_move_made_while_halted_waits_for_the_retry() -> None:
     assert store.moves == {}
     assert await moves.moves.retry() is None
     assert store.moves == {OLD: NEW}
-
-
-async def test_without_a_store_records_move_and_nothing_is_kept() -> None:
-    moves = Moves(None)
-    assert await moves.move() == LATER.prompt.replace(OLD, NEW)
-    assert await moves.moves.retry() is None

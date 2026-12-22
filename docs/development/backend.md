@@ -117,7 +117,10 @@ port; frontends add and
 remove workspaces through its
 `WorkspaceSource` port, which `orbit serve` fills and a local orbit doesn't. `WorkspaceHost` (in `workspace_host`) is one workspace's
 backend: its open session, lanes, agents and workspace lock; it takes the commands routed
-to it, asks the domain what follows, drives the ports and publishes its events.
+to it, asks the domain what follows, drives the ports and publishes its events. Its
+`HostParts` name what it's built from: every host has its `agents`, the `store` its sessions
+are saved in and the `ledger` its usage is recorded in, so its desk, work lane, trigger
+engine and event log are always there, and the other parts have defaults.
 `SessionActivity`, `SessionSnapshots` and `CatalogEntries` (in `host_views`) assemble what
 the frontends see of it: what's in progress in its open session, the session's snapshot and
 the workspace's entry in the catalog. `Tasks` (in

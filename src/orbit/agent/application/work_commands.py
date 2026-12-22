@@ -137,13 +137,13 @@ class _NoPlannerWait:
 class CommandParts:
     """What the work commands act on: the session's ``settings``, the ``events`` it publishes into,
     its ``tasks``, its conversational roles' ``seats``, the work lane's ``turns``, its review
-    ``lane``, if any, the ``desk`` running its agents, if any; ``save`` saves the session and
+    ``lane``, if any, the ``desk`` running its agents; ``save`` saves the session and
     ``reviews_changed`` saves its review state; the agents' calls held for approval are in
-    ``tool_calls``; the session's ``gate`` says whether another orbit owns the repository; its
-    ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs, if any, are cancelled
-    as agents are; the ``holds`` on merges, if any, are released by hand; the ``triggers`` engine,
-    if any, fires a trigger on ``manual`` by hand; the planner's ``wait`` to carry on a cut-off turn
-    hears what the user did; the ``clock`` dates the files messages carry, by the UTC day they
+    ``tool_calls``; the ``triggers`` engine fires a trigger on ``manual`` by hand; the session's
+    ``gate`` says whether another orbit owns the repository; its ``lanes`` are the lanes work runs
+    in, by name; the named ``sets``' runs, if any, are cancelled as agents are; the ``holds`` on
+    merges, if any, are released by hand; the planner's ``wait`` to carry on a cut-off turn hears
+    what the user did; the ``clock`` dates the files messages carry, by the UTC day they
     arrive; ``find_refusal`` gives why work of a role, or of every role but those exempt when none
     is named, may not start, as the workspace and its habitat stand, none if it may; and the
     ``pairs`` are told of each draft accepted or removed."""
@@ -154,15 +154,15 @@ class CommandParts:
     seats: ConversationSeats
     turns: WorkTurns
     lane: ReviewLane | None
-    desk: AgentDesk | None
+    desk: AgentDesk
     save: Callable[[], Awaitable[None]]
     reviews_changed: Callable[[], Awaitable[None]]
     tool_calls: ToolCallApprovals
+    triggers: TriggerEngine
     gate: SessionGate = OPEN_GATE
     lanes: Lanes = field(default_factory=Lanes)
     sets: SetRuns | None = None
     holds: MergeHolds | None = None
-    triggers: TriggerEngine | None = None
     wait: PlannerWait = field(default_factory=_NoPlannerWait)
     clock: Callable[[], datetime] = read_utc_clock
     find_refusal: Callable[[str | None], WorkRefusal | None] = find_no_refusal
@@ -351,9 +351,8 @@ class WorkCommands:
         seat = self._parts.seats.seat(command.agent, problem, "the agents you can message are")
         self._check_ready(command.agent)
         decoded = decode_message(command)
-        desk = self._parts.desk
         day = self._parts.clock().astimezone(UTC).date()
-        files = MessageFiles(decoded, desk.agents if desk else None, command.agent, day)
+        files = MessageFiles(decoded, self._parts.desk.agents, command.agent, day)
         await seat.submit(command.text, self._parts.settings.of(command.agent), files)
         self._parts.wait.hear_message(command.agent)
         # Put at once, before the turn just started runs, so the log has it ahead of the answer.
@@ -367,41 +366,34 @@ class WorkCommands:
         )
 
     def _roles(self) -> Mapping[str, Role]:
-        """The session's roles; none without agents."""
-        desk = self._parts.desk
-        return desk.agents.roles if desk else {}
+        """The session's roles."""
+        return self._parts.desk.agents.roles
 
     def _triggers(self) -> Mapping[str, Trigger]:
-        """The session's triggers, by name; none without agents."""
-        desk = self._parts.desk
-        return desk.agents.triggers if desk else {}
+        """The session's triggers, by name."""
+        return self._parts.desk.agents.triggers
 
     def _check_model(self, role: str, settings: Settings) -> None:
         """Refuse ``settings`` for role ``role`` unless its runtime takes their model, as
-        :func:`~orbit.agent.domain.role_runtimes.check_model` says; nothing is refused without
-        agents."""
-        desk = self._parts.desk
-        check_model(role, settings.model, desk.agents.model_aliases(role) if desk else None)
+        :func:`~orbit.agent.domain.role_runtimes.check_model` says."""
+        check_model(role, settings.model, self._parts.desk.agents.model_aliases(role))
         self._check_capabilities(role, settings)
 
     def _check_capabilities(self, role: str, settings: Settings) -> None:
         """Refuse ``settings`` for role ``role`` if they ask for more than its runtime's
         launcher can do, as :func:`~orbit.agent.domain.role_runtimes.check_settings` says;
-        nothing is refused without agents, for a role they don't have or on a runtime without a
+        nothing is refused for a role the agents don't have or on a runtime without a
         launcher."""
         desk = self._parts.desk
-        runtime = desk.agents.runtime(role) if desk else None
-        if desk is None or runtime is None or runtime not in desk.agents.launchers:
+        runtime = desk.agents.runtime(role)
+        if runtime is None or runtime not in desk.agents.launchers:
             return
         check_settings(role, runtime, settings, desk.agents.launcher(role).capabilities)
 
     def _check_skills(self, task: TaskSpec) -> None:
         """Refuse ``task`` unless each of its skills is one of the agents' skills, as
-        :func:`~orbit.agent.domain.skills.check_task_skills` says; nothing is refused without
-        agents."""
-        desk = self._parts.desk
-        if desk is not None:
-            check_task_skills(task.skills, desk.agents.skill_library)
+        :func:`~orbit.agent.domain.skills.check_task_skills` says."""
+        check_task_skills(task.skills, self._parts.desk.agents.skill_library)
 
     async def _handle_tasks(self, command: AddTask | RunTasks | ReleaseHold) -> None:
         match command:
@@ -560,7 +552,6 @@ class WorkCommands:
         """Raise ``manual`` for the trigger ``name``, fired by hand, whatever its configured
         event, and run the tasks it queued, each in its role's lane if that starts by itself."""
         engine = self._parts.triggers
-        assert engine is not None  # Agents' triggers, which fire by hand, come with an engine.
         engine.run(await engine.fire_by_hand(name))
 
     def _check_ready(self, role: str | None) -> None:
@@ -592,8 +583,7 @@ class WorkCommands:
         sets = self._parts.sets
         if sets is not None and sets.cancel(agent_id):
             return
-        desk = self._parts.desk
-        agent = desk.find(agent_id) if desk else None
+        agent = self._parts.desk.find(agent_id)
         if agent is None:
             raise Refused(UNKNOWN, f"No running agent {agent_id!r}.")
         self._cancel_work_of(agent)

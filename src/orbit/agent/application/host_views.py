@@ -195,11 +195,10 @@ class ActivityParts:
     """What's in progress is read from: the work lane's ``turns`` and the ``work`` lane, the
     review ``lane``, the ``runners`` of the other lanes that start by themselves, the
     conversational roles' ``seats``, the open session's seat at the ``checks``' slots and its
-    place at the ``memory`` gate; the work and review lanes, the seat and the place if there
-    are any."""
+    place at the ``memory`` gate; the review lane, the seat and the place if there are any."""
 
     turns: Turns
-    work: Work | None
+    work: Work
     lane: Reviews | None
     runners: Sequence[Runner]
     seats: Seats
@@ -254,11 +253,8 @@ class SessionActivity:
         return places, checks.busy
 
     def _work_activity(self) -> tuple[str | None, int | None, int | None]:
-        """The task the run is on, where it waits for a coder and behind how many busy; none
-        of them without a work lane."""
+        """The task the run is on, where it waits for a coder and behind how many busy."""
         work = self._parts.work
-        if work is None:
-            return None, None, None
         return work.current, work.waiting_for_coder, work.coders_busy
 
 
@@ -267,8 +263,7 @@ class SnapshotParts:
     """What the open session's snapshot is made of: the ``session`` open's id, the
     ``transcript`` of a session's latest events, the ``switcher`` saying what the session is and
     spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the work
-    lane's ``turns``, the ``lanes``, the review ``lane`` and the agent ``desk``, each of these
-    two if there is one, the
+    lane's ``turns``, the ``lanes``, the review ``lane``, if there is one, the agent ``desk``, the
     ``verifier``, the sessions' ``states``, the ``views`` that make the snapshot, the agents'
     calls held for approval (``tool_calls``), and the named ``sets``' runs, if any."""
 
@@ -282,7 +277,7 @@ class SnapshotParts:
     lanes: Lanes
     lane: Reviews | None
     verifier: Verifying
-    desk: Launching | None
+    desk: Launching
     states: States
     views: Snapshotting
     tool_calls: HeldCalls
@@ -352,7 +347,7 @@ class SessionSnapshots:
         """The agents running, the sets' runs going first."""
         parts = self._parts
         checks = parts.sets.agents if parts.sets else ()
-        return (*checks, *(parts.desk.running if parts.desk else ()))
+        return (*checks, *parts.desk.running)
 
 
 def _workspace_label(workspace: str | None) -> str | None:
@@ -365,14 +360,14 @@ class EntryParts:
     """What the workspace's entry in the catalog is made of: its id, ``workspace_id``, and the
     path of its repository, ``workspace``, if it has one; whether it's ``managed``, a clone
     orbit made, and whether it's ``read_only`` now; the sessions' ``states``; its ``agents`` as
-    they stand, if it has any; and the conversational roles' ``seats``."""
+    they stand; and the conversational roles' ``seats``."""
 
     workspace_id: str
     workspace: str | None
     managed: bool
     read_only: Callable[[], bool]
     states: States
-    agents: Callable[[], Roster | None]
+    agents: Callable[[], Roster]
     seats: Seats
 
 
@@ -385,7 +380,7 @@ class CatalogEntries:
     def entry(self, sessions: tuple[SessionSummary, ...]) -> WorkspaceEntry:
         """The workspace's entry in the catalog, holding ``sessions``, the open one's state as
         a connection joining would see it, its agents' enabled roles and the skills its
-        project maps; none of either without agents."""
+        project maps."""
         parts = self._parts
         live = parts.states.current(joining=True).values()
         workspace = (parts.workspace_id, _workspace_label(parts.workspace), parts.workspace)
@@ -397,8 +392,6 @@ class CatalogEntries:
             live=live,
         )
         agents = self._parts.agents()
-        if agents is None:
-            return entry
         mapped = mapped_skills(agents.skill_mappings)
         return entry.model_copy(update={"agents": self._agents(agents), "mapped_skills": mapped})
 

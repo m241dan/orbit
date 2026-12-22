@@ -145,14 +145,14 @@ class Seqs:
 class Outbox:
     """Events published here, each handed to :attr:`deliver` (which drops it until set) in an
     envelope stamped when it was put in: the next of the :attr:`seqs`, counted on from the
-    highest in ``log`` (if there is one) else from one, and shared with the outboxes of other
+    highest in ``log``, and shared with the outboxes of other
     workspaces once they're given the same, the session ``open_session`` names then, unless
     the event belongs to none, the :attr:`workspace`, unless it belongs to the control plane,
     and the trace context of the span current then, as :attr:`telemetry` carries it. Each
     envelope published is also sent whole to :attr:`telemetry` as a log record, with what
     :attr:`find_agent` knows of its agent, as :func:`record_event` says.
 
-    With a ``log``, each envelope of a session is also written to it in the background, but for
+    Each envelope of a session is also written to the ``log`` in the background, but for
     the events answering one connection; :meth:`catch_up` counts on from its highest ``seq``
     now, :meth:`transcript` reads a session's latest back, :meth:`history` those before them,
     :meth:`missed` those after a ``seq``, :meth:`forget` deletes a session's after those
@@ -166,7 +166,7 @@ class Outbox:
     def __init__(
         self,
         open_session: Callable[[], str],
-        log: EventLog | None = None,
+        log: EventLog,
         storage: StorageSettings = _WHOLE,
         overflow: Overflow = _NO_OVERFLOW,
     ) -> None:
@@ -179,11 +179,11 @@ class Outbox:
         self.find_agent: FindAgent = find_no_agent
         self._cut_bytes = storage.tool_output_bytes
         # The last event's place in the stream, counted across sessions and workspaces.
-        self.seqs = Seqs(log.max_seq() if log else 0, self.reserve)
+        self.seqs = Seqs(log.max_seq(), self.reserve)
         self._event_log = log
         self.deliver: Callable[[EventEnvelope], None] = _drop
         log_bytes = storage.session_log_bytes
-        self._writer = LogWriter(log, self.put, log_bytes, overflow) if log else None
+        self._writer = LogWriter(log, self.put, log_bytes, overflow)
 
     def put_nowait(self, item: Event) -> None:
         """Stamp ``item`` and deliver it."""
@@ -213,10 +213,9 @@ class Outbox:
         return envelope
 
     def reserve(self, seq: int) -> None:
-        """Have the log, if there is one, reserve every ``seq`` up to ``seq`` once what's queued
-        for it is written, so that none is stamped again once it's reopened."""
-        if self._writer is not None:
-            self._writer.reserve(seq)
+        """Have the log reserve every ``seq`` up to ``seq`` once what's queued for it is
+        written, so that none is stamped again once it's reopened."""
+        self._writer.reserve(seq)
 
     def _place(self, item: Event, viewed: str | None) -> tuple[str | None, str | None]:
         """The workspace and session ``item`` is stamped as: the session ``viewed``, if given,
@@ -231,19 +230,16 @@ class Outbox:
         return self.seqs.last
 
     async def catch_up(self) -> None:
-        """Count on from the highest ``seq`` in the log now, if there is one and it's higher, as
+        """Count on from the highest ``seq`` in the log now, if it's higher, as
         another orbit may have logged events since this one opened; the count never goes
         down. Raises :class:`ReadFailed` when the log can't be read, so that nothing goes on
         counting as if none had been logged since."""
-        if self._event_log is not None:
-            self.seqs.catch_up(await self._event_log.latest_seq())
+        self.seqs.catch_up(await self._event_log.latest_seq())
 
     async def transcript(self, session_id: str) -> Transcript:
         """The last :data:`TRANSCRIPT_LENGTH` events of the session ``session_id`` of the types
-        frontends show, oldest first, logged or still to be; none without a log, or with the
-        error saying why when the log can't be read."""
-        if self._writer is None:
-            return Transcript()
+        frontends show, oldest first, logged or still to be; none, with the error saying why,
+        when the log can't be read."""
         try:
             return Transcript(tuple(await self._writer.recent(session_id, TRANSCRIPT_LENGTH)))
         except ReadFailed as error:
@@ -255,10 +251,8 @@ class Outbox:
         """The page of the last ``limit`` events of the session ``session_id`` before
         ``before_seq`` of the types frontends show, oldest first, logged or still to be, only
         the ``role``'s when one is given, ending before earlier shown ones that remain, or else
-        at the start, trimmed or not, of the log; empty without a log. Raises
-        :class:`ReadFailed` when the log can't be read."""
-        if self._writer is None:
-            return HistoryRead()
+        at the start, trimmed or not, of the log. Raises :class:`ReadFailed` when the log
+        can't be read."""
         paged = None if role is None else await self._writer.read_role(session_id, role)
         page = await self._read_page(self._writer, session_id, before_seq, limit, paged)
         if page.more:
@@ -283,11 +277,8 @@ class Outbox:
     async def missed(self, session_id: str, since: int) -> tuple[EventEnvelope, ...] | None:
         """The events of the session ``session_id`` after ``since`` and up to the last stamped,
         oldest first, logged or still to be, when a frontend that saw those up to ``since``
-        catches up on them alone; ``None`` when it can't, or the log can't be read, or there's
-        no log."""
+        catches up on them alone; ``None`` when it can't, or the log can't be read."""
         last = self.seqs.last  # Those stamped from now on reach the frontend anyway.
-        if self._writer is None:
-            return None
         try:
             if not await self._replayable(session_id, since, last):
                 return None
@@ -300,39 +291,32 @@ class Outbox:
         """Whether a frontend that saw the events up to ``since``, with ``last`` the last one
         stamped, catches up on those of the session ``session_id`` after it alone. Raises
         :class:`ReadFailed` when the log can't be read."""
-        assert self._writer is not None, "There's no log."
         return can_replay(since, last, await self._writer.bounds(session_id, since))
 
     def forget(self, session_id: str) -> None:
-        """Have the events of the session ``session_id`` deleted from the log, if there is one,
-        once those queued for it are written."""
-        if self._writer is not None:
-            self._writer.forget(session_id)
+        """Have the events of the session ``session_id`` deleted from the log once those queued
+        for it are written."""
+        self._writer.forget(session_id)
 
     async def stop_log(self, session_id: str) -> tuple[list[EventEnvelope], str | None]:
         """Stop writing to the log, sending the envelopes to the fallback instead; returns
         those sent there so far, by ``seq``, and the fallback file of the session
-        ``session_id``, or ``None`` when it couldn't be written or there's no log."""
-        if self._writer is None:
-            return [], None
+        ``session_id``, or ``None`` when it couldn't be written."""
         return await self._writer.stop(session_id)
 
     async def resume_log(self) -> list[SeqSpan] | StoreFailed:
         """Write to the log again, once stopped, starting with the envelopes the fallback took
         and those queued; returns the spans of the envelopes lost, which reached neither, or the
-        error when the log still fails. Nothing is lost without a log."""
-        if self._writer is None:
-            return []
+        error when the log still fails."""
         return await self._writer.resume()
 
     async def close(self) -> None:
-        """Write the envelopes still queued for the log, if there is one, and stop writing."""
-        if self._writer is not None:
-            await self._writer.close()
+        """Write the envelopes still queued for the log and stop writing."""
+        await self._writer.close()
 
     def _log(self, session_id: str, envelope: EventEnvelope) -> None:
-        """Have ``envelope``, of the session ``session_id``, written to the log, if there is one
-        and it's kept there, with its long text fields cut."""
-        if self._writer is not None and not isinstance(envelope.payload, CONNECTION_EVENTS):
+        """Have ``envelope``, of the session ``session_id``, written to the log, if it's kept
+        there, with its long text fields cut."""
+        if not isinstance(envelope.payload, CONNECTION_EVENTS):
             payload = cut_fields(envelope.payload, self._cut_bytes)
             self._writer.add(session_id, envelope.model_copy(update={"payload": payload}))

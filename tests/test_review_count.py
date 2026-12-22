@@ -12,7 +12,7 @@ from tests.agent_fakes import FakeHalt, FakeStore, Ticks
 from tests.keeper_fakes import EMPTY, WITH_TASK, Published, save
 
 
-def both_for(store: FakeStore | None) -> tuple[SessionKeeper, ReviewCount, FakeHalt]:
+def both_for(store: FakeStore) -> tuple[SessionKeeper, ReviewCount, FakeHalt]:
     """A keeper and a review count over ``store``, telling the same halt of their failures."""
     halt = FakeHalt()
     keeper = SessionKeeper(store, Published(), halt, NewSessions(Ticks(), lambda: "session-1"))
@@ -25,13 +25,6 @@ async def loaded(store: FakeStore) -> tuple[SessionKeeper, ReviewCount, FakeHalt
     keeper, count, halt = both_for(store)
     await count.load()
     return keeper, count, halt
-
-
-async def test_without_a_store_the_count_is_neither_read_nor_saved() -> None:
-    _, count, halt = both_for(None)
-    await count.save(SuperReviewCount(3))
-    assert await count.load() is None
-    assert halt.failures == []
 
 
 async def test_the_review_count_is_read_and_saved_when_it_changes() -> None:
@@ -102,13 +95,11 @@ async def test_a_count_retry_that_fails_returns_the_error() -> None:
     assert len(halt.failures) == 1
 
 
-async def test_a_count_never_asked_for_or_without_a_store_isnt_retried() -> None:
+async def test_a_count_never_asked_for_isnt_retried() -> None:
     store = FakeStore()
     _, count, _ = both_for(store)
-    _, without, _ = both_for(None)
-    await without.save(SuperReviewCount(1))
 
-    assert await count.retry() is None and await without.retry() is None
+    assert await count.retry() is None
     assert store.counts == []
 
 
@@ -257,14 +248,6 @@ async def test_a_recount_reads_the_count_again_after_a_load_in_flight() -> None:
 
     await asyncio.gather(count.count_on(counting), count.recount_on(counting), moved())
     assert store.reads == 2 and counting.super_count.since_super == 6
-
-
-async def test_without_a_store_nothing_counts_on() -> None:
-    _, count, _ = both_for(None)
-    counting = planner()
-    await count.count_on(counting)
-    await count.recount_on(counting)
-    assert counting.super_count.since_super == 0
 
 
 async def test_a_planner_counts_on_from_the_saved_count_its_commit_and_its_sample_record() -> None:

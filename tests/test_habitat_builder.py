@@ -671,7 +671,7 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
     clock = Clock()
     posted: list[Event] = []
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
         RunSite(ChattyRuntime(clock)),
@@ -682,7 +682,9 @@ async def test_ten_lines_within_half_a_second_send_the_first_and_the_last() -> N
         PlacedSteps(),
         UNCAPPED,
     )
-    parts = BuilderParts("w1", site, detection, None, lambda: (LINT,), None, posted.append, clock)
+    parts = BuilderParts(
+        "w1", site, detection, None, lambda: (LINT,), FakeStore(), posted.append, clock
+    )
 
     await build_quietly(HabitatBuilder(parts))
 
@@ -773,7 +775,7 @@ async def parts_of(
     """The parts of a builder for ``w1`` building with ``runtime``, proving with ``steps`` and
     ``LINT``, posting to ``posted``, throttled by ``clock`` and waiting with ``sleep``."""
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
         RunSite(runtime),
@@ -785,7 +787,7 @@ async def parts_of(
         UNCAPPED,
     )
     return BuilderParts(
-        "w1", site, detection, None, lambda: (LINT,), None, posted.append, clock, sleep=sleep
+        "w1", site, detection, None, lambda: (LINT,), FakeStore(), posted.append, clock, sleep=sleep
     )
 
 
@@ -975,7 +977,7 @@ async def test_a_build_that_crashes_posts_the_crash() -> None:
 
 async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -> None:
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
         RunSite(FakeBuildRuntime()),
@@ -987,7 +989,7 @@ async def test_a_builder_without_a_store_proves_the_habitat_storing_no_proof() -
         UNCAPPED,
     )
     parts = BuilderParts(
-        "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
+        "w1", site, detection, None, lambda: (LINT,), FakeStore(), lambda event: None, Clock()
     )
 
     await build_quietly(HabitatBuilder(parts))
@@ -1059,7 +1061,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
     for outcomes, ran in (({}, ["setup", "Lint"]), ({"setup": failed}, ["setup"])):
         seat = seat_recording()
         tree = tree_tracking(*TRACKED)
-        detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+        detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
         await detection.detect()
         steps = SeatWatchingSteps(seat, outcomes)
         site = BuilderSite(
@@ -1072,7 +1074,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
             seat,
         )
         parts = BuilderParts(
-            "w1", site, detection, None, lambda: (LINT,), None, lambda event: None, Clock()
+            "w1", site, detection, None, lambda: (LINT,), FakeStore(), lambda event: None, Clock()
         )
 
         await build_quietly(HabitatBuilder(parts))

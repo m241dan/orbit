@@ -61,7 +61,7 @@ class Holds:
             lambda: roles,
             self.tree,
             self.publish,
-            store,
+            store or FakeStore(),
             self.halt,
             self.kicked.append,
             lambda name, trigger: self.reruns.append((name, trigger)),
@@ -442,10 +442,6 @@ async def test_the_last_holding_set_lifting_its_hold_though_unread_releases_once
     await failed(holds)
     await passed(holds)
     assert holds.holds.is_known and holds.releases == 1 and store.holds_saved == []
-
-
-async def test_holds_without_a_store_are_known() -> None:
-    assert Holds().holds.is_known
 
 
 async def test_holds_read_still_held_release_nothing() -> None:

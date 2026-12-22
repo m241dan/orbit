@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
@@ -16,7 +16,7 @@ from orbit.protocol import (
     Snapshot,
     TaskState,
 )
-from tests.agent_fakes import WORKSPACE, FakeStore, Ticks
+from tests.agent_fakes import WORKSPACE, FakeStore, Ticks, host_for
 from tests.connection_helpers import joined, received, say
 from tests.server_fakes import TASK
 
@@ -54,7 +54,7 @@ def stored() -> FakeStore:
 
 def workspace(store: FakeStore) -> WorkspaceHost:
     """A session saved in ``store``, its open one named "today"."""
-    return WorkspaceHost(HostParts(store=store, clock=Ticks(), new_id=lambda: OPEN, name="today"))
+    return host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, name="today")
 
 
 async def viewing(session: WorkspaceHost, name: str) -> SessionConnection:

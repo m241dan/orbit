@@ -57,7 +57,6 @@ from orbit.agent.application.keeper import (
 )
 from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, RuntimePauses
 from orbit.agent.application.lanes import Background, SessionGate
-from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
@@ -290,9 +289,7 @@ _NO_TELEMETRY = NoTelemetry()
 _UTC_SCHEDULES = ScheduleClock()
 
 UNREGISTERED_WORKSPACE = "unregistered"
-"""The id of a host's workspace when it's given none, as one with no store isn't registered."""
-
-NO_REPORTS_KEPT = "This orbit has no store to keep reports in."
+"""The id of a host's workspace when it's given none."""
 
 
 async def _unannounced(entry: WorkspaceEntry) -> None:
@@ -319,29 +316,30 @@ class _LanePauses:
 
 @dataclass(frozen=True, kw_only=True)
 class HostParts:
-    """What a :class:`WorkspaceHost` is built from, each with a default, so a caller gives only
-    those it has; :class:`WorkspaceHost` says what each does. They're its ``settings``,
-    ``verification`` (with no way to run a step unless given), ``agents``, ``workspace`` and
-    ``workspace_id``, whether it ``opens_session``, raising ``session_started``, the ``store`` its
-    sessions are saved in, the ``clock``, ``new_id``, ``pinned``, ``pick_session``, ``name``,
+    """What a :class:`WorkspaceHost` is built from: its ``agents``, the ``store`` its sessions
+    are saved in and the ``ledger`` its usage is recorded in, which every host has, and the
+    others, each with a default, so a caller gives only those it has; :class:`WorkspaceHost`
+    says what each does. They're its ``settings``, ``verification`` (with no way to run a step
+    unless given), ``workspace`` and ``workspace_id``, whether it ``opens_session``, raising
+    ``session_started``, the ``clock``, ``new_id``, ``pinned``, ``pick_session``, ``name``,
     ``startup_notes`` and ``storage`` of its sessions, the ``fallback`` and ``recover`` of a halt,
     the ``owner``, ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
-    ``managed``, the ``ledger`` its usage is recorded in, the ``telemetry`` it's traced with, the
-    ``schedule_clock`` its ``schedule`` triggers tell the time by, what its takeover and its copies'
-    checks ``sleep`` with, and the user's ``habitats`` settings and the project's
-    ``habitat_config``, its ``[habitat]`` table, by which its habitat is detected, the
-    ``habitat_runtime`` its turns, steps and builds start their containers with and the
-    ``habitat_checkouts`` its habitat is built and proven in, none in a workspace that isn't a git
-    repository, and the ``orbit_id`` of the orbit serving it, by which its run containers are
-    labelled."""
+    ``managed``, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
+    triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
+    user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]`` table,
+    by which its habitat is detected, the ``habitat_runtime`` its turns, steps and builds start
+    their containers with and the ``habitat_checkouts`` its habitat is built and proven in, none
+    in a workspace that isn't a git repository, and the ``orbit_id`` of the orbit serving it, by
+    which its run containers are labelled."""
 
+    agents: Agents
+    store: SessionStore
+    ledger: UsageLedger
     settings: Settings | None = None
     verification: Verification = _NO_VERIFICATION
-    agents: Agents | None = None
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
-    store: SessionStore | None = None
     clock: Clock = local_now
     new_id: IdMaker = make_id
     pinned: Collection[str] = ()
@@ -356,7 +354,6 @@ class HostParts:
     lock_retry: timedelta = RETRY
     lock_declined_retry: timedelta = DECLINED_RETRY
     managed: bool = False
-    ledger: UsageLedger | None = None
     telemetry: Telemetry = _NO_TELEMETRY
     schedule_clock: ScheduleClock = _UTC_SCHEDULES
     sleep: Sleep = sleep_for
@@ -365,9 +362,6 @@ class HostParts:
     habitat_runtime: HabitatRuntime | None = None
     habitat_checkouts: HabitatCheckouts | None = None
     orbit_id: str = UNNAMED_ORBIT
-
-
-_NO_PARTS = HostParts()
 
 
 class WorkspaceHost:
@@ -396,11 +390,11 @@ class WorkspaceHost:
     With ``opens_session``, starting its background work raises ``session_started``, as it
     opens the workspace with its session, unless read-only, and never again as it switches
     sessions, its ``verification`` field as the ``verification`` steps, the task checks, say;
-    the agents hold the task checks, and a host without agents has none. A trigger with
+    the agents hold the task checks. A trigger with
     ``checks`` naming one of ``verification``'s sets,
     on whatever event, runs that set in the background, in a snapshot of the base's latest
     commit, while the agents work in a tree; one more run is queued if it fires while the set
-    runs, and a halt cancels the runs. A host without agents fires no triggers.
+    runs, and a halt cancels the runs.
 
     In a workspace that isn't a git repository, which it's given no habitat checkouts for, every
     role's work is refused, as habitats work from a mirror of a repository, and so is every
@@ -455,11 +449,11 @@ class WorkspaceHost:
     ``ActivateSession`` and ``NewSession`` switch the open session for the connection sending
     them, which views it live; the others viewing the session left keep it as a read-only view.
 
-    The session open here is saved in ``store``, if there is one, once it's used, and its
+    The session open here is saved in ``store`` once it's used, and its
     events are kept in the store's log, ``seq`` counting on from the highest there, with their
     text fields cut and each session's log trimmed as the ``storage`` settings say; ``clock``
     tells the time, ``new_id`` makes its id and ``name`` names it (by the time, if none). Each
-    of its agents' turns that ends with usage is recorded in the ``ledger``, if there is one,
+    of its agents' turns that ends with usage is recorded in the ``ledger``,
     in the background, with the session, the agent's role and model, and the time, and
     :attr:`usage_recorded` is called once its row is written. Its work is traced with
     ``telemetry``, recording nothing by default. The
@@ -492,7 +486,7 @@ class WorkspaceHost:
     # keeps; none until it gives them.
     task_pairs: TaskPairs | None = None
 
-    def __init__(self, parts: HostParts = _NO_PARTS) -> None:
+    def __init__(self, parts: HostParts) -> None:
         self.telemetry = parts.telemetry  # What its work will be traced with.
         self.owned: Callable[[], None] = ignore_change
         # The usage limits fetched last, which the control plane serving this host knows.
@@ -537,7 +531,7 @@ class WorkspaceHost:
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._run_site = _make_run_site(parts)
         self._pairs = self._make_workspace_pairs(parts.workspace_id)
-        self._desk = self._agent_desk(parts.agents, parts)
+        self._desk = self._agent_desk(parts)
         self._habitat = self._make_habitat_detection(parts)
         self._images = self._make_step_images(parts)
         self._verifier = self._make_verifier(parts)
@@ -618,18 +612,16 @@ class WorkspaceHost:
         """What detects the workspace's habitat from the ``parts``' ``habitat_config``, in its
         agents' tree, the record it holds picking the image each of the desk's contained turns
         starts from."""
-        tree = self._desk.agents.tree if self._desk is not None else None
         detection = DetectionParts(
             parts.workspace_id,
             parts.habitat_config,
-            tree,
+            self._desk.agents.tree,
             parts.store,
             self._events.put,
             parts.telemetry,
         )
         made = HabitatDetection(detection)
-        if self._desk is not None:
-            self._desk.habitat_record = lambda: made.record
+        self._desk.habitat_record = lambda: made.record
         return made
 
     def _make_step_images(self, parts: HostParts) -> StepImages:
@@ -661,14 +653,14 @@ class WorkspaceHost:
         """The bootstrap slices the agents' turns built so far."""
         # Asked by the habitat's builder, which only a repository's host, whose agents have
         # their containers with their tree, has.
-        assert self._desk is not None and self._desk.agents.containers is not None
+        assert self._desk.agents.containers is not None
         return self._desk.agents.containers.slices.known
 
     def _make_habitat_rebuilds(self, parts: HostParts) -> HabitatRebuilds | None:
         """What rebuilds the workspace's habitat in the background as landings change its
         inputs, as the ``parts``' ``habitat_config`` names them, if there's a builder; none
         otherwise."""
-        tree = self._desk.agents.tree if self._desk is not None else None
+        tree = self._desk.agents.tree
         if self._builder is None or tree is None:
             return None
         rebuilds = RebuildParts(self._habitat, self._builder, tree, parts.habitat_config)
@@ -679,7 +671,7 @@ class WorkspaceHost:
         checkouts, and queues its tasks, in the session's lanes, if there's a builder; none
         otherwise. The desk hands it the proposals, and the builder its broken builds."""
         desk, builder, made = self._desk, self._builder, self._habitat_checkouts
-        if builder is None or desk is None or made is None:
+        if builder is None or made is None:
             return None
         tree = desk.agents.tree
         assert tree is not None  # A builder works only with a tree.
@@ -733,14 +725,9 @@ class WorkspaceHost:
     def _find_work_refusal(self, role: str | None) -> WorkRefusal | None:
         """Why work of ``role``, or of every role but those exempt when none is named, may not
         start, as :func:`~orbit.agent.domain.run_images.find_work_refusal` says of the
-        workspace's kind, whether it has a desk, and the habitat's detection phase and
-        record."""
+        workspace's kind and the habitat's detection phase and record."""
         return find_work_refusal(
-            role,
-            self._habitat.record,
-            self._workspace_kind,
-            "no desk" if self._desk is None else "desk",
-            self._habitat.phase,
+            role, self._habitat.record, self._workspace_kind, self._habitat.phase
         )
 
     async def _wait_changed(self) -> None:
@@ -760,7 +747,7 @@ class WorkspaceHost:
         ``parts``' checkouts and step runner, in the agents' tree, holding a background check
         slot; none without any of them."""
         run_site, made = self._run_site, parts.habitat_checkouts
-        tree = self._desk.agents.tree if self._desk is not None else None
+        tree = self._desk.agents.tree
         checkouts = self._habitat_checkouts
         if run_site is None or made is None or tree is None or checkouts is None:
             return None
@@ -777,12 +764,11 @@ class WorkspaceHost:
 
     async def _find_run_env(self) -> Mapping[str, str]:
         """The variables a contained step or build gets, sending its traffic through the
-        gateway's proxy, as the desk finds them, which tells the gateway what runs may reach;
-        none without a desk.
+        gateway's proxy, as the desk finds them, which tells the gateway what runs may reach.
 
         Raises :class:`RuntimeFailed` when the runtime refuses or fails the gateway.
         """
-        return {} if self._desk is None else await self._desk.find_run_env()
+        return await self._desk.find_run_env()
 
     async def _tell_gateway(self) -> None:
         """Tell the gateway what the workspace's runs may reach, with the habitat as it stands,
@@ -803,16 +789,16 @@ class WorkspaceHost:
 
     def _make_verifier(self, parts: HostParts) -> Verifier:
         """What checks the tasks with the ``parts``' verification and the task checks the desk's
-        agents hold as each verification starts, in their tree, if any, with none without a
-        desk, timing the steps agents' calls run with the ``parts``' telemetry and running its
-        steps where the host's step images say, as the named sets do."""
+        agents hold as each verification starts, in their tree, if any, timing the steps
+        agents' calls run with the ``parts``' telemetry and running its steps where the host's
+        step images say, as the named sets do."""
         desk = self._desk
         verifier = Verifier(
             parts.verification,
-            lambda: desk.agents.checks.task_checks if desk else (),
+            lambda: desk.agents.checks.task_checks,
             self._tasks,
             self._events.put,
-            desk.agents.tree if desk else None,
+            desk.agents.tree,
         )
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
@@ -821,24 +807,26 @@ class WorkspaceHost:
     def _place_setups(self) -> None:
         """Have the desk's agents' tree, if any, run its setup where the host's step images say,
         as the named sets do, holding a check slot of the open session."""
-        tree = None if self._desk is None else self._desk.agents.tree
+        tree = self._desk.agents.tree
         if tree is None:
             return
         run_step = self._verifier.verification.run_step
         site = SetupSite(self._images, run_step, self._checks, self._events.put)
         tree.use_setup_runners(make_setup_runners(site))
 
-    def _agent_desk(self, agents: Agents | None, parts: HostParts) -> AgentDesk | None:
-        """The desk launching ``agents`` for the ``parts``' workspace, in the session open,
+    def _agent_desk(self, parts: HostParts) -> AgentDesk:
+        """The desk launching the ``parts``' agents for their workspace, in the session open,
         publishing as :meth:`_publish_agents` does, tracing with their telemetry, holding the
         agents' calls that need approval among the session's, answering the tools that read
         its task list and telling the session's outbox what's known of its agents, its contained
         turns starting at the host's run site, its paired tasks' mail kept by the control plane's
-        pairs; none without agents."""
-        if agents is None:
-            return None
+        pairs."""
         desk = AgentDesk(
-            agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
+            parts.agents,
+            self._publish_agents,
+            parts.telemetry,
+            parts.workspace_id,
+            self._tool_calls,
         )
         desk.run_site = self._run_site
         desk.session = lambda: self._keeper.id
@@ -860,10 +848,9 @@ class WorkspaceHost:
             self._find_contract_revisions,
         )
 
-    def _find_contract_revisions(self) -> int | None:
-        """The changes a paired task's contract may have, as the agents' limits say; none
-        without agents."""
-        return None if self._desk is None else self._desk.agents.limits.contract_revisions
+    def _find_contract_revisions(self) -> int:
+        """The changes a paired task's contract may have, as the agents' limits say."""
+        return self._desk.agents.limits.contract_revisions
 
     def _find_fixed(self, task_id: str) -> str | None:
         """The task that task ``task_id`` of the session's board was added to fix, if any."""
@@ -874,7 +861,7 @@ class WorkspaceHost:
         """What writes a contract's files for this workspace's runs to mount, where its runs'
         mounts write them, a failure published as an error, as the next run that mounts them
         tries again; nothing where no runs mount them."""
-        mounts = None if self._desk is None else self._desk.agents.mounts
+        mounts = self._desk.agents.mounts
         return (
             mount_no_contract
             if mounts is None
@@ -912,12 +899,11 @@ class WorkspaceHost:
     def _make_pair_lane(self) -> PairParking | None:
         """This workspace's work lane as a side of its pairs, taking its place in their
         integration pods where its steps run in containers, mounting its contracts' files and
-        holding a check slot of the open session; none without a work lane in a tree."""
-        work, desk = self._work, self._desk
-        tree = None if desk is None else desk.agents.tree
-        if work is None or desk is None or tree is None:
+        holding a check slot of the open session; none without a tree."""
+        work, tree = self._work, self._desk.agents.tree
+        if tree is None:
             return None
-        mounts = desk.agents.mounts
+        mounts = self._desk.agents.mounts
         parts = (
             None
             if mounts is None
@@ -944,9 +930,8 @@ class WorkspaceHost:
         for each in waiting:
             await self._turns.drop_task(each)
         fixes = self._tasks.board.list_fixes(task_id)
-        desk = self._desk
         ids = [state.id for state in fixes]
-        stopped = desk is not None and await desk.give_up_pair(pair_id, ids, reason)
+        stopped = await self._desk.give_up_pair(pair_id, ids, reason)
         stop: SideStop = "stopped" if waiting or stopped else "nothing_stopped"
         return find_side_end(self._tasks.board.list_fixes(task_id), stop)
 
@@ -972,20 +957,17 @@ class WorkspaceHost:
         )
         return ConversationSeats(self._desk, self._tasks, self._events, hooks)
 
-    def _kept_reports(self, store: SessionStore | None, clock: Clock) -> Reports | None:
+    def _kept_reports(self, store: SessionStore, clock: Clock) -> Reports:
         """The reports kept in ``store``, dated by ``clock``, whose tools the desk's agents are
-        given; none without a store."""
-        if store is None:
-            return None
+        given."""
         reports = Reports(store, lambda: self._keeper.id, clock)
-        if self._desk is not None:
-            self._desk.report_tools = reports.tools
+        self._desk.report_tools = reports.tools
         return reports
 
     def _role_copies(self, clock: Clock) -> RoleCopies | None:
         """The copies the conversational roles work in, their turns timed by ``clock``, saving
         the session as copies are removed by age; none without agents that make copies."""
-        made = self._desk.agents.copies if self._desk else None
+        made = self._desk.agents.copies
         if made is None:
             return None
         copies = RoleCopies(made, clock, self._events.put)
@@ -995,7 +977,6 @@ class WorkspaceHost:
     async def _keep_copies(self, copies: RoleCopies) -> None:
         """Remove ``copies`` and those of the other saved sessions past their roles' TTL, and
         those left over, then this session's past their TTL every hour."""
-        assert self._desk is not None  # Only agents make copies.
         desk = self._desk
         await copies.keep(
             lambda: saved_copies(self._store, self._keeper.id),
@@ -1045,7 +1026,7 @@ class WorkspaceHost:
             lambda: self._turns.paused,
             lambda: self._switcher.spend,
             self._find_hold_views,
-            lambda: () if self._work is None else self._work.waiting_to_merge,
+            lambda: self._work.waiting_to_merge,
             lambda: self._autopilot.note_idle(),
         )
         return SessionStates(parts)
@@ -1054,8 +1035,7 @@ class WorkspaceHost:
         """The holds on merges, as frontends see them, then those of the paired work parked
         until its pairs pass their integration checks."""
         holds = () if self._holds is None else self._holds.views
-        parked = () if self._work is None else self._work.parked_holds
-        return (*holds, *parked)
+        return (*holds, *self._work.parked_holds)
 
     def _kept_holds(self) -> tuple[MergeHolds, ...]:
         """The holds on merges, as a save resuming retries, if there are any."""
@@ -1193,11 +1173,11 @@ class WorkspaceHost:
             self._save,
             self._reviews_changed,
             self._tool_calls,
+            self._triggers,
             self._gate,
             self._lanes,
             self._sets,
             self._holds,
-            self._triggers,
             self._autopilot,
             clock,
             self._find_work_refusal,
@@ -1218,7 +1198,7 @@ class WorkspaceHost:
             carry_on=lambda note: self._seats.planner.carry_on(note),
             drop_carry_ons=lambda: self._seats.planner.drop_carry_ons(),
             carrying_on=lambda: self._seats.planner.carrying_on,
-            pause=self._desk.agents.pause if self._desk else LimitPause(),
+            pause=self._desk.agents.pause,
             usage=lambda: self.latest_usage(),
             outages=self._outages,
             announce=self._events.put_nowait,
@@ -1286,16 +1266,14 @@ class WorkspaceHost:
         self._waits.resume = turns.resume_habitat
         return turns
 
-    def _moves_kept_in(self, store: SessionStore | None) -> RecordMoves:
+    def _moves_kept_in(self, store: SessionStore) -> RecordMoves:
         """What moves the records tasks name whose numbers others took, keeping each move in
         ``store``; records keep their numbers without agents that can list files."""
-        names = self._desk.agents.file_names if self._desk else None
+        names = self._desk.agents.file_names
         hooks = MoveHooks(names, self._events.put, self._seats.tell)
         return RecordMoves(self._tasks, store, self._halt, hooks)
 
-    def _work_lane(self) -> WorkLane | None:
-        if self._desk is None:
-            return None
+    def _work_lane(self) -> WorkLane:
         desk = self._desk  # Its agents' roles may be read again, so asked as each task runs.
         tracing = TaskTracing(
             self.telemetry,
@@ -1326,10 +1304,10 @@ class WorkspaceHost:
     def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
         """The holds on merges of the agents' named sets and their runs, through
         ``verification``, as :meth:`_merge_holds` and :meth:`_set_runs` say; neither without
-        agents in a tree, whose triggers run the sets in its snapshots, leaving the coder's tree
-        alone, and whose sets' runs hold merges."""
+        a tree, as the agents' triggers run the sets in its snapshots, leaving the coder's tree
+        alone, and their sets' runs hold merges."""
         agents = self.agents
-        if agents is None or agents.tree is None:
+        if agents.tree is None:
             return None, None
         sets = agents.checks.sets
         holds = self._merge_holds(sets, verification, agents.tree)
@@ -1407,7 +1385,6 @@ class WorkspaceHost:
         ``verification``'s fallback fixes, a fix listing the commits of ``tree``; the review
         lane's merge passes filing blocking tasks hold them too."""
         desk = self._desk
-        assert desk is not None  # Only agents work in a tree.
         parts = HoldParts(
             self._tasks,
             lambda: desk.agents.roles,
@@ -1427,8 +1404,7 @@ class WorkspaceHost:
 
     def _release_waiting(self) -> None:
         """Land the work waiting for the holds on merges, as the last lifts or a halt does."""
-        if self._work is not None:
-            self._work.release()
+        self._work.release()
 
     def _rerun_set(self, name: str, trigger: str) -> None:
         """Run the set ``name`` again, as the trigger named ``trigger`` fired, as a fix for it
@@ -1439,11 +1415,8 @@ class WorkspaceHost:
     async def _open_session(self) -> None:
         """Raise ``session_started`` in the session open once no switch is under way, as the
         workspace opens with it, with the checks configured now, and run the tasks its triggers
-        queued, then start the schedules of the enabled ``schedule`` triggers; without agents,
-        there are no triggers to fire."""
+        queued, then start the schedules of the enabled ``schedule`` triggers."""
         engine = self._triggers
-        if engine is None:
-            return
         queued = await self._switcher.between_switches(engine.started)
         engine.run(queued)
         self._start_schedules()
@@ -1451,17 +1424,15 @@ class WorkspaceHost:
     def _start_schedules(self) -> None:
         """Start firing the enabled ``schedule`` triggers, as they stand now, first those that
         came due while closed, as the workspace opens or this orbit takes the repository over;
-        not while closing, nor once started, nor without agents, whose triggers they'd be."""
-        desk = self._desk
-        if self._closing or desk is None:
+        not while closing, nor once started."""
+        if self._closing:
             return
-        self._schedules.start(scheduled_crons(desk.agents.triggers))
+        self._schedules.start(scheduled_crons(self._desk.agents.triggers))
 
     async def _fire_scheduled(self, names: tuple[str, ...]) -> None:
         """Raise ``schedule`` for the triggers ``names``, come due, in the session open once no
         switch is under way, and run the tasks they queued."""
         engine = self._triggers
-        assert engine is not None  # Only agents' triggers are scheduled.
         queued = await self._switcher.between_switches(lambda: engine.scheduled(names))
         engine.run(queued)
 
@@ -1471,7 +1442,6 @@ class WorkspaceHost:
         tasks into a review of the set's report, if reviews run, and run the tasks its triggers
         queued; returns whether they queued any, a task that carries its output."""
         engine = self._triggers
-        assert engine is not None  # Only agents' triggers run the sets.
         lane = self._lane
         if lane is not None:
             booked = await self._switcher.between_switches(lambda: lane.set_finished(outcome))
@@ -1517,16 +1487,16 @@ class WorkspaceHost:
 
     def _model_aliases(self, role: str) -> ModelAliases | None:
         """The models role ``role``'s agents may be given, those its runtime takes; none
-        without agents, or if they aren't known."""
-        return self._desk.agents.model_aliases(role) if self._desk else None
+        if they aren't known."""
+        return self._desk.agents.model_aliases(role)
 
     def _planner_role(self) -> Role | None:
-        """The planner's role as it is now; none without agents or a planner role."""
-        return self._desk.agents.roles.get(PLANNER) if self._desk else None
+        """The planner's role as it is now; none without a planner role."""
+        return self._desk.agents.roles.get(PLANNER)
 
     @property
-    def agents(self) -> Agents | None:
-        return self._desk.agents if self._desk else None
+    def agents(self) -> Agents:
+        return self._desk.agents
 
     @property
     def verification(self) -> Verification:
@@ -1593,33 +1563,32 @@ class WorkspaceHost:
     @property
     def log_size(self) -> int:
         """The bytes the logs of this workspace's sessions hold in the store, as it last knew
-        them; 0 without a store."""
-        return 0 if self._store is None else self._store.log_size()
+        them."""
+        return self._store.log_size()
 
     @property
     def roles(self) -> dict[str, Role]:
-        """The enabled roles of this workspace's agents, by name; none without agents."""
+        """The enabled roles of this workspace's agents, by name."""
         return enabled_roles(self._roles())
 
     @property
     def personal(self) -> frozenset[str]:
         """The names of this workspace's roles defined whole in the user config, its personal
-        roles; none without agents."""
-        return self._desk.agents.personal if self._desk else frozenset()
+        roles."""
+        return self._desk.agents.personal
 
     @property
     def usage_unknown(self) -> frozenset[str]:
         """The names of this workspace's roles whose agents' usage is unknown, as their runtime
-        doesn't report it; none without agents."""
-        return self._desk.agents.usage_unknown if self._desk else frozenset()
+        doesn't report it."""
+        return self._desk.agents.usage_unknown
 
     @property
     def triggers(self) -> tuple[TriggerEntry, ...]:
         """The catalog's entries for this workspace's triggers: those enabled whose roles aren't
         all disabled, with their tabs, then the built-in triggers that can be fired here but
         aren't among them."""
-        triggers = self._desk.agents.triggers if self._desk else {}
-        return trigger_entries(triggers, self._roles())
+        return trigger_entries(self._desk.agents.triggers, self._roles())
 
     @property
     def lanes(self) -> tuple[str, ...]:
@@ -1635,9 +1604,8 @@ class WorkspaceHost:
         return self._seats.names
 
     def _roles(self) -> Mapping[str, Role]:
-        """The roles of this workspace's agents, whether enabled or not; none without
-        agents."""
-        return self._desk.agents.roles if self._desk else {}
+        """The roles of this workspace's agents, whether enabled or not."""
+        return self._desk.agents.roles
 
     async def attach(self, connection: SessionConnection, session: str) -> None:
         """Have ``connection`` view the session ``session`` and publish its snapshot to it;
@@ -1820,9 +1788,7 @@ class WorkspaceHost:
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         """Carry out ``command``, sending ``connection`` alone the list or the report it asks
-        for; refused without a store to keep reports in."""
-        if self._reports is None:
-            raise Refused(INVALID, NO_REPORTS_KEPT)
+        for."""
         await self._reports.answer(command, connection.publish_here)
 
     async def _change_saved(self, command: RenameSession | DeleteSession) -> None:
@@ -1851,12 +1817,10 @@ class WorkspaceHost:
         self._seats.restart_expiry()
         self._tool_calls.unpause()
 
-    def _trigger_engine(self) -> TriggerEngine | None:
+    def _trigger_engine(self) -> TriggerEngine:
         """What fires the agents' triggers on events, queuing their tasks on the session's board
         and running each in its role's lane if that starts by itself, or running the set named
-        for those naming one; none without agents."""
-        if self._desk is None:
-            return None
+        for those naming one."""
         hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check)
         return TriggerEngine(self._desk, self._tasks, hooks)
 
@@ -1866,7 +1830,7 @@ class WorkspaceHost:
         commits are queued only while a trigger ``review-rounds`` guards can fire, as the
         agents' triggers stand."""
         desk = self._desk
-        if desk is None or not desk.agents.review or desk.agents.tree is None:
+        if not desk.agents.review or desk.agents.tree is None:
             return None
         roles = desk.agents.roles
         reviewers = REVIEW_ROLES - disabled_roles(roles)
@@ -1896,10 +1860,8 @@ class WorkspaceHost:
 
     def _lane_runners(self) -> tuple[LaneRunner, ...]:
         """The runners of the lanes that start by themselves but the review lane: every lane of
-        the enabled task roles but the one whose roles merge; none without agents."""
+        the enabled task roles but the one whose roles merge."""
         desk = self._desk
-        if desk is None:
-            return ()
         roles = desk.agents.roles
         taken = {merging_lane(roles), *((self._lane.runner.lane,) if self._lane else ())}
         post = self._events.put_nowait
@@ -2014,9 +1976,7 @@ class WorkspaceHost:
             stops.append(self._builder.close)
         stops += [self._decline_tool_calls, self._autopilot.close]
         stops += self._work_stops(self._stop_turns, final=True)
-        stops += [self._seats.close_retired, self._seats.close]
-        if self._desk is not None:
-            stops.append(self._desk.stop)
+        stops += [self._seats.close_retired, self._seats.close, self._desk.stop]
         stops += [self._usage.close, self._save, self._keeper.close]
         stops += [self._events.close, self._end_connections]
         return stops
@@ -2062,8 +2022,7 @@ class WorkspaceHost:
         stops: list[Callable[[], Awaitable[None]]] = [
             p.close if final else p.stop for p in parts if p is not None
         ]
-        landing = [] if self._work is None else [self._work.stop_releasing]
-        return [*stops, *landing, stop_turns]
+        return [*stops, self._work.stop_releasing, stop_turns]
 
     def check_state(self) -> None:
         """Publish the open session's state, if that changed."""
@@ -2117,9 +2076,7 @@ class WorkspaceHost:
         # A span of its own: opening runs with none current, so a failure would go unrecorded.
         with self.telemetry.span(SpanName.HABITAT_GATEWAY, attributes):
             await self._tell_gateway()
-        work = self._work
-        if work is not None:
-            await self._switcher.between_switches(work.recheck_habitat)
+        await self._switcher.between_switches(self._work.recheck_habitat)
 
     def _run_check(self, checks: str, trigger: str) -> None:
         """Run the set a trigger's ``checks`` names, as the trigger named ``trigger`` fired,
@@ -2139,7 +2096,7 @@ class WorkspaceHost:
     async def _leftovers(self) -> list[str]:
         """Notes on the work earlier runs left in the coder's tree; none while read-only, as
         the owner's live work would look left over."""
-        tree = self._desk.agents.tree if self._desk and not self._takeover.read_only else None
+        tree = None if self._takeover.read_only else self._desk.agents.tree
         return await tree.leftovers() if tree else []
 
     async def _snapshot(self, last_active: datetime | None = None) -> Shown:

@@ -67,14 +67,13 @@ from orbit.protocol import (
 )
 from orbit.tracing import Span, current_span, use_span
 
-NO_AGENTS_MESSAGE = "Tasks need agents, and none are set up."
 TASKS_RUNNING_MESSAGE = "Tasks are already running."
 
 
 @dataclass(frozen=True)
 class WorkParts:
     """What decides when the work lane runs: the ``work`` lane and the ``lanes`` that start by
-    themselves, if any, the ``tasks`` they run, the agents' ``desk``, if any,
+    themselves, if any, the ``tasks`` they run, the agents' ``desk``,
     ``post``, which publishes events without blocking, the session's ``gate``, which tells
     whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
     called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
@@ -82,10 +81,10 @@ class WorkParts:
     its agents' runs in, which time every lane's pauses for an outage, and the ``waits`` for the
     habitat, if habitats are enabled, which pause the work lane while a task waits there."""
 
-    work: WorkLane | None
+    work: WorkLane
     lanes: Kickable | None
     tasks: Tasks
-    desk: AgentDesk | None
+    desk: AgentDesk
     post: Callable[[Event], None]
     gate: SessionGate
     usage: Callable[[], UsageChanged | None] = lambda: None
@@ -172,19 +171,16 @@ class WorkTurns:
         return None if waits is None else waits.needs
 
     async def run_tasks(self) -> None:
-        """Start a run for the user, lifting a hold; refused without agents, with a task still to
-        run whose role is disabled, or while one runs."""
+        """Start a run for the user, lifting a hold; refused with a task still to run whose role
+        is disabled, or while one runs."""
         self.check_run_tasks()
         await self._start_asked()
 
     def check_run_tasks(self) -> None:
-        """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents, if a
-        task still to run is in a disabled role, which no run runs, naming that role, or while
-        the run waits for the habitat, naming what it waits for."""
-        work = self._parts.work
-        if work is None:
-            raise Refused(NOT_CONFIGURED, NO_AGENTS_MESSAGE)
-        disabled = work.disabled_waiting
+        """Refuse :meth:`run_tasks` if it couldn't start a run at all: if a task still to run is
+        in a disabled role, which no run runs, naming that role, or while the run waits for the
+        habitat, naming what it waits for."""
+        disabled = self._parts.work.disabled_waiting
         if disabled is not None:
             raise Refused(NOT_CONFIGURED, disabled_note(disabled))
         needs = self._find_habitat_needs()
@@ -198,10 +194,8 @@ class WorkTurns:
         if self.forget_wait():
             self._parts.post(Notice(message=WAIT_CANCELLED_NOTE))
             self._kick_lanes()
-        if self._turns.running:
-            assert self._parts.work is not None  # Only the work lane takes work turns.
-            if not self._parts.work.stopped_by_user():
-                self._turns.cancel()  # The turn hasn't begun its run, so nothing is left to end.
+        if self._turns.running and not self._parts.work.stopped_by_user():
+            self._turns.cancel()  # The turn hasn't begun its run, so nothing is left to end.
 
     async def wake(self) -> None:
         """Run the work a review queued, started by the review's span, the current one, unless
@@ -343,7 +337,6 @@ class WorkTurns:
         """The work lane, if :meth:`_start` would start its turn now; the user ``asked`` lifts a
         hold, and is refused while the session is halted."""
         work = self._parts.work
-        assert work is not None  # Work needs agents.
         if self._closed:
             return None
         if asked:
@@ -472,9 +465,7 @@ class WorkTurns:
 
     @property
     def _agents(self) -> Agents:
-        desk = self._parts.desk
-        assert desk is not None  # The work lane runs agents.
-        return desk.agents
+        return self._parts.desk.agents
 
 
 def _posting(post: Callable[[Event], None]) -> Callable[[Event], Awaitable[None]]:

@@ -1,10 +1,8 @@
 """Frontends browsing the workspace's reports: listing them, showing one and deleting one."""
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.workspace_host import NO_REPORTS_KEPT, HostParts
 from orbit.agent.domain.reports import NewReport
 from orbit.protocol import (
-    INVALID,
     UNKNOWN,
     CommandAccepted,
     CommandRefused,
@@ -15,7 +13,7 @@ from orbit.protocol import (
     ReportSummary,
     ShowReport,
 )
-from tests.agent_fakes import START, FakeStore, Ticks
+from tests.agent_fakes import START, FakeStore, Ticks, host_for
 from tests.attach_fakes import outcome, stored, viewing, workspace
 from tests.connection_helpers import joined, received, say
 
@@ -29,10 +27,8 @@ def with_reports(store: FakeStore) -> FakeStore:
     return store
 
 
-def host(store: FakeStore | None) -> WorkspaceHost:
-    return WorkspaceHost(
-        HostParts(store=store, clock=Ticks(), new_id=lambda: "today", name="today")
-    )
+def host(store: FakeStore) -> WorkspaceHost:
+    return host_for(store=store, clock=Ticks(), new_id=lambda: "today", name="today")
 
 
 async def test_listing_answers_the_asking_connection_alone_newest_first() -> None:
@@ -92,18 +88,6 @@ async def test_showing_or_deleting_an_unknown_report_is_refused() -> None:
     message = "There's no report 9."
     assert shown == CommandRefused(command_id="show", code=UNKNOWN, message=message)
     assert deleted == CommandRefused(command_id="delete", code=UNKNOWN, message=message)
-
-
-async def test_without_a_store_reports_are_refused() -> None:
-    session = host(None)
-    asking = await joined(session, "asking", read=True)
-    await say(asking, "list", ListReports())
-    events = await received(asking)
-    await session.close()
-
-    assert outcome(events) == CommandRefused(
-        command_id="list", code=INVALID, message=NO_REPORTS_KEPT
-    )
 
 
 async def test_a_read_only_view_lists_the_workspaces_reports() -> None:

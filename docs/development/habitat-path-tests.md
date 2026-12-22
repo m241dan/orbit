@@ -39,8 +39,12 @@ command reporting what it prints and how it exits, on those and `FakeHabitatRunt
 
 ## The shared factories
 
-`session_for`, `build_desk`, `desk_for`, `build_host` and the builders in `tests/plane_fakes.py`,
-`tests/batch_runner_fakes.py` and `tests/session_builders.py` build on the habitat path:
+`session_for`, `build_desk`, `desk_for`, `build_host`, `host_for`, `parts_for` and the builders in
+`tests/plane_fakes.py`, `tests/batch_runner_fakes.py` and `tests/session_builders.py` build on
+the habitat path. `host_for` gives a host that runs no agent, and `parts_for` its `HostParts`,
+for a test's own subclass of `WorkspaceHost`; every test builds its hosts through one of these,
+as a host always has agents, a store and a usage ledger (`keep_records` gives a fresh
+`FakeStore` and `FakeLedger` where the test names none). They build with:
 
 - the habitats settings `LOCAL_HABITATS` in `tests/habitat_path.py`, the runtime `LocalRuntime`
   and checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
@@ -54,8 +58,9 @@ command reporting what it prints and how it exits, on those and `FakeHabitatRunt
   `fetch_page`, which refuses every page, and copies the tree makes (`TreeCopies`), which the
   host sweeps as it opens.
 
-A test that names its host's `habitats` itself, as the tests of detection and builds do, gets no
-seeded store, no tree and no runtime but its own; given a tree, a `habitat_runtime` and
+A test that names its host's `habitats` itself, as the tests of detection and builds do, gets a
+store with no habitat seeded, no tree and no runtime but its own; given a tree, a
+`habitat_runtime` and
 `habitat_checkouts`, as a repository's host has them, its agents are housed the same way, in
 containers of its runtime and checkouts of its own. A host it gives no habitat checkouts is a
 plain directory's, whose work orbit refuses.

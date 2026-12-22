@@ -4,7 +4,7 @@ starting a new one; refused while anything runs."""
 import asyncio
 from typing import Any
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import (
@@ -63,6 +63,7 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     hangs,
+    host_for,
     idle,
     keeps_claiming,
     listed,
@@ -134,7 +135,7 @@ async def test_sessions_list_newest_first_marking_the_current_locked_and_unreada
 
 
 async def test_without_a_store_no_sessions_are_listed() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     assert await listed(session) == ()
     await session.close()
 
@@ -803,7 +804,7 @@ async def test_a_switch_whose_old_lock_cant_be_released_still_opens_the_session(
 async def test_a_session_without_agents_opens_its_board_and_settings() -> None:
     settings = Settings(model="opus")
     store = store_with(saved("auth", state("1", "pending"), role_settings={PLANNER: settings}))
-    session = WorkspaceHost(HostParts(store=store, clock=Ticks()))
+    session = host_for(store=store, clock=Ticks())
     events = await opened(session, ActivateSession(session="auth"))
     assert [t.id for t in last_of(Snapshot, events).tasks] == ["1"]
     assert session.settings == settings
@@ -829,7 +830,7 @@ async def test_a_session_without_reviews_keeps_the_reviews_of_the_session_it_ope
 async def test_a_session_without_a_planner_keeps_the_conversation_of_the_session_it_opens() -> None:
     record = saved("auth", state("1", "pending"), conversations={PLANNER: on_claude("conv-1")})
     store = store_with(record)
-    session = WorkspaceHost(HostParts(store=store, clock=Ticks()))
+    session = host_for(store=store, clock=Ticks())
     await opened(session, ActivateSession(session="auth"))
     assert store.last.id == "auth" and store.last.conversations == {PLANNER: on_claude("conv-1")}
     await opened(session, NewSession())

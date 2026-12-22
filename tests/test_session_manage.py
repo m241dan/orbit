@@ -21,6 +21,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     FakeStore,
     events_until,
+    host_for,
     listed,
     of_type,
     outcome_of,
@@ -143,7 +144,7 @@ async def test_renaming_an_unreadable_session_is_refused() -> None:
 
 
 async def test_renaming_a_session_that_isnt_saved_is_refused() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     refusal = await refusal_of(session, RenameSession(session_id="gone", name="new"))
     assert refusal == (UNKNOWN, "There's no saved session 'gone'.")
     await session.close()

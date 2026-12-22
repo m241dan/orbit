@@ -25,7 +25,7 @@ covers:
 | Certificates | `certs/` in the config directory | the CA, server and client certificates and keys `orbit certs` makes for TLS and mutual TLS (see [Certificates](../serving/certificates.md)) |
 | The run file | `run/server.json` in the state directory | where the `orbit serve` running on that state directory listens, beside `run/serve.lock`, which that serve holds |
 | Runtime-owned | `~/.claude` | Claude Code's own: your login, read for usage limits, and the agents' conversations |
-| Kiro agent configs | `~/.kiro/agents` | `orbit-<agent id>-<random hex>.json`, the temporary config a Kiro agent run outside a container would run with, readable by you alone as it holds the agent's token; a contained run's config is among its container's home files instead (see [An identity's runtime state](../habitats/identity.md)), and ones left behind for over a day are removed when orbit next starts its Kiro runtime |
+| Kiro agent configs | `~/.kiro/agents` | `orbit-<agent id>-<random hex>.json`, a config an older orbit left for a Kiro agent it ran outside a container; orbit writes none there now, as a run's config is among its container's home files (see [An identity's runtime state](../habitats/identity.md)), and removes those left there for over a day when it next starts its Kiro runtime |
 
 ## The state directory
 

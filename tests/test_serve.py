@@ -78,6 +78,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
+from tests.agent_fakes import host_for, parts_for
 from tests.cli_fakes import AGENT_LAUNCH, StartedTelemetry
 from tests.git_repo import bare_repository, commit_file, init_repo
 from tests.server_fakes import TASK
@@ -1711,7 +1712,7 @@ async def test_cancelling_serve_as_its_server_starts_stops_the_server_and_closes
         return servers[-1]
 
     monkeypatch.setattr(serve, "ControlPlaneServer", made)
-    host = WorkspaceHost(HostParts(workspace="/src/a", workspace_id="a"))
+    host = host_for(workspace="/src/a", workspace_id="a")
     serving = asyncio.create_task(serve._served(serve_parts(ControlPlane([host]), tmp_path), None))
     await eventually(lambda: servers)
     await asyncio.wait_for(servers[0].starting.wait(), 5)
@@ -1727,7 +1728,7 @@ async def test_cancelling_serve_as_its_server_starts_stops_the_server_and_closes
 async def test_a_store_failing_as_serve_opens_a_latest_session_exits_with_status_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    host = StoreGone(HostParts(workspace="/src/a", workspace_id="a"))
+    host = StoreGone(parts_for(workspace="/src/a", workspace_id="a"))
 
     with pytest.raises(typer.Exit) as exited:
         await serve._served(serve_parts(ControlPlane([host]), tmp_path), None)
@@ -1761,7 +1762,7 @@ class Capped(ControlPlane):
 
 
 async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_path: Path) -> None:
-    plane = Capped([StoreGone(HostParts(workspace="/src/a", workspace_id="a"))])
+    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
     parts = replace(serve_parts(plane, tmp_path), settings=ServerSettings(port=0, max_coders=2))
 
     with pytest.raises(typer.Exit):
@@ -1771,7 +1772,7 @@ async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_pat
 
 
 async def test_serve_caps_the_check_runs_at_once_as_its_settings_say(tmp_path: Path) -> None:
-    plane = Capped([StoreGone(HostParts(workspace="/src/a", workspace_id="a"))])
+    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
     parts = replace(serve_parts(plane, tmp_path), settings=ServerSettings(port=0, max_checks=1))
 
     with pytest.raises(typer.Exit):
@@ -1784,7 +1785,7 @@ async def test_serve_caps_the_check_runs_at_once_as_its_settings_say(tmp_path: P
 async def test_serve_gates_on_free_memory_as_its_settings_say(
     tmp_path: Path, gigabytes: float | None
 ) -> None:
-    plane = Capped([StoreGone(HostParts(workspace="/src/a", workspace_id="a"))])
+    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
     settings = ServerSettings(port=0, min_free_memory_gb=gigabytes)
     parts = replace(serve_parts(plane, tmp_path), settings=settings)
 

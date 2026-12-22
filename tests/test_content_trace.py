@@ -33,6 +33,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
+    FakeStore,
     claims_done,
     close,
     events_until,
@@ -59,7 +60,7 @@ FAILED = ToolCallFinished(
 def traced_outbox(traced: Traced, facts: AgentFacts | None = CODER_FACTS) -> Outbox:
     """An outbox of the workspace ``w1``, in the session ``a``, recording with ``traced``, its
     agents' lookup finding ``facts`` for any agent."""
-    outbox = Outbox(lambda: "a")
+    outbox = Outbox(lambda: "a", FakeStore())
     outbox.workspace = "w1"
     outbox.telemetry = traced.telemetry
     outbox.find_agent = lambda agent_id: facts
@@ -142,7 +143,7 @@ def test_a_failed_tool_call_warns_an_error_is_an_error_and_the_rest_inform() -> 
     assert decide_event_severity(ONE) == "info"
 
 
-def test_a_published_event_is_a_record_of_its_whole_json_under_its_envelopes_span() -> None:
+async def test_a_published_event_is_a_record_of_its_whole_json_under_its_envelopes_span() -> None:
     traced = Traced()
     outbox = traced_outbox(traced)
     with traced.telemetry.span("orbit.command"):
@@ -159,36 +160,43 @@ def test_a_published_event_is_a_record_of_its_whole_json_under_its_envelopes_spa
         "orbit.workspace.id": "w1",
         "orbit.session.id": "a",
     }
+    await outbox.close()
 
 
-def test_a_failed_tool_call_is_a_warning_with_its_calls_id() -> None:
+async def test_a_failed_tool_call_is_a_warning_with_its_calls_id() -> None:
     traced = Traced()
-    stamped(traced_outbox(traced), FAILED)
+    outbox = traced_outbox(traced)
+    stamped(outbox, FAILED)
 
     [record] = traced.records(RecordName.EVENT)
     assert record.log_record.severity_text == "WARN"
     assert attributes(record)["gen_ai.tool.call.id"] == "call-1"
+    await outbox.close()
 
 
-def test_a_published_reasoning_message_is_a_record_of_its_type() -> None:
+async def test_a_published_reasoning_message_is_a_record_of_its_type() -> None:
     traced = Traced()
     reasoning = ReasoningMessage(turn_id="turn-1", agent_id="agent-1", text="Check the tests.")
-    stamped(traced_outbox(traced), reasoning)
+    outbox = traced_outbox(traced)
+    stamped(outbox, reasoning)
 
     [record] = of_type(traced, "reasoning_message")
     assert json.loads(str(record.log_record.body)) == reasoning.model_dump(mode="json")
     assert attributes(record)["orbit.turn.id"] == "turn-1"
+    await outbox.close()
 
 
-def test_an_error_is_an_error_record() -> None:
+async def test_an_error_is_an_error_record() -> None:
     traced = Traced()
-    stamped(traced_outbox(traced), ErrorOccurred(agent_id="agent-1", code="internal", message="x"))
+    outbox = traced_outbox(traced)
+    stamped(outbox, ErrorOccurred(agent_id="agent-1", code="internal", message="x"))
 
     [record] = traced.records(RecordName.EVENT)
     assert record.log_record.severity_text == "ERROR"
+    await outbox.close()
 
 
-def test_events_answering_one_connection_greetings_and_re_sends_for_a_viewer_are_no_records() -> (
+async def test_answers_to_one_connection_greetings_and_re_sends_for_a_viewer_are_no_records() -> (
     None
 ):
     traced = Traced()
@@ -203,30 +211,38 @@ def test_events_answering_one_connection_greetings_and_re_sends_for_a_viewer_are
 
     assert len(answers) == 2
     assert traced.records(RecordName.EVENT) == []
+    await outbox.close()
 
 
-def test_a_control_plane_event_is_a_record_without_a_workspace() -> None:
+async def test_a_control_plane_event_is_a_record_without_a_workspace() -> None:
     traced = Traced()
-    stamped(traced_outbox(traced), UsageChanged())
+    outbox = traced_outbox(traced)
+    stamped(outbox, UsageChanged())
 
     [record] = traced.records(RecordName.EVENT)
     assert "orbit.workspace.id" not in attributes(record)
     assert "orbit.session.id" not in attributes(record)
+    await outbox.close()
 
 
-def test_an_event_of_an_agent_the_desk_no_longer_knows_carries_its_id_alone() -> None:
+async def test_an_event_of_an_agent_the_desk_no_longer_knows_carries_its_id_alone() -> None:
     traced = Traced()
-    stamped(traced_outbox(traced, facts=None), TurnStarted(turn_id="turn-1", agent_id="agent-9"))
+    outbox = traced_outbox(traced, facts=None)
+    stamped(outbox, TurnStarted(turn_id="turn-1", agent_id="agent-9"))
 
     [record] = traced.records(RecordName.EVENT)
     assert attributes(record)["orbit.agent.id"] == "agent-9"
     assert not {"orbit.task.id", "orbit.role", "orbit.runtime"} & set(attributes(record))
+    await outbox.close()
 
 
-def test_without_telemetry_a_published_event_records_nothing_and_is_delivered_as_ever() -> None:
-    outbox = Outbox(lambda: "a")
+async def test_without_telemetry_a_published_event_records_nothing_and_is_delivered_as_ever() -> (
+    None
+):
+    outbox = Outbox(lambda: "a", FakeStore())
 
     assert stamped(outbox, ONE) == EventEnvelope(seq=1, session="a", payload=ONE)
+    await outbox.close()
 
 
 async def test_a_coders_turn_is_a_record_under_its_turn_span_with_what_the_desk_knows() -> None:

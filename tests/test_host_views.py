@@ -192,14 +192,14 @@ class Held:
     nothing runs, and nothing is known, by default."""
 
     turns: FakeTurns = field(default_factory=FakeTurns)
-    work: FakeWork | None = None
+    work: FakeWork = field(default_factory=FakeWork)
     lane: FakeReviews | None = None
     runners: tuple[FakeRunner, ...] = ()
     seats: FakeSeats = field(default_factory=FakeSeats)
     sets: FakeSets | None = None
     checks: FakeCheckWait | None = None
     verifier: FakeVerifier = field(default_factory=FakeVerifier)
-    desk: FakeDesk | None = None
+    desk: FakeDesk = field(default_factory=FakeDesk)
     switcher: FakeSwitcher = field(default_factory=FakeSwitcher)
     states: FakeStates = field(default_factory=FakeStates)
     board: TaskBoard = field(default_factory=TaskBoard)
@@ -210,7 +210,7 @@ class Held:
     workspace: str | None = None
     read_only: bool = False
     managed: bool = False
-    roster: FakeRoster | None = None
+    roster: FakeRoster = field(default_factory=lambda: FakeRoster({}))
     tool_calls: FakeHeldCalls = field(default_factory=lambda: FakeHeldCalls())
 
     def activity(self) -> Activity:

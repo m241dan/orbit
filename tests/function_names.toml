@@ -1644,7 +1644,6 @@ nouns = [
     "orbit.agent.external.kiro_acp_updates:KiroAcpTranslation._pieces",
     "orbit.agent.external.kiro_acp_updates:_reports_error",
     "orbit.agent.external.kiro_acp_updates:_tool_output",
-    "orbit.agent.external.kiro_agents:KiroAgentFiles._path",
     "orbit.agent.external.kiro_agents:kiro_tool_name",
     "orbit.agent.external.local_zone:_offset_at",
     "orbit.agent.external.local_zone:_offset_of",

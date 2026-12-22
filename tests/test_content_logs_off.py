@@ -24,6 +24,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.protocol import AcceptTask, CommandEnvelope, EventEnvelope, Settings, ToolCallFinished
 from orbit.telemetry.otel import otel_telemetry
 from orbit.tracing import Attributes, NoSpan, NoTelemetry, Severity, Span, Telemetry
+from tests.agent_fakes import FakeStore
 from tests.telemetry_helpers import Traced
 
 FAILED = ToolCallFinished(
@@ -76,7 +77,7 @@ def test_telemetry_without_a_log_pipeline_keeps_no_records(unkept: Telemetry) ->
     assert not unkept.keeps_records
 
 
-def test_publishing_an_event_never_dumps_it_nor_looks_up_its_agent(
+async def test_publishing_an_event_never_dumps_it_nor_looks_up_its_agent(
     unkept: Telemetry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     looked_up: list[str] = []
@@ -89,7 +90,7 @@ def test_publishing_an_event_never_dumps_it_nor_looks_up_its_agent(
         return None
 
     monkeypatch.setattr(ToolCallFinished, "model_dump", fail_to_dump)
-    outbox = Outbox(lambda: "a")
+    outbox = Outbox(lambda: "a", FakeStore())
     outbox.telemetry = unkept
     outbox.find_agent = find_agent
     sent: list[EventEnvelope] = []
@@ -99,6 +100,7 @@ def test_publishing_an_event_never_dumps_it_nor_looks_up_its_agent(
 
     assert [envelope.payload for envelope in sent] == [FAILED]
     assert looked_up == []
+    await outbox.close()
 
 
 def test_a_command_is_not_recorded_when_no_record_is_kept() -> None:

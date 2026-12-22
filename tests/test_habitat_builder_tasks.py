@@ -134,7 +134,9 @@ def set_up(
         return datetime(2026, 12, 13, tzinfo=UTC)
 
     builder = HabitatBuilder(
-        BuilderParts("w1", site, detection, None, lambda: task_checks, None, post_nothing, clock)
+        BuilderParts(
+            "w1", site, detection, None, lambda: task_checks, FakeStore(), post_nothing, clock
+        )
     )
     tasks = Tasks(TaskBoard(), publish_nothing)
     parts = ProposalParts(

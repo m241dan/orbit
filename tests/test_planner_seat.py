@@ -111,14 +111,14 @@ QUIET_EXITS = Exits()
 
 
 def seated(
-    roles: Mapping[str, Role] | None = ROLES,
+    roles: Mapping[str, Role] = ROLES,
     planner_role: PlannerRoleReader | None = None,
     halts: bool = False,
     exits: Exits = QUIET_EXITS,
     role: str = PLANNER,
 ) -> Seated:
-    """The seat of the planner, or the conversational ``role``, with agents in ``roles``, or none
-    if None, whose planner role reads again with ``planner_role``, whose session halts as it's
+    """The seat of the planner, or the conversational ``role``, with agents in ``roles``,
+    whose planner role reads again with ``planner_role``, whose session halts as it's
     saved if ``halts``, and whose first agents' exits go as ``exits`` says."""
     events: asyncio.Queue[Event] = asyncio.Queue()
     replacing, failed = exits.replacing, exits.failed
@@ -133,8 +133,7 @@ def seated(
             raise RuntimeError(f"Publishing {event.agent_id}'s exit failed.")
         await events.put(event)
 
-    built, launcher = build_desk(publish, roles=roles or {}, planner_role=planner_role)
-    desk = built if roles is not None else None
+    desk, launcher = build_desk(publish, roles=roles, planner_role=planner_role)
     calls: list[str] = []
     saving: list[Callable[[], None]] = []
 
@@ -171,18 +170,12 @@ async def answered(seated: Seated) -> list[Event]:
 
 
 async def test_submitting_without_a_planner_is_refused_and_frees_the_prompt() -> None:
-    seated_ = seated(roles=None)
+    seated_ = seated(roles={"coder": ROLES["coder"]})
     with pytest.raises(Refused) as refused:
         await seated_.seat.submit("Plan.", Settings())
     assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_PLANNER_MESSAGE)
     assert seated_.published() == [BusyChanged(busy=False, lane="planner")]
     assert seated_.calls == []
-
-
-async def test_a_planner_role_is_needed_too() -> None:
-    seated_ = seated(roles={"coder": ROLES["coder"]})
-    with pytest.raises(Refused, match=NO_PLANNER_MESSAGE):
-        await seated_.seat.submit("Plan.", Settings())
 
 
 async def test_a_turn_marks_the_session_used_and_saves_before_and_after() -> None:
@@ -280,7 +273,7 @@ async def test_a_replacing_planner_carries_on_the_conversation_given() -> None:
 
 
 async def test_without_a_planner_the_conversation_given_is_kept_to_save() -> None:
-    seated_ = seated(roles=None)
+    seated_ = seated(roles={})
     seated_.seat.replace(on_claude("conversation-x"))
     assert seated_.seat.conversation == on_claude("conversation-x")
     seated_.seat.replace(None)
@@ -562,7 +555,7 @@ async def test_a_reset_ends_the_conversation_and_saves() -> None:
 
 
 async def test_a_reset_needs_a_planner() -> None:
-    seated_ = seated(roles=None)
+    seated_ = seated(roles={})
     with pytest.raises(Refused) as refused:
         await seated_.seat.reset()
     assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_PLANNER_MESSAGE)
@@ -629,7 +622,7 @@ async def test_closing_ends_the_planners_conversation() -> None:
 
 
 async def test_closing_without_a_planner_does_nothing() -> None:
-    seated_ = seated(roles=None)
+    seated_ = seated(roles={})
     await seated_.seat.close()
     assert seated_.published() == []
 
@@ -641,7 +634,7 @@ ARCHITECTS = {**ROLES, ARCHITECT: ROLES[PLANNER].model_copy(update={"lane": "des
 
 def test_a_seat_runs_its_turns_in_its_roles_lane_or_the_planners_without_one() -> None:
     assert seated(ARCHITECTS, role=ARCHITECT).seat.lane == "design"
-    assert seated(roles=None).seat.lane == "planner"
+    assert seated(roles={}).seat.lane == "planner"
 
 
 async def test_another_roles_seat_answers_in_its_lane_and_names_itself() -> None:

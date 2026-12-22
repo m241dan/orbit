@@ -59,6 +59,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     ACCEPTED,
+    NO_TREE,
     START,
     Call,
     FakeFallback,
@@ -619,7 +620,7 @@ async def test_a_write_that_works_leaves_the_session_running() -> None:
 
 
 async def test_an_outbox_without_a_log_diverts_and_loses_nothing() -> None:
-    outbox = Outbox(lambda: "a")
+    outbox = Outbox(lambda: "a", FakeStore())
 
     assert await outbox.stop_log("a") == ([], None)
     assert await outbox.resume_log() == []
@@ -680,6 +681,19 @@ async def test_a_run_after_resuming_works_the_tasks() -> None:
 
     assert (await outcome_of(session, RunTasks()))[-1].payload == ACCEPTED
     assert await worked(session) == ["completed"]
+    await session.close()
+
+
+async def test_a_plain_directorys_session_resumes_with_no_sets_to_restart() -> None:
+    store = FakeStore()
+    store.append_failure = "disk full"
+    session, _, _ = session_for(tree=NO_TREE, store=store, fallback=FakeFallback())
+    await publish(session, Notice(message="n0"))
+    await halt_error(session)
+    store.append_failure = None
+
+    assert (await outcome_of(session, ResumeStorage()))[-1].payload == ACCEPTED
+    assert not session.storage_halted
     await session.close()
 
 

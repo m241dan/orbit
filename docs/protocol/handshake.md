@@ -68,8 +68,7 @@ enabled there, each with that workspace's lane, defaults, runtime, `usage_known`
 `conversational` and `personal` flags, so a frontend offers the task editor the roles of the
 workspace it's on, with that workspace's defaults, rather than the catalog's merged list; this
 was added to version 2, defaulting to none. Each workspace also carries its `mapped_skills`: the
-skills its project's `[[skills]]` entries `use`, in entry order, each once, none for a workspace
-without agents; this was added to version 2 too, defaulting to none. Each session carries its
+skills its project's `[[skills]]` entries `use`, in entry order, each once; this was added to version 2 too, defaulting to none. Each session carries its
 state (see [Session state](session-state.md)). Last, `batches` lists the batches the server
 keeps, none on a local orbit (see [Batches on the wire](batches.md)); this was added to version 3,
 defaulting to none.
@@ -101,7 +100,7 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    (`approvals`; see [Consultations](consultations.md)), the agents' calls to MCP tools held for
    approval (`tool_calls`; see [Held tool calls](held-tool-calls.md)) and its `transcript`: the
    session's last 500 logged events, oldest first, in the envelopes they were sent in, their
-   `seq`s included (none without a store), and, while the session is halted because a write to
+   `seq`s included, and, while the session is halted because a write to
    the store failed, its `storage_halt`: the explanation the halting `ErrorOccurred` carried (see
    `storage_failed` under [Codes](codes.md)), and `read_only`, as the Catalog has it for the
    session's workspace, with `ownership_offered`, true while an offer of the repository is open

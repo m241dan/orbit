@@ -29,13 +29,13 @@ async def read_habitat_inputs(
 class DetectionParts:
     """What detecting a habitat uses: the ``workspace_id`` it's of, the project's
     ``[habitat]`` table, ``config``, the ``tree`` whose base commit it looks in (none outside a
-    git repository), the ``store`` its record is saved in, if any, what ``publish``\\es its
+    git repository), the ``store`` its record is saved in, what ``publish``\\es its
     changes, and the ``telemetry`` the detection is traced with."""
 
     workspace_id: str
     config: HabitatConfig | None
     tree: CoderTree | None
-    store: SessionStore | None
+    store: SessionStore
     publish: Publish
     telemetry: Telemetry = field(default_factory=NoTelemetry)
 
@@ -86,8 +86,7 @@ class HabitatDetection:
     async def change(self, record: HabitatRecord) -> None:
         """Make ``record`` the workspace's habitat, saving it and publishing it. Raises
         :class:`StoreFailed` when it can't be saved, leaving the record as it was."""
-        if self._parts.store is not None:
-            await self._parts.store.save_habitat(record)
+        await self._parts.store.save_habitat(record)
         await self.show(record)
 
     async def show(self, record: HabitatRecord) -> None:
@@ -138,7 +137,7 @@ class HabitatDetection:
         """Detect the habitat, recording on ``span`` what it found and whether it changed.
         Raises :class:`TreeFailed` or :class:`StoreFailed` when the tree or store fails."""
         parts = self._parts
-        stored = await parts.store.load_habitat() if parts.store is not None else None
+        stored = await parts.store.load_habitat()
         self._record = stored
         files = await self._read_tracked_files()
         record = detect_habitat(parts.workspace_id, parts.config, files, stored)

@@ -39,7 +39,7 @@ class Holds:
             lambda: ROLES,
             FakeTree(),
             self.publish,
-            store,
+            store or FakeStore(),
             FakeHalt(),
             lambda role: None,
             lambda name, trigger: None,
@@ -117,7 +117,7 @@ async def test_its_fixs_review_without_its_lens_leaves_the_hold_unchecked() -> N
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({"tests-reviewer"})))
     assert holds.holds.held and holds.holds.checking == ()
     assert holds.notices()[-1] == word_unchecked(BUGS_REVIEWER)
-    assert holds.releases == 0
+    assert holds.releases == 1  # Once as no hold kept was read.
 
 
 async def test_its_fixs_batch_closing_unreviewed_leaves_the_hold_unchecked() -> None:
@@ -131,12 +131,12 @@ async def test_merges_wait_for_a_sets_hold_and_a_findings_and_a_release_lifts_bo
     holds = await held()
     await holds.holds.heard(SetResult(STRESS, "c4", "nightly", (STEP, "2 failed")))
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({BUGS_REVIEWER})))
-    assert holds.holds.held and holds.releases == 0
+    assert holds.holds.held and holds.releases == 1  # Once as no hold kept was read.
     await holds.holds.hold_finding(CRASH, "7", "batch-3")
     await holds.holds.heard(SetResult(STRESS, "c5", "nightly", None))
-    assert holds.holds.held and holds.releases == 0
+    assert holds.holds.held and holds.releases == 1
     await holds.holds.release()
-    assert not holds.holds.held and holds.releases == 1
+    assert not holds.holds.held and holds.releases == 2
     assert holds.notices()[-1] == (
         "Merges resumed by hand; the finding from bugs-reviewer isn't fixed."
     )

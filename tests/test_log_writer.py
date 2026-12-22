@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.replay import (
@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     events_until,
     frontend,
     greet,
+    host_for,
     logged_with_traceback,
     notice,
     payloads_of,
@@ -64,6 +65,7 @@ from tests.agent_fakes import (
     save_used,
     send,
 )
+from tests.habitat_path import prove_habitat
 from tests.keeper_fakes import Published
 from tests.loop_quiet import quiet_within
 from tests.role_events import CODER_AGENT, PLANNER_AGENT, said, sent_to, started
@@ -130,7 +132,9 @@ class BuggyForgetsFor(FakeStore):
 
 
 def stored_session(store: FakeStore | OwnView) -> WorkspaceHost:
-    return WorkspaceHost(HostParts(store=store, clock=Ticks(), new_id=lambda: "session-1"))
+    return host_for(
+        store=store, workspace_id=store.workspace_id, clock=Ticks(), new_id=lambda: "session-1"
+    )
 
 
 def kept(sent: Sequence[EventEnvelope]) -> list[EventEnvelope]:
@@ -1255,6 +1259,7 @@ async def sqlite(tmp_path: Path) -> AsyncIterator[OwnView]:
     workspace = tmp_path / "project"
     workspace.mkdir()
     store = await open_view(tmp_path / "state", workspace)
+    await store.save_habitat(prove_habitat(store.workspace_id, None, ("Dockerfile",)))
     yield store
     await store.close()
 
@@ -1488,16 +1493,6 @@ async def test_events_still_queued_end_a_snapshots_transcript_once() -> None:
     assert [envelope.seq for envelope in snapshot.transcript] == [1, 2, 3]
 
 
-async def test_a_snapshot_without_a_store_has_no_transcript() -> None:
-    session = WorkspaceHost(HostParts(clock=Ticks()))
-    await publish(session, Notice(message="hi"))
-    await greet(session)
-    await session.close()
-
-    [snapshot] = snapshots(delivered(session))
-    assert snapshot.transcript == ()
-
-
 async def test_a_switch_snapshots_the_transcript_of_the_session_opened() -> None:
     store = store_with(saved("auth"))
     store.logged = [notice(1, "auth"), notice(2, "session-1")]
@@ -1515,13 +1510,16 @@ async def test_a_session_opened_again_after_a_restart_shows_its_earlier_events(
     workspace = tmp_path / "project"
     workspace.mkdir()
     store = await open_view(tmp_path / "state", workspace)
+    await store.save_habitat(prove_habitat(store.workspace_id, None, ("Dockerfile",)))
     first = stored_session(store)
     await send(first, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await first.close()
     await store.close()
 
     store = await open_view(tmp_path / "state", workspace)
-    again = WorkspaceHost(HostParts(store=store, clock=Ticks(), new_id=lambda: "session-2"))
+    again = host_for(
+        store=store, workspace_id=store.workspace_id, clock=Ticks(), new_id=lambda: "session-2"
+    )
     events = await opened(again, ActivateSession(session="session-1"))
     await again.close()
     await store.close()
@@ -1544,7 +1542,7 @@ async def opened_after_another_logged_it(tmp_path: Path) -> WorkspaceHost:
     await other.save(saved("auth"))
     await other.append("auth", [notice(seq, "auth") for seq in range(1, 51)])
     await other.close()
-    session = WorkspaceHost(HostParts(store=this, clock=Ticks(), new_id=lambda: "session-2"))
+    session = host_for(store=this, clock=Ticks(), new_id=lambda: "session-2")
     await opened(session, ActivateSession(session="auth"))
     await publish(session, Notice(message="later"))
     await session.close()
@@ -1657,7 +1655,7 @@ async def test_history_with_more_left_in_a_trimmed_log_says_only_that_more_remai
 
 
 async def test_history_without_a_store_is_an_empty_page_with_neither_flag() -> None:
-    session = WorkspaceHost(HostParts(clock=Ticks(), new_id=lambda: "session-1"))
+    session = host_for(clock=Ticks(), new_id=lambda: "session-1")
 
     answer = await history(session, History(session="session-1", before_seq=10))
     await session.close()
@@ -1760,19 +1758,6 @@ async def test_history_of_a_session_whose_log_cant_be_read_is_refused() -> None:
     assert answer == [refused(INTERNAL, "Orbit failed to handle History: database is locked")]
 
 
-async def test_history_without_a_store_is_an_empty_last_page() -> None:
-    session = WorkspaceHost(HostParts(clock=Ticks(), new_id=lambda: "session-1"))
-    await publish(session, Notice(message="hi"))
-
-    answer = await history(session, History(session="session-1", before_seq=10))
-    await session.close()
-
-    assert answer == [
-        HistoryPage(session="session-1", events=(), more=False),
-        CommandAccepted(command_id=COMMAND_ID),
-    ]
-
-
 async def test_history_pages_are_never_logged() -> None:
     store = FakeStore()
     session = stored_session(store)
@@ -1813,9 +1798,7 @@ def log_size(state: Path, session_id: str) -> int:
 
 def trimming_session(store: OwnView, log_mb: int) -> WorkspaceHost:
     storage = StorageSettings(session_log_mb=log_mb)
-    return WorkspaceHost(
-        HostParts(store=store, clock=Ticks(), new_id=lambda: "session-1", storage=storage)
-    )
+    return host_for(store=store, clock=Ticks(), new_id=lambda: "session-1", storage=storage)
 
 
 async def test_a_session_log_over_its_limit_is_trimmed_after_the_next_batch(

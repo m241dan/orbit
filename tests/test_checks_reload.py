@@ -48,6 +48,7 @@ from tests.agent_fakes import (
     STEP,
     Checking,
     FakeHalt,
+    FakeStore,
     Steps,
     checking,
     claims_done,
@@ -135,7 +136,7 @@ def reloading(
     )
     verifier.images = local_step_images()
     parts = HoldParts(
-        tasks, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun
+        tasks, lambda: ROLES, tree, Recording(), FakeStore(), FakeHalt(), lambda role: None, unrun
     )
     holds = MergeHolds((), 3, parts)
     lane = WorkLane(

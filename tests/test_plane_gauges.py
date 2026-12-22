@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import ControlPlane, HostParts, PlaneParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
@@ -23,7 +23,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import ROLES, Call, Script, Ticks, board_of, notice
+from tests.agent_fakes import ROLES, Call, Script, Ticks, board_of, host_for, notice
 from tests.connection_helpers import joined, say
 from tests.plane_fakes import agent_workspace, idle, welcomed
 from tests.store_views import database
@@ -113,12 +113,6 @@ async def test_an_agent_of_a_role_the_workspace_doesnt_configure_counts_while_it
     assert by_workspace_and_role(traced.gauge(AGENTS))["a", "checker"] == 1
     await a.outbox.put(AgentExited(agent_id="set-slow", reason="finished"))
     assert ("a", "checker") not in by_workspace_and_role(traced.gauge(AGENTS))
-    await plane.close()
-
-
-async def test_a_workspace_without_agents_has_none_active(traced: Traced) -> None:
-    plane = gauged(traced, WorkspaceHost(HostParts(workspace_id="a")))
-    assert traced.gauge(AGENTS) == []
     await plane.close()
 
 
@@ -223,9 +217,7 @@ async def stored_host(
     registered = await WorkspaceRegistry(store).find_or_register(str(path))
     view = store.workspace_view(registered.workspace_id)
     await view.append("s0", earlier)
-    return WorkspaceHost(
-        HostParts(store=view, workspace_id=view.workspace_id, clock=Ticks(), new_id=lambda: "s1")
-    )
+    return host_for(store=view, workspace_id=view.workspace_id, clock=Ticks(), new_id=lambda: "s1")
 
 
 def stored_sizes(state: Path) -> dict[str, int]:
@@ -255,6 +247,6 @@ async def test_the_event_log_size_of_each_workspace_is_its_sessions_stored_sizes
 
 
 async def test_a_workspace_without_a_store_has_an_event_log_size_of_0(traced: Traced) -> None:
-    plane = gauged(traced, WorkspaceHost(HostParts(workspace_id="a")))
+    plane = gauged(traced, host_for(workspace_id="a"))
     assert traced.gauge(LOG_SIZE) == [(in_workspace("a"), 0)]
     await plane.close()

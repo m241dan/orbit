@@ -4,8 +4,6 @@ over, a day later, and the same config as a container's home file."""
 
 import json
 import os
-import re
-import stat
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, get_args
@@ -89,22 +87,6 @@ def test_the_agents_live_in_kiros_home_directory() -> None:
     assert KiroAgentFiles().agents_dir == Path.home() / ".kiro" / "agents"
 
 
-def test_a_config_is_written_owner_only_under_the_agents_name(tmp_path: Path) -> None:
-    name = KiroAgentFiles(tmp_path).write("agent-7", acp_config())
-    path = tmp_path / f"{name}.json"
-    assert re.fullmatch(r"orbit-agent-7-[0-9a-f]{16}", name)
-    assert json.loads(path.read_text()) == {"name": name, **acp_config()}
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-
-
-def test_a_containers_home_file_holds_the_config_written_on_the_host(tmp_path: Path) -> None:
-    name = KiroAgentFiles(tmp_path).write("agent-7", acp_config())
-
-    home_files = build_kiro_home_files(name, acp_config())
-
-    assert home_files[f".kiro/agents/{name}.json"] == (tmp_path / f"{name}.json").read_text()
-
-
 def test_a_containers_home_files_turn_off_kiros_telemetry_and_updates() -> None:
     home_files = build_kiro_home_files("orbit-agent-7", acp_config())
 
@@ -112,32 +94,6 @@ def test_a_containers_home_files_turn_off_kiros_telemetry_and_updates() -> None:
         "telemetry.enabled": False,
         "app.disableAutoupdates": True,
     }
-
-
-def test_writing_makes_the_agents_directory_owner_only(tmp_path: Path) -> None:
-    agents = tmp_path / ".kiro" / "agents"
-    KiroAgentFiles(agents).write("agent-7", acp_config())
-    assert stat.S_IMODE(agents.stat().st_mode) == 0o700
-
-
-def test_a_written_config_once_removed_leaves_no_file(tmp_path: Path) -> None:
-    files = KiroAgentFiles(tmp_path)
-    files.remove(files.write("agent-7", acp_config()))
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_each_write_of_one_agents_config_gets_a_file_of_its_own(tmp_path: Path) -> None:
-    files = KiroAgentFiles(tmp_path)
-    first = files.write("agent-7", acp_config())
-    second = files.write("agent-7", acp_config())
-    assert first != second
-    files.remove(first)
-    assert [path.name for path in tmp_path.iterdir()] == [f"{second}.json"]
-
-
-def test_removing_a_config_never_written_does_nothing(tmp_path: Path) -> None:
-    KiroAgentFiles(tmp_path).remove("orbit-agent-7-0123456789abcdef")
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_sweeping_removes_orbits_configs_older_than_a_day(tmp_path: Path) -> None:

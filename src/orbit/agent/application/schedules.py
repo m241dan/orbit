@@ -45,15 +45,15 @@ class ScheduleClock:
 
 
 class FiredTimes:
-    """The time each ``schedule`` trigger last fired, by name, kept in ``store`` (if there is
-    one); a failing read is reported with ``publish``, and a failing save halts the session
-    through ``halt``, the times last asked to be saved saved when the halt is retried. Nothing
-    is saved while it's halted, nor before a read of the times kept has worked, so a failed read
-    never loses them."""
+    """The time each ``schedule`` trigger last fired, by name, kept in ``store``; a failing read
+    is reported with ``publish``, and a failing save halts the session through ``halt``, the
+    times last asked to be saved saved when the halt is retried. Nothing is saved while it's
+    halted, nor before a read of the times kept has worked, so a failed read never loses
+    them."""
 
     write = FailedWrite.FIRED_TIMES
 
-    def __init__(self, store: SessionStore | None, halt: Halting, publish: Publish) -> None:
+    def __init__(self, store: SessionStore, halt: Halting, publish: Publish) -> None:
         self._store = store
         self._halt = halt
         self._reads = ReportedOnce(publish, INTERNAL)
@@ -63,10 +63,8 @@ class FiredTimes:
         self._saving = asyncio.Lock()  # Saves one at a time, so the newest is written last.
 
     async def load(self) -> Mapping[str, datetime] | None:
-        """The times kept, none of them without a store; ``None`` when they can't be read, the
+        """The times kept; ``None`` when they can't be read, the
         first such failure since a read worked reported."""
-        if self._store is None:
-            return {}
         read = await self._reads.value(self._store.fired_times())
         if read is not None:
             self._saved = read
@@ -74,8 +72,6 @@ class FiredTimes:
 
     async def save(self, fired: Mapping[str, datetime]) -> None:
         """Keep ``fired`` as the times, replacing those kept, if they changed."""
-        if self._store is None:
-            return
         store = self._store
         self._wanted = fired
         async with self._saving:
@@ -84,8 +80,6 @@ class FiredTimes:
     async def retry(self) -> StoreFailed | None:
         """Keep the times last asked to be saved, if they changed, though the session is halted,
         as resuming does; returns the error when the save fails."""
-        if self._store is None:
-            return None
         async with self._saving:
             return await self._write(self._store)
 

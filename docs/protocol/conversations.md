@@ -23,7 +23,7 @@ answering (`The planner is already answering.`), and the lane's `BusyChanged(bus
 once no turn in it runs. It's refused with `unknown` for an agent that isn't conversational,
 naming those that are (`Agent 'coder' can't be messaged; the agents you can message are planner
 and architect.`), with `not_configured` for a disabled conversational role (`architect is
-disabled in this project's configuration.`), for the planner, without agents and a planner role
+disabled in this project's configuration.`), for the planner, without a planner role
 (`Planning needs agents and a planner role.`), and with `invalid` for a role whose saved
 conversation is from another runtime than the one it now runs on, until it's reset (`The
 architect's saved conversation is from claude, and it now runs on kiro; reset it (ctrl+n on its

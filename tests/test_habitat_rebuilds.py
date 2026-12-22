@@ -229,7 +229,7 @@ async def rebuilding(
     the project's ``[habitat]`` table, ``config``, and the ``scripts`` its coders play, each
     claiming its task done unless given."""
     seen = Recording()
-    store = parts.get("store")
+    store = parts.get("store") or FakeStore()
     config = parts.get("config")
     detection = HabitatDetection(DetectionParts("w1", None, tree, store, seen))
     await detection.change(proven_record())
@@ -250,7 +250,7 @@ async def rebuilding(
             detection,
             config,
             lambda: (LINT,),
-            None,
+            FakeStore(),
             lambda event: None,
             lambda: PROVEN_AT,
             telemetry if telemetry is not None else NoTelemetry(),

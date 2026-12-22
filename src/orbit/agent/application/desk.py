@@ -388,7 +388,7 @@ class AgentDesk:
         # The place in a working pair of each running agent's task, by agent id, as found when
         # it was last launched; an agent whose task is in none isn't here.
         self._pairings: dict[str, Pairing] = {}
-        # The report tools as an agent in the role named calls them; none without a store.
+        # The report tools as an agent in the role named calls them; none until given.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
         # The tools that read the session's task list; none until given.
         self.task_list_tools: Mapping[str, Tool] = {}

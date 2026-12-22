@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_detection import (
     DetectionParts,
     HabitatDetection,
@@ -31,6 +31,7 @@ from tests.agent_fakes import (
     copy_keeping_of,
     events_until,
     habitat_detecting_of,
+    host_for,
     send,
     session_for,
     snapshot_of,
@@ -149,9 +150,7 @@ async def test_outside_a_git_repository_the_habitat_is_detected_from_no_files() 
 
 async def test_without_agents_the_habitat_is_detected_from_no_files() -> None:
     store = FakeStore()
-    session = WorkspaceHost(
-        HostParts(store=store, workspace_id="w1", habitats=ON, habitat_config=ORBITS)
-    )
+    session = host_for(store=store, workspace_id="w1", habitats=ON, habitat_config=ORBITS)
 
     await opened(session)
 
@@ -290,7 +289,7 @@ class Published:
         self.events.append(event)
 
 
-def detecting(store: FakeStore | None, tree: FakeTree, traced: Traced) -> HabitatDetection:
+def detecting(store: FakeStore, tree: FakeTree, traced: Traced) -> HabitatDetection:
     """The detection of the workspace ``w1``'s habitat from Orbit's table, in ``tree``, saved
     in ``store``, traced by ``traced``, publishing nothing kept."""
     return HabitatDetection(
@@ -311,17 +310,6 @@ async def test_a_detection_records_what_it_found_on_its_span() -> None:
         "orbit.habitat.state": "none",
         "orbit.habitat.changed": True,
     }
-
-
-async def test_without_a_store_the_habitat_detected_is_held_unsaved() -> None:
-    published = Published()
-    tree = tree_tracking("deploy/Containerfile")
-    detection = HabitatDetection(DetectionParts("w1", ORBITS, tree, None, published))
-
-    await detection.detect()
-
-    assert published.events == [detection.current]
-    assert detection.current is not None
 
 
 async def test_a_store_that_cant_be_read_leaves_no_habitat() -> None:

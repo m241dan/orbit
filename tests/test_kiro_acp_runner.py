@@ -850,9 +850,11 @@ def test_kiros_failures_are_told_from_its_errors() -> None:
 def test_sweeping_removes_the_configs_crashed_runs_left_over_a_day(tmp_path: Path) -> None:
     now = datetime(2026, 10, 25, 12, tzinfo=UTC)
     files = KiroAgentFiles(tmp_path / "agents")
-    old = files.write("old", {})
-    new = files.write("new", {})
+    files.agents_dir.mkdir()
+    old, new = files.agents_dir / "orbit-old-0a.json", files.agents_dir / "orbit-new-0b.json"
+    old.write_text("{}")
+    new.write_text("{}")
     stale = (now - timedelta(days=2)).timestamp()
-    os.utime(tmp_path / "agents" / f"{old}.json", (stale, stale))
+    os.utime(old, (stale, stale))
     KiroAcpRunner(files=files, spawner=RecordingSpawner()).sweep(now)
-    assert [path.name for path in configs(tmp_path)] == [f"{new}.json"]
+    assert configs(tmp_path) == [new]

@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.serialization import (
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from websockets.asyncio.client import connect
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane
 from orbit.agent.application.ports import CertificateError, KeyType
 from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
 from orbit.agent.domain.server import ServerSettings, client_fingerprint
@@ -38,6 +38,7 @@ from orbit.agent.external.certificates import (
 )
 from orbit.agent.external.tls import tls_warnings
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Welcome, decode_event, encode
+from tests.agent_fakes import host_for
 from tests.server_fakes import Lines, serving_plane
 
 NAMES = ("orbit.example.com", "10.0.0.5")
@@ -795,7 +796,7 @@ async def test_orbit_serve_serves_mutual_tls_to_a_client_with_the_certificates_m
     assert tls_warnings(settings) == ()
     context = ssl.create_default_context(cafile=certs.ca)
     context.load_cert_chain(certs.client("laptop"), certs.client_key("laptop"))
-    served = ControlPlane([WorkspaceHost()])
+    served = ControlPlane([host_for()])
     lines = Lines()
     async with serving_plane(served, served.close, settings, lambda: "", lines) as (url, _):
         assert await _welcomed(url.replace("127.0.0.1", "localhost"), context)

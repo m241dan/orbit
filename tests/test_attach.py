@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.domain.sessions import SessionRecord, missing_message, summarize
@@ -48,6 +48,7 @@ from tests.agent_fakes import (
     Ticks,
     attach_to,
     connect,
+    host_for,
     snapshot_of,
 )
 from tests.attach_fakes import (
@@ -119,6 +120,7 @@ async def test_a_saved_sessions_view_carries_the_same_fields_as_ever() -> None:
         active=False,
         open_session=SessionRef(id=OPEN, name="today"),
         viewers=1,
+        habitat=snapshot.habitat,  # The workspace's, as every view shows it.
     )
 
 
@@ -154,16 +156,14 @@ async def test_a_saved_sessions_view_taken_while_storage_is_halted_carries_the_h
 
 async def test_a_saved_sessions_view_taken_while_ownership_is_offered_says_so() -> None:
     lock = FakeLock()
-    session = WorkspaceHost(
-        HostParts(
-            store=stored(),
-            clock=Ticks(),
-            new_id=lambda: OPEN,
-            name="today",
-            owner=OWNER,
-            lock=lock,
-            lock_retry=LOCK_RETRY,
-        )
+    session = host_for(
+        store=stored(),
+        clock=Ticks(),
+        new_id=lambda: OPEN,
+        name="today",
+        owner=OWNER,
+        lock=lock,
+        lock_retry=LOCK_RETRY,
     )
     viewer = await joined(session, "viewer", read=True)
     lock.free = True

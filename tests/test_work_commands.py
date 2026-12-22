@@ -15,7 +15,9 @@ from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
+from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_commands import CommandParts, WorkCommand, WorkCommands
+from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
@@ -56,6 +58,7 @@ from tests.agent_fakes import (
     FakeTree,
     desk_for,
     logged_with_traceback,
+    stepless,
 )
 from tests.waiting import eventually
 
@@ -139,14 +142,17 @@ def parts_for(
     review: bool = False,
     desk: AgentDesk | None = None,
 ) -> CommandParts:
-    """The parts of a session's work commands with agents on ``desk``, none unless given, its
-    effects ``recorded``, with a review lane if ``review``; given ``outcomes``, it's read-only,
-    unless ``read_only`` says otherwise, and its runs are scripted by them."""
+    """The parts of a session's work commands with agents on ``desk``, one whose agents play
+    nothing unless given, its effects ``recorded``, with a review lane if ``review``; given
+    ``outcomes``, it's read-only, unless ``read_only`` says otherwise, and its runs are scripted
+    by them."""
     events: EventSink = recorded
     tasks = Tasks(TaskBoard(), recorded.put)
     hooks = SeatHooks(recorded.save, lambda: None, tuple)
-    seats = ConversationSeats(None, tasks, events, hooks)
-    work = WorkParts(None, None, tasks, None, recorded.put_nowait, OPEN_GATE)
+    desk = desk or desk_for(quiet)
+    seats = ConversationSeats(desk, tasks, events, hooks)
+    lane = WorkLane(desk, tasks, stepless(tasks), Beside())
+    work = WorkParts(lane, None, tasks, desk, recorded.put_nowait, OPEN_GATE)
     turns = WorkTurns(work) if outcomes is None else ScriptedTurns(work, outcomes, recorded.causes)
     return CommandParts(
         SessionSettings(Settings()),
@@ -159,6 +165,7 @@ def parts_for(
         recorded.save,
         recorded.save_reviews,
         recorded.tool_calls,
+        TriggerEngine(desk, tasks),
         SessionGate(read_only=read_only or (lambda: outcomes is not None)),
     )
 
@@ -198,7 +205,8 @@ async def test_settings_for_a_role_without_a_conversation_are_refused() -> None:
     code, message = await refusal(commands, update)
     assert code == UNKNOWN
     assert message == (
-        "Role 'architect' has no settings of its own; the roles with them are planner."
+        "Role 'architect' has no settings of its own; the roles with them are planner and"
+        " experimenter."
     )
     assert recorded.effects == []
 
@@ -212,7 +220,7 @@ async def test_only_the_planner_can_be_messaged() -> None:
 
 async def test_a_message_without_a_planner_is_refused_and_not_published_as_sent() -> None:
     recorded = Recorded()
-    commands, _ = commands_for(recorded)
+    commands, _ = commands_for(recorded, desk=desk_for(quiet, roles={}))
     code, _ = await refusal(commands, SendMessage(text="hi", agent=PLANNER))
     assert code == NOT_CONFIGURED
     assert recorded.effects == [BusyChanged(busy=False, lane="planner")]
@@ -288,8 +296,8 @@ async def test_an_unknown_trigger_is_refused() -> None:
     assert message.startswith("No trigger 'nope'; the triggers are")
 
 
-async def test_without_agents_no_trigger_is_offered() -> None:
-    commands, _ = commands_for(Recorded())
+async def test_without_triggers_none_is_offered() -> None:
+    commands, _ = commands_for(Recorded(), desk=desk_for(quiet, triggers={}))
     code, message = await refusal(commands, FireTrigger(trigger=SUPER_REVIEW))
     assert (code, message) == (UNKNOWN, "No trigger 'super-review'; there are none.")
 

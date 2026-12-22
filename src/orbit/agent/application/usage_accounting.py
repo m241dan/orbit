@@ -36,13 +36,13 @@ class Recording(Protocol):
 @dataclass(frozen=True)
 class AccountParts:
     """What accounting reads and changes: what the session spent, held by ``spending``; the
-    agent ``desk``, if there is one, saying how each agent was launched; ``asker``, the role
+    agent ``desk``, saying how each agent was launched; ``asker``, the role
     whose consultation a role's turn running answers, if any; the ``recorder`` of each turn's
     usage in the session ``session`` says is open in the workspace ``workspace_id``; ``publish``,
     which publishes the agents' events; and ``changed``, which publishes the session's state."""
 
     spending: Spending
-    desk: Launches | None
+    desk: Launches
     asker: Callable[[str], str | None]
     recorder: Recording
     workspace_id: str
@@ -77,7 +77,6 @@ class UsageAccounting:
         parts = self._parts
         spending = parts.spending
         spending.spent += usage
-        assert parts.desk is not None, "Only agents publish turns."
         launch = parts.desk.launched(agent_id)
         if launch is None:
             return

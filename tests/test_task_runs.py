@@ -32,7 +32,6 @@ from orbit.protocol import (
     CODER,
     GIT_FAILED,
     INTERNAL,
-    NOT_CONFIGURED,
     UNSETTLED_STATUSES,
     AddTask,
     AgentExited,
@@ -202,17 +201,6 @@ async def test_running_does_nothing_when_nothing_is_runnable() -> None:
     )
     assert queued(session) == [CommandAccepted(command_id=ATTACH_ID), counted, ACCEPTED]
     assert launcher.launches == []
-
-
-async def test_running_without_agents_is_refused() -> None:
-    session = WorkspaceHost()
-    await send(session, AddTask(task=TaskSpec(prompt="a")))
-    await send(session, RunTasks())
-    stream = payloads(session)
-    # The greeting's no steps note and the habitat's state among them.
-    events = [await anext(stream) for _ in range(6)]
-    assert refused(NOT_CONFIGURED, "Tasks need agents, and none are set up.") in events
-    assert not any(isinstance(event, ErrorOccurred) for event in events)
 
 
 async def test_a_failed_task_does_not_stop_the_next() -> None:

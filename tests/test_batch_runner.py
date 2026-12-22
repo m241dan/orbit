@@ -46,7 +46,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from orbit.tracing import SpanName
-from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
+from tests.agent_fakes import HELLO, Call, FakeLock, attach_to, host_for
 from tests.batch_fakes import (
     STAGES,
     FakeBatchStore,
@@ -578,7 +578,8 @@ async def test_a_finished_batch_kept_again_after_a_restart_is_not_told_finished_
 
 
 async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:
-    running = Running(FakeSource())
+    host = host_for(workspace="/src/one", workspace_id="one", roles={})
+    running = Running(FakeSource(), hosts=(host,))
     await running.begin()
     await running.start(spec("/src/one"))
 

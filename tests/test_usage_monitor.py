@@ -8,7 +8,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application import usage_monitor
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.domain.runtimes import CLAUDE
@@ -17,6 +16,7 @@ from orbit.protocol import Event, TurnFinished, UsageChanged, UsageLimit
 from tests.agent_fakes import (
     LIMITS,
     Source,
+    host_for,
     host_of,
     logged_with_traceback,
     payloads,
@@ -261,20 +261,20 @@ def always_due(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def test_a_session_without_a_usage_source_sends_no_usage() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     await publish(session, TurnFinished(turn_id="t", agent_id="agent-1", reason="completed"))
     assert await quiet_of_usage(payloads(session))
     await session.close()
 
 
 async def test_a_session_with_a_usage_source_publishes_its_usage() -> None:
-    session = served(WorkspaceHost(), Source(UsageReport(LIMITS)))
+    session = served(host_for(), Source(UsageReport(LIMITS)))
     assert await usage_events(payloads(session), 1) == [UsageChanged(limits=LIMITS)]
     await session.close()
 
 
 async def test_the_usage_claudes_monitor_publishes_is_claudes() -> None:
-    session = served(WorkspaceHost(), Source(UsageReport(LIMITS)))
+    session = served(host_for(), Source(UsageReport(LIMITS)))
     [usage] = await usage_events(payloads(session), 1)
     await session.close()
     assert usage.runtime == CLAUDE
@@ -282,7 +282,7 @@ async def test_the_usage_claudes_monitor_publishes_is_claudes() -> None:
 
 @pytest.mark.usefixtures("always_due")
 async def test_an_agents_finished_turn_nudges_the_usage_monitor() -> None:
-    session = served(WorkspaceHost(), Source(UsageReport(LIMITS), UsageReport(LATER)))
+    session = served(host_for(), Source(UsageReport(LIMITS), UsageReport(LATER)))
     stream = payloads(session)
     await usage_events(stream, 1)
     await publish(
@@ -294,7 +294,7 @@ async def test_an_agents_finished_turn_nudges_the_usage_monitor() -> None:
 
 @pytest.mark.usefixtures("always_due")
 async def test_a_turn_finished_without_an_agent_does_not_nudge() -> None:
-    session = served(WorkspaceHost(), Source(UsageReport(LIMITS), UsageReport(LATER)))
+    session = served(host_for(), Source(UsageReport(LIMITS), UsageReport(LATER)))
     stream = payloads(session)
     await usage_events(stream, 1)
     await publish(host_of(session), TurnFinished(turn_id="t", reason="completed"))

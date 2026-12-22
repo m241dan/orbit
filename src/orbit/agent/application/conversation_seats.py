@@ -32,7 +32,7 @@ from orbit.protocol import (
 class ConversationSeats:
     """The conversational roles' seats in a session with ``desk``'s agents, proposing into
     ``tasks`` and publishing into ``events``, each asking ``hooks`` of the session: the planner's
-    first, there even without agents or a planner role, or while it's disabled, as it refuses
+    first, there even without a planner role, or while it's disabled, as it refuses
     their work then, and then one for each other enabled role with ``conversation = true``, in
     the roles' order. A disabled planner's lane is the roles' only while another role answers
     there. The seats in a lane take turns: one answers there at a time. The conversations of
@@ -43,13 +43,10 @@ class ConversationSeats:
     freed starts the next turn waiting for a seat in it. While the ``hooks`` say the session is
     halted, no turn waiting starts, until :meth:`start_waiting`."""
 
-    def __init__(
-        self, desk: AgentDesk | None, tasks: Tasks, events: EventSink, hooks: SeatHooks
-    ) -> None:
+    def __init__(self, desk: AgentDesk, tasks: Tasks, events: EventSink, hooks: SeatHooks) -> None:
         self._desk = desk
         self._copies = hooks.copies
-        roles = desk.agents.roles if desk else {}
-        names = dict.fromkeys((PLANNER, *conversational_roles(roles)))
+        names = dict.fromkeys((PLANNER, *conversational_roles(desk.agents.roles)))
         consultations = Consultations(self.get, self._roles, events.put_nowait, hooks)
         self._consultations = consultations
         lanes = SeatLanes(events.put_nowait, self._advance)
@@ -59,8 +56,7 @@ class ConversationSeats:
         self._kept: dict[str, SavedConversation] = {}
 
     def _roles(self) -> Mapping[str, Role]:
-        """The session's roles, as they are now, which only its agents, consulting, ask for."""
-        assert self._desk is not None
+        """The session's roles, as they are now."""
         return self._desk.agents.roles
 
     def _advance(self, lane: BusyLane) -> None:
@@ -89,7 +85,7 @@ class ConversationSeats:
         seat = self._seats.get(role)
         if seat is not None:
             return seat
-        found = self._desk.agents.roles.get(role) if self._desk else None
+        found = self._desk.agents.roles.get(role)
         if found is not None and found.conversation:  # Only a disabled one has no seat.
             raise Refused(NOT_CONFIGURED, disabled_note(role))
         raise unknown(problem, listing, self.names)

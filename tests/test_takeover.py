@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.takeover import NO_OFFER, Takeover
@@ -58,6 +58,7 @@ from tests.agent_fakes import (
     events_until,
     greeted,
     halt_of,
+    host_for,
     idle,
     lane_of,
     queued,
@@ -656,7 +657,7 @@ async def test_declining_the_offer_recovers_nothing() -> None:
 
 
 async def test_a_host_given_nothing_to_recover_takes_over_with_no_recovered_note() -> None:
-    session = WorkspaceHost(HostParts(owner=OWNER, lock=FakeLock(free=True), lock_retry=LOCK_RETRY))
+    session = host_for(owner=OWNER, lock=FakeLock(free=True), lock_retry=LOCK_RETRY)
     await greeted(session)
     await events_until(session, offered)
 

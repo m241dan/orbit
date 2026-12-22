@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import HostParts, Verification, WorkspaceHost
+from orbit.agent.api import Verification, WorkspaceHost
 from orbit.agent.application.handshake import HELLO_AGAIN_MESSAGE, HELLO_FIRST_MESSAGE
 from orbit.agent.domain.usage import UsageReport
 from orbit.agent.domain.workspaces import ATTACH_FIRST
@@ -42,19 +42,20 @@ from tests.agent_fakes import (
     HELLO,
     HELLO_ID,
     LIMITS,
+    NO_TREE,
     STEP,
     WORKSPACE,
     FakeStore,
     FakeTree,
     Source,
     Steps,
-    agents_for,
     attach_to,
     board,
     checking,
     events_until,
     frontend,
     greet,
+    host_for,
     logged_with_traceback,
     nothing_queued,
     of_type,
@@ -89,7 +90,7 @@ def version(protocol_version: int) -> Hello:
 
 
 async def test_nothing_is_published_before_hello() -> None:
-    session = WorkspaceHost(HostParts(workspace="/work"))
+    session = host_for(workspace="/work")
     assert await silent(session)
     await session.close()
 
@@ -109,14 +110,12 @@ async def test_hello_is_welcomed_with_a_catalog_and_nothing_else() -> None:
 
 
 async def test_attaching_after_hello_gets_the_snapshot_the_workspace_note_and_a_viewer() -> None:
-    agents, _ = agents_for(task_checks=(STEP,))
-    session = WorkspaceHost(
-        HostParts(
-            workspace="/work",
-            verification=Verification(Steps()),
-            agents=agents,
-            new_id=lambda: "s1",
-        )
+    session = host_for(
+        workspace="/work",
+        verification=Verification(Steps()),
+        task_checks=(STEP,),
+        new_id=lambda: "s1",
+        tree=NO_TREE,
     )
     await greet(session)
     # Its habitat is detected as it opens, apart from the greeting.
@@ -135,7 +134,7 @@ async def test_attaching_after_hello_gets_the_snapshot_the_workspace_note_and_a_
 
 async def test_the_startup_notes_follow_the_workspace_note() -> None:
     notes = ("Imported 2 saved sessions.", "Something else.")
-    session = WorkspaceHost(HostParts(workspace="/work", startup_notes=notes))
+    session = host_for(workspace="/work", startup_notes=notes)
     await greet(session)
     events = await published(session, 7)
     await session.close()
@@ -184,14 +183,13 @@ OTHER_SESSION = "Session 'other' isn't open; the open session is session-1."
 
 
 async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
-    session = WorkspaceHost(HostParts(new_id=lambda: "session-1"))
+    session = host_for(new_id=lambda: "session-1")
     await greet(session)
     await published(session, 6)  # The greeting, its note that there are no steps among it.
     await send_as(session, "c1", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace="other")
     await send_as(session, "c2", AddTask(task=TaskSpec(prompt="Add a flag.")), session="other")
     await send_as(session, "c3", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace=WORKSPACE)
-    unanswered = (TasksChanged, HabitatChanged)
-    outcomes = [e for e in await published(session, 5) if not isinstance(e, unanswered)]
+    outcomes = [e for e in await published(session, 4) if not isinstance(e, TasksChanged)]
     await session.close()
 
     assert outcomes == [
@@ -202,7 +200,7 @@ async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
 
 
 async def test_an_attach_to_a_workspace_not_served_is_refused_as_unknown() -> None:
-    session = WorkspaceHost(HostParts(new_id=lambda: "session-1"))
+    session = host_for(new_id=lambda: "session-1")
     await send_as(session, HELLO_ID, HELLO)
     await published(session, 2)
     await send_as(session, "a1", Attach(workspace="other", session="session-1"))
@@ -217,7 +215,7 @@ async def test_an_attach_to_a_workspace_not_served_is_refused_as_unknown() -> No
 async def test_an_attach_to_a_session_there_is_none_of_is_refused_and_leaves_it_unattached() -> (
     None
 ):
-    session = WorkspaceHost(HostParts(store=FakeStore(), new_id=lambda: "session-1"))
+    session = host_for(store=FakeStore(), new_id=lambda: "session-1")
     await send_as(session, HELLO_ID, HELLO)
     await published(session, 2)
     await send_as(session, "a1", Attach(workspace=WORKSPACE, session="gone"))
@@ -230,7 +228,7 @@ async def test_an_attach_to_a_session_there_is_none_of_is_refused_and_leaves_it_
 
 
 async def test_a_second_hello_is_refused_as_invalid() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     await greet(session)
     await send_as(session, "again", HELLO)
     events = await published(session, 7)
@@ -242,7 +240,7 @@ async def test_a_second_hello_is_refused_as_invalid() -> None:
 
 
 async def test_a_version_1_hello_is_refused_and_ends_the_stream() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     await send_as(session, "hello", version(1))
     await send_as(session, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send_as(session, "again", HELLO)
@@ -268,7 +266,7 @@ async def test_the_usage_monitor_waits_for_the_first_attach() -> None:
 
 
 async def test_a_session_without_agents_opens_with_no_triggers_to_fire() -> None:
-    session = WorkspaceHost(HostParts(opens_session=True))
+    session = host_for(opens_session=True)
     await greet(session)
     await quiet_within(0.05)
     events = queued(session)

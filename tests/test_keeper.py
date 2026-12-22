@@ -56,7 +56,7 @@ SPENT = Usage(input_tokens=500, cost_usd=1.4, turns=3)
 UNLOCKABLE = "Couldn't unlock the session x.lock: read-only"
 
 
-def keeper_for(store: FakeStore | None) -> tuple[SessionKeeper, Published]:
+def keeper_for(store: FakeStore) -> tuple[SessionKeeper, Published]:
     published = Published()
     return SessionKeeper(
         store, published, FakeHalt(), NewSessions(Ticks(), lambda: "session-1")
@@ -436,26 +436,12 @@ async def test_a_retry_that_fails_returns_the_error_without_telling_the_halt() -
     assert len(halt.failures) == 1
 
 
-async def test_without_a_store_a_retry_saves_nothing() -> None:
-    keeper = SessionKeeper(None, Published(), FakeHalt())
-
-    assert await keeper.retry(lambda: WITH_TASK) is None
-
-
 async def test_saves_that_work_tell_the_halt_nothing() -> None:
     store = FakeStore()
     keeper, halt = halting_keeper(store)
     await save(keeper, WITH_TASK)
     await save(keeper, WITHOUT_TASK)
     assert halt.failures == [] and len(store.saved) == 2
-
-
-async def test_without_a_store_nothing_is_saved() -> None:
-    keeper, published = keeper_for(None)
-    keeper.use()
-    await save(keeper, WITH_TASK)
-    await keeper.close()
-    assert published.events == []
 
 
 async def test_a_lock_that_cannot_be_released_on_close_is_reported() -> None:

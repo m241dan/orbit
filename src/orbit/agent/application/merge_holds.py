@@ -79,7 +79,7 @@ have, so holds started without them can't replace those kept."""
 class HoldParts:
     """What the holds act on: the ``tasks`` the fixes are queued on, with the session's
     ``roles``, asked afresh, the coder's among them, the ``tree`` whose commits a fix lists,
-    ``publish``, which tells the user, the ``store`` the holds are kept in, if any, the
+    ``publish``, which tells the user, the ``store`` the holds are kept in, the
     session's ``halt``, which a failing save halts, ``kick``, which runs the tasks waiting in a
     role's lane if it starts by itself, and ``rerun``, which runs a set again, by name, as the
     trigger named second fired."""
@@ -88,7 +88,7 @@ class HoldParts:
     roles: Callable[[], Mapping[str, Role]]
     tree: CoderTree
     publish: Publish
-    store: SessionStore | None
+    store: SessionStore
     halt: Halting
     kick: Callable[[str], None]
     rerun: Callable[[str, str], None]
@@ -129,11 +129,10 @@ class MergeHolds:
 
     @property
     def is_known(self) -> bool:
-        """Whether the holds on are known, so :attr:`held` misses none: there's no store keeping
-        any, those it keeps were read since the last restore began, or every hold they could
-        add was lifted since, as releasing them by hand lifts all."""
-        unread = self._read == "unread" and bool(unlifted_sets(self._holding, self._lifted))
-        return self._parts.store is None or not unread
+        """Whether the holds on are known, so :attr:`held` misses none: those the store keeps
+        were read since the last restore began, or every hold they could add was lifted since,
+        as releasing them by hand lifts all."""
+        return self._read != "unread" or not unlifted_sets(self._holding, self._lifted)
 
     @property
     def holds(self) -> tuple[AnyHold, ...]:
@@ -158,8 +157,6 @@ class MergeHolds:
         since then replaces the one kept for its set. Nothing is saved from now until they've
         been read, and :attr:`released` is told once they have if no hold is left."""
         store = self._parts.store
-        if store is None:
-            return
         async with self._loading:
             self._read = "unread"
             loaded = await self._reads.value(store.merge_holds())
@@ -286,8 +283,6 @@ class MergeHolds:
     async def retry(self) -> StoreFailed | None:
         """Save the holds, though the session is halted, as resuming does, unless those kept
         haven't been read; returns the error when the save fails."""
-        if self._parts.store is None:
-            return None
         async with self._saving:
             return await self._write(self._parts.store)
 
@@ -372,11 +367,11 @@ class MergeHolds:
 
     async def _replace(self, holds: tuple[AnyHold, ...]) -> None:
         """Have ``holds`` be the holds on, telling :attr:`changed`, and save them, if they
-        changed and there's a store."""
+        changed."""
         changed = holds != self._holds
         self._holds = holds
         self.changed()
-        if changed and self._parts.store is not None:
+        if changed:
             await self._save(self._parts.store)
 
     async def _save(self, store: SessionStore) -> None:

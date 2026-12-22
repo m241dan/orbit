@@ -238,14 +238,6 @@ async def test_retrying_before_any_save_saves_nothing() -> None:
     assert scheduled.store.fired_saved == []
 
 
-async def test_without_a_store_the_times_are_kept_only_while_open() -> None:
-    times = FiredTimes(None, FakeHalt(), Scheduled().publish)
-    assert await times.load() == {}
-    await times.save({"nightly": MONDAY_EVENING})
-    assert await times.retry() is None
-    assert await times.load() == {}
-
-
 def test_by_default_the_schedules_tell_the_time_now_in_utc() -> None:
     before = datetime.now(UTC)
     clock = ScheduleClock()

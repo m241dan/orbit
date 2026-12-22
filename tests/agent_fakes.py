@@ -1525,6 +1525,21 @@ def build_host(
     return WorkspaceHost(HostParts(agents=agents, **host_options)), launcher
 
 
+def parts_for(**options: Any) -> HostParts:
+    """The parts of a host on the habitat path, as :func:`session_for`'s is, built from
+    ``options``, those naming a field of :class:`HostParts` its own and the others its agents',
+    as :func:`agents_for` makes them, playing no script."""
+    agent_options, host_options = split_on_habitat_path(options)
+    agents, _ = agents_for(**agent_options)
+    return HostParts(agents=agents, **host_options)
+
+
+def host_for(**options: Any) -> WorkspaceHost:
+    """A host on the habitat path built from the parts :func:`parts_for` makes of
+    ``options``, for a test that runs no agent."""
+    return WorkspaceHost(parts_for(**options))
+
+
 def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The options for :func:`agents_for` and those for :class:`HostParts` that ``options``
     come to on the habitat path, as :func:`place_on_habitat_path` puts them there, for a
@@ -1560,24 +1575,23 @@ def plant_tree(options: Mapping[str, Any]) -> dict[str, Any]:
 
 def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
     """The host options that put a host :func:`session_for` builds with ``options`` on the
-    habitat path, as :mod:`tests.habitat_path` describes it: none when they name its
-    ``habitats``, as a test that sets them up itself, or opts out, does; else habitats on,
-    their runtime and checkouts or the local stand-in runtime and checkouts that are only
-    names, and a store, theirs or a fresh one, keeping the workspace's habitat proven, unless
-    it keeps one already, its tree, if a fake one, tracking the habitat's Dockerfile; and the
-    agent options that house its agents, as :func:`house_agents` makes them. Without a tree, as
-    :func:`plant_tree` leaves a host that names :data:`NO_TREE`, it's a plain directory's:
-    habitats on, a runtime and a store, theirs or a fresh one, with no checkouts, no habitat
-    seeded and no agent housed."""
+    habitat path, as :mod:`tests.habitat_path` describes it: the store and the ledger every
+    host has, as :func:`keep_records` gives them, and no more when they name its ``habitats``,
+    as a test that sets them up itself, or opts out, does; else habitats on, their runtime and
+    checkouts or the local stand-in runtime and checkouts that are only names, and the store
+    keeping the workspace's habitat proven, unless it keeps one already, its tree, if a fake
+    one, tracking the habitat's Dockerfile; and the agent options that house its agents, as
+    :func:`house_agents` makes them. Without a tree, as :func:`plant_tree` leaves a host that
+    names :data:`NO_TREE`, it's a plain directory's: habitats on and a runtime, with no
+    checkouts, no habitat seeded and no agent housed."""
+    kept = keep_records(options)
     if "habitats" in options:
-        return house_as_named(options)
+        return {**kept, **house_as_named(options)}
     workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
     given_runtime = options.get("habitat_runtime")
     runtime: HabitatRuntime = LocalRuntime() if given_runtime is None else given_runtime
     if options.get("tree") is None:
-        given = options.get("store")
-        store = FakeStore(workspace_id=workspace_id) if given is None else given
-        return {"habitats": LOCAL_HABITATS, "habitat_runtime": runtime, "store": store}
+        return {**kept, "habitats": LOCAL_HABITATS, "habitat_runtime": runtime}
     given_checkouts = options.get("habitat_checkouts")
     checkouts = (
         HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
@@ -1585,12 +1599,24 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
         else given_checkouts
     )
     host = {
+        **kept,
         "habitats": LOCAL_HABITATS,
         "habitat_runtime": runtime,
         "habitat_checkouts": checkouts,
-        "store": keep_proven(workspace_id, options),
+        "store": keep_proven(workspace_id, {**options, **kept}),
     }
     return {**host, **house_agents(workspace_id, runtime, checkouts, options)}
+
+
+def keep_records(options: Mapping[str, Any]) -> dict[str, Any]:
+    """The store and the ledger every host has: those among ``options``, or a fresh
+    :class:`FakeStore` of their workspace and a fresh :class:`FakeLedger`."""
+    workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
+    store, ledger = options.get("store"), options.get("ledger")
+    return {
+        "store": FakeStore(workspace_id=workspace_id) if store is None else store,
+        "ledger": FakeLedger() if ledger is None else ledger,
+    }
 
 
 def house_as_named(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -1605,11 +1631,10 @@ def house_as_named(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def keep_proven(workspace_id: str, options: Mapping[str, Any]) -> SessionStore:
-    """The store among ``options``, or a fresh one, keeping the workspace ``workspace_id``'s
+    """The store among ``options``, keeping the workspace ``workspace_id``'s
     habitat proven, as their ``habitat_config`` and tree detect it, unless it keeps one already
     or isn't a fake one; the tree, if a fake one, tracking the habitat's Dockerfile."""
-    given = options.get("store")
-    store = given if given is not None else FakeStore(workspace_id=workspace_id)
+    store: SessionStore = options["store"]
     files = track_dockerfile(options.get("tree"))
     if isinstance(store, FakeStore) and store.habitat_kept is None:
         store.habitat_kept = prove_habitat(workspace_id, options.get("habitat_config"), files)

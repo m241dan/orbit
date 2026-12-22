@@ -2,7 +2,7 @@
 
 import pytest
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.ownership import WorkspaceOwner, read_only_note
 from orbit.protocol import (
     PLANNER,
@@ -29,6 +29,7 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     greeted,
+    host_for,
     idle,
     lane_of,
     of_type,
@@ -136,19 +137,6 @@ async def test_a_read_only_session_refuses_invalid_work_as_an_owning_one_does(
     await read_only.close()
 
 
-@pytest.mark.parametrize("command", [RunTasks(), FireTrigger(trigger=SUPER_REVIEW)])
-async def test_a_read_only_session_without_agents_refuses_work_as_an_owning_one_does(
-    command: RunTasks | FireTrigger,
-) -> None:
-    owning, read_only = WorkspaceHost(), WorkspaceHost(HostParts(owner=OWNER))
-
-    expected = await refusal_of(owning, command)
-    assert await refusal_of(read_only, command) == expected
-    assert read_only.queued_work == ()
-    await owning.close()
-    await read_only.close()
-
-
 async def test_the_planner_still_answers_a_read_only_session() -> None:
     session, _, launcher = session_for(owner=OWNER)
     launcher.planner_turns = [chats]
@@ -170,4 +158,4 @@ async def test_a_read_only_session_runs_no_reviews() -> None:
 
 
 def test_a_session_given_no_owner_queues_nothing() -> None:
-    assert WorkspaceHost().queued_work == ()
+    assert host_for().queued_work == ()

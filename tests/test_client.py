@@ -14,7 +14,7 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane
 from orbit.client import Backoff, TokenUnreadable, WebSocketSession, messages, read_token
 from orbit.client import session as session_module
 from orbit.client.upgrade import open_connection
@@ -48,6 +48,7 @@ from orbit.protocol import (
     decode_command,
     encode,
 )
+from tests.agent_fakes import host_for
 from tests.server_fakes import TOKEN, serving_plane
 from tests.stopping import SlowToStop
 
@@ -820,7 +821,7 @@ async def test_a_connection_dropped_without_a_close_frame_is_reconnected_after()
 
 
 async def test_an_incompatible_hello_ends_the_link_to_the_control_plane_server() -> None:
-    served = ControlPlane([WorkspaceHost()])
+    served = ControlPlane([host_for()])
     async with serving_plane(served, served.close) as (url, _):
         session, states = client(url)
         session.events()
@@ -1024,7 +1025,7 @@ async def test_the_backoff_doubles_up_to_its_most_and_jitters() -> None:
 
 
 async def test_it_talks_to_the_control_plane_server() -> None:
-    host = WorkspaceHost()
+    host = host_for()
     served = ControlPlane([host])
     async with serving_plane(served, served.close) as (url, _):
         session, _ = client(url)
@@ -1042,7 +1043,7 @@ async def test_it_talks_to_the_control_plane_server() -> None:
 
 async def test_a_rotated_token_file_is_shown_on_reconnecting() -> None:
     tokens = [TOKEN]
-    served = ControlPlane([WorkspaceHost()])
+    served = ControlPlane([host_for()])
     async with serving_plane(served, served.close, token=lambda: tokens[-1]) as (url, _):
         session, states = client(url)
         events = session.events()

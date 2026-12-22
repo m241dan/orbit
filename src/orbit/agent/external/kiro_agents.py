@@ -1,16 +1,13 @@
-"""Kiro's agent configs: what each agent runs with, and the files they're written to.
+"""Kiro's agent configs: what each agent runs with, and the files that hold them.
 
-Kiro finds an agent's config by name among the files in ``~/.kiro/agents``, so each agent's is
-written there under a name of its own run's, so no other run, workspace or project shares it,
-readable by its owner alone as it holds the agent's token, just before the agent
-starts, and removed once it ends. Configs a crash left behind are swept away a day later. With
-habitats on, the same config goes into the agent's container as a home file instead, written
-fresh into its ``~/.kiro/agents`` each turn.
+Kiro finds an agent's config by name among the files in ``~/.kiro/agents``, so each agent's
+goes into its turn's container as a home file, written fresh into its ``~/.kiro/agents`` each
+turn. Configs an older orbit left in the ``~/.kiro/agents`` of the machine orbit runs on are
+swept away a day after they were written.
 """
 
 import contextlib
 import json
-import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -21,7 +18,6 @@ from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.domain.run_proxy import QUIET_SETTINGS
 from orbit.agent.domain.runtimes import KIRO
 from orbit.agent.domain.tools import FETCH_PAGE, orbit_tool_grant
-from orbit.agent.external.whole_files import write_private
 from orbit.protocol import Settings, WorkspaceLevel
 
 AGENTS_HOME_DIR = ".kiro/agents"
@@ -146,12 +142,6 @@ def build_kiro_acp_agent_config(rules: str, launch: LaunchPlan) -> dict[str, Any
     }
 
 
-def name_agent_config(agent_id: str) -> str:
-    """A name for agent ``agent_id``'s config no other run shares, which Kiro knows it by."""
-    # Agent ids repeat across workspaces, and a guessable name lets a project shadow it.
-    return f"{PREFIX}{agent_id}-{secrets.token_hex(8)}"
-
-
 def name_contained_config(agent_id: str) -> str:
     """The name of agent ``agent_id``'s config in the container its turn runs in, which no other
     run shares, as the container is the turn's own."""
@@ -165,8 +155,8 @@ def render_agent_config(name: str, config: dict[str, Any]) -> str:
 
 def build_kiro_home_files(name: str, config: dict[str, Any]) -> dict[str, str]:
     """The home files giving a container the agent named ``name`` with ``config``: its config
-    file under ``~/.kiro/agents``, as :class:`KiroAgentFiles` writes it on the host, and Kiro's
-    own settings, written fresh, holding Kiro's :data:`QUIET_SETTINGS`."""
+    file under ``~/.kiro/agents``, and Kiro's own settings, written fresh, holding Kiro's
+    :data:`QUIET_SETTINGS`."""
     return {
         f"{AGENTS_HOME_DIR}/{name}.json": render_agent_config(name, config),
         CLI_SETTINGS_FILE: json.dumps(dict(QUIET_SETTINGS[KIRO]), indent=2) + "\n",
@@ -174,21 +164,10 @@ def build_kiro_home_files(name: str, config: dict[str, Any]) -> dict[str, str]:
 
 
 class KiroAgentFiles:
-    """The config files of orbit's Kiro agents in ``agents_dir``."""
+    """The config files an older orbit left for its Kiro agents in ``agents_dir``."""
 
     def __init__(self, agents_dir: Path = AGENTS_DIR) -> None:
         self.agents_dir = agents_dir.expanduser()
-
-    def write(self, agent_id: str, config: dict[str, Any]) -> str:
-        """Write ``config`` as agent ``agent_id``'s, owner-only, under a name no other run
-        shares, and return that name, which Kiro knows it by. Raises ``OSError`` when it can't."""
-        name = name_agent_config(agent_id)
-        write_private(self._path(name), render_agent_config(name, config))
-        return name
-
-    def remove(self, name: str) -> None:
-        """Remove the config written under ``name``, if there is one."""
-        self._path(name).unlink(missing_ok=True)
 
     def sweep(self, now: datetime) -> None:
         """Remove the configs of orbit's agents last written more than a day before ``now``."""
@@ -198,6 +177,3 @@ class KiroAgentFiles:
             with contextlib.suppress(FileNotFoundError):
                 if path.stat().st_mtime < cutoff:
                     path.unlink()
-
-    def _path(self, name: str) -> Path:
-        return self.agents_dir / f"{name}.json"

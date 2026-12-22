@@ -112,8 +112,7 @@ each container as its [home files](runner.md#home-files):
   gives the agent everything else through its flags and environment, and writes no settings file
   on the host.
 - Kiro: `.kiro/agents/<name>.json`, the agent's config (`build_kiro_home_files` in
-  `orbit.agent.external.kiro_agents`), the same text `KiroAgentFiles` would write under
-  `~/.kiro/agents` for a run outside a container; and `.kiro/settings/cli.json`, holding only
+  `orbit.agent.external.kiro_agents`); and `.kiro/settings/cli.json`, holding only
   `"telemetry.enabled": false` and `"app.disableAutoupdates": true`, so your own Kiro settings
   don't come along and Kiro asks no host beyond those it needs.
 

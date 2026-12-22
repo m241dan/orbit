@@ -26,7 +26,7 @@ class Open:
 
 async def test_envelopes_count_from_one_in_put_order() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
+    outbox = Outbox(Open(), FakeStore())
     outbox.deliver = sent.append
     await outbox.put(ONE)
     outbox.put_nowait(TWO)
@@ -40,7 +40,7 @@ async def test_envelopes_count_from_one_in_put_order() -> None:
 async def test_an_event_keeps_the_session_open_when_it_was_put() -> None:
     session = Open()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(session)
+    outbox = Outbox(session, FakeStore())
     outbox.deliver = sent.append
     await outbox.put(ONE)
     session.id = "b"
@@ -51,7 +51,7 @@ async def test_an_event_keeps_the_session_open_when_it_was_put() -> None:
 
 async def test_a_sessionless_event_belongs_to_no_session() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
+    outbox = Outbox(Open(), FakeStore())
     outbox.deliver = sent.append
     await outbox.put(UsageChanged())
 
@@ -60,7 +60,7 @@ async def test_a_sessionless_event_belongs_to_no_session() -> None:
 
 async def test_an_event_names_the_workspace_but_for_the_control_planes_own() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
+    outbox = Outbox(Open(), FakeStore())
     outbox.workspace = "w1"
     outbox.deliver = sent.append
     await outbox.put(ONE)
@@ -73,7 +73,7 @@ async def test_an_event_names_the_workspace_but_for_the_control_planes_own() -> 
 async def test_an_event_published_in_a_span_carries_its_trace_context() -> None:
     traced = Traced()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
+    outbox = Outbox(Open(), FakeStore())
     outbox.telemetry = traced.telemetry
     outbox.deliver = sent.append
     with traced.telemetry.span("orbit.command"):
@@ -85,7 +85,7 @@ async def test_an_event_published_in_a_span_carries_its_trace_context() -> None:
 
 async def test_without_telemetry_an_event_published_in_a_span_carries_no_trace_context() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
+    outbox = Outbox(Open(), FakeStore())
     outbox.deliver = sent.append
     with NoTelemetry().span("orbit.command"):
         await outbox.put(ONE)
@@ -121,11 +121,12 @@ async def test_a_stamped_event_is_logged_but_not_delivered() -> None:
     assert [envelope.seq for envelope in log.logged] == [1, 2]
 
 
-def test_until_told_where_an_outbox_delivers_nothing_but_still_stamps() -> None:
-    outbox = Outbox(Open())
+async def test_until_told_where_an_outbox_delivers_nothing_but_still_stamps() -> None:
+    outbox = Outbox(Open(), FakeStore())
     outbox.put_nowait(ONE)
 
     assert outbox.stamp(TWO) == EventEnvelope(seq=2, session="a", payload=TWO)
+    await outbox.close()
 
 
 def test_an_outbox_delivers_events_only_in_their_envelopes() -> None:
@@ -217,17 +218,6 @@ async def test_a_frontend_whose_catch_up_cant_be_read_misses_nothing_it_can_repl
     await outbox.close()
 
 
-async def test_catching_up_without_a_log_counts_on() -> None:
-    sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
-    outbox.deliver = sent.append
-    outbox.put_nowait(ONE)
-    await outbox.catch_up()
-    outbox.put_nowait(TWO)
-
-    assert [envelope.seq for envelope in sent] == [1, 2]
-
-
 async def test_the_log_gets_a_sessions_events_but_for_those_answering_one_connection() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
@@ -239,16 +229,6 @@ async def test_the_log_gets_a_sessions_events_but_for_those_answering_one_connec
     await outbox.close()
 
     assert log.logged == [EventEnvelope(seq=3, session="a", payload=ONE)]
-
-
-async def test_closing_an_outbox_without_a_log_does_nothing() -> None:
-    sent: list[EventEnvelope] = []
-    outbox = Outbox(Open())
-    outbox.deliver = sent.append
-    outbox.put_nowait(ONE)
-    await outbox.close()
-
-    assert sent[0] == EventEnvelope(seq=1, session="a", payload=ONE)
 
 
 async def test_the_logged_copy_has_its_long_fields_cut_while_the_live_one_is_whole() -> None:
@@ -331,13 +311,6 @@ async def test_an_outbox_reopened_on_a_log_counts_on_past_the_seqs_reserved() ->
     await reopened.close()
 
 
-def test_an_outbox_without_a_log_reserves_nowhere() -> None:
-    outbox = Outbox(Open())
-    outbox.reserve(SEQ_BLOCK)
-
-    assert outbox.stamp(ONE).seq == 1
-
-
 class CountedTrims(FakeStore):
     """A log that counts how often it's asked whether a session's log was trimmed."""
 
@@ -391,9 +364,3 @@ async def test_a_history_read_reaching_a_trimmed_logs_start_ends_trimmed() -> No
     await outbox.close()
 
     assert read == HistoryRead(logged(5, 6), "trimmed")
-
-
-async def test_a_history_read_without_a_log_is_empty_and_ends_at_the_start() -> None:
-    outbox = Outbox(Open())
-
-    assert await outbox.history("a", before_seq=3, limit=2) == HistoryRead((), "start")

@@ -12,7 +12,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application import connection as connection_module
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import HostFailed
@@ -63,19 +63,13 @@ from tests.agent_fakes import (
     board_of,
     claims_done,
     control_plane,
-    place_on_habitat_path,
+    host_for,
     session_for,
 )
 from tests.loop_quiet import quiet_within
 from tests.server_fakes import LOOPBACK, TASK, TOKEN, Lines, serving_plane
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
-
-
-def in_repository() -> WorkspaceHost:
-    """A host on the habitat path, as a git repository's is, so it takes the work a plain
-    directory's refuses."""
-    return WorkspaceHost(HostParts(**place_on_habitat_path({})))
 
 
 @asynccontextmanager
@@ -86,7 +80,7 @@ async def serving(
 ) -> AsyncIterator[str]:
     """The URL of a server of ``session`` (a new one in a repository if none), stopped and
     closed after."""
-    served = control_plane(session or in_repository())
+    served = control_plane(session or host_for())
     async with serving_plane(served, served.close, settings, say=lines or Lines()) as (url, _):
         yield url
 
@@ -156,7 +150,7 @@ async def test_a_frontend_without_the_token_is_turned_away(token: str | None) ->
 
 async def test_a_new_token_admits_new_frontends_at_once_and_keeps_open_ones() -> None:
     tokens = [TOKEN]
-    served = ControlPlane([in_repository()])
+    served = ControlPlane([host_for()])
     server = ControlPlaneServer(served, lambda: tokens[-1], LOOPBACK, Lines())
     url = await server.start()
     try:
@@ -176,7 +170,7 @@ async def test_a_new_token_admits_new_frontends_at_once_and_keeps_open_ones() ->
 
 
 async def test_an_empty_token_admits_no_frontend() -> None:
-    served = ControlPlane([WorkspaceHost()])
+    served = ControlPlane([host_for()])
     server = ControlPlaneServer(served, lambda: "", LOOPBACK, Lines())
     url = await server.start()
     try:
@@ -271,7 +265,7 @@ async def test_a_frontend_too_far_behind_is_closed_saying_so(
 
 
 async def test_shutting_down_closes_every_websocket_saying_so() -> None:
-    session = ControlPlane([WorkspaceHost()])
+    session = ControlPlane([host_for()])
     server = ControlPlaneServer(session, lambda: TOKEN, LOOPBACK, Lines())
     url = await server.start()
     async with frontend(url) as greeted, frontend(url) as silent:
@@ -340,7 +334,7 @@ async def test_a_port_in_use_cant_be_listened_on() -> None:
     async with serving() as url:
         port = int(url.split(":")[2].rstrip("/"))
         server = ControlPlaneServer(
-            ControlPlane([WorkspaceHost()]), lambda: TOKEN, ServerSettings(port=port), Lines()
+            ControlPlane([host_for()]), lambda: TOKEN, ServerSettings(port=port), Lines()
         )
         with pytest.raises(ListenFailed, match=f"Can't listen on 127.0.0.1:{port}: ") as failed:
             await server.start()
@@ -352,7 +346,7 @@ async def test_a_server_that_fails_to_start_is_reported(monkeypatch: pytest.Monk
         raise OSError("no sockets for you")
 
     monkeypatch.setattr("uvicorn.Server.serve", broken)
-    server = ControlPlaneServer(ControlPlane([WorkspaceHost()]), lambda: TOKEN, LOOPBACK, Lines())
+    server = ControlPlaneServer(ControlPlane([host_for()]), lambda: TOKEN, LOOPBACK, Lines())
     with pytest.raises(HostFailed, match="failed to start") as raised:
         await server.start()
     assert isinstance(raised.value.__cause__, OSError)
@@ -384,7 +378,7 @@ async def test_a_server_that_fails_to_start_closes_its_socket(
     sockets = Sockets()
     monkeypatch.setattr(control_plane_module, "socket", sockets)
     monkeypatch.setattr("uvicorn.Server.serve", broken)
-    server = ControlPlaneServer(ControlPlane([WorkspaceHost()]), lambda: TOKEN, LOOPBACK, Lines())
+    server = ControlPlaneServer(ControlPlane([host_for()]), lambda: TOKEN, LOOPBACK, Lines())
     with pytest.raises(HostFailed, match=r"^Orbit's control plane failed to start\.$"):
         await server.start()
     [made] = sockets.made
@@ -400,7 +394,7 @@ async def test_a_server_whose_app_cant_be_made_closes_its_socket(
     sockets = Sockets()
     monkeypatch.setattr(control_plane_module, "socket", sockets)
     monkeypatch.setattr(ControlPlaneServer, "app", unmakeable)
-    server = ControlPlaneServer(ControlPlane([WorkspaceHost()]), lambda: TOKEN, LOOPBACK, Lines())
+    server = ControlPlaneServer(ControlPlane([host_for()]), lambda: TOKEN, LOOPBACK, Lines())
     with pytest.raises(ValueError, match="no app for you"):
         await server.start()
     [made] = sockets.made
@@ -414,7 +408,7 @@ async def test_starting_cancelled_leaves_nothing_serving(monkeypatch: pytest.Mon
     sockets = Sockets()
     monkeypatch.setattr(control_plane_module, "socket", sockets)
     monkeypatch.setattr("uvicorn.Server.serve", hang)
-    session = ControlPlane([WorkspaceHost()])
+    session = ControlPlane([host_for()])
     server = ControlPlaneServer(session, lambda: TOKEN, LOOPBACK, Lines())
     starting = asyncio.create_task(server.start())
     await quiet_within(0.05)
@@ -430,7 +424,7 @@ async def test_starting_cancelled_leaves_nothing_serving(monkeypatch: pytest.Mon
 
 
 async def test_stopping_a_server_that_never_started_is_harmless() -> None:
-    session = ControlPlane([WorkspaceHost()])
+    session = ControlPlane([host_for()])
     await ControlPlaneServer(session, lambda: TOKEN, LOOPBACK, Lines()).stop(session.close)
     await session.close()
 
@@ -475,7 +469,7 @@ class VanishedWebSocket:
 
 async def test_a_frontend_gone_as_an_event_is_sent_ends_its_connection_unclosed() -> None:
     traced = Traced()
-    session = ControlPlane([WorkspaceHost()])
+    session = ControlPlane([host_for()])
     vanished = VanishedWebSocket()
     connection = session.connect()
     connection.trace = span = traced.telemetry.start(SpanName.CONNECTION)
@@ -516,7 +510,7 @@ class Counted:
     """A session that counts the connections made to it, traced by ``telemetry``."""
 
     def __init__(self, telemetry: Telemetry | None = None) -> None:
-        self.session = ControlPlane([WorkspaceHost()])
+        self.session = ControlPlane([host_for()])
         self.connections = 0
         self.read_only = False
         self.storage_halted = False
@@ -623,7 +617,7 @@ class Farewelled:
 
 
 async def test_a_websocket_failing_to_close_leaves_the_others_closed_and_nothing_serving() -> None:
-    session = ControlPlane([WorkspaceHost()])
+    session = ControlPlane([host_for()])
     server = ControlPlaneServer(session, lambda: TOKEN, LOOPBACK, Lines())
     await server.start()
     asked: list[tuple[Farewelled, int, str]] = []

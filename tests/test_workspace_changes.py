@@ -11,7 +11,6 @@ import pytest
 
 from orbit.agent.api import (
     ControlPlane,
-    HostParts,
     PathKind,
     WorkspaceHost,
     WorkspaceUnavailable,
@@ -41,11 +40,13 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     HELLO,
+    NO_TREE,
     FakeStore,
-    agents_for,
     board_of,
+    host_for,
     install_greeting,
     logged_with_traceback,
+    parts_for,
 )
 from tests.connection_helpers import joined, say, taken
 from tests.loop_quiet import quiet_within
@@ -70,7 +71,7 @@ class Slow(WorkspaceHost):
 
     def __init__(self, name: str, gate: asyncio.Event | None = None, *, fails: bool) -> None:
         super().__init__(
-            HostParts(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
+            parts_for(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
         )
         self.gate = gate
         self.fails = fails
@@ -88,7 +89,7 @@ class Unclosable(WorkspaceHost):
 
     def __init__(self, name: str) -> None:
         super().__init__(
-            HostParts(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
+            parts_for(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
         )
 
     async def close(self) -> None:
@@ -102,7 +103,7 @@ class Listing(WorkspaceHost):
 
     def __init__(self, name: str) -> None:
         super().__init__(
-            HostParts(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
+            parts_for(workspace=f"/src/{name}", workspace_id=name, new_id=lambda: f"{name}-1")
         )
         self.gate: asyncio.Event | None = None
         self.listing = asyncio.Event()
@@ -147,14 +148,13 @@ async def test_a_workspace_added_opens_its_latest_session_raising_session_starte
 
     class Opening(FakeSource):
         def make(self, name: str) -> WorkspaceHost:
-            agents, _ = agents_for(root=f"/src/{name}", triggers={START_DRAFT: draft})
-            host = WorkspaceHost(
-                HostParts(
-                    agents=agents,
-                    opens_session=True,
-                    workspace=f"/src/{name}",
-                    workspace_id=name,
-                )
+            host = host_for(
+                root=f"/src/{name}",
+                triggers={START_DRAFT: draft},
+                opens_session=True,
+                workspace=f"/src/{name}",
+                workspace_id=name,
+                tree=NO_TREE,
             )
             made.append(host)
             return host
@@ -171,9 +171,7 @@ async def test_a_workspace_added_reserves_the_seqs_stamped_while_none_was_served
 
     class Stored(FakeSource):
         def make(self, name: str) -> WorkspaceHost:
-            return WorkspaceHost(
-                HostParts(workspace=f"/src/{name}", workspace_id=name, store=store)
-            )
+            return host_for(workspace=f"/src/{name}", workspace_id=name, store=store)
 
     plane = ControlPlane(workspaces=Stored())
     connection = await welcomed(plane)

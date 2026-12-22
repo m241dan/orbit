@@ -5,7 +5,6 @@ from dataclasses import replace
 
 from orbit.agent.api import ConfigError, Role, WorkspaceHost
 from orbit.agent.application.planner_seat import (
-    NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,
     PLANNER_BUSY_RESET,
     ROLE_KEPT,
@@ -15,7 +14,6 @@ from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
     BUSY,
     INVALID,
-    NOT_CONFIGURED,
     PLANNER,
     UNKNOWN,
     ActivateSession,
@@ -188,12 +186,6 @@ async def test_a_reset_is_refused_while_the_planner_answers() -> None:
 async def test_before_the_first_prompt_there_is_nothing_to_reset() -> None:
     session, _, _ = session_for()
     assert await refusal(session) == Notice(message=NOTHING_TO_RESET)
-    await session.close()
-
-
-async def test_resetting_needs_a_planner() -> None:
-    session = WorkspaceHost()
-    assert await refusal(session) == refused(NOT_CONFIGURED, NO_PLANNER_MESSAGE)
     await session.close()
 
 

@@ -29,7 +29,7 @@ async def unpublished(event: Event) -> None:
     raise AssertionError(f"Nothing should be published: {event}")
 
 
-def recorder_for(ledger: FakeLedger | None) -> tuple[UsageRecorder, FakeHalt, Ticks]:
+def recorder_for(ledger: FakeLedger) -> tuple[UsageRecorder, FakeHalt, Ticks]:
     """A recorder over ``ledger``, telling a halt of its failures, timed by a :class:`Ticks`."""
     halt, clock = FakeHalt(), Ticks()
     return UsageRecorder(ledger, halt, unpublished, clock), halt, clock
@@ -46,15 +46,6 @@ def row_at(minutes: int) -> UsageRow:
         Usage(input_tokens=10, cost_usd=0.5),
         START + timedelta(minutes=minutes),
     )
-
-
-async def test_without_a_ledger_nothing_is_recorded_nor_timed() -> None:
-    recorder, halt, clock = recorder_for(None)
-    recorder.record("w", "s", LAUNCH, USAGE)
-    await settled()
-    assert await recorder.retry() is None
-    assert (clock.reads, halt.failures) == (0, [])
-    await recorder.close()
 
 
 async def test_a_turn_is_recorded_with_its_role_model_tokens_cost_and_time() -> None:

@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     ROLES,
     STEP,
     FakeHalt,
+    FakeStore,
     FakeTree,
     Steps,
     checking,
@@ -111,7 +112,7 @@ async def habitat_rebuilds(
 ) -> HabitatRebuilds:
     """The rebuilds of a habitat from ``origin``, its record in place, detected with the
     project's ``[habitat]`` table ``config``."""
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, seen))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), seen))
     await detection.change(start_habitat("w1", origin, ()))
     site = BuilderSite(
         RunSite(FakeBuildRuntime()),
@@ -128,7 +129,7 @@ async def habitat_rebuilds(
         detection,
         None,
         lambda: (LINT,),
-        None,
+        FakeStore(),
         lambda event: None,
         lambda: NOW,
         NoTelemetry(),
@@ -169,7 +170,7 @@ async def landing(
     )
     verifier = Verifier(checking((), PlacedSteps()).verification, lambda: (), board, seen, tree)
     hold_parts = HoldParts(
-        board, lambda: ROLES, tree, Recording(), None, FakeHalt(), lambda role: None, unrun
+        board, lambda: ROLES, tree, Recording(), FakeStore(), FakeHalt(), lambda role: None, unrun
     )
     holds = MergeHolds((), 3, hold_parts)
     rebuilds = await habitat_rebuilds(tree, seen, origin, config) if habitats else None

@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.runtimes import CLAUDE
@@ -41,6 +41,7 @@ from tests.agent_fakes import (
     events_until,
     fetch_usage_unseen,
     greet,
+    host_for,
     of_type,
     put_on_board,
     send,
@@ -90,7 +91,7 @@ async def test_welcome_is_followed_by_a_snapshot_of_the_open_session() -> None:
 
 
 async def test_a_session_without_verification_or_agents_snapshots_none() -> None:
-    session = WorkspaceHost(HostParts(settings=Settings(model="opus")))
+    session = host_for(settings=Settings(model="opus"))
     *_, snapshot = await opening(session, 3)
     await session.close()
 

@@ -234,13 +234,6 @@ async def refused_planning(session: WorkspaceHost) -> list[Event]:
 NO_PLANNER = refused(NOT_CONFIGURED, "Planning needs agents and a planner role.")
 
 
-async def test_planning_needs_agents() -> None:
-    events = await refused_planning(WorkspaceHost())
-    assert events[-1] == NO_PLANNER
-    assert BusyChanged(busy=False, lane="planner") in events  # Frees the prompt.
-    assert not any(isinstance(e, ErrorOccurred) for e in events)
-
-
 async def test_planning_needs_a_planner_role() -> None:
     roles = {name: role for name, role in ROLES.items() if name != "planner"}
     session, _, _ = session_for(roles=roles)

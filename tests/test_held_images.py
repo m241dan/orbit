@@ -30,7 +30,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeTree, build_desk
+from tests.agent_fakes import FakeHost, FakeStore, FakeTree, build_desk
 from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
@@ -100,7 +100,7 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
     """A builder for ``w1`` building with ``runtime``, keeping what ``held`` holds, its
     habitat built and proven on :data:`HABITAT_ID` and :data:`SLICE_ID`."""
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, ignore))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore))
     await detection.detect()
     checkouts = NumberedCheckouts(FakeCheckouts(), "w1")
     run_site = RunSite(runtime, held)
@@ -111,7 +111,7 @@ async def proven_builder(runtime: FakeBuildRuntime, held: HeldImages) -> Habitat
         detection,
         None,
         lambda: (LINT,),
-        None,
+        FakeStore(),
         lambda event: None,
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
     )

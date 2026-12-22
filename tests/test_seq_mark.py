@@ -11,7 +11,6 @@ import pytest
 from orbit.agent.api import (
     CloneFailed,
     ControlPlane,
-    HostParts,
     PathKind,
     PlaneParts,
     Purged,
@@ -23,7 +22,7 @@ from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.purging import PurgeLosses
 from orbit.protocol import AddWorkspace, WorkspaceCloning
-from tests.agent_fakes import HELLO, FakeStore
+from tests.agent_fakes import HELLO, FakeStore, host_for, parts_for
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -112,7 +111,7 @@ class GatedSource:
                 await source.gate.wait()
                 await super().open_latest()
 
-        return Gated(HostParts(workspace=root, workspace_id="c", new_id=lambda: "c-1"))
+        return Gated(parts_for(workspace=root, workspace_id="c", new_id=lambda: "c-1"))
 
     async def set_served(self, workspace_id: str, served: bool) -> None:
         pass
@@ -162,8 +161,7 @@ async def test_a_block_crossed_while_a_workspace_is_added_is_recorded(tmp_path: 
 async def test_one_block_is_reserved_once_however_many_workspaces_are_served() -> None:
     mark, first, second = FakeStore(), FakeStore(), FakeStore()
     hosts = [
-        WorkspaceHost(HostParts(workspace_id=name, store=store))
-        for name, store in [("a", first), ("b", second)]
+        host_for(workspace_id=name, store=store) for name, store in [("a", first), ("b", second)]
     ]
     plane = ControlPlane(hosts, parts=PlaneParts(mark=mark))
 
@@ -177,9 +175,7 @@ async def test_one_block_is_reserved_once_however_many_workspaces_are_served() -
 async def test_the_seqs_stamped_start_past_the_mark_and_the_hosts_logs() -> None:
     mark, log = FakeStore(), FakeStore()
     mark.seq, log.seq = 300, 200
-    plane = ControlPlane(
-        [WorkspaceHost(HostParts(workspace_id="a", store=log))], parts=PlaneParts(mark=mark)
-    )
+    plane = ControlPlane([host_for(workspace_id="a", store=log)], parts=PlaneParts(mark=mark))
 
     seqs = await greeted(plane)
     await plane.close()

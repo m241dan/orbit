@@ -13,14 +13,14 @@ from orbit.protocol import INTERNAL
 
 
 class ReviewCount:
-    """The repository's super review count, saved in ``store`` (if there is one); a failing load
+    """The repository's super review count, saved in ``store``; a failing load
     is reported with ``publish``, and a failing save halts the session through ``halt``.
     Nothing is saved while it's halted, nor until a load has worked, so a count never read
     can't replace the one saved."""
 
     write = FailedWrite.REVIEW_COUNT
 
-    def __init__(self, store: SessionStore | None, halt: Halting, publish: Publish) -> None:
+    def __init__(self, store: SessionStore, halt: Halting, publish: Publish) -> None:
         self._store = store
         self._halt = halt
         self._loads = ReportedOnce(publish, INTERNAL)
@@ -54,10 +54,8 @@ class ReviewCount:
             planner.super_count = count
 
     async def load(self) -> SuperReviewCount | None:
-        """The repository's super review count; none without a store, or when it can't be
+        """The repository's super review count; none when it can't be
         read, the first such failure since a load worked reported."""
-        if self._store is None:
-            return None
         if not await self._loads.attempt(self._read(self._store)):
             return None
         return self._count
@@ -73,8 +71,6 @@ class ReviewCount:
 
     async def save(self, count: SuperReviewCount) -> None:
         """Save ``count`` as the repository's super review count, if it changed."""
-        if self._store is None:
-            return
         store = self._store
         self._wanted = count
         async with self._saving:
@@ -83,7 +79,7 @@ class ReviewCount:
     async def retry(self) -> StoreFailed | None:
         """Save the count last asked to be saved, if it changed, though the session is halted,
         as resuming does; returns the error when the save fails."""
-        if self._store is None or self._wanted is None:
+        if self._wanted is None:
             return None
         async with self._saving:
             return await self._write(self._store, self._wanted)

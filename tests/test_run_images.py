@@ -9,7 +9,6 @@ from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habi
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.run_images import (
     BootstrapRun,
-    DeskPresence,
     DetectionPhase,
     HabitatNotReady,
     WorkspaceKind,
@@ -86,12 +85,9 @@ def expect_refusal(
     role: str | None,
     record: HabitatRecord | None,
     workspace: WorkspaceKind,
-    desk: DeskPresence,
     phase: DetectionPhase,
 ) -> WorkRefusal | None:
     """The refusal the task's table says work of ``role`` gets with these inputs."""
-    if desk == "no desk":
-        return None
     if workspace == "directory":
         return NOT_A_REPOSITORY
     if phase is DetectionPhase.NOT_STARTED or role in (PLANNER, HABITAT_BUILDER):
@@ -100,28 +96,18 @@ def expect_refusal(
 
 
 @pytest.mark.parametrize("phase", PHASES)
-@pytest.mark.parametrize("desk", ["desk", "no desk"])
 @pytest.mark.parametrize("workspace", ["repository", "directory"])
 @pytest.mark.parametrize("record", RECORD_CASES)
 @pytest.mark.parametrize("role", ROLE_CASES)
-def test_work_is_refused_as_the_table_of_desk_workspace_phase_role_and_record_says(
+def test_work_is_refused_as_the_table_of_workspace_phase_role_and_record_says(
     role: str | None,
     record: HabitatRecord | None,
     workspace: WorkspaceKind,
-    desk: DeskPresence,
     phase: DetectionPhase,
 ) -> None:
-    assert find_work_refusal(role, record, workspace, desk, phase) == expect_refusal(
-        role, record, workspace, desk, phase
+    assert find_work_refusal(role, record, workspace, phase) == expect_refusal(
+        role, record, workspace, phase
     )
-
-
-@pytest.mark.parametrize("phase", PHASES)
-@pytest.mark.parametrize("role", ROLE_CASES)
-def test_work_without_a_desk_is_never_refused_even_in_a_plain_directory(
-    role: str | None, phase: DetectionPhase
-) -> None:
-    assert find_work_refusal(role, None, "directory", "no desk", phase) is None
 
 
 @pytest.mark.parametrize("phase", PHASES)
@@ -129,7 +115,7 @@ def test_work_without_a_desk_is_never_refused_even_in_a_plain_directory(
 def test_work_in_a_plain_directory_is_refused_for_every_role_before_detection_starts_even(
     role: str | None, phase: DetectionPhase
 ) -> None:
-    assert find_work_refusal(role, PROVEN, "directory", "desk", phase) == NOT_A_REPOSITORY
+    assert find_work_refusal(role, PROVEN, "directory", phase) == NOT_A_REPOSITORY
 
 
 @pytest.mark.parametrize("record", [None, NONE, PROVEN])
@@ -137,7 +123,7 @@ def test_work_in_a_plain_directory_is_refused_for_every_role_before_detection_st
 def test_work_in_a_repository_is_never_refused_before_the_habitats_detection_starts(
     role: str | None, record: HabitatRecord | None
 ) -> None:
-    assert find_work_refusal(role, record, "repository", "desk", DetectionPhase.NOT_STARTED) is None
+    assert find_work_refusal(role, record, "repository", DetectionPhase.NOT_STARTED) is None
 
 
 @pytest.mark.parametrize("phase", STARTED)
@@ -158,7 +144,7 @@ def test_work_in_a_repository_is_refused_once_detection_starts_until_a_slice_is_
     record: HabitatRecord | None,
     refusal: WorkRefusal | None,
 ) -> None:
-    assert find_work_refusal(role, record, "repository", "desk", phase) == refusal
+    assert find_work_refusal(role, record, "repository", phase) == refusal
 
 
 def test_role_work_given_a_refusal_is_refused_with_its_wording() -> None:

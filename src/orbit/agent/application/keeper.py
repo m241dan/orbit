@@ -211,7 +211,7 @@ class Contents:
 
 
 class SessionKeeper:
-    """The open session, saved in ``store`` (if there is one); problems are reported with
+    """The open session, saved in ``store``; problems are reported with
     ``publish``. ``new_sessions`` tells the time and makes the session's id.
 
     It's ``used`` once it has a task or :meth:`use` is called, and only then saved, locked in
@@ -225,7 +225,7 @@ class SessionKeeper:
 
     def __init__(
         self,
-        store: SessionStore | None,
+        store: SessionStore,
         publish: Publish,
         halt: Halting,
         new_sessions: NewSessions = _NEW_SESSIONS,
@@ -267,8 +267,6 @@ class SessionKeeper:
         """Save the session, holding what ``contents`` says it does as it's saved, if it's used
         and changed since it was last saved. A failing save, or a store failing as the session's
         lock is taken on its first save, halts the session."""
-        if self._store is None:
-            return
         store = self._store
         async with self._saving:
             held = self._held(contents)
@@ -298,8 +296,6 @@ class SessionKeeper:
     async def _resave(self, contents: Callable[[], Contents]) -> StoreFailed | None:
         """Save the session as :meth:`save` does, though it's halted; returns the error when the
         save fails."""
-        if self._store is None:
-            return None
         async with self._saving:
             return await self._save(self._store, self._held(contents))
 
@@ -386,7 +382,7 @@ class SessionKeeper:
 
     async def summaries(self) -> tuple[SessionSummary, ...]:
         """The saved sessions, the most recently active first, the one open here marked
-        current; none without a store, or when they can't be listed, the first such failure
+        current; none when they can't be listed, the first such failure
         since a listing worked reported."""
         stored = await self._stored()
         if stored is None:
@@ -436,7 +432,6 @@ class SessionKeeper:
             found = await self._claimed(renaming.session_id, _RENAME)
             if found is None:
                 return False
-            assert self._store is not None  # Only a store holds saved sessions.
             try:
                 error = await outcome(
                     self._store.save(found.model_copy(update={"name": renaming.name}))
@@ -460,7 +455,6 @@ class SessionKeeper:
                 raise Refused(INVALID, OPEN_UNDELETABLE)
             if await self._claimed(session_id, _DELETE) is None:
                 return False
-            assert self._store is not None  # Only a store holds saved sessions.
             return await self._delete(self._store, session_id)
 
     async def _delete(self, store: SessionStore, session_id: str) -> bool:
@@ -493,7 +487,6 @@ class SessionKeeper:
             record = await self._claimed(session_id, _OPEN)
             if record is None:
                 return None
-            assert self._store is not None  # Only saved sessions are locked to open.
             # Another orbit may have logged the session since this one opened: its events go
             # on from there, counted on before it's the session open and its events are logged.
             try:
@@ -515,7 +508,6 @@ class SessionKeeper:
         if found is None:
             return None
         name, checked = found
-        assert self._store is not None  # Only a store holds saved sessions.
         if not await self._claim(self._store, session_id, name, action.verb):
             return None
         if not action.reread:
@@ -542,11 +534,8 @@ class SessionKeeper:
         return record_name(session_id, found.record), checked
 
     async def _stored(self) -> list[StoredSession] | None:
-        """The saved sessions, of which there are none without a store; ``None`` if they can't be
-        listed, the first such failure since a listing worked reported, so one action listing
-        them several times reports it once."""
-        if self._store is None:
-            return []
+        """The saved sessions; ``None`` if they can't be listed, the first such failure since a
+        listing worked reported, so one action listing them several times reports it once."""
         return await self._listings.value(self._store.sessions())
 
     async def _reread[T](self, store: SessionStore, session_id: str, action: _Action[T]) -> T:
@@ -584,7 +573,6 @@ class SessionKeeper:
         it can't be deleted."""
         if left.id is None:
             return
-        assert self._store is not None  # Only a store holds locks.
         if not discard:
             await self._release(self._store, left.id)
             return
@@ -627,7 +615,6 @@ class SessionKeeper:
                 if not self._halt.halted:
                     self._forget(self.id)
                 return
-            assert self._store is not None  # Only a store holds locks.
             await self._release(self._store, self.id)
 
     async def _release(self, store: SessionStore, session_id: str) -> None:

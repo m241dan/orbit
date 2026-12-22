@@ -370,11 +370,11 @@ async def test_a_workspaces_entry_leaves_out_the_roles_it_disables_or_lacks() ->
     first, _ = agent_workspace("a", roles={**ROLES, "auditor": auditor, "security": security})
     disabled = auditor.model_copy(update={"enabled": False})
     second, _ = agent_workspace("b", roles={**ROLES, "auditor": disabled})
-    catalog = await catalog_served(first, second, workspace("c"))
+    catalog = await catalog_served(first, second)
 
-    in_a, in_b, in_c = agents_by_workspace(catalog)
+    in_a, in_b = agents_by_workspace(catalog)
     assert list(in_a) == [*BUILT_IN_ROLE_NAMES, "auditor", "security"]
-    assert (list(in_b), list(in_c)) == (list(BUILT_IN_ROLE_NAMES), [])
+    assert list(in_b) == list(BUILT_IN_ROLE_NAMES)
     assert [agent.name for agent in catalog.agents] == list(in_a)
 
 
@@ -389,7 +389,7 @@ async def test_the_catalog_a_change_sends_carries_each_workspaces_agents() -> No
     await plane.close()
 
     in_a, in_b = agents_by_workspace(catalog)
-    assert (list(in_a), list(in_b)) == (list(BUILT_IN_ROLE_NAMES), [])
+    assert (list(in_a), list(in_b)) == (list(BUILT_IN_ROLE_NAMES), list(BUILT_IN_ROLE_NAMES))
 
 
 def read_only_in(envelopes: list[EventEnvelope]) -> list[dict[str, bool]]:
@@ -477,7 +477,9 @@ async def test_a_host_no_control_plane_serves_tells_no_one_of_its_sessions() -> 
     await host.catalog_changed(entry)
     await host.close()
 
-    assert entry == WorkspaceEntry(id="a", label="a", path="/src/a", sessions=entry.sessions)
+    assert entry == WorkspaceEntry(
+        id="a", label="a", path="/src/a", sessions=entry.sessions, agents=entry.agents
+    )
 
 
 async def test_a_task_runs_in_each_workspace_at_once() -> None:

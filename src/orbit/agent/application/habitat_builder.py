@@ -142,7 +142,7 @@ class BuilderSite:
 class BuilderParts:
     """What a builder uses: the ``workspace_id`` it builds for, the ``site`` it builds at,
     the ``detection`` owning the record, the project's ``[habitat]`` table, ``config``, the
-    ``task_checks`` that prove it now, the ``store`` its proofs are kept in, if any, what
+    ``task_checks`` that prove it now, the ``store`` its proofs are kept in, what
     ``post``\\s its progress, the ``clock`` its progress is throttled by, the
     ``telemetry`` each build is traced with, what ``sleep``\\s until a line held back is due,
     and the ``bootstrap_slices`` remembered now, whose images are never removed."""
@@ -152,7 +152,7 @@ class BuilderParts:
     detection: HabitatDetection
     config: HabitatConfig | None
     task_checks: Callable[[], Sequence[VerificationStep]]
-    store: SessionStore | None
+    store: SessionStore
     post: Callable[[Event], None]
     clock: Callable[[], datetime]
     telemetry: Telemetry = field(default_factory=NoTelemetry)
@@ -588,9 +588,8 @@ class HabitatBuilder:
     async def _store_proof(self, start: ProofStart, failure: str | None) -> None:
         """Store the proof ``start`` began, ended now, failed with ``failure`` if any.
         Raises :class:`StoreFailed` when it can't be stored."""
-        store = self._parts.store
-        if store is not None:
-            await store.save_habitat_proof(end_proof(start, self._parts.clock(), failure))
+        proof = end_proof(start, self._parts.clock(), failure)
+        await self._parts.store.save_habitat_proof(proof)
 
     async def _end(self, record: HabitatRecord) -> HabitatRecord:
         """``record``, saved and published as the build ends."""

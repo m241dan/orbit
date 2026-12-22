@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.clones import clone_served
@@ -25,7 +25,7 @@ from orbit.protocol import (
     EventEnvelope,
     WorkspaceCloning,
 )
-from tests.agent_fakes import habitat_detecting_of, logged_with_traceback
+from tests.agent_fakes import habitat_detecting_of, logged_with_traceback, parts_for
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, ids, payloads, refused, welcomed, workspace
 from tests.waiting import eventually
@@ -162,7 +162,7 @@ async def test_a_clone_whose_serving_fails_is_told_as_internal() -> None:
 
     class BrokenSource(FakeSource):
         def make(self, name: str) -> WorkspaceHost:
-            return Broken(HostParts(workspace=f"/clones/{name}", workspace_id=name))
+            return Broken(parts_for(workspace=f"/clones/{name}", workspace_id=name))
 
     source = BrokenSource()
     plane = ControlPlane(workspaces=source)
@@ -187,7 +187,7 @@ async def test_a_clone_whose_serving_fails_is_logged_with_its_traceback(
 
     class BrokenSource(FakeSource):
         def make(self, name: str) -> WorkspaceHost:
-            return Broken(HostParts(workspace=f"/clones/{name}", workspace_id=name))
+            return Broken(parts_for(workspace=f"/clones/{name}", workspace_id=name))
 
     plane = ControlPlane(workspaces=BrokenSource())
     connection = await welcomed(plane)

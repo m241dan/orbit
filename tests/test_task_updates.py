@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import reduce
 
-from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.protocol import (
     PROTOCOL_VERSION,
     CommandEnvelope,
@@ -32,6 +31,7 @@ from tests.agent_fakes import (
     claims_done,
     delivered,
     frontend,
+    host_for,
     next_board,
     run,
     session_for,
@@ -108,7 +108,7 @@ async def test_a_turns_usage_is_saved_with_its_tasks_end_not_at_once() -> None:
 async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
     """The envelopes a session reopened over ``store`` resends a frontend that saw its open
     session's events up to ``since``, as it catches up on what it missed."""
-    session = WorkspaceHost(HostParts(store=store, clock=Ticks(), new_id=lambda: OPEN))
+    session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, since=since)
     await frontend(session).send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
     attaching = attach_to(session, OPEN)

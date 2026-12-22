@@ -8,12 +8,11 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
+from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
 from orbit.agent.application.work_turns import (
-    NO_AGENTS_MESSAGE,
     TASKS_RUNNING_MESSAGE,
     WorkParts,
     WorkTurns,
@@ -28,7 +27,6 @@ from orbit.agent.domain.usage_limits import RESUMING_NOTE, Paused, RuntimeStop, 
 from orbit.protocol import (
     BUSY,
     INTERNAL,
-    NOT_CONFIGURED,
     PAUSED_FOR_USAGE_LIMIT,
     STORAGE_FAILED,
     WORK_LANE,
@@ -337,14 +335,6 @@ async def test_a_hold_with_nothing_running_still_holds(lane: Lane) -> None:
     await add(lane)
     await lane.turns.wake()
     assert not lane.turns.running
-
-
-async def test_without_agents_a_run_is_refused() -> None:
-    tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0))
-    turns = WorkTurns(WorkParts(None, None, tasks, None, lambda _: None, OPEN_GATE))
-    with pytest.raises(Refused) as refused:
-        await turns.run_tasks()
-    assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_AGENTS_MESSAGE)
 
 
 async def test_without_steps_a_run_starts_the_task_waiting(unset: Lane) -> None:

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
     PLANNER,
@@ -31,7 +31,7 @@ from tests.agent_fakes import (
     Ticks,
     frontend,
     greeted,
-    place_on_habitat_path,
+    host_for,
     send,
     served,
 )
@@ -86,8 +86,7 @@ def saved_session(usage: Source | None = None) -> WorkspaceHost:
     ``usage``."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts: dict[str, Any] = {"store": FakeStore(), "clock": Ticks(), "new_id": lambda: next(ids)}
-    # On the habitat path, as a git repository's host, which takes the tasks added.
-    session = WorkspaceHost(HostParts(**{**parts, **place_on_habitat_path(parts)}))
+    session = host_for(**parts)
     served(session, usage)
     return session
 

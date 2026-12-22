@@ -99,16 +99,16 @@ def switcher_for(
     *,
     picking: bool = False,
     pinned: tuple[str, ...] = (),
-    working: bool = False,
 ) -> tuple[SessionSwitcher, asyncio.Queue[Event], Tasks]:
-    """A switcher of a session without agents saved in ``store``, its settings ``held``, with
-    a work lane that runs nothing if ``working``."""
+    """A switcher of a session saved in ``store``, its settings ``held``, with a work lane that
+    runs nothing."""
     events: asyncio.Queue[Event] = asyncio.Queue()
     ids = (f"session-{n}" for n in count(1))
     keeper = SessionKeeper(store, events.put, FakeHalt(), NewSessions(Ticks(), lambda: next(ids)))
     tasks = Tasks(TaskBoard(), events.put)
-    seats = ConversationSeats(None, tasks, events, SeatHooks(nothing, keeper.use, tuple))
-    work = WorkLane(desk_for(events.put), tasks, stepless(tasks), Beside()) if working else None
+    desk = desk_for(events.put)
+    seats = ConversationSeats(desk, tasks, events, SeatHooks(nothing, keeper.use, tuple))
+    work = WorkLane(desk, tasks, stepless(tasks), Beside())
     parts = SwitchParts(
         keeper,
         tasks,
@@ -308,11 +308,10 @@ PARKED = SavedParked(
 """Task 1's work, parked for the pair p1 as a session saves it."""
 
 
-@pytest.mark.parametrize("working", [False, True])
-async def test_the_opened_paired_work_parked_is_saved_back(working: bool) -> None:
+async def test_the_opened_paired_work_parked_is_saved_back() -> None:
     store = FakeStore()
     store.saved = [saved(tasks=(PARKED.state,), parked=(PARKED,))]
-    switcher, _, _ = switcher_for(store, Held(Settings()), working=working)
+    switcher, _, _ = switcher_for(store, Held(Settings()))
     await switcher.handle(ActivateSession(session="auth"))
     assert switcher.contents().parked == (PARKED,)
 

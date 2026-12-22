@@ -9,11 +9,12 @@ import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.health import Readiness, readiness, ready_answer
 from orbit.agent.external.control_plane import ControlPlaneServer
 from orbit.tracing import NoTelemetry
+from tests.agent_fakes import host_for
 from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane
 
 HEALTH_JSON = "application/health+json"
@@ -23,7 +24,7 @@ class Standing:
     """A session whose ``read_only`` and ``storage_halted`` the test sets."""
 
     def __init__(self) -> None:
-        self.session = ControlPlane([WorkspaceHost()])
+        self.session = ControlPlane([host_for()])
         self.read_only = False
         self.storage_halted = False
         self.telemetry = NoTelemetry()

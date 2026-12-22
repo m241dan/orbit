@@ -18,6 +18,7 @@ from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import Event
 from orbit.tracing import NoTelemetry, SpanEventName, SpanName, Telemetry
+from tests.agent_fakes import FakeStore
 from tests.habitat_fakes import (
     FAKE_RUNNER_ID,
     HABITAT_ID,
@@ -49,7 +50,7 @@ async def builder_of(
     """A builder for ``w1`` building with ``runtime``, proving with ``steps`` and ``LINT``,
     traced with ``telemetry``, the ``bootstrap_slices`` remembered, its habitat detected."""
     tree = tree_tracking(*TRACKED)
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, publish_nothing))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), publish_nothing))
     await detection.detect()
     site = BuilderSite(
         RunSite(runtime),
@@ -66,7 +67,7 @@ async def builder_of(
         detection,
         None,
         lambda: (LINT,),
-        None,
+        FakeStore(),
         lambda event: None,
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
         telemetry or NoTelemetry(),

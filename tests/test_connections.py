@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import HostParts, WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import (
     QUEUE_LIMIT,
     TOO_FAR_BEHIND,
@@ -59,6 +59,7 @@ from tests.agent_fakes import (
     close,
     connect,
     control_plane,
+    host_for,
     install_greeting,
     notice,
     publish,
@@ -102,7 +103,7 @@ def welcome(command_id: str) -> Welcome:
 
 
 async def test_each_connection_gets_its_own_welcome_catalog_and_snapshot() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await session.close()
@@ -113,7 +114,7 @@ async def test_each_connection_gets_its_own_welcome_catalog_and_snapshot() -> No
 
 
 async def test_a_command_on_one_connection_reaches_every_welcomed_one_with_its_outcome() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -127,7 +128,7 @@ async def test_a_command_on_one_connection_reaches_every_welcomed_one_with_its_o
 
 
 async def test_a_history_page_reaches_only_the_connection_that_asked() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -140,7 +141,7 @@ async def test_a_history_page_reaches_only_the_connection_that_asked() -> None:
 
 
 async def test_a_new_session_gives_every_connection_its_catalog_and_snapshot() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -163,7 +164,7 @@ def catalog_names(events: list[Event]) -> list[list[str]]:
 
 
 async def test_a_rename_gives_every_connection_the_updated_catalog() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -176,7 +177,7 @@ async def test_a_rename_gives_every_connection_the_updated_catalog() -> None:
 
 
 async def test_a_command_before_hello_is_refused_on_that_connection_alone() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     await received(first)
     second = connect(session)
@@ -190,7 +191,7 @@ async def test_a_command_before_hello_is_refused_on_that_connection_alone() -> N
 
 
 async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_carry_on() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     stalled = await joined(session, "stalled")
     reading = await joined(session, "reading")
     await received(reading)
@@ -217,7 +218,7 @@ async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_c
 
 
 async def test_an_unreadable_command_is_refused_to_every_welcomed_connection() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -230,7 +231,7 @@ async def test_an_unreadable_command_is_refused_to_every_welcomed_connection() -
 
 
 async def test_an_unreadable_command_before_hello_is_refused_on_that_connection_alone() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     await received(first)
     second = connect(session)
@@ -243,7 +244,7 @@ async def test_an_unreadable_command_before_hello_is_refused_on_that_connection_
 
 
 async def test_an_unreadable_command_on_a_closed_connection_is_not_refused() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     connection = await joined(session, "closed")
     await received(connection)
     await connection.close()
@@ -255,7 +256,7 @@ async def test_an_unreadable_command_on_a_closed_connection_is_not_refused() -> 
 
 
 async def test_closing_one_connection_leaves_the_others_working() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(second)
@@ -272,7 +273,7 @@ async def test_closing_one_connection_leaves_the_others_working() -> None:
 
 
 async def test_closing_the_session_ends_every_connections_stream() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     second = await joined(session, "second")
 
@@ -283,7 +284,7 @@ async def test_closing_the_session_ends_every_connections_stream() -> None:
 
 
 async def test_a_connection_made_once_the_control_plane_closed_ends_and_ignores_commands() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     await control_plane(session).close()
     connection = connect(session)
 
@@ -293,7 +294,7 @@ async def test_a_connection_made_once_the_control_plane_closed_ends_and_ignores_
 
 
 async def test_an_event_for_a_closed_connection_is_dropped() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     connection = connect(session)
     await connection.close()
 
@@ -310,7 +311,7 @@ def greeting(events: list[Event]) -> list[Event]:
 
 async def test_a_second_hello_greets_only_the_connection_saying_it() -> None:
     usage = Source(UsageReport(LIMITS))
-    session = WorkspaceHost(HostParts(workspace="w", startup_notes=["n"]))
+    session = host_for(workspace="w", startup_notes=["n"])
     served(session, usage)
     first = await joined(session, "first")
     seen = await received(first)
@@ -330,7 +331,7 @@ async def test_a_second_hello_greets_only_the_connection_saying_it() -> None:
 
 
 async def test_a_second_hellos_failed_greeting_step_reaches_only_that_connection() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     await received(first)
 
@@ -350,7 +351,7 @@ async def test_a_second_hellos_failed_greeting_step_reaches_only_that_connection
 
 
 async def test_a_greetings_notices_are_not_logged() -> None:
-    session = WorkspaceHost(HostParts(store=FakeStore(), workspace="w", startup_notes=["n"]))
+    session = host_for(store=FakeStore(), workspace="w", startup_notes=["n"])
     first = await joined(session, "first")
     second = await joined(session, "second")
     await received(first), await received(second)
@@ -379,7 +380,7 @@ async def rejoined(
     """A connection to a session over ``store`` that has said Hello with ``since`` and attached
     to the open session, the ``live`` events published while what it missed was being read,
     after which it had ``check`` see the connection, before what it missed was returned."""
-    session = WorkspaceHost(HostParts(store=store, clock=Ticks(), new_id=lambda: OPEN))
+    session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     read = session.greeting.missed
 
     async def slow(seen: int) -> Sequence[EventEnvelope] | None:
@@ -454,7 +455,7 @@ def answered_by(session: WorkspaceHost, answer: Answer) -> SessionConnection:
 
 
 async def test_a_catalog_from_a_task_a_command_started_reaches_every_connection() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     first = await joined(session, "first")
     catalog = next(e for e in await received(first) if isinstance(e, Catalog))
     go = asyncio.Event()
@@ -480,7 +481,7 @@ async def test_a_catalog_from_a_task_a_command_started_reaches_every_connection(
 
 
 async def test_a_new_session_gives_the_others_a_catalog_listing_it() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     asker = await joined(session, "asker")
     other = await joined(session, "other")
     await received(asker), await received(other)
@@ -506,7 +507,7 @@ async def test_a_delete_gives_every_connection_a_catalog_without_the_session() -
 
 
 async def test_a_closed_connection_gets_no_catalog_after_a_rename() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     asker = await joined(session, "asker")
     closed = await joined(session, "closed")
     await received(asker), await received(closed)
@@ -520,7 +521,7 @@ async def test_a_closed_connection_gets_no_catalog_after_a_rename() -> None:
 
 
 async def test_a_connection_not_yet_welcomed_gets_only_its_greetings_catalog() -> None:
-    session = WorkspaceHost()
+    session = host_for()
     asker = await joined(session, "asker")
     await received(asker)
     go = asyncio.Event()

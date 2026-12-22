@@ -6,7 +6,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 from opentelemetry.util.types import AttributeValue
 
-from orbit.agent.api import ControlPlane, HostParts, PlaneParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.command_trace import name_targets
 from orbit.protocol import (
     INTERNAL,
@@ -46,6 +46,7 @@ from tests.agent_fakes import (
     close,
     frontend,
     greeted,
+    host_for,
     host_of,
     queued_envelopes,
     send,
@@ -228,9 +229,7 @@ async def test_a_command_whose_handling_fails_has_the_error_status(
     traced = Traced()
     store = FakeStore()
     store.list_failure = ValueError("the disk is gone")
-    plane = ControlPlane(
-        [WorkspaceHost(HostParts(store=store))], parts=PlaneParts(telemetry=traced.telemetry)
-    )
+    plane = ControlPlane([host_for(store=store)], parts=PlaneParts(telemetry=traced.telemetry))
     await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
     await close(plane)
 

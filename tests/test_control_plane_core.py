@@ -1,12 +1,11 @@
 """The control plane over one workspace host: connections, the shared usage monitor, routing."""
 
 import asyncio
-from typing import Any
 
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.api import ControlPlane, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.outbox import SEQ_BLOCK
@@ -25,7 +24,14 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
 )
-from tests.agent_fakes import HELLO, LIMITS, FakeStore, Source, of_type, place_on_habitat_path
+from tests.agent_fakes import (
+    HELLO,
+    LIMITS,
+    FakeStore,
+    Source,
+    host_for,
+    of_type,
+)
 from tests.connection_helpers import joined, until
 
 NOTE = Notice(message="From the host.")
@@ -37,7 +43,7 @@ async def drained(connection: SessionConnection) -> list[Event]:
 
 
 async def test_a_connection_is_welcomed_with_the_catalog_and_snapshot_of_the_host() -> None:
-    plane = ControlPlane([WorkspaceHost()])
+    plane = ControlPlane([host_for()])
     connection = await joined(plane, "first")
     events = await until(connection, of_type(Snapshot))
     await plane.close()
@@ -47,7 +53,7 @@ async def test_a_connection_is_welcomed_with_the_catalog_and_snapshot_of_the_hos
 
 
 async def test_the_hosts_events_reach_every_connection() -> None:
-    host = WorkspaceHost()
+    host = host_for()
     plane = ControlPlane([host])
     first, second = await joined(plane, "first"), await joined(plane, "second")
     await until(first, of_type(Notice))  # The greeting's, saying there are no steps.
@@ -60,14 +66,8 @@ async def test_the_hosts_events_reach_every_connection() -> None:
     await plane.close()
 
 
-def in_repository(**parts: Any) -> WorkspaceHost:
-    """A host built from ``parts`` on the habitat path, as a git repository's is, so it takes
-    the work a plain directory's refuses."""
-    return WorkspaceHost(HostParts(**{**parts, **place_on_habitat_path(parts)}))
-
-
 async def test_a_command_is_routed_to_the_host_and_answered() -> None:
-    plane = ControlPlane([in_repository()])
+    plane = ControlPlane([host_for()])
     connection = await joined(plane, "first")
     await until(connection, of_type(CommandAccepted))  # The Attach's.
 
@@ -82,7 +82,7 @@ async def test_a_command_is_routed_to_the_host_and_answered() -> None:
 
 async def test_the_usage_monitor_runs_once_however_many_connect() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([WorkspaceHost()], source)
+    plane = ControlPlane([host_for()], source)
     first, second = await joined(plane, "first"), await joined(plane, "second")
 
     assert (await until(first, of_type(UsageChanged)))[-1] == UsageChanged(limits=LIMITS)
@@ -93,7 +93,7 @@ async def test_the_usage_monitor_runs_once_however_many_connect() -> None:
 
 async def test_closing_stops_the_usage_monitor_and_ends_every_stream() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([WorkspaceHost()], source)
+    plane = ControlPlane([host_for()], source)
     connection = await joined(plane, "first")
     await until(connection, of_type(UsageChanged))
 
@@ -105,7 +105,7 @@ async def test_closing_stops_the_usage_monitor_and_ends_every_stream() -> None:
 
 async def test_a_connection_after_closing_starts_no_usage_monitor() -> None:
     source = Source(UsageReport(LIMITS))
-    plane = ControlPlane([WorkspaceHost()], source)
+    plane = ControlPlane([host_for()], source)
     await plane.close()
 
     connection = plane.connect()
@@ -115,7 +115,7 @@ async def test_a_connection_after_closing_starts_no_usage_monitor() -> None:
 
 
 def test_it_reads_the_hosts_ownership_and_storage() -> None:
-    host = WorkspaceHost(HostParts(owner=WorkspaceOwner(pid=1)))
+    host = host_for(owner=WorkspaceOwner(pid=1))
     plane = ControlPlane([host])
 
     assert plane.hosts == (host,)
@@ -126,8 +126,7 @@ def test_it_reads_the_hosts_ownership_and_storage() -> None:
 async def test_the_seqs_stamped_are_reserved_in_the_log_of_every_workspace_served() -> None:
     first, second = FakeStore(), FakeStore()
     hosts = [
-        WorkspaceHost(HostParts(workspace_id=name, store=store))
-        for name, store in [("a", first), ("b", second)]
+        host_for(workspace_id=name, store=store) for name, store in [("a", first), ("b", second)]
     ]
     plane = ControlPlane(hosts)
     connection = plane.connect()
@@ -141,7 +140,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = FakeStore()
-    host = in_repository(workspace_id="a", store=store)
+    host = host_for(workspace_id="a", store=store)
     plane = ControlPlane([host])
     connection = await joined(plane, "first")
     add = AddTask(task=TaskSpec(prompt="Add a flag."))
@@ -168,7 +167,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
 
 def two_hosts() -> list[WorkspaceHost]:
     """Hosts of two workspaces, ``a`` and ``b``."""
-    return [WorkspaceHost(HostParts(workspace_id=name, store=FakeStore())) for name in "ab"]
+    return [host_for(workspace_id=name, store=FakeStore()) for name in "ab"]
 
 
 async def test_a_failing_stop_of_the_clones_still_closes_every_host(

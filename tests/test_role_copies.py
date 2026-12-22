@@ -196,10 +196,6 @@ async def test_the_copies_of_readable_sessions_are_all_known() -> None:
     assert await saved_copies(store, "s-1") == OtherCopies(({"experimenter": saved("/theirs")},))
 
 
-async def test_no_store_records_no_copies_completely() -> None:
-    assert await saved_copies(None, "s-1") == OtherCopies()
-
-
 async def test_an_unlistable_store_records_no_copies_incompletely() -> None:
     failing = FakeStore()
     failing.list_failure = ReadFailed("locked database")
