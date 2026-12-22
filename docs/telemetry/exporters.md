@@ -17,13 +17,12 @@ go, every `metrics_interval_s` seconds.
 
 Log records go with `"otlp"`, to the same collector with the same protocol, headers and timeout
 as spans, and with `"file"`, to `telemetry/logs-*.jsonl`, while `content_logs` is true; they
-never go to the console, where their bodies would flood stderr and the TUI. With `"console"` or
+never go to the console, where their bodies would flood stderr. With `"console"` or
 `content_logs = false`, orbit builds no log pipeline and records nothing.
 
 `"console"` writes each span, and the metrics each `metrics_interval_s`, to stderr as JSON, and is
-for `orbit serve` alone: as the TUI uses the terminal, `orbit-tui chat`, running its own control plane
-or joining one, stops with status 2 before the TUI starts, suggesting `"file"` or `"otlp"`
-instead.
+for `orbit serve`: a frontend that draws on the terminal refuses it, as `orbit-tui chat` stops
+with status 2, suggesting `"file"` or `"otlp"` instead.
 
 `"file"` writes OTLP JSON, as the Collector's `otlpjsonfile` receiver reads it, to the
 state directory, readable by you alone: spans, one `ExportTraceServiceRequest` per line, to

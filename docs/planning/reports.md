@@ -1,13 +1,11 @@
 ---
 type: concept
 title: Reports
-description: The findings agents keep for later as Markdown reports, the tools that save and read them, and browsing them with ctrl+k.
+description: The findings agents keep for later as Markdown reports, the tools that save and read them, and who lists, reads and deletes them.
 covers:
   - src/orbit/agent/domain/reports.py
   - src/orbit/agent/application/reports.py
   - src/orbit/agent/external/sqlite_reports.py
-  - src/orbit/tui/reports.py
-  - src/orbit/tui/view/reports.py
 ---
 
 # Reports
@@ -27,11 +25,10 @@ A workspace sees only its own reports.
 
 ## Browsing reports
 
-**ctrl+k** opens the list of reports, newest first, each row its title, author and date; `j`/`k`
-(or the arrow keys) move, `enter` shows the highlighted report in a scrollable view where `y`
-copies it, and `esc` goes back. `x` deletes the highlighted report after you confirm (`y` to
-delete, `n`/`esc` to keep it). The highlight stays on its report as reports are saved and deleted,
-moving to the next one (or the one before the last) when its own is deleted. Only you delete
+A frontend lists the workspace's reports, newest first, each with its title, author and date,
+shows one and deletes one, with `ListReports`, `ShowReport` and `DeleteReport` (see
+[Reports](../protocol/reports.md)); in the web app **ctrl+k** opens them (see
+[Reports in the web app](../web/reports.md)). Only you delete
 reports, never an agent; purging the workspace deletes them too (see
 [Forgetting a workspace](../storage/forgetting.md)).
 

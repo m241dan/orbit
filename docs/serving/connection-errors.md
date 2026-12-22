@@ -1,7 +1,7 @@
 ---
 type: concept
 title: TLS and connection errors
-description: Each message orbit serve and orbit-tui chat give for TLS and connection problems, and its fix.
+description: Each message orbit serve and a frontend joining it give for TLS and connection problems, and its fix.
 covers:
   - src/orbit/agent/external/tls_messages.py
   - src/orbit/client/messages.py
@@ -10,7 +10,7 @@ covers:
 # TLS and connection errors
 
 Each message `orbit serve` stops (or warns) with, and each one
-`orbit-tui chat` stops with or shows when it can't connect, starts with what's wrong, then names the
+a frontend stops with or shows when it can't connect, starts with what's wrong, then names the
 setting, file or URL:
 
 | Message | Fix |

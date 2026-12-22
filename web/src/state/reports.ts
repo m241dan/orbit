@@ -1,5 +1,5 @@
 /**
- * The workspace's reports as the user browses them, as `orbit.tui.view.reports.ReportShelf`
+ * The workspace's reports as the user browses them, as `orbit_tui.view.reports.ReportShelf`
  * follows them: the list, a report shown beside it, and the confirmation asked before deleting one.
  */
 

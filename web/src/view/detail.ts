@@ -1,6 +1,6 @@
 /**
  * The detail pane: the full content of a tool call or request to orbit, ported from
- * `orbit.tui.view.detail` and `orbit.tui.view.detail_views`: its title, what `y` copies, and
+ * `orbit_tui.view.detail` and `orbit_tui.view.detail_views`: its title, what `y` copies, and
  * what it shows for each tool, as rows of styled text: its arguments in the form that suits the
  * tool, a rule, then its output, capped.
  */

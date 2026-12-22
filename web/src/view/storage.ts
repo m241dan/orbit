@@ -1,5 +1,5 @@
 /**
- * How a session halted because storage failed is shown, ported from `orbit.tui.view.storage`:
+ * How a session halted because storage failed is shown, ported from `orbit_tui.view.storage`:
  * the halt's modal, and its banner over the composer naming the write that failed.
  */
 

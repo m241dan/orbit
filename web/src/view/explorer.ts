@@ -1,5 +1,5 @@
 /**
- * The explorer's wording and rules, ported from `orbit.tui.view.explorer`: what each directory's
+ * The explorer's wording and rules, ported from `orbit_tui.view.explorer`: what each directory's
  * row says, which rows show, the paths listing or adding one sends, which listing answers
  * the one asked for, and how `tab` completes the path typed.
  */

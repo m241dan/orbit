@@ -1,4 +1,4 @@
-/** The halt's wording, as `tests/test_view_storage.py` pins the TUI's. */
+/** The halt's wording, as orbit-tui's `tests/test_view_storage.py` pins the TUI's. */
 
 import { HALT_HINT, HALT_TITLE, haltStatus } from "./storage";
 

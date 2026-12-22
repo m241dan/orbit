@@ -1,6 +1,6 @@
 # Orbit's documentation
 
-Orbit is a TUI over a backend that runs coding agents through its own MCP server, in each
+Orbit is a backend, with a web app and command-line frontends over its protocol, that runs coding agents through its own MCP server, in each
 repository's habitat, a container built for it, and verifies their work there. This bundle, in the Open Knowledge Format, says what orbit is
 and how it works now. It's laid out in areas, a directory each with an `index.md` listing its
 concepts, one topic per file with front matter naming the code it covers; [plans](plans/index.md)
@@ -39,7 +39,7 @@ day by day.
   runs in, and `orbit runner`, the one process that talks to Podman.
 - [Storage](storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
-- The TUI lives in its own repository, `orbit-tui`: a Textual frontend over the protocol, started with `orbit-tui chat`, with its own docs.
+- The terminal frontend lives in its own repository, `orbit-tui`: a client of the protocol, started with `orbit-tui chat`, with its own docs.
 - [The web app](web/index.md): the browser app `orbit web` serves, connecting it to the control
   plane, reconnecting and its modals.
 - [The orbit protocol](protocol/index.md): how a frontend talks to orbit's backend by sending

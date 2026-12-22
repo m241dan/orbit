@@ -16,12 +16,12 @@ A task can name skills of its own, its `skills` (see
 [the protocol's tasks](../protocol/tasks.md)): its agent is given its role's
 skills, then the task's, then the entries', each once, where first named, so a task naming
 `python` under the entries in [Mapping paths to skills](mapping.md) still gets `application` and
-`cpp`, with the lines saying where they apply. The task editor's **Skills** field sets them (see
-[The task editor](../tasks/task-editor.md)), and the planner names them on the drafts it proposes
+`cpp`, with the lines saying where they apply. The web app's task editor sets them in its **Skills** field (see
+[The web app's task editor](../web/task-editor.md)), and the planner names them on the drafts it proposes
 (see [The planner's drafts](../planning/drafts.md)). A skill a task names must be one: an unknown
 name is refused, naming it and listing the skills (`Task skills names pyton, which isn't a skill;
-the skills are application, code-style, …`). Each task's row shows the skills its agent gets (see
-[What a task's row shows](../tasks/task-rows.md)).
+the skills are application, code-style, …`). Each task's row in the web app shows the skills its agent gets (see
+[The web app's task list](../web/task-list.md#rows)).
 
 ## Skills taken from other tasks
 

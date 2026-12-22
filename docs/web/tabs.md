@@ -12,8 +12,8 @@ covers:
 # The web app's conversation tabs
 
 Above the conversation's timeline (see [The web app's conversation](conversation.md)), a strip of
-tabs narrows it, as the TUI's does (see [The conversation's tabs](../tasks/tabs.md)). The rules
-are ported from `orbit.tui.view.tabs` and `tab_strip` to `web/src/view/tabs.ts`.
+tabs narrows it. The rules
+are in `web/src/view/tabs.ts`.
 
 ## The strip
 
@@ -77,7 +77,7 @@ them, so the badge is hidden from assistive technology.
 ## Switching
 
 Click a tab, or press `tab` and `shift+tab` to show the next tab and the one before, wrapping
-round. `alt+t` (the TUI's `ctrl+t`, which browsers keep) shows the planner's tab, then each other
+round. `alt+t` (in place of `ctrl+t`, which browsers keep) shows the planner's tab, then each other
 conversational role's in turn, then the tab you were on before the planner's, or All if it has
 closed. These keys work while the conversation shows and no picker is open, and not while typing:
 `tab` and `shift+tab` only with no window active, `alt+t` whichever window is active, as

@@ -1,6 +1,6 @@
 ---
 name: layers
-description: Orbit's map of code types — which packages hold Domain, Application, External, Execution and Entry code, where ports, adapters, wire models and TUI code go, and the import contracts that keep them apart. Use when placing or reviewing code in Orbit.
+description: Orbit's map of code types — which packages hold Domain, Application, External, Execution and Entry code, where ports, adapters, wire models and tests go, and the import contracts that keep them apart. Use when placing or reviewing code in Orbit.
 ---
 
 # Orbit's code types

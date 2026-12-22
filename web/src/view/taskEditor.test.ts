@@ -1,4 +1,4 @@
-/** The task editor's rules, as `orbit.tui.view.task_editor`'s tests hold them. */
+/** The task editor's rules, as `orbit_tui.view.task_editor`'s tests hold them. */
 
 import type { AgentEntry, TaskState } from "../protocol";
 import {

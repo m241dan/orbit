@@ -1,7 +1,7 @@
 /**
  * Following what the control plane makes of the commands sent: what to do once each is accepted
  * or refused, by command id, or for only the latest of a kind where a newer one supersedes it,
- * as `orbit.tui.view.outcomes` does.
+ * as `orbit_tui.view.outcomes` does.
  */
 
 import type { CommandAccepted } from "../protocol";

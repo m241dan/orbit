@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running batches
-description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, the toast every TUI shows as a batch finishes, stopping, resuming and deleting a batch, carrying on after a restart, the states and when they change, and orbit batch status and --follow.
+description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, the `BatchFinished` every connection is told as a batch finishes, stopping, resuming and deleting a batch, carrying on after a restart, the states and when they change, and orbit batch status and --follow.
 covers:
   - src/orbit/cli/batch.py
   - src/orbit/agent/application/batch_frontend.py
@@ -11,7 +11,6 @@ covers:
   - src/orbit/agent/application/batches.py
   - src/orbit/agent/domain/batches.py
   - src/orbit/agent/external/sqlite_batches.py
-  - src/orbit/tui/view/batch_end.py
 ---
 
 # Running batches
@@ -20,7 +19,7 @@ A batch runs on an `orbit serve`, which keeps it in its store, so it outlasts th
 started it and the server's restarts. `orbit batch start`, `status`, `stop`, `resume` and
 `delete` find the `orbit serve` running for this account, as `orbit overview` does, and join it; with none running
 they print `orbit batch needs a running orbit serve; start one with orbit serve.` and exit with
-status 1. A local `orbit-tui chat` refuses batches: `A local orbit works on one repository; run orbit
+status 1. An orbit running its backend in-process refuses batches: `A local orbit works on one repository; run orbit
 serve to run batches.`
 
 ## Starting a batch
@@ -165,18 +164,19 @@ steer it as in `auto`, and usage limits and outages pause each session as they d
 and its sessions are kept. A finished batch whose stuck repository is picked up again is
 `running` again until every repository is settled once more.
 
-**Telling every TUI.** Each time a batch becomes `finished`, the server tells every connection
+**Telling every frontend.** Each time a batch becomes `finished`, the server tells every connection
 welcomed, attached to a workspace or not and whatever session it views, a `BatchFinished(name,
 done, stuck, failed)` counting its repositories, once, after the `BatchChanged` that shows it
 finished (see [Batches on the wire](../protocol/batches.md)). Nothing is sent while any
 repository is in flight or queued; a batch that runs again, as when a stuck repository is picked
 up or an update gives it more to do, and finishes again is told again. `Batches` sends it as it
 keeps the change, as the Domain rule `find_finish` says, so a batch finished at once as it starts
-is told too. Every TUI, read-only ones included, shows a toast and rings the terminal bell once:
+is told too. Every tab of the web app shows a toast:
 `Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.`, as news when none is stuck or failed and
-as a warning otherwise, the name shown as written, never as markup (`word_batch_finished` in
-`orbit.tui.view.batch_end`). A batch session's own `AutoEnded` still toasts in the TUIs viewing
-that session (see [The auto depth](../planning/auto-depth.md)).
+as a warning otherwise (see
+[Batches in the web app](../web/batches.md#the-toast-as-a-batch-finishes)). A batch session's own
+`AutoEnded` still goes to the connections viewing that session (see
+[The auto depth](../planning/auto-depth.md)).
 
 **Losing the batch session.** A `running` repository is `stuck` when its batch session can no
 longer run its stage: `stuck: depth changed` when you set its planner's depth to anything but
@@ -343,5 +343,5 @@ status 130, the batch running on in `orbit serve`. A lost connection prints why,
 connection to orbit closed.`, and exits with status 1, as does a batch that's gone, as `BatchDeleted` tells. `--follow`
 without a name is a usage error: `Name the batch to follow: orbit batch status NAME --follow.`,
 status 2. The lines come from `orbit.headless.batch_status`, which takes the words it shares with
-the TUI's batch rows (a batch's state and counts, a repository's stage and its state with any
+a frontend's batch rows (a batch's state and counts, a repository's stage and its state with any
 reason, finding a batch by name, and the ` · ` separator) from `orbit.protocol.batches`.

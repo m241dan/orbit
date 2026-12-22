@@ -26,8 +26,8 @@ it counts as passed wherever a pass does. It came in `PROTOCOL_VERSION` 5 (see
 
 A finished step's `VerificationFinished` says how it ended in one `result`,
 `VerificationResult`: `passed` or `failed` for a step verification ran, or `reused` for one it
-reused, the same words its `StepState` ends with. Each frontend reads it as one note: the TUI
-and the web app say `✅ Verification passed`, `❌ Verification failed` (an error) or
+reused, the same words its `StepState` ends with. Each frontend reads it as one note: the web app
+says `✅ Verification passed`, `❌ Verification failed` (an error) or
 `🔁 Verification reused`, so a reused step never reads as a fresh pass.
 
 ## A task's verification

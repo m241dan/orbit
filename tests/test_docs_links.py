@@ -1,10 +1,16 @@
 """The relative Markdown links in the README and every doc, indexes and the log included, which
-okflint doesn't check, point at files that exist."""
+okflint doesn't check, point at files that exist, and so does every ``covers`` entry of every
+concept."""
 
+import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+from orbit.agent.domain.knowledge import Concept, parse_bundle
+from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_paths
 
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = (ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")))
@@ -15,6 +21,8 @@ LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[^)]*)?\)")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
 SLUG_DROPPED = re.compile(r"[^\w\- ]")
 EXTERNAL = ("http:", "https:", "mailto:")
+UNWALKED = frozenset({".git", ".venv", "node_modules", "__pycache__"})
+"""The directories whose files no concept covers: git's own, and what the tools install."""
 
 
 def find_link_targets(text: str) -> tuple[str, ...]:
@@ -170,3 +178,49 @@ def test_every_relative_link_in_the_readme_and_the_docs_names_an_existing_file()
         if (links := find_broken_links(document))
     }
     assert broken == {}
+
+
+def walk_files(root: Path) -> Iterator[str]:
+    """The files under ``root``, each by its path from it, but for those in a directory named
+    in ``UNWALKED``."""
+    for directory, names, files in os.walk(root):
+        names[:] = [name for name in names if name not in UNWALKED]
+        yield from ((Path(directory) / file).relative_to(root).as_posix() for file in files)
+
+
+def read_concepts(root: Path) -> tuple[Concept, ...]:
+    """The concepts of the docs bundle under ``root``."""
+    documents = sorted((root / "docs").rglob("*.md"))
+    texts = {document.relative_to(root).as_posix(): read(document) for document in documents}
+    return parse_bundle(texts).concepts
+
+
+def find_dead_covers(concept: Concept, files: SortedPaths) -> tuple[str, ...]:
+    """The ``covers`` entries of ``concept`` that match none of ``files``."""
+    return tuple(glob for glob in concept.covers if not is_any_matched((glob,), files))
+
+
+def find_all_dead_covers(root: Path) -> dict[str, tuple[str, ...]]:
+    """The ``covers`` entries that match no file under ``root``, by the path of each concept of
+    its docs bundle that has any."""
+    files = sort_paths(walk_files(root))
+    dead = {concept.path: find_dead_covers(concept, files) for concept in read_concepts(root)}
+    return {path: globs for path, globs in dead.items() if globs}
+
+
+def test_a_covers_entry_matching_no_file_is_dead_and_a_glob_matching_one_is_not(
+    tmp_path: Path,
+) -> None:
+    concept = "---\ntype: concept\ncovers:\n  - src/gone.py\n  - src/**/*.py\n---\n"
+    write_bundle(tmp_path, {"docs/a.md": concept, "src/pkg/here.py": ""})
+    assert find_all_dead_covers(tmp_path) == {"docs/a.md": ("src/gone.py",)}
+
+
+def test_files_in_unwalked_directories_match_no_covers_entry(tmp_path: Path) -> None:
+    installed = "---\ntype: concept\ncovers: [node_modules/a.js]\n---\n"
+    write_bundle(tmp_path, {"docs/c.md": installed, "node_modules/a.js": ""})
+    assert find_all_dead_covers(tmp_path) == {"docs/c.md": ("node_modules/a.js",)}
+
+
+def test_every_covers_entry_names_an_existing_file() -> None:
+    assert find_all_dead_covers(ROOT) == {}

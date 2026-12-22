@@ -1,5 +1,5 @@
 /**
- * The conversation's tabs, ported from `orbit.tui.view.tabs` and `orbit.tui.view.tab_strip`:
+ * The conversation's tabs, ported from `orbit_tui.view.tabs` and `orbit_tui.view.tab_strip`:
  * which tabs the strip has, which tab each agent's entries and each task's notes go under, who
  * speaks in a trigger's tab, how tabs are named, grouped and marked, and how the user moves
  * between them.

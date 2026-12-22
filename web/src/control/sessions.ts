@@ -1,5 +1,5 @@
 /**
- * The session picker's workflow, as `orbit.tui.view.session_picker` and `orbit.tui.view.place`
+ * The session picker's workflow, as `orbit_tui.view.session_picker` and `orbit_tui.view.place`
  * run it: what it shows of the app's state, what picking a row, starting a session, renaming or
  * deleting one sends, and the keys it binds.
  */

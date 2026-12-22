@@ -107,5 +107,4 @@ when to save and drives switches through the `SessionStore` port, and `SqliteSto
 `sqlite_store` is the adapter, with `sqlite_schema` to create, migrate and open the database,
 `sqlite_log` for the event log's statements, `sqlite_backup` to back it up, `session_locks` for
 the locks and `session_import` to import an older orbit's files once; `session_files` only names
-those files. The TUI's `orbit.tui.view.sessions` holds the list's presentation rules, and
-`orbit.tui.sessions` the modal.
+those files.

@@ -6,8 +6,6 @@ covers:
   - src/orbit/agent/application/lane_runner.py
   - src/orbit/agent/application/limit_pause.py
   - src/orbit/agent/application/work_turns.py
-  - src/orbit/tui/view/sessions.py
-  - src/orbit/tui/view/place.py
   - src/orbit/agent/application/session_state.py
 ---
 
@@ -53,14 +51,16 @@ refused, `ctrl+s` leaves the wait as it is, and a restart is paused again (see
 
 ## The paused line
 
-While a run waits to start again, after a usage limit or an outage, a line by the prompt says so,
+While a run waits to start again, after a usage limit or an outage, a frontend says so by its
+prompt, as the web app's banner over the composer does (see
+[The web app's panels](../web/panels.md#pauses-and-waits)),
 with the runtime it's paused on and the time it starts again in local time: `run paused: claude's
 API isn't answering; trying again at 14:20` for an outage, or `run paused: usage limit on claude;
 starts again at 18:01` for the usage limit (`run paused; starts again at 14:20` for a reason this
 orbit doesn't know, from a newer server; a pause from a server that doesn't name its runtime is
 Claude's). While it waits for the habitat, the line says what for: `Run paused: waiting for the
-habitat to gain protoc and postgres`, as `orbit status` and `orbit overview` do too. The session's row in the picker says the same (see
-[The session picker](../sessions/session-picker.md)). The line goes once the run starts again,
+habitat to gain protoc and postgres`, as `orbit status` and `orbit overview` do too. The session's row in the web app's session picker says the same (see
+[The web app's pickers](../web/pickers.md#the-session-picker)). The line goes once the run starts again,
 `ctrl+s` cancels the wait, switching sessions drops it, or a run you start replaces it. Frontends
 get it as the session's `paused_until`, `paused_for`, `paused_runtime` and `paused_needs` (see
 [Session state](../protocol/session-state.md)).

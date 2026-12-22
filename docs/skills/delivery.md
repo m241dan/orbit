@@ -15,8 +15,8 @@ An agent is given its role's `skills`, then its task's, then every `[[skills]]` 
 where first named, as they were read when the workspace opened, and its instructions deliver them,
 on every runtime. Its task's skills add to the entries' rather than replace them, so a task naming
 `python` still gets the project's own skills (see [A task's skills](task-skills.md)). The rule is
-written once, as `given_skills` in `orbit.protocol`, which the backend and the TUI's task rows both
-use.
+written once, as `given_skills` in `orbit.protocol`, which the backend and a frontend such as orbit-tui
+both use.
 
 After its role's instructions and a blank line comes a `## Skills` section, with a line saying how
 to read a skill's files, then each skill's `SKILL.md` below its front matter, whole, under a

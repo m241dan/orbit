@@ -21,7 +21,7 @@ or `orbit[telemetry-grpc]` for OTLP over gRPC.
 uv tool install '/path/to/orbit[telemetry]'    # or: pip install 'orbit[telemetry]'
 ```
 
-Telemetry configured without its extra stops `orbit-tui chat` and `orbit serve` with status 2:
+Telemetry configured without its extra stops `orbit serve` with status 2:
 `Telemetry is configured but not installed: pip install 'orbit[telemetry]'`. With it off, orbit
 imports nothing of the SDK.
 

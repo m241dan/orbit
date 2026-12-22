@@ -15,8 +15,7 @@ covers:
 
 # The web app's detail pane
 
-The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane
-as the TUI's does (see The detail pane): `enter` on a marked tool call or
+The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane: `enter` on a marked tool call or
 request to orbit, with the conversation active, or a click on one, opens it. It's an inspector
 that fills the right panel's column in place of its cards, the task list and the rest, until it
 closes, when the panel shows what it showed again. It shows even while `ctrl+b` hides the sidebar,
@@ -35,7 +34,7 @@ tool, a rule, then the output or orbit's reply.
 
 ## What it shows
 
-What it shows is ported from the TUI's `detail` and `detail_views` to `web/src/view/detail.ts`, as
+What it shows is built in `web/src/view/detail.ts`, as
 rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` draws:
 
 - Read: the file's path, bold, with `offset` and `limit` dim if given, then its lines after their
@@ -48,8 +47,7 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   Every other escape, such as a cursor move, a title or a link, is left out, and a malformed or
   cut-off one is dropped.
 - Grep and Glob: the pattern (and `in` the path, if given), then the matches.
-- Edit, MultiEdit and Write: the change as a diff (`readDetailDiff`), built as the TUI's `diffs`
-  builds it (`fileDiff` in `web/src/view/diffs.ts`), in a box headed by the file's path: each line
+- Edit, MultiEdit and Write: the change as a diff (`readDetailDiff`, built by `fileDiff` in `web/src/view/diffs.ts`), in a box headed by the file's path: each line
   after its number and its marker, removed lines `−` on red, added lines `+` on green and unchanged
   ones plain. A MultiEdit shows each edit's diff, a `⋯` line between them, a Write all its content
   as added, and a change with no lines a `no lines changed` line. Each edit whose line numbers
@@ -60,10 +58,9 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   every edit and the others may have moved where its old side starts, as they may its removed
   lines' numbers. A MultiEdit's edit with a header
   needs no `⋯` line before it; one it can't place keeps it. `y` still copies the diff without
-  its headers. Line numbers are found as the
-  TUI's `diff_numbers` finds them (`web/src/view/diffNumbers.ts`): a Write's from 1, an edit's
-  where its new text fits, in just one place, in the snippet of the file its result shows. Unlike
-  the TUI's, removed lines are numbered too, by their place in the old file, and the others by
+  its headers. Line numbers are found by
+  `web/src/view/diffNumbers.ts`: a Write's from 1, an edit's
+  where its new text fits, in just one place, in the snippet of the file its result shows. Removed lines are numbered too, by their place in the old file, and the others by
   theirs in the new; a MultiEdit of more than one edit leaves every edit's removed lines
   unnumbered, since its edits may lie anywhere in the file and any of them may have moved the
   lines another removed; edits it can't place and failed calls have none. A call that passed
@@ -78,7 +75,7 @@ A call whose arguments don't fit its tool's view shows them as JSON instead, and
 arguments begins with the rule. A call still running shows a dim `waiting for output…` until its
 result arrives, and the pane follows it as it updates. Output, or an edit's diff, of more than 200
 lines shows its first 100, a dim `… N lines omitted · y copies all …`, and its last 100, cut before
-it's highlighted or coloured, each end on its own, as the TUI's is.
+it's highlighted or coloured, each end on its own.
 
 Highlighted code is plain data: lowlight's tree is flattened into pieces of text, each with the
 highlight.js classes of the tokens it's in, which `Inspector` draws as spans styled by the
@@ -120,8 +117,7 @@ body.
 
 ## Copying
 
-`y`, from the conversation or the pane while the pane is open, copies the whole of its call, as the
-TUI's does: all of the output or orbit's reply, a command's without its escapes, lines omitted from the pane included, or the
+`y`, from the conversation or the pane while the pane is open, copies the whole of its call: all of the output or orbit's reply, a command's without its escapes, lines omitted from the pane included, or the
 arguments as JSON while the call still runs or when it has no output; for an Edit, MultiEdit or
 Write, the whole diff instead, unless it has no lines. On an entry without details it does nothing.
 

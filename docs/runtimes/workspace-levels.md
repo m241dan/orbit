@@ -1,11 +1,10 @@
 ---
 type: concept
 title: Workspace levels and web access
-description: The four workspace levels, none, read, write and shell, and web access, as Claude Code's tools and modes give them, the older tool access they map to, and picking them in the TUI.
+description: The four workspace levels, none, read, write and shell, and web access, as Claude Code's tools and modes give them, the older tool access they map to, and picking them for a session.
 covers:
   - src/orbit/agent/external/claude_cli.py
   - src/orbit/protocol/models.py
-  - src/orbit/tui/settings_pickers.py
 ---
 
 # Workspace levels and web access
@@ -42,9 +41,10 @@ without web, `restricted` is `read` with web and `full` is `shell` with web; `wr
 `read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
 [Kiro's agent configs](kiro-agent-configs.md)).
 
-## Picking them in the TUI
+## Picking them for a session
 
-A model picked with `ctrl+o` applies from the planner's next prompt and keeps its conversation
+A frontend picks them with `UpdateSettings`, the web app with the keys below (see
+[The web app's settings](../web/settings.md)). A model picked with `ctrl+o` applies from the planner's next prompt and keeps its conversation
 (with `default` picked, the planner uses `[roles.planner] model` if the config sets one), as does
 an effort picked with `ctrl+y`; the workspace level picked with `ctrl+l` is what new tasks start
 with in the task editor, keeping their web access. On another conversational role's tab, the three

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Architecture
-description: The packages orbit is made of, how the frontend and the backend meet through the protocol, and the composition root that wires them.
+description: The packages orbit is made of, how a frontend and the backend meet through the protocol, and the composition root that wires them.
 covers:
   - src/orbit/protocol/*.py
   - src/orbit/client/*.py
@@ -17,8 +17,8 @@ covers:
 # Architecture
 
 ```
-orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agent
-(Textual)  ◀──Event────                          ◀──  (agentic loop)
+a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agent
+(web, CLI)  ◀──Event────                          ◀──  (agentic loop)
 ```
 
 - `orbit.protocol`: pydantic models (`Command`s in, `Event`s out), the `Session`
@@ -73,7 +73,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   cut in `orbit.agent.domain.storage`.
   `orbit.tracing.names` writes telemetry's vocabulary once: span, record and event names,
   attribute keys and command outcomes, which every module that records telemetry, in the
-  backend, `orbit.telemetry` and the TUI, takes from it and `orbit.telemetry.metrics` reads; a
+  backend and `orbit.telemetry`, and in a frontend that traces what its user does, as `orbit-tui`
+  does, takes from it and `orbit.telemetry.metrics` reads; a
   contract in `tests/test_contracts.py` fails on an `orbit.` name spelled anywhere else.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only, such as: `join_in_words` joins words as `a, b and c`; `noun` and `counted` make a noun
@@ -104,11 +105,10 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   context into and out of envelopes with the W3C propagator; each gives the CLI the `Gauges` it
   hands the control plane. It knows neither the
   backend nor the frontends.
-- `orbit.tui`: the frontend, the TUI, described in [The frontend's code](frontend.md).
 - `orbit.agent`: the backend, described in [The backend's code](backend.md).
 - `orbit.execution`: how work runs, described in [Execution](execution.md).
 - `orbit.headless`: the frontends without a user interface, which run a job through a control
-  plane from the command line, speaking only the protocol, as the TUI does. `overview_progress`
+  plane from the command line, speaking only the protocol. `overview_progress`
   is Domain: from each event, link state or Ctrl+C, what `orbit overview` sends, the line it
   prints and how it ends, with its exit code. `overview_policy` is Domain too: whether
   `orbit overview`'s options conflict, how it bootstraps the docs bundle given whether the project
@@ -116,7 +116,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   gathers the files git tracks, or outside git looks for `docs/index.md` on disk, asks
   `orbit.protocol`'s `has_bundle`, and exits. `overview_run` is Application: `write_overview`
   carries those decisions out over a `Connection` port, a session's `send` and `events`, which
-  the CLI gives it and the tests fake. It imports neither the backend, the TUI, the CLI nor
+  the CLI gives it and the tests fake. It imports neither the backend, the CLI nor
   `orbit.client`. The same package runs `orbit batch`: `batch_status` is Domain, what `orbit
   batch status` says of the batches; `batch_progress` is Domain too, what `orbit batch` makes of
   the control plane's answers while it greets it and starts, stops, resumes or deletes a batch,
@@ -129,21 +129,22 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `word_confirming`); and `habitat_run` is Application, reading the habitats, building one and
   confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
-  plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
-  hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
-  thread and event loop through
-  `ThreadedSession` (from `orbit.execution.threads`), so neither side's work stalls the other. `orbit serve`
-  plugs them in the same way but hands the `ControlPlane` to `ControlPlaneServer` instead, on the main thread's event loop. `orbit-tui chat --connect` builds no
-  backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
-  loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
-  running `orbit serve` for.
-  It's a module per command (`chat`, `web` for `orbit web` through `web.start_web`, `runner` for `orbit runner` through
+  plugs the external adapters into a `WorkspaceHost` and builds a `ControlPlane` around it.
+  `orbit serve` hands the `ControlPlane` to `ControlPlaneServer`, on the main thread's event
+  loop. `orbit overview`, when no `orbit serve` runs here, builds one in-process (`open_backend`
+  and `run_in_process` in `backend`) and runs it on its own thread and event loop through
+  `ThreadedSession` (from `orbit.execution.threads`), so neither side's work stalls the other;
+  `orbit-tui chat --local`, in the `orbit-tui` repository, builds its in-process backend with
+  the same helpers. A frontend joining a control plane builds no backend: it holds an
+  `orbit.client.WebSocketSession`, as `orbit status`, `orbit web`'s relay and `orbit-tui chat
+  --connect` do.
+  It's a module per command (`web` for `orbit web` through `web.start_web`, `runner` for `orbit runner` through
   `runner.start_runner`, `egress` for `orbit egress` through `egress.start_egress`, `serve`,
   `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, `batch` for the `orbit
   batch` subcommands `init`, `check`, `start`, `status`, `stop`, `resume` and `delete`,
   `habitat` for the `orbit habitat` subcommands `status`, `build` and `confirm`, and
-  `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
-  and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
+  `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for serve
+  and an in-process backend alike, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
   they exit; `joining` how a frontend reaches a control plane, the one it was asked to join or
   the one `discover_control_plane` finds running here, with the token or client certificate it
@@ -151,9 +152,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   it's served; `telemetry` starting the telemetry the user config asks for and stopping it on
   exit; and `runtimes` the runtimes agents run on, by name, and the launchers a workspace's
   enabled roles need, once each executable is found on `PATH` and recent enough; its `__init__` registers the commands on the app. `orbit status` joins a control
-  plane as `orbit-tui chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
+  plane through an `orbit.client.WebSocketSession`, on an event
   loop of its own. `orbit overview` hands `orbit.headless`'s workflow the session of the `orbit
-  serve` that `discover_control_plane` finds, or else of a backend it builds as chat does, on
+  serve` that `discover_control_plane` finds, or else of the backend it builds in-process, on
   its own thread through `ThreadedSession`.
 
 These rules are enforced by `lint-imports` (see `[tool.importlinter]` in `pyproject.toml`, and
@@ -162,7 +163,7 @@ These rules are enforced by `lint-imports` (see `[tool.importlinter]` in `pyproj
 The protocol names configured things, not built-in roles: `SendMessage`, `FireTrigger` and
 `ResetConversation` name the agent or trigger they're for, lane and task-origin names
 (`BusyLane`, `TaskOrigin`) are plain strings, and the names orbit fixes, such as `WORK_LANE` and
-`SUPER_REVIEW`, are constants in `orbit.protocol` that the TUI and the backend both use; the
+`SUPER_REVIEW`, are constants in `orbit.protocol` that every frontend and the backend use; the
 backend refuses a name it doesn't know, naming the valid ones. So new roles and triggers don't
 grow the protocol. The [generic commands plan](../plans/00001-refactor-generic-commands.md)
 records why.

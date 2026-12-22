@@ -18,7 +18,7 @@ task after it, and starts again by itself:
 - when the error says the limit resets, if it says and that's still ahead;
 - else, for a runtime that reports usage, a minute after the reset time the usage monitor last
   fetched for that runtime's limits used up (Claude's usage, for Claude's limit, never another
-  runtime's; see [The usage panel](../sessions/usage-panel.md));
+  runtime's; see [Fetching the usage limits](../sessions/usage-panel.md));
 - or, without one (as with `--no-usage`, before the usage caught up, or on a runtime that reports
   none), after the retry its runtime declares, 15 minutes on Claude and an hour on Kiro, whose
   limits reset monthly, when a limit still reached stops it again at once.

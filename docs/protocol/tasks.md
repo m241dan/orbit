@@ -23,8 +23,8 @@ event it doesn't know, and shows a task as the last `TasksChanged` left it until
 command naming a task there's none of is refused with `unknown`: `No task with id 't9'.`
 
 A task's title is its prompt's first line that isn't blank, stripped, and empty for a blank
-prompt: `extract_title` in `orbit.protocol`, which every place that names a task follows, the
-TUI's task rows, commit subjects, the task-list tools, duplicate checks and notes alike, so a
+prompt: `extract_title` in `orbit.protocol`, which every place that names a task follows,
+commit subjects, the task-list tools, duplicate checks and notes alike, so a
 prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywhere.
 
 - `AddTask(task)` appends `task`, a `TaskSpec` with its `prompt`, `settings`, `role` and

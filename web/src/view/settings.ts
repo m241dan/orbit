@@ -1,6 +1,6 @@
 /**
  * The settings chips in the composer and the settings pickers' rules, ported from
- * `orbit.tui.view.settings`: what the chips say of the role the prompt talks to and the planner's
+ * `orbit_tui.view.settings`: what the chips say of the role the prompt talks to and the planner's
  * depth, what each picker offers and which option it opens on, and the settings or depth each
  * option picks.
  */

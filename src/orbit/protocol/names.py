@@ -76,7 +76,7 @@ KNOWLEDGE_REVIEWERS = (KNOWLEDGE_REVIEWER,)
 docs bundle still says what the code does, reporting findings for the merge pass to file."""
 
 PINNED_ROLE_NAMES = (PLANNER, EXPERIMENTER, CODER, REVIEWER)
-"""The built-in roles with a pinned tab, in the order the TUI's strip shows them; a lens
+"""The built-in roles with a pinned tab, in the order a frontend's tab strip shows them; a lens
 reviewer's agents each get a tab of their own, as other roles' do."""
 
 BUILT_IN_ROLE_NAMES = (

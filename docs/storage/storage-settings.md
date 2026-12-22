@@ -42,7 +42,8 @@ afresh (see [The conversation a session keeps](../sessions/event-log.md)).
 ## Invalid settings
 
 An unknown key in `[storage]`, or a value that isn't a whole number of 0 or more, stops
-`orbit-tui chat` with status 2 and a message naming the file and the key; other tables are ignored,
+whichever orbit starts the backend, such as `orbit serve`, with status 2 and a message naming
+the file and the key; other tables are ignored,
 for later orbits' settings.
 
 The [event log plan](../plans/00008-feature-event-log.md) records why the limits are what they

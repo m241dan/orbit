@@ -6,15 +6,15 @@ covers:
   - src/orbit/telemetry/otel.py
   - src/orbit/telemetry/exporters.py
   - src/orbit/telemetry/run.py
-  - src/orbit/tui/warning_capture.py
   - src/orbit/cli/telemetry.py
 ---
 
 # Exporting and warnings
 
 Every span is kept: there's no sampling. Spans describe the orbit that made them with
-`service.name`, `service.version`, `service.namespace` (`orbit-serve`, or `orbit-chat` for a chat,
-running its own control plane or joining one), `service.instance.id`, new each start, and
+`service.name`, `service.version`, `service.namespace` (`orbit-serve` for `orbit serve`; a
+frontend that starts telemetry of its own gives its own, as orbit-tui gives `orbit-chat`),
+`service.instance.id`, new each start, and
 `host.name`, as do metrics and log records.
 
 ## Log records
@@ -39,7 +39,7 @@ large. `prepare_record` in `orbit.tracing.redaction` decides this (see
 ## Sending and flushing
 
 Spans and log records are batched and sent in the background, and metrics every
-`metrics_interval_s`; when `orbit-tui chat` closes, or `orbit serve` stops gracefully, orbit waits at
+`metrics_interval_s`; when `orbit serve` stops gracefully, orbit waits at
 most 5 seconds for the spans, metrics and log records not yet sent, side by side, then logs one
 warning naming how many spans it dropped, such as `Telemetry dropped 3 spans it couldn't export.`,
 and one naming how many log records, such as `Telemetry dropped 2 log records it couldn't
@@ -50,17 +50,10 @@ they'd be.
 ## Warnings
 
 `orbit serve` logs warnings, from orbit and OpenTelemetry alike (an unreachable collector, say, or
-a span file that can't be written), to stderr. `orbit-tui chat` keeps them off the screen while the TUI
-runs, showing each kind (the same logger and message) once per run as a transcript note (`⚠
-Telemetry: …` for telemetry's), and prints every one to stderr, in order, after it closes, followed
-by the dropped spans' warning. Orbit's unexpected errors are printed after it closes with their
-tracebacks; those the conversation already shows aren't noted again, while the rest, such as a
-failure flagging a workspace served or not as orbit cleans up after another, are noted like any
-warning.
+a span file that can't be written), to stderr.
 
 With a log pipeline (`otlp` or `file`, and `content_logs` on), orbit's own warnings and errors are
-also sent as `orbit.log` log records, by `orbit serve` and `orbit-tui chat` alike, while still showing
-where they do above; OpenTelemetry's never are (see [Content logs](content-logs.md)).
+also sent as `orbit.log` log records, while still showing on stderr; OpenTelemetry's never are (see [Content logs](content-logs.md)).
 
 The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the
 [agent-analysis telemetry plan](../plans/00058-feature-agent-analysis-telemetry.md) record the

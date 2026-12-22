@@ -44,7 +44,7 @@ place. `ctrl+b` hides the sidebar, the centre taking its width (see
 [Hiding the sidebar](task-list.md#hiding-the-sidebar)), but the open detail pane shows even then.
 While the batch page or the reports page shows, the right panel is hidden, sidebar or inspector,
 the page taking its width (decision 48).
-The [disconnected page](connection.md#differences-from-the-tui) shows alone, centred under the
+The [disconnected page](connection.md#disconnecting) shows alone, centred under the
 brand, without the columns, as the page does before `/config.json` is read.
 
 ## The nav
@@ -106,7 +106,7 @@ The nav collapses to a 56px rail of icons, as the redesign's Flow mockups draw i
 [the web UI tweaks](../plans/00066-feature-web-ui-tweaks.md)), the centre taking the width. The
 button at the nav's top, `Collapse nav`, beside the connection pill, collapses it, and the
 rail's, `Expand nav`, at its top, shows it in full again; so does `alt+b`, a key of the web app's
-own (see [Differences from the TUI](keys.md#differences-from-the-tui)), anywhere no picker or
+own (see [The web app's keys](keys.md)), anywhere no picker or
 modal is open, not while typing. Top down, the rail holds the logo; the open workspace's 34px
 badge of its initials, or `+` before one is open, opening the workspace picker as the switcher
 does; Sessions, opening the session picker as `ctrl+p` does; Batches, opening the workspace

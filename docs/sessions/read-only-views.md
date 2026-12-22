@@ -6,7 +6,6 @@ covers:
   - src/orbit/agent/application/views.py
   - src/orbit/agent/application/session_state.py
   - src/orbit/agent/domain/activity.py
-  - src/orbit/tui/view/sessions.py
 ---
 
 # Read-only views
@@ -16,7 +15,7 @@ runs its work; a frontend attaches to a session to view it, and any frontend can
 workspace's sessions. Viewers arriving or leaving never change a session's running state, and
 creating or attaching to a session never starts work. Switching what the workspace runs is an
 explicit act, allowed only while the active session is idle (see
-[The session picker](session-picker.md)). A session is idle while no task run, task in a lane of
+[Picking and switching sessions](session-picker.md#switching)). A session is idle while no task run, task in a lane of
 its own, review or conversational role's turn is in progress; a named set's run doesn't count as
 running, as it runs on the base commit rather than in a session, so it never keeps you from
 switching.
@@ -24,7 +23,7 @@ switching.
 ## What a view shows and allows
 
 A read-only view shows the session as it was last saved, with its conversation's last events. You
-can browse it, rename or delete it from the picker and page back through its history, but anything
+can browse it, rename or delete it and page back through its history, but anything
 that would change it or run work, such as a prompt, `ctrl+r` or editing a task, is refused with an
 error naming the active session and how to switch. In the protocol, a connection viewing a session
 that isn't the active one may attach, activate a session, start one, page through history, rename
@@ -37,7 +36,8 @@ sent while disconnected.
 
 ## The line above the prompt
 
-While you view one, the line above the prompt says what the active session is doing:
+While you view one, a line above the prompt says what the active session is doing, in the web app
+a banner over the composer (see [The web app's panels](../web/panels.md#pauses-and-waits)):
 
 - `viewing <name>; <active> is running <what> (enter to switch when it's idle)` while it runs
   work, where `<what>` names it (`a task`, `the review of a task`, `the planner`, joined when

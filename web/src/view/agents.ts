@@ -1,5 +1,5 @@
 /**
- * The agents pane's rows and subtitle, ported from `orbit.tui.view.agents`: the agents running
+ * The agents pane's rows and subtitle, ported from `orbit_tui.view.agents`: the agents running
  * now, what each is doing and has cost, kept current by the Snapshot and the agent events, and
  * whether review is paused.
  */

@@ -18,9 +18,9 @@
 - [Keeping the CA's key offline](ca-key-offline.md): moving `ca-key.pem` off the server.
 - [Certificates with openssl](openssl.md): making them all by hand.
 - [TLS and connection errors](connection-errors.md): every message, and its fix.
-- [Connecting](connecting.md): `orbit-tui chat --connect`, and reconnecting.
-- [Finding the server](finding-the-server.md): how a chat finds the `orbit serve` running here,
-  and `--local`.
+- [Connecting](connecting.md): `--connect`, what a frontend verifies, and reconnecting.
+- [Finding the server](finding-the-server.md): how a frontend finds the `orbit serve` running
+  here, and what it does with none.
 - [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.
 - [Running orbit web](orbit-web.md): the web app's relay to an `orbit serve`, its flags, its
   `Host` and `Origin` rules, its close codes, and the SSH tunnel to it.
@@ -28,7 +28,7 @@
 - [Two machines](two-machines.md): a server and a laptop, end to end.
 - [Hosting in a container](container.md): `deploy/Containerfile`, `deploy/compose.yaml` and
   `deploy/setup.sh`, behind nginx on loopback, your projects folder, importing your sessions,
-  logging Claude in, connecting the TUI on the server or over SSH, and what it protects.
+  logging Claude in, connecting a terminal client on the server or over SSH, and what it protects.
 - [Running the stack on podman](podman.md): rootless podman and podman-compose, what they do
   differently, reboots, and Ubuntu's AppArmor profile for pasta.
 - [The container smoke test](smoke-test.md): `deploy/smoke.sh`.

@@ -1,5 +1,5 @@
 /**
- * The workspace picker's wording and rules, ported from `orbit.tui.view.workspaces`: the rows it
+ * The workspace picker's wording and rules, ported from `orbit_tui.view.workspaces`: the rows it
  * lists and what each says, the clones under way, what adding a path or URL sends, what removing
  * a workspace asks and sends, the picker's hints, and the conversation window's title.
  */
@@ -202,7 +202,7 @@ export type WorkspaceRow<Entry> =
 export const START_ROW_KEY = "start batch";
 
 /**
- * The rows the picker lists, as `orbit.tui.view.workspaces.workspace_rows` orders them: the
+ * The rows the picker lists, as `orbit_tui.view.workspaces.workspace_rows` orders them: the
  * `workspaces` served, then the clones `cloning`, then the `batches`, then starting a batch from a
  * file, then adding a path or URL. The web app runs in no repository, so `Add <path>` is never
  * offered.

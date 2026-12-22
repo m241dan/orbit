@@ -20,8 +20,7 @@ covers:
 # Batches in the web app
 
 The web app shows the batches an `orbit serve` keeps (see [Running
-batches](../batches/running-batches.md)) as the TUI's [batch view](../batches/batch-view.md)
-does, in its words. It keeps them from `Catalog.batches` and follows `BatchChanged` and
+batches](../batches/running-batches.md)). It keeps them from `Catalog.batches` and follows `BatchChanged` and
 `BatchDeleted` (see [Batches](../protocol/batches.md)): a batch changed replaces the one of its
 name in place, a new one goes last, and a batch deleted goes, the others keeping their order.
 It starts a batch from a batch file and its repository list chosen in the browser (see [Starting
@@ -40,7 +39,7 @@ Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck
 After its name come its state (`running`, `stopped` or `finished`), how many of its repositories
 are `done`, then how many are running (`running` or `cloning`), `waiting`, `stuck` and `failed`,
 each left out while it's zero. Unlike the batch page's `Waiting` card, the line doesn't count
-`queued` repositories as waiting: it words a batch as the TUI's line does, and its done count
+`queued` repositories as waiting: its done count
 already says how many are left. While a batch exists, the workspaces it holds are left out of the
 list: each of its repositories' once served, and its hub's, the workspace at its `hub` path.
 Deleting the batch brings them back.
@@ -79,7 +78,7 @@ rules shows its problems as `orbit batch check` words them, such as `error: Stag
 say when its goal is met.`; a batch that checks out shows `Batch bug-sweep: 2 repositories, 1
 stage.` The browser's files say nothing of where they are on the server's host, so an entry that's
 a relative path or starts with `~` is refused here, `error: ../app: give an absolute path on the
-server's host or a URL`, where the TUI and `orbit batch start` would make it absolute from the
+server's host or a URL`, where `orbit batch start` makes it absolute from the
 list's directory. Absolute paths and URLs go as they are; the hub is left to the server, which
 refuses one that isn't absolute.
 
@@ -147,7 +146,7 @@ one, such as one `queued`, nothing is sent and the line under the table says `No
 
 ## Stopping, resuming and deleting
 
-The keys, and the buttons in the page's head, act on the batch as the TUI's do:
+The keys, and the buttons in the page's head, act on the batch:
 
 | Key | Button | Does | While the batch is |
 |---|---|---|---|
@@ -167,13 +166,11 @@ running batch (`Stop the batch first.`), shows under the table until the next ch
 Every tab of the app, whatever it shows, shows a toast in the page's corner when `BatchFinished`
 comes: `Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.`, as `orbit.css`'s toast with a
 status icon of its tone (`TOAST_LOOKS`): a done tick as news when none is stuck or failed, and a
-failed mark as a warning otherwise. It goes on a click, or after five seconds, as long as
-the TUI keeps it; several stack, oldest first. The web app rings no bell.
+failed mark as a warning otherwise. It goes on a click, or after five seconds; several stack, oldest first. The web app rings no bell.
 
 ## The code
 
-The wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`, the batch
-rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`, are pure functions in
+The wording and rules, `orbit.protocol.batches`' among them, are pure functions in
 `web/src/view/batches.ts`: `wordBatch`, `wordBatchMeta`, `nameRepo`, `wordStage`,
 `wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `listRepoChips`,
 `filterRepos`, `wordNoMatch`, `findBatchedWorkspaces`, `findBatchSession`,

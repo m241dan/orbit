@@ -35,8 +35,8 @@ which closes every connection and exits with status 0.
 ## Flags
 
 - `--connect URL`, `--remote NAME`, `--token-file`, `--ca`, `--cert`, `--key`, `--config-dir` and
-  `--state-dir` join a control plane as `orbit-tui chat` does ([Connecting](connecting.md),
-  [Named remotes](remotes.md)), refusing the same combinations with the same messages and
+  `--state-dir` join a control plane as any frontend does ([Connecting](connecting.md),
+  [Named remotes](remotes.md)), refusing these combinations with
   status 2: `--connect` with `--remote`, a URL other than `ws://` or `wss://`, `--cert` and
   `--key` with `--token-file`, `--state-dir` with a target, and a `ws://` URL beyond loopback.
 - `--listen HOST:PORT`, default `127.0.0.1:8433`, `[::1]:8433` for IPv6; port 0 lets the system
@@ -49,10 +49,9 @@ which closes every connection and exits with status 0.
 ## Finding the server
 
 With neither `--connect` nor `--remote`, it looks for the `orbit serve` running on its state
-directory as `orbit-tui chat` does ([Finding the server](finding-the-server.md)), with the same exits
+directory ([Finding the server](finding-the-server.md)), with the exits it gives
 for a token that can't be read or is refused, a refused handshake and a missing local client
-certificate, except that a refused token's message doesn't offer `--local`, which `orbit web`
-doesn't take. With none found it exits with status 2: `No orbit serve is running here; start one,
+certificate; a refused token's message says to give it the token `orbit serve` uses. With none found it exits with status 2: `No orbit serve is running here; start one,
 or pass --connect or --remote.` That covers `--token-file`, `--ca`, `--cert` and `--key` given
 with nothing to join too.
 
@@ -92,14 +91,14 @@ container behind nginx (see
 When the control plane can't be joined, it closes the browser's WebSocket with a code of its own:
 
 - **4401**: the control plane turned the token away, or the token file can't be read; the reason
-  is the message `orbit-tui chat` shows, cut to fit.
+  is the message of [TLS and connection errors](connection-errors.md), cut to fit.
 - **4403**: the connection can't be made safely as asked, and retrying would fail the same way;
   the reason is the message of [TLS and connection errors](connection-errors.md), cut to fit.
 
 A close frame's reason holds at most 123 bytes, and most of these messages are longer once their
 path or URL is filled in, so the relay cuts them to fit, ending in `…`. The browser gets the
-message's opening sentence; the fix it goes on to give is often lost, while `orbit-tui chat` with
-the same flags shows it in full.
+message's opening sentence; the fix it goes on to give is often lost, while `orbit status` with
+the same flags prints it in full.
 - **4502**: the control plane couldn't be reached, or its WebSocket ended without a close frame;
   the reason is `control plane unreachable`.
 

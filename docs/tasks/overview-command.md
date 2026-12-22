@@ -18,12 +18,12 @@ cd ~/code/project && orbit overview
 ```
 
 It works on the project in the current directory, or the one `--workspace` (`-C`) names, its git
-repository's top level inside one, and takes `--state-dir` and `--config-dir` as `orbit-tui chat`
+repository's top level inside one, and takes `--state-dir` and `--config-dir` as `orbit serve`
 does.
 
 ## Where it runs
 
-When an `orbit serve` is running for this account, found as `orbit-tui chat` finds it (see [Finding
+When an `orbit serve` is running for this account, found on its state directory (see [Finding
 the server](../serving/finding-the-server.md)), `orbit overview` hands the work to it: it joins
 it as a frontend, greeting it as `orbit-overview`, attaches to the open session of the workspace
 at the project's path, and acts there. It starts no run of its own there: the overview writer's
@@ -41,7 +41,7 @@ from the snapshot's `read_only`, which a takeover under way or finished since le
 trigger accepted as handled with no writer's task fails with `Orbit queued no overview-writer
 task.`
 
-Otherwise it runs orbit itself, in-process, as `orbit-tui chat` does, in a new session named
+Otherwise it runs orbit itself, in-process, in a new session named
 `overview`, kept in the store like any session, and with reviews off, since the command exits
 once the work lands. It starts the run the writer's task waits in, as `RunTasks` does. Outside a
 git repository there's no worktree, so the writer writes `docs/overview.html` in place and

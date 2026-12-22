@@ -1,6 +1,6 @@
 /**
- * The batches' wording and rules, ported from `orbit.protocol.batches`, `orbit.tui.view.batches`,
- * the batch rows of `orbit.tui.view.workspaces` and `orbit.tui.view.batch_end`: a batch's row, its
+ * The batches' wording and rules, ported from `orbit.protocol.batches`, `orbit_tui.view.batches`,
+ * the batch rows of `orbit_tui.view.workspaces` and `orbit_tui.view.batch_end`: a batch's row, its
  * page's counts and its repositories' cells, the workspaces the batches hold, which acts apply to
  * a batch, what stopping it now and deleting it ask, the batch session a repository's row opens,
  * and the toast a batch finishing shows.

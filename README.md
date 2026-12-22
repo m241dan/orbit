@@ -10,13 +10,15 @@ Install orbit once, from a clone or straight from git, and use it on any project
 
 ```sh
 uv tool install /path/to/orbit        # or: uv tool install git+<repository-url>
-cd ~/code/project && orbit-tui chat       # work on the project you're in
-orbit-tui chat -C ~/code/other            # or point it at another one
+orbit serve --add ~/code/project      # serve a project
+orbit serve --add ~/code/other        # or several, each added once
 ```
 
-`-C`/`--workspace` names the project (the current directory by default). Inside a git repository,
-orbit works from its top level, so a subdirectory picks the whole repository; the conversation
-notes the workspace at startup. Each project brings its own verification steps, setup,
+`orbit serve` runs orbit's backend, and you work with it through a frontend: the web app, which
+`orbit web` serves to a browser (see [Running orbit web](docs/serving/orbit-web.md)), or the
+terminal frontend, `orbit-tui chat`, from the `orbit-tui` repository. `--add` names a project's
+directory. Inside a git repository,
+orbit works from its top level, so a subdirectory picks the whole repository. Each project brings its own verification steps, setup,
 roles and limits in its `.orbit/config.toml` (see [Verification steps](docs/verification/steps.md) and
 [`.orbit/config.toml`](docs/configuration/project-config.md)); without one, nothing is verified and
 no setup runs. `orbit init` starts one with every setting commented out at its default (see
@@ -28,7 +30,7 @@ no setup runs. `orbit init` starts one with every setting commented out at its d
 
 Every agent and every check runs in a container, the repository's habitat, which orbit builds
 and starts through `orbit runner`, the one process that talks to Podman (see
-[Habitats](docs/habitats/index.md)). `orbit-tui chat`, `orbit serve` and `orbit overview` ask the
+[Habitats](docs/habitats/index.md)). `orbit serve` and `orbit overview` ask the
 runner at `[habitats] runner` in your own `config.toml` (by default
 `unix:///run/orbit/runner.sock`) first, and refuse to start when none answers there. The
 [compose stack](#deploying-with-podman-compose) runs one for you. Installed on your own machine,
@@ -60,19 +62,21 @@ uv run pre-commit install
 ## Quick start
 
 ```sh
-cd ~/code/project && orbit-tui chat
+orbit serve --add ~/code/project
+orbit web        # in another terminal, from a clone with the web app built; then open the URL it prints
 ```
 
-Orbit opens on the project you're in, with the planner. Press `i` to type in the prompt, tell the
+Pick the project and a session, and orbit opens on it, with the planner. Press `i` to type in the prompt, tell the
 planner what you want built and press `enter`: it asks what it needs to know, then proposes small
 tasks as drafts in the task list (see [The planner](docs/planning/planner.md)). Read them, edit
 them or accept them (`h`/`j`/`k`/`l` select the task list, `enter` activates it and `a` accepts a draft),
 then press `ctrl+r` to let the tasks run: each is done by a coder agent in the project's habitat,
 checked by the project's verification steps, and landed on your branch once it passes (see
-[Tasks](docs/tasks/index.md)). `ctrl+s` stops the run, and `ctrl+c` quits; every key is in
-Keys, and every command in The command line.
+[Tasks](docs/tasks/index.md)). `ctrl+s` stops the run; every key is in
+[The web app's keys](docs/web/keys.md). The terminal frontend, `orbit-tui chat`, works the same
+way from a terminal.
 
-To write or update the project's interactive HTML overview, `docs/overview.html`, without the TUI:
+To write or update the project's interactive HTML overview, `docs/overview.html`, from the command line:
 
 ```sh
 cd ~/code/project && orbit overview
@@ -120,7 +124,7 @@ git clone <repository-url> orbit && cd orbit/deploy
 `setup.sh` writes `deploy/.env` (your user and group ids, and `ORBIT_PROJECTS`, the folder of
 projects orbit may serve, `~/orbit-projects`, which it makes), `deploy/grafana.env` (a random
 Grafana admin password) and `deploy/orbit-config/config.toml` (TLS on port 7433, telemetry to the
-collector, and the TUI's remote, from `config.example.toml`), all readable by you alone. It
+collector, and the remote `local` a client such as orbit-tui joins by, from `config.example.toml`), all readable by you alone. It
 also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
 and orbit can write your projects. Then it builds the images, starts the runner, which runs every
 agent and check in a Podman of its own, makes a CA and the server's certificate in
@@ -190,9 +194,9 @@ It prints a URL and waits at `Paste code here if prompted >`: open the URL on yo
 sign in, and paste the code back. Or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...`
 from `claude setup-token`, in `deploy/.env`, and run `podman-compose up -d` again.
 
-### 5. Connect with the TUI, and add your projects
+### 5. Connect with orbit-tui, and add your projects
 
-On the server, the TUI runs from a checkout of `orbit-tui`, joining orbit through nginx on
+On the server, the terminal frontend runs from a checkout of `orbit-tui`, joining orbit through nginx on
 loopback, from `deploy/`:
 
 ```sh
@@ -213,8 +217,9 @@ orbit-tui chat --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pe
 or name them in a remote (see [Two machines](docs/serving/two-machines.md)). orbit on your machine
 needs only the install below (see [Install](#install)).
 
-Add each project once, on the server: run the TUI on it and pick `Add <path>`, the first row of
-the workspace picker. The stack remembers it from then on, and its sessions re-attach if you
+Add each project once, on the server: run `orbit-tui chat` on it and pick `Add <path>`, the first row of
+its workspace picker, or add it from the web app's explorer (see
+[The web app's pickers](docs/web/pickers.md#adding-workspaces)). The stack remembers it from then on, and its sessions re-attach if you
 imported them:
 
 ```sh
@@ -229,8 +234,7 @@ http://localhost:8433/:
 ssh -L 8433:127.0.0.1:8433 server      # or add -L 8433:127.0.0.1:8433 to the tunnel above
 ```
 
-It has no login, so anyone who reaches that port on the server drives orbit, as with the TUI
-there. After updating orbit, rebuild both, so the web app speaks the protocol orbit does:
+It has no login, so anyone who reaches that port on the server drives orbit. After updating orbit, rebuild both, so the web app speaks the protocol orbit does:
 `podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web` (see
 [Hosting in a container](docs/serving/container.md#connecting-from-a-browser)).
 
@@ -314,8 +318,7 @@ differences, reboots and Ubuntu's `podman-compose down` error, and
   check runs in, and `orbit runner`, the one process that talks to Podman.
 - [Storage](docs/storage/index.md): where orbit keeps things, the SQLite store, backing it up and
   forgetting a workspace, and storage failures.
-- The TUI: the conversation window, the task list, the prompt, the sidebar,
-  the keys and the command line.
+- The terminal frontend, `orbit-tui`, has its own repository and docs.
 - [The orbit protocol](docs/protocol/index.md): how a frontend talks to orbit's backend: envelopes,
   the handshake, every command and event, the wire format, the transport and the codes.
 - [Telemetry](docs/telemetry/index.md): turning it on, the exporters, the spans orbit records and

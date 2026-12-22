@@ -119,9 +119,10 @@ agent slice's tools on it. Claude Code gets its token, `ENABLE_TOOL_SEARCH`,
 
 ## In the agents pane
 
-While a turn runs in a container, the agent's row in the agents pane, in the TUI and the web app,
+While a turn runs in a container, the agent's row in the web app's agents pane (see
+[The agents pane](../web/agents-pane.md))
 names it by the first twelve characters of its id and of its image's digest:
-`agent-1 coder · task 4 · working · container 0123456789ab from sha256:5a1ce0123456`. The turn's
+`coder · task 4 · working · container 0123456789ab from sha256:5a1ce0123456`. The turn's
 `TurnStarted` carries it as `container`, and a `Snapshot`'s `RunningAgent` too, while the turn
 runs; its `TurnFinished` clears it (see
 [Turns and agent runs](../protocol/turns-and-agent-runs.md)).

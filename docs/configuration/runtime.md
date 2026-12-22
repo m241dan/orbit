@@ -16,17 +16,17 @@ A role's `runtime` is the runtime its agents run on. This version of orbit knows
 (Kiro, the `kiro-cli` CLI; see [Running agents on Kiro](../runtimes/kiro.md));
 any other value is refused, naming the role: `roles.coder.runtime = "nope": this version of orbit
 knows the runtimes claude, kiro.`. Your `config.toml` can set it for every role or for one (see
-[Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit-tui chat`
-or `orbit serve` sets it for a run.
+[Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit serve`
+sets it for a run.
 
 ## A run's runtime
 
-A run's `--runtime NAME`, on `orbit-tui chat` or `orbit serve`, is the runtime of every role that
+A run's `--runtime NAME`, on `orbit serve`, is the runtime of every role that
 doesn't name its own, in the project's `.orbit/config.toml` or in a `[roles.<name>]` of yours: it
 wins over orbit's `claude` and your `[roles]` `runtime`, but a role's own runtime wins over it, so
 a project that puts one role on a runtime keeps it there. A name this version of orbit doesn't
 know stops it with status 2, naming those it does (`--runtime nope: this version of orbit knows
-the runtimes claude, kiro.`). `orbit-tui chat` joining an `orbit serve` refuses it, as the server's
+the runtimes claude, kiro.`). A frontend joining an `orbit serve` sets none, as the server's
 runs take their runtime from `orbit serve`'s.
 
 ## Finding the runtimes

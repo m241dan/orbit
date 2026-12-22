@@ -72,6 +72,6 @@ reads the planner's role again, publishes `PlannerDepthChanged` after `Conversat
 refused where `UpdateSettings` is, and set, like the planner's settings, while the planner is
 disabled. Both were added to version 3. `autonomous`, at which the planner asks nothing, applies
 its own recommendation to every decision it would have asked and proceeds to propose, is for
-orbit's own headless runs; the TUI's depth picker doesn't offer it. `auto`, at which the planner
+orbit's own headless runs; the web app's depth picker leaves it out. `auto`, at which the planner
 asks at most for the goal's definition of done and proposes in phases, is offered (see
 [The auto depth](../planning/auto-depth.md)).

@@ -1,5 +1,5 @@
 /**
- * What the session spent, by window, ported from `orbit.tui.view.spend`: the conversation's
+ * What the session spent, by window, ported from `orbit_tui.view.spend`: the conversation's
  * corner, the session's total, and the breakdown by role.
  */
 

@@ -1,6 +1,6 @@
 /**
- * The storage halt's modal, as `orbit.tui.storage_halt.StorageHaltScreen` and
- * `orbit.tui.view.storage.StorageHalt` drive it: trying again with `ResumeStorage`, scrolling a
+ * The storage halt's modal, as `orbit_tui.storage_halt.StorageHaltScreen` and
+ * `orbit_tui.view.storage.StorageHalt` drive it: trying again with `ResumeStorage`, scrolling a
  * long explanation, and closing it.
  */
 

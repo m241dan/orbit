@@ -7,7 +7,6 @@ covers:
   - src/orbit/agent/domain/autopilot.py
   - src/orbit/agent/application/autopilot.py
   - src/orbit/agent/application/session_state.py
-  - src/orbit/tui/view/auto_end.py
 ---
 
 # The auto depth
@@ -38,7 +37,7 @@ At `auto` the planner:
 ## Accepting and running its drafts
 
 When a planner turn you prompted ends, orbit acts on the drafts it proposed in that turn, once,
-in the backend, however many TUIs view the session, if the depth in effect then is `auto`:
+in the backend, however many frontends view the session, if the depth in effect then is `auto`:
 
 - A turn that completed has its drafts accepted, those still drafts: one you accepted, edited or
   removed during the turn is skipped, and drafts from earlier turns stay drafts, so a depth
@@ -202,19 +201,12 @@ The cap, `PHASE_CAP`, is in `orbit.agent.domain.autopilot`.
 
 ### Telling you
 
-Every TUI viewing the session, read-only ones included, takes `AutoEnded` in beside the notice:
-it shows a toast and rings the terminal bell once. A goal done shows `Auto: the goal is done
-after 3 phases.` with the summary on the next line, as news; a stop shows a warning:
-
-- `phase_cap`: `Auto stopped after 10 phases; send a message to carry on.`
-- `nothing_landed`: `Auto stopped: a phase landed nothing.`
-- `planned_nothing`: `Auto stopped: the planner planned nothing more.`
-
-A stop a newer backend names that the TUI doesn't know shows `Auto stopped.` The wording is
-`word_auto_ended` in `orbit.tui.view.auto_end`; the event router asks the app for the toast and
-the bell through its hooks. The app shows every toast, warnings included, as plain text, never
-as Textual markup, so a summary's brackets show as written and can't add links or actions. A TUI viewing another session gets neither, as the backend sends
-`AutoEnded` only to the connections viewing the session.
+The backend sends `AutoEnded` beside the notice to every connection viewing the session,
+read-only ones included, and to no other. The notice is what the web app shows, in the
+conversation; it accepts `AutoEnded` and takes no action on it. A frontend may tell its user
+more from `AutoEnded`, as orbit-tui does with a toast wording the outcome: a goal done with its
+summary, or a stop by its outcome, `phase_cap`, `nothing_landed` or `planned_nothing`, or one a
+newer backend names.
 
 ## Switching sessions and quitting
 

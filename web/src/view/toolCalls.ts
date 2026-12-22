@@ -1,6 +1,6 @@
 /**
  * Tool calls and agents' requests to orbit, summed up in a line, ported from
- * `orbit.tui.view.tool_calls`: what names a call, how it went, and what its result did.
+ * `orbit_tui.view.tool_calls`: what names a call, how it went, and what its result did.
  */
 
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";

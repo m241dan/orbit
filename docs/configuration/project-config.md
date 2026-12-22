@@ -89,11 +89,11 @@ its owner rather than being applied, so by default two apply and the third escal
 
 ## Reading it
 
-`orbit-tui chat` reads `.orbit/config.toml` at startup, and `orbit serve` at startup and as a frontend
-adds a workspace; each refuses an invalid one, naming each problem by its key, with list entries
+`orbit serve` reads `.orbit/config.toml` at startup and as a frontend
+adds a workspace, and an orbit running its backend in-process at startup; each refuses an invalid one, naming each problem by its key, with list entries
 counted from 1 as in `orbit config show` (for example `roles.coder.tools.workspace: Input should be
 'none', 'read', 'write' or 'shell'`, or `verification.steps.1.command: Field required` for a first
-step without a command). An invalid one stops `orbit-tui chat` with status 2, and makes a workspace
+step without a command). An invalid one stops an orbit running its backend in-process with status 2, and makes a workspace
 `orbit serve` can't open. Resetting the planner reads its role again (see
 [Resetting the planner](../planning/resetting.md)), and a landed change to the steps, sets, setup
 and triggers applies from the next task on (see

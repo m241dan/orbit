@@ -1,5 +1,5 @@
 """A batch: one staged goal run across many repositories, as a batch file says it, and the rules
-about the batch alone that the CLI, the server and the TUI all check it by.
+about the batch alone that the CLI, the server and the frontends all check it by.
 
 A batch file is TOML naming the batch, its repository list (a file of one path or URL per line),
 how many repositories run at once, an optional hub, and its ordered stages. The CLI reads both
@@ -289,8 +289,8 @@ def drop_batch(kept: Sequence[BatchSummary], name: str) -> tuple[BatchSummary, .
 
 
 def word_batch_parts(batch: BatchSummary) -> tuple[str, ...]:
-    """The parts of ``batch``'s line after its name, as ``orbit batch status`` and the TUI say
-    them: its state, how many of its repositories are done, then how many are running, waiting,
+    """The parts of ``batch``'s line after its name, as ``orbit batch status`` and a frontend
+    say them: its state, how many of its repositories are done, then how many are running, waiting,
     stuck and failed, each only if any are, such as ``running``, ``37/100 done``,
     ``4 running``, ``2 stuck``."""
     states = Counter(progress.state for progress in batch.repos)
@@ -303,7 +303,7 @@ def word_batch_parts(batch: BatchSummary) -> tuple[str, ...]:
 
 
 def word_repo_parts(progress: RepoProgress, stages: Sequence[StageSpec]) -> tuple[str, ...]:
-    """The parts of a repository's line after its name, as ``orbit batch status`` and the TUI
+    """The parts of a repository's line after its name, as ``orbit batch status`` and a frontend
     say them for a batch with ``stages``, as ``progress`` says: its stage, its state with its
     reason, and its run's phase once it has one, such as ``stage 2/4 Find bugs``, ``running``,
     ``phase 3``."""

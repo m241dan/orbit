@@ -1,5 +1,5 @@
 /**
- * How what's spent reads, ported from `orbit.tui.view.usage` and `orbit.tui.view.common`'s
+ * How what's spent reads, ported from `orbit_tui.view.usage` and `orbit_tui.view.common`'s
  * `token_text`: tokens and cost, shortly.
  */
 

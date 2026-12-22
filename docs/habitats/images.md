@@ -33,8 +33,8 @@ As `orbit serve` starts, once it has pruned its previous run's containers
 `registries.conf.d` drop-in for the runner's Podman, with the functions of
 `orbit.agent.domain.registries_conf`. It sends the runner not the drop-in but its plan,
 `build_registry_plan`: each registry's mirrors and, in `mirrors-only`, the registries blocked, in a
-`configure_registries` request (see [The runner](runner.md#the-wire)). An in-process `orbit
-chat` holding its workspace's lock does the same; one reading a workspace whose lock another
+`configure_registries` request (see [The runner](runner.md#the-wire)). An orbit
+running its backend in-process and holding its workspace's lock does the same; one reading a workspace whose lock another
 orbit holds neither prunes nor sends it. Both commands build these parts with one rule,
 `build_habitat_parts` in `orbit.agent.application.habitat_parts`, from the runtime, the plan
 and a `LockHold` (`held` or `read`). The runner checks every name in it, renders

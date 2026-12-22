@@ -10,7 +10,6 @@ covers:
   - src/orbit/agent/domain/memory.py
   - src/orbit/agent/external/meminfo.py
   - src/orbit/agent/domain/server.py
-  - src/orbit/tui/view/common.py
 ---
 
 # Taking turns
@@ -20,8 +19,8 @@ covers:
 roles have `workspace = "worktree"`, the coder's among the built-in roles, run at once across every
 workspace the server serves: tasks and fixes alike. Reviews, super reviews, the
 planner and tasks of roles working elsewhere don't count and never wait, and a run stopped at the
-usage limit or an API outage holds no slot until it starts again (see [Pauses](pauses.md)). A local
-`orbit-tui chat` serves one workspace and has no cap.
+usage limit or an API outage holds no slot until it starts again (see [Pauses](pauses.md)). An
+orbit running its backend in-process, as `orbit overview` may, serves one workspace and has no cap.
 
 ## The line
 
@@ -39,11 +38,13 @@ put ahead of the one it waited for.
 ## Showing the wait
 
 The session's state says where a waiting run is in line (`waiting_for_coder`, see
-[Session state](../protocol/session-state.md)), which the session picker, the line above the
-prompt of a session viewed read-only, the task list and the workspace picker show (`waiting for a
-coder: 2nd in line`, `⏳ waiting: 4 coders busy`, `waiting: 2nd`). On the task list, the task about
-to run says so after its settings, with how many coders hold the slots: `⏳ waiting: 3 coders busy`,
-or `⏳ waiting for a coder` if that isn't known; it goes once the task gets a coder.
+[Session state](../protocol/session-state.md)), which a frontend shows: in the web app, the
+session picker, the banner over the composer of a session viewed read-only, the task list and the
+workspace picker (`waiting for a coder: 2nd in line`, `waiting: 4 coders busy`, `waiting: 2nd`;
+see [The web app's pickers](../web/pickers.md) and
+[The web app's panels](../web/panels.md#pauses-and-waits)). On its task list, the task about
+to run says so after its settings, with how many coders hold the slots: `waiting: 3 coders busy`,
+or `waiting for a coder` if that isn't known; it goes once the task gets a coder.
 
 ## Check runs
 
@@ -52,16 +53,16 @@ go at once across every workspace the server serves: a task's verification, an a
 `run_check` call and a check-set run each count as one, from its setup step, if
 any, to its last step, and give the slot back however they end. Others wait in a line of their
 own, first come, first served, across workspaces. A task keeps its coder's slot while its checks
-wait for one. A local `orbit-tui chat` has no cap.
+wait for one. An orbit running its backend in-process has no cap.
 
 Of a session's tasks, only a task's verification and a work-lane agent's `run_check` wait for a
 check slot: lane and review agents have no steps to run, so their `run_check` is refused before
 it reaches the line. While one waits, the session's state says so (`waiting_for_checks` for the
 task whose checks wait, with its place in line and how many check runs hold the slots), and the
-task list shows `⏳ waiting for checks: 2nd in line` (`next in line` at 1) on that task's own row
+web app's task list shows `waiting for checks: 2nd in line` (`next in line` at 1) on that task's own row
 while it's running or verifying, and on no other: the task being verified, or the work-lane
-agent's task. Several tasks waiting each say so. The session
-picker `waiting for checks: 2nd in line` and the workspace picker `waiting: 2nd`. `ctrl+s`, or
+agent's task. Several tasks waiting each say so. Its session
+picker shows `waiting for checks: 2nd in line` and its workspace picker `waiting: 2nd`. `ctrl+s`, or
 cancelling the task, takes it out of line, running no step; removing its workspace or switching
 its session drops its places. A check-set run waiting shows as its agent, as it
 does while it runs.
@@ -94,11 +95,11 @@ task is stopped, leaves the line holding nothing.
 While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
 asked for it, and the bytes free and needed): the memory free is what the limits held leave of
 the capacity (`0` when they fill it) and the memory needed the run's limit, a MB being 2²⁰ bytes.
-The task list shows `⏳ waiting for memory: 0 GB free, needs 4.3 GB` (one decimal, a GB being 10⁹
+The web app's task list shows `waiting for memory: 0 GB free, needs 4.3 GB` (one decimal, a GB being 10⁹
 bytes; the state carries the free bytes rounded to that tenth of a GB, so a reading that moves
 less tells no one) on that task's row while it's pending, running or verifying, as with 8 GB of
-capacity and two 4096 MB turns running a third does; the session picker shows `waiting for
-memory: 0 GB free, needs 4.3 GB` and the workspace picker `waiting: memory`. `ctrl+s`, cancelling
+capacity and two 4096 MB turns running a third does; its session picker shows `waiting for
+memory: 0 GB free, needs 4.3 GB` and its workspace picker `waiting: memory`. `ctrl+s`, cancelling
 the task, removing its workspace or switching its session ends the wait, starting nothing and
 giving back the slot it holds. `ctrl+s` and cancelling a task end only the stopped task's own
 wait: the session's other check runs waiting for memory keep waiting, while removing the

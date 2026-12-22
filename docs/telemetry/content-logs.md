@@ -34,7 +34,7 @@ plane's own events) is sent as it's stamped, with or without a session. Left out
 
 Agents' reasoning, `ReasoningMessage` (`orbit.event.type = "reasoning_message"`), is sent like
 any agent event, with its agent and turn ids; it's the one place besides the session log where
-it can be read, as the TUI doesn't show it (see [Conversations](../protocol/conversations.md)).
+it can be read, as the web app doesn't show it (see [Conversations](../protocol/conversations.md)).
 
 What frontends get and the session log keeps is unchanged; the store still cuts long fields by
 `tool_output_kb`, apart from this.
@@ -76,8 +76,9 @@ agent that's no longer running carries its id alone, and the control plane has n
 Every command the control plane handles is sent once its outcome is known, connection plumbing
 included (`Hello`, `Attach`, `History`, `Watch`, `ListDirectory`, `ListReports`, `ShowReport`,
 …), as it shows how the user navigates and what they read. They're sent wherever the control
-plane runs: `orbit serve`, and `orbit-tui chat` with its own backend; `orbit-tui chat` joined to a
-remote server sends none, as the server sends them.
+plane runs, `orbit serve` or a frontend running its own backend with telemetry of its own, as
+a local `orbit-tui chat` does; a frontend joined to a server sends none, as the server sends
+them.
 
 - **Name**: `orbit.command`.
 - **Body**: the command as JSON (`model_dump(mode="json")`), whole; the telemetry adapter redacts
@@ -102,7 +103,7 @@ remote server sends none, as the server sends them.
 Each launch an agent is handed is sent as it's given (`AgentDesk.give_launch`): one for a
 task's agent, coder's or reviewer's, as its run starts, and one for each planner turn, as each is
 a launch of its own. They're the same for every runtime, Claude and Kiro alike. They're log-only:
-no event is published, nothing is stored, and the TUI shows nothing of them.
+no event is published, nothing is stored, and a frontend is sent nothing of them.
 
 - **Name**: `orbit.agent.launch`.
 - **Body**: what the agent is told, redacted and cut like every record:
@@ -132,9 +133,9 @@ no event is published, nothing is stored, and the TUI shows nothing of them.
 
 Each line orbit logs at WARNING or above, on the `orbit` logger or one under it, is sent too, so
 whoever analyses orbit's agents sees orbit's own failures beside them. They're sent by whichever
-process logs them: `orbit serve`, and `orbit-tui chat` with its own backend or joined to a remote one,
-whose lines are its own. They still show where they did (stderr, and the chat's notes and the
-lines it prints after closing; see [Exporting and warnings](exporting.md)). Info and debug lines
+process logs them and has telemetry of its own: `orbit serve`, and a frontend that starts its
+own, as `orbit-tui chat` does, whose lines are its own. They still show on stderr (see
+[Exporting and warnings](exporting.md)). Info and debug lines
 are never sent, nor are the `opentelemetry` logger's, nor anything logged while records are
 exported or a line is being sent, so a failing export can't loop. The handler (`LogLines`) is
 attached to the `orbit` logger when the log pipeline starts and removed when telemetry closes,

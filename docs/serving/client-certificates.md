@@ -36,7 +36,7 @@ up to 64 letters, digits, dots, dashes and underscores, starting with a letter o
 ending in `-key` in any case, as `laptop-key.pem` is `laptop`'s key, so a client named
 `laptop-key` would share it; another stops it with status 2, writing nothing. Bundle them for the
 client machine with `--bundle`, as [Bundles](bundles.md) says, or copy the pair and `ca.pem` there over a trusted
-channel, such as `scp`, for `orbit-tui chat`'s `--cert`, `--key` and `--ca`. A missing `ca.pem` or CA
+channel, such as `scp`, for a frontend's `--cert`, `--key` and `--ca`. A missing `ca.pem` or CA
 key stops it with status 2, as for `orbit certs server`.
 
 A name that already has a certificate stops it with status 2, as a new one would leave the old
@@ -48,7 +48,7 @@ working:
 orbit certs client laptop --force
 ```
 
-`orbit-tui chat` with `--cert` and `--key` shows the certificate rather than the token, so they
+A frontend given `--cert` and `--key` shows the certificate rather than the token, so they
 don't go with `--token-file`; one without the other, a key others can read (`chmod 600`), or
 files that can't be read or don't match stop it with status 2.
 

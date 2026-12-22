@@ -1,5 +1,5 @@
 /**
- * The workspace's reports as `orbit.tui.view.reports` words them: the list's rows, a report shown,
+ * The workspace's reports as `orbit_tui.view.reports` words them: the list's rows, a report shown,
  * and the confirmation asked before deleting one.
  */
 

@@ -16,7 +16,7 @@
   keeping the bundle true.
 - [Uploads](uploads.md): the files a message to the planner carries, stored in
   `.orbit/uploads/` and named in its turn.
-- [Resetting the planner](resetting.md): `ctrl+n`, and a conversation saved on another runtime.
+- [Resetting the planner](resetting.md): a reset, and a conversation saved on another runtime.
 - [Consultants](consultants.md): how a role asks the experimenter or another consultant, and the
   hourly limit.
 - [Reports](reports.md): findings agents keep for later, and browsing them with `ctrl+k`.

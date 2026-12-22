@@ -51,8 +51,8 @@ and [The web app's conversation](../web/conversation.md)). Beside it are the
 The code types are those of the `application` skill (see [Code types](code-types.md)), in
 `web/src`:
 
-- **Domain**: `src/state/`, `src/view/`, which holds the presentation rules ported from
-  `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
+- **Domain**: `src/state/`, `src/view/`, which holds the presentation rules, and other pure
+  modules, such as the protocol types in `src/protocol/`.
   Wording many views share lives in `src/view/wording.ts`, ported from `orbit.wording`:
   `countNoun(count, singular, plural)` counts with an s, or with the plural given (`2 fixes`),
   `wordByCount(count, one, many)` gives a word's form for a count, noun or verb, and

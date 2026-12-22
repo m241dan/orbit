@@ -10,13 +10,13 @@ covers:
 # Execution
 
 `orbit.execution` holds the helpers that know how work runs and nothing of what the work is, so
-the backend, the TUI and the CLI can all use them. It imports no orbit package, and neither the
+the backend, the CLI and a frontend built on orbit can all use them. It imports no orbit package, and neither the
 backend's domain nor the protocol imports it (see [Code types](code-types.md)).
 
 The package itself exports `ignore_change`, which does nothing: the one default for a callback
 told of changes no one watches, such as `Slots`' `changed`, `Background.ended`, `TurnSlot.freed`
 the backend's `ContainerMemory`, `MemoryGate`, merge holds, lane runner, verifier,
-`WorkspaceHost` and `WorkParts`, and the TUI's `SessionsHost`. A contract in
+`WorkspaceHost` and `WorkParts`. A contract in
 `tests/test_contracts.py` fails on a `Callable[[], None]` defaulted to `lambda: None` instead.
 
 - `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
@@ -66,8 +66,8 @@ the backend's `ContainerMemory`, `MemoryGate`, merge holds, lane runner, verifie
   line with the task waiting in each.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
   of their own.
-- `threads`: `ThreadedSession` runs a session on its own thread and event loop, as the CLI runs
-  an in-process backend beside the TUI.
+- `threads`: `ThreadedSession` runs a session on its own thread and event loop, as `orbit
+  overview` runs an in-process backend.
 
 The classes are generic cores taking callbacks. `orbit.agent.application.lanes` keeps
 `Background` and `TurnSlot` under their names as thin wrappers that add what only the backend

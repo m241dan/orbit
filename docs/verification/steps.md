@@ -17,9 +17,6 @@ covers:
   - src/orbit/agent/external/checks.py
   - src/orbit/agent/external/workspace.py
   - src/orbit/agent/domain/path_globs.py
-  - src/orbit/tui/panels.py
-  - src/orbit/tui/view/panels.py
-  - src/orbit/tui/view/progress.py
   - .orbit/config.toml
 ---
 
@@ -65,8 +62,8 @@ when Orbit can show its pass is the run verification would make now:
 Reuse stops at the first step that misses any of these; verification runs that step and the rest
 as before, in order, stopping at the first failure. A reused step shows 🔁, counts as passed
 everywhere a pass counts, and never looks like a fresh pass: the conversation doesn't note it
-starting, as it doesn't run, and notes its end as `🔁 Verification reused: <name>` in the TUI and
-the web app alike, where a step that ran reads `✅ Verification passed` or `❌ Verification failed`. An agent that exits without calling `complete_task`, a
+starting, as it doesn't run, and notes its end as `🔁 Verification reused: <name>` in the web app,
+where a step that ran reads `✅ Verification passed` or `❌ Verification failed`. An agent that exits without calling `complete_task`, a
 [named set](check-sets.md) and the recheck before landing reuse nothing, and a fix task or a fresh agent starts with no runs of its own to reuse. The rule and why
 each condition holds are in [Check reuse](../plans/00068-feature-check-reuse.md).
 

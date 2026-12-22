@@ -1252,7 +1252,7 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
 /**
  * `state` halted, its halt's modal open on the explanation, if `envelope` says storage failed: a
  * halting error of the session viewed, or a command refused for the halt, as
- * `orbit.tui.view.router` follows them; the very same otherwise.
+ * `orbit_tui.view.router` follows them; the very same otherwise.
  */
 function followHalt(state: AppState, envelope: EventEnvelope): AppState {
   const payload = envelope.payload;
@@ -2405,7 +2405,7 @@ function offerPicked(state: AppState): AppState {
 
 /**
  * `state` offering again to make the session held back the active one, once the active session
- * that held it back turns idle, as `orbit.tui.view.place.Place.follow_state` does; the very same
+ * that held it back turns idle, as `orbit_tui.view.place.Place.follow_state` does; the very same
  * otherwise.
  */
 function followHeldBack(state: AppState): AppState {

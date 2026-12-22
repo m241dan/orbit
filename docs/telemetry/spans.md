@@ -20,8 +20,8 @@ or reads (`gen_ai.request.model`, `gen_ai.operation.name`, `gen_ai.tool.name`,
 `gen_ai.tool.call.id`, `gen_ai.token.type`, the `gen_ai.usage.*_tokens` counts and `error.type`) and
 the values of `orbit.command.outcome` are written once, in `orbit.tracing.names` (`SpanName`,
 `RecordName`, `SpanEventName`, `AttributeKey` and `CommandOutcomeValue`). Every module that writes
-them, from the trace modules, batches, triggers, the MCP proxy and the Kiro adapter to the TUI's
-actions and orbit's own log lines, and the metrics that read them back (see [Metrics](metrics.md))
+them, from the trace modules, batches, triggers, the MCP proxy and the Kiro adapter to orbit's own
+log lines, and orbit-tui for its `orbit.tui.action` span, and the metrics that read them back (see [Metrics](metrics.md))
 take them from there, so a rename renames both sides rather than silently zeroing a metric. A
 contract in `tests/test_contracts.py` scans every module under `src/orbit` but `orbit.tracing.names`
 and fails on an `orbit.` or `gen_ai.` name, or `error.type`, spelled as a literal, apart from metric
@@ -58,11 +58,11 @@ span: it goes to log records tied to spans by trace and span id (see
   it's for, the client that sent it and whether it was accepted or refused, with the code; it's a
   child of the span whose trace context its envelope carries, if any, else it starts its own
   trace, and the events it publishes carry its own (see [Command spans](command-spans.md)).
-- The TUI traces what the user does: each action that sends commands, such as pressing ctrl+r or
-  picking a session, is one span, `orbit.tui.action`, with `orbit.action` naming it (`run_tasks`,
-  `submit_prompt`, `pick_session` and so on), and every command it sends carries its trace
-  context, so their `orbit.command` spans are its children and one trace reads from the key
-  pressed to what its commands did (see [The TUI's spans](tui-spans.md)).
+- A frontend may trace what its user does and send each command with that span's trace context,
+  so their `orbit.command` spans are its children and one trace reads from what the user did to
+  what its commands did: orbit-tui records an `orbit.tui.action` span for each action that sends
+  commands, named in `orbit.tracing.names`. The web app sends its commands without a trace
+  context.
 - Each planner turn is one span, `orbit.planner.turn`, a child of the `SendMessage` command's:
   the workspace, session and model, what the turn cost, the drafts it proposed and how it ended.
   Each consulted turn runs in an `orbit.consultation` span, starting its own trace linked to the

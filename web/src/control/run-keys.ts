@@ -1,6 +1,6 @@
 /**
  * Running, stopping and resetting, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `ctrl+n` and
- * `ctrl+f` do in `orbit.tui.view.frontend`: the keys bound, the buttons of the top bar and the
+ * `ctrl+f` do in `orbit_tui.view.frontend`: the keys bound, the buttons of the top bar and the
  * panel header, and the confirmation asked before resetting a role or releasing the merge hold.
  */
 

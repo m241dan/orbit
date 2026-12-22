@@ -1,5 +1,5 @@
 /**
- * The prompt's words, as `orbit.tui.view.prompt`, `seats` and `transcript` say them:
+ * The prompt's words, as `orbit_tui.view.prompt`, `seats` and `transcript` say them:
  * whom it talks to, its title and placeholder, and the warning when that role is busy.
  */
 

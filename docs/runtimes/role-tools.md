@@ -8,7 +8,6 @@ covers:
   - src/orbit/agent/application/desk.py
   - src/orbit/agent/domain/verification.py
   - src/orbit/cli/options.py
-  - src/orbit/tui/view/settings.py
 ---
 
 # What a role's agents may use
@@ -59,10 +58,10 @@ is now a table; write [roles.coder.tools] orbit = ["get_task", "complete_task"].
 ## Tasks and sessions
 
 A role's workspace level and web access are the defaults for tasks orbit queues in it. `--tools`
-on `orbit-tui chat` sets the level new tasks start with, `none`, `read`, `write` or `shell`, and
-`--web` or `--no-web` their web access; `ctrl+l` picks the level, keeping their web access. The
-TUI shows a task's or a conversational role's as the level followed by ` + web` with web access,
-as in `read + web`. A task at the level `none` can't change files, so it isn't verified.
+on `orbit serve` sets the level new tasks start with, `none`, `read`, `write` or `shell`, and
+`--web` or `--no-web` their web access; in the web app `ctrl+l` picks the level, keeping their
+web access. It shows a task's or a conversational role's as the level followed by ` + web` with
+web access, as in `read + web`. A task at the level `none` can't change files, so it isn't verified.
 
 ## Calls a role doesn't allow
 

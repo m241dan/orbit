@@ -11,8 +11,9 @@ covers:
 
 # How traces connect
 
-Traces connect from the key the user pressed onwards. An `orbit.tui.action` span is the parent
-of the `orbit.command` spans of the commands it sent. A `SendMessage` command's span is the
+Traces connect from the command a frontend sent onwards, and from what its user did when the
+frontend traces it: a command whose envelope carries a trace context, as orbit-tui's carry that
+of its `orbit.tui.action` span, has that span as the parent of its `orbit.command` span. A `SendMessage` command's span is the
 parent of the `orbit.planner.turn` it asked for, which is the parent of the planner's
 `orbit.agent.process`. Each task of the run a `RunTasks` command started is a trace of its own,
 its `orbit.task` span linking to that command's; the task's run is the parent of the coder's
@@ -20,7 +21,8 @@ its `orbit.task` span linking to that command's; the task's run is the parent of
 the parent of the `orbit.verify.step`s it ran. A review a task's landing made due is a trace of its
 own too, its `orbit.review` span linking to that task's and the parent of the reviewer's process;
 the tasks running its suggestions link to the review in turn. So a task can be followed back to
-the command that started its run, and that command to what the user did in the TUI. A named
+the command that started its run, and that command to what the user did, where the frontend
+traced it. A named
 set's run and each connection are traces of their own, linked to nothing, as no command asks for
 either.
 

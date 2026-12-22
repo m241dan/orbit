@@ -1,5 +1,5 @@
 /**
- * What each piece of a conversation reads as, ported from `orbit.tui.view.transcript`: the kinds
+ * What each piece of a conversation reads as, ported from `orbit_tui.view.transcript`: the kinds
  * entries are styled as, their text, who speaks them, and how a long prompt collapses.
  */
 

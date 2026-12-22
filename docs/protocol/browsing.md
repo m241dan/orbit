@@ -4,6 +4,7 @@ title: Browsing the server's directories
 description: ListDirectory and the DirectoryListing that answers it, and the browse_root that confines browsing and adding.
 covers:
   - src/orbit/agent/domain/listings.py
+  - src/orbit/agent/application/browsing.py
   - src/orbit/agent/application/control_plane.py
   - src/orbit/agent/external/directory_lister.py
 ---

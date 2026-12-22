@@ -135,8 +135,8 @@ it as the first connection attaches.
 
 Each frontend shows its own session picker from the Catalog, kept current by
 `SessionStateChanged`, and attaches to the workspace it opens on: connected to an `orbit serve`,
-the TUI opens its workspace picker, highlighting the workspace of the repository it runs in, and
-attaches to the session picked in the workspace chosen.
+the web app opens its workspace picker and attaches to the session picked in the workspace
+chosen (see [The pickers](../web/pickers.md)).
 
 `Welcome` only says the Hello was accepted; it's the `Snapshot` that marks the frontend's state
 as current. The Snapshot is one event holding the session's whole state, rather than a burst of

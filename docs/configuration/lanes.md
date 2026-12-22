@@ -33,9 +33,9 @@ once the pause ends or `ctrl+s` cancels its wait (see [Pauses](../tasks/pauses.m
 
 ## Where lanes show
 
-Each lane shows in the Snapshot's `busy`, by name. On the task list, each task is tagged with its
+Each lane shows in the Snapshot's `busy`, by name. On the web app's task list, each task is tagged with its
 role, then its lane when that isn't `work`, and `L` narrows the list to each lane in turn (see
-[What a task's row shows](../tasks/task-rows.md)).
+[The web app's task list](../web/task-list.md#rows)).
 
 ## The review lane
 

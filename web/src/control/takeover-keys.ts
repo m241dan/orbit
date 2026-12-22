@@ -1,6 +1,6 @@
 /**
- * The modal offering a freed repository, as `orbit.tui.takeover.TakeoverHost` and
- * `orbit.tui.view.takeover.TakeoverOffer` drive it: taking the repository over or staying
+ * The modal offering a freed repository, as `orbit_tui.takeover.TakeoverHost` and
+ * `orbit_tui.view.takeover.TakeoverOffer` drive it: taking the repository over or staying
  * read-only, with `TakeOwnership`.
  */
 

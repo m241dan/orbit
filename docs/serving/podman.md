@@ -83,11 +83,11 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
   since the last `up`, or a profile turned on, makes them differ. So:
   - start the stack whole, with `podman-compose up -d`, never single services after changing a
     file;
-  - no service is in a profile, and the TUI runs inside the orbit container,
-    `orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token`, rather than in a service of its own.
+  - no service is in a profile, and a terminal client such as orbit-tui joins from outside the stack,
+    `orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token`, rather than running in a service of its own.
 - It can't default a variable a service names in its own `environment:`: with `COLORTERM` unset
   in the shell, `COLORTERM: ${COLORTERM:-truecolor}` reaches the container as that very text. So
-  the orbit service's `TERM` and `COLORTERM`, for the TUI, are fixed values.
+  the orbit service's `TERM` and `COLORTERM`, for a terminal program run in it with `exec`, are fixed values.
 - It has no `cp`: copy a file out of a container with `podman cp deploy_orbit_1:<path> <file>`.
 
 ## Healthchecks and reboots

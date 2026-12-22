@@ -6,7 +6,6 @@ covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
   - src/orbit/agent/application/review_lane.py
-  - src/orbit/tui/view/tasks.py
 ---
 
 # Blocking findings

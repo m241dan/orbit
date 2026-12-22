@@ -26,9 +26,9 @@ that it then can't serve, along with every other clone it made that run; one sti
 when the server stops is stopped and removed. The same URL can't be cloned twice at once.
 `--add <url>` clones every time it's given, even a URL an earlier run cloned and still serves,
 so after the first run start the server with a plain `orbit serve`, which serves its clones
-again. In the TUI, the
+again. The web app's
 workspace picker shows a clone's progress in a row of its own (see
-[The workspace picker](../workspaces/workspace-picker.md)).
+[The pickers](../web/pickers.md)).
 
 Git clones as the server's account, with its credential helpers and SSH agent, and never
 prompts: `GIT_TERMINAL_PROMPT=0`, and SSH runs with `-o BatchMode=yes` added to any

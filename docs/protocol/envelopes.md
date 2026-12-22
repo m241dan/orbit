@@ -14,9 +14,8 @@ which holds the command or event itself, with its `type` naming which one it is.
 
 A command travels in a `CommandEnvelope`:
 
-- `command_id`: a non-empty string the sender chooses, such as a random hex id (the TUI uses
-  `uuid4().hex`). The backend doesn't check that it's unique; it copies it into the command's
-  outcome, so the sender can match the two.
+- `command_id`: a non-empty string the sender chooses, such as a random hex id. The backend
+  doesn't check that it's unique; it copies it into the command's outcome, so the sender can match the two.
 - `session`: the session the command is for. It's optional: `null` means the session the
   connection views (see [Attaching](attaching.md)), the open session unless it attached to
   another. A command naming any other session is refused with `wrong_session`.

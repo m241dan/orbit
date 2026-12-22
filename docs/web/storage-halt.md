@@ -11,9 +11,8 @@ covers:
 
 # Storage halts in the web app
 
-The web app shows a session halted because a write to the store failed as the TUI does (see
-[Storage failures](../storage/storage-failures.md)), with its wording (`web/src/view/storage.ts`,
-ported from `orbit.tui.view.storage`).
+The web app shows a session halted because a write to the store failed (see
+[Storage failures](../storage/storage-failures.md)), with its wording in `web/src/view/storage.ts`.
 
 The session halts, here, when the session viewed sends the halting `ErrorOccurred` coded
 `storage_failed`, when any command is refused coded `storage_failed` (see [Codes](../protocol/codes.md)),

@@ -39,8 +39,8 @@ latest session, takes its lock and detects its habitat, as at start; adding one 
 served changes nothing. Removing one lets its lock go and keeps its sessions for when it's added
 again; it's refused while the workspace runs work or another frontend views one of its
 sessions, and if the store fails to record that it's removed, it stays served. A plain `orbit
-serve` later serves those added, not those removed. A local `orbit
-chat` works on its own repository alone and refuses both.
+serve` later serves those added, not those removed. An orbit
+running its backend in-process works on its own repository alone and refuses both.
 
 It takes the backend flags `chat` has (`--model`, `--tools`, `--web` (see [Workspace levels and web
 access](../runtimes/workspace-levels.md)), `--runtime`,
@@ -77,8 +77,8 @@ the client CA), such as `Serving at ws://127.0.0.1:7433/: /home/me/code/orbit as
 /home/me/code/other read-only, as an orbit-tui chat, pid 4242 owns it. Frontends show the token in
 /home/me/.config/orbit/token.`, then one line as each frontend connects (with the name its
 `Hello` gives and its address, and under mTLS its certificate's subject and SHA-256 fingerprint)
-and disconnects, and one as it stops; a connection closed without a `Hello`, like the probe `orbit
-chat` makes to find a server, gets no line. Warnings and errors go to stderr.
+and disconnects, and one as it stops; a connection closed without a `Hello`, like the probe a
+frontend makes to find a server, gets no line. Warnings and errors go to stderr.
 
 One `orbit serve` runs per account and machine, or rather per state directory: while it runs,
 `run/server.json` in the state directory, readable by you alone, holds its URL and process id,

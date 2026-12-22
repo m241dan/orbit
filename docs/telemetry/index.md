@@ -7,7 +7,6 @@
   where warnings show.
 - [Spans](spans.md): what orbit records as spans, how they're named and what they never hold.
 - [Task spans](task-spans.md): `orbit.task`, with its wait and run.
-- [The TUI's spans](tui-spans.md): `orbit.tui.action`, and the telemetry a chat traces it with.
 - [Command spans](command-spans.md): `orbit.command` for each command a frontend sends.
 - [Connection spans](connection-spans.md): `orbit.connection` for each WebSocket to
   `orbit serve`.

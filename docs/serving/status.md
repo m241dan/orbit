@@ -34,9 +34,9 @@ Usage
   lifetime  15,301,112 tokens · $12.10
 ```
 
-It asks the `orbit serve` running here, found as `orbit-tui chat` finds it (see [Finding the
+It asks the `orbit serve` running here (see [Finding the
 server](finding-the-server.md)), or the one `--connect <url>` or `--remote <name>` names, showing it the token or
-client certificate `orbit-tui chat` would, with the same `--token-file`, `--ca`, `--cert`, `--key`,
+client certificate a frontend shows (see [Connecting](connecting.md)), with `--token-file`, `--ca`, `--cert`, `--key`,
 `--state-dir` and `--config-dir` (`--state-dir` can't go with `--connect` or `--remote`). It
 connects as a frontend, says `Hello` as `orbit-status`, watches the control-plane stream (see
 [Watching what runs](#watching-what-runs) below), prints what it's told and disconnects. `--json` prints the same as

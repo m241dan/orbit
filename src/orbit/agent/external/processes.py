@@ -14,8 +14,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, assert_never
 
-from orbit.agent.application.ports import ProcessScanFailed
-from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.execution.cancelling import shielded
 
 # How long a stopped program's process group has to exit after SIGTERM before it's SIGKILLed.
@@ -30,10 +28,6 @@ FIRST_TO_KILL = 1000
 # The environment variable holding the tags of the programs a process descends from, space
 # separated: every process inherits it, whatever session or parent it ends up in.
 TAGS_VARIABLE = "ORBIT_PROCESS_TAGS"
-
-# Where a process's start time, in clock ticks since boot, is among the fields of its
-# /proc/<pid>/stat that follow its name: the 22nd field of all, the 3rd being the first after it.
-START_TICKS_FIELD = 22 - 3
 
 # Passes a sweep makes at most, each killing what the last pass's victims started meanwhile.
 SWEEP_ROUNDS = 10
@@ -146,44 +140,9 @@ def find_tagged(tag: str) -> frozenset[int]:
     return frozenset(int(name) for name in _find_carrying(names, tag))
 
 
-async def list_tagged_processes(tag: str) -> frozenset[ProcessIdentity]:
-    """The live processes whose environment carries ``tag``, each by its pid and start time;
-    those that vanish or can't be read meanwhile are left out.
-
-    Raises :class:`ProcessScanFailed` when /proc can't be listed."""
-    return await asyncio.to_thread(_list_tagged, tag)
-
-
-def _list_tagged(tag: str) -> frozenset[ProcessIdentity]:
-    """The processes whose environment carries ``tag``, as :func:`list_tagged_processes` says.
-
-    Raises :class:`ProcessScanFailed` when /proc can't be listed."""
-    try:
-        names = os.listdir(PROC)
-    except OSError as error:
-        raise ProcessScanFailed(f"Couldn't list {PROC}: {error.strerror or error}") from None
-    identities = (_read_identity(name) for name in _find_carrying(names, tag))
-    return frozenset(identity for identity in identities if identity is not None)
-
-
 def _find_carrying(names: Sequence[str], tag: str) -> Iterator[str]:
     """The ``names`` in /proc that are processes whose environment carries ``tag``."""
     return (name for name in names if name.isdigit() and tag in _read_tags(PROC / name))
-
-
-def _read_identity(name: str) -> ProcessIdentity | None:
-    """The process /proc shows as ``name``, by its pid and start time; none when its stat
-    can't be read, as when it's gone."""
-    try:
-        stat = (PROC / name / "stat").read_text()
-    except OSError:
-        return None
-    # The name, in parentheses, may hold spaces and parentheses itself.
-    fields = stat.rpartition(")")[2].split()
-    try:
-        return ProcessIdentity(int(name), int(fields[START_TICKS_FIELD]))
-    except IndexError, ValueError:
-        return None
 
 
 def _read_tags(process: Path) -> tuple[str, ...]:

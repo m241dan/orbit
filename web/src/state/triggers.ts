@@ -1,6 +1,6 @@
 /**
  * When triggers fire by hand, as the TUI's `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a` do in
- * `orbit.tui.view.triggers`, and which the top bar's Triggers menu offers.
+ * `orbit_tui.view.triggers`, and which the top bar's Triggers menu offers.
  */
 
 import type { TriggerEntry } from "../protocol";

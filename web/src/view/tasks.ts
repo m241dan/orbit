@@ -1,6 +1,6 @@
 /**
- * The task list's rules, ported from `orbit.tui.view.tasks`, `orbit.tui.view.common`'s waits and
- * `orbit.tui.view.reason`: what each row says, the lanes it narrows to, the task it follows, its
+ * The task list's rules, ported from `orbit_tui.view.tasks`, `orbit_tui.view.common`'s waits and
+ * `orbit_tui.view.reason`: what each row says, the lanes it narrows to, the task it follows, its
  * title and subtitle, and the modal saying why a task ended.
  */
 
@@ -502,7 +502,7 @@ export function wordTaskListSub(
 }
 
 /**
- * What the task list's title says while `holds` hold merges, as `orbit.tui.view.tasks.merges_held`
+ * What the task list's title says while `holds` hold merges, as `orbit_tui.view.tasks.merges_held`
  * says it: `merges held: stress failed`, several sets joined with commas, then `blocking finding`,
  * or `blocking findings` for several. Commas rather than words, as the title has little room.
  */

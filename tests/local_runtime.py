@@ -9,6 +9,7 @@ import uuid
 from asyncio import to_thread
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from orbit.agent.application.ports import (
     STREAM_LIMIT,
@@ -23,12 +24,8 @@ from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
-from orbit.agent.external.processes import (
-    Reach,
-    kill_tagged,
-    list_tagged_processes,
-    spawned,
-)
+from orbit.agent.external import processes
+from orbit.agent.external.processes import Reach, find_tagged, kill_tagged, spawned
 
 LOCAL_HABITAT_ID = "local-habitat"
 """The id of every image :class:`LocalRuntime` builds."""
@@ -39,6 +36,11 @@ here."""
 
 LOCAL_CAPACITY = convert_megabytes(1024 * 1024)
 """The memory :class:`LocalRuntime` says it can give containers: more than any test asks for."""
+
+START_TICKS_FIELD = 22 - 3
+"""Where a process's start time, in clock ticks since boot, is among the fields of its
+``/proc/<pid>/stat`` that follow its name: the 22nd field of all, the 3rd being the first after
+it."""
 
 
 @dataclass(frozen=True)
@@ -171,7 +173,7 @@ class LocalRuntime:
         """The live processes the container ``container_id``'s commands started.
 
         Raises :class:`RuntimeFailed` for a container it doesn't hold."""
-        return await list_tagged_processes(self._find(container_id).tag)
+        return await to_thread(_list_tagged, self._find(container_id).tag)
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         """Record the build, and give :data:`LOCAL_HABITAT_ID`."""
@@ -208,3 +210,25 @@ class LocalRuntime:
     async def configure_registries(self, plan: RegistryPlan) -> None:
         """Record ``plan``."""
         self.registries.append(plan)
+
+
+def _list_tagged(tag: str) -> frozenset[ProcessIdentity]:
+    """The live processes whose environment carries ``tag``, each by its pid and start time;
+    those that vanish or can't be read meanwhile are left out."""
+    identities = (_read_identity(processes.PROC / str(pid)) for pid in find_tagged(tag))
+    return frozenset(identity for identity in identities if identity is not None)
+
+
+def _read_identity(process: Path) -> ProcessIdentity | None:
+    """The process /proc shows at ``process``, by its pid and start time; none when its stat
+    can't be read, as when it's gone."""
+    try:
+        stat = (process / "stat").read_text()
+    except OSError:
+        return None
+    # The name, in parentheses, may hold spaces and parentheses itself.
+    fields = stat.rpartition(")")[2].split()
+    try:
+        return ProcessIdentity(int(process.name), int(fields[START_TICKS_FIELD]))
+    except IndexError, ValueError:
+        return None

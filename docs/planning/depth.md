@@ -6,8 +6,6 @@ covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/depth_notes.py
   - src/orbit/agent/external/instructions/planner-*.md
-  - src/orbit/tui/settings_pickers.py
-  - src/orbit/tui/view/settings.py
 ---
 
 # How deep the planner asks
@@ -39,7 +37,7 @@ hasn't set their own, as yours wins over the project's (see
   asked with the option it would recommend, preferring the least destructive, and proposes the
   tasks in the same turn without posting the requirements first, closing with one line listing
   the decisions it made. It bypasses no refusal or limit: what can't be done without you, it says
-  so in that closing line rather than guess. The TUI's depth picker doesn't offer it.
+  so in that closing line rather than guess. The web app's depth picker leaves it out.
 
 Depth is the planner's alone: `depth` on any other role, or for every role in your `config.toml`'s
 `[roles]`, is a configuration error (`the role 'architect' can't set depth: depth applies only to
@@ -50,23 +48,22 @@ Each depth's text is a Markdown file shipped beside the planner's instructions
 `planner-auto.md` and `planner-autonomous.md`), and the planner is told
 the one in effect after its instructions, its skills and its catalogue on every turn, even when
 `[roles.planner] instructions` are the project's own. A change to `depth`, in either file, takes
-effect at the next `ctrl+n`, as other changes to the planner's role do (see
+effect at the next reset, as other changes to the planner's role do (see
 [Resetting the planner](resetting.md)).
 
 ## Picking a depth for the session
 
-A session can pick its own depth over the config's with `ctrl+e`, on any tab: the picker opens on
-the session's pick and offers `default` first, which goes back to the config's depth and names the
-depth it gives, as in `default (behaviour)`, then `technical`, `behaviour`, `product` and `auto` (the
-protocol's `SetPlannerDepth`, none for `default`). It leaves `autonomous` out: a session set to it
-over the protocol shows it by name on the planner's settings line, and the picker opens on no
-option. The pick is saved with the session, so opening
-it again asks at that depth; a `ctrl+n` keeps it. A session saved before depths were picked opens
-at `default`. Under the prompt, the planner's settings line always shows the depth in effect, after
-its effort, as in `planner's model: default · effort: high · depth: behaviour · new tasks' tools:
-read + web`; another conversational role's shows none. A pick shows there once the backend
-confirms it, in every TUI on the session, and a refused one is shown as a refused settings change
-is.
+A session can pick its own depth over the config's, with the protocol's `SetPlannerDepth`, none
+for the config's depth. In the web app `ctrl+e` picks it, on any tab: the picker offers `default`
+first, which goes back to the config's depth and names the
+depth it gives, as in `default (behaviour)`, then `technical`, `behaviour`, `product` and `auto`,
+leaving `autonomous` out (see [The web app's settings](../web/settings.md)). The pick is saved
+with the session, so opening
+it again asks at that depth; a reset keeps it. A session saved before depths were picked opens
+at `default`. The web app's composer shows the depth in effect among the planner's settings
+chips; another conversational role's show none. A pick shows there once the backend
+confirms it, in every frontend on the session, and a refused one is shown as a refused settings
+change is.
 
 A new depth takes effect from the next prompt: the conversation carries on, and the decisions
 already made stand. Once the planner has had a prompt, the next one tells it of the change first,
@@ -76,7 +73,7 @@ last prompted at to the latest, and none if you change back to that depth or pic
 in effect. This holds across a restart or a switch back to a session too, as a conversation opened
 again remembers the depth it was last prompted at; a conversation that starts fresh, as when a
 session is opened with no conversation saved, when a saved one can't be resumed, or after a
-`ctrl+n`, hears no such note, as its instructions name its depth. The session saves which depth
+reset, hears no such note, as its instructions name its depth. The session saves which depth
 the planner last heard and which of its notes is the pending one, so restoring and dropping it
 don't depend on the note's wording (see [What a session holds](../sessions/what-a-session-holds.md)).
 

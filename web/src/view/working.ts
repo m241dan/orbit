@@ -1,5 +1,5 @@
 /**
- * The working row below the conversation, ported from `orbit.tui.view.working`: who runs right
+ * The working row below the conversation, ported from `orbit_tui.view.working`: who runs right
  * now, and what they're doing. Times are milliseconds, as `Date.now()` gives them.
  */
 

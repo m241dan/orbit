@@ -18,7 +18,7 @@ covers:
 
 # Running, stopping and resetting from the web app
 
-The web app runs, stops and resets as the TUI does (see Keys), by key or with
+The web app runs, stops and resets by key or with
 the buttons of the top bar and the right panel's header (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)), while it views a session with
 no picker, modal or editor over it (`web/src/control/run-keys.ts`).
@@ -31,10 +31,10 @@ no picker, modal or editor over it (`web/src/control/run-keys.ts`).
 | `alt+n` | Reset, in the `⋯` menu | After a confirm, reset that role (see [Resetting the planner](../planning/resetting.md)) | `ResetConversation` |
 | `ctrl+f` | Release hold, in the `⋯` menu while merges are held | Only while merges are held: after a confirm, release the hold (see [Merge holds](../verification/merge-holds.md)) | `ReleaseHold` |
 
-`alt+n` stands for the TUI's `ctrl+n`, which browsers keep for a new window (see
+`alt+n` resets where `ctrl+n` would, as browsers keep `ctrl+n` for a new window (see
 [The web app's keys](keys.md)). The page takes each of these keys, so `ctrl+r` doesn't reload it
 and `ctrl+s` doesn't save it. While you're typing in the prompt, `ctrl+r`, `ctrl+s`, `alt+n` and
-`ctrl+f` still act, as they do in the TUI's prompt; `ctrl+x` is left to the box, where it cuts.
+`ctrl+f` still act; `ctrl+x` is left to the box, where it cuts.
 
 The buttons and menu items send the same commands, through `RunControl.act`, each enabled while
 its key would act: Run not while the run works (it then still looks enabled, marked
@@ -78,7 +78,7 @@ progress · 2 agents`, and `Run in progress` alone while none runs (`wordRunPill
 ## The confirms
 
 Resetting and releasing ask first, so a stray key doesn't end a conversation or land held work, in
-a modal worded as the TUI's (`web/src/view/confirm.ts`, ported from `orbit.tui.view.confirm`):
+a modal worded by `web/src/view/confirm.ts`:
 `Reset the planner?`, saying the conversation ends and draft tasks stay, and the planner's role is
 read again; `Release the merge hold?`, naming the sets that haven't passed and the findings not
 fixed, as `stress hasn't passed.` Each shows as a dialog, its title and message at its head and
@@ -91,7 +91,7 @@ holds come from the session's `Snapshot` and each `SessionStateChanged` of it.
 
 ## Firing triggers
 
-The web app fires triggers by hand as the TUI does (see
+The web app fires triggers by hand (see
 [Firing a trigger by hand](../triggers/commits.md#firing-a-trigger-by-hand)), each key sending
 `FireTrigger` with its trigger's name, while it views a session with no picker, modal or editor
 over it (`web/src/control/trigger-keys.ts`):
@@ -124,11 +124,11 @@ follows the same cover as the run actions); the button's and the menu's label is
 in `web/src/view/triggers.ts`.
 
 An accepted `FireTrigger` shows nothing of its own: what it queues or starts shows as its events
-come, as in the TUI.
+come.
 
 ## Refusals
 
 A refusal of any of these commands, such as `RunTasks` while nothing is left to run,
 `ResetConversation` while the role answers, or `FireTrigger` for the overview while the
 `overview-writer` is disabled, shows in the conversation as an error line that's no
-agent's, as the TUI shows it; so does "Not connected" while the link is down.
+agent's; so does "Not connected" while the link is down.

@@ -1,5 +1,5 @@
 /**
- * The usage panel's rules, ported from `orbit.tui.view.panels`' usage panel: the subscription
+ * The usage panel's rules, ported from `orbit_tui.view.panels`' usage panel: the subscription
  * limits the latest report gave, how much of each is used and when it resets, and why the numbers
  * may be old.
  */
@@ -46,7 +46,7 @@ export interface UsageShown {
 
 /**
  * What the usage panel shows of `report`, the latest usage reported, at `now` in `timeZone` (the
- * local one by default), as `orbit.tui.view.panels.usage_lines` lays it out.
+ * local one by default), as `orbit_tui.view.panels.usage_lines` lays it out.
  */
 export function readUsage(report: UsageChanged, now: number, timeZone?: string): UsageShown {
   const stale = (report.status ?? "ok") !== "ok";

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k, enter and v, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
+description: The keys the web app binds, with alt standing in where browsers keep a ctrl key, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k, enter and v, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the test holding every key of the table to a browser journey.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -37,12 +37,10 @@ covers:
 
 # The web app's keys
 
-The web app takes the TUI's keys (see Keys), but for three that browsers keep
-for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n`. Each works where
-the TUI's does, and so while typing, and does what it does; see
-[Differences from the TUI](#differences-from-the-tui) for the few the browser forces.
-The TUI's keys page lives in the `orbit-tui` repository since the TUI moved there, so no test
-compares the two tables any more; `web/src/keys-journeys.test.ts` still holds every key below to a
+The web app binds the keys below. Browsers keep `ctrl+t`, `ctrl+w` and `ctrl+n`
+for themselves, so the app's keys there are `alt+t`, `alt+w` and `alt+n`; the table says where each
+works, and [What the browser keeps](#what-the-browser-keeps) covers the rest the browser forces.
+`web/src/keys-journeys.test.ts` holds every key below to a
 browser journey that presses it.
 
 ## The keys
@@ -69,7 +67,7 @@ browser journey that presses it.
 | `ctrl+k` | viewing a session, no picker open, not while typing | Open the workspace's [reports](reports.md), newest first |
 | `?` | anywhere no modal is open, not while typing | Open the [shortcut sheet](#the-shortcut-sheet), listing every key by group |
 | `esc` | shortcut sheet, even while typing in its filter box | Close it |
-| `ctrl+c` | anywhere | Left to the browser, which copies the selection; closing the tab is how to quit (see [Differences from the TUI](#differences-from-the-tui)) |
+| `ctrl+c` | anywhere | Left to the browser, which copies the selection; closing the tab is how to quit (see [What the browser keeps](#what-the-browser-keeps)) |
 | `j`, `down` / `k`, `up` | reports | Move the highlight down or up |
 | `enter` | reports | Show the highlighted report |
 | `x` | reports | Delete the highlighted report, after you confirm |
@@ -219,17 +217,16 @@ which starts selected, its [detail pane](detail-pane.md) while it's open, the
 [prompt](prompt.md), and the [task list](task-list.md) over the
 [verification steps](panels.md#verification-steps) over the [agents pane](agents-pane.md) in the
 sidebar. The detail pane is an inspector filling the right panel's column while it's open, but
-the keys keep the TUI's order, where it sits between the conversation and the prompt. A click
+the keys treat it as sitting between the conversation and the prompt. A click
 selects a window.
-`h`/`j`/`k`/`l` move between them as the TUI's do (`web/src/view/windows.ts`, ported from
-`orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
+`h`/`j`/`k`/`l` move between them (`web/src/view/windows.ts`), the conversation's column on the left and the sidebar on the right:
 `j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
 `k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
 from the conversation selects the task list, and `h` from the task list goes back to the
 conversation; `l` from the prompt and `j` from the task list select the verification steps,
 from which `h` selects the prompt, `k` the task list and `j` the agents pane, from which `k` goes
 back and `h` selects the prompt. The verification steps, selected, bind no keys of their own, so
-`enter` and `esc` there do nothing, as in the TUI. While `ctrl+b` hides the sidebar,
+`enter` and `esc` there do nothing. While `ctrl+b` hides the sidebar,
 `h`/`j`/`k`/`l` skip the task list, the verification steps and the agents pane, and hiding it with
 one of them selected selects the conversation. They skip them too while the detail pane is open,
 since its inspector covers them, so `l` from the conversation, the pane or the prompt is an edge,
@@ -241,8 +238,8 @@ shows no task list, so `l` from the conversation selects the verification steps.
 window the tab doesn't show goes on to the next one down the sidebar, then the prompt, and is an
 edge if that's where it started; switching to a tab that hides the window selected selects the
 conversation (see [The web app's panels](panels.md)). While a window is active, the conversation, its
-detail pane, the task list or the agents pane, its own keys take over, as the TUI's focused window
-does: `h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
+detail pane, the task list or the agents pane, its own keys take over:
+`h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
 is `t` but in the active conversation, so `j` and `k` move the mark in the active conversation,
 scroll the active pane and move the active list's and the active agents pane's highlight, and
 `esc` leaves first (`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for the detail pane, which
@@ -256,15 +253,13 @@ hiding the sidebar, or a tab hiding the window selected, selects Flow. With Flow
 conversation's, the detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows,
 since none of them shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
 
-## Differences from the TUI
+## What the browser keeps
 
-The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
-while the commands, the refusals and the keys stay the TUI's, but for the few the browser
-forces. Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
+Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
 
-- `ctrl+c` doesn't quit: in a browser it copies the selection, which the app leaves it to do, and
+- `ctrl+c` is the browser's: it copies the selection, which the app leaves it to do, and
   a page can't close its own tab, so closing the tab is how to leave the app.
-- `alt+b` is the web app's own: it collapses the nav on the left, which the TUI hasn't, to a rail
+- `alt+b` collapses the nav on the left to a rail
   of icons, and shows it in full again (see [The nav rail](shell.md#the-nav-rail)).
 
 ## The shortcut sheet
@@ -291,7 +286,7 @@ reader reads the whole sentence.
 
 ## How keys are bound
 
-Each key pressed is named as the TUI names it: `j`, `J`, `enter`, `esc`, `tab`, `shift+tab`,
+Each key pressed is named by one rule: `j`, `J`, `enter`, `esc`, `tab`, `shift+tab`,
 `up`, `ctrl+p`, `alt+w`. A key held with `ctrl`, `alt` or `meta` is named by where it is on the
 keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The focused
 window's bindings come first, then the app's; a key pressed while typing in an input, a text area

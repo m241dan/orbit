@@ -1,5 +1,5 @@
 /**
- * Notes on a task's run, ported from `orbit.tui.view.progress`: its header, its verification
+ * Notes on a task's run, ported from `orbit_tui.view.progress`: its header, its verification
  * results and its merge.
  */
 

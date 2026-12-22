@@ -1,5 +1,5 @@
 /**
- * Where the app is, ported from `orbit.tui.view.place`'s rules for a connected frontend: the
+ * Where the app is, ported from `orbit_tui.view.place`'s rules for a connected frontend: the
  * workspace it's on and the session it views, from the `Catalog` and each `Snapshot`.
  */
 

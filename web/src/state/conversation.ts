@@ -1,5 +1,5 @@
 /**
- * The conversation's log, ported from `orbit.tui.view.feed.ConversationFeed` for the one
+ * The conversation's log, ported from `orbit_tui.view.feed.ConversationFeed` for the one
  * timeline the web app shows: its entries by id, replaced whole by each `Snapshot`'s transcript
  * and extended by the viewed session's live events, with what they need to follow its turns,
  * its calls and who runs. Times are milliseconds, as `Date.now()` gives them.

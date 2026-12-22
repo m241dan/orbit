@@ -53,7 +53,7 @@ saved session's included.
 sent (see [Progress](../habitats/building.md#progress)). Like `HabitatChanged`, it belongs to no
 session and goes to the connections attached to the workspace.
 
-The TUI, the web app and `orbit overview` accept both events and ignore them, `awaiting`
+The web app and `orbit overview` accept both events and ignore them, `awaiting`
 included, for now;
 `orbit habitat` shows them (see [The habitat commands](../habitats/commands.md)).
 

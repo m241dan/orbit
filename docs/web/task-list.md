@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, on the Work and Reviews tabs, Reviews grouped by the tasks reviewed with their findings and outcomes, else by origin, each group flat with a divider between, its rows folded under a disclosure until the highlight enters it, lens tasks titled by their lens, the tab counting reviews, the pipeline row counting Work's tasks by stage, a card of rows by task id with status icons, role tags and fix tasks on a tree line, an Accept button on drafts, the details line, a reviewed task's lens strip, a landed task's commit, a filed fix's review, the New task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
 covers:
   - web/src/view/tasks.ts
   - web/src/view/taskTabs.ts
@@ -22,8 +22,7 @@ covers:
 # The web app's task list
 
 The web app shows the task list of the session it views in a sidebar on the right of the
-conversation and the prompt, as the TUI lays them out (see
-The task list follows the running task). Under it are the sidebar's
+conversation and the prompt. Under it are the sidebar's
 [panels](panels.md), the verification steps first, then its [agents pane](agents-pane.md) and the
 usage limits. The list's card turns its head the accent colour while the list is selected or
 active (see [Moving between windows](keys.md#moving-between-windows)). While
@@ -153,12 +152,11 @@ The list is a card, as `orbit.css` draws the right panel's cards (`.card`), head
 `following #8`, or `held`, then the lane it's narrowed to, `held · review` (`wordTaskListSub` in
 `web/src/view/tasks.ts`); nothing while it follows no task and isn't narrowed. The card's region
 keeps the list's title as its accessible name (`Task list · merges held: stress failed`, from
-`titleTaskList`), the name the TUI's border shows; the merge hold that title names shows in the
+`titleTaskList`); the merge hold that title names shows in the
 top bar's amber pill, and not in the visible head. On Work and Reviews the card takes the right
 panel's spare height, at least 120px, and its rows scroll in its own body (`.card-body`), so the
 cards under it, the agents pane among them, show whole at the panel's foot.
-Each row says what the TUI's does (see [What a task's row shows](../tasks/task-rows.md)), its
-rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
+Each row is drawn as `orbit.css`'s `.task-row`, by the rules in `web/src/view/tasks.ts`:
 
 - The task's status icon, then its bare id, dim and monospaced (`.tid`), and its title, the
   prompt's first line (`40 Review it`). The icon is one of `orbit.css`'s `.status` shapes, from one rule,
@@ -166,7 +164,7 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   completed is `done` (a tick), error is `failed` (a `!`), and gave up `failed` too, named
   `gave up`; pending is `pending` (a dashed ring); running is `running`, and verifying `running`
   too, named `verifying`; cancelled is `stopped` (a square); unverified, a failed check's task, is `failed`
-  as Flow and the TUI show it, named `unverified`; a draft is `draft` (a plain ring). Each shape differs as well as its colour, and
+  as Flow shows it, named `unverified`; a draft is `draft` (a plain ring). Each shape differs as well as its colour, and
   `StatusIcon` (`web/src/ui/StatusIcon.tsx`) names it with its word (`role="img"`, `aria-label`),
   so status never relies on colour alone. A running icon turns by CSS alone, so nothing redraws
   its row to animate it, and `prefers-reduced-motion` stops it.
@@ -175,8 +173,7 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
 - Under the title, a role tag naming its role, then its lane when that isn't `work`
   (`reviewer · review`), then a dim details line: the task's model and tools, `fix 1/5` while its agent
   fixes a failed check, what it spent or `usage unknown`, that it waits for a coder, for its
-  checks' slot or for memory, as the session's activity says (`waiting: 3 coders busy`, without
-  the TUI's `⏳`), `edited by <role>` on a draft a role
+  checks' slot or for memory, as the session's activity says (`waiting: 3 coders busy`), `edited by <role>` on a draft a role
   edited, every skill its agent gets (its role's, a `+`, then its own and the project's mapped
   ones), and `waiting to merge` while merges are held and its verified work waits for them, only on a
   completed task (`isWaitingToMerge` in `web/src/view/tasks.ts`, which the pipeline and Flow share). A
@@ -197,7 +194,7 @@ rules ported into `web/src/view/tasks.ts`, drawn as `orbit.css`'s `.task-row`:
   on other rows it ends the title's line. One menu is open at a time.
 
 The highlighted row carries `aria-current="true"` and the accent tint. On Work, the list ends with
-a dim `New task` row beside its plus icon, as the TUI's ends with `+ new task`, which no task's
+a dim `New task` row beside its plus icon, which no task's
 row is.
 
 ## The lens strip
@@ -240,21 +237,20 @@ up by its id, and a rebuild costs the session's tasks and findings once rather t
 In the right panel's header, between its tabs and its Run button, a dim line says
 what the open session has spent (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)), everything its
-agents have spent, the planner's turns and tasks since removed included, as the TUI's does. The
+agents have spent, the planner's turns and tasks since removed included. The
 total starts from the usage the session saved, which its `Snapshot`'s session carries, and adds
 each `TurnFinished` of the session that comes live with a usage (`spent` in
 `web/src/state/conversation.ts`, added to by `addSpent`); the turns the `Snapshot`'s transcript
 and earlier pages replay are in the saved total already, so they add nothing, and attaching
 another session starts afresh from what that one saved. It's worded (`subtitleTaskList` in
-`web/src/view/tasks.ts`) as the TUI's border subtitle is (see
-[Spending](../tasks/spending.md#on-the-task-list)), without its `session:`: `1.2M tok · $0.84`,
+`web/src/view/tasks.ts`; see [What tasks spend](../tasks/spending.md)) as `1.2M tok · $0.84`,
 only the cost with no tokens (`$0.22`, or `0.62 credits` for credits alone), or
 `1.5k tok · $0.30 · 0.62 credits` for both,
 cut with an ellipsis where the header leaves it no room.
 A session that has spent nothing shows nothing there. It's the same whatever lane the list is
 narrowed to.
 
-While sets or blocking findings hold merges, the list's title, its region's name, names them first, as the TUI's does
+While sets or blocking findings hold merges, the list's title, its region's name, names them first
 (see [Merge holds](../verification/merge-holds.md)): `Task list · merges held: stress failed`,
 several sets joined with commas, then `blocking finding` or `blocking findings`, before `held`
 and the lane (`titleTaskList` and `wordMergesHeld` in `web/src/view/tasks.ts`).
@@ -290,7 +286,7 @@ card's. The list's body is a different element on Work and on Reviews, so switch
 these listeners onto the body drawn, and scrolling it holds the list on either tab. And
 clicking a row of a list that isn't active selects the list, activates and holds it, and
 highlights that row. A click on a row of the active list highlights it and edits its task, or adds
-one on the `New task` row, as a click on the TUI's active list does, so a double click edits
+one on the `New task` row, so a double click edits
 too (`pickTaskRow` in `web/src/state/app.ts`). A click on a row's `⋯` menu never edits: it
 selects the list, activates and holds it, and highlights the row, whether the list was active or
 not (`clickTaskRow`, handling its `taskClicked`). The highlight moves onto the
@@ -304,7 +300,7 @@ the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
 - `f` on a task that failed, gave up or stopped opens a modal titled by its id, `Why task 40
   failed` (`stopped` for a cancelled task), with its reason, a blank line and its details in full.
   It shows the task as it was when opened; `j`/`k` scroll it, `y` copies its reason and details
-  to the clipboard, as the TUI's does, a toast saying `Copied 3 lines` or why it couldn't, and
+  to the clipboard, a toast saying `Copied 3 lines` or why it couldn't, and
   `esc` or its `Close` button closes it. While it shows, only its keys are bound. A click on a row's
   `why?`, on the list active or not, opens it too, its row highlighted, rather than the editor.
 - `L` narrows the list to each lane the tasks on its tab run in, in the order the catalog lists the roles,
@@ -317,32 +313,18 @@ the highlight is also [Flow](flow.md#selection)'s selection (`keepTaskList` in
 - `a` accepts the highlighted task, sending `AcceptTask`, if it's a draft, and does nothing
   otherwise. The rule is written once, `isAcceptable` in `web/src/view/tasks.ts`: the row menu's
   `Accept` is enabled by it, and `a` sends what `decideAccept` in `web/src/state/app.ts` returns.
-- `x` removes the highlighted task, sending `RemoveTask`; the TUI asks no confirmation, and
-  neither does the web app.
+- `x` removes the highlighted task, sending `RemoveTask` at once, with no confirmation asked.
 
-A refusal of `AcceptTask` or `RemoveTask` shows in the conversation as an error, as the TUI shows
-a refusal nothing awaits. A refusal of an `AddTask` or `EditTask` whose [editor](task-editor.md)
+A refusal of `AcceptTask` or `RemoveTask` shows in the conversation as an error, as every
+refusal nothing awaits does. A refusal of an `AddTask` or `EditTask` whose [editor](task-editor.md)
 has closed shows its reason under the list, until the next of these keys. The list changes when
 the control plane sends the new tasks (see [Tasks](../protocol/tasks.md)).
 
 ## Hiding the sidebar
 
 `ctrl+b`, or the top bar's `Toggle sidebar` button, hides the sidebar, in the right panel of
-[the shell](shell.md), so the conversation takes its width, and again shows it as it was (see Hiding the sidebar); it doesn't
+[the shell](shell.md), so the conversation takes its width, and again shows it as it was; it doesn't
 work while typing, and the browser doesn't act on it. Below 1100px wide the sidebar starts
 hidden, as resizing the window below 1100px hides it, and `ctrl+b` shows it as a drawer over the
 conversation (see [The drawers](shell.md#the-drawers)). While it's hidden, `h`/`j`/`k`/`l` skip the task list, and hiding it while the list is
 selected selects the conversation.
-
-## Where it differs from the TUI
-
-The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
-while the commands, the refusals and the keys stay the TUI's. Beyond that:
-
-- Each row's `⋯` menu, whose `Accept`, `Remove` and `Edit` do what `a`, `x` and `enter` do on it,
-  and a draft's `Accept` button: mouse affordances beside the TUI's keys.
-- Status shows as `orbit.css`'s icon shapes named by a word, where the TUI shows emoji and the
-  Braille spinner.
-- A click on a row of a list that isn't active activates and holds it, as `enter` does, on that
-  row, where the TUI's inactive list ignores clicks: a mouse affordance beside the TUI's key.
-- The list splits into the Work and Reviews tabs, where the TUI's shows every task in one list.

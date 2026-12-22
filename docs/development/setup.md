@@ -43,7 +43,7 @@ Ruff's `PLC2701` (import-private-name), a preview rule turned on alone through
 `explicit-preview-rules`, refuses `from module import _name`: a name another module imports is
 public, as `orbit.cli`'s shared helpers (`exit_on`, `read_configured`, `open_backend`,
 `Backend` and the rest) are. The only exceptions are the per-file ignores in `pyproject.toml`,
-each with its reason: OpenTelemetry's logs and Textual's `FooterKey`, which exist only under
+each with its reason: OpenTelemetry's logs, which exist only under
 underscored modules, and tests that deliberately reach into one module's private helpers.
 Ruff doesn't flag a private name imported within the importer's own package, so a contract in
 `tests/test_contracts.py` fails on `from orbit.… import _name` anywhere under `src/orbit`
@@ -76,7 +76,8 @@ verification steps, the quick ones first (see [Verification steps](../verificati
 `okflint validate` checks the docs bundle against `okf-base.yaml`, and
 `tests/test_docs_links.py` checks the relative links in the README and every doc, which okflint
 skips in indexes and the log, and their anchors: an anchor on a Markdown file, or a bare one on
-its own document, must be the GitHub slug of one of that file's headings.
+its own document, must be the GitHub slug of one of that file's headings. It also checks every
+concept's `covers`: each entry, a path or a glob, must match a file of the repository.
 
 Orbit's conventions live in skills, which orbit gives its own agents: `code-style`, `python` and
 `application` among the skills it ships (see [The skills orbit ships](../skills/shipped.md)), and

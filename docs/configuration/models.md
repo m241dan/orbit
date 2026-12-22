@@ -7,7 +7,6 @@ covers:
   - src/orbit/agent/domain/role_runtimes.py
   - src/orbit/agent/external/instructions/runtimes.toml
   - src/orbit/agent/external/runtimes.py
-  - src/orbit/tui/view/settings.py
 ---
 
 # Models and their aliases

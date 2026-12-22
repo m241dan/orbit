@@ -1,5 +1,5 @@
 /**
- * The confirmations asked before a key's action, as `orbit.tui.view.confirm` words them, and the
+ * The confirmations asked before a key's action, as `orbit_tui.view.confirm` words them, and the
  * modal each shows as.
  */
 
@@ -150,7 +150,7 @@ export const TAKE_OVER_YES = "take over";
 export const TAKE_OVER_NO = "stay read-only";
 
 /**
- * The modal offering a freed repository, as `orbit.tui.takeover` asks it: staying read-only
+ * The modal offering a freed repository, as `orbit_tui.takeover` asks it: staying read-only
  * first, so `esc` and a stray `enter` keep it so, taking over the primary one.
  */
 export const TAKE_OVER_NOTICE: ConfirmNotice = {

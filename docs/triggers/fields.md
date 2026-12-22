@@ -46,7 +46,7 @@ A `[triggers.<name>]` table sets these:
   such as `"a b"` is refused, naming the trigger), labelled with it, such as the shipped lens
   reviews', `merge-pass`'s and `super-fix-review`'s `review`, and `super-review`'s and
   `super-merge-pass`'s `super-review`; left out, each agent shows under its role's tab or a tab of
-  its own (see [The conversation's tabs](../tasks/tabs.md)).
+  its own (see [The web app's conversation tabs](../web/tabs.md)).
 - `place`: where the tasks its merge pass files go: `"next"`, right after the running task,
   behind the review suggestions queued at the front, or `"end"`, at the end of the queue (see
   [Where fixes go](../reviews/fix-placement.md)); left out, `"end"`. The shipped `merge-pass` is

@@ -347,7 +347,7 @@ lands alone. The hold is the task's alone: unpaired tasks land as before, and th
 own [merge holds](../verification/merge-holds.md) are unchanged. While it's parked, the session's
 `merge_holds` show it with the pair's id as its `set`, the parked tip as its `commit` and the
 reason `pair-integration` (`describe_parked_hold`; `PAIR_INTEGRATION` in `orbit.protocol`), which
-the TUI words as the pair waiting on its integration check, not as merges held (see
+a frontend can word as the pair waiting on its integration check, not as merges held (see
 [Merge holds](../verification/merge-holds.md#paired-tasks-holds)), and the review lane hears of the task only
 once it lands. Parked work is the open session's, saved with it (each side's task, the pair,
 the parked commits' start, tip and subjects, the base it parked on and its set-aside ref):

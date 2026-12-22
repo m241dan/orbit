@@ -1,5 +1,5 @@
 /**
- * Best-effort line numbers for the diff of an edit, ported from `orbit.tui.view.diff_numbers`:
+ * Best-effort line numbers for the diff of an edit, ported from `orbit_tui.view.diff_numbers`:
  * found in the snippet of the edited file that its result shows, never a number that may be
  * wrong. Unlike the TUI's, a removed line is numbered too, by its place in the old file, but
  * only in a single edit: a multi-edit's edits may lie anywhere in the file and the snippet shows

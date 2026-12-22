@@ -11,11 +11,10 @@ covers:
 
 # The web app's settings
 
-The web app shows and changes the session's settings as the TUI does (see
+The web app shows and changes the session's settings (see
 [Models and their aliases](../configuration/models.md),
 [Workspace levels and web access](../runtimes/workspace-levels.md) and
-[How deep the planner asks](../planning/depth.md)), ported from `orbit.tui.view.settings`
-(`web/src/view/settings.ts`).
+[How deep the planner asks](../planning/depth.md)), by the rules in `web/src/view/settings.ts`.
 
 ## The settings chips
 
@@ -56,10 +55,9 @@ one is open, only its keys are bound, so `alt+t` and the other tab keys do nothi
 The first three change the settings of the role the prompt talked to as the picker opened; the
 depth is the planner's on any tab. A pick changes only its own setting of the settings as they
 are when picked. The chips change once the control plane confirms with `SettingsChanged` or
-`PlannerDepthChanged`, not before, and a refusal shows in the conversation as an error line, as
-the TUI's does.
+`PlannerDepthChanged`, not before, and a refusal shows in the conversation as an error line.
 
 `ctrl+o` and `ctrl+l` work while typing in the prompt too, and the browser doesn't take them for
-its address bar or its file dialog; `ctrl+y` and `ctrl+e` don't, as the TUI's prompt keeps them
+its address bar or its file dialog; `ctrl+y` and `ctrl+e` are the prompt's there,
 for redo and for moving to the line's end. The keys bind while the app views a session with no
 picker, modal or editor over it (`web/src/control/settings-keys.ts`).

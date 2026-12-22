@@ -6,8 +6,6 @@ covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
   - src/orbit/agent/application/landing.py
-  - src/orbit/tui/view/tasks.py
-  - src/orbit/tui/view/confirm.py
 ---
 
 # Merge holds
@@ -60,12 +58,8 @@ work lands as usual. The session's `merge_holds` show it beside the sets' and fi
 with the pair's id as its `set` and the parked commit as its `commit`. While a hold on merges is
 on, a pair's landing in that workspace waits too, sending the pair back to working.
 
-The TUI tells such a hold apart by its reason (`is_pair_hold`, a plain function in
-`orbit.tui.view.tasks`, the reason `PAIR_INTEGRATION` from `orbit.protocol`): it isn't named as
-holding merges, so the task list's title doesn't say `merges held` or `failed` for it, and ctrl+f
-neither shows nor offers to release it, as no release lifts it. The title words it after any
-merges held instead (`word_pairs_waiting`): `Task list · pair p1 awaits its integration check`,
-or `pairs p1, p2 await their integration checks` for several.
+A frontend tells such a hold apart by its reason, `PAIR_INTEGRATION` from `orbit.protocol`: the
+pair's integration check lifts it, and no release does.
 
 ## When the fix doesn't work
 

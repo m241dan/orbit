@@ -38,9 +38,9 @@ Snapshot's transcript and `HistoryPage`s hold what the user said along with what
 refused message publishes none.
 
 It carries the `command_id` of the command it accepts, so a frontend can tell its own from
-another frontend's. The TUI shows its user's prompt as soon as it's sent, and skips the echo of a
-command it sent itself; it shows every other `MessageSent`, live or in a transcript, as it shows
-its own: as a prompt under the agent's tab.
+another frontend's. The web app shows each `MessageSent`, live or in a transcript, as a prompt
+under the agent's tab (see [The prompt](../web/prompt.md)); a frontend that shows its user's
+prompt as soon as it's sent, as orbit-tui does, skips the echo of a command it sent itself.
 
 ## Attachments
 
@@ -112,7 +112,7 @@ An agent's reasoning during a turn is published as `ReasoningMessage(turn_id, ag
 among the turn's other events in the order the agent produced them, such as before the
 `AssistantMessage` and `ToolCallStarted` it led to. Like any agent event, it's stored in the
 session log, its text cut by `tool_output_kb`, and sent to telemetry as an `orbit.event` record
-(see [Content logs](../telemetry/content-logs.md)). It isn't shown: the TUI adds no entry for it,
+(see [Content logs](../telemetry/content-logs.md)). It isn't shown: the web app adds no entry for it,
 live, on opening a session or paging its history, and it leaves the turn's state and the busy
 state as they are; `orbit overview` ignores it too. Claude Code's thinking becomes these events
 (see [Running agents on Claude Code](../runtimes/claude.md)), and so do Kiro's thought chunks (see
@@ -130,11 +130,10 @@ the goal. It's published once per goal, and never in a session at another depth.
 When auto stops a runaway run instead, after 10 phases in a row with no message, after a phase
 that landed nothing, or after a wake-up turn that planned nothing without saying the goal is
 done, the backend publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`,
-`nothing_landed` or `planned_nothing`, the phases so far, and an empty `summary`. The TUI shows
-the notice in the feed, and for `AutoEnded` also shows a toast and rings the bell once: news
-that the goal is done after its phases, with the planner's summary, or a warning that auto
-stopped and why, worded by `word_auto_ended` in `orbit.tui.view.auto_end`, with a plain `Auto
-stopped.` for an outcome it doesn't know. It takes no other action on either.
+`nothing_landed` or `planned_nothing`, the phases so far, and an empty `summary`. The web app
+shows the notice in the conversation, and accepts `AutoEnded` and takes no action on it; a
+frontend may tell its user more from `AutoEnded`, as orbit-tui does with a toast wording the
+outcome.
 
 `AutoOutcome` is an open set, a plain string: `orbit.protocol` names the known outcomes
 `AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED` and `AUTO_PLANNED_NOTHING`, and a newer

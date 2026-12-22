@@ -40,7 +40,7 @@ before writing anything.
 
 `orbit serve` writes the same file when the config directory it uses has no `config.toml`, and
 says so before its banner (see
-[The default user config](../serving/default-user-config.md)); `orbit-tui chat` never writes
+[The default user config](../serving/default-user-config.md)); a frontend joining it never writes
 one.
 
 The [default user config plan](../plans/00044-feature-default-user-config.md) records the

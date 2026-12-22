@@ -1,6 +1,6 @@
 /**
  * The prompt's state: the text in it, the files attached to it, the note by it, and which role
- * answers in each busy lane, as `orbit.tui.view.seats` follows it.
+ * answers in each busy lane, as `orbit_tui.view.seats` follows it.
  */
 
 import type { EventEnvelope } from "../protocol";

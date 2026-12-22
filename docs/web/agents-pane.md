@@ -12,8 +12,7 @@ covers:
 
 # The web app's agents pane
 
-The **agents pane**, in the sidebar under the verification steps and above the usage limits (see
-[The agents pane](../tasks/agents-pane.md) for the TUI's), lists the agents running in the session viewed, a
+The **agents pane**, in the sidebar under the verification steps and above the usage limits, lists the agents running in the session viewed, a
 card (`.card`) with a row each (`.agent-row`): an avatar showing its role's initial in its role's
 hue, its id over what it's doing, its role, its task by id (`base commit` for a named set's run,
 `planning` for the planner) and whether it's working or waiting on orbit (`waiting on
@@ -34,23 +33,21 @@ shows; the initial is `findRoleInitial`'s, the name's first letter.
 Each `Snapshot` lists the agents afresh from its `agents`, with their open calls to orbit, the container each one's turn runs in, and
 what each has spent; then `AgentStarted` adds a row, `AgentExited` removes it, `AgentRequest` and
 `AgentReply` open and close its calls, `TurnStarted` sets the container its turn runs in, and `TurnFinished` clears it and adds the turn's cost. Events of other
-sessions leave it as it is. The rows are `web/src/view/agents.ts`, ported from
-`orbit.tui.view.agents`; the pane as the user has it `web/src/state/agents.ts`.
+sessions leave it as it is. The rows are `web/src/view/agents.ts`; the pane as the user has it `web/src/state/agents.ts`.
 
-Whether review is paused shows at the right of the card's head, as the TUI's subtitle does (see
+Whether review is paused shows at the right of the card's head (see
 [Review status](panels.md#review-status)).
 
 ## Moving and cancelling
 
 The pane is a window: `j` from the [verification steps](panels.md#verification-steps) selects it,
-`k` goes back to them, and `h` selects the prompt, as in the TUI (see [Moving between windows](keys.md#moving-between-windows)); a click on
+`k` goes back to them, and `h` selects the prompt (see [Moving between windows](keys.md#moving-between-windows)); a click on
 it selects it, and its head turns the accent colour while it's selected or active. `enter` activates it, highlighting the agent highlighted before, else the first;
 `j`/`k` move the highlight, and `c` cancels the highlighted agent's work, sending `CancelAgent`
-without asking, as the TUI does (see [Tasks](../protocol/tasks.md)); `esc` leaves it. The
+without asking (see [Stopping work](../protocol/stopping-work.md)); `esc` leaves it. The
 highlight stays on its agent as others come and go, and moves to the nearest row when its own
 agent exits. A click on a row activates the pane on it, and each row's cancel button, titled `Cancel (c)`,
 cancels its agent's work for the mouse, sending `CancelAgent` as `c` does. The row stays until `AgentExited` says the agent has gone.
 
-A refused `CancelAgent` shows its reason in the conversation, where the TUI shows a refusal
-nothing else takes. The keys are `web/src/control/agent-keys.ts`,
+A refused `CancelAgent` shows its reason in the conversation. The keys are `web/src/control/agent-keys.ts`,
 and the pane `web/src/ui/AgentsPane.tsx`.

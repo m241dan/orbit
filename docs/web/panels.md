@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; what each follows, and where they differ from the TUI.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; and what each follows.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
@@ -37,17 +37,17 @@ the page's keys hearing them, so no app key switches tabs. The cards sit in the 
 (`.panel-body`), which scrolls when they're taller than it. The tab is the app's `panelView`, Work
 until the user picks another, and kept across each `Snapshot` (see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)). While merges are held, the top
-bar's amber pill names them, where the TUI names them in the task list's title (see
+bar's amber pill names them (see
 [Merge holds](#merge-holds)). Each card
 follows the session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the
 sidebar.
-The verification steps are a window, as the TUI's are, between the task list and the agents pane:
+The verification steps are a window, between the task list and the agents pane:
 `h`/`j`/`k`/`l` reach them and a click selects them, turning their head the accent colour, though
 they have no keys of their own (see [Moving between windows](keys.md#moving-between-windows)). The
 other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them.
 A tab that doesn't show a window leaves it out of the moves, and switching to such a tab while
 it's selected selects the conversation (`listPanelWindows`). The rules are
-`web/src/view/panels.ts`, the steps' ported from `orbit.tui.view.panels`, and the panels
+`web/src/view/panels.ts`, and the panels
 `web/src/ui/Panels.tsx`.
 
 ## Verification steps
@@ -63,7 +63,7 @@ and its name, the icon from the rule a task's status takes (`findStatusLook` in
 `web/src/view/status.ts`, see [the task list](task-list.md#rows)): pending is `pending`, passed
 `done`, failed `failed`, cancelled `stopped`, skipped `skipped`, each named by its word, and
 reused `done` named `reused`, so a step verification counted from the coder's own final passing
-run never reads as a fresh pass; the conversation notes it, as the TUI does, as
+run never reads as a fresh pass; the conversation notes it as
 `🔁 Verification reused: <name>` with the `reused` look (`web/src/view/progress.ts`). A running
 step's icon turns, by CSS alone, and its row ends with how long it has run (`.dur`), as a turn's
 time reads (`12s`, `2m05s`), timed from when the app was told it started and moving on each second
@@ -74,7 +74,7 @@ only while something runs, cancelling its timer once it stops or the panel goes,
 
 When the steps check something other than the current task, the `title` names it beside the head: a
 [check set](../verification/check-sets.md)'s run, such as `mutation`. A set's failed run carries its failing step's output, of which the panel shows
-the last 10 lines under the steps in a code block, as the TUI does; the set's next report without output drops it.
+the last 10 lines under the steps in a code block; the set's next report without output drops it.
 A long output scrolls within the panel, which takes at most 40% of the sidebar's height, its lines
 kept whole and scrolling sideways when they're wide.
 
@@ -84,10 +84,9 @@ steps — work with the planner to set them up.`
 ## Usage
 
 The panel titled `Usage` shows the subscription limits the last `UsageChanged` reported, whichever
-runtime reported it, as the TUI's does (see [The usage panel](../sessions/usage-panel.md) and
-[Session state](../protocol/session-state.md)); the handshake sends the latest after each
-`Snapshot`, and a later one replaces it. It shows only once a `UsageChanged` has come, as the TUI's
-stays hidden till then, and doesn't name the runtime. Each limit, **Session** then **Week**, is a
+runtime reported it (see [Fetching the usage limits](../sessions/usage-panel.md), for where orbit fetches
+them, and [Session state](../protocol/session-state.md)); the handshake sends the latest after each
+`Snapshot`, and a later one replaces it. It shows only once a `UsageChanged` has come, and doesn't name the runtime. Each limit, **Session** then **Week**, is a
 meter (`.meter`): its label and the percent used, and when it resets in local time, `Session 42%`
 and `resets 3:40pm` for today or `Week 80%` and `resets Mon 9:00am` for another day, over a bar
 green below 75%, amber from 75% and red from 90%. Unless the fetch was fine, the labels and bars
@@ -95,7 +94,7 @@ are dimmed, as the last good
 numbers, and a line says why: `usage: rate limited, retrying 1:05pm` or `usage unavailable:
 offline`; a fetch with no limits says `no usage limits reported`. The reset times are read again
 each minute, so they name the weekday once the day has changed. The rules are
-`web/src/view/limits.ts`, ported from `orbit.tui.view.panels`' `usage_lines`.
+`web/src/view/limits.ts`.
 
 `u` on a conversational role's tab opens the breakdown of usage by role (see
 [What tasks spend](../tasks/spending.md)), and so does the `Usage by role` button in the head of
@@ -109,8 +108,8 @@ one that says none of either keeping what's known (`web/src/view/spend.ts`,
 
 ## What the session spent
 
-The conversation's lower right corner says what the tab shown spent, as the TUI's transcript's
-corner does (`findCorner` in `web/src/state/app.ts`), but on All nothing, as the right panel's
+The conversation's lower right corner says what the tab shown spent
+(`findCorner` in `web/src/state/app.ts`), but on All nothing, as the right panel's
 header says what the session spent (see
 [The task list](task-list.md#what-the-session-has-spent)); on a conversational role's tab what it
 spent itself, then what it caused each consultant to spend, named up to two and counted beyond, and
@@ -127,14 +126,13 @@ local time: `run paused: usage limit on claude; starts again at 18:01`, `run pau
 isn't answering; trying again at 14:20`, or `run paused; starts again at 14:20` for a reason the app
 doesn't know (see [Pauses](../tasks/pauses.md)). It follows the session's `paused_until`,
 `paused_for` and `paused_runtime`, and goes once they clear (`findPaused` in
-`web/src/state/app.ts`). A run waiting for a coder or for checks shows on the task list's rows, as
-the TUI's does, without its `⏳`: `waiting: 3 coders busy` on the task about to run, `waiting for
+`web/src/state/app.ts`). A run waiting for a coder or for checks shows on the task list's rows: `waiting: 3 coders busy` on the task about to run, `waiting for
 checks: 2nd in line` on a task whose checks wait (see [Taking turns](../tasks/taking-turns.md) and
 [The web app's task list](task-list.md)), and the session picker says the same.
 
 While the app views a session read-only, one that isn't the active session, a banner in the
 composer's stack, the `viewing` one just above the paused banner (see
-[The banners](prompt.md#the-banners)), says what the active session is doing, as the TUI's does: `viewing
+[The banners](prompt.md#the-banners)), says what the active session is doing: `viewing
 old; today is idle (enter to switch)`, `viewing old; today is waiting for a coder: 2nd in line
 (enter to switch when it's idle)`, `viewing old; today is running the planner and a task (enter
 to switch when it's idle)`, or `viewing old, not the active session (enter to switch)` while no
@@ -145,26 +143,23 @@ once the session viewed is the active one (`findViewingMark` in `web/src/state/a
 
 ## Review status
 
-The [agents pane](agents-pane.md)'s head says whether the session's review is paused, at its right,
-where the TUI's agents pane has its border's subtitle, from the last `ReviewStatus` or the `Snapshot`'s
+The [agents pane](agents-pane.md)'s head says whether the session's review is paused, at its right, from the last `ReviewStatus` or the `Snapshot`'s
 `review` (see [Review status](../protocol/review-status.md) and
 [Batches and rounds](../reviews/batches.md)): `review: active`, `review: active · 2 open` while
 review batches are open, or `review: paused`. It says nothing while the session has no review, as
-when reviews are off (`reviewLine` in `web/src/view/agents.ts`, ported from
-`orbit.tui.view.agents.review_line`).
+when reviews are off (`reviewLine` in `web/src/view/agents.ts`).
 
 ## Merge holds
 
 The session's `merge_holds` and `waiting_to_merge`, from the `Snapshot` and each
 `SessionStateChanged` (see [Merge holds](../verification/merge-holds.md) and
-[Session state](../protocol/session-state.md)), show much as the TUI shows them: the
+[Session state](../protocol/session-state.md)), show in three places: the
 top bar's amber pill names the sets and counts the blocking findings holding merges,
 `Merges held: stress failed`, several sets joined with commas, then `blocking finding` or
 `blocking findings` (`wordHoldPill` and `wordHoldReason` in `web/src/view/tasks.ts`, see
 [The web app's shell](shell.md#the-top-bar-and-the-panel-header)). The
 [task list](task-list.md)'s card carries the same words in its accessible name only,
-`Task list · merges held: stress failed` (`titleTaskList` and `wordMergesHeld`, ported from
-`orbit.tui.view.tasks`' `task_list_title` and `merges_held`), as its visible head is just `Work`
+`Task list · merges held: stress failed` (`titleTaskList` and `wordMergesHeld`), as its visible head is just `Work`
 or `Reviews` (`TAB_HEADS` in `web/src/view/taskTabs.ts`). Each completed task whose work waits
 says `waiting to merge` on its row (`isWaitingToMerge`). Both go once the holds lift and the work lands; releasing a
 hold by hand is [`ctrl+f`](running.md), whose confirmation names the sets and findings.
@@ -177,16 +172,3 @@ and title (`listWaitingLines`): only the completed tasks listed waiting to merge
 (`listWaitingToMerge`, built on `isWaitingToMerge`), so a running or verifying task listed
 waiting, as when the tasks and the holds arrive in separate events, is left out, and so is an id
 the list no longer has, whose status can't be checked.
-
-## Where they differ from the TUI
-
-The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
-while the commands, the refusals and the keys stay the TUI's. Beyond that:
-
-- The usage panel's head has a `Usage by role` button, doing what `u` does, shown on a
-  conversational role's tab where `u` works: a mouse affordance beside the TUI's key.
-- The panel header's Work, Reviews and Checks tabs choose the panels, where the TUI's are fixed,
-  the top bar's amber pill names the merge holds and Checks lists them in a card of their own,
-  where the TUI names them only in the task list's title.
-- Steps show as `orbit.css`'s status icons named by a word, and limits as meters, where the TUI
-  shows emoji, the Braille spinner and bars of characters.

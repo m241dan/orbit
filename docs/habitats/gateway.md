@@ -149,7 +149,7 @@ report the upstream can't take is dropped, never holding the client up; with no 
 is reported.
 
 Orbit gives the gateway a fresh random token as each workspace host is built (`orbit serve` or
-`orbit-tui chat`), through the runner. Its MCP host takes reports at
+a frontend running its backend in-process), through the runner. Its MCP host takes reports at
 `/egress/refused` before any other check: a request other than a `POST` is answered 405, one
 whose bearer token isn't that token 401 (`A refusal report needs the token orbit gave the
 gateway.`), a body over 4 KB 413, and one that isn't a report 400; a report is recorded and

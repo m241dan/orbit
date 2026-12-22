@@ -7,7 +7,6 @@ covers:
   - src/orbit/agent/application/log_writer.py
   - src/orbit/agent/application/history.py
   - src/orbit/agent/external/sqlite_log.py
-  - src/orbit/tui/view/history.py
 ---
 
 # The conversation a session keeps

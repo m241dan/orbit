@@ -47,7 +47,7 @@ pair, as the pair is accepted, given up or escalated, as its sides send mail, an
 contract is edited or revised, which sends `ContractChanged` first. `PeerMessageSent` goes out
 for each message a side sends, `mail` to the other side or a `contract_request` to the owning
 planner, the latter's `to_task` empty (see [Paired tasks](../habitats/pairs.md#contract-changes)).
-The TUI, the web app and `orbit overview` accept the three events and ignore them.
+The web app and `orbit overview` accept the three events and ignore them.
 
 ## EditContract
 

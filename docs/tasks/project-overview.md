@@ -24,9 +24,9 @@ it's written and holds the checker it must pass.
 
 The shipped `overview` trigger, labelled `Update overview`, fires on `manual`: a frontend fires it
 with `FireTrigger` (see [Trigger tabs](../protocol/trigger-tabs.md)), on in every project. In the
-TUI, `ctrl+a` fires it, even while tasks run, its footer label the trigger's label from the
-Catalog; the key is hidden, and does nothing, while the Catalog doesn't list the trigger (see
-Keys). Firing
+web app, `ctrl+a` fires it, even while tasks run; the key does nothing while the Catalog doesn't
+list the trigger (see
+[Running, stopping and resetting from the web app](../web/running.md#firing-triggers)). Firing
 it raises `manual` for it alone, whatever `on` a project gives it, queuing one `overview-writer`
 task at the end of the task list, its prompt the text of `overview.md`:
 

@@ -1,5 +1,5 @@
 /**
- * The batch view's workflow, as `orbit.tui.view.batches.BatchList` runs it: opening a repository's
+ * The batch view's workflow, as `orbit_tui.view.batches.BatchList` runs it: opening a repository's
  * batch session, stopping, resuming and deleting the batch, and the keys it binds.
  */
 

@@ -6,19 +6,18 @@ covers:
   - src/orbit/agent/application/planner.py
   - src/orbit/agent/application/planner_seat.py
   - src/orbit/agent/external/instructions/planner.md
-  - src/orbit/tui/view/seats.py
 ---
 
 # The planner
 
 On any tab but another conversational role's, the prompt talks to the planner (its title reads
-`Prompt · planner`). It wraps what you type and grows with it up to 8 lines, then scrolls, and
-shrinks again once sent; `enter` sends, and pasted text keeps its newlines (see
-The prompt). Orbit is for planning, tasks and reviews, with no free-form chat
+`Prompt · planner`; see [The web app's prompt](../web/prompt.md)). Orbit is for planning, tasks
+and reviews, with no free-form chat
 besides. The **planner** tab, always second in the strip, shows just the planner conversation:
-your prompts, and the planner's messages, tool calls and exchanges with orbit (`ctrl+t` jumps
+your prompts, and the planner's messages, tool calls and exchanges with orbit (in the web app,
+`alt+t` jumps
 there, and pressed again goes on to any other conversational role's tab, then back to the tab you
-were on). Tell it what you want to build, and it plans it with you (see
+were on; see [The web app's conversation tabs](../web/tabs.md)). Tell it what you want to build, and it plans it with you (see
 [How the planner plans](how-the-planner-plans.md)).
 
 ## Its own lane

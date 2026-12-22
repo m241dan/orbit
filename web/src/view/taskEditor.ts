@@ -1,6 +1,6 @@
 /**
- * The task editor's rules, ported from `orbit.tui.view.task_editor` and the parts of
- * `orbit.tui.view.settings` it uses: its title, splitting and joining a prompt, the skills field,
+ * The task editor's rules, ported from `orbit_tui.view.task_editor` and the parts of
+ * `orbit_tui.view.settings` it uses: its title, splitting and joining a prompt, the skills field,
  * the roles a task can take, the options each picker offers, and the defaults a new task and a
  * picked role bring.
  */

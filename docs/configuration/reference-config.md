@@ -28,7 +28,7 @@ firing every 30 landings (`every = 30`), under its own comments on why.
 ## `orbit init`
 
 `orbit init` writes orbit's reference config to the workspace's `.orbit/config.toml` (the current
-directory's, or the one `-C PATH` names, picked as `orbit-tui chat` picks it), making `.orbit/` if it
+directory's, or the one `-C PATH` names), making `.orbit/` if it
 has to: every setting a project can change, commented out at its default under a line saying what
 it does, as in the copy shipped with orbit. Uncomment the settings you change; the others keep
 their defaults.

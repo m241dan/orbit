@@ -25,7 +25,7 @@ give none.
   message, emitted when anything else arrives, a chunk of the other kind included, or the turn
   finishes. Joined `agent_message_chunk`s become an `AssistantMessage`; joined
   `agent_thought_chunk`s become a `ReasoningMessage`, stored and sent to telemetry as the agent's
-  reasoning, like Claude's thinking, but not shown in the TUI (see
+  reasoning, like Claude's thinking, but not shown in the conversation (see
   [Conversations](../protocol/conversations.md)). A chunk with no text gives nothing.
 - `tool_call` gives `ToolCallStarted`, named by `_meta.kiro.toolName`, else the call's `title` (V3
   titles orbit's tools `@orbit/get_task`). Its arguments are `rawInput`, or the `arguments` V3

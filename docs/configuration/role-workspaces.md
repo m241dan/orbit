@@ -42,7 +42,7 @@ role's. Outside a git repository, where there's no mirror, every agent is refuse
 
 A task in a `copy` role gets a fresh checkout for each run, dropped after it. A conversational
 role's copy is a writable checkout of the mirror made at its conversation's first turn, reused by
-the turns after it and dropped when the conversation ends or is reset (ctrl+n), as any other
+the turns after it and dropped when the conversation ends or is reset, as any other
 conversation's directory is; it isn't recorded in the session. A session an older orbit saved
 with a copy recorded, under `.git/orbit/copies` or `copies/<workspace id>` in orbit's state
 directory, still opens, and is saved without it from then on; such a copy still on disk in the

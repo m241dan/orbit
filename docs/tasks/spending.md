@@ -1,48 +1,46 @@
 ---
 type: concept
 title: What tasks spend
-description: The tokens, dollars and credits each task, role and session has spent, where each window shows them, and the breakdown by role.
+description: The tokens, dollars and credits each task, role and session has spent, how they're worded, and the breakdown by role.
 covers:
   - src/orbit/agent/domain/role_spend.py
-  - src/orbit/tui/view/spend.py
-  - src/orbit/tui/view/usage.py
-  - src/orbit/tui/view/tasks.py
 ---
 
 # What tasks spend
 
-## On the task list
+## What is counted
 
-Once a task has spent anything, its row's details line shows the tokens and dollars it spent
-(`1.2M tok · $0.84`), after its settings and the fix it's on (see
-[What a task's row shows](task-rows.md#the-details-line)), or `usage unknown` when its role runs on a runtime that doesn't report what
-its agents spend (see
-[A role's runtime](../configuration/runtime.md)), and the task list's
-subtitle shows the open session's total (`session: 1.2M tok · $0.84`). A runtime that charges in
-credits, such as Kiro, has them shown apart from dollars rather than converted: `0.62 credits`
-for credits alone, and `1.2M tok · $0.84 · 0.62 credits` for a total holding both. A usage with
-no tokens shows only its cost, with no token count (`$0.22`, `0.62 credits`, or `$0.00` for
-none), since a runtime may not report tokens. The total is everything the session's
-agents have spent, the planner's turns and tasks since removed included. It's saved with the
-session, so a session opened again (or listed with `ctrl+p`) shows the same total; a new session
-starts with none, and shows no total. Token counts are rounded as in a turn's rule (see
-The working row and turn rules).
+Every turn an agent ends reports what it spent, and orbit adds it to its task, its role and the
+session. The session's total is everything its agents have spent, the planner's turns and tasks
+since removed included. It's saved with the session, so a session opened again, or listed among
+the sessions, shows the same total; a new session starts with none.
 
-## In every window
+A runtime that charges in credits, such as Kiro, has them kept apart from dollars rather than
+converted. A runtime may report no tokens, and a role may run on a runtime that doesn't report
+what its agents spend at all (see [A role's runtime](../configuration/runtime.md)).
 
-Every window shows its usage, in the same wording (dollars, credits, or both). The conversation's
-corner shows the shown tab's: on All, the session's total (`session $2.12`); on a task role's
-pinned tab (coder, reviewer, …), what that role spent in total; on a task agent's own tab, its
-task's; on a conversational role's tab, what the role spent itself, then what its consultations
-caused each consultant to spend, and the sum: `planner $0.42 · via experimenter $1.10 · $1.52`,
-naming up to two consultants (`via 3 consultants $1.70` beyond), or just its own figure when it
-caused nothing. A consultation's cost counts for the consultant, so the session's total counts it
-once.
+## By role
 
-## The breakdown by role
+The backend's `role_spend` keeps what each role spent, and what each asking role caused each of
+its consultants to spend: a consultation's turn counts for the consultant and, beside, for the
+role that asked, so the session's total counts it once. The session's state carries both, as
+`role_spent` and `caused_spent` (see [Session state](../protocol/session-state.md)).
 
-`u` on a conversational role's tab opens the usage breakdown by role: each role's own spend and
-what it caused each consultant to spend. `esc` closes it.
+## Where it shows
 
-Once an agent's first turn ends, its row in the agents pane ends with what it has cost so far (see
-[The agents pane](agents-pane.md)).
+A frontend words a usage as tokens and dollars (`1.2M tok · $0.84`), `0.62 credits` for credits
+alone, `1.2M tok · $0.84 · 0.62 credits` for a total holding both, only its cost when it has no
+tokens (`$0.22`, `0.62 credits`, or `$0.00` for none), and `usage unknown` for a task whose
+role's runtime doesn't report it. In the web app:
+
+- a task's row shows what the task spent on its details line, and the right panel's header the
+  session's total (see [The web app's task list](../web/task-list.md#what-the-session-has-spent));
+- the conversation's corner shows what the tab shown spent: a task role's total on its pinned tab,
+  a task's on its agent's tab, and on a conversational role's tab what the role spent itself,
+  then what its consultations caused each consultant to spend, and the sum, `planner $0.42 · via
+  experimenter $1.10 · $1.52`, naming up to two consultants (`via 3 consultants $1.70` beyond)
+  (see [The web app's panels](../web/panels.md#what-the-session-spent));
+- `u` on a conversational role's tab opens the usage breakdown by role, each role's own spend and
+  what it caused each consultant to spend (see [The web app's panels](../web/panels.md#usage));
+- once an agent's first turn ends, its row in the agents pane ends with what it has cost so far
+  (see [The web app's agents pane](../web/agents-pane.md)).

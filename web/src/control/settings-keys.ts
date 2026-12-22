@@ -1,6 +1,6 @@
 /**
  * The settings pickers, as the TUI's `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open them in
- * `orbit.tui.view.frontend`: the keys opening them, their own keys, and the command a pick sends.
+ * `orbit_tui.view.frontend`: the keys opening them, their own keys, and the command a pick sends.
  */
 
 import type { AppEvent, AppState } from "../state/app";

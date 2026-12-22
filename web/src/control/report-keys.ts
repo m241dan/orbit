@@ -1,5 +1,5 @@
 /**
- * Browsing the workspace's reports, as `orbit.tui.view.reports.ReportShelf` and the TUI's
+ * Browsing the workspace's reports, as `orbit_tui.view.reports.ReportShelf` and the TUI's
  * reports modals do: `ctrl+k` opening them, the list's keys and a report's, and what each sends.
  */
 

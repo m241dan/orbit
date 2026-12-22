@@ -19,13 +19,13 @@ Domain at the bottom.
 
 | Type | Where it lives |
 |---|---|
-| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.headless.habitat_progress` (what `orbit habitat` shows of the habitats and makes of a build's events); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut and marker are `orbit.wording`'s `keep_ends` and `join_ends`, which `orbit.agent.domain.storage` cuts stored events with too); `orbit.web.rules` (what each request to the web relay gets, from its `Host`, route, `Origin` and method, the file a request path names and how it's sent, and the code and reason a browser's WebSocket closes with); `orbit.web.closes` (the web relay's close codes, a contract shared with the web app's `web/src/link/closes.ts`); `orbit.protocol` (wire models, and in `orbit.protocol.batches` the pure rules and wording both sides share for a batch: `read_batch`, `put_batch` and `drop_batch`, the `word_*` functions and `find_batch`; and in `orbit.protocol.attachments` those for attaching files: `check_attachments`, `check_names_and_sizes`, `check_pages`, `check_role`, `sniff_kind`, `find_kind_by_name`, `find_media_type`, `word_size` and `word_no_attachments`, mirrored by the web app's `web/src/link/attachments.ts` through `attachments.cases.json`; and in `orbit.protocol.habitats` why a habitat's build, its confirmation or a task's work is refused, and how a habitat pause is worded: the `HabitatRefusal`, `ConfirmRefusal` and `WorkRefusal` reasons, `word_habitat_refusal`, `find_habitat_refusal_code`, `word_confirm_refusal`, `find_confirm_refusal_code`, `word_work_refusal`, `find_work_refusal_code` and `word_habitat_pause`; and in `orbit.protocol.privacy` whether a secret file and the directories above it keep others out, for the backend, the client and telemetry alike: `is_too_open`, `can_others_write`, `can_others_swap`, `is_foreign` and `check_private_path`) |
-| Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view`; the workflows in `orbit.headless`, with their `Connection` port |
-| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener); the Textual widgets and the adapters of the view's ports (`local_files`, `batch_files`) in `orbit.tui` |
+| Domain | `orbit.agent.domain`; `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.headless.habitat_progress` (what `orbit habitat` shows of the habitats and makes of a build's events); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut and marker are `orbit.wording`'s `keep_ends` and `join_ends`, which `orbit.agent.domain.storage` cuts stored events with too); `orbit.web.rules` (what each request to the web relay gets, from its `Host`, route, `Origin` and method, the file a request path names and how it's sent, and the code and reason a browser's WebSocket closes with); `orbit.web.closes` (the web relay's close codes, a contract shared with the web app's `web/src/link/closes.ts`); `orbit.protocol` (wire models, and in `orbit.protocol.batches` the pure rules and wording both sides share for a batch: `read_batch`, `put_batch` and `drop_batch`, the `word_*` functions and `find_batch`; and in `orbit.protocol.attachments` those for attaching files: `check_attachments`, `check_names_and_sizes`, `check_pages`, `check_role`, `sniff_kind`, `find_kind_by_name`, `find_media_type`, `word_size` and `word_no_attachments`, mirrored by the web app's `web/src/link/attachments.ts` through `attachments.cases.json`; and in `orbit.protocol.habitats` why a habitat's build, its confirmation or a task's work is refused, and how a habitat pause is worded: the `HabitatRefusal`, `ConfirmRefusal` and `WorkRefusal` reasons, `word_habitat_refusal`, `find_habitat_refusal_code`, `word_confirm_refusal`, `find_confirm_refusal_code`, `word_work_refusal`, `find_work_refusal_code` and `word_habitat_pause`; and in `orbit.protocol.privacy` whether a secret file and the directories above it keep others out, for the backend, the client and telemetry alike: `is_too_open`, `can_others_write`, `can_others_swap`, `is_foreign` and `check_private_path`) |
+| Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the workflows in `orbit.headless`, with their `Connection` port |
+| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener) |
 | Execution | `orbit.execution` (see [Execution](execution.md)) |
 | Entry | `orbit.cli` and `orbit.__main__` |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library and `orbit.wording` only, with the Domain rules of `orbit.tracing.redaction` beside it, and `orbit.tracing.names`, telemetry's span names and attribute keys, written once) and `orbit.profiling` (wired in by the CLI) |
-| Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and the TUI's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
+| Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and a frontend's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
 
 The project's `layers` skill, in `.orbit/skills/layers/SKILL.md`, is this map as orbit's agents
 get it, with where new ports, adapters, messages and tests go.
@@ -34,8 +34,9 @@ get it, with where new ports, adapters, messages and tests go.
 
 `pyproject.toml`'s import contracts, checked by `lint-imports`, keep this shape:
 
-- The backend (`orbit.agent`) and the frontends (`orbit.tui`, and `orbit.headless`, which runs
-  jobs such as `orbit overview` without a user interface) are independent. They meet only in
+- The backend (`orbit.agent`) and the frontend in this repository (`orbit.headless`, which runs
+  jobs such as `orbit overview` without a user interface) are independent; the terminal frontend
+  is the `orbit-tui` repository's, which depends on this one. They meet only in
   `orbit.cli`, through `orbit.protocol`, which imports none of them. `orbit.headless` uses
   neither `orbit.client` nor a UI library, and its rules (`overview_progress`,
   `overview_policy`, `bundle_progress`, `task_landing`, `batch_status`, `batch_progress`,
@@ -57,7 +58,7 @@ get it, with where new ports, adapters, messages and tests go.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
 - `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
-  not `orbit.agent`, `orbit.tui`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
+  not `orbit.agent`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
   textual, rich or typer; only `orbit.cli` imports it. Its rules, `orbit.web.rules`, import no
   orbit package but `orbit.web.closes` and `orbit.wording`, and do no I/O; `orbit.web.closes` has its own contract
   holding it to no orbit package and no I/O.
@@ -75,10 +76,10 @@ word is one of the file's `result_nouns` (`refusal`, `losses`, `note`, `label` a
 must start with one of its `result_verbs` (`word_`, `find_`, `build_` and the like), so
 `purge_refusal`, whose first word happens to be a verb, counts as a noun and
 `word_purge_refusal` as a verb. Dunder methods,
-properties and the hooks a framework calls by name (Textual's `on_*`, `watch_*`, `action_*`,
+properties and the hooks a framework calls by name (`on_*`, `watch_*`, `action_*`,
 `compose` and the like, `tzinfo`'s methods, `main`) are exempt. The same file's `nouns` are the
 baseline of the noun names orbit had when the ratchet began, each keyed by module and qualified
-name, as `orbit.tui.view.frontend:Frontend.listed`, so a name baselined for one function lets no
+name, as `orbit.agent.application.browsing:Browsing.listing`, so a name baselined for one function lets no
 other function of that name through: a new noun-named function fails, and so does a baseline key
 no noun-named function has any more, so the baseline only shrinks as functions are renamed.
 `NOUN_BASELINE_SIZE` in the same test module pins how many entries the baseline holds: a list

@@ -4,7 +4,7 @@
 - [Running agents on Claude Code](claude.md): the flags and variables the `claude` CLI is started
   with.
 - [Workspace levels and web access](workspace-levels.md): `none`, `read`, `write` and `shell`,
-  web access, the older tool access, and picking them in the TUI.
+  web access, the older tool access, and picking them for a session.
 - [What a role's agents may use](role-tools.md): a role's tools table, orbit's tools, the
   workspace level, web access and MCP servers.
 - [The ACP client](acp-client.md): JSON-RPC requests, notifications and messages with an agent

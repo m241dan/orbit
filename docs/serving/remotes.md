@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Named remotes
-description: The [remotes.<name>] tables of your config.toml, and orbit-tui chat --remote.
+description: The [remotes.<name>] tables of your config.toml, and --remote, by which a frontend joins the control plane one names.
 covers:
   - src/orbit/agent/domain/remotes.py
   - src/orbit/agent/external/user_config.py
@@ -11,7 +11,8 @@ covers:
 # Named remotes
 
 Each `[remotes.<name>]` table in your `config.toml` names a control plane, and
-`orbit-tui chat --remote <name>` connects to it as `--connect` would with its settings:
+`--remote <name>`, which `orbit web` and `orbit status` take, as `orbit-tui chat` does, connects
+to it as `--connect` would with its settings:
 
 ```toml
 [remotes.work]
@@ -28,8 +29,8 @@ A relative path is taken from the config directory, and `~` is expanded. `--ca` 
 certificate. A remote not configured stops it with status 2, listing the names that are (or saying
 none are); so do an unknown key in a remote, a `url` that isn't `wss://` or `ws://`, `cert`
 without `key` or the reverse, or `cert` and `key` with `token_file`, each naming the file and the
-key. `--remote` can't go with `--connect`, and the backend flags belong on `orbit serve`, and
-`--state-dir` stops it, as they do with `--connect`.
+key. `--remote` can't go with `--connect`, and `--state-dir` stops it, as it does with
+`--connect`.
 
 The [TLS, mTLS and named remotes plan](../plans/00011-feature-tls-and-remotes.md) records the
 requirements.

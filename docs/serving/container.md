@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hosting in a container
-description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, the runner service and the volumes it shares with orbit, loading images into it with deploy/load-images.sh, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
+description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, the runner service and the volumes it shares with orbit, loading images into it with deploy/load-images.sh, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting orbit-tui on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
@@ -170,7 +170,7 @@ orbit's mounts:
 
 | Mount | In the container | What |
 | --- | --- | --- |
-| your projects folder (`ORBIT_PROJECTS` in `deploy/.env`) | the same path | the projects orbit may serve, each added from the TUI (see [Your projects](#your-projects)) |
+| your projects folder (`ORBIT_PROJECTS` in `deploy/.env`) | the same path | the projects orbit may serve, each added from a frontend (see [Your projects](#your-projects)) |
 | `deploy/orbit-config` | `/home/orbit/.config/orbit` (`ORBIT_CONFIG_DIR`) | `config.toml`, the token and the certificates |
 | the volume `orbit-state` | `/home/orbit/.local/state/orbit` (`ORBIT_STATE_DIR`) | the store and run files, and the clones of workspaces added by URL |
 | the volumes `orbit-checkouts`, `orbit-homes`, `orbit-mirrors` and `orbit-contracts` | `checkouts`, `homes`, `mirrors` and `contracts` under `/home/orbit/.local/state/orbit` | what orbit shares with the runner, at the same paths in both: agents' checkouts, their homes (with the logins habitats use), the mirrors they fetch from, and contracts |
@@ -306,7 +306,7 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
    container with the certificates in `certs/`, `[telemetry]` sending OTLP to
-   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI. `orbit-web`
+   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for a client joining it by name. `orbit-web`
    mounts the token, `deploy/orbit-config/token`, by itself, and podman-compose would make a
    missing one as a directory, where `orbit serve` couldn't write it; setup.sh stops, before
    running any container, saying to `rmdir` it, if it finds one there. It stops the same way if
@@ -387,12 +387,15 @@ Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
 uses the token setup.sh made in `deploy/orbit-config/token`; `podman-compose logs orbit` shows
 its line with the URL.
 
-## Connecting the TUI
+## Connecting orbit-tui
 
-On the server, run the TUI inside the orbit container, joining by the remote `local` that
-`config.toml` names (`wss://localhost:7433/`, trusting `certs/ca.pem` and showing `token`). The
-orbit service sets `TERM=xterm-256color` and `COLORTERM=truecolor`, as podman's `exec` would
-otherwise set `TERM=xterm` and leave the TUI in 16 colours; for a terminal without truecolor, add
+The terminal frontend lives in the orbit-tui repository and joins the stack from outside, as
+any protocol client does. On the server, from an orbit-tui checkout, connect through nginx's
+loopback port by `localhost`, trusting `certs/ca.pem` and showing `token`, as the remote `local`
+that `config.toml` names does (`wss://localhost:7433/`). The
+orbit service sets `TERM=xterm-256color` and `COLORTERM=truecolor` for a terminal program run in
+the container with `exec`, as podman's `exec` would
+otherwise set `TERM=xterm` and leave it in 16 colours; for a terminal without truecolor, add
 `-e COLORTERM=` after `exec`:
 
 ```sh
@@ -516,7 +519,7 @@ Publish it on `127.0.0.1` alone: the web app has no login.
 What it doesn't protect:
 
 - The web app has no login: anyone who reaches the host's loopback port 8433 drives orbit, as
-  anyone could with the TUI there holding the token. Keep it to hosts whose users you'd trust
+  anyone there holding the token could. Keep it to hosts whose users you'd trust
   with the token.
 - `orbit-web` holds the token (or, under `mtls`, its client key), read-only: a flaw in it could
   read that and drive orbit, as anyone with the token can. It mounts nothing else of
@@ -542,19 +545,20 @@ What it doesn't protect:
 `ORBIT_PROJECTS` in `deploy/.env` names the folder of projects the stack may serve, by default
 `~/orbit-projects`. It's mounted at the same absolute path in the container, so the paths orbit
 records, and those git records for worktrees, mean the same in the container as on the host.
-Clone each project into it, from its usual origin, then add it to the stack: run the TUI on it,
-with `-C`, and pick `Add <path>`, the first row of the workspace picker. The store remembers it,
-so the stack serves it again after a restart, and removing it there (`x`) keeps its sessions for
-when it's added again:
+Clone each project into it, from its usual origin, then add it to the stack: in the web app's
+workspace picker, `Add a path or URL…` adds it by its path (see
+[The pickers](../web/pickers.md#adding-workspaces)), or run orbit-tui on it,
+with `-C`, and pick `Add <path>`, the first row of its workspace picker. The store remembers it,
+so the stack serves it again after a restart, and removing it in a picker (`x`) can keep its
+sessions for when it's added again:
 
 ```sh
 git clone https://github.com/you/project ~/orbit-projects/project
 cd deploy && orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token -C ~/orbit-projects/project
 ```
 
-The picker offers to add the directory the chat runs in, as the server is on the same machine;
-without `-C`, that's the projects folder, the orbit service's working directory, which isn't
-itself a project to add. `Add a path or URL…` adds any other by its path in the container, which
+orbit-tui's picker offers to add the directory it runs in, as the server is on the same
+machine. `Add a path or URL…` adds any other by its path in the container, which
 is the same as on the host.
 
 Clone on the host, where your git credentials are: the container has none, so a project added
@@ -588,7 +592,7 @@ database, with its `-wal`, `-shm` and `fallback/`, is set aside in the volume as
 A project's sessions re-attach as you add it (see [Moved repositories](../storage/moved-repositories.md)):
 its path is new to the imported store, and the one it was saved under, such as `/home/you/project`,
 is gone as the container sees it, so the workspace with the same first commit and `origin` takes
-the new path, and the TUI says `Re-attached the sessions of <old path>, which moved to <new
+the new path, and orbit says `Re-attached the sessions of <old path>, which moved to <new
 path>.` A clone from another origin, or from a local path, doesn't match, and starts afresh.
 
 The conversations of the planner and the other conversational roles aren't in the store: each is

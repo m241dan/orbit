@@ -14,7 +14,7 @@
   removing workspaces, renaming and deleting sessions, and where the app is.
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
   each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
-  final answers, your prompts, following the latest output, and where it differs from the TUI's.
+  final answers, your prompts, and following the latest output.
 - [The web app's Flow view](flow.md): `alt+v` or the top bar's switch putting Flow in the
   conversation's place, its tool row of the Orbital, Metro and Trace tabs and the All, Work,
   Review and Needs attention filters and the `2D · 3D` switch, 2D and 3D with `v`, the choice
@@ -72,7 +72,6 @@
   workspaces they hide, starting one from a batch file, the batch view of one batch's
   repositories, stopping, resuming and deleting it with `s`, `S`, `r` and `x` or its buttons,
   opening a repository's batch session, and the toast every tab shows as a batch finishes.
-- [The web app's keys](keys.md): the keys bound, matching the TUI's but where browsers force a
-  difference, Flow's among them, moving between windows with `h`/`j`/`k`/`l`, the `?` sheet
+- [The web app's keys](keys.md): the keys bound, Flow's among them, moving between windows with `h`/`j`/`k`/`l`, the `?` sheet
   listing every key by group, how a key pressed is named and bound, the `alt` keys in place of
-  those browsers keep, and the parity test holding the table to the TUI's.
+  those browsers keep, and the tests holding the table to the shortcut sheet and the browser journeys.

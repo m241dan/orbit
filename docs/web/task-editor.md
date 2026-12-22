@@ -12,8 +12,7 @@ covers:
 
 # The web app's task editor
 
-The web app adds and edits tasks in a modal, as the TUI does (see
-[The task editor](../tasks/task-editor.md)), its rules ported into `web/src/view/taskEditor.ts`
+The web app adds and edits tasks in a modal, its rules in `web/src/view/taskEditor.ts`
 and `web/src/state/taskEditor.ts`. `enter` on the [task list](task-list.md)'s `New task` row, or a
 click on it on the active list, opens it on a new task, titled `New task`; on a task, or from its row's menu,
 on that task, titled `Edit task <id>` (`Edit task 11`), with a line under the title giving its
@@ -60,14 +59,13 @@ too). Editing a task starts from its prompt, role, skills and settings.
 
 `tab` and `shift+tab` move between the fields, wrapping round from `Save` to the title, and the
 arrow keys pick within a picker, and within the model select. `enter` saves, but in the prompt, where it adds a line, and on a
-button, which it presses; `ctrl+s` saves from anywhere, as the TUI's does, and `esc` or `Cancel`
+button, which it presses; `ctrl+s` saves from anywhere, and `esc` or `Cancel`
 closes the editor without sending anything. While it's open only its keys are bound, so `?`
 doesn't open the shortcut sheet over it.
 
 ## Saving
 
-Saving a task without a title says `A task needs a title.` in the editor and sends nothing, where
-the TUI does nothing. A task that can't be edited, as the backend would refuse it, sends nothing
+Saving a task without a title says `A task needs a title.` in the editor and sends nothing. A task that can't be edited, as the backend would refuse it, sends nothing
 either: `web/src/view/edits.ts` mirrors `orbit.protocol.edits`, so a running or verifying task
 reads `Task '12' can't be edited while it runs.` and a review orbit queued `Reviews can't be
 edited; remove it instead.` `enter` on such a task opens no editor and says why under the task
@@ -82,6 +80,5 @@ unavailable (`aria-disabled`, kept focusable so focus stays in the editor and `t
 round to it), and pressing it, `enter` and `ctrl+s` send nothing, so a second save on a slow link
 doesn't add the task twice; a refusal lets it save again. The task list changes when the control plane
 sends the new list. A new `Snapshot` closes the editor. A refusal that comes after its editor has
-closed, by `esc`, `Cancel` or a `Snapshot`, shows under the task list instead, as the TUI shows it
-as a notification, and a newer editor open by then keeps its own note (`noteOpening` in
+closed, by `esc`, `Cancel` or a `Snapshot`, shows under the task list instead, and a newer editor open by then keeps its own note (`noteOpening` in
 `web/src/state/app.ts`).

@@ -10,7 +10,7 @@ import {
   type UsageShown,
 } from "./limits";
 
-/** Four hours behind UTC, as `orbit.tui`'s panel tests' zone is. */
+/** Four hours behind UTC, as `orbit_tui`'s panel tests' zone is. */
 const ZONE = "Etc/GMT+4";
 /** 9:00am on Oct 16 2026 in `ZONE`. */
 const NOW = Date.parse("2026-10-16T13:00:00Z");

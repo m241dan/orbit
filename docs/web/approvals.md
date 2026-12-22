@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Approvals in the web app
-description: The web app's decision card at the end of the timeline asking about consultations held past their asker's hourly limit and agents' MCP tool calls held for approval, in the TUI's words, with its a/h/d keys and buttons, the modal as its fallback when the card is less than half in view as a request arrives, queued one at a time with a count on the All tab, and closed by another frontend's decision, an expiry or a withdrawal.
+description: The web app's decision card at the end of the timeline asking about consultations held past their asker's hourly limit and agents' MCP tool calls held for approval, with its a/h/d keys and buttons, the modal as its fallback when the card is less than half in view as a request arrives, queued one at a time with a count on the All tab, and closed by another frontend's decision, an expiry or a withdrawal.
 covers:
   - web/src/view/approvals.ts
   - web/src/control/approval-keys.ts
@@ -12,10 +12,9 @@ covers:
 
 # Approvals in the web app
 
-The web app asks about what waits for your approval as the TUI does (see
+The web app asks about what waits for your approval (see
 [Consultants](../planning/consultants.md) and [Approving calls](../runtimes/approving-calls.md)),
-with the TUI's wording and choices (`web/src/view/approvals.ts`, ported from
-`orbit.tui.view.approvals`):
+with its wording and choices in `web/src/view/approvals.ts`:
 
 - A consultation held past its asker's hourly limit (`ApprovalRequested`), titled
   `Consultation past the hourly limit`: `The planner wants to ask the experimenter: 'Check X'. It
@@ -23,7 +22,7 @@ with the TUI's wording and choices (`web/src/view/approvals.ts`, ported from
   Deny.
 - An agent's call to an MCP tool its server holds (`ToolCallHeld`), titled `Tool call waiting for
   approval`: `The coder wants to call github__create_issue with {"title": "Flaky test"}.`, its
-  arguments as JSON spaced as the TUI's, each value longer than 60 characters cut short with `…`,
+  arguments as JSON with a space after each `:` and `,`, each value longer than 60 characters cut short with `…`,
   with **a** Allow and **d** Deny.
 
 ## The decision card
@@ -82,7 +81,7 @@ next shows as the one shown is decided or settled (`queueHeld`, `followHeld` and
 `web/src/state/app.ts`). Every tab of the app viewing the
 session asks; `ApprovalDecided` or `ToolCallDecided`, whether another frontend decided, the request
 expired or the agent's call was withdrawn, removes its card and modal here too, or drops it from
-those waiting, without a note, as the TUI does. Only the session viewed's requests and decisions count.
+those waiting, without a note. Only the session viewed's requests and decisions count.
 Once the app views no session, as when the `Catalog` stops listing the workspace it was on,
 every request held goes, since nothing more about them will come, and the workspace picker
 opens without one asked about over it. A `Catalog` still listing the session viewed, as when

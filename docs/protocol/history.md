@@ -51,5 +51,6 @@ by which payload field, is written once, as `ROLE_NAMING_FIELDS` in `orbit.agent
 the SQLite log builds its query's condition from it, picking a role's events with `json_extract`
 over the stored envelopes, its agents' ids bound as a parameter, and the backend picks those of its events still waiting to be logged
 with `select_paged_role_events`, which adds the role's agents started among those events to the
-ones already logged, then picks by the same table, with `select_role_events`. The TUI asks for the page before the oldest event it shows when the
-cursor moves up past the top of the conversation, one request at a time.
+ones already logged, then picks by the same table, with `select_role_events`. The web app asks for the page before the oldest event it shows when `k` moves
+past the first entry of the conversation, or it's scrolled to its top, one page at a time per
+paging (see [Paging back through history](../web/conversation.md#paging-back-through-history)).

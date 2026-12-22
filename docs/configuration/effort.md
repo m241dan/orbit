@@ -5,8 +5,6 @@ description: How hard a role's agents think, low to max, set by the project or y
 covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/external/claude_cli.py
-  - src/orbit/tui/settings_pickers.py
-  - src/orbit/tui/view/task_editor.py
 ---
 
 # Effort
@@ -27,12 +25,12 @@ setting or the CLI's default.
 
 ## Picking it
 
-In the TUI, the task editor's **Role** field picks a task's role among the roles enabled in the
+In the web app, the task editor's **Role** field picks a task's role among the roles enabled in the
 session's workspace that aren't conversational, each shown with its lane (`Coder · work`) and a
 personal role marked `personal` (`helper · helper · personal`), and fills in the role's model,
 workspace level, web access and effort as that workspace configures them; its **Effort** field
 sets the task's own effort, or leaves it unset for the role's (see
-[The task editor](../tasks/task-editor.md)). `ctrl+y` picks the effort of the conversational role
+[The web app's task editor](../web/task-editor.md)). `ctrl+y` picks the effort of the conversational role
 whose tab is shown, or the planner's elsewhere, as `ctrl+o` and `ctrl+l` pick its model and
 workspace level.
 

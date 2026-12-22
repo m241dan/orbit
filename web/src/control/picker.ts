@@ -1,5 +1,5 @@
 /**
- * The workspace picker's workflow, as `orbit.tui.view.workspace_picker.WorkspacePicker` runs it:
+ * The workspace picker's workflow, as `orbit_tui.view.workspace_picker.WorkspacePicker` runs it:
  * what picking or removing a row does, the keys it binds, and watching the control-plane stream.
  */
 

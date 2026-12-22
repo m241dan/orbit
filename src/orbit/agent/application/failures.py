@@ -21,9 +21,10 @@ def unexpected(message: str, exc: BaseException) -> str:
 
 def log_unexpected(message: str, exc: BaseException) -> None:
     """Log ``message``, telling of ``exc``, which nothing expected, with its traceback, for a
-    caller that publishes no event saying so; the record isn't marked ``reported``, so the TUI
-    shows it as a warning."""
-    # The message is the record's template, so the TUI tells each failure apart as its own kind.
+    caller that publishes no event saying so; the record isn't marked ``reported``, so a frontend
+    running the backend in its own process, such as orbit-tui, shows it as a warning."""
+    # The message is the record's template, so such a frontend tells each failure apart as its
+    # own kind.
     logger.error(message, exc_info=exc)
 
 

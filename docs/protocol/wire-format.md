@@ -19,6 +19,7 @@ skipped, while `decode_command` raises a `ProtocolError` marked `unknown` for a 
 doesn't know.
 
 Decoding is tolerant only here, from the wire: it drops fields it doesn't know, while messages
-built in-process stay strict (see [Compatibility](compatibility.md)). Orbit's in-process
-frontend, a local `orbit-tui chat`, passes the messages themselves rather than their JSON; a
+built in-process stay strict (see [Compatibility](compatibility.md)). A frontend running
+the backend in-process, as `orbit overview` and a local `orbit-tui chat` do, passes the messages
+themselves rather than their JSON; a
 WebSocket carries the JSON (see [Transport](transport.md)).

@@ -1,6 +1,6 @@
 /**
  * Whether the session viewed is halted because storage failed, as
- * `orbit.tui.view.storage.StorageHalt` follows it: why, and whether the halt's modal is open.
+ * `orbit_tui.view.storage.StorageHalt` follows it: why, and whether the halt's modal is open.
  */
 
 /** Whether the halt's modal shows, or the user closed it, leaving its banner over the composer. */

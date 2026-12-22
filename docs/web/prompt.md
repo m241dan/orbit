@@ -16,8 +16,7 @@ covers:
 # The web app's prompt
 
 The prompt is the composer, a rounded box at the foot of the centre column, under the
-conversation, while the app views a session, and works as the TUI's does (see
-The prompt). `i` selects it and focuses its text box to type, and `esc` stops
+conversation, while the app views a session. `i` selects it and focuses its text box to type, and `esc` stops
 typing; clicking the box selects it too. It's a window of its own, outlined in the accent colour
 while it's selected (see [Moving between windows](keys.md#moving-between-windows)).
 
@@ -39,10 +38,9 @@ badge (`SHORTCUTS_HINT` in `web/src/view/shortcuts.ts`).
 
 It talks to the conversational role whose [tab](tabs.md) is shown, and to the planner on any other
 tab (`findSeat` in `web/src/view/prompt.ts`). Its placeholder names the role by its label
-(`Press i to talk to Planner, esc to stop typing`), the session viewed read-only or not, as the
-TUI's does, and its title by name, `Prompt · <role>`,
+(`Press i to talk to Planner, esc to stop typing`), the session viewed read-only or not, and its title by name, `Prompt · <role>`,
 marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and `BusyChanged`,
-and from the moment the prompt sends to it, as the TUI's is, so a second prompt can't race the
+and from the moment the prompt sends to it, so a second prompt can't race the
 turn (a refusal other than `busy`, `Not connected` included, frees it again), and
 `read-only` while another orbit owns the workspace's repository, until this orbit takes it over
 (see [Read-only views and orbits in the web app](read-only.md#taking-over-the-repository)):

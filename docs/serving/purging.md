@@ -41,8 +41,8 @@ so purging it there again can't, but `orbit db forget` on the server's machine f
 even while the server runs, and even for a clone's directory left partly deleted, which is moved
 aside to `.<name>.purging` before it's deleted. A workspace no server serves, such as one only a
 local `orbit-tui chat` used, is purged with `orbit db forget` too (see [Forgetting a
-workspace](../storage/forgetting.md)). In the TUI, `x` in the workspace picker offers `Delete its
-sessions too` beside keeping them (see [The workspace picker](../workspaces/workspace-picker.md)).
+workspace](../storage/forgetting.md)). In the web app, `x` on a workspace's row in the workspace picker offers `Delete its
+sessions too` beside keeping them (see [The pickers](../web/pickers.md#adding-workspaces)).
 
 The [clones, re-attaching and purging plan](../plans/00017-feature-clones-and-purging.md) records what a
 purge may delete.

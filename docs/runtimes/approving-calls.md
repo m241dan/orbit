@@ -6,18 +6,17 @@ covers:
   - src/orbit/agent/application/tool_call_approvals.py
   - src/orbit/agent/application/approvals.py
   - src/orbit/agent/domain/approvals.py
-  - src/orbit/tui/approvals.py
-  - src/orbit/tui/view/approvals.py
 ---
 
 # Approving calls
 
 A call to a tool whose server has `approve = true`, or whose name is in the server's `approve`
 list (see [MCP servers](mcp-servers.md)), is held before it goes to the server, and every frontend
-viewing the session asks, in the same modal as consultations past their limit (and queued with
+viewing the session asks, in the same place as consultations past their limit (and queued with
 them; see [Consultants](../planning/consultants.md)): `The coder wants to call
 github__create_issue with {"title": "Flaky test"}.`, its arguments as JSON, each long value cut
-short, with **a** Allow and **d** Deny. Allowed, the call goes to the server and the agent gets
+short, to allow or deny, as the web app's decision card does with `a` and `d` (see
+[Approvals in the web app](../web/approvals.md)). Allowed, the call goes to the server and the agent gets
 its answer as usual; denied, the agent is told `The user declined github__create_issue.` and the
 server never sees the call. The first answer from any frontend applies and closes the others'; a
 read-only view of another session shows nothing to decide.

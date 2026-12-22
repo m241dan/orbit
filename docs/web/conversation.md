@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation
-description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit in groups, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, the cap on the entries it keeps, following the latest output, and where it differs from the TUI.
+description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit in groups, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, the cap on the entries it keeps, and following the latest output.
 covers:
   - web/src/state/conversation.ts
   - web/src/view/transcript.ts
@@ -29,13 +29,12 @@ covers:
 
 In the conversation window, named by its visually hidden title (see [The title](#the-title)), the
 web app shows
-the session it views as one timeline, as the TUI's does (see
-The conversation), narrowed by the tabs above it (see
+the session it views as one timeline, narrowed by the tabs above it (see
 [The web app's conversation tabs](tabs.md)). Each `Snapshot` replaces it with
 the session's `transcript`, shown as it was when it happened, and the live events of the session
 viewed, on the workspace the app is on, add to it; events of any other session or workspace are
-ignored. The rules are the TUI's `ConversationFeed`'s, ported to `web/src/state/conversation.ts`,
-which keeps the entries by id, and to the presentation rules in `web/src/view/`.
+ignored. The rules are in `web/src/state/conversation.ts`,
+which keeps the entries by id, and the presentation rules in `web/src/view/`.
 
 ## What it shows
 
@@ -49,7 +48,7 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
 - Agents starting (`▶ agent-3 (coder) started`) and giving up, their progress notes, orbit's
   replies to requests not shown, notices (`📌 …`), events lost when
   storage failed, and errors (`ErrorOccurred`), labelled with their agent.
-- Refusals no other part of the app shows, as error notices, as the TUI's: those of commands
+- Refusals no other part of the app shows, as error notices: those of commands
   sent without saying where their refusal goes, such as a `Watch`, or that the app didn't send.
   Before a workspace is open no conversation shows, and the next Snapshot would drop the entry, so
   such a refusal shows under the workspace list or the session picker's list instead, whichever
@@ -100,7 +99,7 @@ and ids. Each kind of entry takes its look from the design's `session.html`, as
   speaker's messages as the groups are.
 
 Agents' messages and your prompts render as markdown: headings left-aligned and bold, an h1 also
-underlined, highlighted code, tables and lists. Raw HTML shows as the text it is, and a link whose
+underlined, highlighted code, tables and lists. Raw HTML shows as the text it is, a link opens in a new tab, and a link whose
 URL is unsafe, such as a `javascript:` one, shows as its text alone. An image shows as its alt
 text and is never loaded, so a message can't make the browser fetch a URL that carries data away;
 the relay's `Content-Security-Policy` also lets the page load images only from itself. Malformed markdown and empty
@@ -108,8 +107,7 @@ messages render without error, and wide tables and long code lines scroll inside
 
 ## Tool calls and requests to orbit
 
-A tool call and its result are one entry, as the TUI's (see
-Tool calls and requests to orbit), matched by the call's id and updated in
+A tool call and its result are one entry, matched by the call's id and updated in
 place. The timeline gathers each run of consecutive calls and requests by one agent, such as those
 after one of its messages, into a group (`groupToolCalls` in `web/src/view/toolGroups.ts`, drawn by
 `web/src/ui/ToolGroupView.tsx`), `orbit.css`'s `.tools`; a call with no message before it starts
@@ -122,7 +120,7 @@ Each call is one `.tool` line: the tool's name, its main argument in monospace (
 call succeeded and `✗` when it failed (`✓ 88 lines`, `✗ exit 1`; the tones `ok` and `err` of
 `web/src/view/toolCalls.ts`, drawn by `web/src/app/orbit.css`), a result without a tone unmarked:
 a read's lines (`88 lines`), an edit's lines added and removed leaving out unchanged
-ones (`+14 −2`, in the diff colours, summed over a MultiEdit, counted as the TUI's `difflib` diff
+ones (`+14 −2`, in the diff colours, summed over a MultiEdit, counted as Python's `difflib` diff
 counts them, in `web/src/view/diffs.ts`), a write's lines (`+41`), a search's matches
 (`4 matches`, `1 match`, `0 matches`), a Bash command's no words, only its `✓`, and otherwise
 the output's lines; a failed Bash command's exit code (`exit 1`), or nothing past its `✗` when
@@ -130,7 +128,7 @@ the output names none, never its lines, and another failed call's lines, in the 
 (`.result.err`). While it runs, a
 running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
 still running when its turn ends, or its agent exits, shows `no result`. The words come from
-`readCallResult` in `web/src/view/toolCalls.ts`; the TUI's glyph line, `toolResultSummary`, is
+`readCallResult` in `web/src/view/toolCalls.ts`; the glyph line, `toolResultSummary`, is
 the same result with its marks.
 
 An agent's request to orbit is a `.request` line under its group's box, outside its collapse, so a
@@ -155,7 +153,7 @@ leaves the group as it is, the request sitting outside its collapse. `enter` on 
 [detail pane](detail-pane.md) on it, and the call shown has `aria-selected="true"`.
 
 Output whose call isn't shown is an entry of its own, which starts collapsed to its first line
-when it has several, as the TUI's tool output does, being long and rarely read (`startsCollapsed`
+when it has several, being long and rarely read (`startsCollapsed`
 in `web/src/view/transcript.ts`).
 
 A Snapshot's transcript shows the calls and requests still open as running, while their agents are
@@ -163,13 +161,12 @@ among those it lists running; the calls of agents that aren't show `no result` o
 
 ## The working row and turn rules
 
-Below the timeline, above the prompt, the working strip (`.working`) shows what runs right now,
-as the TUI's working row (see The working row and turn rules): a line
+Below the timeline, above the prompt, the working strip (`.working`) shows what runs right now: a line
 (`.working-row`) for each agent under the tab shown, every one under All, whose turn has started
 and not yet ended, oldest turn first, such as `agent-3 Bash uv run pytest 0:12 3:40` after a
 running `StatusIcon`, the agent's name in bold, naming the planner `planner`, its latest call still
 running (`+2 running` when others run alongside it), how long that call has run and how long the
-turn has. The two times are fixed-width, right-aligned columns (`.call-clock` and `.turn-clock`,
+turn has, the call cut to fit with an ellipsis by the browser. The two times are fixed-width, right-aligned columns (`.call-clock` and `.turn-clock`,
 from `WorkingLine`'s `callClock` and `turnClock`), so lines with one time and lines with two line
 up; an agent between calls leaves the call's column empty and shows just its turn's time, and, with
 a request to orbit open, says what it waits on as the agents card does (`waiting on complete_task`,
@@ -182,12 +179,12 @@ go under the tab shown. A Snapshot runs the agents it lists, the
 planner's only while the planner's lane is busy: at the end of its transcript, those agents' open
 turns and calls keep running, so a call still open shows in the row as in the timeline, and an
 agent with no open turn there runs one timed from the Snapshot, which gives way to its next turn.
-An agent runs one turn at a time: as in the TUI, its turn starting ends any other it left open, since
+An agent runs one turn at a time: its turn starting ends any other it left open, since
 a cancelled or failed turn sends no `TurnFinished`, and ends its open tool calls as unfinished,
 leaving its requests to orbit and other agents' calls running. Its clocks move each second; the app times turns and calls by when their events arrive.
 
 Every turn ends with a rule (`agent-3 done · 1m12s · ↑1.2k ↓30`), its time the usage's, else how
-long since its `TurnStarted` arrived; an agent's run ends in one rule, as the TUI's, a rule an exit
+long since its `TurnStarted` arrived; an agent's run ends in one rule, a rule an exit
 draws of its own timed from the agent's last turn's start, or its own.
 
 ## Thinking and final answers
@@ -227,8 +224,7 @@ by a ring round the column, as the mockups show it; clicking it selects it. It s
 [detail pane](detail-pane.md) and the [prompt](prompt.md) are windows of their own, which
 `h`/`j`/`k`/`l` move between, with the sidebar's windows, the [task list](task-list.md), the
 [verification steps](panels.md#verification-steps) and the [agents pane](agents-pane.md), on
-their right, in the order [The web app's keys](keys.md#moving-between-windows) gives. Its keys work while it's selected and no picker is open, as the TUI's
-(see The conversation), kept in
+their right, in the order [The web app's keys](keys.md#moving-between-windows) gives. Its keys work while it's selected and no picker is open, kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
 - `enter` activates it, marking the latest entry with the accent bar down its left side
@@ -254,8 +250,8 @@ Moving the mark scrolls the timeline just enough to bring the marked entry into 
 ## Paging back through history
 
 A Snapshot's transcript holds the session's latest events; `k` on the first entry pages back
-through earlier ones (see [The conversation a session keeps](../sessions/event-log.md)), as the
-TUI's `HistoryPager` does, in `web/src/view/history.ts`. It sends `History` with `before_seq` the
+through earlier ones (see [The conversation a session keeps](../sessions/event-log.md)), by the rules
+in `web/src/view/history.ts`. It sends `History` with `before_seq` the
 seq of the oldest event shown and `limit` 200 (see [Paging through history](../protocol/history.md)),
 and `Loading earlier messages…` shows at the top of the conversation until the `HistoryPage`
 comes. Its events go above the entries as the timeline would have shown them when they happened,
@@ -354,7 +350,7 @@ loses a line (`workingLineCount` in `web/src/view/working.ts`), which makes the 
 taller without a new entry, so the newest entry stays in view; the strip's clocks ticking don't
 scroll it.
 
-Each `Snapshot` starts the timeline afresh, as the TUI rebuilds its log: the conversation counts
+Each `Snapshot` starts the timeline afresh: the conversation counts
 the Snapshots that replaced it (its `generation`), and the window is keyed by that count, so a new
 Snapshot follows the latest output again, lets go of every tab's mark and shows its long prompts
 collapsed, whatever was scrolled, marked or expanded before. Live events keep all three.
@@ -368,12 +364,3 @@ or leaves it. Typing in
 the [prompt](prompt.md) doesn't render the conversation again at all: the window is a `React.memo`
 whose tabs, working row and callbacks keep their identity while the parts of the app's state they
 come from do (`ConversationBox` in `web/src/app/App.tsx`).
-
-## Where it differs from the TUI
-
-The look differs from the TUI's by decision 6 of [the web redesign plan](../plans/00064-feature-web-redesign.md),
-while the commands, the refusals and the keys stay the TUI's. Beyond that:
-
-- Links are real links, opening in a new tab, rather than `text (url)`.
-- The working strip's latest call is cut to fit with an ellipsis by the browser, rather than clipped
-  to a count of terminal cells.

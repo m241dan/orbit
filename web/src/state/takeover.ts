@@ -1,5 +1,5 @@
 /**
- * The offer of a freed repository, as `orbit.tui.view.takeover.TakeoverOffer` follows it: asked
+ * The offer of a freed repository, as `orbit_tui.view.takeover.TakeoverOffer` follows it: asked
  * about while it's open, one modal at a time, and asked again if an answer is refused while it's
  * still open.
  */

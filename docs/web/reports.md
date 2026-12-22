@@ -11,9 +11,8 @@ covers:
 
 # Reports in the web app
 
-The web app browses the findings agents keep as reports as the TUI does (see
-[Reports](../planning/reports.md)), with its wording (`web/src/view/reports.ts`, ported from
-`orbit.tui.view.reports`).
+The web app browses the findings agents keep as reports (see
+[Reports](../planning/reports.md)), with its wording in `web/src/view/reports.ts`.
 
 **ctrl+k**, while a session is viewed with no picker or modal over it and you're not typing, or
 the **Reports** button at the foot of the nav (see [The web app's shell](shell.md#the-nav)),
@@ -53,8 +52,7 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
 - **esc** steps back: from a report or the confirm to the list, then out of it. The report's
   **Back** button and the list's **Close** button do the same.
 
-A refusal, such as `unknown` for a report another frontend deleted, shows in the conversation, as
-the TUI shows it in its transcript. While the reports are open, only their keys are bound (see
+A refusal, such as `unknown` for a report another frontend deleted, shows in the conversation. While the reports are open, only their keys are bound (see
 [The web app's keys](keys.md)). The list, the report shown beside it and the confirm are the app's
 state's `reports` (`web/src/state/reports.ts`), which `ReportsControl` in
 `web/src/control/report-keys.ts` drives. `web/src/ui/ReportsPage.tsx` lays out the page
