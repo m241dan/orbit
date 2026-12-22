@@ -11,14 +11,13 @@ reported.
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.protocol import TurnEndReason, Usage
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
-    NoTelemetry,
     Span,
     SpanName,
     Telemetry,
@@ -29,18 +28,14 @@ from orbit.tracing import (
 )
 
 
-def _no_session() -> str:
-    return ""
-
-
 @dataclass(frozen=True)
 class PlannerTracing:
     """What traces the planner's turns: the ``telemetry`` recording them, and the ids of the
     ``workspace`` and of the ``session`` open there now."""
 
-    telemetry: Telemetry = field(default_factory=NoTelemetry)
-    workspace: str = ""
-    session: Callable[[], str] = _no_session
+    telemetry: Telemetry
+    workspace: str
+    session: Callable[[], str]
 
     @contextmanager
     def turn(

@@ -8,7 +8,7 @@ launcher tells, pauses that runtime, whichever lane it ran in, and is left to ru
 so too, with the rules :class:`ReviewLane` keeps."""
 
 from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 from typing import Any, Protocol
 
@@ -23,27 +23,7 @@ from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.usage_limits import RuntimeStop, clears_outage
 from orbit.execution import ignore_change
 from orbit.execution.side_by_side import SideBySide
-from orbit.protocol import PLANNER_LANE, WORK_LANE, BusyChanged, BusyLane, Event
-
-
-def unpaused() -> str | None:
-    """Says the work lane waits out no runtime's pause."""
-    return None
-
-
-def planners_lane() -> tuple[BusyLane, ...]:
-    """Says the conversational roles answer in the planner's lane alone."""
-    return (PLANNER_LANE,)
-
-
-def is_always_ready(role: str | None) -> bool:
-    """Says work of any ``role``, or of every role when none is named, may start, as nothing
-    waits for a habitat."""
-    return True
-
-
-def unposted(event: Event) -> None:
-    """Posts ``event`` nowhere."""
+from orbit.protocol import BusyChanged, BusyLane, Event
 
 
 class RuntimePauses(Protocol):
@@ -58,17 +38,6 @@ class RuntimePauses(Protocol):
     def heard_from(self, runtime: str) -> None:
         """An agent on ``runtime`` ended its run without finding its API not answering."""
         ...
-
-
-class Unpausable:
-    """Pauses no runtime: a task hitting its runtime's limit is skipped, with its runtime's
-    others, for the rest of the lane's run."""
-
-    def pause_for(self, stop: RuntimeStop, error: str) -> bool:
-        return False
-
-    def heard_from(self, runtime: str) -> None:
-        """Note nothing."""
 
 
 def runtime_stop(agents: Agents, role: str, outcome: Outcome) -> RuntimeStop | None:
@@ -107,10 +76,10 @@ class LaneParts:
     desk: AgentDesk
     tasks: Tasks
     gate: SessionGate
-    paused: Callable[[], str | None] = unpaused
-    post: Callable[[Event], None] = unposted
-    pauses: RuntimePauses = field(default_factory=Unpausable)
-    ready: Callable[[str], bool] = is_always_ready
+    paused: Callable[[], str | None]
+    post: Callable[[Event], None]
+    pauses: RuntimePauses
+    ready: Callable[[str], bool]
 
 
 @dataclass(frozen=True)
@@ -342,14 +311,13 @@ class Kickable(Protocol):
 class Lanes:
     """The session's lanes, by name: ``work``, the lane whose roles merge, which runs on the
     user's asking, those the conversational roles answer in, as ``conversing`` says each time
-    they're named, the planner's unless given, and those the ``runners`` run, which start by
-    themselves."""
+    they're named, and those the ``runners`` run, which start by themselves."""
 
     def __init__(
         self,
-        work: BusyLane = WORK_LANE,
-        runners: Iterable[LaneRunner] = (),
-        conversing: Callable[[], Iterable[BusyLane]] = planners_lane,
+        work: BusyLane,
+        runners: Iterable[LaneRunner],
+        conversing: Callable[[], Iterable[BusyLane]],
     ) -> None:
         self.work = work
         self._runners = {runner.lane: runner for runner in runners}

@@ -231,7 +231,7 @@ async def refused_planning(session: WorkspaceHost) -> list[Event]:
     return await events_until(session, lambda e: isinstance(e, CommandRefused))
 
 
-NO_PLANNER = refused(NOT_CONFIGURED, "Planning needs agents and a planner role.")
+NO_PLANNER = refused(NOT_CONFIGURED, "Planning needs a planner role.")
 
 
 async def test_planning_needs_a_planner_role() -> None:

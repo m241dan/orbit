@@ -5,6 +5,7 @@ every 5 seconds with no timeout, until there's enough or their wait is dropped o
 import asyncio
 from datetime import timedelta
 
+from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.memory_gate import UNGATED, MemoryGate, MemorySeat
 from orbit.agent.domain.memory import Memory, MemoryWait
 from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
@@ -140,7 +141,7 @@ async def test_a_session_seat_waits_and_drops_for_the_session_it_names() -> None
     clock = MovedClock()
     gate = gate_over(FakeMemory(GB), clock)
     session = "a-1"
-    seat = MemorySeat(lambda: gate, "a", lambda: session)
+    seat = MemorySeat(lambda: gate, "a", lambda: session, lambda: UNLIMITED)
     passing = asyncio.create_task(seat.wait("t1"))
     await eventually(lambda: clock.sleeping == 1)
 

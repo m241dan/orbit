@@ -7,7 +7,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.ports import ReadAvailableMemory
 from orbit.agent.domain.memory import (
     MEMORY_RECHECK,
@@ -25,11 +25,6 @@ from orbit.execution.sleeping import Sleep, sleep_for
 def _unread() -> Memory | None:
     """Read no free memory: it can't be read."""
     return None
-
-
-def _find_unlimited() -> ContainerMemory:
-    """The gate on containers' limits no container waits at."""
-    return UNLIMITED
 
 
 async def _await_end(polling: asyncio.Task[None]) -> None:
@@ -177,7 +172,7 @@ class MemorySeat:
     gate: Callable[[], MemoryGate]
     group: str
     member: Callable[[], str]
-    containers: Callable[[], ContainerMemory] = _find_unlimited
+    containers: Callable[[], ContainerMemory]
 
     async def wait(self, asker: str | None = None) -> bool:
         """Wait for enough free memory, as :meth:`MemoryGate.wait` does, for a run asked for by

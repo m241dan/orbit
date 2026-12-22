@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.log_writer import LogWriter, Overflow
+from orbit.agent.application.log_writer import LogWriter
 from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.replay import (
     LogBounds,
@@ -51,6 +51,7 @@ from tests.agent_fakes import (
     GatedLog,
     Ticks,
     attach_to,
+    catch_overflow,
     delivered,
     events_until,
     frontend,
@@ -164,7 +165,7 @@ def read_log(state: Path) -> list[EventEnvelope | None]:
 
 async def test_what_queued_is_written_in_one_append_per_session_in_order() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     for session, seq in [("a", 1), ("b", 2), ("a", 3)]:
         writer.add(session, notice(seq, session))
     await writer.close()
@@ -174,7 +175,7 @@ async def test_what_queued_is_written_in_one_append_per_session_in_order() -> No
 
 async def test_events_added_while_an_append_runs_are_written_after_it() -> None:
     log = GatedLog()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     await log.waiting.wait()
     writer.add("a", notice(2))
@@ -189,7 +190,7 @@ async def test_a_failed_append_stops_the_appending_and_is_told_once() -> None:
     log, failures = FakeStore(), list[str]()
     log.append_failure = "disk full"
     writer = LogWriter(
-        log, Published(), overflow=Overflow(failed=lambda error: failures.append(str(error)))
+        log, Published(), overflow=catch_overflow(failed=lambda error: failures.append(str(error)))
     )
     writer.add("a", notice(1))
     await eventually(lambda: failures, poll=0)
@@ -204,7 +205,7 @@ async def test_a_failed_append_stops_the_appending_and_is_told_once() -> None:
 async def test_after_a_failed_append_the_envelopes_go_to_the_fallback() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await eventually(lambda: set(fallback.files) == {"a", "b"}, poll=0)
@@ -216,7 +217,7 @@ async def test_after_a_failed_append_the_envelopes_go_to_the_fallback() -> None:
 
 async def test_a_session_appended_before_the_failing_one_stays_logged() -> None:
     log, fallback = FailsFor("b"), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await writer.close()
@@ -228,7 +229,7 @@ async def test_an_unexpected_append_error_stops_the_appending_and_diverts_the_ba
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     log, fallback, failures = BuggyFor("b"), FakeFallback(), list[StoreFailed]()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback, failures.append))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback, failures.append))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await eventually(lambda: fallback.files, poll=0)
@@ -242,7 +243,7 @@ async def test_an_unexpected_append_error_stops_the_appending_and_diverts_the_ba
 
 async def test_after_an_unexpected_append_error_resuming_writes_later_events() -> None:
     log, fallback = BuggyFor("a"), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
     log.buggy = False
@@ -256,7 +257,7 @@ async def test_after_an_unexpected_append_error_resuming_writes_later_events() -
 
 async def test_closing_after_an_unexpected_append_error_returns() -> None:
     log, fallback = BuggyFor("a"), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
     writer.add("a", notice(2))
@@ -269,7 +270,7 @@ async def test_a_forget_pending_at_an_unexpected_append_error_runs_once_resumed(
     log = BuggyFor("b")
     log.logged = [notice(1)]
     log.forget_failure = "read-only"
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     writer.add("b", notice(2, "b"))
     writer.forget("a")
     await quiet_within(0.01)
@@ -284,7 +285,7 @@ async def test_a_forget_pending_at_an_unexpected_append_error_runs_once_resumed(
 async def test_an_unexpected_forget_error_stops_the_writer_but_loses_no_forget() -> None:
     log, failures = BuggyForgetsFor("b"), list[StoreFailed]()
     log.logged = [notice(1), notice(2, "b"), notice(3, "c")]
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback(), failures.append))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback(), failures.append))
     for session in ["a", "b", "c"]:
         writer.forget(session)
     await eventually(lambda: log.forgotten == ["a", "c"], poll=0)
@@ -300,7 +301,7 @@ async def test_an_unexpected_forget_error_stops_the_writer_but_loses_no_forget()
 
 async def test_stopping_sends_what_queued_and_what_follows_to_the_fallback() -> None:
     log, fallback = GatedLog(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     await log.waiting.wait()
     writer.add("a", notice(2))
@@ -317,7 +318,7 @@ async def test_stopping_sends_what_queued_and_what_follows_to_the_fallback() -> 
 
 async def test_stopping_waits_for_the_append_in_flight_and_diverts_it_when_it_fails() -> None:
     log, fallback = GatedLog(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     await log.waiting.wait()
     writer.add("a", notice(2))
@@ -334,7 +335,7 @@ async def test_stopping_waits_for_the_append_in_flight_and_diverts_it_when_it_fa
 
 async def test_stopping_during_an_append_leaves_the_batchs_other_sessions_unwritten() -> None:
     log, fallback = GatedLog(), FakeFallback()
-    writer = LogWriter(log, Published(), log_bytes=1000, overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), log_bytes=1000, overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await log.waiting.wait()
@@ -350,7 +351,7 @@ async def test_stopping_during_an_append_leaves_the_batchs_other_sessions_unwrit
 
 async def test_stopping_with_nothing_queued_makes_the_sessions_fallback_file() -> None:
     fallback = FakeFallback()
-    writer = LogWriter(FakeStore(), Published(), overflow=Overflow(fallback))
+    writer = LogWriter(FakeStore(), Published(), overflow=catch_overflow(fallback))
 
     assert await writer.stop("a") == ([], FakeFallback.path("a"))
     assert fallback.files == {"a": []}
@@ -359,14 +360,7 @@ async def test_stopping_with_nothing_queued_makes_the_sessions_fallback_file() -
 async def test_stopping_says_when_the_fallback_cannot_be_written() -> None:
     fallback = FakeFallback()
     fallback.broken = True
-    writer = LogWriter(FakeStore(), Published(), overflow=Overflow(fallback))
-    writer.add("a", notice(1))
-
-    assert await writer.stop("a") == ([notice(1)], None)
-
-
-async def test_without_a_fallback_stopping_writes_nowhere() -> None:
-    writer = LogWriter(FakeStore(), Published())
+    writer = LogWriter(FakeStore(), Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
 
     assert await writer.stop("a") == ([notice(1)], None)
@@ -375,7 +369,7 @@ async def test_without_a_fallback_stopping_writes_nowhere() -> None:
 async def test_envelopes_sent_to_the_fallback_are_still_read_back() -> None:
     log = FakeStore()
     log.logged = [notice(1)]
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     writer.add("a", notice(2))
     await writer.stop("a")
 
@@ -389,7 +383,7 @@ async def test_envelopes_sent_to_the_fallback_are_still_read_back() -> None:
 async def test_resuming_appends_the_parked_events_then_those_queued_and_removes_the_file() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(2))
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
@@ -406,7 +400,7 @@ async def test_resuming_appends_the_parked_events_then_those_queued_and_removes_
 
 async def test_resuming_reports_the_spans_of_events_that_reached_no_fallback() -> None:
     log, fallback = FakeStore(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     await writer.stop("a")
     fallback.broken = True
     for seq in (1, 2):
@@ -423,21 +417,10 @@ async def test_resuming_reports_the_spans_of_events_that_reached_no_fallback() -
     await writer.close()
 
 
-async def test_without_a_fallback_resuming_reports_every_diverted_event_lost() -> None:
-    log = FakeStore()
-    writer = LogWriter(log, Published())
-    writer.add("a", notice(1))
-    await writer.stop("a")
-
-    assert await writer.resume() == [(1, 1)]
-    assert log.logged == []
-    await writer.close()
-
-
 async def test_resuming_while_the_log_still_fails_keeps_diverting() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "still full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
     writer.add("a", notice(2))
@@ -452,7 +435,7 @@ async def test_resuming_while_the_log_still_fails_keeps_diverting() -> None:
 
 async def test_a_cancelled_resume_keeps_the_queued_events_and_stays_stopped() -> None:
     log, fallback = GatedLog(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     await writer.stop("a")
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
@@ -474,7 +457,7 @@ async def test_a_cancelled_resume_keeps_the_queued_events_and_stays_stopped() ->
 
 async def test_resuming_a_writer_that_never_stopped_does_nothing() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
 
     assert await writer.resume() == []
     assert log.appends == []
@@ -482,7 +465,7 @@ async def test_resuming_a_writer_that_never_stopped_does_nothing() -> None:
 
 async def test_events_on_their_way_to_the_fallback_as_it_resumes_are_appended_instead() -> None:
     log, fallback = GatedLog(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     await writer.stop("a")
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
@@ -499,7 +482,7 @@ async def test_events_on_their_way_to_the_fallback_as_it_resumes_are_appended_in
 
 async def test_a_failing_trim_is_reported_once_and_later_events_are_still_written() -> None:
     log, published = FailingTrims(), Published()
-    writer = LogWriter(log, published, log_bytes=1000)
+    writer = LogWriter(log, published, log_bytes=1000, overflow=catch_overflow())
     writer.add("a", notice(1))
     await eventually(lambda: published.events, poll=0)
     writer.add("a", notice(2))
@@ -511,7 +494,7 @@ async def test_a_failing_trim_is_reported_once_and_later_events_are_still_writte
 
 async def test_forgetting_a_session_deletes_its_events_after_those_being_written() -> None:
     log = GatedLog()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     await log.waiting.wait()
     writer.forget("a")
@@ -526,7 +509,7 @@ async def test_forgetting_a_session_deletes_its_events_after_those_being_written
 
 async def test_forgetting_a_session_deletes_its_events_still_queued() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     writer.forget("a")
     await writer.close()
@@ -538,7 +521,7 @@ async def test_forgetting_a_session_deletes_its_events_still_queued() -> None:
 async def test_a_failing_forget_is_reported_once_and_later_events_are_still_written() -> None:
     log, published = FakeStore(), Published()
     log.forget_failure = "read-only"
-    writer = LogWriter(log, published)
+    writer = LogWriter(log, published, overflow=catch_overflow())
     writer.forget("a")
     await eventually(lambda: published.events, poll=0)
     writer.forget("b")
@@ -551,7 +534,7 @@ async def test_a_failing_forget_is_reported_once_and_later_events_are_still_writ
 
 async def test_a_session_forgotten_while_stopped_isnt_appended_on_resuming() -> None:
     log, fallback = FakeStore(), FakeFallback()
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     await writer.stop("a")
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
@@ -570,7 +553,7 @@ async def test_a_session_forgotten_while_stopped_isnt_appended_on_resuming() -> 
 async def test_a_session_forgotten_with_a_failing_append_isnt_appended_on_resuming() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     writer.forget("a")
@@ -584,8 +567,9 @@ async def test_a_session_forgotten_with_a_failing_append_isnt_appended_on_resumi
 
 
 async def test_a_session_forgotten_while_stopped_loses_no_span_on_resuming() -> None:
-    log = FakeStore()
-    writer = LogWriter(log, Published())
+    log, fallback = FakeStore(), FakeFallback()
+    fallback.broken = True
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await writer.stop("a")
@@ -599,7 +583,7 @@ async def test_a_session_forgotten_while_stopped_loses_no_span_on_resuming() -> 
 async def test_a_forget_made_while_stopped_deletes_the_logged_events_at_once() -> None:
     log = FakeStore()
     log.logged = [notice(1)]
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     await writer.stop("a")
     writer.forget("a")
     await eventually(lambda: log.forgotten == ["a"], poll=0)
@@ -613,7 +597,7 @@ async def test_a_forget_made_while_stopped_deletes_the_logged_events_at_once() -
 async def test_a_forget_made_while_stopped_deletes_the_logged_events_on_closing() -> None:
     log = FakeStore()
     log.logged = [notice(1)]
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     await writer.stop("a")
     writer.forget("a")
     await writer.close()
@@ -626,7 +610,7 @@ async def test_a_failed_forget_while_stopped_is_unreported_and_runs_once_resumed
     log.logged = [notice(1)]
     log.append_failure = "disk full"
     log.forget_failure = "read-only"
-    writer = LogWriter(log, published, overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, published, overflow=catch_overflow(FakeFallback()))
     writer.add("b", notice(2, "b"))
     writer.forget("a")
     await quiet_within(0.01)
@@ -641,7 +625,7 @@ async def test_a_failed_forget_while_stopped_is_unreported_and_runs_once_resumed
 async def test_closing_a_stopped_writer_after_a_forget_leaves_no_fallback_file_for_it() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await eventually(lambda: set(fallback.files) == {"a", "b"}, poll=0)
@@ -656,7 +640,7 @@ async def test_closing_a_stopped_writer_after_a_forget_leaves_no_fallback_file_f
 async def test_resuming_after_a_forget_appends_the_other_sessions_parked_envelopes() -> None:
     log, fallback = FakeStore(), FakeFallback()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), overflow=Overflow(fallback))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(fallback))
     writer.add("a", notice(1))
     writer.add("b", notice(2, "b"))
     await eventually(lambda: set(fallback.files) == {"a", "b"}, poll=0)
@@ -675,7 +659,7 @@ async def test_resuming_after_a_forget_appends_the_other_sessions_parked_envelop
 
 async def test_a_writer_closed_forgets_nothing() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     await writer.close()
     writer.forget("a")
     await quiet_within(0.01)
@@ -685,7 +669,7 @@ async def test_a_writer_closed_forgets_nothing() -> None:
 
 async def test_a_writer_closed_writes_nothing_more() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     await writer.close()
     writer.add("a", notice(1))
     await writer.close()
@@ -696,7 +680,7 @@ async def test_a_writer_closed_writes_nothing_more() -> None:
 
 async def test_a_cancelled_close_stops_the_writer_at_once() -> None:
     log = GatedLog()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     await log.waiting.wait()
     closing = asyncio.create_task(writer.close())
@@ -714,7 +698,7 @@ async def test_a_cancelled_close_stops_the_writer_at_once() -> None:
 
 async def test_a_cancelled_writer_isnt_taken_for_a_failed_one() -> None:
     log, failures = GatedLog(), list[StoreFailed]()
-    writer = LogWriter(log, Published(), overflow=Overflow(failed=failures.append))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(failed=failures.append))
     writer.add("a", notice(1))
     await log.waiting.wait()
     closing = asyncio.create_task(writer.close())
@@ -745,7 +729,7 @@ class GatedReserve(FakeStore):
 
 async def test_the_highest_seq_asked_for_is_reserved_once_with_what_queued() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     writer.reserve(200)
     writer.reserve(100)
@@ -757,7 +741,7 @@ async def test_the_highest_seq_asked_for_is_reserved_once_with_what_queued() -> 
 
 async def test_a_reservation_asked_for_while_one_is_written_is_written_before_closing() -> None:
     log = GatedReserve()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.reserve(100)
     await log.waiting.wait()
     writer.reserve(200)
@@ -770,7 +754,7 @@ async def test_a_reservation_asked_for_while_one_is_written_is_written_before_cl
 
 async def test_a_writer_closed_reserves_nothing() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     await writer.close()
     writer.reserve(100)
     await quiet_within(0.01)
@@ -780,7 +764,7 @@ async def test_a_writer_closed_reserves_nothing() -> None:
 
 async def test_a_stopped_writer_reserves_nothing_until_it_resumes() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     await writer.stop("a")
     writer.reserve(100)
     await quiet_within(0.01)
@@ -794,7 +778,7 @@ async def test_a_stopped_writer_reserves_nothing_until_it_resumes() -> None:
 
 async def test_closing_a_stopped_writer_reserves_nothing() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published(), overflow=Overflow(FakeFallback()))
+    writer = LogWriter(log, Published(), overflow=catch_overflow(FakeFallback()))
     await writer.stop("a")
     writer.reserve(100)
     await writer.close()
@@ -805,7 +789,7 @@ async def test_closing_a_stopped_writer_reserves_nothing() -> None:
 async def test_a_failed_reservation_stops_the_appending_and_is_reserved_once_resumed() -> None:
     log, fallback, failures = FakeStore(), FakeFallback(), list[str]()
     log.reserve_failure = "disk full"
-    overflow = Overflow(fallback, lambda error: failures.append(str(error)))
+    overflow = catch_overflow(fallback, lambda error: failures.append(str(error)))
     writer = LogWriter(log, Published(), overflow=overflow)
     writer.reserve(100)
     await eventually(lambda: failures, poll=0)
@@ -823,7 +807,7 @@ async def test_a_failed_reservation_stops_the_appending_and_is_reserved_once_res
 async def test_recent_events_are_the_logged_ones_then_those_still_queued() -> None:
     log = GatedLog()
     log.logged = [notice(1), notice(2, "b")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(3))
     await log.waiting.wait()  # 3 is being written.
     writer.add("b", notice(4, "b"))
@@ -837,7 +821,7 @@ async def test_recent_events_are_the_logged_ones_then_those_still_queued() -> No
 
 async def test_recent_events_written_while_the_log_is_read_are_there_once() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     reading = asyncio.create_task(writer.recent("a", 10))
     await asyncio.sleep(0)  # The writer writes 1 while the log is read.
@@ -874,7 +858,7 @@ async def written_while_read[T](
     """What ``read`` reads from a writer whose event 1, ``first``, is moved from its queue to
     the log while the log is read, and whose event 2 is added meanwhile."""
     log = GatedReads()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", first)
     reading = asyncio.create_task(read(writer))
     await log.reading.wait()
@@ -917,7 +901,7 @@ async def test_bounds_count_events_moved_to_the_log_while_it_is_read() -> None:
 async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued() -> None:
     log = GatedLog()
     log.logged = [notice(1), notice(2), notice(3, "b")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(4))
     await log.waiting.wait()  # 4 is being written.
     writer.add("a", notice(5))
@@ -933,7 +917,7 @@ async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued()
 async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> None:
     log = FakeStore()
     log.logged = [notice(1), notice(2), notice(3)]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
 
     assert await writer.before("a", 3, 1) == LogPage((notice(2),), 2)
 
@@ -941,7 +925,7 @@ async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> 
 async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> None:
     log = GatedLog()
     log.logged = [started(1, PLANNER_AGENT, "planner"), said(2, CODER_AGENT)]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", said(3, PLANNER_AGENT))
     await log.waiting.wait()  # 3 is being written.
     writer.add("a", said(4, CODER_AGENT))
@@ -966,7 +950,7 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
 async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
     log = GatedLog()
     log.logged = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "coder")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", started(3, "agent-3", "planner"))
     await log.waiting.wait()  # 3 is being written.
     writer.add("a", started(4, "agent-4", "planner"))
@@ -981,7 +965,7 @@ async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
 async def test_a_roles_first_event_may_be_still_queued() -> None:
     log = GatedLog()
     log.logged = [started(1, CODER_AGENT, "coder")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", said(2, CODER_AGENT))
     await log.waiting.wait()  # 2 is being written.
     writer.add("a", sent_to(3, "planner"))
@@ -996,7 +980,7 @@ async def test_a_roles_first_event_may_be_still_queued() -> None:
 async def test_a_role_whose_logged_agents_cant_be_read_raises() -> None:
     log = UnreadableAgents()
     log.gate.set()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
 
     with pytest.raises(ReadFailed):
         await writer.read_role("a", "planner")
@@ -1007,7 +991,7 @@ async def test_a_roles_page_takes_its_agents_from_the_role_without_reading_them(
     log = UnreadableAgents()
     log.gate.set()
     log.logged = [said(1, PLANNER_AGENT), said(2, CODER_AGENT)]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     role = PagedRole("planner", frozenset({PLANNER_AGENT}), 1)
 
     assert await writer.before("a", 10, 10, role) == LogPage((said(1, PLANNER_AGENT),))
@@ -1015,7 +999,7 @@ async def test_a_roles_page_takes_its_agents_from_the_role_without_reading_them(
 
 async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued() -> None:
     log = UnreadableAgents()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", started(1, PLANNER_AGENT, "planner"))
     await log.waiting.wait()  # 1 is being written.
     writer.add("a", said(2, PLANNER_AGENT))
@@ -1031,7 +1015,7 @@ async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued
 async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() -> None:
     log = GatedLog()
     log.logged = [notice(1), reasoning(2)]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(3))
     await log.waiting.wait()  # 3 is being written.
     writer.add("a", reasoning(4))
@@ -1048,7 +1032,7 @@ async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() ->
 async def test_events_after_a_seq_are_the_logged_ones_then_those_still_queued() -> None:
     log = GatedLog()
     log.logged = [notice(1), notice(2), notice(3, "b")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(4))
     await log.waiting.wait()  # 4 is being written.
     writer.add("a", notice(5))
@@ -1063,7 +1047,7 @@ async def test_events_after_a_seq_are_the_logged_ones_then_those_still_queued() 
 async def test_bounds_count_the_events_still_queued_as_logged() -> None:
     log = GatedLog()
     log.logged = [notice(3), notice(4, "b")]
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(5))
     await log.waiting.wait()  # 5 is being written.
     writer.add("b", notice(6, "b"))
@@ -1080,7 +1064,7 @@ async def test_bounds_count_the_events_still_queued_as_logged() -> None:
 
 async def test_with_a_limit_each_session_written_is_trimmed_after_its_append() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published(), log_bytes=1000)
+    writer = LogWriter(log, Published(), log_bytes=1000, overflow=catch_overflow())
     for session, seq in [("a", 1), ("b", 2)]:
         writer.add(session, notice(seq, session))
     await writer.close()
@@ -1090,7 +1074,7 @@ async def test_with_a_limit_each_session_written_is_trimmed_after_its_append() -
 
 async def test_without_a_limit_nothing_is_trimmed() -> None:
     log = FakeStore()
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     await writer.close()
 
@@ -1100,7 +1084,7 @@ async def test_without_a_limit_nothing_is_trimmed() -> None:
 async def test_a_session_whose_append_fails_isnt_trimmed() -> None:
     log = FakeStore()
     log.append_failure = "disk full"
-    writer = LogWriter(log, Published(), log_bytes=1000)
+    writer = LogWriter(log, Published(), log_bytes=1000, overflow=catch_overflow())
     writer.add("a", notice(1))
     await writer.close()
 
@@ -1110,7 +1094,7 @@ async def test_a_session_whose_append_fails_isnt_trimmed() -> None:
 async def test_whether_a_log_was_trimmed_is_the_logs() -> None:
     log = FakeStore()
     log.trimmed_logs = {"a"}
-    writer = LogWriter(log, Published())
+    writer = LogWriter(log, Published(), overflow=catch_overflow())
 
     assert await writer.trimmed("a") and not await writer.trimmed("b")
 
@@ -1156,7 +1140,7 @@ UNREAD = ErrorOccurred(
 
 
 async def test_recent_reads_of_a_log_that_cant_be_read_raise() -> None:
-    writer = LogWriter(UnreadableRecent(), Published())
+    writer = LogWriter(UnreadableRecent(), Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):
@@ -1165,7 +1149,7 @@ async def test_recent_reads_of_a_log_that_cant_be_read_raise() -> None:
 
 
 async def test_reading_whether_a_log_that_cant_be_read_was_trimmed_raises() -> None:
-    writer = LogWriter(UntoldTrims(), Published())
+    writer = LogWriter(UntoldTrims(), Published(), overflow=catch_overflow())
 
     with pytest.raises(ReadFailed, match="database is locked"):
         await writer.trimmed("a")
@@ -1222,7 +1206,7 @@ async def test_a_snapshot_whose_events_can_be_read_comes_without_an_error() -> N
 
 
 async def test_reads_before_a_seq_of_a_log_that_cant_be_read_raise() -> None:
-    writer = LogWriter(Unreadable(), Published())
+    writer = LogWriter(Unreadable(), Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):
@@ -1231,7 +1215,7 @@ async def test_reads_before_a_seq_of_a_log_that_cant_be_read_raise() -> None:
 
 
 async def test_reads_after_a_seq_of_a_log_that_cant_be_read_raise() -> None:
-    writer = LogWriter(Unreadable(), Published())
+    writer = LogWriter(Unreadable(), Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
 
     with pytest.raises(ReadFailed, match="database is locked"):

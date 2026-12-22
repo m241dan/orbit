@@ -173,25 +173,14 @@ class _Firing:
         return self.books == "every" or self.counted or REVIEW_ROUNDS in trigger.guards
 
 
-def _no_kick(role: str) -> None:
-    """Runs no lane."""
-
-
-def _no_checks(checks: str, trigger: str) -> None:
-    """Runs no checks."""
-
-
 @dataclass(frozen=True)
 class TriggerHooks:
     """What a :class:`TriggerEngine` acts through: ``kick``, which runs the tasks waiting in a
     role's lane if it starts by itself, and ``run_checks``, which runs the checks a trigger with
     ``checks`` names."""
 
-    kick: Kick = _no_kick
-    run_checks: RunChecks = _no_checks
-
-
-_NO_HOOKS = TriggerHooks()
+    kick: Kick
+    run_checks: RunChecks
 
 
 async def _no_values() -> Mapping[str, str]:
@@ -213,7 +202,7 @@ class TriggerEngine:
     What raises an event runs the tasks it queued once it has done with them, as a lane runs the
     tasks it queues itself."""
 
-    def __init__(self, desk: AgentDesk, tasks: Tasks, hooks: TriggerHooks = _NO_HOOKS) -> None:
+    def __init__(self, desk: AgentDesk, tasks: Tasks, hooks: TriggerHooks) -> None:
         self._desk = desk
         self._tasks = tasks
         self._kick = hooks.kick

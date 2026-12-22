@@ -10,7 +10,7 @@ from dataclasses import dataclass, fields, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import enter_container
-from orbit.agent.application.container_memory import HoldMemory, hold_nothing
+from orbit.agent.application.container_memory import HoldMemory
 from orbit.agent.application.gateway_link import GatewayRoute
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -66,13 +66,13 @@ class TurnSite:
     them, the ``launcher`` of the turn's runtime, which says its home files, ``find_gateway``,
     which gives the route contained runs reach orbit and every other host by, and
     ``hold_memory``, which holds each container's memory limit from before it starts until
-    it's removed, holding nothing by default."""
+    it's removed."""
 
     containers: TurnContainers
     run: RunSite
     launcher: AgentLauncher
     find_gateway: Callable[[], Awaitable[GatewayRoute]]
-    hold_memory: HoldMemory = hold_nothing
+    hold_memory: HoldMemory
 
 
 @asynccontextmanager

@@ -8,13 +8,13 @@ import asyncio
 import pytest
 
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.protocol import AgentStarted, Event, TaskSpec, TaskStatus, TurnEndReason
-from tests.agent_fakes import Call, Script, build_desk, claims_done, stepless
+from tests.agent_fakes import Call, Script, beside_for, build_desk, claims_done, stepless
 from tests.lane_fakes import Gate, running
 
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
@@ -64,7 +64,7 @@ class Lane:
             desk,
             self.tasks,
             stepless(self.tasks),
-            Beside(outages=self.outages),
+            beside_for(desk, self.tasks, outages=self.outages),
         )
 
     async def publish(self, event: Event) -> None:

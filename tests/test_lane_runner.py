@@ -17,12 +17,11 @@ from orbit.agent.application.lane_runner import (
     LaneRunner,
     Lanes,
     LaneWork,
-    Unpausable,
 )
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
+from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import CANCELLED, STOPPED_BY_YOU
@@ -47,12 +46,15 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     ScriptedLauncher,
+    Unpausable,
     claims_done,
     desk_for,
+    lanes_for,
+    review_hooks_for,
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
-from tests.lane_fakes import WITH_SECURITY, Gate, audit, no_work, running
+from tests.lane_fakes import WITH_SECURITY, Gate, audit, running
 from tests.waiting import eventually
 
 BUSY = BusyChanged(busy=True, lane="security")
@@ -392,7 +394,7 @@ async def test_a_task_whose_role_the_session_lacks_fails_without_an_agent() -> N
 async def test_a_review_whose_role_the_session_lacks_fails_without_an_agent() -> None:
     lane, roles = Lane(), dict(WITH_SECURITY)
     desk = desk_for(lane.publish, tree=FakeTree(), roles=roles)
-    hooks = ReviewHooks(no_work, no_work, OPEN_GATE)
+    hooks = review_hooks_for(desk, lane.tasks)
     review = ReviewLane(desk, lane.tasks, ReviewPlanner(ReviewLimits()), hooks)
     review.on_stopped(lane.stopped.set)
     del roles[REVIEWER]  # Gone once its lane was made.
@@ -461,7 +463,7 @@ def lanes_of(lane: Lane) -> tuple[Lanes, LaneRunner]:
     security = lane.runner(claims_done)
     desk = desk_for(lane.publish, roles=WITH_SECURITY)
     review = LaneRunner("review", {"reviewer"}, lane.parts(desk))
-    return Lanes("build", (security, review)), security
+    return lanes_for("build", (security, review)), security
 
 
 async def test_the_lanes_are_named_and_hold_their_runners_by_lane_and_role() -> None:
@@ -474,7 +476,7 @@ async def test_the_lanes_are_named_and_hold_their_runners_by_lane_and_role() -> 
 
 
 def test_without_runners_the_lanes_are_the_work_lane_and_the_planners() -> None:
-    lanes = Lanes()
+    lanes = lanes_for()
     assert (lanes.names, lanes.elsewhere, lanes.busy()) == (("work", "planner"), frozenset(), {})
 
 

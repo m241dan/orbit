@@ -16,7 +16,6 @@ from orbit.agent.domain.run_images import (
     check_role_work,
     choose_kept_images,
     choose_run_start,
-    find_no_refusal,
     find_work_refusal,
     is_exempt_trigger,
     refuse_work,
@@ -32,7 +31,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
-from tests.agent_fakes import ROLES
+from tests.agent_fakes import ROLES, find_no_refusal
 
 BOOTSTRAP = "sha256:bootstrap"
 DIGEST = "sha256:slice"

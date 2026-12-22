@@ -76,29 +76,14 @@ async def written(halt: Halting, write: FailedWrite, attempt: Attempt) -> None:
         halt.fail(write, error)
 
 
-async def _nothing_diverted() -> tuple[Sequence[EventEnvelope], str | None]:
-    return (), None
-
-
-async def _no_work() -> None:
-    pass
-
-
-async def _nothing_to_retry() -> Failure | None:
-    return None
-
-
 @dataclass(frozen=True)
 class HaltHooks:
     """What a halt does: ``divert`` sends the events not yet logged to the fallback,
     ``stop_work`` cancels the work running, and ``retry`` retries the writes as it resumes."""
 
-    divert: Divert = _nothing_diverted
-    stop_work: Callable[[], Awaitable[None]] = _no_work
-    retry: Retry = _nothing_to_retry
-
-
-_NO_HOOKS = HaltHooks()
+    divert: Divert
+    stop_work: Callable[[], Awaitable[None]]
+    retry: Retry
 
 
 def fault_of(write: FailedWrite, error: StoreFailed) -> StorageFault:
@@ -116,7 +101,7 @@ class StorageHalt:
     background. From the first failure on, the session is :attr:`halted`; later failures change
     nothing, until :meth:`resume` lifts the halt."""
 
-    def __init__(self, publish: Publish, hooks: HaltHooks = _NO_HOOKS) -> None:
+    def __init__(self, publish: Publish, hooks: HaltHooks) -> None:
         self._publish = publish
         self._divert = hooks.divert
         self._stop_work = hooks.stop_work

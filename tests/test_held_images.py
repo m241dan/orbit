@@ -30,7 +30,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeStore, FakeTree, build_desk
+from tests.agent_fakes import FakeHost, FakeStore, FakeTree, build_desk, trace_as
 from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
@@ -266,7 +266,7 @@ def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
     set_site = SetSite(tree, steps, ignore, lambda: False, images=StepImages(site))
-    return SetRuns((CheckSet("slow", CHECKS),), set_site, SetTracing())
+    return SetRuns((CheckSet("slow", CHECKS),), set_site, trace_as(SetTracing))
 
 
 async def test_a_check_sets_run_holds_its_slice_while_it_runs() -> None:

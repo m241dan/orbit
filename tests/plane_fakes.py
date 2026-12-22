@@ -263,6 +263,16 @@ async def welcomed(plane: ControlPlane) -> SessionConnection:
     return connection
 
 
+def coders_running(plane: ControlPlane) -> int:
+    """How many coders' slots are taken across the workspaces ``plane`` serves."""
+    return plane._coders.taken
+
+
+def checks_running(plane: ControlPlane) -> int:
+    """How many check runs' slots are taken across the workspaces ``plane`` serves."""
+    return plane._checks.taken
+
+
 def ids(catalog: Event) -> list[str]:
     """The ids of the workspaces ``catalog`` lists."""
     assert isinstance(catalog, Catalog)

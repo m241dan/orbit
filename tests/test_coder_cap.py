@@ -35,7 +35,7 @@ from tests.agent_fakes import (
     gives_up,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.plane_fakes import agent_workspace, idle, payloads
+from tests.plane_fakes import agent_workspace, coders_running, idle, payloads
 from tests.waiting import eventually
 
 WAITING_FIRST = Activity(kind="waiting_for_coder", position=1, busy=1)
@@ -149,7 +149,7 @@ async def test_workspaces_take_turns_at_a_single_coder() -> None:
     await gates.until_started("a1", "b1", "a2")
     gates.let("a2")
     await asyncio.wait_for(idle(in_a), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -166,7 +166,7 @@ async def test_a_third_workspace_waits_first_in_line_behind_two_coders() -> None
     gates.let("b")
     await gates.until_started("a", "b", "c")
     gates.let("a", "c")
-    await eventually(lambda: plane.coders_running == 0)
+    await eventually(lambda: coders_running(plane) == 0)
     await plane.close()
 
 
@@ -185,7 +185,7 @@ async def test_a_review_starts_while_every_coder_is_busy() -> None:
     gates.let("a1")
 
     await eventually(lambda: sorted(gates.started) == ["a1", "b1", "review"])
-    assert plane.coders_running == 1
+    assert coders_running(plane) == 1
     gates.let("b1", "review")
     await asyncio.wait_for(idle(in_b), 5)
     await plane.close()
@@ -266,7 +266,7 @@ async def test_cancelling_a_waiting_run_leaves_the_line_and_holds_it() -> None:
     await asyncio.wait_for(idle(in_a), 5)
     assert [state.status for state in board_of(b).tasks] == ["pending"]
     assert gates.started == ["a1", "a2"]
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -283,7 +283,7 @@ async def test_closing_while_a_run_waits_leaves_no_slot_taken() -> None:
     gates.let("a1")
     await plane.close()
 
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
 
 
 async def test_a_waiting_run_whose_place_the_plane_drops_ends_without_joining_again() -> None:
@@ -305,7 +305,7 @@ async def test_a_waiting_run_whose_place_the_plane_drops_ends_without_joining_ag
     gates.let("a1")
     await asyncio.wait_for(idle(in_a), 5)
     assert gates.started == ["a1"]
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -320,7 +320,7 @@ async def test_every_slot_is_given_back_however_tasks_end() -> None:
         await asyncio.wait_for(idle(connection), 5)
 
     assert {state.status for state in board_of(a).tasks} == {"gave_up", "error"}
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -339,7 +339,7 @@ async def test_a_task_cancelled_as_it_runs_gives_its_slot_back() -> None:
     await gates.until_started("a1", "b1")
     gates.let("b1")
     await asyncio.wait_for(idle(in_b), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -351,9 +351,9 @@ async def test_no_cap_never_waits() -> None:
         await runs(await joined(plane, host=host), task())
 
     await eventually(lambda: sorted(gates.started) == ["a", "b", "c"])
-    assert plane.coders_running == 3
+    assert coders_running(plane) == 3
     gates.let("a", "b", "c")
-    await eventually(lambda: plane.coders_running == 0)
+    await eventually(lambda: coders_running(plane) == 0)
     await plane.close()
 
 
@@ -371,11 +371,11 @@ async def test_removing_the_only_waiting_task_leaves_the_line_at_once() -> None:
 
     await asyncio.wait_for(idle(in_b), 5)
     assert b.activity.waiting_for_coder is None
-    assert plane.coders_running == 1
+    assert coders_running(plane) == 1
     gates.let("a1")
     await asyncio.wait_for(idle(in_a), 5)
     assert gates.started == ["a1"]
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -393,14 +393,14 @@ async def test_a_slotless_task_put_ahead_of_a_waiting_one_runs_at_once() -> None
 
     await gates.until_started("a1", "read")
     assert b.activity.waiting_for_coder is None
-    assert plane.coders_running == 1
+    assert coders_running(plane) == 1
     gates.let("read")
     await eventually(lambda: b.activity.waiting_for_coder == 1)
     gates.let("a1")
     await gates.until_started("a1", "read", "b2")
     gates.let("b2")
     await asyncio.wait_for(idle(in_b), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()
 
 
@@ -428,5 +428,5 @@ async def test_a_coder_task_put_ahead_of_a_waiting_one_runs_on_its_turn() -> Non
     gates.let("c1", "b2")
     await asyncio.wait_for(idle(in_b), 5)
     assert gates.started == ["a1", "b1-again", "c1", "b2"]
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     await plane.close()

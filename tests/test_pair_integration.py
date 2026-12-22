@@ -44,7 +44,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.task_pairs import PairSide, TaskPairs
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
@@ -80,7 +80,6 @@ from orbit.agent.domain.pairs import (
     TaskRef,
 )
 from orbit.agent.domain.peer_mail import Pairing
-from orbit.agent.domain.run_images import find_no_refusal
 from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
@@ -99,7 +98,16 @@ from orbit.tracing import (
     Telemetry,
     use_span,
 )
-from tests.agent_fakes import NO_TREE, ROLES, FakeTree, checking, desk_for, session_for
+from tests.agent_fakes import (
+    NO_TREE,
+    ROLES,
+    FakeTree,
+    beside_for,
+    checking,
+    desk_for,
+    find_no_refusal,
+    session_for,
+)
 from tests.habitat_fakes import (
     Answer,
     FakeBuildRuntime,
@@ -108,7 +116,13 @@ from tests.habitat_fakes import (
     Spawned,
 )
 from tests.loop_quiet import quiet_within
-from tests.pair_fakes import FakePairStore, GatedPairStore, failing_storage, habitat_of
+from tests.pair_fakes import (
+    FakePairStore,
+    GatedPairStore,
+    failing_storage,
+    habitat_of,
+    has_landed_sides,
+)
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -520,7 +534,7 @@ async def test_a_pair_landed_end_to_end_remembers_none_of_its_sides_as_landed() 
     await landed.park()
 
     assert landed.state == "landed"
-    assert not landed.landings.has_landed_sides(PAIR.id)
+    assert not has_landed_sides(landed.landings, PAIR.id)
 
 
 async def test_a_side_refusing_its_place_in_the_pod_gives_both_sides_a_fix() -> None:
@@ -622,14 +636,14 @@ async def test_a_pair_whose_consumer_didnt_land_lands_it_alone_once_it_parks_aga
     landed.client.reasons = [LANDING_HALTED]
     await landed.park()
     assert landed.api.landed == ["1"]
-    assert landed.landings.has_landed_sides(PAIR.id)
+    assert has_landed_sides(landed.landings, PAIR.id)
 
     await landed.landings.note_parked(CLIENT)
     await eventually(lambda: landed.state == "landed")
 
     assert landed.api.landed == ["1"]
     assert landed.client.landed == ["7"]
-    assert not landed.landings.has_landed_sides(PAIR.id)
+    assert not has_landed_sides(landed.landings, PAIR.id)
 
 
 async def test_a_provider_landed_before_its_consumers_conflict_isnt_landed_again() -> None:
@@ -652,7 +666,7 @@ async def test_a_pair_escalated_while_working_after_its_provider_landed_forgets_
     await landed.landings.note_parked(CLIENT)
 
     assert landed.state == "escalated"
-    assert not landed.landings.has_landed_sides(PAIR.id)
+    assert not has_landed_sides(landed.landings, PAIR.id)
     await landed.landings.close()
 
 
@@ -1291,7 +1305,7 @@ async def test_a_pair_escalated_while_its_consumer_lands_is_moved_no_further(
     assert landed.state == "escalated"
     assert (landed.client.landed, landed.client.fixes, landed.events) == ([], [], [])
     assert landed.api.landed == ["1"]
-    assert not landed.landings.has_landed_sides(PAIR.id)
+    assert not has_landed_sides(landed.landings, PAIR.id)
 
 
 async def test_a_pair_escalated_by_a_revision_after_only_its_provider_landed_forgets_it() -> None:
@@ -1303,12 +1317,12 @@ async def test_a_pair_escalated_by_a_revision_after_only_its_provider_landed_for
     await pairs.note_parked(CLIENT)
     await eventually(lambda: landed.api.landed == ["1"] and landed.state == "working")
     assert await quiet_within(1.0)
-    assert built[0].has_landed_sides(PAIR.id)
+    assert has_landed_sides(built[0], PAIR.id)
 
     await pairs.revise(PAIR.owner_workspace_id, REVISION, 1)
 
     assert landed.state == "escalated"
-    assert not built[0].has_landed_sides(PAIR.id)
+    assert not has_landed_sides(built[0], PAIR.id)
     await pairs.close()
 
 
@@ -1338,7 +1352,7 @@ def lane_of(tree: FakeTree) -> WorkLane:
     verifier = Verifier(
         checking((), PlacedSteps()).verification, lambda: (), tasks, no_publish, tree
     )
-    return WorkLane(desk, tasks, verifier, Beside())
+    return WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
 
 
 async def no_publish(event: Event) -> None:

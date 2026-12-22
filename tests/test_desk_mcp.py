@@ -17,7 +17,7 @@ from mcp.client.client import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
-from orbit.agent.application.desk import UNKNOWN_AGENT, AgentDesk, Agents
+from orbit.agent.application.desk import UNKNOWN_AGENT, AgentDesk
 from orbit.agent.application.ports import AgentHost, McpConnector, Reply, ToolListing
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import STOPPED, McpProxying
@@ -25,11 +25,9 @@ from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import ORBIT_TOOLS
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
-from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_stdio import StdioConnector
 from orbit.agent.external.processes import process_alive
-from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import (
     INTERNAL,
     DecideToolCall,
@@ -40,7 +38,7 @@ from orbit.protocol import (
     ToolCallHeld,
 )
 from orbit.tracing import NoSpan, SpanName
-from tests.agent_fakes import FakeHost
+from tests.agent_fakes import FakeHost, agents_for
 from tests.mcp_fakes import FakeConnector
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -86,29 +84,18 @@ class Recorded:
         self.saves += 1
 
 
-def desk_with(
-    host: AgentHost, connector: McpConnector, folder: Path, mcp: bool = True, **options: Any
-) -> AgentDesk:
+def desk_with(host: AgentHost, connector: McpConnector, folder: Path, **options: Any) -> AgentDesk:
     """A desk whose agents reach orbit through ``host``, in :data:`ROLES`, proxied the stand-in
-    as ``github`` and as ``own``, unshared, through ``connector``, the shared one in ``folder``,
-    unless not ``mcp``; ``options`` go to the desk."""
+    as ``github`` and as ``own``, unshared, through ``connector``, the shared one in ``folder``;
+    ``options`` go to the desk."""
     command = (sys.executable, "-I", STAND_IN)
     servers = {
         "github": McpServer(command=command),
         "own": McpServer(command=command, shared=False),
     }
     proxying = McpProxying(servers, connector, EnvironmentCredentials({}), str(folder))
-    agents = Agents(
-        host,
-        {},
-        iter(f"token-{number}" for number in range(1, 100)).__next__,
-        ROLES,
-        root="/work/root",
-        uploads=FileUploads("/work/root"),
-        pdfs=PypdfReader(),
-        mcp=proxying if mcp else None,
-    )
-    return AgentDesk(agents, Recorded(), **options)
+    made, _ = agents_for(root="/work/root", roles=ROLES, mcp=proxying)
+    return AgentDesk(replace(made, host=host), Recorded(), **options)
 
 
 @asynccontextmanager
@@ -260,7 +247,8 @@ async def test_without_servers_an_agent_lists_none_and_its_calls_to_them_are_ref
     tmp_path: Path,
 ) -> None:
     host = FakeHost()
-    desk = desk_with(host, FakeConnector(), tmp_path, mcp=False)
+    unproxied, _ = agents_for(root="/work/root", roles=ROLES)
+    desk = AgentDesk(replace(unproxied, host=host), Recorded())
     coder = desk.open(Answering(), "coder", "1")
     await desk.url()
     listing = await host.list_tools(coder.token)

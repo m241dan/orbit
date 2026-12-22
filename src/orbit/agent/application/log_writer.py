@@ -47,20 +47,13 @@ Failed = Callable[[StoreFailed], None]
 """Told that an append failed with the error given."""
 
 
-def _ignored(error: StoreFailed) -> None:
-    pass
-
-
 @dataclass(frozen=True)
 class Overflow:
-    """Where envelopes go once the log can't take them: the ``fallback``, if any; ``failed``
-    is told of the append that failed."""
+    """Where envelopes go once the log can't take them: the ``fallback``; ``failed`` is told
+    of the append that failed."""
 
-    fallback: Fallback | None = None
-    failed: Failed = _ignored
-
-
-_NO_OVERFLOW = Overflow()
+    fallback: Fallback
+    failed: Failed
 
 
 class LogWriter:
@@ -74,7 +67,7 @@ class LogWriter:
 
     A failed append or reservation, an unexpected error in a write, or :meth:`stop`, stops the
     appending and the reserving: the envelopes not appended, and every one added from then on, go
-    to the ``overflow``'s fallback instead (nowhere without one), and a failed append or
+    to the ``overflow``'s fallback instead, and a failed append or
     reservation, or the unexpected error, is told to its ``failed``.
     Those envelopes are still read back as still to be written, until :meth:`resume` appends them
     and appending carries on. A session forgotten meanwhile has its envelopes not in the log
@@ -83,7 +76,7 @@ class LogWriter:
     asked to be reserved meanwhile are reserved once it resumes."""
 
     def __init__(
-        self, log: EventLog, publish: Publish, log_bytes: int = 0, overflow: Overflow = _NO_OVERFLOW
+        self, log: EventLog, publish: Publish, log_bytes: int = 0, *, overflow: Overflow
     ) -> None:
         self._log = log
         self._log_bytes = log_bytes
@@ -294,9 +287,8 @@ class LogWriter:
     async def _settle(self) -> None:
         """Forget the envelopes the fallback took or lost, removing its files, and append
         again."""
-        if self._fallback is not None:
-            for session_id in self._places:
-                await self._fallback.remove(session_id)
+        for session_id in self._places:
+            await self._fallback.remove(session_id)
         settled = self._parked | self._lost
         self._diverted = [(s, e) for s, e in self._diverted if e.seq not in settled]
         self._places, self._parked, self._lost = {}, set(), set()
@@ -418,8 +410,7 @@ class LogWriter:
         self._parked -= dropped
         self._lost -= dropped
         self._places.pop(session_id, None)
-        if self._fallback is not None:
-            await self._fallback.remove(session_id)
+        await self._fallback.remove(session_id)
 
     async def _append(self, queued: Queued) -> None:
         """Append ``queued`` to the log, one append per session; on a failed append, or once
@@ -467,7 +458,5 @@ class LogWriter:
 
     async def _to_fallback(self, session_id: str, envelopes: Sequence[EventEnvelope]) -> str | None:
         """Add ``envelopes`` to the fallback file of the session ``session_id``; returns its
-        path, or ``None`` when it can't be written, or there's no fallback."""
-        if self._fallback is None:
-            return None
+        path, or ``None`` when it can't be written."""
         return await self._fallback.write(session_id, envelopes)

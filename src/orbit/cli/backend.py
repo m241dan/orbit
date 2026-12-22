@@ -2,6 +2,7 @@
 share."""
 
 import asyncio
+import functools
 import secrets
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -375,16 +376,19 @@ def _host_maker(
     runtime, reports = _note_run_addresses(habitat_runtime, backend.telemetry)
     spawner = ContainerSpawner(runtime)
     verification = _verification(config, spawner)
-    agents = replace(
+    make_agents = functools.partial(
         _agents(config, root, backend, user, spawner, reports),
         planner_depths=depths,
         container_scanner=make_container_scanner(runtime),
     )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
     # Asked here, off the event loop, as git can be slow; the host is made on the loop.
-    in_git = in_git_work_tree(agents.root)
+    in_git = in_git_work_tree(str(root))
 
     def make(opened: OpenedStore) -> WorkspaceHost:
+        agents = make_agents(
+            copies=_keep_directory_copies(opened), mcp=_offer_mcp(opened, config, user.directory)
+        )
         housed, habitat_checkouts = (
             _place_tree(agents, opened, user.habitats, runtime, reports)
             if in_git
@@ -394,7 +398,7 @@ def _host_maker(
             HostParts(
                 settings=settings,
                 verification=verification,
-                agents=_with_mcp(_with_copies(housed, opened), opened, config, user.directory),
+                agents=housed,
                 workspace=str(root),
                 opens_session=True,
                 workspace_id=opened.store.workspace_id,
@@ -525,8 +529,10 @@ def _agents(
     user: UserConfig,
     spawner: Spawner,
     reports: RefusalReports,
-) -> Agents:
-    """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
+) -> Callable[..., Agents]:
+    """What makes, once given the rest of their parts, those the store opened for their
+    workspace decides among them, the agents that run tasks as ``config`` says in the workspace
+    at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
     checks as it says, reviewing landed work if ``backend`` asks to, sending their own telemetry
     to its collector, reading the planner's role, and the checks a landing changes, again over
@@ -539,7 +545,8 @@ def _agents(
     config_dir = user.directory
     runtime = backend.runtime
     habitats = user.habitats
-    return Agents(
+    return functools.partial(
+        Agents,
         McpHost(habitats.mcp_listen, reports),
         build_runtimes(config.roles, spawner, backend.collector),
         secrets.token_urlsafe,
@@ -573,7 +580,8 @@ def _place_tree(
 ) -> tuple[Agents, HabitatCheckouts]:
     """``agents``, whose workspace is a git work tree, working in the coder's checkout of their
     workspace's mirror, in the state directory of the store ``opened`` for it, reading the main
-    repository's history and set up as their checks say, with the checkouts their habitat is
+    repository's history and set up as their checks say, listing and removing the copies an
+    earlier orbit left in the tree's copies' folder, with the checkouts their habitat is
     built in, each run's workspace made from checkouts of the mirror and the uploads
     folder, made in their root when it's missing, bound only while it's a real directory there,
     so a folder the first upload would make later is bound from the start, a paired task's
@@ -607,33 +615,36 @@ def _place_tree(
         BootstrapSlices(runtime, habitats.tools_image, {}),
         habitats.bootstrap_image,
     )
-    housed = replace(agents, tree=tree, mounts=mounts, gateway=gateway, containers=containers)
+    housed = replace(
+        agents,
+        tree=tree,
+        mounts=mounts,
+        gateway=gateway,
+        containers=containers,
+        copies=TreeCopies(tree),
+    )
     return housed, HabitatCheckouts(checkouts, str(mirror.path))
 
 
-def _with_copies(agents: Agents, opened: OpenedStore) -> Agents:
-    """``agents`` listing and removing the copies of their workspace an earlier orbit left, the
-    store ``opened`` for it: those in the tree's copies' folder in a git repository, else those
-    of its directory, in the state directory."""
-    if agents.tree is not None:
-        return replace(agents, copies=TreeCopies(agents.tree))
+def _keep_directory_copies(opened: OpenedStore) -> DirectoryCopies:
+    """What lists and removes the copies an earlier orbit left of a plain directory, the
+    workspace the store ``opened`` for: those in the state directory. A git repository's agents
+    have their tree's instead, as :func:`_place_tree` gives them."""
     store = opened.store
-    folder = copies_folder(store.ledger.state_dir, store.workspace_id)
-    return replace(agents, copies=DirectoryCopies(folder))
+    return DirectoryCopies(copies_folder(store.ledger.state_dir, store.workspace_id))
 
 
-def _with_mcp(agents: Agents, opened: OpenedStore, config: OrbitConfig, config_dir: Path) -> Agents:
-    """``agents`` offered the MCP servers ``config`` declares, as their roles allow: those with a
-    command started as processes of orbit's, the shared ones in neutral directories in the state
-    directory of the store ``opened`` for their workspace, and those with a URL reached over
-    HTTP, their variables and headers filled from orbit's environment, else from
-    ``credentials.toml`` in the user config directory ``config_dir``."""
+def _offer_mcp(opened: OpenedStore, config: OrbitConfig, config_dir: Path) -> McpProxying:
+    """What offers a workspace's agents the MCP servers ``config`` declares, as their roles
+    allow: those with a command started as processes of orbit's, the shared ones in neutral
+    directories in the state directory of the store ``opened`` for the workspace, and those
+    with a URL reached over HTTP, their variables and headers filled from orbit's environment,
+    else from ``credentials.toml`` in the user config directory ``config_dir``."""
     store = opened.store
     folder = find_mcp_folder(store.ledger.state_dir, store.workspace_id)
     connector = TransportConnector(StdioConnector(), HttpConnector())
     credentials = LayeredCredentials(EnvironmentCredentials(), CredentialsFile(config_dir))
-    proxying = McpProxying(config.mcp, connector, credentials, str(folder))
-    return replace(agents, mcp=proxying)
+    return McpProxying(config.mcp, connector, credentials, str(folder))
 
 
 def _planner_role(root: str, config_dir: Path, runtime: str | None) -> Role | ConfigError:

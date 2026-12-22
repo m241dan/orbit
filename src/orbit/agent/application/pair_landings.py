@@ -195,10 +195,6 @@ class PairLandings:
         so to hold too, so neither loses the other's change."""
         return self._moving
 
-    def has_landed_sides(self, pair_id: str) -> bool:
-        """Whether a side of the pair ``pair_id`` is remembered as landed."""
-        return pair_id in self._landed
-
     def forget(self, pair_id: str) -> None:
         """Forget which sides of the pair ``pair_id`` landed, as it's over. Called with
         :attr:`moving` held."""

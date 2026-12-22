@@ -6,17 +6,15 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
-from orbit.agent.application.desk import AgentDesk, Agents
+from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.page_fetching import PageFetching, build_fetch_page
 from orbit.agent.application.ports import PageRefused, Reply
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.tools import FETCH_PAGE
-from orbit.agent.external.file_uploads import FileUploads
-from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import CODER, Event, Settings
 from orbit.tracing import AttributeKey, SpanEventName, use_span
-from tests.agent_fakes import ROLES, FakeHost
+from tests.agent_fakes import agents_for
 from tests.telemetry_helpers import Traced
 
 PAGE = FetchedPage("https://example.com/", "# Hello", 7, cut=False)
@@ -109,17 +107,8 @@ async def test_a_call_without_a_task_is_recorded_without_one() -> None:
     assert AttributeKey.TASK_ID not in attributes
 
 
-def desk_fetching(tmp_path: Path, pages: PageFetching | None) -> AgentDesk:
-    agents = Agents(
-        FakeHost(),
-        {},
-        iter(f"token-{number}" for number in range(1, 100)).__next__,
-        ROLES,
-        root=str(tmp_path),
-        uploads=FileUploads(str(tmp_path)),
-        pdfs=PypdfReader(),
-        pages=pages,
-    )
+def desk_fetching(tmp_path: Path, pages: PageFetching) -> AgentDesk:
+    agents, _ = agents_for(root=str(tmp_path), pages=pages)
     return AgentDesk(agents, ignore)
 
 
@@ -132,11 +121,6 @@ async def test_the_desk_answers_fetch_page_recording_the_agents_task(tmp_path: P
     assert not reply.is_error
     [event] = traced.spans("call")[0].events
     assert dict(event.attributes or {})[AttributeKey.TASK_ID] == "T3"
-
-
-def test_the_desk_without_pages_answers_no_fetch_page(tmp_path: Path) -> None:
-    desk = desk_fetching(tmp_path, None)
-    assert FETCH_PAGE not in desk.tools(CODER, None)
 
 
 async def test_a_coder_launched_with_habitats_on_is_granted_fetch_page(tmp_path: Path) -> None:

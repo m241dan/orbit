@@ -21,7 +21,7 @@ habitat, then reruns first on the work it left.
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Literal
 
@@ -31,8 +31,8 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds
 from orbit.agent.application.habitat_waits import HabitatWaits
 from orbit.agent.application.landing import Lander, Landing, Refusal, RefuseChanges, Stacked
-from orbit.agent.application.lane_runner import is_always_ready, runtime_stop
-from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
+from orbit.agent.application.lane_runner import runtime_stop
+from orbit.agent.application.lanes import Background, SessionGate, StoppableRun
 from orbit.agent.application.memory_gate import MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
@@ -43,7 +43,7 @@ from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.task_trace import TaskTracing
-from orbit.agent.application.tasks import Changed, Tasks, unchanged
+from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -115,40 +115,40 @@ stops the run or its workspace closes or switches sessions."""
 
 @dataclass(frozen=True)
 class Beside:
-    """What runs beside the work lane: the review lane, if any; the session's ``gate``, which stops
-    a run halted before its next task; its seat at the ``coders``' slots, if any, which a task whose
-    role works in the worktree takes one of before it starts; the ``tracing`` of its tasks; the
-    ``records`` moves, if any, which move a record a task names whose number another took before the
-    task runs; the roles whose tasks run ``elsewhere``, in lanes that start by themselves; the
-    ``disabled`` roles, whose tasks run nowhere; each runtime's ``outages``, shared with the lanes
-    that start by themselves, in which a run notes the runtime that stopped it and the runtimes
-    whose agents ended their runs without an outage; the ``triggers``, if any, which hear how each
-    task ended, and of its landing while there's no review lane to raise it; the named ``sets``'
-    runs, if any, whose panel each task takes over too; the ``holds`` on merges, if any, which keep
-    a task's work waiting in the tree; ``save``, which saves the session as the work waiting
-    changes; its place at the ``memory`` gate, if any, which a task holding a coder's slot passes
-    before it starts; the ``habitats``' rebuilds, if there's a builder, which each landing tells
-    where the base was before it; the ``waits`` for the habitat, if any, which a task asking for
-    what the habitat lacks waits in, rerunning first, its tree kept, once the habitat has it; and
-    ``ready``, whether a task of a role may start, as the repository's habitat allows, those of the
-    others waiting on the board."""
+    """What runs beside the work lane: the ``review`` lane, if any; the session's ``gate``, which
+    stops a run halted before its next task; its seat at the ``coders``' slots, which a task
+    whose role works in the worktree takes one of before it starts; the ``tracing`` of its
+    tasks; the ``records`` moves, which move a record a task names whose number another took
+    before the task runs; the roles whose tasks run ``elsewhere``, in lanes that start by
+    themselves; the ``disabled`` roles, whose tasks run nowhere; each runtime's ``outages``,
+    shared with the lanes that start by themselves, in which a run notes the runtime that
+    stopped it and the runtimes whose agents ended their runs without an outage; the
+    ``triggers``, which hear how each task ended, and of its landing while there's no review
+    lane to raise it; the named ``sets``' runs, if any, whose panel each task takes over too;
+    the ``holds`` on merges, if any, which keep a task's work waiting in the tree; ``save``,
+    which saves the session as the work waiting changes; its place at the ``memory`` gate, which
+    a task holding a coder's slot passes before it starts; the ``habitats``' rebuilds, if
+    there's a builder, which each landing tells where the base was before it; the ``waits`` for
+    the habitat, which a task asking for what the habitat lacks waits in, rerunning first, its
+    tree kept, once the habitat has it; and ``ready``, whether a task of a role may start, as
+    the repository's habitat allows, those of the others waiting on the board."""
 
-    review: ReviewLane | None = None
-    gate: SessionGate = OPEN_GATE
-    coders: CoderSeat | None = None
-    tracing: TaskTracing = field(default_factory=TaskTracing)
-    records: RecordMoves | None = None
-    elsewhere: frozenset[str] = frozenset()
-    disabled: frozenset[str] = frozenset()
-    outages: Outages = field(default_factory=Outages)
-    triggers: TriggerEngine | None = None
-    sets: SetRuns | None = None
-    holds: MergeHolds | None = None
-    save: Changed = unchanged
-    memory: MemorySeat | None = None
-    habitats: HabitatRebuilds | None = None
-    waits: HabitatWaits | None = None
-    ready: Callable[[str], bool] = is_always_ready
+    review: ReviewLane | None
+    gate: SessionGate
+    coders: CoderSeat
+    tracing: TaskTracing
+    records: RecordMoves
+    elsewhere: frozenset[str]
+    disabled: frozenset[str]
+    outages: Outages
+    triggers: TriggerEngine
+    sets: SetRuns | None
+    holds: MergeHolds | None
+    save: Changed
+    memory: MemorySeat
+    habitats: HabitatRebuilds | None
+    waits: HabitatWaits
+    ready: Callable[[str], bool]
 
 
 @dataclass(frozen=True)
@@ -269,11 +269,10 @@ class WorkLane:
         """Forget the fix counts, the task a run stopped at and what its tasks landed and
         started from, of the session left, whose task ids the next one reuses, and take on the
         work the session opened saved ``waiting``, in the order it lands, its paired work
-        ``parked``, in the order it parked, and its ``habitat_wait``, if any, when habitats are
-        enabled. The session left keeps its own work waiting and parked, as it was saved as the
-        switch began, to land once it's open again."""
-        if self._waits is not None:
-            self._waits.restore(habitat_wait)
+        ``parked``, in the order it parked, and its ``habitat_wait``, if any. The session left
+        keeps its own work waiting and parked, as it was saved as the switch began, to land
+        once it's open again."""
+        self._waits.restore(habitat_wait)
         self._fallbacks = FallbackFixes()
         self._resume = None
         self._landed.clear()
@@ -285,9 +284,8 @@ class WorkLane:
 
     async def recheck_habitat(self) -> None:
         """Rerun the task the session opened saved waiting for the habitat, if the habitat was
-        proven anew meanwhile, or note its failure if it broke, when habitats are enabled."""
-        if self._waits is not None:
-            await self._waits.recheck()
+        proven anew meanwhile, or note its failure if it broke."""
+        await self._waits.recheck()
 
     @property
     def waiting_to_merge(self) -> tuple[str, ...]:
@@ -313,8 +311,8 @@ class WorkLane:
     @property
     def habitat_wait(self) -> HabitatWait | None:
         """The task's wait for the habitat, as the session saves it; none while no task
-        waits, or habitats are off."""
-        return None if self._waits is None else self._waits.wait
+        waits."""
+        return self._waits.wait
 
     def release(self) -> None:
         """Land the work waiting, in the background, as no hold is left, once no task works in
@@ -350,9 +348,8 @@ class WorkLane:
         if not self._running:
             return False
         self._agent.stop()
-        if self._coders is not None:
-            self._coders.drop()
-        if self._memory is not None and self._short_of_memory is not None:
+        self._coders.drop()
+        if self._short_of_memory is not None:
             self._memory.drop(self._short_of_memory)
         return True
 
@@ -371,15 +368,13 @@ class WorkLane:
     @property
     def waiting_for_coder(self) -> int | None:
         """Where the run waits in line for a coder's slot, 1 next; none if it doesn't."""
-        return None if self._coders is None else self._coders.position
+        return self._coders.position
 
     @property
     def coders_busy(self) -> int | None:
         """How many coders hold the slots the run waits in line for; none if it doesn't wait."""
         coders = self._coders
-        if coders is None or coders.position is None:
-            return None
-        return coders.busy
+        return None if coders.position is None else coders.busy
 
     def next_work(self, tried: Collection[str] = ()) -> str | None:
         """The next task for the work lane, the one a run stopped at first, or else the one
@@ -398,7 +393,7 @@ class WorkLane:
 
     def _find_waiting_task(self) -> str | None:
         """The task waiting for the habitat, which reruns first; none if none waits."""
-        wait = None if self._waits is None else self._waits.wait
+        wait = self._waits.wait
         return None if wait is None else wait.task_id
 
     @property
@@ -467,12 +462,12 @@ class WorkLane:
         :meth:`_wait_in_line` does, if its role takes one and no slot is held already, or else
         give back any held, then wait for free memory as :meth:`_wait_for_memory` does; returns
         whether it may run or, if not, why not."""
-        coders = self._coders
-        if coders is None or not self._takes_slot(task_id):
+        if not self._takes_slot(task_id):
             self._unseat()
             return "seated"
+        coders = self._coders
         seating: Seating = "seated" if self._seated else await self._wait_in_line(coders, tried)
-        if seating != "seated" or self._memory is None:
+        if seating != "seated":
             return seating
         return await self._wait_for_memory(self._memory, task_id, tried)
 
@@ -531,7 +526,6 @@ class WorkLane:
     def _unseat(self) -> None:
         """Give back the coder's slot held, if any."""
         if self._seated:
-            assert self._coders is not None  # Only a seat takes slots.
             self._seated = False
             self._coders.release()
 
@@ -565,8 +559,6 @@ class WorkLane:
         asked for what it lacks, or else drop its wait, if any, once its rerun ended without
         being cut short, which leaves it to run again, its tree kept; returns whether it
         waits."""
-        if self._waits is None:
-            return False
         if outcome.habitat is not None:
             await self._waits.ask(task_id, outcome.habitat)
             return True
@@ -672,8 +664,7 @@ class WorkLane:
             await self._report_landed(state, commit, current_span())
         elif self._review is not None and not self._is_held(state.id):
             await self._review.ended(state, stop)
-        if self._triggers is not None:
-            self._triggers.run(await self._triggers.finished(state))
+        self._triggers.run(await self._triggers.finished(state))
 
     def _is_held(self, task_id: str) -> bool:
         """Whether task ``task_id``'s verified work waits to land: in the tree, for merges to
@@ -687,7 +678,7 @@ class WorkLane:
         themselves while there's no review lane."""
         if self._review is not None:
             await self._review.landed(state, commit, span)
-        elif self._triggers is not None:
+        else:
             self._triggers.run(await self._triggers.landed(state, commit))
 
     async def _run_agent(self, task_id: str) -> Outcome:
@@ -715,7 +706,7 @@ class WorkLane:
 
     def _has_wait(self, task_id: str) -> bool:
         """Whether task ``task_id`` waited for the habitat, so it reruns on the work it left."""
-        return self._waits is not None and self._waits.has_wait(task_id)
+        return self._waits.has_wait(task_id)
 
     async def _run_prepared(self, task_id: str, place: RunPlace) -> Outcome:
         """Run task ``task_id``, its workspace readied at ``place``, its root on the host, through
@@ -724,14 +715,14 @@ class WorkLane:
         unready = await self._end_unready_fix(task_id)
         if unready is not None:
             return unready
-        await self._move_records(task_id, root)
+        await self._records.move(task_id, root)
         task = self._board.get(task_id).task
         verifier = self._verifier
         before = await verifier.state_before(task, root)
         with self._tracing.run() as run:
             fixing = self._fallbacks.find_target(task_id)
             agent = AgentRun(task_id, self._tasks, verifier, self._desk, fixing)
-            rerun = None if self._waits is None else self._waits.rerun_prompt(task_id, task.prompt)
+            rerun = self._waits.rerun_prompt(task_id, task.prompt)
             if rerun is not None:
                 agent.replace_prompt(rerun)
             outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
@@ -819,7 +810,7 @@ class WorkLane:
         """What landing on ``tree`` with ``land`` came to, the checks read again after it,
         whether or not it merged, if it changed the project's config, as
         :meth:`_reload_checks` says, and the habitat rebuilt if it changed its inputs."""
-        before = await self._read_config_base(tree)
+        before = await tree.base_commit()
         habitat_base = await self._read_habitat_base()
         landing = await land()
         await self._reload_checks(tree, before)
@@ -837,27 +828,17 @@ class WorkLane:
         if self._habitats is not None:
             await self._habitats.check(before)
 
-    async def _read_config_base(self, tree: CoderTree) -> str | None:
-        """The base's commit in ``tree`` before a landing, when one that changes the project's
-        config has its checks read again: while the agents can read them; none otherwise."""
-        if self._desk.agents.read_checks is None:
-            return None
-        return await tree.base_commit()
-
-    async def _reload_checks(self, tree: CoderTree, before: str | None) -> None:
+    async def _reload_checks(self, tree: CoderTree, before: str) -> None:
         """Use the checks the project's config sets now, as :meth:`_take_checks` does, if the
-        commits landed on ``tree``'s base since ``before``, if known, changed the config,
-        recording on the landing's span whether they did. A config that can't be read leaves
-        the checks as they are, saying why."""
-        if before is None:
-            return
+        commits landed on ``tree``'s base since ``before`` changed the config, recording on
+        the landing's span whether they did. A config that can't be read leaves the checks as
+        they are, saying why."""
         changed = await self._config_changed(tree, before)
         span = current_span()
         span.set_attributes({AttributeKey.CHECKS_CONFIG_CHANGED: changed})
         if not changed:
             return
         read = self._desk.agents.read_checks
-        assert read is not None  # Only a landing whose checks can be read looks for a change.
         try:
             checks = await asyncio.to_thread(read, self._desk.agents.root)
         except ChecksUnreadable as exc:
@@ -1055,12 +1036,6 @@ class WorkLane:
         tree = self._desk.agents.tree
         if tree is not None and self._workspace(task_id) == "worktree":
             self._starts[task_id] = await tree.head()
-
-    async def _move_records(self, task_id: str, root: str) -> None:
-        """Move each record task ``task_id`` names whose number another record at ``root``
-        took, when there are record moves."""
-        if self._records is not None:
-            await self._records.move(task_id, root)
 
     async def _end_unready_fix(self, task_id: str) -> Outcome | None:
         """How task ``task_id`` ends before its agent starts, given up, if it's a fix that

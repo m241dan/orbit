@@ -30,7 +30,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatConfig
@@ -48,12 +48,14 @@ from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry
 from tests.agent_fakes import (
     Call,
     FakeStore,
+    beside_for,
     board_of,
     checking,
     claims_done,
     desk_for,
     habitat_building,
     start,
+    trace_as,
     until_marked,
 )
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
@@ -110,6 +112,21 @@ class InputsTree(LandingTree):
             if commit_number(edit) <= commit_number(commit)
         )
         return f"{path}@{edited}"
+
+
+class HabitatReadFails(InputsTree):
+    """An :class:`InputsTree` whose base, once :attr:`armed`, can't be read the second time
+    it's asked: by the habitat's rebuilds before a landing, after the checks' config read
+    it."""
+
+    armed = False
+    asked = 0
+
+    async def base_commit(self) -> str:
+        self.asked += 1 if self.armed else 0
+        if self.asked == 2:
+            raise TreeFailed("git rev-parse failed")
+        return await super().base_commit()
 
 
 class SavesFailing(FakeStore):
@@ -268,8 +285,10 @@ async def rebuilding(
     )
     verification = checking((), PlacedSteps())
     verifier = Verifier(verification.verification, lambda: (), board, seen, tree)
-    tracing = TaskTracing(telemetry if telemetry is not None else NoTelemetry())
-    lane = WorkLane(desk, board, verifier, Beside(tracing=tracing, habitats=rebuilds))
+    tracing = trace_as(TaskTracing, telemetry)
+    lane = WorkLane(
+        desk, board, verifier, beside_for(desk, board, tracing=tracing, habitats=rebuilds)
+    )
     return Rebuilding(
         lane,
         board,
@@ -418,10 +437,10 @@ async def test_inputs_that_cant_be_listed_leave_the_landing_and_record_it_on_its
 
 async def test_a_base_that_cant_be_read_before_the_landing_checks_nothing() -> None:
     traced = Traced()
-    tree = InputsTree({"c1": ("uv.lock",)})
+    tree = HabitatReadFails({"c1": ("uv.lock",)})
 
     async def claims_done_as_the_base_fails(call: Call) -> TurnEndReason:
-        tree.failures["base_commit"] = TreeFailed("git rev-parse failed")
+        tree.armed = True
         return await claims_done(call)
 
     rebuild = await rebuilding(

@@ -74,6 +74,16 @@ def _unused(*args: Any) -> None:
     changes no input, ever reaches."""
 
 
+class _NoStore:
+    """A store keeping nothing: the habitat's record is only saved here, never read back."""
+
+    async def save_habitat(self, record: object) -> None:
+        """Keeps nothing."""
+
+
+_STORE: Any = _NoStore()
+
+
 async def _ignored(event: Event) -> None:
     """Drops ``event``: nothing here reads what's published."""
 
@@ -81,14 +91,14 @@ async def _ignored(event: Event) -> None:
 async def _rebuilds(tree: GitCoderTree, built_at: str) -> tuple[HabitatRebuilds, HabitatDetection]:
     """The rebuilds of a habitat built from the root ``Dockerfile``, proven at ``built_at``, and
     the detection owning its record."""
-    detection = HabitatDetection(DetectionParts("w1", None, tree, None, _ignored))
+    detection = HabitatDetection(DetectionParts("w1", None, tree, _STORE, _ignored))
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: "proven" for path in INPUTS}
     await detection.change(
         prove(record, ProvenBuild("habitat", "slice", built_at, inputs, ()), NOW)
     )
     site = BuilderSite(_unused, "tools", _unused, "/mirror", tree, _unused, _unused)
-    parts = BuilderParts("w1", site, detection, None, tuple, None, _unused, lambda: NOW)
+    parts = BuilderParts("w1", site, detection, None, tuple, _STORE, _unused, lambda: NOW)
     return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, None)), detection
 
 

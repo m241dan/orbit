@@ -1,24 +1,23 @@
 """Tests for the work commands on their own, in a session without agents."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 
 import pytest
 
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
+from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.outbox import EventSink
-from orbit.agent.application.planner_seat import SeatHooks
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
-from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_commands import CommandParts, WorkCommand, WorkCommands
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
+from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
@@ -56,9 +55,16 @@ from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
     FakeTree,
+    beside_for,
     desk_for,
+    find_no_refusal,
+    lanes_for,
     logged_with_traceback,
+    review_hooks_for,
+    seat_hooks_for,
     stepless,
+    triggers_for,
+    work_parts_for,
 )
 from tests.waiting import eventually
 
@@ -106,11 +112,33 @@ async def quiet(event: Event) -> None:
     """Publishes nothing."""
 
 
+class NoPlannerWait:
+    """A planner that never waits to carry on."""
+
+    def hear_message(self, role: str) -> None:
+        """Do nothing."""
+
+    def reset(self, role: str) -> None:
+        """Do nothing."""
+
+    async def hold(self) -> None:
+        """Do nothing."""
+
+    async def note_cancelled(self, roles: Collection[str]) -> None:
+        """Do nothing."""
+
+    def depth_changed(self) -> None:
+        """Do nothing."""
+
+    def note_run(self) -> None:
+        """Do nothing."""
+
+
 def review_lane_for(tasks: Tasks) -> ReviewLane:
     """A review lane on ``tasks``, in a tree, that publishes nothing and, read-only, runs no
     review."""
-    hooks = ReviewHooks(nothing, nothing, SessionGate(read_only=lambda: True))
     desk = desk_for(quiet, tree=FakeTree())
+    hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     return ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
 
 
@@ -148,11 +176,11 @@ def parts_for(
     by them."""
     events: EventSink = recorded
     tasks = Tasks(TaskBoard(), recorded.put)
-    hooks = SeatHooks(recorded.save, lambda: None, tuple)
+    hooks = seat_hooks_for(recorded.save)
     desk = desk or desk_for(quiet)
     seats = ConversationSeats(desk, tasks, events, hooks)
-    lane = WorkLane(desk, tasks, stepless(tasks), Beside())
-    work = WorkParts(lane, None, tasks, desk, recorded.put_nowait, OPEN_GATE)
+    lane = WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks))
+    work = work_parts_for(lane, tasks, desk, post=recorded.put_nowait)
     turns = WorkTurns(work) if outcomes is None else ScriptedTurns(work, outcomes, recorded.causes)
     return CommandParts(
         SessionSettings(Settings()),
@@ -165,8 +193,15 @@ def parts_for(
         recorded.save,
         recorded.save_reviews,
         recorded.tool_calls,
-        TriggerEngine(desk, tasks),
+        triggers_for(desk, tasks),
         SessionGate(read_only=read_only or (lambda: outcomes is not None)),
+        lanes_for(),
+        None,
+        None,
+        NoPlannerWait(),
+        read_utc_clock,
+        find_no_refusal,
+        NO_WORKSPACE_PAIRS,
     )
 
 

@@ -34,6 +34,7 @@ from tests.agent_fakes import (
     lane_of,
     of_type,
     queued,
+    queued_work,
     send,
     session_for,
     sole,
@@ -101,7 +102,7 @@ async def test_work_asked_of_a_read_only_session_is_accepted_and_queued_not_run(
 
     events = queued(session)
     assert events.count(ACCEPTED) == 1 and events.count(QUEUED) == 2
-    assert session.queued_work == (RunTasks(), FireTrigger(trigger=SUPER_REVIEW))
+    assert queued_work(session) == (RunTasks(), FireTrigger(trigger=SUPER_REVIEW))
     assert launcher.launches == []
     await session.close()
 
@@ -132,7 +133,7 @@ async def test_a_read_only_session_refuses_invalid_work_as_an_owning_one_does(
 
     expected = await refusal_of(owning, command)
     assert await refusal_of(read_only, command) == expected
-    assert read_only.queued_work == ()
+    assert queued_work(read_only) == ()
     await owning.close()
     await read_only.close()
 
@@ -158,4 +159,4 @@ async def test_a_read_only_session_runs_no_reviews() -> None:
 
 
 def test_a_session_given_no_owner_queues_nothing() -> None:
-    assert host_for().queued_work == ()
+    assert queued_work(host_for()) == ()

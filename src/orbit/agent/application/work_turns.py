@@ -21,7 +21,7 @@ is halted then, or once the turn running then ends."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from orbit.agent.application.desk import AgentDesk, Agents
@@ -53,13 +53,11 @@ from orbit.agent.domain.usage_limits import (
     paused_note,
     tasks_resuming_note,
 )
-from orbit.execution import ignore_change
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
-    WORK_LANE,
     BusyLane,
     Event,
     Notice,
@@ -73,25 +71,25 @@ TASKS_RUNNING_MESSAGE = "Tasks are already running."
 @dataclass(frozen=True)
 class WorkParts:
     """What decides when the work lane runs: the ``work`` lane and the ``lanes`` that start by
-    themselves, if any, the ``tasks`` they run, the agents' ``desk``,
+    themselves, the ``tasks`` they run, the agents' ``desk``,
     ``post``, which publishes events without blocking, the session's ``gate``, which tells
     whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
     called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
     roles merge, each runtime's ``outages``, the ones the ``work`` lane notes its runs' stops and
     its agents' runs in, which time every lane's pauses for an outage, and the ``waits`` for the
-    habitat, if habitats are enabled, which pause the work lane while a task waits there."""
+    habitat, which pause the work lane while a task waits there."""
 
     work: WorkLane
-    lanes: Kickable | None
+    lanes: Kickable
     tasks: Tasks
     desk: AgentDesk
     post: Callable[[Event], None]
     gate: SessionGate
-    usage: Callable[[], UsageChanged | None] = lambda: None
-    paused_changed: Callable[[], None] = ignore_change
-    name: BusyLane = WORK_LANE
-    outages: Outages = field(default_factory=Outages)
-    waits: HabitatWaits | None = None
+    usage: Callable[[], UsageChanged | None]
+    paused_changed: Callable[[], None]
+    name: BusyLane
+    outages: Outages
+    waits: HabitatWaits
 
 
 @dataclass(frozen=True)
@@ -167,8 +165,7 @@ class WorkTurns:
 
     def _find_habitat_needs(self) -> tuple[str, ...] | None:
         """What the work lane waits for the habitat to gain; none while it doesn't wait."""
-        waits = self._parts.waits
-        return None if waits is None else waits.needs
+        return self._parts.waits.needs
 
     async def run_tasks(self) -> None:
         """Start a run for the user, lifting a hold; refused with a task still to run whose role
@@ -210,8 +207,7 @@ class WorkTurns:
     async def drop_task(self, task_id: str) -> None:
         """Drop the wait of task ``task_id``, removed, for the habitat, if it waited, and start
         the run it paused again, unless something keeps it waiting."""
-        waits = self._parts.waits
-        if waits is not None and await waits.cancel(task_id):
+        if await self._parts.waits.cancel(task_id):
             await self._lift_habitat(WAIT_DROPPED_NOTE)
 
     async def _lift_habitat(self, note: str) -> None:
@@ -321,9 +317,8 @@ class WorkTurns:
         await self._start(current_span(), asked=True)
 
     def _kick_lanes(self) -> None:
-        """Run the tasks waiting in the lanes that start by themselves, if there are any."""
-        if self._parts.lanes is not None:
-            self._parts.lanes.kick()
+        """Run the tasks waiting in the lanes that start by themselves."""
+        self._parts.lanes.kick()
 
     async def _start(self, cause: Span, *, asked: bool) -> None:
         """Start the work lane's turn, started by ``cause``, if there is work, unless closed.

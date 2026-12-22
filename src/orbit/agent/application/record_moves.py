@@ -23,19 +23,15 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import INTERNAL, Notice
 
 
-def _unheard(note: str) -> None:
-    """Tell no one ``note``."""
-
-
 @dataclass(frozen=True)
 class MoveHooks:
-    """What moving records uses: ``names`` lists the files in a directory (without it, records
-    keep the numbers tasks give them), ``publish`` tells the user, and ``tell_planner`` has the
-    session's planner hear a note ahead of its next prompt."""
+    """What moving records uses: ``names`` lists the files in a directory, ``publish`` tells
+    the user, and ``tell_planner`` has the session's planner hear a note ahead of its next
+    prompt."""
 
-    names: FileNames | None
+    names: FileNames
     publish: Publish
-    tell_planner: Callable[[str], None] = _unheard
+    tell_planner: Callable[[str], None]
 
 
 class RecordMoves:
@@ -60,10 +56,7 @@ class RecordMoves:
         number another record there has: it's renamed in every task that hasn't completed,
         where a move kept or another task on the board says it went, if either does, the user
         and the planner told, and the move kept."""
-        names = self._hooks.names
-        if names is None:
-            return
-        moves = await self._moves(task_id, root, names)
+        moves = await self._moves(task_id, root, self._hooks.names)
         if not moves:
             return
         for old, new in moves.items():

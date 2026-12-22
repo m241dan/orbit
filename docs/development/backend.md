@@ -119,8 +119,18 @@ remove workspaces through its
 backend: its open session, lanes, agents and workspace lock; it takes the commands routed
 to it, asks the domain what follows, drives the ports and publishes its events. Its
 `HostParts` name what it's built from: every host has its `agents`, the `store` its sessions
-are saved in and the `ledger` its usage is recorded in, so its desk, work lane, trigger
-engine and event log are always there, and the other parts have defaults.
+are saved in, the `ledger` its usage is recorded in, the `habitat_runtime` its containers
+start with, its `settings`, the `fallback` its events go to while the store can't take
+them, its `verification`, `storage` and `habitats` settings, what `recover`s the fallback
+files, its `telemetry` and its `schedule_clock`, so its desk, work lane, trigger engine,
+event log and run site are always there, and the other parts have defaults. The parts its
+lanes, seats, halt, trigger engine, work commands and tracing are built from
+(`LaneParts`, `ReviewHooks`, `Lanes`, `SeatHooks`, `HaltHooks`, `TriggerHooks`,
+`CommandParts`, `TurnSite` and the four tracing types) are required the same way, as the
+host gives every one. Its `Agents` always have what reads the planner's role and
+the checks again, lists files, lists the copies an earlier orbit left, scans a turn's
+container, proxies MCP servers and fetches pages; only what a plain directory lacks (the
+tree, the mounts, the gateway and the turn containers) is optional there.
 `SessionActivity`, `SessionSnapshots` and `CatalogEntries` (in `host_views`) assemble what
 the frontends see of it: what's in progress in its open session, the session's snapshot and
 the workspace's entry in the catalog. `Tasks` (in

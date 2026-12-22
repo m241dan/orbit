@@ -9,9 +9,9 @@ import pytest
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.ports import Merge
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Changed, Tasks
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
@@ -30,13 +30,15 @@ from tests.agent_fakes import (
     Call,
     FakeTree,
     Script,
+    beside_for,
     chats,
     claims_done,
     desk_for,
     gives_up,
+    review_hooks_for,
     stepless,
 )
-from tests.lane_fakes import Gate, Hearing, no_work, running
+from tests.lane_fakes import Gate, Hearing, running
 from tests.waiting import eventually
 
 OTHERS_SLOT = ("other", "s")  # Another workspace's session, which holds the only coder's slot.
@@ -61,7 +63,7 @@ def lane_for(
     publishing with ``publish``, beside a review lane that hears."""
     desk = desk_for(publish, *scripts, tree=tree or FakeTree())
     review = Hearing(desk, tasks)
-    return WorkLane(desk, tasks, stepless(tasks), Beside(review)), review
+    return WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks, review=review)), review
 
 
 def queueing_lane_for(
@@ -71,9 +73,9 @@ def queueing_lane_for(
     publishing nothing, beside a review lane that queues the reviews due but, read-only, runs
     none."""
     desk = desk_for(quiet, *scripts, tree=tree or FakeTree())
-    hooks = ReviewHooks(no_work, no_work, SessionGate(read_only=lambda: True))
+    hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     review = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
-    return WorkLane(desk, tasks, stepless(tasks), Beside(review)), review
+    return WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks, review=review)), review
 
 
 def removing_once_finished(board: TaskBoard, task_id: str) -> Changed:
@@ -384,7 +386,7 @@ async def waiting_lane_for(
     await slots.acquire(*OTHERS_SLOT)
     coders = CoderSeat(lambda: slots, "ws", lambda: "s1")
     desk = desk_for(publish, *scripts, tree=FakeTree())
-    lane = WorkLane(desk, tasks, stepless(tasks), Beside(coders=coders))
+    lane = WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks, coders=coders))
     return lane, slots
 
 

@@ -19,7 +19,7 @@ from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     STEPS_REMOVED_NOTE,
@@ -50,10 +50,12 @@ from tests.agent_fakes import (
     FakeHalt,
     FakeStore,
     Steps,
+    beside_for,
     checking,
     claims_done,
     desk_for,
     local_step_images,
+    trace_as,
 )
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, LandingTree
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
@@ -143,9 +145,11 @@ def reloading(
         desk,
         tasks,
         verifier,
-        Beside(
+        beside_for(
+            desk,
+            tasks,
             holds=holds if merges == "holdable" else None,
-            tracing=TaskTracing() if traced is None else TaskTracing(traced.telemetry),
+            tracing=trace_as(TaskTracing, traced.telemetry if traced else None),
         ),
     )
     holds.released = lane.release

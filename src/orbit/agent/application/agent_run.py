@@ -390,9 +390,8 @@ class AgentRun:
     def start_turn(self, container_id: str) -> None:
         """Have check reuse scan the container ``container_id``, that of a turn starting in one
         of its own, from now on: every process in it, its baseline taken afresh at the turn's
-        first tool call; without the desk's container scanner, they can't be told."""
-        scanner = self._desk.agents.container_scanner
-        self._run_window.start_turn(None if scanner is None else scanner(container_id))
+        first tool call."""
+        self._run_window.start_turn(self._desk.agents.container_scanner(container_id))
 
     # The agent's process
 

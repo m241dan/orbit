@@ -88,11 +88,6 @@ def _unread(error: ReadFailed) -> Transcript:
     return Transcript(error=ErrorOccurred(code=INTERNAL, message=message))
 
 
-_WHOLE = StorageSettings(tool_output_kb=0, session_log_mb=0)
-"""Storage settings that cut nothing and trim nothing."""
-
-_NO_OVERFLOW = Overflow()
-
 _NO_TELEMETRY = NoTelemetry()
 
 
@@ -161,14 +156,14 @@ class Outbox:
     fields cut and each session's log is trimmed as the ``storage`` settings say; those
     delivered are whole. A failed append is told to the
     ``overflow``'s ``failed``; from then on, or once :meth:`stop_log` is called, the envelopes
-    go to its fallback instead (nowhere without one), until :meth:`resume_log` works."""
+    go to its fallback instead, until :meth:`resume_log` works."""
 
     def __init__(
         self,
         open_session: Callable[[], str],
         log: EventLog,
-        storage: StorageSettings = _WHOLE,
-        overflow: Overflow = _NO_OVERFLOW,
+        storage: StorageSettings,
+        overflow: Overflow,
     ) -> None:
         self._open = open_session
         # Stamped on every event but the control plane's own, once set.
@@ -183,7 +178,7 @@ class Outbox:
         self._event_log = log
         self.deliver: Callable[[EventEnvelope], None] = _drop
         log_bytes = storage.session_log_bytes
-        self._writer = LogWriter(log, self.put, log_bytes, overflow)
+        self._writer = LogWriter(log, self.put, log_bytes, overflow=overflow)
 
     def put_nowait(self, item: Event) -> None:
         """Stamp ``item`` and deliver it."""

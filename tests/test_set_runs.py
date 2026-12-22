@@ -45,7 +45,7 @@ from orbit.protocol import (
     VerificationChanged,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeTree, Steps, local_step_images, settled
+from tests.agent_fakes import FakeTree, Steps, local_step_images, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -106,7 +106,7 @@ class Runs:
             seat,
             self.images or images_making(self.checkouts),
         )
-        tracing = SetTracing() if traced is None else SetTracing(traced.telemetry, "ws")
+        tracing = trace_as(SetTracing) if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
 
     async def publish(self, event: Event) -> None:
@@ -360,7 +360,7 @@ async def test_a_site_raising_no_set_finished_has_no_trigger_listening() -> None
         events.append(event)
 
     site = SetSite(FakeTree(), Steps(False), publish, lambda: False, images=local_step_images())
-    runs = SetRuns((SLOW,), site)
+    runs = SetRuns((SLOW,), site, trace_as(SetTracing))
     runs.run("slow", "slow")
     await eventually(lambda: any(isinstance(event, AgentExited) for event in events))
     assert [event for event in events if isinstance(event, Notice)] == [

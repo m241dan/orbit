@@ -8,7 +8,6 @@ import pytest
 
 from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.conversation_seats import ConversationSeats
-from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
@@ -55,6 +54,7 @@ from tests.agent_fakes import (
     idle,
     of_type,
     refused,
+    seat_hooks_for,
     send,
     snapshot_of,
 )
@@ -458,7 +458,7 @@ async def nothing() -> None:
 async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_and_reset() -> None:
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=SHARING)
-    hooks = SeatHooks(nothing, lambda: None, tuple)
+    hooks = seat_hooks_for()
     tasks = Tasks(TaskBoard(), events.put)
     seats = ConversationSeats(desk, tasks, events, hooks)
     assert (seats.names, seats.lanes) == (
@@ -492,7 +492,7 @@ async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_a
 async def test_cancelling_a_lane_returns_the_roles_whose_turns_run_in_it() -> None:
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, _ = build_desk(events.put, roles=SHARING)
-    hooks = SeatHooks(nothing, lambda: None, tuple)
+    hooks = seat_hooks_for()
     tasks = Tasks(TaskBoard(), events.put)
     seats = ConversationSeats(desk, tasks, events, hooks)
     assert seats.cancel(DESIGN) == (ARCHITECT, CRITIC)
@@ -504,7 +504,7 @@ async def test_a_message_delivered_while_halted_starts_its_turn_once_the_halt_li
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=ROLES)
     lifted = asyncio.Event()
-    hooks = SeatHooks(nothing, lambda: None, tuple, halted=lambda: not lifted.is_set())
+    hooks = seat_hooks_for(halted=lambda: not lifted.is_set())
     tasks = Tasks(TaskBoard(), events.put)
     seats = ConversationSeats(desk, tasks, events, hooks)
     launcher.planner_turns = [chats]

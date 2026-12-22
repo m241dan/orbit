@@ -15,11 +15,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from orbit.agent.application.keeper import Contents, SessionKeeper
-from orbit.agent.application.storage_halt import StorageHalt
+from orbit.agent.application.storage_halt import HaltHooks, StorageHalt
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
-from orbit.protocol import Event, TaskSpec, Usage
+from orbit.protocol import Event, EventEnvelope, TaskSpec, Usage
 
 TASKS = 300
 CHANGES = 200
@@ -70,14 +70,22 @@ def _contents(board: TaskBoard) -> Contents:
     )
 
 
+async def _divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
+    """Divert no event, as the saves timed here log none."""
+    return (), None
+
+
+async def _stop_nothing() -> None:
+    """Stop no work and retry no write, as none runs here."""
+
+
 async def _timed_saves(state: Path, change: Change) -> list[float]:
     """The seconds each save of a ``change`` took, in a store in ``state``."""
     store = await SqliteStore.open(state)
     try:
         registered = await WorkspaceRegistry(store).find_or_register(str(state / "repo"))
-        keeper = SessionKeeper(
-            store.workspace_view(registered.workspace_id), _ignored, StorageHalt(_ignored)
-        )
+        halt = StorageHalt(_ignored, HaltHooks(_divert_nothing, _stop_nothing, _stop_nothing))
+        keeper = SessionKeeper(store.workspace_view(registered.workspace_id), _ignored, halt)
         board = TaskBoard()
         ids = [board.add(TaskSpec(prompt=PROMPT)) for _ in range(TASKS)]
         await keeper.save(lambda: _contents(board))

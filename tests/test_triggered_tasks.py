@@ -8,8 +8,7 @@ from typing import Any
 
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.application.lanes import OPEN_GATE
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.reviews import (
@@ -26,11 +25,11 @@ from tests.agent_fakes import (
     board,
     claims_done,
     desk_for,
+    review_hooks_for,
     session_for,
     settle,
     start,
 )
-from tests.lane_fakes import no_work
 from tests.telemetry_helpers import Traced
 
 LOOK = Trigger(on="task_landed", role=REVIEWER, prompt="Look at {commit}", when={"role": CODER})
@@ -144,7 +143,7 @@ async def test_a_review_lane_firing_its_agents_triggers_leaves_other_lanes_tasks
     desk = desk_for(quiet, tree=FakeTree(), triggers={"document": document})
     tasks = Tasks(TaskBoard(), quiet)
     planner = ReviewPlanner(ReviewLimits())
-    lane = ReviewLane(desk, tasks, planner, ReviewHooks(no_work, no_work, OPEN_GATE))
+    lane = ReviewLane(desk, tasks, planner, review_hooks_for(desk, tasks))
     landed = TaskState(id="1", task=TaskSpec(prompt="Add a flag."), status="completed")
     await lane.landed(landed, "c1", NoSpan("none"))
     assert shown(tasks.board.tasks) == [(CODER, "document", "Document c1")]

@@ -35,7 +35,7 @@ import asyncio
 import random
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import partial, reduce
 from typing import Literal
 
@@ -47,11 +47,7 @@ from orbit.agent.application.lane_runner import (
     LaneRunner,
     LaneWork,
     RuntimePauses,
-    Unpausable,
-    is_always_ready,
     run_in_role_workspace,
-    unpaused,
-    unposted,
 )
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
@@ -63,7 +59,6 @@ from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     ReviewRound,
     TriggerEngine,
-    TriggerHooks,
     note_triggers,
 )
 from orbit.agent.domain.board import TaskBoard
@@ -221,8 +216,7 @@ class ReviewHooks:
     if any, on which no review starts, ``tracing`` traces the reviews, ``post`` publishes,
     without blocking, whether the lane is busy, ``pauses`` pauses the runtime of a task
     whose agent hit its limit or an outage, ``triggers`` fires the triggers on the landings
-    the lane hears of and on the reviews of batches it finds due; without them, the lane fires
-    its agents' triggers itself, running only the tasks of its own lane they queue; and
+    the lane hears of and on the reviews of batches it finds due, and
     ``ready`` says whether a task of a role may start, as the repository's habitat allows, those
     of the others waiting.
     """
@@ -230,12 +224,12 @@ class ReviewHooks:
     wake_work: Callable[[], Awaitable[None]]
     changed: Changed
     gate: SessionGate
-    tracing: ReviewTracing = field(default_factory=ReviewTracing)
-    paused: Callable[[], str | None] = unpaused
-    post: Callable[[Event], None] = unposted
-    pauses: RuntimePauses = field(default_factory=Unpausable)
-    triggers: TriggerEngine | None = None
-    ready: Callable[[str], bool] = is_always_ready
+    tracing: ReviewTracing
+    paused: Callable[[], str | None]
+    post: Callable[[Event], None]
+    pauses: RuntimePauses
+    triggers: TriggerEngine
+    ready: Callable[[str], bool]
 
 
 class ReviewLane:
@@ -276,7 +270,7 @@ class ReviewLane:
         self._severities: dict[str, Severity] = {}
         self._fanning: set[str] = set()  # Batches whose reviews_finished is being raised.
         self.holds: MergeHolds | None = None
-        self._triggers = hooks.triggers or TriggerEngine(desk, tasks, TriggerHooks(self._kick_own))
+        self._triggers = hooks.triggers
         self.runner = self._runner(hooks)
         self._paused_noted = False
         self._status: ReviewStatus | None = None
@@ -895,11 +889,6 @@ class ReviewLane:
         await self._publish_status()
         await self._hooks.changed()
         self._triggers.run(queued)
-
-    def _kick_own(self, role: str) -> None:
-        """Run the tasks waiting in the lane, if ``role``'s run there."""
-        if role in self.roles:
-            self.kick()
 
     async def _queue_quietly(self, job: ReviewJob | None) -> None:
         """Queue ``job``'s review, the review of a batch, if there is one, on the board without

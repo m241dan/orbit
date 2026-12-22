@@ -436,15 +436,18 @@ async def test_the_proposers_own_workspace_is_refused() -> None:
 
 
 async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
-    # No runtime, so nothing builds the habitat as the side opens.
-    unproven = side("client", habitat=habitat_of("client", proven=False), habitat_runtime=None)
+    # Its build fails as the side opens, and its builder, asked to fix it, gives up.
+    failing = FakeBuildRuntime("The base image couldn't be pulled.")
+    unproven = side("client", habitat=habitat_of("client", proven=False), habitat_runtime=failing)
+    unproven.launcher.scripts = [gives_up]
 
     paired = await pairing(client=unproven)
 
     assert paired.replies == [
         Reply(word_proposal_refusal(HABITAT_UNPROVEN, "client"), is_error=True)
     ]
-    assert board_of(paired.client.host).tasks == ()
+    # The builder's own task to fix the habitat, and no draft.
+    assert [state.task.role for state in board_of(paired.client.host).tasks] == [HABITAT_BUILDER]
     await paired.close()
 
 

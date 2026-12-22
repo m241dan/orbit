@@ -9,7 +9,7 @@ from contextlib import AbstractAsyncContextManager
 
 import pytest
 
-from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory, hold_nothing
+from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.ports import RuntimeFailed
 from orbit.agent.domain.memory import Memory, MemoryWait, convert_megabytes
 from orbit.tracing import SpanEventName, use_span
@@ -284,8 +284,8 @@ async def enter(held: AbstractAsyncContextManager[None]) -> None:
         await asyncio.Event().wait()
 
 
-async def test_the_unlimited_gate_and_holding_nothing_never_wait() -> None:
-    async with UNLIMITED.hold("a", "s", "t1", _mb(LIMIT)), hold_nothing(_mb(LIMIT)):
+async def test_the_unlimited_gate_never_waits() -> None:
+    async with UNLIMITED.hold("a", "s", "t1", _mb(LIMIT)):
         assert UNLIMITED.find_waits("a", "s") == ()
 
 

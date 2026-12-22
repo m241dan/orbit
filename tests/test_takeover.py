@@ -62,6 +62,7 @@ from tests.agent_fakes import (
     idle,
     lane_of,
     queued,
+    queued_work,
     review_count_of,
     send,
     session_for,
@@ -143,7 +144,7 @@ async def test_taking_over_runs_the_queued_work_and_clears_read_only() -> None:
     assert events.index(OwnershipTaken()) < events.index(Notice(message=OWNED_NOTE))
     assert ACCEPTED in events
     assert len(launcher.launches) == 1
-    assert not session.read_only and session.queued_work == ()
+    assert not session.read_only and queued_work(session) == ()
     await send(session, NewSession())
     snapshot = (await events_until(session, lambda event: isinstance(event, Snapshot)))[-1]
     assert isinstance(snapshot, Snapshot) and not snapshot.read_only
@@ -460,7 +461,7 @@ async def test_the_review_lane_and_work_commands_follow_the_takeover_once_taken(
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send(session, RunTasks())
     await events_until(session, idle())
-    assert session.queued_work == () and len(launcher.launches) == 1
+    assert queued_work(session) == () and len(launcher.launches) == 1
     await session.close()
 
 
@@ -520,7 +521,7 @@ async def test_taking_over_leaves_the_work_commands_reviews_and_snapshot_all_own
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send(session, RunTasks())
     await events_until(session, idle())
-    assert session.queued_work == () and len(launcher.launches) == 1
+    assert queued_work(session) == () and len(launcher.launches) == 1
     assert not (await snapshot_on_joining(session)).read_only and not session.read_only
     await session.close()
 
@@ -704,7 +705,7 @@ async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -
     await recovery.started.wait()
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     assert launcher.launches == []
-    queued_then = session.queued_work
+    queued_then = queued_work(session)
     assert queued_then == (RunTasks(), FireTrigger(trigger=SUPER_REVIEW))
     recovery.release.set()
     await taking
@@ -712,7 +713,7 @@ async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -
 
     assert [state.task.role for state in board(events)] == [CODER, *SUPER_LENS_REVIEWERS]
     assert not any(isinstance(event, ErrorOccurred) for event in events)
-    assert session.queued_work == ()
+    assert queued_work(session) == ()
     await session.close()
 
 
@@ -732,7 +733,7 @@ async def test_work_sent_after_a_takeover_that_failed_runs_at_once() -> None:
     await send(session, RunTasks())
     await events_until(session, idle())
 
-    assert session.queued_work == () and len(launcher.launches) == 1
+    assert queued_work(session) == () and len(launcher.launches) == 1
     await session.close()
 
 
@@ -755,7 +756,7 @@ async def test_work_queued_before_a_takeover_that_failed_still_runs() -> None:
     await events_until(session, store_gone)
     await events_until(session, idle())
 
-    assert session.queued_work == () and len(launcher.launches) == 1
+    assert queued_work(session) == () and len(launcher.launches) == 1
     assert not session.read_only
     await session.close()
 
@@ -777,7 +778,7 @@ async def test_work_sent_after_a_takeover_that_failed_with_work_queued_runs_at_o
     await send(session, RunTasks())
     await events_until(session, idle())
 
-    assert session.queued_work == () and len(launcher.launches) == 2
+    assert queued_work(session) == () and len(launcher.launches) == 2
     await session.close()
 
 
@@ -802,7 +803,7 @@ async def switched_with_work_queued(switch: ActivateSession | NewSession) -> lis
     await send(session, TakeOwnership(take=True))
     events += await events_until(session, lambda event: event == Notice(message=OWNED_NOTE))
     await quiet_within(0.05)
-    assert launcher.launches == [] and session.queued_work == ()
+    assert launcher.launches == [] and queued_work(session) == ()
     await session.close()
     return events
 

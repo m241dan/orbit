@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
@@ -81,6 +81,7 @@ from tests.agent_fakes import (
     FakeTree,
     FakeWorkspace,
     Steps,
+    beside_for,
     board,
     board_of,
     build_desk,
@@ -684,7 +685,7 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
     verification = checking((), Steps(), FakeWorkspace("a", after))
     desk = desk_for(publish, claims_done)
-    lane = WorkLane(desk, tasks, verifier_of(verification, tasks, publish), Beside())
+    lane = WorkLane(desk, tasks, verifier_of(verification, tasks, publish), beside_for(desk, tasks))
     try:
         assert await asyncio.wait_for(lane.run(), 5) == "finished"
     finally:

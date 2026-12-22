@@ -14,7 +14,6 @@ from orbit.agent.application.host_views import (
     SessionSnapshots,
     SnapshotParts,
 )
-from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import PairsRead, Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
@@ -53,7 +52,7 @@ from orbit.protocol import (
     WorkspaceEntry,
     with_state,
 )
-from tests.agent_fakes import ROLES
+from tests.agent_fakes import ROLES, lanes_for
 
 OPEN = "session-1"
 WORKSPACE = "workspace-1"
@@ -241,7 +240,7 @@ class Held:
             self.seats,
             self.board,
             self.turns,
-            Lanes(),
+            lanes_for(),
             self.lane,
             self.verifier,
             self.desk,

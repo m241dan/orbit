@@ -633,13 +633,10 @@ async def test_a_build_whose_last_record_cant_be_saved_ends_broken_after_proving
     assert shown is not None and shown.state == "broken"
 
 
-async def test_without_a_runtime_or_checkouts_habitats_on_build_nothing() -> None:
-    without_runtime, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_runtime=None)
+async def test_without_checkouts_habitats_on_build_nothing() -> None:
     without_checkouts, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_checkouts=None)
 
-    assert not builds_habitat(without_runtime)
     assert not builds_habitat(without_checkouts)
-    await without_runtime.close()
     await without_checkouts.close()
 
 

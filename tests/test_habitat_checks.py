@@ -33,7 +33,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeTree, build_desk
+from tests.agent_fakes import FakeHost, FakeTree, build_desk, trace_as
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
@@ -308,7 +308,7 @@ class SetRun:
         set_site = SetSite(
             self.tree, self.steps, self.publish, lambda: False, images=StepImages(site)
         )
-        runs = SetRuns((CheckSet("slow", CHECKS),), set_site, SetTracing())
+        runs = SetRuns((CheckSet("slow", CHECKS),), set_site, trace_as(SetTracing))
         runs.run("slow", "slow")
         return runs
 

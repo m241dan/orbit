@@ -9,7 +9,7 @@ of its suggestions, links to it.
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.application.task_trace import TaskFailed
@@ -19,7 +19,6 @@ from orbit.protocol import TaskState
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
-    NoTelemetry,
     Span,
     SpanName,
     Telemetry,
@@ -27,10 +26,6 @@ from orbit.tracing import (
     no_span,
     span_block,
 )
-
-
-def _no_session() -> str:
-    return ""
 
 
 @dataclass(frozen=True)
@@ -75,9 +70,9 @@ class ReviewTracing:
     """What traces a review lane's reviews: the ``telemetry`` recording them, and the ids of
     the ``workspace`` and of the ``session`` open there now."""
 
-    telemetry: Telemetry = field(default_factory=NoTelemetry)
-    workspace: str = ""
-    session: Callable[[], str] = _no_session
+    telemetry: Telemetry
+    workspace: str
+    session: Callable[[], str]
 
     @contextmanager
     def review(

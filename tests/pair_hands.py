@@ -8,9 +8,8 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.contract_changes import SideEnd
 from orbit.agent.domain.pairs import Contract
-from orbit.agent.domain.run_images import find_no_refusal
 from orbit.protocol import Event
-from tests.agent_fakes import ROLES
+from tests.agent_fakes import ROLES, find_no_refusal
 
 
 @dataclass

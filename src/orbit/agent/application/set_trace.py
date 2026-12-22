@@ -8,14 +8,13 @@ The run's span is the current one while it runs, so the run records its result o
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.ports import RunStep
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
-    NoTelemetry,
     Span,
     SpanName,
     Telemetry,
@@ -29,8 +28,8 @@ class SetTracing:
     """What traces the named sets' runs: the ``telemetry`` recording them, and the id of the
     ``workspace`` they check."""
 
-    telemetry: Telemetry = field(default_factory=NoTelemetry)
-    workspace: str = ""
+    telemetry: Telemetry
+    workspace: str
 
     @contextmanager
     def run(self, name: str) -> Iterator[Span]:

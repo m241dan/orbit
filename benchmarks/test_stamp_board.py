@@ -6,7 +6,9 @@ each stamp is recorded whole, and one without, as with ``content_logs = false``,
 show what recording costs, and that with content logs off it isn't paid.
 """
 
+import asyncio
 from collections.abc import Iterator, Sequence
+from typing import Any, cast
 
 import pytest
 from opentelemetry.sdk._logs import ReadableLogRecord
@@ -16,13 +18,29 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pytest_benchmark.fixture import BenchmarkFixture
 
+from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.outbox import Outbox
-from orbit.protocol import TasksChanged, TaskSpec, TaskState
+from orbit.agent.domain.storage import StorageSettings
+from orbit.protocol import EventEnvelope, TasksChanged, TaskSpec, TaskState
 from orbit.telemetry.otel import LogPipeline, OtelTelemetry, otel_telemetry
 
 SMALL = 50
 LARGE = 500
 PROMPT = "Add the parser\n\n" + "Where, change, keep and done. " * 20
+
+
+class _NoLog:
+    """An event log holding nothing, as stamping reads only where its numbering starts."""
+
+    def max_seq(self) -> int:
+        return 0
+
+
+def _outbox() -> Outbox:
+    """An outbox that stamps and never writes: its log's writer is woken and never runs."""
+    storage = StorageSettings(tool_output_kb=0, session_log_mb=0)
+    overflow = Overflow(cast(Any, None), lambda error: None)
+    return Outbox(lambda: "a", cast(Any, _NoLog()), storage, overflow)
 
 
 class _Dropped(LogRecordExporter):
@@ -64,9 +82,14 @@ def telemetry(request: pytest.FixtureRequest) -> Iterator[OtelTelemetry]:
 def test_stamping_a_board_of_finished_tasks(
     benchmark: BenchmarkFixture, telemetry: OtelTelemetry, size: int
 ) -> None:
-    outbox = Outbox(lambda: "a")
+    outbox = _outbox()
     outbox.workspace = "w1"
     outbox.telemetry = telemetry
     board = _board(size)
-    envelope = benchmark(outbox.stamp, board)
-    assert envelope.payload is board
+
+    async def stamp() -> EventEnvelope:
+        """Times the stamps in a running loop, which the outbox's log writer is woken in."""
+        stamped: EventEnvelope = benchmark(outbox.stamp, board)
+        return stamped
+
+    assert asyncio.run(stamp()).payload is board

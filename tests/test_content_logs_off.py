@@ -17,14 +17,13 @@ from orbit.agent.application.content_trace import (
     record_command,
     record_launch,
 )
-from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.protocol import AcceptTask, CommandEnvelope, EventEnvelope, Settings, ToolCallFinished
 from orbit.telemetry.otel import otel_telemetry
 from orbit.tracing import Attributes, NoSpan, NoTelemetry, Severity, Span, Telemetry
-from tests.agent_fakes import FakeStore
+from tests.agent_fakes import FakeStore, outbox_for
 from tests.telemetry_helpers import Traced
 
 FAILED = ToolCallFinished(
@@ -90,7 +89,7 @@ async def test_publishing_an_event_never_dumps_it_nor_looks_up_its_agent(
         return None
 
     monkeypatch.setattr(ToolCallFinished, "model_dump", fail_to_dump)
-    outbox = Outbox(lambda: "a", FakeStore())
+    outbox = outbox_for(lambda: "a", FakeStore())
     outbox.telemetry = unkept
     outbox.find_agent = find_agent
     sent: list[EventEnvelope] = []

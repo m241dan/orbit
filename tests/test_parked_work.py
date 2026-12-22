@@ -14,7 +14,7 @@ from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import gave_up
 from orbit.agent.domain.pair_integration import (
@@ -25,7 +25,15 @@ from orbit.agent.domain.pair_integration import (
     word_parked_work_kept,
 )
 from orbit.protocol import PAIR_INTEGRATION, Event, MergeHold, TaskMerged, TaskSpec
-from tests.agent_fakes import ROLES, FakeHalt, FakeStore, checking, claims_done, desk_for
+from tests.agent_fakes import (
+    ROLES,
+    FakeHalt,
+    FakeStore,
+    beside_for,
+    checking,
+    claims_done,
+    desk_for,
+)
 from tests.habitat_fakes import PlacedSteps
 from tests.history_tree import ROOT, HistoryTree
 from tests.loop_quiet import quiet_within
@@ -107,7 +115,7 @@ def parking(
     )
     holds = MergeHolds((STRESS,) if held else (), 3, parts)
     gate = SessionGate(halted=lambda: halted[0])
-    lane = WorkLane(desk, tasks, verifier, Beside(gate=gate, holds=holds))
+    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, gate=gate, holds=holds))
     return Parking(lane, tasks, task_ids, history, mail, seen, halted)
 
 

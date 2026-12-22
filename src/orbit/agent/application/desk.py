@@ -74,7 +74,7 @@ from orbit.agent.domain.contract_changes import (
 )
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
-from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
+from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.refusals import ArgumentsRefused, failed_to
@@ -200,14 +200,12 @@ class Agents:
     merged from; without one, in a workspace that isn't a git repository, none of them runs.
     With ``review`` (and a tree), landed work is reviewed, and the whole codebase super reviewed,
     within ``review_limits``. ``planner_role`` reads the planner's role from the project's config
-    again when the planner is reset; without it, the planner keeps its role. ``read_checks`` reads
-    the checks the project's config sets again when a landing changes the config; without it, the
-    checks stay as the workspace opened with them. ``file_names`` lists the files in a
-    directory, for moving a record a task names whose number another record took; without it,
-    records keep the numbers tasks give them. ``root`` is the workspace's directory, the user's
-    checkout. ``pause`` times a run that a runtime's usage limit
+    again when the planner is reset. ``read_checks`` reads the checks the project's config sets
+    again when a landing changes the config. ``file_names`` lists the files in a directory, for
+    moving a record a task names whose number another record took. ``root`` is the workspace's
+    directory, the user's checkout. ``pause`` times a run that a runtime's usage limit
     or outage stopped, until it starts again. ``copies`` lists and removes the copies an earlier
-    orbit left for the roles working in a copy; without it, none is looked for. ``models`` are the
+    orbit left for the roles working in a copy. ``models`` are the
     models each runtime takes, by its name, which agents' models resolve through; a runtime
     without them is given models as they are. ``skill_library`` holds the skills agents can be
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
@@ -215,7 +213,7 @@ class Agents:
     ``checks`` are the checks the project's config sets now: its task checks, named sets, setup
     and triggers, which turn events into tasks, by name, in order, each prompt its template's
     text; without triggers, nothing is queued on events, reviews included. ``mcp`` proxies the
-    MCP servers roles allow to their agents; without it, agents are offered none. ``machine`` is
+    MCP servers roles allow to their agents. ``machine`` is
     the size of the machine orbit runs on, read when the workspace opens, which the planner hears
     with the verification steps and a trigger's ``{checks}`` tells; its size is unknown unless
     given.
@@ -226,14 +224,12 @@ class Agents:
     workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
     process a launch's agent starts carries, a fresh one for each launch, ``new_id`` the id of
     each call agents make. ``container_scanner`` makes the scan of a run's turn's container,
-    every process in it, for telling the processes an agent left running; without it, that
-    can't be told.
+    every process in it, for telling the processes an agent left running.
     ``mounts`` make each run's workspace from checkouts of the workspace's mirror, ``gateway``
     is how runs reach orbit, through the runner's gateway, and ``containers`` run each agent
     turn in a fresh container of its own: a git repository's agents have all three with their
     tree, and without them, in a plain directory, no run is given a place, so none starts.
-    ``pages`` fetch the pages agents ask for with ``fetch_page``; without them, no agent is
-    answered it.
+    ``pages`` fetch the pages agents ask for with ``fetch_page``.
     """
 
     host: AgentHost
@@ -245,30 +241,30 @@ class Agents:
     tree: CoderTree | None = None
     review: bool = False
     review_limits: ReviewLimits = field(default_factory=ReviewLimits)
-    planner_role: PlannerRoleReader | None = None
-    file_names: FileNames | None = None
     root: str = field(kw_only=True)
     uploads: Uploads = field(kw_only=True)
     pdfs: PdfReader = field(kw_only=True)
+    planner_role: PlannerRoleReader = field(kw_only=True)
+    file_names: FileNames = field(kw_only=True)
+    copies: Copies = field(kw_only=True)
+    mcp: McpProxying = field(kw_only=True)
+    read_checks: ReadChecks = field(kw_only=True)
+    container_scanner: ContainerScanner = field(kw_only=True)
+    pages: PageFetching = field(kw_only=True)
     pause: LimitPause = field(default_factory=LimitPause)
     personal: frozenset[str] = field(default=frozenset(), kw_only=True)
     models: Mapping[str, ModelAliases] = field(default_factory=dict, kw_only=True)
-    copies: Copies | None = field(default=None, kw_only=True)
     skill_library: SkillLibrary = field(default_factory=SkillLibrary, kw_only=True)
     skill_mappings: tuple[SkillMapping, ...] = field(default=(), kw_only=True)
     checks: ConfiguredChecks = field(default_factory=ConfiguredChecks, kw_only=True)
-    mcp: McpProxying | None = field(default=None, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
-    read_checks: ReadChecks | None = field(default=None, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
     new_process_tag: IdMaker = field(default=make_id, kw_only=True)
     new_id: IdMaker = field(default=make_id, kw_only=True)
-    container_scanner: ContainerScanner | None = field(default=None, kw_only=True)
     mounts: RunMounts | None = field(default=None, kw_only=True)
     gateway: GatewayLink | None = field(default=None, kw_only=True)
     containers: TurnContainers | None = field(default=None, kw_only=True)
-    pages: PageFetching | None = field(default=None, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -409,10 +405,8 @@ class AgentDesk:
         self._delivery = SkillDelivery(
             agents.skill_library, agents.skill_mappings, self._processes.get
         )
-        # What proxies MCP servers' tools to the agents; none without servers to proxy.
-        self._proxy = (
-            None if agents.mcp is None else self._proxying(agents.mcp, telemetry, tool_calls)
-        )
+        # What proxies MCP servers' tools to the agents.
+        self._proxy = self._proxying(agents.mcp, telemetry, tool_calls)
 
     def _proxying(
         self, mcp: McpProxying, telemetry: Telemetry, tool_calls: ToolCallApprovals | None
@@ -495,8 +489,7 @@ class AgentDesk:
         """Stop proxying MCP servers, answering the calls to them in flight, then the host, if it
         was started, cancelling a start that's under way; a host whose start failed is left
         alone."""
-        if self._proxy is not None:
-            await self._proxy.close()
+        await self._proxy.close()
         starting, self._starting = self._starting, None
         if starting is None:
             return
@@ -674,10 +667,8 @@ class AgentDesk:
 
     def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
         """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's
-        running, while there are pages to fetch; none without them."""
+        running."""
         pages = self.agents.pages
-        if pages is None:
-            return {}
         agent = None if agent_id is None else self.find(agent_id)
         return {FETCH_PAGE: build_fetch_page(pages, None if agent is None else agent.task_id)}
 
@@ -744,8 +735,7 @@ class AgentDesk:
     def close(self, agent: Agent) -> None:
         self.registry.revoke(agent.id)
         self._tracing.telemetry.forget(agent.token)
-        if self._proxy is not None:
-            self._proxy.release(agent.id)
+        self._proxy.release(agent.id)
         self._runs.pop(agent.id, None)
         self._launches.pop(agent.id, None)
         self._delivery.close(agent.id)
@@ -792,10 +782,8 @@ class AgentDesk:
         return ToolListing(self.grant_tools(role, agent.id), await self._proxied_tools(agent))
 
     async def _proxied_tools(self, agent: Agent) -> tuple[ProxiedTool, ...]:
-        """The proxied tools ``agent``'s role allows; none without a proxy, or if listing them
-        fails unexpectedly, which is reported."""
-        if self._proxy is None:
-            return ()
+        """The proxied tools ``agent``'s role allows; none if listing them fails unexpectedly,
+        which is reported."""
         try:
             return await self._proxy.list_tools(self._caller(agent))
         except Exception as exc:
@@ -911,10 +899,7 @@ class AgentDesk:
     async def _route(
         self, agent: Agent, run: CallTarget, tool: str, arguments: dict[str, Any]
     ) -> Reply:
-        """The answer to ``agent``'s call: the proxy's to a proxied tool, refused without one,
-        else ``run``'s."""
+        """The answer to ``agent``'s call: the proxy's to a proxied tool, else ``run``'s."""
         if not is_proxied(tool):
             return await run.handle(tool, arguments)
-        if self._proxy is None:
-            return Reply(word_refusal(agent.role, tool), is_error=True)
         return await self._proxy.call(self._caller(agent), tool, arguments)

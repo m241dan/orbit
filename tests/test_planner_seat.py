@@ -15,7 +15,6 @@ from orbit.agent.application.planner_seat import (
     PLANNER_BUSY_RESET,
     ROLE_KEPT,
     PlannerSeat,
-    SeatHooks,
     SeatLanes,
     SeatParts,
     TurnSource,
@@ -57,6 +56,7 @@ from tests.agent_fakes import (
     gated_planner,
     hangs,
     proposes_two,
+    seat_hooks_for,
 )
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -112,7 +112,7 @@ QUIET_EXITS = Exits()
 
 def seated(
     roles: Mapping[str, Role] = ROLES,
-    planner_role: PlannerRoleReader | None = None,
+    planner_role: PlannerRoleReader = lambda: ROLES[PLANNER],
     halts: bool = False,
     exits: Exits = QUIET_EXITS,
     role: str = PLANNER,
@@ -156,7 +156,7 @@ def seated(
         calls.append("ended")
         ended.append(turn)
 
-    hooks = SeatHooks(save, lambda: calls.append("use"), lambda: (), check, ended=end)
+    hooks = seat_hooks_for(save, use=lambda: calls.append("use"), check=check, ended=end)
     seat = PlannerSeat(SeatParts(desk, Tasks(TaskBoard(), events.put), events, hooks), role)
     return Seated(seat, events, launcher, desk, calls, saving, ended)
 
@@ -424,8 +424,8 @@ def sharing() -> Sharing:
     def unused() -> None:
         pass
 
-    planner_hooks = SeatHooks(save, unused, lambda: (), unused, ended=end)
-    experimenter_hooks = SeatHooks(unsaved, unused, lambda: (), unused)
+    planner_hooks = seat_hooks_for(save, ended=end)
+    experimenter_hooks = seat_hooks_for(unsaved)
     tasks = Tasks(TaskBoard(), events.put)
     planner = PlannerSeat(SeatParts(desk, tasks, events, planner_hooks, lanes))
     experimenter = PlannerSeat(

@@ -28,12 +28,6 @@ HoldMemory = Callable[[Memory | None], AbstractAsyncContextManager[None]]
 first, as :meth:`ContainerMemory.hold` does for one run."""
 
 
-@asynccontextmanager
-async def hold_nothing(limit: Memory | None) -> AsyncIterator[None]:
-    """Run the block at once, holding none of ``limit``: where no gate counts limits."""
-    yield
-
-
 @dataclass(frozen=True, eq=False)
 class _Waiter:
     """A container of the ``group``'s ``member`` waiting to hold ``limit``, asked for by

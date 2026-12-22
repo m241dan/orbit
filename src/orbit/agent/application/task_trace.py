@@ -9,7 +9,7 @@ verification and landing, records on it through :func:`current_span`.
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from orbit.agent.application.coder_slots import CoderSeat
 from orbit.agent.application.span_usage import usage_attributes
@@ -19,7 +19,6 @@ from orbit.protocol import TaskState
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
-    NoTelemetry,
     Span,
     SpanName,
     Telemetry,
@@ -34,24 +33,16 @@ class TaskFailed(Exception):
     """A task that ended in error, recorded on its span as the exception it ended for."""
 
 
-def _no_session() -> str:
-    return ""
-
-
-def _no_runtime(role: str) -> str | None:
-    return None
-
-
 @dataclass(frozen=True)
 class TaskTracing:
     """What traces a work lane's tasks: the ``telemetry`` recording them, the ids of the
     ``workspace`` and of the ``session`` open there now, and what tells the ``runtime`` a role
     runs on, none for a role the session doesn't have."""
 
-    telemetry: Telemetry = field(default_factory=NoTelemetry)
-    workspace: str = ""
-    session: Callable[[], str] = _no_session
-    runtime: Callable[[str], str | None] = _no_runtime
+    telemetry: Telemetry
+    workspace: str
+    session: Callable[[], str]
+    runtime: Callable[[str], str | None]
 
     @contextmanager
     def task(

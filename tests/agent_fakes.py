@@ -2,6 +2,7 @@
 CLI, and a step runner and workspace for verification."""
 
 import asyncio
+import functools
 import itertools
 import logging
 import sys
@@ -16,7 +17,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
-from typing import Any, get_args
+from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
 
 from orbit.agent.api import (
@@ -28,26 +29,39 @@ from orbit.agent.api import (
     WorkspaceHost,
 )
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
+from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handshake import Handshake, HostGreeting
-from orbit.agent.application.lanes import Background
+from orbit.agent.application.lane_runner import LaneRunner, Lanes
+from orbit.agent.application.lanes import OPEN_GATE, Background
+from orbit.agent.application.log_writer import Failed, Overflow
+from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
+from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.page_fetching import PageFetching
 from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.planner_seat import SeatHooks
+from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     AgentLaunch,
     CallHandler,
     CoderTree,
     ContainerPlace,
+    ContainerScan,
+    EventLog,
+    Fallback,
     HabitatRuntime,
     HostFailed,
     LockLeft,
     Merge,
     PageRefused,
+    ProcessScanFailed,
     Publish,
     ReadFailed,
     Replay,
@@ -66,23 +80,29 @@ from orbit.agent.application.ports import (
     UsageSource,
     Workspace,
 )
+from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
-from orbit.agent.application.review_lane import ReviewLane
+from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.role_copies import TreeCopies
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.schedules import Schedules
+from orbit.agent.application.schedules import ScheduleClock, Schedules
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.application.storage_halt import Retry, StorageHalt
+from orbit.agent.application.storage_halt import HaltHooks, Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
-from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.task_trace import TaskTracing
+from orbit.agent.application.tasks import Tasks, unchanged
+from orbit.agent.application.tool_proxy import McpProxying
+from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_commands import WorkCommands
-from orbit.agent.application.work_lane import WorkLane
-from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.work_commands import QueuedWork, WorkCommands
+from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts
 from orbit.agent.domain.agent_task import Limits
+from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
@@ -117,12 +137,14 @@ from orbit.agent.domain.runtimes import (
     starting_with,
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
+from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import name_orbit_tools
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
-from orbit.agent.domain.usage_limits import claude_failure
+from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
@@ -140,6 +162,7 @@ from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.agent.external.runtimes import list_runtime_names
 from orbit.agent.external.sqlite_log import ROLE_SCAN_ROWS
+from orbit.execution import ignore_change
 from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
@@ -147,11 +170,13 @@ from orbit.protocol import (
     FINAL_STATUSES,
     LENS_REVIEWERS,
     PLANNER,
+    PLANNER_LANE,
     PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
     REVIEWER,
     STORAGE_FAILED,
     SUPER_REVIEW,
+    WORK_LANE,
     AddTask,
     AgentExited,
     AgentReply,
@@ -202,10 +227,13 @@ from orbit.protocol import (
     replace_task,
 )
 from orbit.protocol.attachments import AttachmentKind
+from orbit.protocol.habitats import WorkRefusal
+from orbit.tracing import NoTelemetry, Telemetry
 from tests.habitat_fakes import FakeCheckouts, FakeIdentityStates
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR, LOCAL_UPSTREAM, prove_habitat
 from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
+from tests.mcp_fakes import FakeConnector, FakeCredentials
 from tests.waiting import eventually
 
 Backend = WorkspaceHost | ControlPlane
@@ -672,6 +700,30 @@ class FakeFallback:
 
     async def remove(self, session_id: str) -> None:
         self.files.pop(session_id, None)
+
+
+def ignore_failure(error: StoreFailed) -> None:
+    """Tell no one of ``error``."""
+
+
+def catch_overflow(fallback: Fallback | None = None, failed: Failed = ignore_failure) -> Overflow:
+    """Where a test's log writer sends what the log can't take: ``fallback``, or fallback
+    files of its own kept in memory, telling ``failed`` of the append that failed, no one
+    unless given."""
+    return Overflow(FakeFallback() if fallback is None else fallback, failed)
+
+
+WHOLE = StorageSettings(tool_output_kb=0, session_log_mb=0)
+"""Storage settings that cut nothing and trim nothing."""
+
+
+def outbox_for(
+    open_session: Callable[[], str], log: EventLog, storage: StorageSettings = WHOLE
+) -> Outbox:
+    """An outbox stamping its events with the session ``open_session`` gives and writing them
+    to ``log`` as ``storage`` says, whole unless given, what the log can't take going where
+    :func:`catch_overflow` says."""
+    return Outbox(open_session, log, storage, catch_overflow())
 
 
 class FakeStore:
@@ -1370,7 +1422,11 @@ def agents_for(
     are stored in ``root`` and their PDFs read with pypdf, unless ``uploads`` and ``pdfs`` are
     given; the notes name the runtimes orbit knows as orbit does, and any other by its name.
     The launcher runs the roles on Claude, and ``launchers`` among ``options``, by runtime,
-    those on others.
+    those on others. What every workspace's agents have besides is a stand-in unless given:
+    their ``planner_role`` reads the planner's role as it's given here, their ``read_checks``
+    the checks as given here, their ``file_names`` list no file, their ``container_scanner``
+    can scan no container, their ``mcp`` proxies no server, their ``pages`` refuse every page
+    and their ``copies`` are a :class:`FakeCopies` no earlier orbit left any in.
     """
     host = host or FakeHost()
     launcher = ScriptedLauncher(host, *scripts, reviewers=reviewers)
@@ -1389,10 +1445,38 @@ def agents_for(
         "checks": checks,
         "root": ".",
         "runtime_names": list_runtime_names(),
+        "file_names": list_no_files,
+        "read_checks": lambda root: checks,
+        "container_scanner": scan_nothing,
+        "mcp": McpProxying({}, FakeConnector(), FakeCredentials({}), "."),
+        "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
+        "copies": FakeCopies(),
     }
     options = {**defaults, "pdfs": PypdfReader(), **options}
     options.setdefault("uploads", FileUploads(options["root"]))
+    options.setdefault("planner_role", functools.partial(read_role, options["roles"], PLANNER))
     return Agents(host, launchers, lambda: f"{tokens}-{next(numbers)}", **options), launcher
+
+
+def read_role(roles: Mapping[str, Role], name: str) -> Role:
+    """The role ``name`` among ``roles``, as a config read again that hasn't changed gives
+    it."""
+    return roles[name]
+
+
+def list_no_files(directory: str) -> Collection[str]:
+    """No file's name, as a directory that holds none lists them."""
+    return ()
+
+
+def scan_nothing(container_id: str) -> ContainerScan:
+    """A scan of the container ``container_id`` that can't be made, as the stand-in runtime's
+    containers are only records."""
+
+    async def scan() -> frozenset[ProcessIdentity]:
+        raise ProcessScanFailed(f"The tests scan no container, {container_id} included.")
+
+    return scan
 
 
 def checks_for(
@@ -1404,6 +1488,207 @@ def checks_for(
     """The checks of agents with the ``task_checks``, the named ``sets``, the setup of their
     ``tree``, if any, and the ``triggers``, as a config sets them for the tree and agents both."""
     return ConfiguredChecks(task_checks, sets, None if tree is None else tree.setup, triggers)
+
+
+def find_no_refusal(role: str | None) -> WorkRefusal | None:
+    """No refusal of work of any ``role``, as nothing waits for a habitat."""
+    return None
+
+
+NO_STEP_RUNNER = "This test gave its host no way to run verification steps."
+"""The output of a step run by a host whose test gives it no verification."""
+
+
+async def run_no_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
+    """Fail ``step``, run at ``root`` in ``place``, as a host whose test gives it no
+    verification can run none."""
+    return StepFailed(NO_STEP_RUNNER)
+
+
+async def find_nothing_parked() -> Sequence[str]:
+    """No notes, as a host with no fallback files to recover recovers none."""
+    return ()
+
+
+def kick_no_lane(role: str) -> None:
+    """Run no lane for ``role``."""
+
+
+def run_no_checks(checks: str, trigger: str) -> None:
+    """Run none of the ``checks`` ``trigger`` names."""
+
+
+def triggers_for(desk: AgentDesk, tasks: Tasks) -> TriggerEngine:
+    """What fires the triggers of ``desk``'s agents onto ``tasks``' board, kicking no lane and
+    running no checks."""
+    return TriggerEngine(desk, tasks, TriggerHooks(kick_no_lane, run_no_checks))
+
+
+def name_planners_lane() -> tuple[BusyLane, ...]:
+    """The planner's lane alone, where the conversational roles of a test's lanes answer."""
+    return (PLANNER_LANE,)
+
+
+def lanes_for(work: BusyLane = WORK_LANE, runners: Iterable[LaneRunner] = ()) -> Lanes:
+    """A session's lanes: ``work``, the work lane unless given, the planner's, and those the
+    ``runners`` run, none unless given."""
+    return Lanes(work, runners, name_planners_lane)
+
+
+class Unpausable:
+    """Pauses no runtime: a task hitting its runtime's limit is skipped, with its runtime's
+    others, for the rest of the lane's run."""
+
+    def pause_for(self, stop: RuntimeStop, error: str) -> bool:
+        return False
+
+    def heard_from(self, runtime: str) -> None:
+        """Note nothing."""
+
+
+async def wake_nothing() -> None:
+    """Wake no work lane, and act on no change."""
+
+
+def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks:
+    """How a review lane a test builds itself over ``desk`` and ``tasks`` reaches the rest of
+    its session: what's ``given``, by :class:`ReviewHooks`' fields, and for the rest it wakes
+    no work lane, acts on no change, passes the open gate, traces nothing, finds no runtime
+    paused and pauses none, posts nowhere, fires the desk's agents' triggers as
+    :func:`triggers_for` does, and finds every role ready."""
+    made: dict[str, Any] = {
+        "wake_work": wake_nothing,
+        "changed": wake_nothing,
+        "gate": OPEN_GATE,
+        "tracing": trace_as(ReviewTracing),
+        "paused": lambda: None,
+        "post": ignore_event,
+        "pauses": Unpausable(),
+        "triggers": triggers_for(desk, tasks),
+        "ready": lambda role: True,
+    }
+    return ReviewHooks(**{**made, **given})
+
+
+def ignore_event(event: Event) -> None:
+    """Post ``event`` nowhere."""
+
+
+async def ask_no_builder(need: str) -> None:
+    """Ask no habitat builder for ``need``."""
+
+
+def trace_as[T](kind: type[T], telemetry: Telemetry | None = None) -> T:
+    """The tracing of ``kind``, one of the lanes' and seats' tracing types, a test gives what
+    it builds itself: it records with ``telemetry``, nowhere unless given, in a workspace and
+    a session with no ids, on no runtime."""
+    parts = (telemetry or NoTelemetry(), "", lambda: "", lambda role: None)
+    made: Any = kind
+    return cast(T, made(*parts[: len(fields(made))]))
+
+
+async def divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
+    """Divert no event to a fallback, as a halt whose test logs none does."""
+    return (), None
+
+
+async def retry_nothing() -> None:
+    """Retry no write, none failing, as a halt resumes."""
+
+
+def halt_for(publish: Callable[[Event], Awaitable[None]], **given: Any) -> StorageHalt:
+    """A session's halt publishing with ``publish`` whose hooks are those ``given``, by
+    :class:`HaltHooks`' fields, and for the rest divert nothing, stop no work and retry
+    nothing."""
+    made: dict[str, Any] = {
+        "divert": divert_nothing,
+        "stop_work": wake_nothing,
+        "retry": retry_nothing,
+    }
+    return StorageHalt(publish, HaltHooks(**{**made, **given}))
+
+
+def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: Any) -> SeatHooks:
+    """What a conversational role's seat asks of a session that saves with ``save``, nowhere
+    unless given: what's ``given``, by :class:`SeatHooks`' fields, and for the rest it marks
+    nothing used, verifies with no steps, refuses no turn, traces nothing, works in no copy,
+    gives each role the default settings, is never halted and does nothing as a turn ends."""
+    made: dict[str, Any] = {
+        "save": save,
+        "use": lambda: None,
+        "step_names": tuple,
+        "check": lambda: None,
+        "tracing": trace_as(PlannerTracing),
+        "copies": None,
+        "settings": lambda role: Settings(),
+        "halted": lambda: False,
+        "ended": ignore_ended_turn,
+    }
+    return SeatHooks(**{**made, **given})
+
+
+async def ignore_ended_turn(turn: EndedTurn) -> None:
+    """Do nothing as ``turn`` ends."""
+
+
+def ignore_note(note: str) -> None:
+    """Tell no one ``note``."""
+
+
+def waits_for() -> HabitatWaits:
+    """A wait for the habitat of a workspace that has detected none, posting its notices
+    nowhere, saving nothing and asking no builder."""
+    return HabitatWaits(WaitParts(lambda: None, ignore_event, unchanged, ask_no_builder))
+
+
+def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
+    """What runs beside a work lane a test builds itself over ``desk`` and ``tasks``: what's
+    ``given``, by :class:`Beside`'s fields, and for the rest no review lane, sets, holds or
+    rebuilds, the open gate, an uncapped line for coders, untraced tasks, record moves that
+    find no file, every role in the work lane and none disabled, fresh outages, the desk's
+    agents' triggers kicking no lane, a save that saves nothing, memory always free, a wait
+    for the habitat as :func:`waits_for` makes it, and every role ready."""
+    slots, gate = CoderSlots(), MemoryGate()
+    made: dict[str, Any] = {
+        "review": None,
+        "gate": OPEN_GATE,
+        "coders": CoderSeat(lambda: slots, WORKSPACE, lambda: "session-1"),
+        "tracing": trace_as(TaskTracing),
+        "records": RecordMoves(
+            tasks, FakeStore(), FakeHalt(), MoveHooks(list_no_files, desk.publish, ignore_note)
+        ),
+        "elsewhere": frozenset(),
+        "disabled": frozenset(),
+        "outages": Outages(),
+        "triggers": triggers_for(desk, tasks),
+        "sets": None,
+        "holds": None,
+        "save": unchanged,
+        "memory": MemorySeat(lambda: gate, WORKSPACE, lambda: "session-1", lambda: UNLIMITED),
+        "habitats": None,
+        "waits": waits_for(),
+        "ready": lambda role: True,
+    }
+    return Beside(**{**made, **given})
+
+
+def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) -> WorkParts:
+    """What decides when the work lane ``work`` runs ``tasks`` through ``desk``, for a test
+    that builds its turns itself: what's ``given``, by :class:`WorkParts`' fields, and for the
+    rest no lane that starts by itself, events posted nowhere, the open gate, no usage
+    fetched, a pause no one watches, the work lane's name, fresh outages and a wait for the
+    habitat as :func:`waits_for` makes it."""
+    made: dict[str, Any] = {
+        "lanes": lanes_for(),
+        "post": ignore_event,
+        "gate": OPEN_GATE,
+        "usage": lambda: None,
+        "paused_changed": ignore_change,
+        "name": WORK_LANE,
+        "outages": Outages(),
+        "waits": waits_for(),
+    }
+    return WorkParts(work, tasks=tasks, desk=desk, **{**made, **given})
 
 
 DESK_PARTS = ("telemetry", "tool_calls")
@@ -1468,6 +1753,19 @@ def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
     desk, _ = build_desk(publish, *scripts, **options)
     return desk
 
+
+HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
+    "ledger": lambda: FakeLedger(),
+    "settings": Settings,
+    "fallback": lambda: FakeFallback(),
+    "verification": lambda: Verification(run_no_step),
+    "storage": StorageSettings,
+    "recover": lambda: find_nothing_parked,
+    "telemetry": NoTelemetry,
+    "schedule_clock": ScheduleClock,
+}
+"""What makes each part every host has that a test's options leave out, but its store, by the
+part's name: a stand-in of the test's own, or the value orbit starts with."""
 
 HOST_OPTIONS = frozenset(field.name for field in fields(HostParts)) - {"agents"}
 """The options :func:`session_for` builds its host with, rather than giving them to
@@ -1540,6 +1838,11 @@ def host_for(**options: Any) -> WorkspaceHost:
     return WorkspaceHost(parts_for(**options))
 
 
+def queued_work(host: WorkspaceHost) -> tuple[QueuedWork, ...]:
+    """The commands that start work ``host`` queued while read-only, oldest first."""
+    return host._commands.queued
+
+
 def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The options for :func:`agents_for` and those for :class:`HostParts` that ``options``
     come to on the habitat path, as :func:`place_on_habitat_path` puts them there, for a
@@ -1585,11 +1888,11 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
     names :data:`NO_TREE`, it's a plain directory's: habitats on and a runtime, with no
     checkouts, no habitat seeded and no agent housed."""
     kept = keep_records(options)
-    if "habitats" in options:
-        return {**kept, **house_as_named(options)}
-    workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
     given_runtime = options.get("habitat_runtime")
     runtime: HabitatRuntime = LocalRuntime() if given_runtime is None else given_runtime
+    if "habitats" in options:
+        return {**kept, "habitat_runtime": runtime, **house_as_named(options)}
+    workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
     if options.get("tree") is None:
         return {**kept, "habitats": LOCAL_HABITATS, "habitat_runtime": runtime}
     given_checkouts = options.get("habitat_checkouts")
@@ -1609,14 +1912,15 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def keep_records(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The store and the ledger every host has: those among ``options``, or a fresh
-    :class:`FakeStore` of their workspace and a fresh :class:`FakeLedger`."""
+    """The parts every host has: those among ``options``, or a fresh :class:`FakeStore` of
+    their workspace and what :data:`HOST_STAND_INS` makes for each of the others."""
     workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
-    store, ledger = options.get("store"), options.get("ledger")
-    return {
-        "store": FakeStore(workspace_id=workspace_id) if store is None else store,
-        "ledger": FakeLedger() if ledger is None else ledger,
+    store = options.get("store")
+    made = {
+        name: make() if options.get(name) is None else options[name]
+        for name, make in HOST_STAND_INS.items()
     }
+    return {"store": FakeStore(workspace_id=workspace_id) if store is None else store, **made}
 
 
 def house_as_named(options: Mapping[str, Any]) -> dict[str, Any]:

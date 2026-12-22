@@ -586,7 +586,7 @@ async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -
     batch = await running.until(lambda batch: batch.repos[0].state == "stuck")
     await running.close()
 
-    assert batch.repos[0].reason == "Planning needs agents and a planner role."
+    assert batch.repos[0].reason == "Planning needs a planner role."
     assert batch.state == "finished"
 
 

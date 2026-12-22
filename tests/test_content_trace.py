@@ -39,6 +39,7 @@ from tests.agent_fakes import (
     events_until,
     greeted,
     idle,
+    outbox_for,
     proposes_two,
     publish,
     run,
@@ -60,7 +61,7 @@ FAILED = ToolCallFinished(
 def traced_outbox(traced: Traced, facts: AgentFacts | None = CODER_FACTS) -> Outbox:
     """An outbox of the workspace ``w1``, in the session ``a``, recording with ``traced``, its
     agents' lookup finding ``facts`` for any agent."""
-    outbox = Outbox(lambda: "a", FakeStore())
+    outbox = outbox_for(lambda: "a", FakeStore())
     outbox.workspace = "w1"
     outbox.telemetry = traced.telemetry
     outbox.find_agent = lambda agent_id: facts
@@ -239,7 +240,7 @@ async def test_an_event_of_an_agent_the_desk_no_longer_knows_carries_its_id_alon
 async def test_without_telemetry_a_published_event_records_nothing_and_is_delivered_as_ever() -> (
     None
 ):
-    outbox = Outbox(lambda: "a", FakeStore())
+    outbox = outbox_for(lambda: "a", FakeStore())
 
     assert stamped(outbox, ONE) == EventEnvelope(seq=1, session="a", payload=ONE)
     await outbox.close()

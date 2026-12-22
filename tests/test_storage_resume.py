@@ -14,6 +14,7 @@ from orbit.agent.application.storage_resume import ResumeParts, StorageResume
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.storage_halt import FailedWrite, SeqSpan
 from orbit.protocol import PLANNER, Event, LogGap, Settings, Usage
+from tests.agent_fakes import divert_nothing, wake_nothing
 from tests.loop_quiet import quiet_within
 
 CONTENTS = Contents({PLANNER: Settings()}, {}, (), None, Usage())
@@ -91,7 +92,8 @@ def resuming(
     ran: list[str] = []
     keeper = FakeKeeper(Retried(FailedWrite.SESSION_RECORD, ran, record_error))
     log = FakeLog(ran)
-    halt = StorageHalt(lambda event: asyncio.sleep(0), HaltHooks(retry=lambda: resume.retry()))
+    hooks = HaltHooks(divert_nothing, wake_nothing, lambda: resume.retry())
+    halt = StorageHalt(lambda event: asyncio.sleep(0), hooks)
     parts = ResumeParts(
         keeper,
         lambda: CONTENTS,

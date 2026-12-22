@@ -6,15 +6,14 @@ import asyncio
 from collections.abc import Callable
 
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.lanes import OPEN_GATE
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import Event, TaskChanged, TasksChanged, TaskSpec, TaskState
 from orbit.tracing import Span
-from tests.agent_fakes import ROLES
+from tests.agent_fakes import ROLES, review_hooks_for
 
 SECURITY = Role(instructions="Audit the code.", verify=False, lane="security", workspace="snapshot")
 WITH_SECURITY = {**ROLES, "security": SECURITY}
@@ -46,7 +45,7 @@ class Hearing(ReviewLane):
     and reviews none."""
 
     def __init__(self, desk: AgentDesk, tasks: Tasks) -> None:
-        hooks = ReviewHooks(no_work, no_work, OPEN_GATE)
+        hooks = review_hooks_for(desk, tasks)
         super().__init__(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
         self.tasks = tasks
         self.heard: list[tuple[str, ...]] = []

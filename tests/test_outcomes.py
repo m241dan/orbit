@@ -6,7 +6,6 @@ import asyncio
 import pytest
 
 from orbit.agent.api import WorkspaceHost
-from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,
@@ -57,6 +56,7 @@ from tests.agent_fakes import (
     greeted,
     hangs,
     host_for,
+    lanes_for,
     logged_with_traceback,
     queued,
     session_for,
@@ -341,7 +341,7 @@ async def test_the_catalogued_overview_trigger_is_run_by_fire_trigger_without_re
     assert events[-1] == CommandAccepted(command_id="c1")
 
 
-@pytest.mark.parametrize("lane", Lanes().names)
+@pytest.mark.parametrize("lane", lanes_for().names)
 async def test_every_catalogued_lane_is_accepted_by_cancel_turn(lane: str) -> None:
     session = host_for()
     assert lane in session.lanes

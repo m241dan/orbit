@@ -6,12 +6,12 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.lanes import SessionGate
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
-from orbit.agent.application.work_turns import WorkParts, WorkTurns
+from orbit.agent.application.work_lane import RunEnd, WorkLane
+from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import CANCELLED, STOPPED_BY_YOU
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
@@ -21,14 +21,22 @@ from orbit.protocol import (
     TaskStarted,
     VerificationChanged,
 )
-from tests.agent_fakes import FakeTree, Steps, desk_for, verified, verifier_of
-from tests.lane_fakes import Gate, Hearing, no_work, running
+from tests.agent_fakes import (
+    FakeTree,
+    Steps,
+    beside_for,
+    desk_for,
+    review_hooks_for,
+    verified,
+    verifier_of,
+    work_parts_for,
+)
+from tests.lane_fakes import Gate, Hearing, running
 
 
-def hooks(read_only: bool = False, halted: Callable[[], bool] = lambda: False) -> ReviewHooks:
-    """Hooks waking no work lane and acting on no change, ``read_only`` or not, halted as
-    ``halted`` says."""
-    return ReviewHooks(no_work, no_work, SessionGate(halted, lambda: read_only))
+def gated(read_only: bool = False, halted: Callable[[], bool] = lambda: False) -> SessionGate:
+    """A session's gate, ``read_only`` or not, halted as ``halted`` says."""
+    return SessionGate(halted, lambda: read_only)
 
 
 def ended_and_free(tasks: Tasks, task_id: str, reason: str) -> None:
@@ -47,12 +55,8 @@ async def cancel_work(
     returns its tasks and the task it ran."""
     tasks = review.tasks if review is not None else Tasks(TaskBoard(), gate)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    lane = WorkLane(
-        desk_for(gate, tree=FakeTree()),
-        tasks,
-        verifier_of(verified(Steps()), tasks, gate),
-        Beside(review),
-    )
+    desk, verifier = desk_for(gate, tree=FakeTree()), verifier_of(verified(Steps()), tasks, gate)
+    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks, review=review))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
     if stopped:
@@ -87,25 +91,27 @@ async def test_a_review_lane_cancelled_while_starting_a_review_cancels_it() -> N
     gate = Gate(running)
     tasks = Tasks(TaskBoard(), gate)
     task_id = tasks.board.add(TaskSpec(prompt="Review it.", role=REVIEWER))
-    lane = ReviewLane(
-        desk_for(gate, tree=FakeTree()), tasks, ReviewPlanner(ReviewLimits()), hooks()
-    )
+    desk = desk_for(gate, tree=FakeTree())
+    lane = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), review_hooks_for(desk, tasks))
     lane.kick()
     await gate.reached.wait()
     await lane.close()
     ended_and_free(tasks, task_id, CANCELLED)
 
 
-def review_lane_for(gate: Gate, built: ReviewHooks) -> ReviewLane:
-    """A review lane with ``built``'s hooks and a review waiting, publishing through ``gate``."""
+def review_lane_for(gate: Gate, built: SessionGate) -> ReviewLane:
+    """A review lane behind the session's gate ``built`` with a review waiting, publishing
+    through ``gate``."""
     tasks = Tasks(TaskBoard(), gate)
     tasks.board.add(TaskSpec(prompt="Review it.", role=REVIEWER))
-    return ReviewLane(desk_for(gate, tree=FakeTree()), tasks, ReviewPlanner(ReviewLimits()), built)
+    desk = desk_for(gate, tree=FakeTree())
+    hooks = review_hooks_for(desk, tasks, gate=built)
+    return ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
 
 
-@pytest.mark.parametrize("built", [hooks(read_only=True), hooks(halted=lambda: True)])
+@pytest.mark.parametrize("built", [gated(read_only=True), gated(halted=lambda: True)])
 async def test_a_review_lane_built_read_only_or_halted_starts_no_review(
-    built: ReviewHooks,
+    built: SessionGate,
 ) -> None:
     lane = review_lane_for(Gate(running), built)
     lane.kick()
@@ -115,7 +121,7 @@ async def test_a_review_lane_built_read_only_or_halted_starts_no_review(
 async def test_a_halted_review_lane_starts_its_review_once_the_halt_lifts() -> None:
     halted = [True]
     gate = Gate(running)
-    lane = review_lane_for(gate, hooks(halted=lambda: halted[0]))
+    lane = review_lane_for(gate, gated(halted=lambda: halted[0]))
     lane.kick()
     halted[0] = False
     lane.kick()
@@ -128,12 +134,8 @@ async def test_a_work_lane_cancelled_again_as_it_cancels_a_task_just_cancels_it(
     gate = Gate(running)
     tasks = Tasks(TaskBoard(), gate)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    lane = WorkLane(
-        desk_for(gate, tree=FakeTree()),
-        tasks,
-        verifier_of(verified(Steps()), tasks, gate),
-        Beside(),
-    )
+    desk, verifier = desk_for(gate, tree=FakeTree()), verifier_of(verified(Steps()), tasks, gate)
+    lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
     gate.reached.clear()  # Hold again as the verification is marked cancelled.
@@ -171,7 +173,8 @@ async def test_a_work_lane_the_user_stops_as_it_closes_still_just_closes() -> No
     review = hearing(gate)
     task_id = review.tasks.board.add(TaskSpec(prompt="a"))
     verifier = verifier_of(verified(Steps()), review.tasks, gate)
-    lane = WorkLane(desk_for(gate, tree=FakeTree()), review.tasks, verifier, Beside(review))
+    desk = desk_for(gate, tree=FakeTree())
+    lane = WorkLane(desk, review.tasks, verifier, beside_for(desk, review.tasks, review=review))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
     gate.reached.clear()  # Hold again as the verification is marked cancelled.
@@ -190,7 +193,7 @@ class Watched(WorkLane):
     """A work lane that keeps the turn each of its runs runs as."""
 
     def __init__(self, desk: AgentDesk, tasks: Tasks, verifier: Verifier, review: Hearing) -> None:
-        super().__init__(desk, tasks, verifier, Beside(review))
+        super().__init__(desk, tasks, verifier, beside_for(desk, tasks, review=review))
         self.turns: list[asyncio.Task[object]] = []
 
     async def run(self, held: Callable[[str], bool] = lambda _: False) -> RunEnd:
@@ -210,7 +213,7 @@ async def stop_turns_mid_run(stop: Callable[[WorkTurns], Awaitable[None]]) -> No
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     desk, verifier = desk_for(gate, tree=FakeTree()), verifier_of(verified(Steps()), tasks, gate)
     work = Watched(desk, tasks, verifier, review)
-    turns = WorkTurns(WorkParts(work, review, tasks, desk, lambda _: None, OPEN_GATE))
+    turns = WorkTurns(work_parts_for(work, tasks, desk, lanes=review))
     await turns.run_tasks()
     await gate.reached.wait()
     await stop(turns)

@@ -71,8 +71,8 @@ async def test_a_workspace_without_a_dockerfile_refuses_a_build() -> None:
     await session.close()
 
 
-async def test_habitats_on_without_a_runtime_refuse_a_build_for_want_of_a_dockerfile() -> None:
-    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_runtime=None)
+async def test_a_plain_directory_refuses_a_build_for_want_of_a_dockerfile() -> None:
+    session, _, _ = opening(FakeBuildRuntime(), PlacedSteps(), habitat_checkouts=None)
 
     events = await answer_to(session, BUILD_W1)
 

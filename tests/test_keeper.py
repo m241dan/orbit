@@ -21,7 +21,6 @@ from orbit.agent.application.keeper import (
     local_now,
 )
 from orbit.agent.application.ports import StoreFailed
-from orbit.agent.application.storage_halt import StorageHalt
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import (
@@ -47,7 +46,7 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
-from tests.agent_fakes import HALTED, START, FakeHalt, FakeStore, Ticks
+from tests.agent_fakes import HALTED, START, FakeHalt, FakeStore, Ticks, halt_for
 from tests.keeper_fakes import EMPTY, TASK, WITH_TASK, WITHOUT_TASK, Published, save
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -353,7 +352,7 @@ async def test_a_lock_file_that_cannot_be_written_halts_the_session_naming_the_c
 
     monkeypatch.setattr(os, "ftruncate", fail)
     published = Published()
-    halt = StorageHalt(published)
+    halt = halt_for(published)
     keeper = SessionKeeper(
         LockingStore(tmp_path), published, halt, NewSessions(Ticks(), lambda: "session-1")
     )

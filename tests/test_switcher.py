@@ -9,12 +9,11 @@ import pytest
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.keeper import NewSessions, SessionKeeper
 from orbit.agent.application.outbox import Shown
-from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.switcher import SessionSwitcher, SwitchParts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.activity import TASKS_RUNNING, Activity
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
@@ -38,7 +37,15 @@ from orbit.protocol import (
     Usage,
     WorkspaceEntry,
 )
-from tests.agent_fakes import FakeHalt, FakeStore, Ticks, desk_for, stepless
+from tests.agent_fakes import (
+    FakeHalt,
+    FakeStore,
+    Ticks,
+    beside_for,
+    desk_for,
+    seat_hooks_for,
+    stepless,
+)
 from tests.connection_helpers import emptied
 from tests.session_builders import on_claude
 from tests.waiting import eventually
@@ -107,8 +114,8 @@ def switcher_for(
     keeper = SessionKeeper(store, events.put, FakeHalt(), NewSessions(Ticks(), lambda: next(ids)))
     tasks = Tasks(TaskBoard(), events.put)
     desk = desk_for(events.put)
-    seats = ConversationSeats(desk, tasks, events, SeatHooks(nothing, keeper.use, tuple))
-    work = WorkLane(desk, tasks, stepless(tasks), Beside())
+    seats = ConversationSeats(desk, tasks, events, seat_hooks_for(use=keeper.use))
+    work = WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks))
     parts = SwitchParts(
         keeper,
         tasks,

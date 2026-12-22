@@ -23,7 +23,7 @@ from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside
@@ -47,6 +47,7 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     Steps,
+    beside_for,
     checking,
     claims_done,
     desk_for,
@@ -174,7 +175,7 @@ async def landing(
     )
     holds = MergeHolds((), 3, hold_parts)
     rebuilds = await habitat_rebuilds(tree, seen, origin, config) if habitats else None
-    lane = WorkLane(desk, board, verifier, Beside(habitats=rebuilds, holds=holds))
+    lane = WorkLane(desk, board, verifier, beside_for(desk, board, habitats=rebuilds, holds=holds))
     holds.released = lane.release
     return Landing(lane, board, task_ids, tree, holds, seen)
 
@@ -222,7 +223,7 @@ async def test_a_landing_changing_that_dockerfile_without_rebuilds_lands() -> No
 
     assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
     assert lane.tree.base == "c1"
-    assert lane.tree.asked_changed == []
+    assert lane.tree.asked_changed == [("base", "c1")]  # For the checks' config alone.
 
 
 async def test_a_landing_changing_another_dockerfile_lands() -> None:

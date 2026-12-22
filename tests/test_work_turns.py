@@ -11,7 +11,7 @@ import pytest
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
+from orbit.agent.application.work_lane import RunEnd, WorkLane
 from orbit.agent.application.work_turns import (
     TASKS_RUNNING_MESSAGE,
     WorkParts,
@@ -41,12 +41,14 @@ from tests.agent_fakes import (
     START,
     Checking,
     Steps,
+    beside_for,
     checking,
     desk_for,
     hangs,
     settled,
     verified,
     verifier_of,
+    work_parts_for,
 )
 from tests.task_clocks import NOW
 
@@ -155,8 +157,8 @@ def lane_parts(
     verifier = verifier_of(VERIFICATIONS[verification], tasks, publish)
     halted = halt or Halt()
     gate = SessionGate(lambda: halted.on, check=halted.check)
-    work = StopsCounted(desk, tasks, verifier, Beside(gate=gate))
-    return WorkParts(work, None, tasks, desk, posted.append, gate)
+    work = StopsCounted(desk, tasks, verifier, beside_for(desk, tasks, gate=gate))
+    return work_parts_for(work, tasks, desk, post=posted.append, gate=gate)
 
 
 async def lane_verified(verification: VerificationState) -> AsyncIterator[Lane]:

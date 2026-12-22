@@ -2,7 +2,7 @@
 work."""
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol, assert_never
 
@@ -10,18 +10,18 @@ from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.failures import command_failure
 from orbit.agent.application.lane_runner import Lanes
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
+from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.message_files import MessageFiles, decode_message
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
-from orbit.agent.application.tasks import Tasks, read_utc_clock
+from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_turns import WorkTurns
-from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
+from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS, check_trigger_roles, trigger_names
@@ -31,7 +31,6 @@ from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.run_images import (
     check_role_work,
-    find_no_refusal,
     is_exempt_trigger,
     refuse_work,
 )
@@ -111,28 +110,6 @@ class PlannerWait(Protocol):
     def note_run(self) -> None: ...
 
 
-class _NoPlannerWait:
-    """A planner that never waits to carry on."""
-
-    def hear_message(self, role: str) -> None:
-        """Do nothing."""
-
-    def reset(self, role: str) -> None:
-        """Do nothing."""
-
-    async def hold(self) -> None:
-        """Do nothing."""
-
-    async def note_cancelled(self, roles: Collection[str]) -> None:
-        """Do nothing."""
-
-    def depth_changed(self) -> None:
-        """Do nothing."""
-
-    def note_run(self) -> None:
-        """Do nothing."""
-
-
 @dataclass(frozen=True)
 class CommandParts:
     """What the work commands act on: the session's ``settings``, the ``events`` it publishes into,
@@ -159,14 +136,14 @@ class CommandParts:
     reviews_changed: Callable[[], Awaitable[None]]
     tool_calls: ToolCallApprovals
     triggers: TriggerEngine
-    gate: SessionGate = OPEN_GATE
-    lanes: Lanes = field(default_factory=Lanes)
-    sets: SetRuns | None = None
-    holds: MergeHolds | None = None
-    wait: PlannerWait = field(default_factory=_NoPlannerWait)
-    clock: Callable[[], datetime] = read_utc_clock
-    find_refusal: Callable[[str | None], WorkRefusal | None] = find_no_refusal
-    pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
+    gate: SessionGate
+    lanes: Lanes
+    sets: SetRuns | None
+    holds: MergeHolds | None
+    wait: PlannerWait
+    clock: Callable[[], datetime]
+    find_refusal: Callable[[str | None], WorkRefusal | None]
+    pairs: WorkspacePairs
 
 
 class WorkCommands:

@@ -541,16 +541,6 @@ class ControlPlane:
         if self._container_capacity is None:
             self._memory.set_needed(convert_gigabytes(gigabytes))
 
-    @property
-    def checks_running(self) -> int:
-        """How many check runs' slots are taken across the workspaces served."""
-        return self._checks.taken
-
-    @property
-    def coders_running(self) -> int:
-        """How many coders' slots are taken across the workspaces served."""
-        return self._coders.taken
-
     def _check_states(self) -> None:
         """Have every host publish its open session's state if that changed, as the line for
         coders or for check runs, or the waits for free memory, did."""

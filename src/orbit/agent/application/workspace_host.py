@@ -66,7 +66,6 @@ from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
-    ContainerPlace,
     ContractFilesFailed,
     Fallback,
     HabitatRuntime,
@@ -125,7 +124,6 @@ from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.views import SessionViews, ViewParts
 from orbit.agent.application.work_commands import (
     CommandParts,
-    QueuedWork,
     WorkCommand,
     WorkCommands,
 )
@@ -177,7 +175,7 @@ from orbit.agent.domain.triggers import (
     verification_state,
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
-from orbit.agent.domain.verification import CheckSet, StepFailed, StepOutcome, VerificationStep
+from orbit.agent.domain.verification import CheckSet
 from orbit.execution import ignore_change
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
@@ -210,35 +208,32 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.habitats import NOTHING_AWAITING, WorkRefusal
-from orbit.tracing import AttributeKey, NoTelemetry, SpanName, Telemetry, current_span
+from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
 
 
-def _make_run_site(parts: HostParts) -> RunSite | None:
+def _make_run_site(parts: HostParts) -> RunSite:
     """Where the workspace's turns, steps and builds start their containers: through the
     ``parts``' runtime, holding their images in one set, each container's memory limited as
-    the ``parts``' habitats settings say and labelled with their orbit's id, if there's a
-    runtime; none otherwise. The host builds it once, and its turns, verifications, named sets
-    and habitat builds share it."""
-    runtime = parts.habitat_runtime
-    if runtime is None:
-        return None
-    return RunSite(runtime, HeldImages(), find_memory_limit(parts.habitats), parts.orbit_id)
+    the ``parts``' habitats settings say and labelled with their orbit's id. The host builds it
+    once, and its turns, verifications, named sets and habitat builds share it."""
+    memory = find_memory_limit(parts.habitats)
+    return RunSite(parts.habitat_runtime, HeldImages(), memory, parts.orbit_id)
 
 
 def _choose_step_images(
     parts: HostParts,
     detection: HabitatDetection,
-    run_site: RunSite | None,
+    run_site: RunSite,
     find_env: Callable[[], Awaitable[Mapping[str, str]]],
 ) -> StepImages:
     """Where verification steps run: in containers from the slice of the habitat ``detection``
     holds, as it holds it when each run starts, started at ``run_site``, mounting their mirror,
-    if there's a run site and checkouts to build it with, each given the variables ``find_env``
+    if there are checkouts to build it with, each given the variables ``find_env``
     gives and the test Podman if the ``parts``' ``[habitat]`` table asks for it; nowhere, each
     refused, otherwise. The host builds it once, and its verifications and named sets share
     it."""
     made = parts.habitat_checkouts
-    if run_site is None or made is None:
+    if made is None:
         return StepImages()
     site = ContainerSite(
         run_site,
@@ -272,33 +267,12 @@ def _find_workspace_kind(parts: HostParts) -> WorkspaceKind:
     return "directory" if parts.habitat_checkouts is None else "repository"
 
 
-NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
-"""The output of a step run by a host given no verification, which starts with no steps."""
-
-
-async def _run_no_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
-    """Fail ``step``, run at ``root`` in ``place``, as a host given no verification can run no
-    step."""
-    return StepFailed(NO_STEP_RUNNER)
-
-
-_NO_VERIFICATION = Verification(_run_no_step)
-_DEFAULT_STORAGE = StorageSettings()
-_DEFAULT_HABITATS = HabitatSettings()
-_NO_TELEMETRY = NoTelemetry()
-_UTC_SCHEDULES = ScheduleClock()
-
 UNREGISTERED_WORKSPACE = "unregistered"
 """The id of a host's workspace when it's given none."""
 
 
 async def _unannounced(entry: WorkspaceEntry) -> None:
     """Tell no one of ``entry``, as a host no control plane serves has no one to tell."""
-
-
-async def _nothing_parked() -> Sequence[str]:
-    """No notes, as a host given no fallback files to recover recovers none."""
-    return ()
 
 
 @dataclass(frozen=True)
@@ -317,26 +291,34 @@ class _LanePauses:
 @dataclass(frozen=True, kw_only=True)
 class HostParts:
     """What a :class:`WorkspaceHost` is built from: its ``agents``, the ``store`` its sessions
-    are saved in and the ``ledger`` its usage is recorded in, which every host has, and the
-    others, each with a default, so a caller gives only those it has; :class:`WorkspaceHost`
-    says what each does. They're its ``settings``, ``verification`` (with no way to run a step
-    unless given), ``workspace`` and ``workspace_id``, whether it ``opens_session``, raising
-    ``session_started``, the ``clock``, ``new_id``, ``pinned``, ``pick_session``, ``name``,
-    ``startup_notes`` and ``storage`` of its sessions, the ``fallback`` and ``recover`` of a halt,
-    the ``owner``, ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
+    are saved in, the ``ledger`` its usage is recorded in, the ``habitat_runtime`` its turns,
+    steps and builds start their containers with, the ``settings`` its sessions start with and
+    the ``fallback`` its events go to while the store can't take them, which every host has,
+    and the others, each with a default, so a caller gives only those it has;
+    :class:`WorkspaceHost` says what each does. They're its ``verification`` (with no way to
+    run a step unless given), ``workspace`` and ``workspace_id``, whether it ``opens_session``,
+    raising ``session_started``, the ``clock``, ``new_id``, ``pinned``, ``pick_session``,
+    ``name``, ``startup_notes`` and ``storage`` of its sessions, the ``recover`` of a halt, the
+    ``owner``, ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
     ``managed``, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
     triggers tell the time by, what its takeover and its copies' checks ``sleep`` with, and the
     user's ``habitats`` settings and the project's ``habitat_config``, its ``[habitat]`` table,
-    by which its habitat is detected, the ``habitat_runtime`` its turns, steps and builds start
-    their containers with and the ``habitat_checkouts`` its habitat is built and proven in, none
-    in a workspace that isn't a git repository, and the ``orbit_id`` of the orbit serving it, by
-    which its run containers are labelled."""
+    by which its habitat is detected, the ``habitat_checkouts`` its habitat is built and proven
+    in, none in a workspace that isn't a git repository, and the ``orbit_id`` of the orbit
+    serving it, by which its run containers are labelled."""
 
     agents: Agents
     store: SessionStore
     ledger: UsageLedger
-    settings: Settings | None = None
-    verification: Verification = _NO_VERIFICATION
+    habitat_runtime: HabitatRuntime
+    settings: Settings
+    fallback: Fallback
+    verification: Verification
+    storage: StorageSettings
+    recover: Callable[[], Awaitable[Sequence[str]]]
+    telemetry: Telemetry
+    schedule_clock: ScheduleClock
+    habitats: HabitatSettings
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
@@ -346,20 +328,13 @@ class HostParts:
     pick_session: bool = False
     name: str | None = None
     startup_notes: Sequence[str] = ()
-    storage: StorageSettings = _DEFAULT_STORAGE
-    fallback: Fallback | None = None
-    recover: Callable[[], Awaitable[Sequence[str]]] = _nothing_parked
     owner: WorkspaceOwner | None = None
     lock: RepositoryLock | None = None
     lock_retry: timedelta = RETRY
     lock_declined_retry: timedelta = DECLINED_RETRY
     managed: bool = False
-    telemetry: Telemetry = _NO_TELEMETRY
-    schedule_clock: ScheduleClock = _UTC_SCHEDULES
     sleep: Sleep = sleep_for
-    habitats: HabitatSettings = _DEFAULT_HABITATS
     habitat_config: HabitatConfig | None = None
-    habitat_runtime: HabitatRuntime | None = None
     habitat_checkouts: HabitatCheckouts | None = None
     orbit_id: str = UNNAMED_ORBIT
 
@@ -586,9 +561,10 @@ class WorkspaceHost:
         self._watch_background()
 
     def _make_session_settings(self, parts: HostParts) -> SessionSettings:
-        """The session's settings, from the ``parts``' own or the defaults, and those pinned."""
-        settings = parts.settings or Settings()
-        return SessionSettings(settings, parts.pinned, self._model_aliases, self._planner_role)
+        """The session's settings, from the ``parts``' own, and those pinned."""
+        return SessionSettings(
+            parts.settings, parts.pinned, self._model_aliases, self._planner_role
+        )
 
     def _make_takeover(self, parts: HostParts) -> Takeover:
         """What takes the repository over from the ``parts``' ``owner``, if another orbit owns
@@ -749,7 +725,7 @@ class WorkspaceHost:
         run_site, made = self._run_site, parts.habitat_checkouts
         tree = self._desk.agents.tree
         checkouts = self._habitat_checkouts
-        if run_site is None or made is None or tree is None or checkouts is None:
+        if made is None or tree is None or checkouts is None:
             return None
         return BuilderSite(
             run_site,
@@ -952,8 +928,8 @@ class WorkspaceHost:
             tracing,
             self._copies,
             lambda role: self._settings.of(role),
-            halted=self._gate.halted,
-            ended=lambda turn: self._autopilot.turn_ended(turn),
+            self._gate.halted,
+            lambda turn: self._autopilot.turn_ended(turn),
         )
         return ConversationSeats(self._desk, self._tasks, self._events, hooks)
 
@@ -964,13 +940,10 @@ class WorkspaceHost:
         self._desk.report_tools = reports.tools
         return reports
 
-    def _role_copies(self, clock: Clock) -> RoleCopies | None:
+    def _role_copies(self, clock: Clock) -> RoleCopies:
         """The copies the conversational roles work in, their turns timed by ``clock``, saving
-        the session as copies are removed by age; none without agents that make copies."""
-        made = self._desk.agents.copies
-        if made is None:
-            return None
-        copies = RoleCopies(made, clock, self._events.put)
+        the session as copies are removed by age."""
+        copies = RoleCopies(self._desk.agents.copies, clock, self._events.put)
         copies.changed = self._save
         return copies
 
@@ -1268,7 +1241,7 @@ class WorkspaceHost:
 
     def _moves_kept_in(self, store: SessionStore) -> RecordMoves:
         """What moves the records tasks name whose numbers others took, keeping each move in
-        ``store``; records keep their numbers without agents that can list files."""
+        ``store``, the files listed as the agents list them."""
         names = self._desk.agents.file_names
         hooks = MoveHooks(names, self._events.put, self._seats.tell)
         return RecordMoves(self._tasks, store, self._halt, hooks)
@@ -1516,11 +1489,6 @@ class WorkspaceHost:
     def storage_halted(self) -> bool:
         """Whether a write to the store failed, so the session is halted until resumed."""
         return self._halt.halted
-
-    @property
-    def queued_work(self) -> tuple[QueuedWork, ...]:
-        """The commands that start work, queued while read-only, oldest first."""
-        return self._commands.queued
 
     @property
     def outbox(self) -> Outbox:
@@ -2050,8 +2018,7 @@ class WorkspaceHost:
         if self._owned_started:
             return
         self._owned_started = True
-        if self._copies is not None:
-            self._copy_keeper.start(self._keep_copies(self._copies))
+        self._copy_keeper.start(self._keep_copies(self._copies))
         self._start_detection(self._habitat)
 
     def _start_detection(self, detection: HabitatDetection) -> None:

@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 
 from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.desk import NO_GATEWAY, AgentDesk, Agents
+from orbit.agent.application.desk import NO_GATEWAY, AgentDesk
 from orbit.agent.application.gateway_link import GatewayLink, GatewayPolicy
 from orbit.agent.application.ports import (
     CallHandler,
@@ -27,11 +27,9 @@ from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
-from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
-from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import Event
-from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, UnboundHost
+from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, UnboundHost, agents_for
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 
 PROXY_ENV = {
@@ -67,16 +65,7 @@ async def ignore(event: Event) -> None:
 def make_desk(
     gateway: GatewayLink | None, host: FakeHost, roles: Mapping[str, Role] | None = None
 ) -> AgentDesk:
-    agents = Agents(
-        host,
-        {},
-        lambda: "token",
-        dict(roles or {}),
-        root="/work/root",
-        uploads=FileUploads("/work/root"),
-        pdfs=PypdfReader(),
-        gateway=gateway,
-    )
+    agents, _ = agents_for(host=host, roles=dict(roles or {}), root="/work/root", gateway=gateway)
     return AgentDesk(agents, ignore)
 
 

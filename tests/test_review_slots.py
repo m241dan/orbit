@@ -6,9 +6,8 @@ read-only orbit starts none, and one slot runs them strictly one after another."
 import asyncio
 from collections.abc import Callable
 
-from orbit.agent.application.lane_runner import Unpausable
 from orbit.agent.application.lanes import SessionGate
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import CANCELLED, REVIEW_STOPPED_BY_YOU
@@ -16,7 +15,7 @@ from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import BUGS_REVIEWER, Event, TaskSpec, TaskStatus, TurnEndReason
-from tests.agent_fakes import Call, Script, build_desk, claims_done
+from tests.agent_fakes import Call, Script, Unpausable, build_desk, claims_done, review_hooks_for
 from tests.waiting import eventually
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
@@ -79,8 +78,8 @@ class Slots:
             self.tasks.board.add(TaskSpec(prompt=f"Look at {n + 1}.", role=BUGS_REVIEWER))
         desk, self.launcher = build_desk(self.publish, *scripts)
         gate = SessionGate(read_only=lambda: self.read_only)
-        hooks = ReviewHooks(
-            self.nothing, self.nothing, gate, paused=lambda: self.pauses.paused, pauses=self.pauses
+        hooks = review_hooks_for(
+            desk, self.tasks, gate=gate, paused=lambda: self.pauses.paused, pauses=self.pauses
         )
         planner = ReviewPlanner(ReviewLimits(slots=slots))
         self.lane = ReviewLane(desk, self.tasks, planner, hooks)

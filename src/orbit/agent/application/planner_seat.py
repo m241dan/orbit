@@ -53,7 +53,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import Span, current_span
 
-NO_PLANNER_MESSAGE = "Planning needs agents and a planner role."
+NO_PLANNER_MESSAGE = "Planning needs a planner role."
 ROLE_KEPT = "Kept the planner's role, as the config is invalid"
 
 
@@ -71,32 +71,12 @@ PLANNER_BUSY_RESET = busy_reset(PLANNER)
 NOTHING_TO_RESET = nothing_to_reset(PLANNER)
 
 
-_UNTRACED = PlannerTracing()
-
-
-def _admit() -> None:
-    """Refuse nothing."""
-
-
-def _never() -> bool:
-    """Says the session is never halted."""
-    return False
-
-
-def _default_settings(role: str) -> Settings:
-    return Settings()
-
-
 def _unplaced(position: int) -> None:
     """Note nothing of a waiting turn's place."""
 
 
 async def _unanswered(reason: TurnEndReason, reply: str, why: str | None) -> None:
     """Do nothing with a turn's reply."""
-
-
-async def _unheard(turn: EndedTurn) -> None:
-    """Do nothing as a turn ends."""
 
 
 class Attach(Protocol):
@@ -175,13 +155,13 @@ class SeatHooks:
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
     step_names: Callable[[], tuple[str, ...]]
-    check: Callable[[], None] = _admit
-    tracing: PlannerTracing = _UNTRACED
-    copies: RoleCopies | None = None
-    settings: Callable[[str], Settings] = _default_settings
+    check: Callable[[], None]
+    tracing: PlannerTracing
+    copies: RoleCopies | None
+    settings: Callable[[str], Settings]
+    halted: Callable[[], bool]
+    ended: Callable[[EndedTurn], Awaitable[None]]
     timer: Timer = field(default_factory=Timer)
-    halted: Callable[[], bool] = _never
-    ended: Callable[[EndedTurn], Awaitable[None]] = _unheard
 
 
 def _unwatched(lane: BusyLane) -> None:
@@ -629,12 +609,12 @@ class PlannerSeat:
         return planner.started or self._stale is not None
 
     async def _reread_role(self, desk: AgentDesk) -> None:
-        """Have the planner's role as the project's config says now, if it can be read again
-        and this is its seat; an invalid config, a role on a runtime with no launcher in this
-        session, or one whose model the models agents launch with don't resolve, keeps the role
-        it has, saying why."""
+        """Have the planner's role as the project's config says now, if this is its seat; an
+        invalid config, a role on a runtime with no launcher in this session, or one whose
+        model the models agents launch with don't resolve, keeps the role it has, saying
+        why."""
         read = desk.agents.planner_role
-        if read is None or self._name != PLANNER:
+        if self._name != PLANNER:
             return
         role = read()
         if isinstance(role, ConfigError):

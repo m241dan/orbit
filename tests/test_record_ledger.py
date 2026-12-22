@@ -25,13 +25,13 @@ class Moves:
     """Record moves over a board holding :data:`LATER`, with what they publish, tell the planner
     and halt for."""
 
-    def __init__(self, store: FakeStore, names: bool = True) -> None:
+    def __init__(self, store: FakeStore) -> None:
         self.events: list[Event] = []
         self.notes: list[str] = []
         self.halt = FakeHalt()
         self.tasks = Tasks(TaskBoard(), self._publish)
         self.task_id = self.tasks.board.add(LATER)
-        hooks = MoveHooks(listing if names else None, self._publish, self.notes.append)
+        hooks = MoveHooks(listing, self._publish, self.notes.append)
         self.moves = RecordMoves(self.tasks, store, self.halt, hooks)
 
     async def _publish(self, event: Event) -> None:
@@ -41,12 +41,6 @@ class Moves:
         """Move the records the task names; its prompt then."""
         await self.moves.move(self.task_id, "/tree")
         return self.tasks.board.get(self.task_id).task.prompt
-
-
-async def test_without_listing_files_records_keep_their_numbers() -> None:
-    moves = Moves(FakeStore(), names=False)
-    assert await moves.move() == LATER.prompt
-    assert moves.events == []
 
 
 async def test_a_move_is_kept_in_the_store_and_told_to_the_user_and_the_planner() -> None:

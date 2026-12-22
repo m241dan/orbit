@@ -302,18 +302,13 @@ class SetRun:
         await self._site.publish(self.panel)
 
 
-_NO_TRACING = SetTracing()
-
-
 class SetRuns:
     """The runs of the named ``sets`` at ``site``, a :class:`SetRun` each, traced with
     ``tracing``, until :meth:`use_sets` gives others. The verification panel shows the set whose
     run showed its progress last, until a task's verification takes it over; only a run starting
     after that takes it back."""
 
-    def __init__(
-        self, sets: Sequence[CheckSet], site: SetSite, tracing: SetTracing = _NO_TRACING
-    ) -> None:
+    def __init__(self, sets: Sequence[CheckSet], site: SetSite, tracing: SetTracing) -> None:
         self._site = site
         self._tracing = tracing
         self._runs = {check_set.name: self._new_run(check_set) for check_set in sets}

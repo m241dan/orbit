@@ -7,10 +7,9 @@ from collections.abc import Sequence
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.ports import StoreFailed
-from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
-from orbit.agent.application.storage_halt import HaltHooks, StorageHalt
+from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.work_lane import Beside, WorkLane
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -28,8 +27,11 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     ScriptedLauncher,
+    beside_for,
     build_desk,
     gives_up,
+    halt_for,
+    review_hooks_for,
     stepless,
 )
 
@@ -48,7 +50,7 @@ class Halting:
         self.first = ""
         self.events: list[Event] = []
         self.diverting = asyncio.Event()
-        self.halt = StorageHalt(self.quiet, HaltHooks(divert=self.held_divert))
+        self.halt = halt_for(self.quiet, divert=self.held_divert)
         self.gate = SessionGate(lambda: self.halt.halted)
         self.tasks = Tasks(TaskBoard(), self.publish)
 
@@ -88,7 +90,12 @@ async def test_a_halt_as_a_task_ends_starts_no_other_task() -> None:
     second = session.add()
     tree = FakeTree()
     desk, launcher = session.desk(tree, gives_up, gives_up)
-    lane = WorkLane(desk, session.tasks, stepless(session.tasks), Beside(gate=session.gate))
+    lane = WorkLane(
+        desk,
+        session.tasks,
+        stepless(session.tasks),
+        beside_for(desk, session.tasks, gate=session.gate),
+    )
 
     assert await lane.run() == "cancelled"
 
@@ -108,8 +115,8 @@ async def test_a_halt_as_a_review_ends_starts_no_other_review() -> None:
     async def nothing() -> None:
         pass
 
-    hooks = ReviewHooks(nothing, nothing, session.gate)
     desk, launcher = session.desk(FakeTree(), reviewers=[reviews, reviews])
+    hooks = review_hooks_for(desk, session.tasks, gate=session.gate)
     lane = ReviewLane(desk, session.tasks, ReviewPlanner(ReviewLimits(slots=1)), hooks)
     stopped = asyncio.Event()
     lane.on_stopped(stopped.set)

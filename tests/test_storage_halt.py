@@ -12,11 +12,9 @@ import pytest
 
 from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.keeper import SessionKeeper
-from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.application.storage_halt import (
     UNKNOWN_DATABASE,
-    HaltHooks,
     StorageHalt,
     fault_of,
     written,
@@ -76,10 +74,12 @@ from tests.agent_fakes import (
     gated_planner,
     greet,
     greeted,
+    halt_for,
     halt_of,
     idle,
     install_retry,
     lane_of,
+    outbox_for,
     outcome_of,
     payloads,
     payloads_of,
@@ -328,7 +328,7 @@ async def test_a_failed_rename_halts_the_session_and_lets_go_of_its_lock() -> No
         published.append(event)
 
     store = FullStore()
-    halt = StorageHalt(record)
+    halt = halt_for(record)
     keeper = SessionKeeper(store, record, halt)
     await keeper.rename_saved("other", "Renamed")
     await eventually(lambda: published, poll=0)
@@ -520,7 +520,7 @@ def test_a_store_failure_is_described_as_the_store_reported_it() -> None:
 
 
 async def test_until_the_explanation_is_made_the_halt_says_what_failed() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
     assert halt.message is None and not halt.halted
     halt.check()
     halt.fail(FailedWrite.SESSION_RECORD, StoreFailed("full"))
@@ -544,7 +544,7 @@ async def test_a_session_halts_once_however_many_writes_fail() -> None:
     async def record(event: Event) -> None:
         published.append(event)
 
-    halt = StorageHalt(record)
+    halt = halt_for(record)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     halt.fail(FailedWrite.SESSION_RECORD, StoreFailed("second"))
     await explained(halt)
@@ -561,7 +561,7 @@ async def test_once_closed_a_failure_only_marks_the_session_halted() -> None:
     async def record(event: Event) -> None:
         published.append(event)
 
-    halt = StorageHalt(record)
+    halt = halt_for(record)
     await halt.close()
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("late"))
     await quiet_within(0.01)
@@ -570,7 +570,7 @@ async def test_once_closed_a_failure_only_marks_the_session_halted() -> None:
 
 
 async def test_a_failed_append_to_the_log_halts_the_session_as_the_event_log() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
     halt.log_failed(StoreFailed("full"))
 
     assert halt.halted
@@ -579,7 +579,7 @@ async def test_a_failed_append_to_the_log_halts_the_session_as_the_event_log() -
 
 
 async def test_a_write_is_skipped_while_the_session_is_halted() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     attempts: list[str] = []
 
@@ -594,7 +594,7 @@ async def test_a_write_is_skipped_while_the_session_is_halted() -> None:
 
 
 async def test_a_failing_write_halts_the_session_as_that_write() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
 
     async def attempt() -> StoreFailed | None:
         return StoreFailed("full")
@@ -606,7 +606,7 @@ async def test_a_failing_write_halts_the_session_as_that_write() -> None:
 
 
 async def test_a_write_that_works_leaves_the_session_running() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
     attempts: list[str] = []
 
     async def attempt() -> StoreFailed | None:
@@ -620,9 +620,9 @@ async def test_a_write_that_works_leaves_the_session_running() -> None:
 
 
 async def test_an_outbox_without_a_log_diverts_and_loses_nothing() -> None:
-    outbox = Outbox(lambda: "a", FakeStore())
+    outbox = outbox_for(lambda: "a", FakeStore())
 
-    assert await outbox.stop_log("a") == ([], None)
+    assert await outbox.stop_log("a") == ([], FakeFallback.path("a"))
     assert await outbox.resume_log() == []
 
 
@@ -871,7 +871,7 @@ async def test_resuming_a_session_that_isnt_halted_is_accepted_and_does_nothing(
 
 
 async def test_resuming_while_the_halt_is_still_under_way_is_refused() -> None:
-    halt = StorageHalt(lambda event: asyncio.sleep(0))
+    halt = halt_for(lambda event: asyncio.sleep(0))
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("full"))
 
     with pytest.raises(Refused) as refusal:
@@ -886,7 +886,7 @@ async def test_a_resumed_halt_halts_again_on_the_next_failure() -> None:
     async def record(event: Event) -> None:
         published.append(event)
 
-    halt = StorageHalt(record, HaltHooks())
+    halt = halt_for(record)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     await explained(halt)
     await quiet_within(0.01)
@@ -941,7 +941,7 @@ async def test_a_halt_lifted_despite_failures_halts_again_on_the_first() -> None
         halt.fail(FailedWrite.SESSION_RECORD, StoreFailed("later"))
         return None
 
-    halt = StorageHalt(record, HaltHooks(retry=retry))
+    halt = halt_for(record, retry=retry)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     await explained(halt)
     await quiet_within(0.01)
@@ -976,7 +976,7 @@ async def halted_on_retry(
 ) -> tuple[StorageHalt, BlockedRetry]:
     """A halt, its halting done, whose retry blocks until released."""
     retry = BlockedRetry(asyncio.Event(), asyncio.Event())
-    halt = StorageHalt(record, HaltHooks(retry=retry))
+    halt = halt_for(record, retry=retry)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     await explained(halt)
     await quiet_within(0.01)
@@ -1048,7 +1048,7 @@ async def test_a_resume_while_one_is_explaining_its_failed_retry_is_refused() ->
         return FailedWrite.SESSION_RECORD, StoreFailed("still full")
 
     divert = BlockedDivert(asyncio.Event(), asyncio.Event())
-    halt = StorageHalt(lambda event: asyncio.sleep(0), HaltHooks(divert=divert, retry=retry))
+    halt = halt_for(lambda event: asyncio.sleep(0), divert=divert, retry=retry)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))
     await explained(halt)
     await quiet_within(0.01)

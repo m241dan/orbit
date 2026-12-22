@@ -7,7 +7,7 @@ from orbit.agent.application.ports import ReadFailed
 from orbit.agent.domain.storage import StorageSettings
 from orbit.protocol import EventEnvelope, Notice, ToolCallFinished, UsageChanged, Welcome
 from orbit.tracing import NoTelemetry
-from tests.agent_fakes import FakeStore, close, delivered, greeted, publish, session_for
+from tests.agent_fakes import FakeStore, close, delivered, greeted, outbox_for, publish, session_for
 from tests.telemetry_helpers import Traced, traceparent_of
 
 ONE = Notice(message="one")
@@ -26,7 +26,7 @@ class Open:
 
 async def test_envelopes_count_from_one_in_put_order() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.deliver = sent.append
     await outbox.put(ONE)
     outbox.put_nowait(TWO)
@@ -40,7 +40,7 @@ async def test_envelopes_count_from_one_in_put_order() -> None:
 async def test_an_event_keeps_the_session_open_when_it_was_put() -> None:
     session = Open()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(session, FakeStore())
+    outbox = outbox_for(session, FakeStore())
     outbox.deliver = sent.append
     await outbox.put(ONE)
     session.id = "b"
@@ -51,7 +51,7 @@ async def test_an_event_keeps_the_session_open_when_it_was_put() -> None:
 
 async def test_a_sessionless_event_belongs_to_no_session() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.deliver = sent.append
     await outbox.put(UsageChanged())
 
@@ -60,7 +60,7 @@ async def test_a_sessionless_event_belongs_to_no_session() -> None:
 
 async def test_an_event_names_the_workspace_but_for_the_control_planes_own() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.workspace = "w1"
     outbox.deliver = sent.append
     await outbox.put(ONE)
@@ -73,7 +73,7 @@ async def test_an_event_names_the_workspace_but_for_the_control_planes_own() -> 
 async def test_an_event_published_in_a_span_carries_its_trace_context() -> None:
     traced = Traced()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.telemetry = traced.telemetry
     outbox.deliver = sent.append
     with traced.telemetry.span("orbit.command"):
@@ -85,7 +85,7 @@ async def test_an_event_published_in_a_span_carries_its_trace_context() -> None:
 
 async def test_without_telemetry_an_event_published_in_a_span_carries_no_trace_context() -> None:
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.deliver = sent.append
     with NoTelemetry().span("orbit.command"):
         await outbox.put(ONE)
@@ -110,7 +110,7 @@ async def test_the_events_a_host_publishes_in_a_span_carry_its_trace_context() -
 async def test_a_stamped_event_is_logged_but_not_delivered() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     stamped = outbox.stamp(ONE)
     outbox.put_nowait(TWO)
@@ -122,7 +122,7 @@ async def test_a_stamped_event_is_logged_but_not_delivered() -> None:
 
 
 async def test_until_told_where_an_outbox_delivers_nothing_but_still_stamps() -> None:
-    outbox = Outbox(Open(), FakeStore())
+    outbox = outbox_for(Open(), FakeStore())
     outbox.put_nowait(ONE)
 
     assert outbox.stamp(TWO) == EventEnvelope(seq=2, session="a", payload=TWO)
@@ -153,7 +153,7 @@ async def test_with_a_log_envelopes_count_on_from_its_highest_seq() -> None:
     log = FakeStore()
     log.seq = 41
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     outbox.put_nowait(ONE)
 
@@ -164,7 +164,7 @@ async def test_with_a_log_envelopes_count_on_from_its_highest_seq() -> None:
 async def test_catching_up_counts_on_from_the_highest_seq_logged_since() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     log.seq = 50
     await outbox.catch_up()
@@ -178,7 +178,7 @@ async def test_catching_up_never_counts_down() -> None:
     log = FakeStore()
     log.seq = 50
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     log.seq = 10
     await outbox.catch_up()
@@ -196,7 +196,7 @@ class Unread(FakeStore):
 
 
 async def test_catching_up_on_a_log_that_cant_be_read_raises() -> None:
-    outbox = Outbox(Open(), Unread())
+    outbox = outbox_for(Open(), Unread())
 
     with pytest.raises(ReadFailed, match="database is locked"):
         await outbox.catch_up()
@@ -208,7 +208,7 @@ async def test_a_frontend_whose_catch_up_cant_be_read_misses_nothing_it_can_repl
     read: str,
 ) -> None:
     log = FakeStore()
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.put_nowait(ONE)
     outbox.put_nowait(TWO)
     assert await outbox.missed("a", 1) == (EventEnvelope(seq=2, session="a", payload=TWO),)
@@ -221,7 +221,7 @@ async def test_a_frontend_whose_catch_up_cant_be_read_misses_nothing_it_can_repl
 async def test_the_log_gets_a_sessions_events_but_for_those_answering_one_connection() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     outbox.put_nowait(Welcome(command_id="hello", server_version="1"))
     outbox.put_nowait(UsageChanged())
@@ -234,7 +234,7 @@ async def test_the_log_gets_a_sessions_events_but_for_those_answering_one_connec
 async def test_the_logged_copy_has_its_long_fields_cut_while_the_live_one_is_whole() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log, StorageSettings(tool_output_kb=1, session_log_mb=0))
+    outbox = outbox_for(Open(), log, StorageSettings(tool_output_kb=1, session_log_mb=0))
     outbox.deliver = sent.append
     output = "a" * 2500 + "b" * 2500
     outbox.put_nowait(ToolCallFinished(turn_id="t", call_id="c", output=output))
@@ -254,7 +254,7 @@ async def test_the_logged_copy_has_its_long_fields_cut_while_the_live_one_is_who
 async def test_by_default_the_logged_copy_is_whole() -> None:
     log = FakeStore()
     sent: list[EventEnvelope] = []
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.deliver = sent.append
     event = ToolCallFinished(turn_id="t", call_id="c", output="x" * 100_000)
     outbox.put_nowait(event)
@@ -290,7 +290,7 @@ def test_seqs_caught_up_past_those_reserved_reserve_on_from_there() -> None:
 async def test_an_outbox_reserves_the_seqs_it_stamps_in_its_log_though_none_is_logged() -> None:
     log = FakeStore()
     log.seq = 41
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
     outbox.stamp(UsageChanged())
     outbox.stamp(ONE, logged=False)
     await outbox.close()
@@ -302,10 +302,10 @@ async def test_an_outbox_reserves_the_seqs_it_stamps_in_its_log_though_none_is_l
 async def test_an_outbox_reopened_on_a_log_counts_on_past_the_seqs_reserved() -> None:
     log = FakeStore()
     log.seq = 41
-    first = Outbox(Open(), log)
+    first = outbox_for(Open(), log)
     first.stamp(UsageChanged())
     await first.close()
-    reopened = Outbox(Open(), log)
+    reopened = outbox_for(Open(), log)
 
     assert reopened.stamp(ONE).seq == 42 + SEQ_BLOCK
     await reopened.close()
@@ -334,7 +334,7 @@ async def test_a_history_read_with_earlier_events_left_ends_with_more_without_as
     log = CountedTrims()
     log.logged = list(logged(1, 2, 3))
     log.trimmed_logs = {"a"}
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
 
     read = await outbox.history("a", before_seq=4, limit=2)
     await outbox.close()
@@ -346,7 +346,7 @@ async def test_a_history_read_with_earlier_events_left_ends_with_more_without_as
 async def test_a_history_read_reaching_an_untrimmed_logs_start_ends_at_the_start() -> None:
     log = FakeStore()
     log.logged = list(logged(1, 2))
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
 
     read = await outbox.history("a", before_seq=3, limit=2)
     await outbox.close()
@@ -358,7 +358,7 @@ async def test_a_history_read_reaching_a_trimmed_logs_start_ends_trimmed() -> No
     log = FakeStore()
     log.logged = list(logged(5, 6))
     log.trimmed_logs = {"a"}
-    outbox = Outbox(Open(), log)
+    outbox = outbox_for(Open(), log)
 
     read = await outbox.history("a", before_seq=7, limit=2)
     await outbox.close()

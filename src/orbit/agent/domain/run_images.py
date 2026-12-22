@@ -80,11 +80,6 @@ def _find_repository_refusal(
     return HABITAT_NOT_READY
 
 
-def find_no_refusal(role: str | None) -> WorkRefusal | None:
-    """No refusal of work of any ``role``, as nothing waits for a habitat."""
-    return None
-
-
 def is_exempt_trigger(name: str, trigger: Trigger | None) -> bool:
     """Whether the trigger ``name``, ``trigger``, none if there's no such trigger, starts only
     the :data:`EXEMPT_ROLES`' work, which needs no proven habitat: it queues tasks for none but

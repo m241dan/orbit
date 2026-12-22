@@ -14,14 +14,10 @@ from orbit.agent.api import (
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import (
-    ContainerPlace,
-)
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
-from orbit.agent.application.workspace_host import NO_STEP_RUNNER
-from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, StepFailed
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.protocol import (
     AGENT_FAILED,
     PLANNER,
@@ -265,17 +261,6 @@ async def test_verification_without_steps_notes_that_nothing_is_verified() -> No
     assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
     assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
     assert only_state_queued(session)
-
-
-async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_asked_to_run() -> (
-    None
-):
-    host = host_for()
-    snapshot = await anext(payloads(host))
-    assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
-    assert await host.verification.run_step(
-        STEP, "/work", ContainerPlace("c", "/work")
-    ) == StepFailed(NO_STEP_RUNNER)
 
 
 async def test_session_notes_its_workspace_at_startup() -> None:

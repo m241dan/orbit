@@ -12,7 +12,6 @@ from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.consultations import word_consultant_held
 from orbit.agent.application.conversation_seats import ConversationSeats
-from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
@@ -54,10 +53,12 @@ from tests.agent_fakes import (
     of_type,
     refused,
     resume_storage,
+    seat_hooks_for,
     send,
     session_for,
     snapshot_of,
     sole,
+    trace_as,
     until_idle,
 )
 from tests.session_builders import opened, saved, store_with
@@ -231,7 +232,7 @@ async def test_one_held_with_no_frontend_connected_expires_denied_after_an_hour(
     clock = Clock()
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=LIMITED)
-    hooks = SeatHooks(nothing, lambda: None, tuple, timer=Timer(clock, clock.sleep))
+    hooks = seat_hooks_for(timer=Timer(clock, clock.sleep))
     seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     heard: list[Reply] = []
     gate = asyncio.Event()
@@ -255,9 +256,9 @@ async def test_one_expired_links_its_reply_turn_to_the_asking_turn() -> None:
     clock, traced = Clock(), Traced()
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=LIMITED)
-    tracing = PlannerTracing(traced.telemetry)
+    tracing = trace_as(PlannerTracing, traced.telemetry)
     timer = Timer(clock, clock.sleep)
-    hooks = SeatHooks(nothing, lambda: None, tuple, tracing=tracing, timer=timer)
+    hooks = seat_hooks_for(tracing=tracing, timer=timer)
     seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     await seats.planner.submit("Plan.", Settings())
@@ -282,7 +283,7 @@ async def test_one_held_as_storage_halts_expires_only_once_the_halt_lifts() -> N
     clock = Clock()
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=LIMITED)
-    hooks = SeatHooks(nothing, lambda: None, tuple, timer=Timer(clock, clock.sleep))
+    hooks = seat_hooks_for(timer=Timer(clock, clock.sleep))
     seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     seats.note_viewers(1)  # Kept from expiring until the frontend leaves, as the session halts.

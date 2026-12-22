@@ -59,7 +59,7 @@ IN_A_DIRECTORY = refused(NOT_CONFIGURED, word_work_refusal(NOT_A_REPOSITORY))
 """The refusal of work in a plain directory."""
 CODER_TASK = TaskSpec(prompt="Add a flag.")
 NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""``w1``'s habitat, found at its root Dockerfile and never built."""
+"""``w1``'s habitat, found at its root Dockerfile, before a build."""
 PROVEN = replace(NONE, state="proven", slice_digest=SLICE_ID)
 
 
@@ -75,17 +75,22 @@ async def answer_to(session: WorkspaceHost, command: Any) -> Event:
     return events[-1]
 
 
+UNPULLED = "The base image couldn't be pulled."
+"""Why every build of the runtime :func:`hosting` gives fails."""
+
+
 async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
     """The workspace ``w1`` with habitats on, its tree tracking a root Dockerfile, its agents
-    playing ``scripts``, and ``parts`` as :func:`session_for` takes them; returned once its
-    habitat is detected, its store's habitat kept unless it keeps none, never built otherwise,
-    as no build runs without a runtime; its habitat checkouts only names unless ``parts`` give
-    them, none for a plain directory."""
+    playing ``scripts``, housed in the containers of a runtime whose builds fail, and ``parts``
+    as :func:`session_for` takes them; returned once its habitat is detected and nothing
+    builds, its store's habitat kept as it is unless it keeps none; its habitat checkouts only
+    names unless ``parts`` give them, none for a plain directory, where nothing builds."""
     session, _, launcher = session_for(
         *scripts,
         tree=tree_tracking("Dockerfile", "src/main.py"),
         workspace_id="w1",
         habitats=ON,
+        habitat_runtime=FakeBuildRuntime(UNPULLED),
         **{"habitat_checkouts": HabitatCheckouts(FakeCheckouts(), MIRROR), **parts},
     )
     launcher.planner_turns = [chats]
@@ -94,12 +99,10 @@ async def hosting(*scripts: Script, **parts: Any) -> WorkspaceHost:
 
 
 async def hosting_unbuilt(*scripts: Script, **parts: Any) -> WorkspaceHost:
-    """The workspace :func:`hosting` gives, with a runtime whose builds fail, so its habitat
-    stays unproven, and whose containers house its agents' turns; returned once the builder's
-    task to fix the habitat, whose agent gives up, has ended, its other agents playing
-    ``scripts``."""
-    runtime = FakeBuildRuntime("The base image couldn't be pulled.")
-    session = await hosting(gives_up, *scripts, habitat_runtime=runtime, **parts)
+    """The workspace :func:`hosting` gives, its store keeping no habitat, so its build fails
+    and its habitat stays unproven; returned once the builder's task to fix the habitat, whose
+    agent gives up, has ended, its other agents playing ``scripts``."""
+    session = await hosting(gives_up, *scripts, **parts)
     await eventually(lambda: [task.status for task in builder_tasks(session)] == ["gave_up"])
     return session
 
@@ -112,16 +115,18 @@ def keeping(record: Any) -> FakeStore:
 
 
 async def test_adding_a_coders_task_before_the_habitat_is_proven_is_refused() -> None:
-    session = await hosting()
-    assert detection_of(session).record == NONE
+    session = await hosting_unbuilt()
+    assert detection_of(session).record == replace(
+        NONE, state="broken", last_failure=f"Build failed:\n{UNPULLED}"
+    )
 
     assert await answer_to(session, AddTask(task=CODER_TASK)) == NOT_READY
-    assert session._board.tasks == ()
+    assert session._board.tasks == tuple(builder_tasks(session))
     await session.close()
 
 
 async def test_accepting_a_coders_draft_before_the_habitat_is_proven_is_refused() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     draft = session._board.add_draft(CODER_TASK, PLANNER)
 
     assert await answer_to(session, AcceptTask(task_id=draft)) == NOT_READY
@@ -130,7 +135,7 @@ async def test_accepting_a_coders_draft_before_the_habitat_is_proven_is_refused(
 
 
 async def test_editing_a_coders_draft_before_the_habitat_is_proven_is_refused() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     draft = session._board.add_draft(CODER_TASK, PLANNER)
 
     assert await answer_to(session, EditTask(task_id=draft, task=CODER_TASK)) == NOT_READY
@@ -141,7 +146,7 @@ async def test_editing_a_coders_draft_before_the_habitat_is_proven_is_refused() 
 async def test_editing_a_planners_task_into_a_coders_before_the_habitat_is_proven_is_refused() -> (
     None
 ):
-    session = await hosting()
+    session = await hosting_unbuilt()
     planners = TaskSpec(prompt="Plan it.", role=PLANNER)
     task_id = session._board.add_draft(planners, PLANNER)
 
@@ -154,7 +159,7 @@ async def test_editing_a_planners_task_into_a_coders_before_the_habitat_is_prove
 async def test_editing_a_draft_into_a_planners_task_before_the_habitat_is_proven_is_accepted() -> (
     None
 ):
-    session = await hosting()
+    session = await hosting_unbuilt()
     draft = session._board.add_draft(CODER_TASK, PLANNER)
     planners = TaskSpec(prompt="Plan it.", role=PLANNER)
 
@@ -173,13 +178,13 @@ async def test_editing_a_coders_draft_once_the_habitat_is_proven_is_accepted() -
 
 
 async def test_running_the_tasks_before_the_habitat_is_proven_is_refused() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     assert await answer_to(session, RunTasks()) == NOT_READY
     await session.close()
 
 
 async def test_firing_a_trigger_for_a_role_needing_the_habitat_is_refused() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     assert await answer_to(session, FireTrigger(trigger="overview")) == NOT_READY
     await session.close()
 
@@ -188,7 +193,7 @@ async def test_firing_a_trigger_queuing_only_the_habitat_builders_task_is_accept
     builder = Trigger(
         on="manual", role=HABITAT_BUILDER, prompt="Write the Dockerfile", manual=True, label="Hab"
     )
-    session = await hosting(triggers={**TRIGGERS, "habitat": builder})
+    session = await hosting_unbuilt(triggers={**TRIGGERS, "habitat": builder})
     assert await answer_to(session, FireTrigger(trigger="habitat")) == ACCEPTED
     await session.close()
 
@@ -197,7 +202,7 @@ async def test_firing_a_planners_trigger_that_runs_checks_is_refused() -> None:
     checking = Trigger(
         on="manual", role=PLANNER, checks="slow", prompt="Plan", manual=True, label="Plan"
     )
-    session = await hosting(triggers={**TRIGGERS, "checking": checking})
+    session = await hosting_unbuilt(triggers={**TRIGGERS, "checking": checking})
     assert await answer_to(session, FireTrigger(trigger="checking")) == NOT_READY
     await session.close()
 
@@ -205,7 +210,7 @@ async def test_firing_a_planners_trigger_that_runs_checks_is_refused() -> None:
 async def test_firing_the_super_review_before_the_habitat_is_proven_is_refused() -> None:
     # A planner's super review, so it's refused for being a review's alone.
     planners = TRIGGERS[SUPER_REVIEW].model_copy(update={"role": PLANNER})
-    session = await hosting(
+    session = await hosting_unbuilt(
         reviewers=(suggests(),), review=True, triggers={**TRIGGERS, SUPER_REVIEW: planners}
     )
     assert await answer_to(session, FireTrigger(trigger=SUPER_REVIEW)) == NOT_READY
@@ -219,7 +224,7 @@ async def test_a_prompt_to_the_planner_is_accepted_before_the_habitat_is_proven(
 
 
 async def test_a_message_to_the_experimenter_before_the_habitat_is_proven_is_refused() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     assert await answer_to(session, SendMessage(agent=EXPERIMENTER, text="try")) == NOT_READY
     await session.close()
 
@@ -274,7 +279,7 @@ async def test_in_a_plain_directory_steps_are_refused_saying_to_run_git_init() -
 
 
 async def test_a_task_orbit_queued_waits_for_the_habitat_then_is_next_once_its_proven() -> None:
-    session = await hosting()
+    session = await hosting_unbuilt()
     task_id = session._board.add(CODER_TASK)  # As orbit queues a fix.
     lane = work_lane_of(session)
     assert lane is not None

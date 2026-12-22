@@ -36,7 +36,7 @@ from tests.agent_fakes import (
     claims_done,
 )
 from tests.connection_helpers import joined, say, taken
-from tests.plane_fakes import idle, payloads
+from tests.plane_fakes import checks_running, idle, payloads
 from tests.waiting import eventually
 
 
@@ -116,7 +116,7 @@ async def verifying_in_a(plane: ControlPlane, a: WorkspaceHost) -> SessionConnec
     """Run a task in ``a`` until its verification holds the only check run's slot."""
     in_a = await joined(plane, host=a)
     await runs(in_a)
-    await eventually(lambda: plane.checks_running == 1)
+    await eventually(lambda: checks_running(plane) == 1)
     return in_a
 
 
@@ -140,7 +140,7 @@ async def test_one_workspaces_verification_waits_for_anothers_then_runs() -> Non
     assert waiting_first(b) not in states(in_b, "b-1")[-1].activity
     assert [state.status for state in board_of(b).tasks] == ["completed"]
     await asyncio.wait_for(idle(in_a), 5)
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     await plane.close()
 
 
@@ -160,7 +160,7 @@ async def test_an_agents_run_check_waits_behind_a_verification_then_runs() -> No
     await asyncio.wait_for(idle(in_b), 5)
     assert b_steps.runs == [STEP.name, STEP.name]
     await asyncio.wait_for(idle(in_a), 5)
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     await plane.close()
 
 
@@ -184,7 +184,7 @@ async def test_cancelling_a_task_waiting_for_a_check_slot_frees_its_place_and_ru
     gate.set()
     await asyncio.wait_for(idle(in_a), 5)
     assert b_steps.runs == []
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     await plane.close()
 
 
@@ -221,7 +221,7 @@ async def test_removing_a_workspace_drops_its_place_in_line() -> None:
     assert b_steps.runs == []
     gate.set()
     await asyncio.wait_for(idle(in_a), 5)
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     await plane.close()
 
 
@@ -249,7 +249,7 @@ async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs
     gate.set()
     await eventually(lambda: b_steps.runs == ["Soak"])
     await asyncio.wait_for(idle(in_a), 5)
-    await eventually(lambda: plane.checks_running == 0)
+    await eventually(lambda: checks_running(plane) == 0)
     await plane.close()
 
 
@@ -270,5 +270,5 @@ async def test_switching_sessions_drops_the_place_in_line_of_the_session_left() 
     assert b.activity.waiting_for_checks == ()
     gate.set()
     await asyncio.wait_for(idle(in_a), 5)
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     await plane.close()

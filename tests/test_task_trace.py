@@ -147,6 +147,7 @@ async def test_a_task_that_merges_is_one_root_span_with_its_run_as_child() -> No
         "orbit.task.check_runs": 0,
         "orbit.verify.result": "passed",
         "orbit.merge.result": "merged",
+        "orbit.checks.config_changed": False,
         "gen_ai.usage.input_tokens": 10,
         "gen_ai.usage.output_tokens": 2,
         "gen_ai.usage.cache_creation.input_tokens": 3,
@@ -488,7 +489,7 @@ def test_a_bug_escaping_a_task_is_recorded_once() -> None:
     traced = Traced()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
-    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session")
+    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", lambda _: None)
 
     with pytest.raises(RuntimeError), tracing.task(board, task_id, None):
         board.finish(task_id, "error", NOW, "Orbit hit a bug.")
@@ -505,7 +506,7 @@ def test_a_task_removed_as_it_ends_has_no_ending() -> None:
     traced = Traced()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a", settings=Settings(model="opus")))
-    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session")
+    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", lambda _: None)
 
     with tracing.task(board, task_id, "opus"):
         board.remove(task_id)

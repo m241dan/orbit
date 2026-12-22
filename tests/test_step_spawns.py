@@ -19,6 +19,7 @@ from tests.agent_fakes import (
     local_step_images,
     run,
     session_for,
+    trace_as,
 )
 from tests.spawner_fakes import PassingSpawner, Spawn
 from tests.waiting import eventually
@@ -81,7 +82,7 @@ async def test_a_named_sets_steps_start_through_the_spawner_in_a_checkout_of_its
     site = SetSite(
         FakeTree(), build_step_runner(spawner), publish, lambda: False, images=local_step_images()
     )
-    runs = SetRuns((CheckSet("slow", (mutation, soak)),), site, SetTracing())
+    runs = SetRuns((CheckSet("slow", (mutation, soak)),), site, trace_as(SetTracing))
 
     runs.run("slow", "slow")
     await eventually(lambda: any(isinstance(event, AgentExited) for event in events))

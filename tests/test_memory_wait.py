@@ -47,7 +47,7 @@ from tests.agent_fakes import (
 )
 from tests.connection_helpers import joined, say, taken
 from tests.memory_fakes import GB, FakeMemory, MovedClock, wait_in_bytes
-from tests.plane_fakes import FakeSource, idle, payloads
+from tests.plane_fakes import FakeSource, checks_running, coders_running, idle, payloads
 from tests.waiting import eventually
 
 LOW = 1_200_000_000
@@ -126,7 +126,7 @@ async def test_a_coders_task_waits_for_memory_then_starts_once_enough_is_free() 
     assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
     wait = Activity(kind="waiting_for_memory", task_id=task_id, free_bytes=LOW, needed_bytes=2 * GB)
     assert wait in told_activity(connection)
-    assert plane.coders_running == 1
+    assert coders_running(plane) == 1
     assert started.count == 0
     memory.free = 3 * GB
     clock.move(timedelta(seconds=5))
@@ -152,13 +152,13 @@ async def test_a_check_run_waits_for_memory_holding_its_slot_then_runs() -> None
 
     task_id = first_task(host)
     assert host.activity.waiting_for_memory == (wait_in_bytes(task_id, LOW, 2 * GB),)
-    assert plane.checks_running == 1
+    assert checks_running(plane) == 1
     assert steps.runs == []
     memory.free = 3 * GB
     clock.move(timedelta(seconds=5))
     await asyncio.wait_for(idle(connection), 5)
     assert steps.runs == [STEP.name]
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     assert [state.status for state in board_of(host).tasks] == ["completed"]
     await plane.close()
 
@@ -174,7 +174,7 @@ async def test_removing_a_task_waiting_for_memory_frees_its_slot_and_starts_noth
     await say(connection, "remove", RemoveTask(task_id=first_task(host)))
 
     await asyncio.wait_for(idle(connection), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     assert not host.activity.waiting_for_memory
     assert started.count == 0
     await plane.close()
@@ -191,7 +191,7 @@ async def test_stopping_a_run_waiting_for_memory_frees_its_slot_and_starts_nothi
     await say(connection, "cancel", CancelTurn())
 
     await asyncio.wait_for(idle(connection), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     assert not host.activity.waiting_for_memory
     assert [state.status for state in board_of(host).tasks] == ["pending"]
     assert started.count == 0
@@ -221,7 +221,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
     await say(connection, "cancel", CancelTurn())
 
     await asyncio.wait_for(idle(connection), 5)
-    assert plane.coders_running == 0
+    assert coders_running(plane) == 0
     assert host.activity.waiting_for_memory == (wait_in_bytes("review-1", LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(timedelta(seconds=5))
@@ -308,12 +308,12 @@ async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
 
     assert clock.slept == [MEMORY_RECHECK]
     assert steps.runs == []
-    assert plane.checks_running == 1
+    assert checks_running(plane) == 1
     assert background_waits(host) == (wait_in_bytes(None, LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(MEMORY_RECHECK)
     await eventually(lambda: steps.runs == ["Soak"])
-    await eventually(lambda: plane.checks_running == 0)
+    await eventually(lambda: checks_running(plane) == 0)
     assert background_waits(host) == ()
     await plane.close()
 
@@ -338,7 +338,7 @@ async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -
     await eventually(lambda: clock.sleeping == 0)
     assert host.closing
     assert background_waits(host) == ()
-    assert plane.checks_running == 0
+    assert checks_running(plane) == 0
     memory.free = 3 * GB
     clock.move(MEMORY_RECHECK)
     assert steps.runs == []
