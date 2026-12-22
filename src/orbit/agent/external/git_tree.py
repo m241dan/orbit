@@ -6,9 +6,10 @@ orbit started, fast-forward only. Work is never deleted: changes left behind are
 commits that can't be merged stay on ``orbit/coder``, but for those set aside, as a landing
 refused takes its commits off it, which stay under ``refs/orbit/set-aside/<commit>``.
 
-``GitCoderTree`` reads the main repository: its base branch, its history, and the snapshots
-and copies made of it as worktrees in its git directory (``.git/orbit``). It also notes what
-an older orbit, whose coder worked in a worktree there, left behind.
+``GitCoderTree`` reads the main repository: its base branch, its history, and the
+copies made of it as worktrees in its git directory (``.git/orbit``). It also notes what an
+older orbit, whose coder worked in a worktree there and whose sets ran in snapshots there, left
+behind.
 """
 
 import asyncio
@@ -51,7 +52,7 @@ from orbit.execution.cancelling import shielded
 BRANCH = "orbit/coder"
 STASH_MESSAGE = "orbit: unverified work"
 IGNORE_HEADER = "# Created by orbit's verification checks:"
-# Snapshot directories in ``.git/orbit``: ``snapshot-…`` now, ``review-…`` from older versions.
+# The snapshot directories older versions left in ``.git/orbit``: ``snapshot-…`` and ``review-…``.
 SNAPSHOT_PREFIXES = ("snapshot-", "review-")
 COPIES_DIR = "copies"
 """The folder in ``.git/orbit`` the copies are made in."""
@@ -533,7 +534,7 @@ async def abort_rebase(path: Path, env: Mapping[str, str] | None = None) -> None
 
 class GitCoderTree:
     """The main repository at ``root``, as the coder's tree reads it: its base branch, its
-    history, and the snapshots and copies made of it.
+    history, and the copies made of it.
 
     ``setup`` runs in each copy, and is kept for the coder's tree to run; ``None`` skips it.
     """
@@ -544,7 +545,6 @@ class GitCoderTree:
         self.setup_runners = BESIDE_ORBIT
         self._started = False
         self._base: str | None = None
-        self._snapshots: set[Path] = set()
         self._copies: set[Path] = set()
         self._common: Path | None = None
 
@@ -649,19 +649,6 @@ class GitCoderTree:
         printed = io.BytesIO(result.output)
         return {path: _read_blob(printed, name) for path, name in zip(paths, names, strict=True)}
 
-    async def snapshot(self, commit: str) -> str:
-        sha = await self._sha(commit)
-        path = await self._new_tree_dir(
-            await self._snapshots_dir(), f"snapshot-{sha[:12]}-", "snapshot"
-        )
-        self._snapshots.add(path)
-        try:
-            await self._run_worktree("add", "-q", "--detach", str(path), sha)
-        except BaseException:  # Cancellation too: the caller never gets the path to drop.
-            await self._discard_snapshot(path)
-            raise
-        return str(path)
-
     async def copy(self, commit: str) -> str:
         sha = await self._sha(commit)
         path = await self._new_tree_dir(
@@ -672,12 +659,13 @@ class GitCoderTree:
             await self._run_worktree("add", "-q", "--detach", str(path), sha)
             await self._set_up_copy(path)
         except BaseException:  # Cancellation too: the caller never gets the path to drop.
-            await self._discard_snapshot(path)
+            await self._discard_copy(path)
             raise
         return str(path)
 
     async def drop_copy(self, path: str) -> None:
-        await self.drop(path)
+        # Twice forced: a copy may be locked, as a killed ``git worktree add`` leaves it.
+        await self._run_worktree("remove", "--force", "--force", path)
         self._copies.discard(Path(path))
 
     async def copies(self) -> list[str]:
@@ -704,11 +692,6 @@ class GitCoderTree:
         if why is not None:
             raise TreeFailed(f"Setting up the copy at {path} failed: {why}")
 
-    async def drop(self, path: str) -> None:
-        # Twice forced: a snapshot may be locked, as a killed ``git worktree add`` leaves it.
-        await self._run_worktree("remove", "--force", "--force", path)
-        self._snapshots.discard(Path(path))
-
     async def _new_tree_dir(self, parent: Path, prefix: str, what: str) -> Path:
         """A new directory in ``parent`` for a ``what``, whose name starts with ``prefix``; when
         cancelled, the one the thread goes on to make is removed before the cancellation is
@@ -721,8 +704,8 @@ class GitCoderTree:
                 await asyncio.to_thread(shutil.rmtree, making.result(), ignore_errors=True)
             raise
 
-    async def _discard_snapshot(self, path: Path) -> None:
-        """Remove the half-made snapshot or copy at ``path``, whether or not git registered it, even
+    async def _discard_copy(self, path: Path) -> None:
+        """Remove the half-made copy at ``path``, whether or not git registered it, even
         locked as a killed ``git worktree add`` leaves it, ignoring failures so the error that
         stopped it is the one raised."""
         try:
@@ -730,7 +713,6 @@ class GitCoderTree:
                 await self._try_worktree("remove", "--force", "--force", str(path))
             await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
         finally:
-            self._snapshots.discard(path)
             self._copies.discard(path)
 
     def use_setup_runners(self, runners: SetupRunners) -> None:
@@ -754,11 +736,11 @@ class GitCoderTree:
         return unmerged_note(int(count), BRANCH, base)
 
     async def note_stale_snapshots(self) -> str | None:
-        """The note on the snapshots in the repository this tree didn't make; none for none."""
+        """The note on the snapshots an older orbit left in the repository; none for none."""
         snapshots = await asyncio.to_thread(
             _tree_dirs, await self._snapshots_dir(), SNAPSHOT_PREFIXES, "snapshots"
         )
-        return stale_snapshots_note(len(snapshots - self._snapshots))
+        return stale_snapshots_note(len(snapshots))
 
     # Paths
 
@@ -784,7 +766,7 @@ class GitCoderTree:
         return self._common
 
     async def _snapshots_dir(self) -> Path:
-        """Orbit's directory in the repository, where the snapshots live."""
+        """Orbit's directory in the repository, where an older orbit's snapshots live."""
         return await self._common_dir() / ORBIT_DIR
 
     async def _copies_dir(self) -> Path:

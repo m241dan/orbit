@@ -8,7 +8,7 @@ deleted: changes left behind are stashed in the checkout, and commits that can't
 on its ``orbit/coder``, but for those set aside, which stay under their ref in the checkout and,
 fetched there, in the main repository.
 
-The main repository's history, snapshots and copies are read through a ``GitCoderTree`` over
+The main repository's history and copies are read through a ``GitCoderTree`` over
 it. So that its history reads see the checkout's commits before they land,
 the checkout's ``orbit/coder`` is fetched into the main repository under ``refs/orbit/coder``
 whenever it moves: after a commit, a prepare and a rebase. Its ``HEAD`` is fetched beside it,
@@ -84,7 +84,7 @@ ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 
 class CheckoutCoderTree:
     """The coder's tree in the checkout ``coder`` of the workspace ``workspace_id``, made by
-    ``checkouts`` from its ``mirror``, reading the repository's history, snapshots and copies
+    ``checkouts`` from its ``mirror``, reading the repository's history and copies
     through ``main``, the tree over the main repository, whose setup it runs, as that tree's
     runners do.
 
@@ -219,12 +219,6 @@ class CheckoutCoderTree:
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
         return await self._main.read_files(commit, paths)
-
-    async def snapshot(self, commit: str) -> str:
-        return await self._main.snapshot(commit)
-
-    async def drop(self, path: str) -> None:
-        await self._main.drop(path)
 
     async def copy(self, commit: str) -> str:
         return await self._main.copy(commit)

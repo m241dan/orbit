@@ -86,7 +86,7 @@ the tree as it was only when git can't apply them either, provider first, and re
 When a new task starts, changes a failed task left in the checkout are stashed (`git stash list`
 shows them as `orbit: unverified work …`); a fallback fix carries on from the work it fixes instead
 (see [Fixing failed checks](../verification/fixes.md)). At startup orbit mentions unmerged commits
-on `orbit/coder` and stashes it left behind, in the checkout and in your repository, and snapshot
-worktrees in `.git/orbit` that an earlier
-run didn't remove (killed mid-review, say). It leaves those for you to remove with
-`git worktree remove`, since another orbit session on the repository may still be reading them.
+on `orbit/coder` and stashes it left behind, in the checkout and in your repository, and the snapshot
+worktrees in `.git/orbit` that an older orbit, which ran reviews and named sets there, left
+behind. It leaves those for you to remove with `git worktree remove`; orbit makes none there
+now.

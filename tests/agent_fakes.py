@@ -29,6 +29,7 @@ from orbit.agent.api import (
     WorkspaceHost,
 )
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
+from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.container_memory import UNLIMITED
@@ -87,7 +88,7 @@ from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.schedules import ScheduleClock, Schedules
-from orbit.agent.application.set_runs import SetRuns
+from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.storage_halt import HaltHooks, Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
 from orbit.agent.application.task_trace import TaskTracing
@@ -141,7 +142,7 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import name_orbit_tools
-from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
@@ -1161,8 +1162,6 @@ class FakeTree:
         self.prepared: list[bool] = []
         self.holding = True  # Whether the tree has changes, as has_changes() says.
         self.commits: list[str] = []
-        self.snapshots: list[str] = []
-        self.dropped: list[str] = []
         self.copied: list[str] = []  # The commits copies were made of.
         self.copies_dropped: list[str] = []
         self.copies_left: list[str] = []  # What copies() says: those it didn't make.
@@ -1298,15 +1297,6 @@ class FakeTree:
         if missing:  # As git can't read a file it doesn't track.
             raise TreeFailed(f"git cat-file failed to read {commit}:{missing[0]}: missing")
         return {path: self.files[commit, path].strip() for path in paths}
-
-    async def snapshot(self, commit: str) -> str:
-        self._fail("snapshot")
-        self.snapshots.append(commit)
-        return f"/work/review-{commit}"
-
-    async def drop(self, path: str) -> None:
-        self.dropped.append(path)
-        self._fail("drop")
 
     async def copy(self, commit: str) -> str:
         self.copied.append(commit)
@@ -2875,6 +2865,26 @@ def logged_with_traceback(
         and r.exc_info is not None
         and getattr(r, "reported", False) is reported
         for r in records
+    )
+
+
+async def hear_no_result(result: SetResult) -> None:
+    """Hear nothing of a set's run."""
+
+
+async def queue_no_task(outcome: SetOutcome) -> bool:
+    """Say no trigger queued a task for a set's run that ended."""
+    return False
+
+
+def quiet_set_site(
+    tree: CoderTree, run_step: StepRunner, publish: Publish, images: StepImages
+) -> SetSite:
+    """Where a test's sets run in checkouts of ``tree``'s base, each step through ``run_step``
+    where ``images`` says, publishing with ``publish``: never halted, their runs unheard, no
+    trigger listening, and at no cap."""
+    return SetSite(
+        tree, run_step, publish, lambda: False, hear_no_result, queue_no_task, UNCAPPED, images
     )
 
 

@@ -36,6 +36,11 @@ from orbit.agent.domain.step_images import (
 )
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 
+NO_CHECKOUT = "/no-checkout"
+"""The root a run whose steps are refused is given: no checkout is made for it, as a refused step
+fails with the refusal's message and reads no root. It names no directory, so anything that came
+to read it would fail."""
+
 
 @dataclass(frozen=True)
 class StepContainer:
@@ -181,12 +186,13 @@ class StepImages:
 
     def make_checkout(
         self, image: StepImage, commit: str, name: str
-    ) -> AbstractAsyncContextManager[str] | None:
+    ) -> AbstractAsyncContextManager[str]:
         """The checkout ``name`` at ``commit``, made from the site's mirror and dropped on the
         way out, for steps run from ``image``'s digest, as a container reaches no other
-        repository's git; ``None`` for steps refused."""
+        repository's git; for steps refused none is made, and the root is
+        :data:`NO_CHECKOUT`."""
         if not isinstance(image, DigestSteps):
-            return None
+            return nullcontext(NO_CHECKOUT)
         assert self._site is not None  # Only a site's images have digests.
         site = self._site
         return enter_fresh_checkout(site.checkouts, site.workspace_id, commit, name)

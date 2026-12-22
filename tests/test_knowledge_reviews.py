@@ -483,7 +483,6 @@ async def test_a_knowledge_review_asked_of_the_lane_with_its_trigger_disabled_qu
     await host.close()
     assert host._board.tasks == ()
     assert lane_of(host).planner.counts == {KNOWLEDGE: 4}
-    assert tree.snapshots == []
 
 
 async def test_without_reviews_a_knowledge_review_is_refused() -> None:

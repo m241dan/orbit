@@ -49,7 +49,8 @@ so it doesn't hold up the work or race with an agent there. It runs in a checkou
 branch's latest commit made from the workspace's [mirror](../habitats/mirrors.md), `<state>/checkouts/<workspace-id>/set-<name>`,
 made as the run starts (one left by an earlier orbit dropped first) and dropped as it ends, however
 it ends, cancelled included, as a container reaches no git but the mirror's and writes nothing
-inside your repository. The verification panel shows the run
+inside your repository. A run whose steps are refused, as while the habitat was never proven,
+makes no checkout: its first step fails with the refusal's message. The verification panel shows the run
 under the set's name, with the same step states as a task's verification, until a task's verification
 takes the panel over; that run then shows no more there, and the set's next run takes the panel
 again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, which you

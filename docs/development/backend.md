@@ -177,8 +177,8 @@ finds the reviews due, which the lens triggers queue and it books into batches, 
 the super review and runs them on its lane's runner, beside the work, each traced as
 an `orbit.review` span by `ReviewTracing` (in `review_trace`), and the lane's tasks of other
 roles as the runner runs any lane's; `SetRuns` (in
-`set_runs`) runs the named sets triggers name, each in a snapshot of the base's latest
-commit, one run at a time with one more queued behind it, each run traced as an
+`set_runs`) runs the named sets triggers name, each in a checkout of the base's latest
+commit made from the mirror, one run at a time with one more queued behind it, each run traced as an
 `orbit.check_set` span by `SetTracing` (in `set_trace`); `UsageMonitor`
 (in `usage_monitor`) fetches the usage limits on a schedule and after an agent's turn; these
 run their work through `Background` (in `lanes`), which reports a crash rather than

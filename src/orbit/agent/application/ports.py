@@ -1007,15 +1007,6 @@ class CoderTree(Protocol):
         """
         ...
 
-    async def snapshot(self, commit: str) -> str:
-        """A separate, detached tree at ``commit`` to read, under a name of its own that no
-        other snapshot, earlier or in another session, shares; returns its path."""
-        ...
-
-    async def drop(self, path: str) -> None:
-        """Remove the snapshot at ``path``."""
-        ...
-
     async def copy(self, commit: str) -> str:
         """A separate, writable, detached tree at ``commit``, set up as the tree is, under a name
         of its own in the copies' folder; returns its path."""
@@ -1039,7 +1030,7 @@ class CoderTree(Protocol):
 
     async def leftovers(self) -> list[str]:
         """Notes on work left behind by earlier runs: unmerged commits, put-aside changes, and
-        snapshots this tree didn't make (left in place, as another session may be using them)."""
+        the snapshots an older orbit left (left in place for the user to remove)."""
         ...
 
     def use_setup(self, setup: Setup | None) -> None:

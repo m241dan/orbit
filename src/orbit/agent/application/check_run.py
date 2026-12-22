@@ -116,7 +116,7 @@ class CheckRun:
             await self._cancel_running()
             await publish(Notice(message=wording.cancelled))
             raise
-        except TreeFailed as exc:  # Git couldn't make the snapshot.
+        except TreeFailed as exc:  # Git couldn't make the checkout.
             message = f"{wording.name} couldn't run: {exc}"
             current_span().error(message, exc)
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))

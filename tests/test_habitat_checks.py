@@ -18,7 +18,7 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages, f
 from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.set_runs import SetRuns, SetSite
+from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
@@ -33,7 +33,7 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeTree, build_desk, trace_as
+from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
 from tests.waiting import eventually
@@ -305,9 +305,7 @@ class SetRun:
             self.checkouts,
             find_env=self.find_env,
         )
-        set_site = SetSite(
-            self.tree, self.steps, self.publish, lambda: False, images=StepImages(site)
-        )
+        set_site = quiet_set_site(self.tree, self.steps, self.publish, StepImages(site))
         runs = SetRuns((CheckSet("slow", CHECKS),), set_site, trace_as(SetTracing))
         runs.run("slow", "slow")
         return runs
@@ -319,8 +317,6 @@ async def test_a_named_set_runs_from_the_digest_in_a_mirror_checkout_of_the_base
     await eventually(lambda: run.checkouts.dropped)
     await runs.close()
 
-    # Never in a snapshot of the user's repository, whose git the container can't reach.
-    assert run.tree.snapshots == []
     assert run.checkouts.made == [(SET_CHECKOUT, "base")]
     assert run.checkouts.dropped == [SET_CHECKOUT]
     assert [step.name for step in run.steps.runs] == ["setup", "Lint", "Tests"]

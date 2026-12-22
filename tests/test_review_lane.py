@@ -185,7 +185,7 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
     # (docs/habitats/mounts.md).
     first, second = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1", f"{CHECKOUTS}/{WORKSPACE}/snapshot-2"
     assert checkouts.made == [(first, "c1"), (second, "c3")]
-    assert checkouts.dropped == [first, second] and tree.snapshots == []
+    assert checkouts.dropped == [first, second]
     review_launches = [la for la in launcher.launches if la.agent.role == "reviewer"]
     assert [la.cwd for la in review_launches] == [first, second]
 
@@ -909,7 +909,6 @@ async def test_a_super_review_is_skipped_when_the_base_commit_cannot_be_read() -
     message = "Super review skipped: git rev-parse failed: unknown revision"
     assert ErrorOccurred(code=GIT_FAILED, message=message) in events
     assert not _roles_seen(events) & set(SUPER_LENS_REVIEWERS)
-    assert tree.snapshots == []
 
 
 async def test_a_super_review_given_input_is_refused_and_none_starts() -> None:
@@ -920,7 +919,6 @@ async def test_a_super_review_given_input_is_refused_and_none_starts() -> None:
     assert _refusals(events) == [refused(INVALID, "The super-review trigger takes no input.")]
     assert not _error_messages(events)
     assert not _roles_seen(events) & set(SUPER_LENS_REVIEWERS)
-    assert tree.snapshots == []
 
 
 async def test_without_reviews_a_super_review_is_refused() -> None:

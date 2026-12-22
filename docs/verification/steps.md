@@ -126,7 +126,7 @@ The environment check reuse records for each pass is that digest, `digest:<id>`,
 a step that couldn't run, so a pass from another digest is never reused. The recheck
 after a rebase and [named sets](check-sets.md) run the same way from the habitat's current
 proven digest, the recheck in the coder's checkout and a set in a checkout of the base made from
-the mirror for its run, never in a snapshot of your repository, the set's setup mounting that
+the mirror for its run, never in a worktree of your repository, the set's setup mounting that
 checkout writable so what it installs stays for the steps. The habitat's proof replaced the
 [startup check](startup-check.md).
 

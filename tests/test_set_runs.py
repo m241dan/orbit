@@ -22,6 +22,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.step_images import NOT_A_REPOSITORY_MESSAGE
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -45,7 +46,7 @@ from orbit.protocol import (
     VerificationChanged,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeTree, Steps, local_step_images, settled, trace_as
+from tests.agent_fakes import FakeTree, Steps, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -134,8 +135,8 @@ class Runs:
 
 
 class RefusedRuns(Runs):
-    """Runs whose steps are refused, as before the habitat is proven, so each checks a snapshot
-    of the tree rather than a checkout of the mirror."""
+    """Runs whose steps are refused, as in a workspace that isn't a git repository, so each
+    makes no checkout of the mirror."""
 
     images = StepImages()
 
@@ -353,21 +354,6 @@ async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> 
     assert runs.notices() == []
 
 
-async def test_a_site_raising_no_set_finished_has_no_trigger_listening() -> None:
-    events: list[Event] = []
-
-    async def publish(event: Event) -> None:
-        events.append(event)
-
-    site = SetSite(FakeTree(), Steps(False), publish, lambda: False, images=local_step_images())
-    runs = SetRuns((SLOW,), site, trace_as(SetTracing))
-    runs.run("slow", "slow")
-    await eventually(lambda: any(isinstance(event, AgentExited) for event in events))
-    assert [event for event in events if isinstance(event, Notice)] == [
-        Notice(message=set_failed_note("slow", MUTATION.name, "1 test failed"))
-    ]
-
-
 async def test_a_run_cancelled_or_one_git_cannot_start_raises_nothing() -> None:
     steps, _ = gated(True)
     runs = Runs(steps)
@@ -404,22 +390,18 @@ async def test_a_base_git_cannot_find_is_reported() -> None:
         ErrorOccurred(code=GIT_FAILED, message="slow couldn't run: git rev-parse failed"),
         AgentExited(agent_id="set-slow", reason="crashed"),
     ]
-    assert (steps.runs, tree.snapshots) == ([], [])
+    assert (steps.runs, runs.checkouts.made) == ([], [])
 
 
-async def test_a_run_whose_steps_are_refused_checks_a_snapshot_and_reports_its_failed_drop() -> (
-    None
-):
-    tree = FakeTree()
-    tree.failures["drop"] = TreeFailed("busy")
-    runs = RefusedRuns(Steps(), tree=tree)
+async def test_a_refused_run_makes_no_tree_or_checkout_and_fails_its_first_step() -> None:
+    steps, tree = Steps(), FakeTree()
+    runs = RefusedRuns(steps, tree=tree)
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    assert (tree.snapshots, tree.dropped) == (["base"], ["/work/review-base"])
-    message = "The snapshot at /work/review-base couldn't be removed and is left over: busy"
-    assert ErrorOccurred(code=GIT_FAILED, message=message) in runs.events
-    assert runs.checkouts.made == []
+    assert (tree.copied, runs.checkouts.made, steps.runs) == ([], [], [])
+    assert runs.finished == [SetOutcome("slow", "base", (MUTATION.name, NOT_A_REPOSITORY_MESSAGE))]
+    assert runs.runs.panel == shown("failed", "pending", output=NOT_A_REPOSITORY_MESSAGE)
 
 
 async def test_a_set_there_is_no_run_of_runs_nothing() -> None:

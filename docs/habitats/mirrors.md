@@ -106,7 +106,7 @@ path, with the explicit refspec `+refs/heads/*:refs/remotes/origin/*` and
 `--no-recurse-submodules`, never from the
 checkout's `origin`, which whatever works in the checkout could point at another host;
 landing then fetches the checkout's `orbit/coder` into the main repository and fast-forwards the
-base there, as [How work lands](../tasks/landing.md) says. History, snapshots and copies are read
+base there, as [How work lands](../tasks/landing.md) says. History and copies are read
 in the main repository, so whenever the checkout's `orbit/coder` moves (after a commit, a
 prepare, or a rebase onto a moved base) it's fetched into the main repository under
 `refs/orbit/coder`, and reading the commits of work not yet landed finds them there. The
@@ -122,7 +122,7 @@ workspace](../storage/forgetting.md)).
 
 The CLI wires it: `_place_tree` in `orbit.cli.backend` builds the workspace's `GitMirror` and
 `GitCheckouts` in the store's state directory and hands them to `CheckoutCoderTree` with the
-`GitCoderTree` over the main repository, which it reads history, snapshots and copies through,
+`GitCoderTree` over the main repository, which it reads history and copies through,
 so each repository has one tree, whose setup the checkout runs, in the habitat (see
 [Where tasks run](../tasks/worktree.md#the-base-and-the-setup-command)), and `use_setup` changes.
 

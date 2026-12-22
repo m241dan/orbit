@@ -367,7 +367,7 @@ class WorkspaceHost:
     sessions, its ``verification`` field as the ``verification`` steps, the task checks, say;
     the agents hold the task checks. A trigger with
     ``checks`` naming one of ``verification``'s sets,
-    on whatever event, runs that set in the background, in a snapshot of the base's latest
+    on whatever event, runs that set in the background, in a checkout of the base's latest
     commit, while the agents work in a tree; one more run is queued if it fires while the set
     runs, and a halt cancels the runs.
 
@@ -1257,8 +1257,8 @@ class WorkspaceHost:
     def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
         """The holds on merges of the agents' named sets and their runs, through
         ``verification``, as :meth:`_merge_holds` and :meth:`_set_runs` say; neither without
-        a tree, as the agents' triggers run the sets in its snapshots, leaving the coder's tree
-        alone, and their sets' runs hold merges."""
+        a tree, as the agents' triggers run the sets in checkouts of its base, leaving the
+        coder's tree alone, and their sets' runs hold merges."""
         agents = self.agents
         if agents.tree is None:
             return None, None
@@ -1274,7 +1274,7 @@ class WorkspaceHost:
         holds: MergeHolds,
     ) -> SetRuns:
         """The runs of the named ``sets``, and of those a reloaded config gives, that triggers
-        naming them ask for, through ``verification``'s step runner, in snapshots of the base of
+        naming them ask for, through ``verification``'s step runner, in checkouts of the base of
         ``tree``, where this host's verifications run their steps, traced with this host's
         telemetry, the runs of those that hold merges holding
         them while they fail, as ``holds`` keeps them, and each run that ends raising

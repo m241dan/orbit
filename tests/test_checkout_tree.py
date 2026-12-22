@@ -578,9 +578,7 @@ async def test_the_work_tree_before_the_checkout_is_made_raises_a_tree_failure(
         await checkout_tree(repo, state).head()
 
 
-async def test_history_snapshots_and_copies_come_from_the_main_repository(
-    repo: Path, state: Path
-) -> None:
+async def test_history_and_copies_come_from_the_main_repository(repo: Path, state: Path) -> None:
     tree = checkout_tree(repo, state)
     start = git(repo, "rev-parse", "HEAD")
     commit_file(repo, "b.txt", "two\n", "Add b")
@@ -597,10 +595,6 @@ async def test_history_snapshots_and_copies_come_from_the_main_repository(
     assert await tree.read_blob_ids(end) == {
         path: git(repo, "rev-parse", f"{end}:{path}") for path in ("a.txt", "b.txt")
     }
-    snapshot = await tree.snapshot(end)
-    assert Path(snapshot).parent == repo / ".git" / "orbit"
-    await tree.drop(snapshot)
-    assert not Path(snapshot).exists()
     copy = await tree.copy(end)
     assert (Path(copy) / "b.txt").read_text() == "two\n"
     assert await tree.copies() == []

@@ -18,7 +18,7 @@ from orbit.agent.application.held_images import HeldImages
 from orbit.agent.application.ports import ContainerPlace, RuntimeFailed, StartedContainer
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.set_runs import SetRuns, SetSite
+from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
@@ -30,7 +30,14 @@ from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, StepOutcome
 from orbit.protocol import Event, TaskSpec, TurnEndReason
-from tests.agent_fakes import FakeHost, FakeStore, FakeTree, build_desk, trace_as
+from tests.agent_fakes import (
+    FakeHost,
+    FakeStore,
+    FakeTree,
+    build_desk,
+    quiet_set_site,
+    trace_as,
+)
 from tests.claim_fakes import Call, FedLauncher, Feed, Watch, completion
 from tests.habitat_fakes import (
     SLICE_ID,
@@ -265,7 +272,7 @@ def set_runs_at(site: ContainerSite, steps: PlacedSteps) -> SetRuns:
     """The runs of the set ``slow``, with :data:`CHECKS` run by ``steps`` at ``site``."""
     tree = FakeTree()
     tree.setup = Setup(command=("uv", "sync"))
-    set_site = SetSite(tree, steps, ignore, lambda: False, images=StepImages(site))
+    set_site = quiet_set_site(tree, steps, ignore, StepImages(site))
     return SetRuns((CheckSet("slow", CHECKS),), set_site, trace_as(SetTracing))
 
 

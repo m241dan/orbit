@@ -133,7 +133,6 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
     assert started_checkers(events) == [
         AgentStarted(agent_id="set-slow", role="checker", task_id="startup")
     ]
-    assert tree.snapshots == []
     assert [root for name, root in zip(steps.runs, steps.roots, strict=True) if name != "Lint"] == [
         SNAPSHOT
     ]

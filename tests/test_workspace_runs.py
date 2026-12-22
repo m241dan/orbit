@@ -121,7 +121,7 @@ async def test_a_role_working_in_none_runs_in_a_workroom_dropped_after_its_task(
     events = await events_until(session, idle("sketch"))
     assert [launch.cwd for launch in launcher.launches] == [placed("workroom-1")]
     assert (checkouts.workrooms, checkouts.dropped) == ([placed("workroom-1")],) * 2
-    assert (tree.prepared, tree.snapshots, checkouts.made) == ([], [], [])
+    assert (tree.prepared, checkouts.made) == ([], [])
     assert [task.status for task in board(events)] == ["completed"]
     await session.close()
 
@@ -187,7 +187,7 @@ async def test_a_role_working_in_the_checkout_reads_a_checkout_of_the_base_of_it
     await events_until(session, idle("sketch"))
     assert [launch.cwd for launch in launcher.launches] == [placed("checkout-1")]
     assert checkouts.made == [(placed("checkout-1"), "base")]
-    assert (tree.prepared, tree.snapshots, checkouts.workrooms) == ([], [], [])
+    assert (tree.prepared, checkouts.workrooms) == ([], [])
     await session.close()
 
 
@@ -247,7 +247,7 @@ async def test_coder_tasks_run_in_the_coders_tree_and_the_planner_in_a_checkout_
         (PLANNER, placed("checkout-1")),
         ("coder", "/work/coder"),
     ]
-    assert (tree.snapshots, checkouts.workrooms) == ([], [])
+    assert checkouts.workrooms == []
     await session.close()
 
 

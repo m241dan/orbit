@@ -902,7 +902,7 @@ async def test_read_files_outside_a_repository_fails(tmp_path: Path) -> None:
         await tree.read_files("HEAD", ["a.txt"])
 
 
-async def test_a_snapshot_is_a_detached_tree_at_the_commit_until_dropped(repo: Path) -> None:
+async def test_a_copy_is_a_detached_tree_at_the_commit_until_dropped(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     path = coder_worktree(repo)
     (path / "b.txt").write_text("two\n")
@@ -911,66 +911,51 @@ async def test_a_snapshot_is_a_detached_tree_at_the_commit_until_dropped(repo: P
     (path / "c.txt").write_text("three\n")
     await commit_all(path, "Add c")
 
-    snapshot = Path(await tree.snapshot(commit))
-    assert snapshot.parent == repo / ".git" / "orbit"
-    assert (snapshot / "b.txt").exists() and not (snapshot / "c.txt").exists()
-    assert git(snapshot, "rev-parse", "HEAD") == commit
-    assert git(snapshot, "branch", "--show-current") == ""
+    copy = Path(await tree.copy(commit))
+    assert copy.parent == repo / ".git" / "orbit" / "copies"
+    assert (copy / "b.txt").exists() and not (copy / "c.txt").exists()
+    assert git(copy, "rev-parse", "HEAD") == commit
+    assert git(copy, "branch", "--show-current") == ""
 
-    await tree.drop(str(snapshot))
-    assert not snapshot.exists()
-    assert str(snapshot) not in git(repo, "worktree", "list")
+    await tree.drop_copy(str(copy))
+    assert not copy.exists()
+    assert str(copy) not in git(repo, "worktree", "list")
 
 
-async def test_a_locked_snapshot_is_dropped(repo: Path) -> None:
+async def test_a_locked_copy_is_dropped(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    snapshot = Path(await tree.snapshot("HEAD"))
-    git(repo, "worktree", "lock", str(snapshot))
+    copy = Path(await tree.copy("HEAD"))
+    git(repo, "worktree", "lock", str(copy))
 
-    await tree.drop(str(snapshot))
-    assert not snapshot.exists()
-    assert str(snapshot) not in git(repo, "worktree", "list")
-    assert await tree.leftovers() == []
+    await tree.drop_copy(str(copy))
+    assert not copy.exists()
+    assert str(copy) not in git(repo, "worktree", "list")
+    assert await tree.copies() == []
 
 
-async def test_two_snapshots_of_one_commit_are_separate(repo: Path) -> None:
+async def test_two_copies_of_one_commit_are_separate(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     commit = git(repo, "rev-parse", "HEAD")
-    first, second = await tree.snapshot(commit), await tree.snapshot(commit)
+    first, second = await tree.copy(commit), await tree.copy(commit)
     assert first != second
 
 
-async def test_a_snapshot_of_head_is_the_base_before_the_coder_tree_exists(repo: Path) -> None:
-    # As a check run takes it when orbit has only just started.
+async def test_a_copy_is_named_for_its_commit_not_the_ref(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    snapshot = Path(await tree.snapshot("HEAD"))
-    assert git(snapshot, "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
-    await tree.drop(str(snapshot))
-    assert not snapshot.exists()
+    copy = Path(await tree.copy("HEAD"))
+    assert copy.name.startswith(f"copy-{git(repo, 'rev-parse', 'HEAD')[:12]}-")
+    await tree.drop_copy(str(copy))
 
 
-async def test_a_snapshot_is_named_for_its_commit_not_the_ref(repo: Path) -> None:
-    tree = GitCoderTree(str(repo))
-    snapshot = Path(await tree.snapshot("HEAD"))
-    assert snapshot.name.startswith(f"snapshot-{git(repo, 'rev-parse', 'HEAD')[:12]}-")
-    await tree.drop(str(snapshot))
-
-
-async def test_a_snapshot_of_a_missing_commit_fails_and_leaves_nothing(repo: Path) -> None:
+async def test_a_copy_of_a_missing_commit_fails_and_leaves_nothing(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match="'no-such-commit' names no commit"):
-        await tree.snapshot("no-such-commit")
-    assert await tree.leftovers() == []
+        await tree.copy("no-such-commit")
+    assert await tree.copies() == []
 
 
-def snapshot_dirs(repo: Path) -> list[Path]:
-    return list((repo / ".git" / "orbit").glob("snapshot-*"))
-
-
-ONE_LEFT = (
-    "1 snapshot worktree left in .git/orbit by earlier runs; remove them with git worktree remove."
-)
-"""What :meth:`GitCoderTree.leftovers` says of one snapshot directory it didn't make."""
+def copy_dirs(repo: Path) -> list[Path]:
+    return list((repo / ".git" / "orbit" / "copies").glob("copy-*"))
 
 
 def held_mkdtemp(
@@ -1013,32 +998,32 @@ def failing_add(
 
 
 @pytest.mark.parametrize("after", [False, True])
-async def test_a_failed_snapshot_leaves_no_directory_or_worktree(
+async def test_a_failed_copy_leaves_no_directory_or_worktree(
     monkeypatch: pytest.MonkeyPatch, repo: Path, after: bool
 ) -> None:
     failing_add(monkeypatch, after=after)
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match=r"index\.lock"):
-        await tree.snapshot("HEAD")
-    assert snapshot_dirs(repo) == []
-    assert "snapshot-" not in git(repo, "worktree", "list")
-    assert await GitCoderTree(str(repo)).leftovers() == []
+        await tree.copy("HEAD")
+    assert copy_dirs(repo) == []
+    assert "copy-" not in git(repo, "worktree", "list")
+    assert await GitCoderTree(str(repo)).copies() == []
 
 
-async def test_a_failed_snapshot_left_locked_is_unregistered(
+async def test_a_failed_copy_left_locked_is_unregistered(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     failing_add(monkeypatch, after=True, lock=True)
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match=r"index\.lock"):
-        await tree.snapshot("HEAD")
-    assert snapshot_dirs(repo) == []
-    assert "snapshot-" not in git(repo, "worktree", "list", "--porcelain")
-    assert list((repo / ".git" / "worktrees").glob("snapshot-*")) == []
-    assert await GitCoderTree(str(repo)).leftovers() == []
+        await tree.copy("HEAD")
+    assert copy_dirs(repo) == []
+    assert "copy-" not in git(repo, "worktree", "list", "--porcelain")
+    assert list((repo / ".git" / "worktrees").glob("copy-*")) == []
+    assert await GitCoderTree(str(repo)).copies() == []
 
 
-async def test_a_failing_cleanup_doesnt_hide_why_the_snapshot_failed(
+async def test_a_failing_cleanup_doesnt_hide_why_the_copy_failed(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     real = failing_add(monkeypatch, after=False)
@@ -1051,11 +1036,11 @@ async def test_a_failing_cleanup_doesnt_hide_why_the_snapshot_failed(
     monkeypatch.setattr(git_tree, "git", no_remove)
     tree = GitCoderTree(str(repo))
     with pytest.raises(TreeFailed, match=r"index\.lock"):
-        await tree.snapshot("HEAD")
-    assert snapshot_dirs(repo) == [] and await tree.leftovers() == []
+        await tree.copy("HEAD")
+    assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
-async def test_an_unremovable_snapshot_directory_doesnt_hide_why_the_snapshot_failed(
+async def test_an_unremovable_copy_directory_doesnt_hide_why_the_copy_failed(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     real = run_git
@@ -1070,24 +1055,25 @@ async def test_an_unremovable_snapshot_directory_doesnt_hide_why_the_snapshot_fa
     tree = GitCoderTree(str(repo))
     try:
         with pytest.raises(TreeFailed, match=r"index\.lock"):
-            await tree.snapshot("HEAD")
+            await tree.copy("HEAD")
     finally:
-        (repo / ".git" / "orbit").chmod(0o755)
-    assert len(snapshot_dirs(repo)) == 1
-    assert await tree.leftovers() == [ONE_LEFT]  # Forgotten, so reported for removal.
+        (repo / ".git" / "orbit" / "copies").chmod(0o755)
+    left = copy_dirs(repo)
+    assert len(left) == 1
+    assert await tree.copies() == [str(left[0])]  # Forgotten, so listed for removal.
 
 
-async def test_a_snapshot_whose_directory_cant_be_made_raises(repo: Path) -> None:
+async def test_a_copy_whose_directory_cant_be_made_raises(repo: Path) -> None:
     orbit = repo / ".git" / "orbit"
     orbit.mkdir()
     orbit.chmod(0o555)
     tree = GitCoderTree(str(repo))
     try:
-        with pytest.raises(TreeFailed, match="Couldn't make a snapshot directory"):
-            await tree.snapshot("HEAD")
+        with pytest.raises(TreeFailed, match="Couldn't make a copy directory"):
+            await tree.copy("HEAD")
     finally:
         orbit.chmod(0o755)
-    assert snapshot_dirs(repo) == [] and await tree.leftovers() == []
+    assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
 async def test_snapshots_that_cant_be_listed_raise(repo: Path) -> None:
@@ -1101,7 +1087,7 @@ async def test_snapshots_that_cant_be_listed_raise(repo: Path) -> None:
         orbit.chmod(0o755)
 
 
-async def test_a_snapshot_cancelled_while_being_added_leaves_nothing(
+async def test_a_copy_cancelled_while_being_added_leaves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     real = run_git
@@ -1115,21 +1101,21 @@ async def test_a_snapshot_cancelled_while_being_added_leaves_nothing(
 
     monkeypatch.setattr(git_tree, "git", blocking)
     tree = GitCoderTree(str(repo))
-    task = asyncio.create_task(tree.snapshot("HEAD"))
+    task = asyncio.create_task(tree.copy("HEAD"))
     await adding.wait()
-    assert len(snapshot_dirs(repo)) == 1
+    assert len(copy_dirs(repo)) == 1
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert snapshot_dirs(repo) == [] and await tree.leftovers() == []
+    assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
-async def test_a_snapshot_cancelled_while_making_its_directory_leaves_nothing(
+async def test_a_copy_cancelled_while_making_its_directory_leaves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     making, release, made = held_mkdtemp(monkeypatch)
     tree = GitCoderTree(str(repo))
-    task = asyncio.create_task(tree.snapshot("HEAD"))
+    task = asyncio.create_task(tree.copy("HEAD"))
     await asyncio.to_thread(making.wait)
     task.cancel()
     await asyncio.sleep(0)
@@ -1137,15 +1123,15 @@ async def test_a_snapshot_cancelled_while_making_its_directory_leaves_nothing(
     with pytest.raises(asyncio.CancelledError):
         await task
     await asyncio.to_thread(made.wait)
-    assert snapshot_dirs(repo) == [] and await tree.leftovers() == []
+    assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
-async def test_a_snapshot_cancelled_twice_while_making_its_directory_leaves_nothing(
+async def test_a_copy_cancelled_twice_while_making_its_directory_leaves_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     making, release, made = held_mkdtemp(monkeypatch)
     tree = GitCoderTree(str(repo))
-    task = asyncio.create_task(tree.snapshot("HEAD"))
+    task = asyncio.create_task(tree.copy("HEAD"))
     await asyncio.to_thread(making.wait)
     for _ in range(2):  # Again while it waits for the thread: it still removes the directory.
         task.cancel()
@@ -1154,26 +1140,12 @@ async def test_a_snapshot_cancelled_twice_while_making_its_directory_leaves_noth
     with pytest.raises(asyncio.CancelledError):
         await task
     await asyncio.to_thread(made.wait)
-    assert snapshot_dirs(repo) == [] and await tree.leftovers() == []
+    assert copy_dirs(repo) == [] and await tree.copies() == []
 
 
-@pytest.mark.parametrize("worktree", [True, False])
-async def test_a_leftover_from_the_old_naming_doesnt_block_a_snapshot(
-    repo: Path, worktree: bool
-) -> None:
-    old = repo / ".git" / "orbit" / "review-HEAD-1"
-    if worktree:
-        git(repo, "worktree", "add", "-q", "--detach", str(old), "HEAD")
-    else:
-        old.mkdir(parents=True)
-    tree = GitCoderTree(str(repo))
-    snapshot = Path(await tree.snapshot("HEAD"))
-    assert snapshot != old and (snapshot / "a.txt").exists()
-
-
-async def test_two_sessions_can_snapshot_one_commit_at_once(repo: Path) -> None:
+async def test_two_sessions_can_copy_one_commit_at_once(repo: Path) -> None:
     first, second = GitCoderTree(str(repo)), GitCoderTree(str(repo))
-    paths = await asyncio.gather(first.snapshot("HEAD"), second.snapshot("HEAD"))
+    paths = await asyncio.gather(first.copy("HEAD"), second.copy("HEAD"))
     assert paths[0] != paths[1]
     assert all((Path(path) / "a.txt").exists() for path in paths)
 
@@ -1213,15 +1185,15 @@ def held_add(monkeypatch: pytest.MonkeyPatch) -> HeldAdd:
     return held
 
 
-async def test_a_second_tree_s_snapshot_waits_for_one_held_mid_add(
+async def test_a_second_tree_s_copy_waits_for_one_held_mid_add(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     held = held_add(monkeypatch)
     first, second = GitCoderTree(str(repo)), GitCoderTree(str(repo))
-    taking = asyncio.ensure_future(first.snapshot("HEAD"))
+    taking = asyncio.ensure_future(first.copy("HEAD"))
     await eventually(held.holding.is_set)
-    waiting = asyncio.ensure_future(second.snapshot("HEAD"))
-    await eventually(lambda: len(snapshot_dirs(repo)) == 2)  # Nothing to await till the lock.
+    waiting = asyncio.ensure_future(second.copy("HEAD"))
+    await eventually(lambda: len(copy_dirs(repo)) == 2)  # Nothing to await till the lock.
     await quiet_within(0.5)
     assert held.count("add") == 1 and not waiting.done()
 
@@ -1236,11 +1208,11 @@ async def test_a_drop_waits_for_an_add_held_on_the_same_repository(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     dropper, taker = GitCoderTree(str(repo)), GitCoderTree(str(repo))
-    dropped = await dropper.snapshot("HEAD")
+    dropped = await dropper.copy("HEAD")
     held = held_add(monkeypatch)
-    taking = asyncio.ensure_future(taker.snapshot("HEAD"))
+    taking = asyncio.ensure_future(taker.copy("HEAD"))
     await eventually(held.holding.is_set)
-    dropping = asyncio.ensure_future(dropper.drop(dropped))
+    dropping = asyncio.ensure_future(dropper.drop_copy(dropped))
     await quiet_within(0.5)
     assert held.count("remove") == 0 and not dropping.done()
 
@@ -1255,7 +1227,7 @@ async def test_a_clone_loss_worktree_list_waits_for_an_add_held_on_the_same_repo
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     held = held_add(monkeypatch)
-    taking = asyncio.ensure_future(GitCoderTree(str(repo)).snapshot("HEAD"))
+    taking = asyncio.ensure_future(GitCoderTree(str(repo)).copy("HEAD"))
     await eventually(held.holding.is_set)
     checking = asyncio.ensure_future(clone_loss(repo))
     await quiet_within(0.5)
@@ -1273,11 +1245,11 @@ async def test_trees_of_different_repositories_dont_wait_on_each_other(
     other = init_repo(tmp_path / "other")
     commit_file(other, "b.txt", "two\n", "start")
     held = held_add(monkeypatch)
-    taking = asyncio.ensure_future(GitCoderTree(str(repo)).snapshot("HEAD"))
+    taking = asyncio.ensure_future(GitCoderTree(str(repo)).copy("HEAD"))
     await eventually(held.holding.is_set)
 
     async with asyncio.timeout(10):
-        path = await GitCoderTree(str(other)).snapshot("HEAD")
+        path = await GitCoderTree(str(other)).copy("HEAD")
     assert (Path(path) / "b.txt").exists() and not taking.done()
 
     held.release()
@@ -1285,36 +1257,16 @@ async def test_trees_of_different_repositories_dont_wait_on_each_other(
         await taking
 
 
-async def test_snapshots_left_by_an_earlier_run_dont_block_a_later_one(repo: Path) -> None:
-    earlier = GitCoderTree(str(repo))
-    commit = git(repo, "rev-parse", "HEAD")
-    left = {await earlier.snapshot(commit), await earlier.snapshot("HEAD")}  # Never dropped.
-
-    later = GitCoderTree(str(repo))
-    taken = [await later.snapshot(commit), await later.snapshot("HEAD")]
-    assert len(set(taken)) == 2 and not left & set(taken)
-    for path in taken:
-        await later.drop(path)
-        assert not Path(path).exists()
-    assert all(Path(path).exists() for path in left)
-
-
-async def test_leftovers_report_snapshots_left_by_other_sessions_only(repo: Path) -> None:
-    earlier, tree = GitCoderTree(str(repo)), GitCoderTree(str(repo))
-    await earlier.snapshot("HEAD")
-    await earlier.snapshot("HEAD")
-    own = await tree.snapshot("HEAD")
+async def test_leftovers_report_every_snapshot_an_older_orbit_left(repo: Path) -> None:
+    for name in ("snapshot-0123456789ab-one", "snapshot-0123456789ab-two"):
+        git(repo, "worktree", "add", "-q", "--detach", str(repo / ".git" / "orbit" / name))
+    tree = GitCoderTree(str(repo))
+    await tree.drop_copy(await tree.copy("HEAD"))
 
     assert await tree.leftovers() == [
         "2 snapshot worktrees left in .git/orbit by earlier runs; "
         "remove them with git worktree remove."
     ]
-    assert await earlier.leftovers() == [
-        "1 snapshot worktree left in .git/orbit by earlier runs; "
-        "remove them with git worktree remove."
-    ]
-    await tree.drop(own)
-    assert await earlier.leftovers() == []  # Dropped, so no longer there.
 
 
 async def test_leftovers_report_snapshots_of_the_old_naming(repo: Path) -> None:
@@ -1372,7 +1324,7 @@ async def test_the_repositorys_git_directory_is_found_once(
 
     monkeypatch.setattr(git_tree, "find_git_common_dir", counting)
     tree = GitCoderTree(str(repo))
-    await tree.drop(await tree.snapshot("HEAD"))
+    await tree.drop_copy(await tree.copy("HEAD"))
     await tree.copies()
     await tree.leftovers()
     assert found == [str(repo)]
@@ -1390,7 +1342,7 @@ async def test_dropping_a_tree_git_never_registered_says_git_worktree_failed(
     stray = tmp_path / "stray"
     stray.mkdir()
     with pytest.raises(TreeFailed, match=r"^git worktree failed: .*is not a working tree"):
-        await GitCoderTree(str(repo)).drop(str(stray))
+        await GitCoderTree(str(repo)).drop_copy(str(stray))
 
 
 async def test_reading_worktree_lines_outside_a_repository_says_why_unlocked(

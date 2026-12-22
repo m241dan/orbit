@@ -5,7 +5,7 @@ import asyncio
 from functools import partial
 
 from orbit.agent.application.ports import ContainerPlace
-from orbit.agent.application.set_runs import SetRuns, SetSite
+from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.checks import build_step_runner
@@ -17,6 +17,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     local_step_images,
+    quiet_set_site,
     run,
     session_for,
     trace_as,
@@ -79,9 +80,7 @@ async def test_a_named_sets_steps_start_through_the_spawner_in_a_checkout_of_its
 
     soak = VerificationStep("Soak", ("soak",), "slow")
     mutation = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
-    site = SetSite(
-        FakeTree(), build_step_runner(spawner), publish, lambda: False, images=local_step_images()
-    )
+    site = quiet_set_site(FakeTree(), build_step_runner(spawner), publish, local_step_images())
     runs = SetRuns((CheckSet("slow", (mutation, soak)),), site, trace_as(SetTracing))
 
     runs.run("slow", "slow")
