@@ -1501,7 +1501,7 @@ async def test_a_checks_pod_containers_get_no_test_podman_by_default() -> None:
     assert all((spec.kind, spec.test_access) == ("check", "none") for spec in specs)
 
 
-def test_a_workspace_whose_agents_work_in_no_tree_has_no_lane_for_its_pairs() -> None:
+def test_a_plain_directorys_workspace_has_no_lane_for_its_pairs() -> None:
     host, _, _ = session_for(tree=NO_TREE)
 
     side = host.make_pair_side()

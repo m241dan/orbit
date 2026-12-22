@@ -2,7 +2,6 @@
 run on, whatever is on orbit's own PATH."""
 
 import os
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -16,7 +15,6 @@ from orbit.agent.api import (
     Role,
     RunnerWiring,
 )
-from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.runtimes import (
     describe_runtimes,
@@ -47,15 +45,11 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
     }
 
 
-CONTAINED_LAUNCH = replace(AGENT_LAUNCH, place=ContainerPlace("container-1", "/work"))
-""":data:`AGENT_LAUNCH`, housed in a container, as orbit starts every turn."""
-
-
 async def start_turn(launcher: AgentLauncher) -> None:
-    """Run one turn of :data:`CONTAINED_LAUNCH`'s agent on ``launcher``, whose spawner starts
+    """Run one turn of :data:`AGENT_LAUNCH`'s agent on ``launcher``, whose spawner starts
     nothing, so the turn fails to start."""
     with pytest.raises(RuntimeError, match=r"^Could not start "):
-        [event async for event in launcher.run_agent(CONTAINED_LAUNCH)]
+        [event async for event in launcher.run_agent(AGENT_LAUNCH)]
 
 
 async def test_a_claude_launcher_built_by_its_runner_starts_turns_through_its_spawner() -> None:

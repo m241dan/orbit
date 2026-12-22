@@ -66,7 +66,6 @@ from orbit.agent.api import (
     StdioConnector,
     StorageSettings,
     StoreError,
-    SystemTempDirs,
     TransportConnector,
     TreeCopies,
     TurnContainers,
@@ -395,9 +394,7 @@ def _host_maker(
             HostParts(
                 settings=settings,
                 verification=verification,
-                agents=_with_mcp(
-                    _with_copies(housed, opened, config), opened, config, user.directory
-                ),
+                agents=_with_mcp(_with_copies(housed, opened), opened, config, user.directory),
                 workspace=str(root),
                 opens_session=True,
                 workspace_id=opened.store.workspace_id,
@@ -553,7 +550,6 @@ def _agents(
         planner_role=lambda: _planner_role(where, config_dir, runtime),
         file_names=file_names,
         root=where,
-        temp_dirs=SystemTempDirs(),
         uploads=FileUploads(where),
         pdfs=PypdfReader(),
         personal=config.personal,
@@ -615,15 +611,15 @@ def _place_tree(
     return housed, HabitatCheckouts(checkouts, str(mirror.path))
 
 
-def _with_copies(agents: Agents, opened: OpenedStore, config: OrbitConfig) -> Agents:
-    """``agents`` making copies of their workspace, the store ``opened`` for it: of the tree's
-    base commit in a git repository, else of its directory, in the state directory, set up as
-    ``config`` says."""
+def _with_copies(agents: Agents, opened: OpenedStore) -> Agents:
+    """``agents`` listing and removing the copies of their workspace an earlier orbit left, the
+    store ``opened`` for it: those in the tree's copies' folder in a git repository, else those
+    of its directory, in the state directory."""
     if agents.tree is not None:
         return replace(agents, copies=TreeCopies(agents.tree))
     store = opened.store
     folder = copies_folder(store.ledger.state_dir, store.workspace_id)
-    return replace(agents, copies=DirectoryCopies(agents.root, folder, config.setup))
+    return replace(agents, copies=DirectoryCopies(folder))
 
 
 def _with_mcp(agents: Agents, opened: OpenedStore, config: OrbitConfig, config_dir: Path) -> Agents:

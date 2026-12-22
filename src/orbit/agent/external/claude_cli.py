@@ -25,6 +25,7 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import (
     AgentLaunch,
+    LaunchPlan,
     ProcessInput,
     ResumeFailed,
     RunningProcess,
@@ -538,7 +539,7 @@ class ClaudeCliRunner(Conversations):
         )
         return agent_env(launch.agent, telemetry)
 
-    def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
+    def build_home_files(self, launch: LaunchPlan) -> dict[str, str]:
         """The home files of the container ``launch``'s agent runs in, as
         :func:`build_claude_home_files` says."""
         return build_claude_home_files()

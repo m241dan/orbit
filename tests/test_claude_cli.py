@@ -423,10 +423,7 @@ async def test_runner_passes_settings_as_flags(
 
 async def test_the_cli_carries_its_launchs_process_tag(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(RESULT))
-    launch = AgentLaunch(
-        AGENT, URL, "hi", Settings(), ".", "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
-    )
-    launch = replace(launch, place=ContainerPlace("c1", "."))
+    launch = replace(LAUNCH, process_tag="tag-9")
     _ = [event async for event in runner.converse("t", launch)]
     [call] = calls(scenario)
     assert call["tags"][-1] == "tag-9"
@@ -672,10 +669,8 @@ async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
 def spawning_launch(cwd: Path, place: ContainerPlace | None = None) -> AgentLaunch:
     """A launch of AGENT in ``cwd``, tagged ``tag-9``, in ``place``, by default a container
     whose directory is ``cwd``."""
-    launch = AgentLaunch(
-        AGENT, URL, "hi", Settings(), str(cwd), "Plan.", ("x",), WORKSPACE_ID, process_tag="tag-9"
-    )
-    return replace(launch, place=place or ContainerPlace("c1", str(cwd)))
+    housed = place or ContainerPlace("c1", str(cwd))
+    return replace(LAUNCH, prompt="hi", cwd=str(cwd), process_tag="tag-9", place=housed)
 
 
 async def test_an_agent_run_hands_the_spawner_its_command_place_cwd_env_and_tag(
@@ -1215,7 +1210,16 @@ CONTENT_VARIABLES = (
 )
 PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 LAUNCH = AgentLaunch(
-    AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID, process_tag=make_id()
+    AGENT,
+    URL,
+    "Go.",
+    Settings(),
+    ".",
+    "Code.",
+    TOOLS,
+    WORKSPACE_ID,
+    process_tag=make_id(),
+    place=ContainerPlace("c1", "."),
 )
 
 

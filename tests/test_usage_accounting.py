@@ -4,7 +4,7 @@ recorded, before the session's state is published."""
 
 from dataclasses import dataclass, field
 
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.application.tasks import make_id
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.domain.agents import Agent
@@ -25,10 +25,10 @@ OPEN = "session-1"
 COST = Usage(cost_usd=0.5)
 
 
-def launch_of(agent_id: str, role: str) -> AgentLaunch:
+def launch_of(agent_id: str, role: str) -> LaunchPlan:
     """How agent ``agent_id`` was launched in ``role``."""
     agent = Agent(id=agent_id, role=role, task_id="1", token="token")
-    return AgentLaunch(agent, "", "", Settings(), ".", "", (), WORKSPACE, process_tag=make_id())
+    return LaunchPlan(agent, "", "", Settings(), ".", "", (), WORKSPACE, process_tag=make_id())
 
 
 def turn(agent_id: str | None, usage: Usage | None = COST) -> TurnFinished:
@@ -43,17 +43,17 @@ class Books:
 
     spent: Usage = field(default_factory=Usage)
     spend: RoleSpend = field(default_factory=RoleSpend)
-    launches: dict[str, AgentLaunch] = field(default_factory=dict)
+    launches: dict[str, LaunchPlan] = field(default_factory=dict)
     askers: dict[str, str] = field(default_factory=dict)
     log: list[object] = field(default_factory=list)
 
-    def launched(self, agent_id: str | None) -> AgentLaunch | None:
+    def launched(self, agent_id: str | None) -> LaunchPlan | None:
         return None if agent_id is None else self.launches.get(agent_id)
 
     def asker(self, role: str) -> str | None:
         return self.askers.get(role)
 
-    def record(self, workspace_id: str, session_id: str, launch: AgentLaunch, usage: Usage) -> None:
+    def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
         self.log.append(("recorded", workspace_id, session_id, launch.agent.id, usage))
 
     async def publish(self, event: Event) -> None:

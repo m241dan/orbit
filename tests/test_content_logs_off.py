@@ -18,7 +18,7 @@ from orbit.agent.application.content_trace import (
     record_launch,
 )
 from orbit.agent.application.outbox import Outbox
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import AgentLaunch, ContainerPlace
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.protocol import AcceptTask, CommandEnvelope, EventEnvelope, Settings, ToolCallFinished
@@ -40,6 +40,7 @@ LAUNCH = AgentLaunch(
     (),
     "w",
     process_tag=make_id(),
+    place=ContainerPlace("container-1", "/work"),
 )
 
 

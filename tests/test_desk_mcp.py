@@ -40,7 +40,7 @@ from orbit.protocol import (
     ToolCallHeld,
 )
 from orbit.tracing import NoSpan, SpanName
-from tests.agent_fakes import FakeHost, FakeTempDirs
+from tests.agent_fakes import FakeHost
 from tests.mcp_fakes import FakeConnector
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -104,7 +104,6 @@ def desk_with(
         iter(f"token-{number}" for number in range(1, 100)).__next__,
         ROLES,
         root="/work/root",
-        temp_dirs=FakeTempDirs(),
         uploads=FileUploads("/work/root"),
         pdfs=PypdfReader(),
         mcp=proxying if mcp else None,

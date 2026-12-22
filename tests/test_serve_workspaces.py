@@ -26,7 +26,6 @@ from orbit.agent.api import (
     SqliteStore,
     StorageSettings,
     StoreError,
-    SystemTempDirs,
     WorkspaceHost,
     WorkspaceLock,
     WorkspaceRegistry,
@@ -465,7 +464,6 @@ async def test_a_workspace_elsewhere_is_configured_and_worked_in_at_its_root(
     assert host.agents is not None
     assert [step.name for step in host.agents.checks.task_checks] == ["Where"]
     assert host.agents.root == str(root)
-    assert isinstance(host.agents.temp_dirs, SystemTempDirs)
 
 
 async def test_a_failure_making_the_host_lets_the_lock_go(

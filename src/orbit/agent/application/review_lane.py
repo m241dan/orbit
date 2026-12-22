@@ -1251,7 +1251,7 @@ class ReviewLane:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
-        async with enter_snapshot_place(self._desk, self._tree, job.commits[-1]) as place:
+        async with enter_snapshot_place(self._desk, job.commits[-1]) as place:
             return await agent_run.run(None, place.root, place=place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:

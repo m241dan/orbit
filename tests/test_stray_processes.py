@@ -4,7 +4,6 @@ finds strays."""
 
 import asyncio
 import sys
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +13,7 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import Agents
 from orbit.agent.application.ports import ContainerPlace, Reply
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_containers import place_launch
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.stray_processes import (
     UNSCANNED,
@@ -92,7 +92,7 @@ async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environm
     desk, _ = build_desk(ignore, new_process_tag=lambda: "tag-7")
     coder = desk.open(Unanswered(), "coder", "1")
     launched = await desk.launch(coder, "Go.", Settings(), str(tmp_path))
-    launch = replace(launched, place=ContainerPlace("c1", str(tmp_path)))
+    launch = place_launch(launched, ContainerPlace("c1", str(tmp_path)))
     await desk.stop()
     spawner = RecordingSpawner()
     with pytest.raises(RuntimeError, match=r"^Could not start 'claude-x'"):

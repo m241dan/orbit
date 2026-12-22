@@ -24,7 +24,6 @@ from orbit.agent.application.agent_trace import AgentProcess
 from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
-from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
@@ -118,8 +117,7 @@ RESUME_FAILED_NOTE = resume_failed_note(PLANNER)
 
 class PlannerChat:
     """The conversation with the planner, or the conversational role ``role``, a turn per
-    prompt; ``step_names`` tells the names of the verification steps tasks must pass now. A role
-    working in a copy takes its turns in its copy among :attr:`copies`, once given."""
+    prompt; ``step_names`` tells the names of the verification steps tasks must pass now."""
 
     def __init__(
         self,
@@ -131,8 +129,6 @@ class PlannerChat:
     ) -> None:
         self._desk = desk
         self._new_id = new_id
-        # The session's copies, which a role working in a copy takes its turns in.
-        self.copies: RoleCopies | None = None
         # How it asks the roles it consults, once given.
         self.consult: Consult = _no_consultants
         self._role = role
@@ -146,10 +142,8 @@ class PlannerChat:
         # What it has heard of its depth, and the note of a change among the notes, if pending.
         self._depth_notes = NOTHING_HEARD
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
-        self._root: str | None = None  # The directory the conversation runs in, once made.
-        self._place: RunPlace | None = None  # Where it runs, while habitats are enabled.
-        self._uploads: str | None = None  # Where it reads the uploads, when not in its root.
-        self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
+        self._place: RunPlace | None = None  # Where the conversation runs, once made.
+        self._workspace = AsyncExitStack()  # Drops that place as the conversation ends.
         self._usage = Usage()  # What the turn running, or the last, cost.
         self._proposed: list[str] = []  # The ids of the drafts it proposed.
         self._done: str | None = None  # The summary it marked the goal done with, if it did.
@@ -442,25 +436,11 @@ class PlannerChat:
         self, turn_id: str, prompt: str, settings: Settings
     ) -> AsyncIterator[Event]:
         """Turn ``turn_id`` of the planner's conversation, on ``prompt``, in the conversation's
-        directory, its process traced under the span current, the turn's."""
+        place, its process traced under the span current, the turn's, each call to Orbit's
+        tools marked as one; in a container of its own, removed once the turn ends, as
+        :meth:`AgentDesk.enter_container` says, its start marked with it."""
         assert self._agent is not None
-        root = await self._conversation_root()
-        try:
-            async for event in self._converse_in(turn_id, prompt, settings, root):
-                yield event
-        finally:
-            copies = self._find_session_copies()
-            if copies is not None:
-                copies.leave(self._role)
-
-    async def _converse_in(
-        self, turn_id: str, prompt: str, settings: Settings, root: str
-    ) -> AsyncIterator[Event]:
-        """Turn ``turn_id`` of the planner's conversation, on ``prompt``, in ``root``, each call
-        to Orbit's tools marked as one; in a container of its own, removed once the turn ends,
-        while the desk runs turns in containers, as :meth:`AgentDesk.enter_container` says, its
-        start marked with it."""
-        assert self._agent is not None
+        place = await self._enter_place()
         role = self._desk.agents.roles[self._role]
         own = Settings(
             model=self.model(settings),
@@ -471,10 +451,10 @@ class PlannerChat:
         steps, notes = self._step_names(), tuple(self._notes)
         self._prompted()
         launch = await self._desk.launch(
-            self._agent, self._compose_prompt(prompt, steps, notes), own, root
+            self._agent, self._compose_prompt(prompt, steps, notes, place), own, place.root
         )
         launcher = self._desk.agents.launcher(self._role)
-        async with self._desk.enter_container(launch, self._place, turn_id) as (
+        async with self._desk.enter_container(launch, place, turn_id) as (
             contained,
             container,
         ):
@@ -502,54 +482,36 @@ class PlannerChat:
         if self._role == PLANNER:
             self._depth_notes = hear_depth(self._depth_notes, self._desk.planner_depth_in_effect())
 
-    async def _conversation_root(self) -> str:
-        """The directory the planner's conversation runs in, as its role's workspace says: made
-        on the conversation's first turn and kept for the turns after it, until :meth:`close`; a
-        role working in a copy has its copy among the session's, as each turn starts, unless
-        habitats are enabled, when its copy is a writable checkout of the mirror, kept as any
-        other place is.
+    async def _enter_place(self) -> RunPlace:
+        """The place the planner's conversation runs in, as its role's workspace says: made on
+        the conversation's first turn and kept for the turns after it, until :meth:`close`; a
+        role working in a copy has a writable checkout of the mirror, kept as any other place
+        is.
 
         Making it raises as :func:`place_for` does, leaving the next turn to try again.
         """
-        copies = self._find_session_copies()
-        if copies is not None:
-            return await copies.enter(self._role)
-        if self._root is None:
+        if self._place is None:
             role = self._desk.agents.roles[self._role]  # Read again on a reset.
             mounts_for: MountsFor = (
                 "conversational-planner" if self._role == PLANNER else "other-run"
             )
             where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
-            place = await self._workspace.enter_async_context(where)
-            self._root, self._place = place.root, place
-            self._uploads = self._read_uploads(place)
-        return self._root
+            self._place = await self._workspace.enter_async_context(where)
+        return self._place
 
-    def _read_uploads(self, place: RunPlace) -> str | None:
-        """Where the conversation working in ``place`` reads the uploads folder, if it binds
-        it: at the bind's target, :data:`UPLOADS_TARGET`, while its turns run in containers,
-        as :meth:`AgentDesk.is_turn_contained` says, else where they're stored."""
-        contained = place.uploads is not None and self._desk.is_turn_contained(place)
-        return UPLOADS_TARGET if contained else place.uploads
-
-    def _find_session_copies(self) -> RoleCopies | None:
-        """The session's copies, when its role works in one of them: given them, its workspace
-        is ``copy`` and habitats are off; none otherwise."""
-        copies = self.copies
-        workspace = self._desk.agents.roles[self._role].workspace
-        in_copy = copies is not None and workspace == "copy" and self._desk.agents.mounts is None
-        return copies if in_copy else None
-
-    def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
+    def _compose_prompt(
+        self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...], place: RunPlace
+    ) -> str:
         """The prompt to send: the note naming the files the turn's message carries, if any,
         then a note of ``steps`` and the machine's size, when any of it is known, if the planner
         hasn't heard the steps, then ``notes``, then ``prompt``, unless it's empty, as a message
-        carrying files may be. The files are named where the conversation reads the uploads: in
-        its root, or where its place says, as a fresh checkout without them says."""
+        carrying files may be. The files are named where the conversation reads the uploads: at
+        the bind's target in its container, :data:`UPLOADS_TARGET`, when ``place`` binds the
+        uploads folder, else in its root."""
         files = (
             self._attached
-            if self._uploads is None
-            else move_attached(self._attached, self._uploads)
+            if place.uploads is None
+            else move_attached(self._attached, UPLOADS_TARGET)
         )
         attached = (word_attached_note(files),) if files else ()
         heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
@@ -568,9 +530,8 @@ class PlannerChat:
 
     async def close(self) -> None:
         """End the planner's conversation, at the session's end or on a reset, removing the
-        directory it ran in, if one was made, even if ending it fails."""
-        workspace, self._workspace, self._root = self._workspace, AsyncExitStack(), None
-        self._uploads, self._place = None, None
+        place it ran in, if one was made, even if ending it fails."""
+        workspace, self._workspace, self._place = self._workspace, AsyncExitStack(), None
         async with workspace:
             if self._agent is not None:
                 self._desk.close(self._agent)

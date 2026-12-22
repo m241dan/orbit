@@ -137,11 +137,10 @@ CONTAINER = AgentContainer(container_id="container-1", digest="sha256:5a1ce")
     ("event", "container", "expected"),
     [
         (TurnStarted(turn_id="t"), CONTAINER, TurnStarted(turn_id="t", container=CONTAINER)),
-        (TurnStarted(turn_id="t"), None, TurnStarted(turn_id="t")),
         (_started("Bash"), CONTAINER, _started("Bash")),
     ],
 )
 def test_mark_container_marks_only_a_turns_start_with_a_container(
-    event: Event, container: AgentContainer | None, expected: Event
+    event: Event, container: AgentContainer, expected: Event
 ) -> None:
     assert mark_container(event, container) == expected

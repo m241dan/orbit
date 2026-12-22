@@ -26,10 +26,6 @@ OTLP_HEADER_VARIABLES = (
 )
 
 
-UNHOUSED = "This agent has no container to run in; orbit runs agents only in habitats."
-"""Why a turn's CLI no container houses doesn't start."""
-
-
 def _read_utc_clock() -> datetime:
     """The time now, in UTC."""
     return datetime.now(UTC)
@@ -96,7 +92,7 @@ class StderrTail:
 @dataclass(frozen=True)
 class CliCommand:
     """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in the
-    container ``place``, none for a launch no container houses, which never starts.
+    container ``place``.
     ``missing_hint`` follows the message saying the program is missing.
     ``process_tag`` is the tag the CLI and every process it starts carry."""
 
@@ -105,7 +101,7 @@ class CliCommand:
     cwd: str
     missing_hint: str
     process_tag: str = field(kw_only=True)
-    place: ContainerPlace | None = None
+    place: ContainerPlace = field(kw_only=True)
 
 
 async def started(
@@ -115,10 +111,8 @@ async def started(
     ``asyncio.subprocess.PIPE``) as its stdin and its stdout and stderr piped, stopped with
     whatever it started when ``stack`` closes.
 
-    Raises RuntimeError saying why when it can't start, as when no container houses it.
+    Raises RuntimeError saying why when it can't start.
     """
-    if command.place is None:
-        raise RuntimeError(UNHOUSED)
     try:
         return await stack.enter_async_context(
             spawner.spawn(

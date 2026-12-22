@@ -1,6 +1,7 @@
-"""A conversational role working in a copy: its copy is made at its conversation's first turn
-and reused by the turns after it, across a switch of session and a restart; a reset removes it,
-and starting up removes the copies past their role's TTL and those left over."""
+"""A conversational role working in a copy, whose session records a copy an earlier orbit left:
+its turns run in a checkout of the mirror, leaving the copy recorded across a switch of session
+and a restart; a reset removes it, as does its role's TTL passing, and starting up removes the
+copies past their role's TTL and those left over."""
 
 from datetime import datetime, timedelta
 
@@ -15,13 +16,10 @@ from orbit.protocol import (
     NewSession,
     ResetConversation,
     SendMessage,
-    TurnEndReason,
 )
 from tests.agent_fakes import (
-    NO_TREE,
     ROLES,
     START,
-    Call,
     FakeCopies,
     FakeStore,
     ScriptedLauncher,
@@ -48,13 +46,20 @@ EXPERIMENTING: dict[str, Role] = {**ROLES, EXPERIMENTER: EXPERIMENTER_ROLE}
 
 
 def experimenting(store: FakeStore, copies: FakeCopies) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose experimenter works in ``copies``, saved in ``store`` as ``session-1``,
-    then ``session-2`` and so on."""
+    """A session whose experimenter's earlier copies are ``copies``, saved in ``store`` as
+    ``session-1``, then ``session-2`` and so on."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
-    host, launcher = build_host(roles=EXPERIMENTING, copies=copies, parts=parts, tree=NO_TREE)
+    host, launcher = build_host(roles=EXPERIMENTING, copies=copies, parts=parts)
     launcher.planner_turns = [chats] * 6
     return host, launcher
+
+
+def recording(path: str, last_turn: datetime = START) -> tuple[FakeStore, FakeCopies]:
+    """A store whose session ``talks`` records the experimenter's copy at ``path``, last used
+    at ``last_turn``, as an earlier orbit left it, and the copies left, that one alone."""
+    copy = SavedCopy(path=path, last_turn=last_turn)
+    return store_with(saved("talks", copies={EXPERIMENTER: copy})), FakeCopies(path)
 
 
 async def experiment(session: WorkspaceHost) -> None:
@@ -68,51 +73,38 @@ def directories(launcher: ScriptedLauncher) -> list[str]:
     return [launch.cwd for launch in launcher.launches]
 
 
-async def test_a_roles_turns_run_in_the_copy_its_first_turn_made_recorded_in_the_session() -> None:
-    store, copies = FakeStore(), FakeCopies()
-    session, launcher = experimenting(store, copies)
-    await experiment(session)
-    await experiment(session)
-    assert directories(launcher) == ["/copies/copy-1", "/copies/copy-1"]
-    assert copies.made == ["/copies/copy-1"]
-    assert store.last.copies[EXPERIMENTER].path == "/copies/copy-1"
-    await session.close()
-    assert copies.removed == []  # Kept for a restart.
-
-
-async def test_a_reset_removes_the_copy_and_the_next_turn_makes_another() -> None:
-    store, copies = FakeStore(), FakeCopies()
-    session, launcher = experimenting(store, copies)
-    await experiment(session)
-    await send(session, ResetConversation(agent=EXPERIMENTER))
-    await events_until(session, lambda e: e == ConversationReset(agent=EXPERIMENTER))
-    assert (copies.removed, store.last.copies) == (["/copies/copy-1"], {})
-    await experiment(session)
-    assert directories(launcher)[-1] == "/copies/copy-2"
-    await session.close()
-
-
-async def test_a_switch_away_and_back_keeps_the_copy() -> None:
-    store, copies = FakeStore(), FakeCopies()
-    session, launcher = experimenting(store, copies)
-    await experiment(session)
-    await opened(session, NewSession())
-    await opened(session, ActivateSession(session="session-1"))
-    await experiment(session)
-    assert directories(launcher) == ["/copies/copy-1", "/copies/copy-1"]
-    assert copies.removed == []
-    await session.close()
-
-
-async def test_after_a_restart_the_recorded_copy_is_reused() -> None:
-    copy = SavedCopy(path="/copies/earlier", last_turn=START)
-    store = store_with(saved("talks", copies={EXPERIMENTER: copy}))
-    copies = FakeCopies("/copies/earlier")
+async def test_a_roles_turn_runs_in_a_checkout_leaving_its_recorded_copy_as_it_is() -> None:
+    store, copies = recording("/copies/earlier")
     session, launcher = experimenting(store, copies)
     await opened(session, ActivateSession(session="talks"))
     await experiment(session)
-    assert directories(launcher) == ["/copies/earlier"]
-    assert copies.made == []
+    [directory] = directories(launcher)
+    assert directory.endswith("/copy-1") and directory != "/copies/earlier"
+    assert store.last.copies[EXPERIMENTER] == SavedCopy(path="/copies/earlier", last_turn=START)
+    await session.close()
+    assert copies.removed == []  # Kept until its role's TTL passes.
+
+
+async def test_a_reset_removes_the_recorded_copy() -> None:
+    store, copies = recording("/copies/earlier")
+    session, _ = experimenting(store, copies)
+    await opened(session, ActivateSession(session="talks"))
+    await experiment(session)
+    await send(session, ResetConversation(agent=EXPERIMENTER))
+    await events_until(session, lambda e: e == ConversationReset(agent=EXPERIMENTER))
+    assert (copies.removed, store.last.copies) == (["/copies/earlier"], {})
+    await session.close()
+
+
+async def test_a_switch_away_and_back_keeps_the_recorded_copy() -> None:
+    store, copies = recording("/copies/earlier")
+    session, _ = experimenting(store, copies)
+    await opened(session, ActivateSession(session="talks"))
+    await opened(session, NewSession())
+    assert role_copies(session).held == {}
+    await opened(session, ActivateSession(session="talks"))
+    assert list(role_copies(session).held) == [EXPERIMENTER]
+    assert copies.removed == []
     await session.close()
 
 
@@ -130,46 +122,20 @@ async def test_startup_removes_expired_and_unrecorded_copies_keeping_the_others(
     assert copies.left == ["/copies/young"]
 
 
-async def test_messaging_the_built_in_experimenter_starts_a_turn_in_a_copy() -> None:
-    copies = FakeCopies()
-    parts = {"store": FakeStore(), "clock": Ticks(), "new_id": lambda: "s"}
-    session, launcher = build_host(roles=ROLES, copies=copies, parts=parts, tree=NO_TREE)
-    launcher.planner_turns = [chats]
-    await send(session, SendMessage(agent=EXPERIMENTER, text="Run it."))
-    await events_until(session, idle(EXPERIMENTER))
-    assert directories(launcher) == ["/copies/copy-1"]
-    await session.close()
-
-
 def role_copies(session: WorkspaceHost) -> RoleCopies:
-    """The copies ``session``'s conversational roles work in."""
+    """The copies ``session`` records for its conversational roles."""
     copies = session._copies
     assert copies is not None
     return copies
 
 
-async def test_a_turns_end_stamps_its_copys_last_turn() -> None:
-    store, copies = FakeStore(), FakeCopies()
-    session, launcher = experimenting(store, copies)
-    entered: list[datetime] = []
-
-    async def noting(call: Call) -> TurnEndReason:
-        entered.append(role_copies(session).held[EXPERIMENTER].last_turn)
-        return await chats(call)
-
-    launcher.planner_turns = [noting]
-    await experiment(session)
-    assert store.last.copies[EXPERIMENTER].last_turn > entered[0]
-    await session.close()
-
-
-async def test_a_copy_expires_once_its_turn_has_ended() -> None:
-    store, copies = FakeStore(), FakeCopies()
+async def test_the_open_sessions_recorded_copy_expires_once_its_roles_ttl_has_passed() -> None:
+    store, copies = recording("/copies/earlier")
     session, _ = experimenting(store, copies)
-    await experiment(session)
-    ended = role_copies(session).held[EXPERIMENTER].last_turn
+    await opened(session, ActivateSession(session="talks"))
     ttl = EXPERIMENTER_ROLE.copy_ttl_hours
-    role_copies(session)._clock = lambda: ended + timedelta(hours=ttl, minutes=1)
+    role_copies(session)._clock = lambda: START + timedelta(hours=ttl, minutes=1)
     await role_copies(session).expire({EXPERIMENTER: ttl})
-    assert copies.removed == ["/copies/copy-1"]
+    assert copies.removed == ["/copies/earlier"]
+    assert store.last.copies == {}
     await session.close()

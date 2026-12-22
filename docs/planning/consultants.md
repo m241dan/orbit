@@ -33,9 +33,9 @@ their `title:` and `description:` lines (see
 [Finding concepts](plan-records.md#finding-concepts)). Its
 turns run in its own `experimenter` lane, for at most 30 minutes each.
 
-Its copy is made at its conversation's first turn and kept in the session across turns, switches
-and restarts; it's removed when you reset the conversation, or once `copy_ttl_hours` (24 by
-default) have passed since the conversation's last turn. It's never your checkout, and never
+Its copy is a writable checkout of the workspace's mirror, made at its conversation's first turn,
+kept for the turns after it and dropped when the conversation ends or is reset (see
+[Copies](../configuration/role-workspaces.md#copies)). It's never your checkout, and never
 merged.
 
 ## Asking and hearing back

@@ -150,10 +150,6 @@ class ChecksUnreadable(Exception):
     """The project's config couldn't be read, or is invalid, as the message says."""
 
 
-class TempDirFailed(Exception):
-    """A temporary directory for an agent to work in couldn't be made, as the message says."""
-
-
 class CloneFailed(Exception):
     """Cloning a repository failed, as the message says, starting ``Couldn't clone <url>: ``:
     git's message, perhaps with a hint."""
@@ -600,16 +596,14 @@ class HabitatRuntime(Protocol):
 
 
 @dataclass(frozen=True)
-class AgentLaunch:
-    """How to start ``agent``: connected to orbit at ``url``, told ``prompt``, with ``settings``,
-    working in the directory ``cwd`` for the workspace ``workspace_id``, in its session
-    ``session_id``. ``instructions`` describe its role, and ``tools`` are the orbit tools it may
-    call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
-    span, if it's traced, for the runtime's own spans to join as its children. ``process_tag`` is
-    the tag every process the agent starts carries, drawn by whoever makes the launch. ``place``
-    is the container its process runs in, in the directory :attr:`workdir` names, once the
-    desk houses it; none before, as for a launch no container houses, which no runtime
-    starts."""
+class LaunchPlan:
+    """How ``agent`` is to start, before a container houses it: connected to orbit at ``url``,
+    told ``prompt``, with ``settings``, working in the directory ``cwd`` for the workspace
+    ``workspace_id``, in its session ``session_id``. ``instructions`` describe its role, and
+    ``tools`` are the orbit tools it may call. ``traceparent`` and ``tracestate`` are the W3C
+    trace context of the agent's process span, if it's traced, for the runtime's own spans to
+    join as its children. ``process_tag`` is the tag every process the agent starts carries,
+    drawn by whoever makes the plan."""
 
     agent: Agent
     url: str
@@ -623,13 +617,20 @@ class AgentLaunch:
     traceparent: str | None = None
     tracestate: str | None = None
     process_tag: str = field(kw_only=True)
-    place: ContainerPlace | None = None
+
+
+@dataclass(frozen=True)
+class AgentLaunch(LaunchPlan):
+    """How to start an agent, as its :class:`LaunchPlan` says, in ``place``: the container the
+    desk houses it in, where its process runs in the directory :attr:`workdir` names. A runtime
+    starts only this, so every agent runs in a container."""
+
+    place: ContainerPlace = field(kw_only=True)
 
     @property
     def workdir(self) -> str:
-        """The directory the agent works in, as its process sees it: its container's, when it
-        runs in one, else ``cwd``."""
-        return self.cwd if self.place is None else self.place.cwd
+        """The directory the agent works in, as its process sees it: its container's."""
+        return self.place.cwd
 
 
 class ProcessScanFailed(RuntimeError):
@@ -695,7 +696,7 @@ class AgentLauncher(Protocol):
         its usage limit or its API not answering; ``None`` for any other error."""
         ...
 
-    def build_home_files(self, launch: AgentLaunch) -> Mapping[str, str]:
+    def build_home_files(self, launch: LaunchPlan) -> Mapping[str, str]:
         """The files written fresh into the home of the container ``launch``'s agent runs in,
         by path from the home, each one's text: its runtime's settings, and the agent's config
         where the runtime reads it from there."""
@@ -736,20 +737,6 @@ class SetAside:
 
     ref: str
     replay: Replay
-
-
-class TempDirs(Protocol):
-    """Makes the empty temporary directories agents whose role works in none work in, and
-    removes them."""
-
-    async def make(self) -> str:
-        """A new, empty temporary directory's path. Raises :class:`TempDirFailed` if one can't be
-        made; cancelled, it removes the one it was making before the cancellation ends."""
-        ...
-
-    async def remove(self, path: str) -> None:
-        """Remove the temporary directory at ``path``, with everything in it, as far as it can."""
-        ...
 
 
 class IdentityStateFailed(Exception):
@@ -852,21 +839,16 @@ Raises :class:`PageRefused` when it's refused or fails."""
 
 
 class Copies(Protocol):
-    """Makes the writable copies of the workspace agents whose role works in a copy work in, set
-    up, never the user's checkout, and removes them. Its methods raise :class:`TreeFailed` when
-    a copy can't be made, listed or removed."""
-
-    async def make(self) -> str:
-        """A new copy's path."""
-        ...
+    """Lists and removes the writable copies of the workspace an earlier orbit left, which
+    agents whose role works in a copy worked in then. Its methods raise :class:`TreeFailed` when
+    a copy can't be listed or removed."""
 
     async def remove(self, path: str) -> None:
         """Remove the copy at ``path``."""
         ...
 
     async def leftovers(self) -> list[str]:
-        """The paths of the copies there are that this one didn't make: those earlier runs, or
-        another orbit, made."""
+        """The paths of the copies there are: those earlier runs, or another orbit, made."""
         ...
 
 

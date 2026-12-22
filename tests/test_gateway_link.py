@@ -31,7 +31,7 @@ from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import Event
-from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, FakeTempDirs, UnboundHost
+from tests.agent_fakes import UNBOUND, FailingHost, FakeHost, UnboundHost
 from tests.habitat_fakes import GATEWAY_URL, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 
 PROXY_ENV = {
@@ -73,7 +73,6 @@ def make_desk(
         lambda: "token",
         dict(roles or {}),
         root="/work/root",
-        temp_dirs=FakeTempDirs(),
         uploads=FileUploads("/work/root"),
         pdfs=PypdfReader(),
         gateway=gateway,

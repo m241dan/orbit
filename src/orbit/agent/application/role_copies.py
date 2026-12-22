@@ -1,10 +1,10 @@
-"""The copies agents whose role works in a copy work in: a fresh one for each task run, removed
-after it, and one for each conversational role's conversation, made at its first turn, kept in
-the session across turns, switches and restarts, and removed on a reset or once its role's copy
-TTL has passed since the conversation's last turn."""
+"""The copies an earlier orbit left for the conversational roles working in a copy, which worked
+in directories on the machine then: one for each such role's conversation, recorded in its
+session, and removed on a reset, once its role's copy TTL has passed since the conversation's
+last turn, or once no session records it. Orbit makes none any more, as such a role's
+conversation works in a checkout of the mirror, in a container."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -33,13 +33,10 @@ Recorded = Mapping[str, SavedCopy]
 
 
 class TreeCopies:
-    """Copies of ``tree``'s base commit, made and removed by the tree."""
+    """The copies in ``tree``'s copies' folder, listed and removed by the tree."""
 
     def __init__(self, tree: CoderTree) -> None:
         self._tree = tree
-
-    async def make(self) -> str:
-        return await self._tree.copy(await self._tree.base_commit())
 
     async def remove(self, path: str) -> None:
         await self._tree.drop_copy(path)
@@ -81,20 +78,6 @@ def copy_ttls(roles: Mapping[str, Role]) -> dict[str, float]:
     return {name: role.copy_ttl_hours for name, role in roles.items()}
 
 
-@asynccontextmanager
-async def fresh_copy(copies: Copies, publish: Publish) -> AsyncIterator[str]:
-    """A new copy from ``copies``, removed on the way out, however the body ends.
-
-    Making it raises :class:`TreeFailed` as ``copies`` does. A failure to remove it is published
-    with ``publish`` rather than raised, so the body's result, or its exception, stands.
-    """
-    path = await copies.make()
-    try:
-        yield path
-    finally:
-        await removed(copies, path, publish)
-
-
 async def removed(copies: Copies, path: str, publish: Publish) -> None:
     """Remove the copy at ``path`` from ``copies``, publishing why with ``publish`` if it can't
     be."""
@@ -110,17 +93,16 @@ async def _nothing_changed() -> None:
 
 
 class RoleCopies:
-    """The copies the open session's conversational roles work in, by role, made by ``copies``,
-    their turns timed by ``clock``; failures to remove one are published with ``publish``, and
-    :attr:`changed` is awaited once copies are removed by age, to save the session."""
+    """The copies the open session records for its conversational roles, by role, listed and
+    removed by ``copies``, their age told by ``clock``; failures to remove one are published
+    with ``publish``, and :attr:`changed` is awaited once copies are removed by age, to save the
+    session."""
 
     def __init__(self, copies: Copies, clock: Clock, publish: Publish) -> None:
         self._copies = copies
         self._clock = clock
         self._publish = publish
         self._held: dict[str, SavedCopy] = {}
-        self._made: set[str] = set()  # The copies made in this run, which aren't leftovers.
-        self._turns: dict[str, str] = {}  # The copies of the roles taking a turn, by role.
         self.changed: Callable[[], Awaitable[None]] = _nothing_changed
 
     @property
@@ -133,24 +115,6 @@ class RoleCopies:
         which stay where they are, recorded in it."""
         self._held = dict(held)
 
-    async def enter(self, role: str) -> str:
-        """The copy role ``role``'s conversation takes a turn in now: the one it has, unless it
-        was removed meanwhile, else a new one, kept from expiring until :meth:`leave`; raises
-        :class:`TreeFailed` as making one does."""
-        saved = self._held.get(role)
-        path = saved.path if saved and await self._exists(saved.path) else await self._make()
-        self._held[role] = SavedCopy(path=path, last_turn=self._clock())
-        self._turns[role] = path
-        return path
-
-    def leave(self, role: str) -> None:
-        """End role ``role``'s turn, timing its copy's TTL from now, if it still holds the copy
-        the turn was taken in."""
-        path = self._turns.pop(role, None)
-        saved = self._held.get(role)
-        if saved is not None and saved.path == path:
-            self._held[role] = SavedCopy(path=path, last_turn=self._clock())
-
     async def drop(self, role: str) -> None:
         """Remove role ``role``'s copy, if it has one, with its conversation."""
         saved = self._held.pop(role, None)
@@ -159,10 +123,8 @@ class RoleCopies:
 
     async def expire(self, ttls: Mapping[str, float]) -> None:
         """Remove the copies whose role's TTL in ``ttls``, in hours, has passed since their
-        conversation's last turn, but those of roles taking a turn, saving the session if any
-        were."""
-        idle = {role: saved for role, saved in self._held.items() if role not in self._turns}
-        roles = expired_roles(idle, ttls, self._clock())
+        conversation's last turn, saving the session if any were."""
+        roles = expired_roles(self._held, ttls, self._clock())
         for role in roles:
             await self._remove(self._held.pop(role).path)
         if roles:
@@ -175,7 +137,7 @@ class RoleCopies:
         were read."""
         await self.expire(ttls)
         leftovers = await self._leftovers()
-        await self._expire_others(others.recorded, ttls, {*leftovers, *self._made})
+        await self._expire_others(others.recorded, ttls, set(leftovers))
         if not others.complete:
             return
         for path in unrecorded(leftovers, [self._held, *others.recorded]):
@@ -207,18 +169,8 @@ class RoleCopies:
             await sleep(every)
             await self.expire(ttls())
 
-    async def _make(self) -> str:
-        path = await self._copies.make()
-        self._made.add(path)
-        return path
-
-    async def _exists(self, path: str) -> bool:
-        """Whether the copy at ``path`` is still there: made in this run, or left by another."""
-        return path in self._made or path in await self._leftovers()
-
     async def _leftovers(self) -> list[str]:
-        """The copies there are that this run didn't make; none when they can't be listed,
-        publishing why."""
+        """The copies there are; none when they can't be listed, publishing why."""
         try:
             return await self._copies.leftovers()
         except TreeFailed as exc:
@@ -228,4 +180,3 @@ class RoleCopies:
 
     async def _remove(self, path: str) -> None:
         await removed(self._copies, path, self._publish)
-        self._made.discard(path)

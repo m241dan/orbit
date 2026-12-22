@@ -734,7 +734,7 @@ class WorkLane:
             rerun = None if self._waits is None else self._waits.rerun_prompt(task_id, task.prompt)
             if rerun is not None:
                 agent.replace_prompt(rerun)
-            outcome = await self._agent.run_alone(agent.run(before, root, run, place))
+            outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, root, before)
 

@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.application.tasks import make_id
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.domain.agents import Agent
@@ -11,7 +11,7 @@ from orbit.agent.domain.usage_totals import UsageRow
 from orbit.protocol import Event, Settings, Usage
 from tests.agent_fakes import START, FakeHalt, FakeLedger, Ticks, settled
 
-LAUNCH = AgentLaunch(
+LAUNCH = LaunchPlan(
     Agent("agent-1", "coder", "1", "token-1"),
     "url",
     "Go.",

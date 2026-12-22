@@ -1,4 +1,4 @@
-"""A run's mounts made real while habitats are enabled: the checkouts of the workspace's mirror
+"""A run's mounts made real: the checkouts of the workspace's mirror
 they name, made for the run or the coder's own, each bound at its own path, with the mirror bound
 read-only beside them, as their alternates need it, or for a run with none an empty workroom made
 among the checkouts, under a root the runner binds from, bound writable at ``/work``; and the
@@ -18,7 +18,6 @@ from orbit.agent.application.ports import (
     ContractFilesFailed,
     MakeUploads,
     Publish,
-    TempDirs,
     TreeFailed,
     WriteContract,
 )
@@ -124,8 +123,8 @@ class RunMounts:
             contract = await self._write_contract_for(mounts)
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract)
             place = place_mounts(mounts, paths)
-            # A run on the host reads the uploads where they're stored; one in a container reads
-            # them at the bind's target, UPLOADS_TARGET, as the planner words its prompt.
+            # The run reads the uploads at the bind's target in its container, UPLOADS_TARGET,
+            # as the planner words its prompt.
             root = checkouts[0] if workroom is None else workroom
             yield RunPlace(root, place.workdir, place.binds, uploads)
 
@@ -201,14 +200,3 @@ class RunMounts:
         except TreeFailed as exc:
             message = f"The checkout at {path} couldn't be dropped and is left over: {exc}"
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))
-
-
-@asynccontextmanager
-async def enter_temp_dir(temp_dirs: TempDirs) -> AsyncIterator[str]:
-    """A new empty directory from ``temp_dirs``, removed on the way out, however the body
-    ends."""
-    path = await temp_dirs.make()
-    try:
-        yield path
-    finally:
-        await temp_dirs.remove(path)

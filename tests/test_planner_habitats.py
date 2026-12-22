@@ -6,13 +6,11 @@ a copy works in a writable checkout kept for the conversation, not in the sessio
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import MakeUploads
-from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -23,9 +21,7 @@ from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.protocol import PLANNER, Event, Settings
 from tests.agent_fakes import (
-    NO_MOUNTS,
     ROLES,
-    FakeCopies,
     ScriptedLauncher,
     build_desk,
     chats,
@@ -41,7 +37,6 @@ ROLES_WITH_ARCHITECT: dict[str, Role] = {
         update={"instructions": "You try things.", "lane": "experiments", "workspace": "copy"}
     ),
 }
-NOW = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 SPEC = AttachedPath(".orbit/uploads/2026-12-14-spec.md", "text")
 
 
@@ -80,13 +75,6 @@ def chat_with_habitats(
     launcher.planner_turns = [chats] * turns
     chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: (), role)
     return chat, launcher, mounts
-
-
-def given_copies(chat: PlannerChat) -> FakeCopies:
-    """The copies ``chat`` is given as the session's, which it records making."""
-    copies = FakeCopies()
-    chat.copies = RoleCopies(copies, lambda: NOW, unheard)
-    return copies
 
 
 def find_on_machine(place: RunPlace, named: str) -> Path:
@@ -148,18 +136,6 @@ async def test_with_habitats_a_later_spec_is_read_from_the_folder_the_bind_names
     assert BindMount(uploads, UPLOADS_TARGET, "read-only") in mounts.places[0].binds
 
 
-async def test_with_habitats_and_no_containers_a_turn_on_the_host_is_told_the_stored_uploads(
-    tmp_path: Path,
-) -> None:
-    chat, launcher, mounts = chat_with_habitats(tmp_path, containers=None)
-    store_spec(tmp_path)
-    await chat.answer("Plan from it.", Settings(), attached=(SPEC,))
-    [place] = mounts.places
-    assert place.uploads is not None
-    assert Path(attached_path(launcher.launches[-1].prompt)).parent == Path(place.uploads)
-    assert launcher.launches[-1].place is None
-
-
 async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
     tmp_path: Path,
 ) -> None:
@@ -172,16 +148,6 @@ async def test_with_habitats_a_symlinked_uploads_folder_is_bound_on_no_turn(
     assert not any(bind.target == UPLOADS_TARGET for bind in mounts.places[0].binds)
     assert [place.uploads for place in mounts.places] == [None]
     assert attached_path(launcher.launches[-1].prompt) == SPEC.path
-
-
-async def test_without_mounts_the_planners_note_names_the_upload_from_the_checkout() -> None:
-    desk, launcher = build_desk(unheard, root="/src/app", mounts=NO_MOUNTS)
-    launcher.planner_turns = [chats]
-    chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: ())
-    assert await chat.answer("Plan from it.", Settings(), attached=(SPEC,)) == "completed"
-    launch = launcher.launches[-1]
-    assert launch.cwd == "/src/app"
-    assert launch.prompt.startswith("Attached: .orbit/uploads/2026-12-14-spec.md (text)")
 
 
 async def test_the_planners_place_binds_the_uploads_folder(tmp_path: Path) -> None:
@@ -203,12 +169,10 @@ async def test_with_habitats_a_copy_roles_turn_runs_in_a_writable_checkout_it_bi
     tmp_path: Path,
 ) -> None:
     chat, launcher, mounts = chat_with_habitats(tmp_path, EXPERIMENTER)
-    copies = given_copies(chat)
     assert await chat.answer("Try it.", Settings()) == "completed"
     checkout = "/state/checkouts/ws1/copy-1"
     assert launcher.launches[-1].cwd == checkout
     assert BindMount(checkout, checkout, "writable") in mounts.places[0].binds
-    assert copies.made == []
     await chat.close()
 
 
@@ -216,7 +180,6 @@ async def test_with_habitats_a_copy_role_keeps_its_checkout_for_the_next_turn(
     tmp_path: Path,
 ) -> None:
     chat, launcher, mounts = chat_with_habitats(tmp_path, EXPERIMENTER, turns=2)
-    given_copies(chat)
     await chat.answer("Try it.", Settings())
     await chat.answer("Try again.", Settings())
     assert [launch.cwd for launch in launcher.launches] == ["/state/checkouts/ws1/copy-1"] * 2
@@ -228,20 +191,7 @@ async def test_with_habitats_a_copy_roles_checkout_is_dropped_as_its_conversatio
     tmp_path: Path,
 ) -> None:
     chat, _, mounts = chat_with_habitats(tmp_path, EXPERIMENTER)
-    given_copies(chat)
     await chat.answer("Try it.", Settings())
     assert mounts.checkouts.dropped == []
     await chat.close()
     assert mounts.checkouts.dropped == ["/state/checkouts/ws1/copy-1"]
-
-
-async def test_without_mounts_a_copy_role_runs_in_its_sessions_copy() -> None:
-    desk, launcher = build_desk(
-        unheard, roles=ROLES_WITH_ARCHITECT, root="/src/app", mounts=NO_MOUNTS
-    )
-    launcher.planner_turns = [chats]
-    chat = PlannerChat(desk, Tasks(TaskBoard(), unheard), lambda: (), EXPERIMENTER)
-    copies = given_copies(chat)
-    assert await chat.answer("Try it.", Settings()) == "completed"
-    assert launcher.launches[-1].cwd == "/copies/copy-1"
-    assert copies.made == ["/copies/copy-1"]

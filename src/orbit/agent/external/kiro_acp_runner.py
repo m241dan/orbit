@@ -28,6 +28,7 @@ from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import (
     AgentLaunch,
+    LaunchPlan,
     ResumeFailed,
     RunningProcess,
     Spawner,
@@ -202,7 +203,7 @@ class KiroAcpRunner(Conversations):
         """The failure Kiro's error ``message`` tells, as :func:`kiro_failure` says."""
         return kiro_failure(message)
 
-    def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
+    def build_home_files(self, launch: LaunchPlan) -> dict[str, str]:
         """The home files of the container ``launch``'s agent runs in: its config, under the
         name :func:`name_contained_config` gives it, which its turn runs as."""
         config = build_kiro_acp_agent_config(AGENT_RULES, launch)
@@ -309,9 +310,9 @@ class _Turn:
         error when Kiro's output ends early."""
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
         # However the turn ends, leaving the stack stops Kiro and whatever it started, without
-        # waiting for it to exit on its own, then removes its config.
+        # waiting for it to exit on its own. Its config is among its container's home files.
+        name = name_contained_config(self._launch.agent.id)
         async with contextlib.AsyncExitStack() as stack:
-            name = self._configure(stack)
             process = await self._start(stack)
             connection = await stack.enter_async_context(AcpConnection.open(process))
             exchange = _Exchange(connection, KiroAcpTranslation(self._turn_id), self._launch)
@@ -335,21 +336,6 @@ class _Turn:
             process_tag=launch.process_tag,
         )
         return await started(stack, self._kiro.spawner, command, asyncio.subprocess.PIPE)
-
-    def _configure(self, stack: contextlib.AsyncExitStack) -> str:
-        """Write the agent's config, removed when ``stack`` closes; returns the name Kiro knows
-        it by. In a container, its config is among the container's home files already, so
-        nothing is written."""
-        if self._launch.place is not None:
-            return name_contained_config(self._launch.agent.id)
-        config = build_kiro_acp_agent_config(AGENT_RULES, self._launch)
-        files = self._kiro.files
-        try:
-            name = files.write(self._launch.agent.id, config)
-        except OSError as error:
-            raise RuntimeError(f"Couldn't write the agent's Kiro config: {error}") from None
-        stack.callback(files.remove, name)
-        return name
 
     async def _converse(self, exchange: _Exchange, name: str) -> AsyncIterator[Event]:
         """The turn's events, over ``exchange``, in its session as the Kiro agent ``name``."""

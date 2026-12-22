@@ -658,9 +658,11 @@ class WorkspaceHost:
         return HabitatBuilder(builder)
 
     def _find_bootstrap_slices(self) -> frozenset[str]:
-        """The bootstrap slices the agents' turns built so far, none without contained turns."""
-        containers = self._desk.agents.containers if self._desk is not None else None
-        return frozenset() if containers is None else containers.slices.known
+        """The bootstrap slices the agents' turns built so far."""
+        # Asked by the habitat's builder, which only a repository's host, whose agents have
+        # their containers with their tree, has.
+        assert self._desk is not None and self._desk.agents.containers is not None
+        return self._desk.agents.containers.slices.known
 
     def _make_habitat_rebuilds(self, parts: HostParts) -> HabitatRebuilds | None:
         """What rebuilds the workspace's habitat in the background as landings change its
@@ -748,9 +750,10 @@ class WorkspaceHost:
         await self._save()
 
     async def _ask_builder(self, need: str) -> None:
-        """Ask the habitat builder for ``need``, if there's a builder."""
-        if self._proposals is not None:
-            await self._proposals.add_need(need)
+        """Ask the habitat builder for ``need``."""
+        # A run asks from a container, which only a repository's host, with a builder, starts.
+        assert self._proposals is not None
+        await self._proposals.add_need(need)
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         """Where the workspace's habitat is built and proven, at the host's run site, with the

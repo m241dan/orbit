@@ -217,7 +217,7 @@ async def test_a_release_queued_read_only_lifts_a_hold_the_owner_started_since()
     assert holds.holds == () and not store.holds  # Saved, released.
 
 
-async def test_release_hold_sent_read_only_without_sets_that_hold_merges_is_refused() -> None:
+async def test_release_hold_sent_read_only_in_a_plain_directory_is_refused() -> None:
     session, _, _ = session_for(owner=OWNER, lock=FakeLock(free=True), tree=NO_TREE)
     await events_until(session, lambda event: isinstance(event, OwnershipOffered))
     refusal = await refusal_of(session, ReleaseHold())

@@ -6,13 +6,19 @@ once the turn ends, however it ends, so nothing it started outlives it."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import enter_container
 from orbit.agent.application.container_memory import HoldMemory, hold_nothing
 from orbit.agent.application.gateway_link import GatewayRoute
-from orbit.agent.application.ports import AgentLaunch, AgentLauncher, ContainerPlace, IdentityStates
+from orbit.agent.application.ports import (
+    AgentLaunch,
+    AgentLauncher,
+    ContainerPlace,
+    IdentityStates,
+    LaunchPlan,
+)
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatRecord
@@ -42,11 +48,11 @@ class TurnContainers:
 
 @dataclass(frozen=True)
 class ContainedTurn:
-    """Turn ``turn_id`` of ``launch``'s agent, as launched on the host, to run in a container
-    working in ``place``, on its role's ``runtime``, with the habitat ``record`` keeps now,
-    ``None`` if none is detected yet."""
+    """Turn ``turn_id`` of ``launch``'s agent, as planned before a container houses it, to run
+    in a container working in ``place``, on its role's ``runtime``, with the habitat ``record``
+    keeps now, ``None`` if none is detected yet."""
 
-    launch: AgentLaunch
+    launch: LaunchPlan
     place: RunPlace
     turn_id: str
     runtime: str
@@ -109,7 +115,13 @@ async def enter_turn_container(
         ):
             place = ContainerPlace(container_id, turn.place.workdir)
             container = AgentContainer(container_id=container_id, digest=image)
-            yield replace(launch, place=place), container
+            yield place_launch(launch, place), container
+
+
+def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
+    """The launch of ``plan``'s agent in the container ``place``."""
+    planned = {each.name: getattr(plan, each.name) for each in fields(LaunchPlan)}
+    return AgentLaunch(**planned, place=place)
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

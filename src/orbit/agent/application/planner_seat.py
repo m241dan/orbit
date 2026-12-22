@@ -330,7 +330,6 @@ class PlannerSeat:
         if self._desk is None or role is None or not role.enabled:
             return None
         chat = PlannerChat(self._desk, self._tasks, self._hooks.step_names, self._name)
-        chat.copies = self._copies
         if self._consult is not None:
             chat.consult = self._consult
         return chat

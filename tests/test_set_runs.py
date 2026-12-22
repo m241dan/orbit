@@ -73,7 +73,11 @@ class Runs:
     """Runs of ``sets`` in ``tree``, their steps played by ``steps``, recording what they
     publish and the ``set_finished`` they raise, halted while :attr:`halted` says so, a trigger
     listening while :attr:`listens` says so, traced by ``traced`` if given, each holding a slot
-    of ``slots``, without a cap unless given, its checkout made by :attr:`checkouts`."""
+    of ``slots``, without a cap unless given, its checkout made by :attr:`checkouts`, its steps
+    running where :attr:`images` say, in containers of the proven slice unless a subclass says
+    otherwise."""
+
+    images: StepImages | None = None
 
     def __init__(
         self,
@@ -100,7 +104,7 @@ class Runs:
             self.hear,
             self.finish,
             seat,
-            images_making(self.checkouts),
+            self.images or images_making(self.checkouts),
         )
         tracing = SetTracing() if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
@@ -127,6 +131,13 @@ class Runs:
     async def ended(self, count: int = 1) -> None:
         """Return once ``count`` runs have ended."""
         await eventually(lambda: len(self.exits()) >= count)
+
+
+class RefusedRuns(Runs):
+    """Runs whose steps are refused, as before the habitat is proven, so each checks a snapshot
+    of the tree rather than a checkout of the mirror."""
+
+    images = StepImages()
 
 
 def shown(*statuses: StepStatus, title: str = "slow", output: str = "") -> VerificationChanged:
@@ -394,6 +405,21 @@ async def test_a_base_git_cannot_find_is_reported() -> None:
         AgentExited(agent_id="set-slow", reason="crashed"),
     ]
     assert (steps.runs, tree.snapshots) == ([], [])
+
+
+async def test_a_run_whose_steps_are_refused_checks_a_snapshot_and_reports_its_failed_drop() -> (
+    None
+):
+    tree = FakeTree()
+    tree.failures["drop"] = TreeFailed("busy")
+    runs = RefusedRuns(Steps(), tree=tree)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert (tree.snapshots, tree.dropped) == (["base"], ["/work/review-base"])
+    message = "The snapshot at /work/review-base couldn't be removed and is left over: busy"
+    assert ErrorOccurred(code=GIT_FAILED, message=message) in runs.events
+    assert runs.checkouts.made == []
 
 
 async def test_a_set_there_is_no_run_of_runs_nothing() -> None:

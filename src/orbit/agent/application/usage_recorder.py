@@ -6,7 +6,7 @@ from collections.abc import Callable
 from orbit.agent.application.failures import outcome
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.lanes import Background
-from orbit.agent.application.ports import AgentLaunch, Publish, StoreFailed, UsageLedger
+from orbit.agent.application.ports import LaunchPlan, Publish, StoreFailed, UsageLedger
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.usage_totals import UsageRow, counted
@@ -37,7 +37,7 @@ class UsageRecorder:
         self._writing = asyncio.Lock()  # Writes the rows once at a time, a retry's included.
         self.recorded: Callable[[], None] = _unheard
 
-    def record(self, workspace_id: str, session_id: str, launch: AgentLaunch, usage: Usage) -> None:
+    def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
         """Record ``usage``, a finished turn's, in the session ``session_id`` of the workspace
         ``workspace_id``, by the agent ``launch`` started, in its role and on its model."""
         if self._ledger is None:

@@ -60,9 +60,7 @@ the paths `choose_state_binds` gives (see [An identity's runtime state](identity
   planner's note names each file as `.orbit/uploads/…`, never through the link. The place also
   says where the run reads it: the folder's own path in your checkout, as the run's checkout,
   made from the mirror, never has the uploads, which git ignores; the planner, whose turns run
-  in containers, reads it at the bind's target instead. Whether they do is the desk's
-  `AgentDesk.is_turn_contained`, the rule `enter_container` follows too, so the prompt names the
-  bind's target only for a turn in a container. So the planner's prompt names each file
+  in containers, reads it at the bind's target instead. So the planner's prompt names each file
   a message carries under `/work/.orbit-uploads`,
   `Attached: /work/.orbit-uploads/2026-12-14-spec.md (text)`, rather than `.orbit/uploads/…`.
 - A run with no checkout gets a workroom: a new, empty directory among the workspace's

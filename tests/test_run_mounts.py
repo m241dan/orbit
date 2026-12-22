@@ -27,7 +27,7 @@ from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
-from tests.agent_fakes import NO_MOUNTS, FakeTempDirs, FakeTree, desk_for
+from tests.agent_fakes import FakeTree, desk_for
 from tests.git_repo import git
 from tests.habitat_fakes import FakeCheckouts, uploads_at
 
@@ -52,7 +52,6 @@ class Habitats:
         self.mirror = str(mirror.path)
         self.uploads = str(repo / ".orbit" / "uploads")
         self.checkouts_dir = state / "checkouts" / "ws1"
-        self.temp_dirs = FakeTempDirs()
         self.events: list[Event] = []
         self.contracts = state / "contracts"
         mounts = RunMounts(
@@ -62,9 +61,7 @@ class Habitats:
             lambda: make_uploads(str(repo)),
             ContractFiles(self.contracts).write,
         )
-        self.desk = desk_for(
-            self.publish, tree=tree, root=str(repo), temp_dirs=self.temp_dirs, mounts=mounts
-        )
+        self.desk = desk_for(self.publish, tree=tree, root=str(repo), mounts=mounts)
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -170,7 +167,6 @@ async def test_a_run_in_none_works_in_an_empty_workroom_among_the_checkouts_boun
         Path(path, "notes.md").write_text("draft\n")
     assert NO_CHECKOUT_WORKDIR == "/work"
     assert not Path(path).exists()
-    assert habitats.temp_dirs.made == []
 
 
 async def test_a_contained_planner_with_no_checkout_is_accepted_by_the_runner(
@@ -420,11 +416,3 @@ async def test_a_run_with_no_checkout_binds_no_uploads_it_cant_find() -> None:
     async with place_for("none", desk, mounts_for="conversational-planner") as place:
         assert place.binds == (BindMount(place.root, NO_CHECKOUT_WORKDIR, "writable"),)
         assert place.uploads is None
-
-
-async def test_without_mounts_a_place_is_the_directory_with_no_binds() -> None:
-    desk = desk_for(
-        Faked(FakeCheckouts()).publish, tree=FakeTree(), root="/src/app", mounts=NO_MOUNTS
-    )
-    async with place_for("checkout", desk) as place:
-        assert place == RunPlace("/src/app", "/src/app", ())

@@ -109,8 +109,8 @@ def mark_orbit_tool(event: Event, names: OrbitToolNames) -> Event:
             return event
 
 
-def mark_container(event: Event, container: AgentContainer | None) -> Event:
-    """``event``, a turn's start marked with the ``container`` the turn runs in, if any."""
-    if container is None or not isinstance(event, TurnStarted):
+def mark_container(event: Event, container: AgentContainer) -> Event:
+    """``event``, a turn's start marked with the ``container`` the turn runs in."""
+    if not isinstance(event, TurnStarted):
         return event
     return event.model_copy(update={"container": container})

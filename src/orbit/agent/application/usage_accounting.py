@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from orbit.agent.application.ports import AgentLaunch, Publish
+from orbit.agent.application.ports import LaunchPlan, Publish
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.protocol import Event, TurnFinished, Usage
 
@@ -22,14 +22,14 @@ class Spending(Protocol):
 class Launches(Protocol):
     """The agent desk, as accounting asks how an agent was launched."""
 
-    def launched(self, agent_id: str | None) -> AgentLaunch | None: ...
+    def launched(self, agent_id: str | None) -> LaunchPlan | None: ...
 
 
 class Recording(Protocol):
     """What records each turn's usage, as a ``UsageRecorder`` does."""
 
     def record(
-        self, workspace_id: str, session_id: str, launch: AgentLaunch, usage: Usage
+        self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage
     ) -> None: ...
 
 

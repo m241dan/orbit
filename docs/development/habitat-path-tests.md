@@ -67,18 +67,16 @@ of a `LocalRuntime` at a run site, from the image of a habitat proven from the t
 the test's `habitat_checkouts` if it gives them. A test that starts an `AgentRun` itself gives
 it a place, `RUN_PLACE` or one of its own, as the lanes do, so its turn runs in a container.
 
-Orbit never builds a workspace whose agents work outside containers, and three options name
-the shapes the tests of the code that still serves them build:
+Orbit never builds a workspace whose agents work outside containers, and has no code that runs
+a turn in a directory on the machine, so the factories build two shapes only: a repository's,
+and, with `tree=NO_TREE`, a plain directory's, with neither tree nor habitat checkouts, and so
+no mounts, gateway or containers. Every turn there is refused with
+`Orbit runs agents only in git repositories; run git init here.` before an agent starts,
+whichever way it's asked for: `tests/test_plain_directory_doors.py` covers the planner's turns
+that carry on its work, deliver a consultation and take a pair's text, and
+`tests/test_role_workspace.py` every role workspace.
 
-- `tree=NO_TREE`: habitat checkouts and no tree, so nothing houses the agents, and they work in
-  directories on the machine (the workspace's root, `FakeTempDirs`, `FakeCopies`);
-- `mounts=NO_MOUNTS`: a tree and no mounts, gateway or containers, so a role's workspace is a
-  directory: the coder's tree, a snapshot of it, the root, a temporary directory or a copy;
-- `containers=None`: mounts and no containers, so a turn works in its checkouts on the machine.
-
-A host a test gives habitats and no `habitat_runtime` has no run site, so its turns run
-uncontained too: the test of a run pausing for the habitat without a builder builds one. A test
-that needs a repository's habitat unproven gives its host a runtime whose builds fail
+A test that needs a repository's habitat unproven gives its host a runtime whose builds fail
 (`FakeBuildRuntime` with a build failure) and a builder that gives up, so its agents are housed
 as any other's.
 

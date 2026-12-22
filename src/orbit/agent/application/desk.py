@@ -38,6 +38,7 @@ from orbit.agent.application.ports import (
     Copies,
     FileNames,
     HostFailed,
+    LaunchPlan,
     PdfReader,
     PlannerRoleReader,
     Publish,
@@ -46,7 +47,6 @@ from orbit.agent.application.ports import (
     Reply,
     RuntimeFailed,
     TakeProposal,
-    TempDirs,
     Tool,
     ToolListing,
     Uploads,
@@ -197,7 +197,7 @@ class Agents:
     themselves with. ``roles`` are the roles tasks can name, those named in ``personal`` defined
     whole in the user config. ``exit_grace`` is how long, in seconds, an agent may take to exit
     once its task is finished before it's stopped. ``tree`` is where they work and their work is
-    merged from; without one they work in ``root`` and nothing is committed.
+    merged from; without one, in a workspace that isn't a git repository, none of them runs.
     With ``review`` (and a tree), landed work is reviewed, and the whole codebase super reviewed,
     within ``review_limits``. ``planner_role`` reads the planner's role from the project's config
     again when the planner is reset; without it, the planner keeps its role. ``read_checks`` reads
@@ -205,10 +205,9 @@ class Agents:
     checks stay as the workspace opened with them. ``file_names`` lists the files in a
     directory, for moving a record a task names whose number another record took; without it,
     records keep the numbers tasks give them. ``root`` is the workspace's directory, the user's
-    checkout, where agents work without a tree; ``temp_dirs`` makes the empty directories
-    agents whose role works in none work in. ``pause`` times a run that a runtime's usage limit
-    or outage stopped, until it starts again. ``copies`` makes the copies agents whose role
-    works in a copy work in; without it, such a role's agents can't run. ``models`` are the
+    checkout. ``pause`` times a run that a runtime's usage limit
+    or outage stopped, until it starts again. ``copies`` lists and removes the copies an earlier
+    orbit left for the roles working in a copy; without it, none is looked for. ``models`` are the
     models each runtime takes, by its name, which agents' models resolve through; a runtime
     without them is given models as they are. ``skill_library`` holds the skills agents can be
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
@@ -229,13 +228,12 @@ class Agents:
     each call agents make. ``container_scanner`` makes the scan of a run's turn's container,
     every process in it, for telling the processes an agent left running; without it, that
     can't be told.
-    ``mounts`` make each run's workspace from checkouts of the workspace's mirror while habitats
-    are enabled; without them, runs work where their roles' workspaces say, on the host.
-    ``gateway`` is how contained runs reach orbit, through the runner's gateway, while habitats
-    are enabled; without it, there are no contained runs to reach it. ``containers`` run each
-    agent turn in a fresh container of its own while habitats are enabled; without them, turns
-    run on the host. ``pages`` fetch the pages agents ask for with ``fetch_page`` while habitats
-    are enabled; without them, no agent is answered it.
+    ``mounts`` make each run's workspace from checkouts of the workspace's mirror, ``gateway``
+    is how runs reach orbit, through the runner's gateway, and ``containers`` run each agent
+    turn in a fresh container of its own: a git repository's agents have all three with their
+    tree, and without them, in a plain directory, no run is given a place, so none starts.
+    ``pages`` fetch the pages agents ask for with ``fetch_page``; without them, no agent is
+    answered it.
     """
 
     host: AgentHost
@@ -250,7 +248,6 @@ class Agents:
     planner_role: PlannerRoleReader | None = None
     file_names: FileNames | None = None
     root: str = field(kw_only=True)
-    temp_dirs: TempDirs = field(kw_only=True)
     uploads: Uploads = field(kw_only=True)
     pdfs: PdfReader = field(kw_only=True)
     pause: LimitPause = field(default_factory=LimitPause)
@@ -405,7 +402,7 @@ class AgentDesk:
         self._spent: dict[str, Usage] = {}
         self._starting: asyncio.Task[str] | None = None  # The host's start, shared by callers.
         # How each agent running was last launched, by its id.
-        self._launches: dict[str, AgentLaunch] = {}
+        self._launches: dict[str, LaunchPlan] = {}
         # The container each agent's turn runs in, while one does, by its id.
         self._containers: dict[str, AgentContainer] = {}
         # What gives each agent its skills, its role's and its task's, and answers read_skill.
@@ -508,9 +505,10 @@ class AgentDesk:
         if starting.cancelled() or starting.exception() is None:
             await self.agents.host.stop()  # Also cleans up after a start cut short.
 
-    async def launch(self, agent: Agent, prompt: str, settings: Settings, cwd: str) -> AgentLaunch:
-        """How to start ``agent`` in its role: told ``prompt``, with ``settings`` (or its role's
-        effort, if they set none), their model resolved to the id its runtime is given, in
+    async def launch(self, agent: Agent, prompt: str, settings: Settings, cwd: str) -> LaunchPlan:
+        """How ``agent`` is to start in its role, before a container houses it: told ``prompt``,
+        with ``settings`` (or its role's effort, if they set none), their model resolved to the id
+        its runtime is given, in
         ``cwd``, in the session open, its instructions delivering the skills it's given, its
         role's and its task's, and, for the planner, followed by its depth's text.
 
@@ -522,7 +520,7 @@ class AgentDesk:
         url = await self.url()
         await self._find_pairing(agent, role)
         own = role.launch_settings(settings).model_copy(update={"model": model})
-        launch = AgentLaunch(
+        launch = LaunchPlan(
             agent,
             url,
             prompt,
@@ -564,30 +562,28 @@ class AgentDesk:
 
     @asynccontextmanager
     async def enter_container(
-        self, launch: AgentLaunch, place: RunPlace | None, turn_id: str
-    ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer | None]]:
+        self, launch: LaunchPlan, place: RunPlace, turn_id: str
+    ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
         """``launch``, for turn ``turn_id`` of its agent working in ``place``, as it runs: in a
         fresh container of its own, as :func:`enter_turn_container` starts it and removes it on
         the way out, reaching orbit through the gateway, with that container, its memory
         limit held at :attr:`container_memory` for the agent's task in the session it was
-        launched in while it lives, while there are containers to run turns in, a
-        :attr:`run_site` and a place; else on the host, as it is, and no container. The
-        container is the agent's, as :attr:`running` shows it, while the turn runs in it.
+        launched in while it lives. The container is the agent's, as :attr:`running` shows
+        it, while the turn runs in it.
 
         Raises as :func:`enter_turn_container` does.
         """
-        containment = self._find_containment(place)
-        if containment is None:
-            yield launch, None
-            return
-        containers, run_site, contained_place = containment
+        containers, run_site = self.agents.containers, self.run_site
+        # A place is made only from a repository's mounts, which Entry gives the agents with
+        # their containers, at a host that has a runtime, and so a run site.
+        assert containers is not None and run_site is not None
         agent = launch.agent
         runtime = self.agents.roles[agent.role].runtime
         memory = self.container_memory()
         hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
         launcher = self.agents.launcher(agent.role)
         site = TurnSite(containers, run_site, launcher, self.find_gateway_route, hold)
-        turn = ContainedTurn(launch, contained_place, turn_id, runtime, self.habitat_record())
+        turn = ContainedTurn(launch, place, turn_id, runtime, self.habitat_record())
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained
             self._containers[agent.id] = container
@@ -596,23 +592,7 @@ class AgentDesk:
             finally:
                 self._containers.pop(agent.id, None)
 
-    def is_turn_contained(self, place: RunPlace | None) -> bool:
-        """Whether a turn working in ``place`` runs in a container of its own, as
-        :meth:`enter_container` runs it, rather than on the host."""
-        return self._find_containment(place) is not None
-
-    def _find_containment(
-        self, place: RunPlace | None
-    ) -> tuple[TurnContainers, RunSite, RunPlace] | None:
-        """The containers a turn working in ``place`` runs in, the site they start at and that
-        place, while there are containers to run turns in, a site and a place; none when it
-        runs on the host."""
-        containers, run_site = self.agents.containers, self.run_site
-        if containers is None or run_site is None or place is None:
-            return None
-        return containers, run_site, place
-
-    def launched(self, agent_id: str | None) -> AgentLaunch | None:
+    def launched(self, agent_id: str | None) -> LaunchPlan | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""
         return None if agent_id is None else self._launches.get(agent_id)
 

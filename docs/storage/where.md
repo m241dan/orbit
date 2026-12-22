@@ -4,7 +4,6 @@ title: Where orbit keeps things
 description: Every place orbit keeps its files, from the repository and its git directory to the state and config directories.
 covers:
   - src/orbit/agent/external/directories.py
-  - src/orbit/agent/external/temp_dirs.py
   - src/orbit/agent/external/run_file.py
   - src/orbit/agent/external/kiro_agents.py
   - src/orbit/agent/external/git_mirror.py

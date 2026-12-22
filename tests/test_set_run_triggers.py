@@ -184,18 +184,19 @@ async def test_without_the_set_configured_no_set_runs() -> None:
     assert started_checkers(events) == []
 
 
-async def test_without_a_tree_no_set_runs_as_its_trigger_fires() -> None:
-    steps = Steps(True, True)
-    triggers = slow_trigger(on="task_finished", when={})
-    session, _, _ = session_for(claims_done, **with_slow(steps), triggers=triggers, tree=NO_TREE)
-    await start(session)
-    events = await asyncio.wait_for(settle(session), 10)
+async def test_in_a_plain_directory_no_set_runs_as_its_trigger_fires() -> None:
+    steps = Steps()
+    triggers = slow_trigger(on="session_started", when={})
+    session, _, _ = session_for(**with_slow(steps), triggers=triggers, tree=NO_TREE)
+    engine = session._triggers
+    assert engine is not None
+
+    assert await engine.started() == ()
     await settled()
     await session.close()
 
     assert sets_of(session) is None
-    assert started_checkers(events) == []
-    assert steps.runs == ["Lint"]
+    assert steps.runs == []
 
 
 def gated_snapshot() -> tuple[asyncio.Event, Any]:

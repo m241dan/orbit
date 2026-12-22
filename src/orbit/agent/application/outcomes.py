@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from orbit.agent.application.ports import (
     HostFailed,
     Publish,
-    TempDirFailed,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
@@ -66,10 +65,9 @@ async def tree_failed(publish: Publish, exc: TreeFailed) -> Outcome:
     return await _failed(publish, GIT_FAILED, exc)
 
 
-async def run_failed(publish: Publish, exc: HostFailed | TempDirFailed) -> Outcome:
+async def run_failed(publish: Publish, exc: HostFailed) -> Outcome:
     """A task's ending in error because its run failed with ``exc``, the host agents reach orbit
-    through not serving or its temporary directory not being made, published with
-    ``publish``."""
+    through not serving, published with ``publish``."""
     return await _failed(publish, AGENT_FAILED, exc)
 
 
@@ -101,9 +99,8 @@ async def run_task_to_end(
 ) -> Outcome:
     """How task ``task_id`` of ``tasks``, started and then ``run``, ended, recorded as its end.
     Stopped on its own, it ends as ``stop`` says; when the lane itself is stopping, it ends as
-    cancelled and the cancellation goes on. A failure of the tree, of the host agents reach orbit
-    through or of making a temporary directory for the agent is published with ``publish``;
-    anything else is a bug."""
+    cancelled and the cancellation goes on. A failure of the tree or of the host agents reach
+    orbit through is published with ``publish``; anything else is a bug."""
     default = ended("cancelled", (CANCELLED, ""))  # What the lane stopping leaves it as.
     return await see_to_end(
         tasks, task_id, default, _run_from_start(tasks, task_id, run, stop, publish)
@@ -128,5 +125,5 @@ async def _run_from_start(
         return ended("cancelled", (stop.reason, ""))
     except TreeFailed as exc:
         return await tree_failed(publish, exc)
-    except (HostFailed, TempDirFailed) as exc:
+    except HostFailed as exc:
         return await run_failed(publish, exc)

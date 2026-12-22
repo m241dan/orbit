@@ -77,6 +77,11 @@ with the new command from the next task on (see
 
 A plain directory can still be opened and browsed, but every agent and check there is refused
 with `Orbit runs agents only in git repositories; run git init here.`, as habitats work from a
-mirror of a repository; there's no `--worktree` flag any more.
+mirror of a repository; there's no `--worktree` flag any more. The refusal is made where a
+run's place is made (`place_for` and `enter_snapshot_place` in
+`orbit.agent.application.role_workspace`), so it holds for every turn, a task's, a review's and
+the planner's own, those orbit starts itself included: one that carries on the planner's work,
+delivers a consultation's answer or takes a pair's text ends the same way, in an error with
+nothing launched. Orbit has no code that runs an agent's turn in a directory on the machine.
 
 How a task's work leaves the checkout for your branch is in [How work lands](landing.md).

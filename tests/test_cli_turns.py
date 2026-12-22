@@ -15,7 +15,6 @@ from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnO
 from orbit.agent.application.tasks import make_id
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
-    UNHOUSED,
     CliCommand,
     Conversations,
     Crashed,
@@ -182,13 +181,6 @@ async def test_a_missing_cli_fails_to_start_with_the_runners_hint(tmp_path: Path
         )
     assert not isinstance(raised.value, Crashed)
     assert str(raised.value) == f"Could not start {missing!r}: no such program. {HINT}"
-
-
-async def test_a_cli_no_container_houses_is_refused_unstarted(tmp_path: Path) -> None:
-    command = CliCommand((sys.executable, "-c", "pass"), {}, str(tmp_path), HINT, process_tag="t")
-    with pytest.raises(RuntimeError) as raised:
-        await turn(command)
-    assert str(raised.value) == UNHOUSED
 
 
 async def test_a_cli_with_no_directory_to_run_in_fails_to_start_saying_so(tmp_path: Path) -> None:

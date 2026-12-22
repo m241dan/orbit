@@ -12,7 +12,7 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.external.kiro_agents import (
@@ -36,7 +36,7 @@ def acp_config(
     """The V3 config of a Kiro agent at workspace ``level``, with ``web`` access or not, on
     ``model``, whose role is granted orbit's ``tools``."""
     settings = Settings(workspace_level=level, web=web, model=model)
-    launch = AgentLaunch(
+    launch = LaunchPlan(
         AGENT,
         URL,
         "Go.",

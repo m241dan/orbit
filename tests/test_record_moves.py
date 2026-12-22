@@ -10,7 +10,6 @@ from orbit.agent.domain.records import moved_note, planner_note
 from orbit.protocol import PLANNER, AddTask, Event, Notice, RunTasks, TaskSpec, TurnEndReason
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
-    NO_TREE,
     ROLES,
     Call,
     FakeStore,
@@ -97,13 +96,6 @@ async def test_a_record_whose_number_is_free_keeps_it() -> None:
     agent, events = await run(files, WRITE, tree=FakeTree())
     assert OLD in agent.briefs[0]
     assert [e for e in events if isinstance(e, Notice)] == [Notice(message=NO_STEPS_NOTE)]
-
-
-async def test_without_a_tree_the_workspace_itself_is_listed() -> None:
-    files = Files({"/repo/docs": TAKEN})
-    agent, _ = await run(files, WRITE, root="/repo", tree=NO_TREE)
-    assert NEW in agent.briefs[0]
-    assert files.asked == ["/repo/docs"]
 
 
 async def test_a_task_naming_no_record_lists_nothing() -> None:

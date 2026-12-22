@@ -1,22 +1,18 @@
-"""Where an agent works, as its role's ``workspace`` says: the coder's tree, a fresh snapshot of
-the base commit, the user's checkout, an empty temporary directory or a fresh copy of the
-workspace, a run's own directory removed after it, however it ends. While habitats are enabled,
-each is a checkout of the workspace's mirror, or none, with the binds a container of the run
-mounts."""
+"""Where an agent works, as its role's ``workspace`` says: the coder's checkout of the workspace's
+mirror, a run's own checkout of it at a commit, or an empty workroom, with the binds a container
+of the run mounts, the run's own dropped after it, however it ends. A workspace that isn't a git
+repository has no such place, and a run there is refused."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import CoderTree, Copies, Publish, TreeFailed
-from orbit.agent.application.role_copies import fresh_copy
-from orbit.agent.application.run_mounts import MountSite, RunPlace, enter_temp_dir
-from orbit.agent.application.snapshots import snapshot_of
+from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
 from orbit.agent.domain.mounts import MountsFor, choose_mounts
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.roles import Workspace
-
-NO_COPIES = "This workspace can't make copies for a role whose workspace is copy."
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 
 @asynccontextmanager
@@ -28,79 +24,43 @@ async def place_for(
     contract: Contract | None = None,
 ) -> AsyncIterator[RunPlace]:
     """The place an agent whose role works ``where`` runs in with ``desk``'s agents, for the run
-    ``mounts_for`` says, of a paired task working to ``contract``, if given.
+    ``mounts_for`` says, of a paired task working to ``contract``, if given: the checkouts of
+    the workspace's mirror the role's mounts name, with their binds, the contract's files among
+    them, as :meth:`RunMounts.materialize` makes them, the coder's readied keeping the changes
+    left in it if ``keep``.
 
-    While habitats are enabled, it's the checkouts of the workspace's mirror the role's mounts
-    name, with their binds, the contract's files among them, as :meth:`RunMounts.materialize`
-    makes them. Otherwise it's the one
-    directory, with no binds: the coder's tree, readied for a task, keeping the changes left in
-    it if ``keep``; a fresh snapshot of the base commit, dropped on the way out; the workspace's
-    root, the user's checkout; a new empty temporary directory, removed on the way out; or a
-    fresh copy of the workspace, removed on the way out. Without a tree, the worktree and a
-    snapshot are the root, as agents work in place there.
-
-    Readying the tree, making a snapshot, a checkout or a copy raises :class:`TreeFailed` as the
-    tree, the checkouts or the copies do, as does a copy without agents that make them, and
-    making a temporary directory :class:`TempDirFailed`.
+    Readying the tree or making a checkout raises :class:`TreeFailed` as the tree or the
+    checkouts do, and so does a workspace that isn't a git repository, as
+    :func:`_find_run_home` says.
     """
-    agents = desk.agents
-    mounts, tree = agents.mounts, agents.tree
-    if mounts is None or tree is None:
-        async with _enter_directory(where, desk, keep) as path:
-            yield RunPlace(path, path, ())
-        return
-    commit = await tree.base_commit()
+    mounts, site = _find_run_home(desk)
+    commit = await site.tree.base_commit()
     chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, contract)
-    site = MountSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, keep) as place:
         yield place
 
 
 @asynccontextmanager
-async def enter_snapshot_place(
-    desk: AgentDesk, tree: CoderTree, commit: str
-) -> AsyncIterator[RunPlace]:
-    """The place an agent reviewing ``commit`` of ``tree`` runs in with ``desk``'s agents: a
-    fresh snapshot of it, dropped on the way out, with no binds; while habitats are enabled, a
-    read-only checkout of the workspace's mirror at it, as :meth:`RunMounts.materialize` makes
-    it. Making either raises :class:`TreeFailed` as the tree or the checkouts do."""
-    mounts = desk.agents.mounts
-    if mounts is None:
-        async with snapshot_of(tree, commit, desk.publish) as path:
-            yield RunPlace(path, path, ())
-        return
+async def enter_snapshot_place(desk: AgentDesk, commit: str) -> AsyncIterator[RunPlace]:
+    """The place an agent reviewing ``commit`` runs in with ``desk``'s agents: a read-only
+    checkout of the workspace's mirror at it, dropped on the way out, as
+    :meth:`RunMounts.materialize` makes it. Making it raises :class:`TreeFailed` as the
+    checkouts do, and as :func:`_find_run_home` does."""
+    mounts, site = _find_run_home(desk)
     chosen = choose_mounts("snapshot", commit, mounts.workspace_id, "other-run")
-    site = MountSite(tree, desk.publish)
     async with mounts.materialize(chosen, site, False) as place:
         yield place
 
 
-@asynccontextmanager
-async def _enter_directory(where: Workspace, desk: AgentDesk, keep: bool) -> AsyncIterator[str]:
-    """The directory an agent whose role works ``where`` runs in with ``desk``'s agents while
-    habitats are off, as :func:`place_for` says."""
+def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:
+    """What makes the places ``desk``'s agents run in, and the site they're made at: its
+    agents' mounts and their tree, which a git repository's agents have.
+
+    Raises :class:`TreeFailed`, worded as work refused in a plain directory is, without them:
+    orbit runs agents only in git repositories, so a turn no command's refusal stopped ends
+    there, unstarted.
+    """
     agents = desk.agents
-    tree = agents.tree
-    if where == "copy":
-        async with _copy(agents.copies, desk.publish) as path:
-            yield path
-    elif where == "none":
-        async with enter_temp_dir(agents.temp_dirs) as path:
-            yield path
-    elif where == "checkout" or tree is None:
-        yield agents.root
-    elif where == "worktree":
-        yield await tree.prepare(keep)
-    else:
-        async with snapshot_of(tree, await tree.base_commit(), desk.publish) as path:
-            yield path
-
-
-@asynccontextmanager
-async def _copy(copies: Copies | None, publish: Publish) -> AsyncIterator[str]:
-    """A fresh copy from ``copies``, removed on the way out, as :func:`fresh_copy` makes it;
-    raises :class:`TreeFailed` without ``copies``."""
-    if copies is None:
-        raise TreeFailed(NO_COPIES)
-    async with fresh_copy(copies, publish) as path:
-        yield path
+    if agents.mounts is None or agents.tree is None:
+        raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
+    return agents.mounts, MountSite(agents.tree, desk.publish)

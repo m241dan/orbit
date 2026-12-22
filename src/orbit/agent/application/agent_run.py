@@ -251,7 +251,7 @@ class AgentRun:
         self._failed_state: object = None  # The tree when verification last failed.
         self._agent: Agent | None = None
         self._root = desk.agents.root
-        self._place: RunPlace | None = None  # Where it works, in a container, if it can.
+        self._place = RunPlace(self._root, self._root, ())  # Where it works, once it runs.
         # Where its steps run, chosen as it starts; none run before.
         self._image: StepImage = StepsRefused(NOT_READY_MESSAGE)
         self._tools: dict[str, Tool] = {
@@ -293,12 +293,13 @@ class AgentRun:
         before: object,
         root: str,
         within: Span | None = None,
-        place: RunPlace | None = None,
+        *,
+        place: RunPlace,
     ) -> Outcome:
         """Launch the agent in ``root`` and see the task through; ``before`` is the tree's
         state there beforehand, and ``within``, if given, the span the agent's process is traced
-        under. Given its ``place``, the agent runs in a container of its own while the desk runs
-        turns in containers, as :meth:`AgentDesk.enter_container` says."""
+        under. The agent runs in a container of its own, working in ``place``, as
+        :meth:`AgentDesk.enter_container` says."""
         self._place = place
         if within is not None:
             self._within = within
@@ -310,7 +311,7 @@ class AgentRun:
         self._root = root
         if self._verifier is not None:
             # A paired task's steps read its contract where its agent does.
-            binds = () if place is None else find_contract_binds(place.binds)
+            binds = find_contract_binds(place.binds)
             self._image = add_step_binds(self._verifier.images.choose_image(), binds)
         with self._hold_image():
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
@@ -414,9 +415,9 @@ class AgentRun:
     async def _follow(self) -> AgentExitReason:
         """Launch the agent's process and publish what it does, traced, each event under its
         turn's span, or its process's outside a turn, each call to Orbit's tools marked as one,
-        until it ends; returns how it exited, unless that's by raising. In a container of its
-        own, its turn's start is marked with it, check reuse scans it, and it's removed once the
-        process ends, however it ends."""
+        until it ends; returns how it exited, unless that's by raising. It runs in a container
+        of its own: its turn's start is marked with it, check reuse scans it, and it's removed
+        once the process ends, however it ends."""
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
@@ -424,15 +425,14 @@ class AgentRun:
             contained,
             container,
         ):
-            if container is not None:
-                self.start_turn(container.container_id)
+            self.start_turn(container.container_id)
             return await self._follow_launched(contained, container)
 
     async def _follow_launched(
-        self, launch: AgentLaunch, container: AgentContainer | None
+        self, launch: AgentLaunch, container: AgentContainer
     ) -> AgentExitReason:
-        """Run ``launch``'s agent, in ``container`` if it runs in one, and publish what it does
-        as :meth:`_follow` says; returns how it exited, unless that's by raising."""
+        """Run ``launch``'s agent, in ``container``, and publish what it does as
+        :meth:`_follow` says; returns how it exited, unless that's by raising."""
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
             async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):

@@ -485,19 +485,6 @@ async def test_a_need_that_breaks_the_rules_is_refused_and_one_after_it_too() ->
     await rig.session.close()
 
 
-async def test_without_a_builder_the_run_still_pauses_for_the_habitat() -> None:
-    prompts: list[str] = []
-    rig = hosting(asks(prompts), habitat_runtime=None, store=proven_store())
-    await built(rig.session)
-    await send(rig.session, AddTask(task=CODEC))
-    await send(rig.session, RunTasks())
-    await eventually(lambda: turns_of(rig.session).paused is not None)
-
-    assert builder_tasks(rig.session) == []
-    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
-    await rig.session.close()
-
-
 async def test_a_restart_with_a_task_waiting_for_the_habitat_is_paused_again() -> None:
     rig = await paused_rig()
     await rig.session.close()

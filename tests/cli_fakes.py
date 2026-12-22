@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.api import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
-from orbit.agent.application.ports import AgentLaunch, Spawner
+from orbit.agent.application.ports import AgentLaunch, ContainerPlace, Spawner
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
@@ -150,8 +150,10 @@ AGENT_LAUNCH = AgentLaunch(
     (),
     "w",
     process_tag=make_id(),
+    place=ContainerPlace("container-1", "/work"),
 )
-"""A launch whose environment shows what the agents a runner the CLI built runs are given."""
+"""A launch, housed in a container, as orbit starts every turn, whose environment shows what the
+agents a runner the CLI built runs are given."""
 
 
 @pytest.fixture

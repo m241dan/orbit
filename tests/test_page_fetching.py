@@ -16,7 +16,7 @@ from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.pypdf_reader import PypdfReader
 from orbit.protocol import CODER, Event, Settings
 from orbit.tracing import AttributeKey, SpanEventName, use_span
-from tests.agent_fakes import ROLES, FakeHost, FakeTempDirs
+from tests.agent_fakes import ROLES, FakeHost
 from tests.telemetry_helpers import Traced
 
 PAGE = FetchedPage("https://example.com/", "# Hello", 7, cut=False)
@@ -116,7 +116,6 @@ def desk_fetching(tmp_path: Path, pages: PageFetching | None) -> AgentDesk:
         iter(f"token-{number}" for number in range(1, 100)).__next__,
         ROLES,
         root=str(tmp_path),
-        temp_dirs=FakeTempDirs(),
         uploads=FileUploads(str(tmp_path)),
         pdfs=PypdfReader(),
         pages=pages,

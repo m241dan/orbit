@@ -31,7 +31,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
-from orbit.agent.external.cli_turns import UNHOUSED, Crashed
+from orbit.agent.external.cli_turns import Crashed
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.kiro_acp_runner import (
     ACP_ARGS,
@@ -320,15 +320,6 @@ async def test_kiro_carries_its_launchs_process_tag(tmp_path: Path) -> None:
     assert call["tags"][-1] == "tag-9"
 
 
-async def test_a_launch_no_container_houses_is_refused_leaving_no_config(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
-    with pytest.raises(RuntimeError, match=f"^{re.escape(UNHOUSED)}$"):
-        await run_agent(runner, replace(launch_of(CODER), place=None))
-
-    assert configs(tmp_path) == []
-    assert not Path(f"{scenario}.calls").exists()
-
-
 async def test_orbits_tool_calls_come_through_as_starts_and_finishes(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, transcript="orbit-tools.jsonl")
     events = await run_agent(runner, launch_of(CODER))
@@ -341,16 +332,6 @@ async def test_orbits_tool_calls_come_through_as_starts_and_finishes(tmp_path: P
     ]
     assert {event.call_id for event in started} <= calls_finished(events)
     assert {event.model_dump()["agent_id"] for event in events} == {"agent-3"}
-
-
-async def test_a_config_that_cant_be_written_fails_the_turn_saying_so(tmp_path: Path) -> None:
-    blocked = tmp_path / "blocked"
-    blocked.write_text("")
-    runner = KiroAcpRunner(
-        command=("kiro-cli",), files=KiroAgentFiles(blocked), spawner=HereSpawner()
-    )
-    with pytest.raises(RuntimeError, match="Couldn't write the agent's Kiro config"):
-        await run_agent(runner, replace(launch_of(CODER), place=None))
 
 
 async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_tools_image_hint(
