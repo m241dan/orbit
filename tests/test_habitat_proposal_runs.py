@@ -165,7 +165,8 @@ async def started(
 ) -> tuple[AgentRun, asyncio.Task[Outcome]]:
     """A builder's run, taking proposals with ``take`` and timing out after
     ``timeout_minutes``, whose agent has fetched its task and is working on it; the run
-    publishes to ``publish``."""
+    publishes to ``publish``. The agent works until it's stopped, so it's given only a moment
+    to exit."""
     fetched = asyncio.Event()
 
     async def works(call: Call) -> TurnEndReason:
@@ -175,7 +176,8 @@ async def started(
         raise AssertionError("unreachable")
 
     builder = ROLES[HABITAT_BUILDER].model_copy(update={"timeout_minutes": timeout_minutes})
-    desk, _ = build_desk(publish, works, roles={**ROLES, HABITAT_BUILDER: builder})
+    roles = {**ROLES, HABITAT_BUILDER: builder}
+    desk, _ = build_desk(publish, works, roles=roles, exit_grace=0.01)
     desk.take_proposal = take
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))

@@ -473,7 +473,7 @@ async def test_an_agent_that_lingers_after_finishing_is_stopped() -> None:
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
-    session, host, _ = session_for(lingers)
+    session, host, _ = session_for(lingers, exit_grace=0.01)
     events = await asyncio.wait_for(run(session), 5)
     assert AgentExited(agent_id="agent-1", reason="killed") in events
     assert [t.status for t in board(events)] == ["completed"]

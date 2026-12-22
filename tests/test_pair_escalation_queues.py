@@ -54,6 +54,8 @@ from tests.pair_fakes import (
 from tests.waiting import eventually
 
 BOTH = EscalationEnds("given_up", "given_up")
+BRIEF_GRACE = 0.01
+"""How long, in seconds, an agent that works on until it's stopped is given to exit."""
 WITHOUT_PEER_TOOLS = {
     **ROLES,
     CODER: with_orbit_tools(
@@ -128,7 +130,7 @@ async def test_an_escalation_gives_up_a_running_side_and_a_fix_waiting_in_the_ot
     store, replies, started = FakePairStore(), list[Reply](), asyncio.Event()
     api_store, client_store = FakeStore(), FakeStore()
     one = Limits(contract_revisions=1)
-    api = side("api", limits=one, store=api_store)
+    api = side("api", limits=one, store=api_store, exit_grace=BRIEF_GRACE)
     client = side("client", store=client_store)
     api.launcher.planner_turns = [proposes([]), revises(replies, store)]
     api.launcher.scripts = [holds(started)]
@@ -161,7 +163,7 @@ async def test_an_escalation_stops_a_coder_on_a_side_with_no_pairing_before_its_
 ):
     store, replies, started = FakePairStore(), list[Reply](), asyncio.Event()
     one = Limits(contract_revisions=1)
-    api = side("api", limits=one, roles=WITHOUT_PEER_TOOLS)
+    api = side("api", limits=one, roles=WITHOUT_PEER_TOOLS, exit_grace=BRIEF_GRACE)
     api.launcher.planner_turns = [proposes([]), revises(replies, store)]
     api.launcher.scripts = [gated(started)]
     paired = await pairing(api=api, store=store)

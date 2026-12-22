@@ -80,6 +80,8 @@ V2: dict[str, Any] = {
 V3: dict[str, Any] = {"text": "GET /items returns a page of 50."}
 V4: dict[str, Any] = {"text": "GET /items returns a page of 20."}
 BOTH = EscalationEnds("given_up", "given_up")
+BRIEF_GRACE = 0.01
+"""How long, in seconds, an agent that works on until it's stopped is given to exit."""
 
 
 @dataclass
@@ -216,15 +218,18 @@ class Revising:
 async def revising(
     *later: tuple[dict[str, Any], ...],
     provider: Callable[[Played, Stages], Script] = provides,
+    **options: Any,
 ) -> Revising:
     """``api``'s planner proposing a pair to ``client``, its coder playing ``provider``, the
     consumer's coder asking for a change once both coders have their tasks, and the planner
     revising the contract to :data:`V2` in the turn the request starts; then, for each of
     ``later``, a turn revising it to each contract there, as the user asks; returned once both
-    coders have seen the first revision."""
+    coders have seen the first revision. The ``options`` go to both
+    sides."""
     stages, store = Stages(), FakePairStore()
     api_store, client_store = FakeStore(), FakeStore()
-    api, client = side("api", store=api_store), side("client", store=client_store)
+    api = side("api", store=api_store, **options)
+    client = side("client", store=client_store, **options)
     planner = Planner([], [], api.launcher, store)
     api.launcher.planner_turns = [
         proposes([]),
@@ -320,7 +325,7 @@ async def escalating() -> Revising:
     """A pair revised to :data:`V2` as its consumer asked, then, as the user asks, to
     :data:`V3`, then twice more, the first escalating it; returned once both sides' tasks are
     given up."""
-    run = await revising((V3, V4, V4))
+    run = await revising((V3, V4, V4), exit_grace=BRIEF_GRACE)
     paired = run.paired
     await say(paired.api_connection, "again", SendMessage(agent=PLANNER, text="Revise it."))
     await eventually(lambda: len(run.revised) == 4, timeout=WAIT)
@@ -443,8 +448,14 @@ async def test_a_side_orbit_is_verifying_as_the_pair_escalates_finishes_its_veri
     asked, revised = asyncio.Event(), list[Reply]()
     store = FakePairStore()
     one, api_store = Limits(contract_revisions=1), FakeStore()
-    api = side("api", limits=one, verification=verified(steps), store=api_store)
-    client = side("client", limits=one)
+    api = side(
+        "api",
+        limits=one,
+        verification=verified(steps),
+        store=api_store,
+        exit_grace=BRIEF_GRACE,
+    )
+    client = side("client", limits=one, exit_grace=BRIEF_GRACE)
     api_played, client_played = Played([]), Played([])
     api.launcher.scripts = [claims_done_then_holds(api_played, asked)]
     client.launcher.scripts = [asks_then_holds(client_played, asked, steps)]

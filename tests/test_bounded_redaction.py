@@ -282,8 +282,20 @@ _PROPERTY_SECRETS = {
     "babababa": "shifted",
     "Bearer s3cret-tok": "header",
 }
-_RUNS = st.tuples(st.sampled_from(_PIECES), st.integers(1, 30)).map(lambda run: run[0] * run[1])
-_SIDES = st.lists(_RUNS, min_size=50, max_size=200).map("".join)
+
+
+def _joined_runs(drawn: bytes) -> str:
+    """The runs ``drawn`` names, joined: each pair of bytes picks a piece and how many times,
+    from 1 to 30, it repeats."""
+    return "".join(
+        _PIECES[piece % len(_PIECES)] * (count % 30 + 1)
+        for piece, count in zip(drawn[::2], drawn[1::2], strict=False)
+    )
+
+
+# From 50 to 200 runs a side, drawn as bytes, which Hypothesis generates far faster than a list
+# of tuples; an odd byte at the end names no run.
+_SIDES = st.binary(min_size=100, max_size=401).map(_joined_runs)
 
 
 @_PROPERTY_SETTINGS

@@ -473,6 +473,9 @@ def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: i
 _WORDS = st.text(alphabet="ab0-_=:,./ host", max_size=8)
 """Short strings, among them option-like and separator-holding ones."""
 
+_NAMES = st.text(alphabet="ab0-_=:,./ host", min_size=1, max_size=8)
+"""Such strings of at least one character, as an accepted image or name has."""
+
 _MODES: st.SearchStrategy[MountMode] = st.sampled_from(["read-only", "writable", "overlay"])
 """Every mount mode."""
 
@@ -486,13 +489,13 @@ _BINDS = st.builds(
 
 _SPECS = st.builds(
     ContainerSpec,
-    image=_WORDS,
+    image=_NAMES,
     user=_WORDS,
     binds=st.lists(_BINDS, max_size=3).map(tuple),
-    env=st.dictionaries(_WORDS, _WORDS, max_size=3),
+    env=st.dictionaries(_NAMES, _WORDS, max_size=3),
     network=st.just("none") | st.builds(RunNetwork, st.sampled_from(["w1", "host", "-x"])),
     memory=st.none() | st.integers(min_value=1, max_value=1 << 20).map(convert_megabytes),
-    labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
+    labels=st.dictionaries(_NAMES, _WORDS, max_size=3),
     identity=st.sampled_from(["image", "mapped"]),
 )
 """Container specs, many of which the runner accepts."""

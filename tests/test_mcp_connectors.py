@@ -8,6 +8,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from orbit.agent.application.ports import (
     UpstreamSession,
 )
 from orbit.agent.domain.mcp_servers import McpServer
-from orbit.agent.external import mcp_client
+from orbit.agent.external import mcp_client, mcp_stdio
 from orbit.agent.external.mcp_connectors import TransportConnector
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector
@@ -41,6 +42,15 @@ def stand_in(*mode: str, timeout: int = 300) -> McpServer:
     """The stand-in server, run by this Python, in ``mode`` if given, each request waiting at
     most ``timeout`` seconds."""
     return McpServer(command=(sys.executable, "-I", STAND_IN, *mode), timeout_seconds=timeout)
+
+
+@pytest.fixture
+def brief_exit_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server whose connection dropped is given a tenth of a second to stop serving: for the
+    tests whose server stays up, which wait the whole grace out whatever it is."""
+    grace = timedelta(seconds=0.1)
+    monkeypatch.setattr(mcp_client, "EXIT_GRACE", grace)
+    monkeypatch.setattr(mcp_stdio, "EXIT_GRACE", grace)
 
 
 def stdio_connector() -> StdioConnector:
@@ -239,6 +249,7 @@ async def test_a_server_that_crashes_on_a_call_says_how(tmp_path: Path) -> None:
         await session.close()
 
 
+@pytest.mark.usefixtures("brief_exit_grace")
 async def test_a_server_that_hangs_up_before_starting_dropped_the_connection(
     tmp_path: Path,
 ) -> None:
@@ -246,6 +257,7 @@ async def test_a_server_that_hangs_up_before_starting_dropped_the_connection(
         await open_stand_in(stand_in("hang-up"), tmp_path)
 
 
+@pytest.mark.usefixtures("brief_exit_grace")
 async def test_a_server_that_hangs_up_on_a_call_dropped_the_connection(tmp_path: Path) -> None:
     session = await open_stand_in(stand_in(), tmp_path)
     try:
@@ -391,6 +403,7 @@ async def test_a_failed_tls_handshake_fails_the_connection() -> None:
             await open_http(McpServer(url=url))
 
 
+@pytest.mark.usefixtures("brief_exit_grace")
 async def test_a_server_that_stops_fails_the_calls_after() -> None:
     async with served(HttpStandIn()) as http:
         session = await open_http(McpServer(url=http.url))

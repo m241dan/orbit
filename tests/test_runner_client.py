@@ -776,6 +776,10 @@ FLOODS = 64
 """How many frames of ``FLOOD`` it sends: far more than the client's bound and the socket's
 buffers hold together."""
 
+HELD_BACK = 0.2
+"""How long, in seconds, a flood is watched to see it held back: several times what sending it
+all takes when the caller reads."""
+
 
 class Flooding:
     """A stand-in runner's progress sending ``FLOODS`` frames of ``FLOOD`` to its client."""
@@ -834,7 +838,7 @@ async def test_output_the_caller_doesnt_read_holds_the_runner_back(tmp_path: Pat
         RunnerClient(socket_path).spawn("own", ["yes"], "/", {}) as process,
     ):
         await eventually(lambda: flood.sent > 0, timeout=WAIT)
-        await never_awaited(flood.is_done, window=0.5)
+        await never_awaited(flood.is_done, window=HELD_BACK)
         assert process.stdout is not None
         output = await asyncio.wait_for(process.stdout.read(), WAIT)
         status = await asyncio.wait_for(process.wait(), WAIT)
@@ -851,7 +855,7 @@ async def test_stderr_the_caller_doesnt_read_holds_the_runner_back(tmp_path: Pat
         RunnerClient(socket_path).spawn("own", ["yes"], "/", {}) as process,
     ):
         await eventually(lambda: flood.sent > 0, timeout=WAIT)
-        await never_awaited(flood.is_done, window=0.5)
+        await never_awaited(flood.is_done, window=HELD_BACK)
         assert process.stderr is not None
         errors = await asyncio.wait_for(process.stderr.read(), WAIT)
         status = await asyncio.wait_for(process.wait(), WAIT)
@@ -895,7 +899,7 @@ async def test_leaving_the_block_while_output_is_held_back_ends_promptly(
         async with asyncio.timeout(END_WAIT / 2):
             async with RunnerClient(socket_path).spawn("own", ["yes"], "/", {}) as process:
                 await eventually(lambda: flood.sent > 0, timeout=WAIT)
-                await never_awaited(flood.is_done, window=0.5)
+                await never_awaited(flood.is_done, window=HELD_BACK)
 
     assert process.returncode is None
 

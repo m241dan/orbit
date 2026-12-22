@@ -8,8 +8,8 @@ import pytest
 
 from orbit import __version__
 from orbit.agent.api import WorkspaceHost
+from orbit.agent.application import connection as connection_module
 from orbit.agent.application.connection import (
-    QUEUE_LIMIT,
     TOO_FAR_BEHIND,
     Answer,
     ConnectionDropped,
@@ -71,6 +71,7 @@ from tests.loop_quiet import quiet_within
 from tests.session_builders import OPEN, store_logging
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
+SMALL_LIMIT = 50  # A queue limit a test fills in a few publishes.
 
 
 async def everything(connection: SessionConnection) -> list[Event]:
@@ -190,7 +191,10 @@ async def test_a_command_before_hello_is_refused_on_that_connection_alone() -> N
     await session.close()
 
 
-async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_carry_on() -> None:
+async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_carry_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(connection_module, "QUEUE_LIMIT", SMALL_LIMIT)
     session = host_for()
     stalled = await joined(session, "stalled")
     reading = await joined(session, "reading")
@@ -202,7 +206,7 @@ async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_c
             read.append(envelope.payload)
 
     reader = asyncio.create_task(keep_reading())
-    for n in range(QUEUE_LIMIT + 1):
+    for n in range(SMALL_LIMIT + 1):
         await publish(session, Notice(message=str(n)))
         await asyncio.sleep(0)
 
@@ -211,7 +215,7 @@ async def test_a_connection_that_falls_too_far_behind_is_closed_and_the_others_c
     await publish(session, Notice(message="after"))
     await session.close()
     await reader
-    assert notices(read) == [Notice(message=str(n)) for n in range(QUEUE_LIMIT + 1)] + [
+    assert notices(read) == [Notice(message=str(n)) for n in range(SMALL_LIMIT + 1)] + [
         Notice(message="after")
     ]
     assert viewer_counts(read) == [1]
@@ -427,9 +431,12 @@ async def test_events_published_while_finding_a_snapshot_is_needed_follow_welcom
     assert LIVE in events and Snapshot in [type(e) for e in events]
 
 
-async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behind() -> None:
+async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(connection_module, "QUEUE_LIMIT", SMALL_LIMIT)
     store = store_logging(*(notice(seq, OPEN) for seq in range(10, 21)))
-    live = [Notice(message=str(n)) for n in range(QUEUE_LIMIT + 1)]
+    live = [Notice(message=str(n)) for n in range(SMALL_LIMIT + 1)]
     while_held: list[tuple[bool, int]] = []
 
     def check(connection: SessionConnection) -> None:
@@ -437,7 +444,7 @@ async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behi
 
     connection = await rejoined(store, 15, live, check)
 
-    assert while_held == [(False, QUEUE_LIMIT - 2)]  # Closed, the Welcome and Catalog unread.
+    assert while_held == [(False, SMALL_LIMIT - 2)]  # Closed, the Welcome and Catalog unread.
     with pytest.raises(ConnectionDropped, match=TOO_FAR_BEHIND):
         await everything(connection)
 
