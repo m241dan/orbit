@@ -607,14 +607,30 @@ def _web_comments(source: str, suffix: str) -> list[int]:
     ]
 
 
-def _web_scanned_sources() -> list[Path]:
-    """The web app's hand-written TypeScript, JavaScript and CSS files."""
-    return sorted(
-        path
-        for path in WEB.rglob("*")
-        if path.suffix in WEB_SCANNED_SUFFIXES
-        and not WEB_OUTPUT.intersection(path.relative_to(WEB).parts)
-    )
+def _web_files(directory: Path) -> Iterator[Path]:
+    """The files under ``directory``, at any depth, outside the web app's output directories,
+    which are never entered."""
+    for entry in directory.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            yield from () if entry.name in WEB_OUTPUT else _web_files(entry)
+        else:
+            yield entry
+
+
+def _web_scanned_sources(root: Path = WEB) -> list[Path]:
+    """The hand-written TypeScript, JavaScript and CSS files of the web app at ``root``."""
+    return sorted(path for path in _web_files(root) if path.suffix in WEB_SCANNED_SUFFIXES)
+
+
+def test_web_scanned_sources_skip_output_directories_at_any_depth(tmp_path: Path) -> None:
+    for name in ("node_modules/x.ts", "src/a/node_modules/y.ts", "dist/z.js", "src/a.ts"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    (tmp_path / "vite.config.ts").write_text("")
+    assert _web_scanned_sources(tmp_path) == [
+        tmp_path / "src" / "a.ts",
+        tmp_path / "vite.config.ts",
+    ]
 
 
 def test_no_web_source_carries_a_comment_but_a_doc_block_or_a_tool_directive() -> None:
