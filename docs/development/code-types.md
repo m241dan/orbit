@@ -116,7 +116,8 @@ shebang on line 1, an encoding line, or a tool's directive: `noqa`, `type:`, `pr
 directories, with a small scanner that skips strings, template literals (with their `${…}`) and
 regular expressions, and in `.tsx` files JSX text (an element's text between its tags and `{…}`
 children, where an apostrophe opens no string), reading the `/` of a closing tag `</b>` or a
-self-closing `/>` as the tag's own, and fails on a `//` comment or a `/* */` comment other than a `/** */` block,
+self-closing `/>` as the tag's own, and a generic's `<` (a name followed by `,`, `extends`
+or `>(`, as in `<T,>(x: T) => x`) as no tag, and fails on a `//` comment or a `/* */` comment other than a `/** */` block,
 a `/// <reference …/>`, a shebang, or a tool's directive: `biome-ignore`, `@ts-expect-error`,
 `@ts-ignore`, `@vitest-environment`, `istanbul ignore`, `v8 ignore` or `c8 ignore`. CSS has only
 `/* */` comments. Docstrings and `/** */` blocks stay; configuration files, shell scripts,

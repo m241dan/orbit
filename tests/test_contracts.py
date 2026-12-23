@@ -419,6 +419,9 @@ JSX_TEXT = re.compile(r"[^<{]*")
 """A JSX element's text up to its next tag or ``{``."""
 JSX_TAG_START = re.compile(r"[A-Za-z_$>]")
 """What follows the ``<`` of a JSX tag: its name, or the ``>`` of a fragment."""
+GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*(?:,|extends\b|>\s*\()")
+"""What follows the ``<`` of a generic's type parameters rather than a JSX tag: a name and
+then a ``,``, an ``extends``, or a ``>`` before the arrow's ``(``."""
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
 WORDS_BEFORE_EXPRESSION = frozenset(
     {
@@ -526,13 +529,22 @@ def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
     return ScriptCursor(end)
 
 
+def _opens_jsx_tag(source: str, position: int) -> bool:
+    """Whether what follows a ``<`` at ``position`` is a JSX tag's name or a fragment's ``>``,
+    not a generic's type parameters."""
+    return (
+        JSX_TAG_START.match(source, position) is not None
+        and GENERIC_START.match(source, position) is None
+    )
+
+
 def _open_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
     """Where the scanner stands after a ``<`` ending at ``end``: inside the JSX tag it opens,
     past the ``/`` of a closing tag, or past a comparison or a type's bracket."""
     match cursor.frames:
         case (*outer, ScriptFrame("element")) if source.startswith("/", end):
             return ScriptCursor(end + 1, (*outer, ScriptFrame("closing")), slash_opens_regex=False)
-    if cursor.slash_opens_regex and JSX_TAG_START.match(source, end):
+    if cursor.slash_opens_regex and _opens_jsx_tag(source, end):
         return ScriptCursor(end, (*cursor.frames, ScriptFrame("opening")), slash_opens_regex=False)
     return ScriptCursor(end, cursor.frames)
 
@@ -725,6 +737,19 @@ def test_tsx_comments_are_found_past_jsx_tags_and_text() -> None:
         "const more = x > 1; // why\n"
     )
     assert _web_comments(source, ".tsx") == [1, 2, 3, 4, 6, 7, 8, 9, 11]
+
+
+def test_tsx_generics_are_not_read_as_jsx_tags() -> None:
+    source = (
+        "const pick = <T,>(x: T) => x; // why\n"
+        "type Fn = <T>(x: T) => T; // why\n"
+        "type Props = { onChange: <K extends keyof T>(key: K) => void; // why\n"
+        "};\n"
+        "useCallback(<T,>(x: T) => x, []); // why\n"
+        "const label = <b>x</b>;\n"
+        "// why\n"
+    )
+    assert _web_comments(source, ".tsx") == [1, 2, 3, 5, 7]
 
 
 def test_css_comments_are_found_but_not_inside_strings() -> None:
