@@ -1,6 +1,3 @@
-"""The control planes ``orbit-tui chat --remote`` connects to by name: the user config's
-``[remotes.<name>]`` tables."""
-
 from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -9,14 +6,9 @@ from pydantic_core import PydanticCustomError
 from orbit.agent.domain.config_errors import load_section
 
 REMOTE_PATHS = ("ca", "token_file", "cert", "key")
-"""The settings of a remote that name files."""
 
 
 class RemoteSettings(BaseModel):
-    """A ``[remotes.<name>]`` table: the ``url`` of the control plane, the ``ca`` that verifies
-    it, and either the ``token_file`` to show it or the client certificate ``cert`` with its
-    ``key``, each a path or ``None``."""
-
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     url: str = Field(pattern=r"^wss?://", description="The control plane's ws:// or wss:// URL.")
@@ -40,8 +32,6 @@ class RemoteSettings(BaseModel):
 
 
 def credential_problem(remote: RemoteSettings) -> str | None:
-    """What's wrong with how ``remote`` identifies itself, if anything: a certificate without
-    its key or a key without its certificate, or both with a token file."""
     if (remote.cert is None) != (remote.key is None):
         if remote.key is None:
             return "cert needs key, the client certificate's key"
@@ -55,9 +45,5 @@ def credential_problem(remote: RemoteSettings) -> str | None:
 
 
 def load_remotes(data: dict[str, Any]) -> dict[str, RemoteSettings]:
-    """The remotes in ``data``, a user config file's contents, by name; its tables but
-    ``[remotes]`` are ignored.
-
-    Raises :class:`ConfigError` naming the key if a remote is invalid.
-    """
+    """Raises :class:`ConfigError` naming the key if a remote is invalid."""
     return load_section(data, "remotes", dict[str, RemoteSettings])

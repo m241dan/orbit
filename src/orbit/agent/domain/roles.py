@@ -1,23 +1,3 @@
-"""Roles agents work in: built-in defaults a project file can change, and the tasks orbit
-queues in them.
-
-The built-in roles aren't kept here: whoever builds them passes in the contents of their
-``roles.toml`` and the instructions it names.
-
-A role says what an agent is told about its job, the skills it gets, what it may use (its
-``[roles.<name>.tools]`` table: which of orbit's tools it may call, what it may do in its
-workspace, whether it has the web and the MCP servers it may use, whose declarations are checked
-once they're read), whether its claims of being done are verified, how long it
-may take and the runtime it runs on; whether the skills it names exist is checked once they're
-read. Its model, workspace level, web access and effort are the defaults for tasks orbit queues in
-that role; a task the user
-queues keeps its own settings, but one without an effort runs with its role's. It also says
-which lane runs it, where it works, whether you talk to it, whether its work merges and whether
-it's enabled, which are checked here role by role. Where a role works decides whether its tasks
-take a coder's slot, and the work asked of a disabled role is refused. Only the planner may set a
-depth, how deep its questions go.
-"""
-
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
@@ -68,16 +48,11 @@ from orbit.protocol import (
 from orbit.wording import join_in_words
 
 Workspace = Literal["worktree", "snapshot", "checkout", "none", "copy"]
-"""Where an agent in a role works: the coder's separate worktree, which can merge; a read-only
-snapshot of the base commit; the user's checkout, read in place; an empty temporary directory;
-or a writable copy of the base commit, set up, which never merges."""
 
 EDITING_LEVELS: frozenset[WorkspaceLevel] = frozenset({"write", "shell"})
-"""The workspace levels at which an agent can edit its workspace's files."""
 
 
 def edits_files(level: WorkspaceLevel) -> bool:
-    """Whether an agent at workspace ``level`` can edit its workspace's files."""
     return level in EDITING_LEVELS
 
 
@@ -87,23 +62,15 @@ REMOVED_FIELDS: Mapping[str, str] = {
         " config.toml."
     )
 }
-"""The fields a role no longer takes, by name, each with what a config setting it is told
-instead: a copy's time to live went with the copies kept past their conversations."""
 
 RETIRED_ROLES: Mapping[str, str] = {
     "super-reviewer": "super-reviewer is now style-reviewer, drift-reviewer and scaling-reviewer."
 }
-"""The built-in roles orbit no longer ships, by name, each with what a project file that sets
-anything under its table is told, and the roles it became."""
 
 PLAIN_NAME = re.compile(r"[A-Za-z0-9_-]+")
-"""What a lane's or a role's name is made of."""
 
 
 def check_plain(kind: str, subject: str) -> AfterValidator:
-    """The check that refuses a name unless it's a plain name, as an error of ``kind`` saying
-    that ``subject``, such as "a role's name", is one."""
-
     def check(name: str) -> str:
         if not PLAIN_NAME.fullmatch(name):
             raise PydanticCustomError(kind, f"{subject} is a plain name: letters, digits, - and _")
@@ -113,8 +80,6 @@ def check_plain(kind: str, subject: str) -> AfterValidator:
 
 
 RoleName = Annotated[str, check_plain("role_name", "a role's name")]
-"""A role's name, a plain name as a lane's is, since a role's settings are keyed by it between
-dots, as in ``roles.coder.model``."""
 
 
 class _Config(BaseModel):
@@ -122,9 +87,6 @@ class _Config(BaseModel):
 
 
 def _can_merge(fields: dict[str, Any]) -> bool:
-    """Whether a role with the validated ``fields`` can merge its work: it's verified, in a
-    worktree. A role that leaves ``merge`` out merges if it can, so an unverified one still
-    loads; a verified one that can't is refused, as its checked work would vanish."""
     verify: bool = fields["verify"]
     return verify and fields["workspace"] == "worktree"
 
@@ -134,18 +96,13 @@ _GRANTED_APART = {
     CONSULT: f"{CONSULT} comes with consults, not tools",
     FETCH_PAGE: f"{FETCH_PAGE} comes with web; leave it out of tools.",
 }
-"""Why a role's tools may not name each tool orbit grants apart from them, by the tool."""
 
 
 def _find_granted_apart(tools: tuple[str, ...]) -> str | None:
-    """Why ``tools`` may not name the first tool orbit grants apart from them, if they name
-    one."""
     return next((why for tool, why in _GRANTED_APART.items() if tool in tools), None)
 
 
 def _refuse_granted(tools: tuple[str, ...]) -> None:
-    """Raises ``ValueError`` if ``tools`` names a tool orbit grants every role, or grants through
-    another one."""
     granted = _find_granted_apart(tools)
     if granted is not None:
         raise ValueError(granted)
@@ -155,17 +112,10 @@ def _refuse_granted(tools: tuple[str, ...]) -> None:
 
 
 def _grant_table(item: object) -> object:
-    """A role's ``tools.mcp`` entry ``item`` as a table: a server's name alone is all its
-    tools."""
     return {"server": item} if isinstance(item, str) else item
 
 
 class ServerGrant(_Config):
-    """An MCP server a role's agents may use: the ``server``, by its name in ``[mcp.<name>]``,
-    and the ``tools`` of its they may call, by the server's names for them; all of them if
-    ``None``. Written back, it's the server's name alone if it allows every tool, as a file may
-    give it."""
-
     server: str
     tools: tuple[str, ...] | None = None
 
@@ -184,14 +134,9 @@ class ServerGrant(_Config):
 
 
 RoleServer = Annotated[ServerGrant, BeforeValidator(_grant_table)]
-"""A role's ``tools.mcp`` entry: a server's name, or a table of its ``server`` and ``tools``."""
 
 
 class RoleTools(_Config):
-    """What a role's agents may use: the ``orbit`` tools they may call, what they may do in their
-    ``workspace``, whether they have the ``web``, and the ``mcp`` servers they may use. Each field
-    is merged across the layers on its own, as a role's other fields are."""
-
     orbit: tuple[str, ...] = Field(
         default=(GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP),
         description="The orbit tools its agents may call.",
@@ -232,8 +177,6 @@ class RoleTools(_Config):
 DEPTH_DESCRIPTION = "Its depth: " + join_in_words(
     [f'"{depth}"' for depth in get_args(PlannerDepth)], conjunction="or"
 )
-"""What the planner's depth sets, as each place it can be set describes it, before what applies
-when it's unset."""
 
 
 class Role(_Config):
@@ -339,15 +282,10 @@ class Role(_Config):
 
     @property
     def takes_coder_slot(self) -> bool:
-        """Whether a task in this role takes one of the coders' slots a control plane shares
-        across its workspaces: it works in the coder's worktree."""
         return self.workspace == "worktree"
 
     @property
     def granted_tools(self) -> tuple[str, ...]:
-        """The orbit tools its agents may call: its tools, the draft tools when it proposes
-        tasks, ``consult`` when it consults anyone, ``fetch_page`` when it has the web, and
-        ``read_skill``, which every role has."""
         drafts = DRAFT_TOOLS if PROPOSE_TASK in self.tools.orbit else ()
         consult = (CONSULT,) if self.consults else ()
         fetch = (FETCH_PAGE,) if self.web else ()
@@ -355,33 +293,26 @@ class Role(_Config):
 
     @property
     def runs_checks(self) -> bool:
-        """Whether an agent in this role can run verification steps itself."""
         return RUN_CHECK in self.tools.orbit
 
     @property
     def proposes_tasks(self) -> bool:
-        """Whether an agent in this role proposes tasks, so it's told the skills it can give
-        them."""
         return PROPOSE_TASK in self.tools.orbit
 
     @property
     def timeout_seconds(self) -> float | None:
-        """How long an agent in this role may take, in seconds; none for no limit."""
         return None if self.timeout_minutes is None else self.timeout_minutes * 60
 
     @property
     def workspace_level(self) -> WorkspaceLevel:
-        """The workspace level its tools give its agents."""
         return self.tools.workspace
 
     @property
     def web(self) -> bool:
-        """Whether its tools give its agents web access."""
         return self.tools.web
 
     @property
     def settings(self) -> Settings:
-        """The settings of a task orbit queues in this role."""
         return Settings(
             model=self.model,
             workspace_level=self.workspace_level,
@@ -390,29 +321,21 @@ class Role(_Config):
         )
 
     def launch_settings(self, settings: Settings) -> Settings:
-        """``settings`` as an agent in this role runs with them: with the role's effort when they
-        set none."""
         return settings.model_copy(update={"effort": settings.effort or self.effort})
 
 
 ROLE_TABLES: Mapping[str, type[BaseModel]] = {"tools": RoleTools}
-"""A role's fields that are tables of their own, by name; each of their fields is merged across
-the layers, and reported, on its own."""
 
 
 def _keys_of(field: str) -> list[str]:
-    """The keys role ``field`` is set and reported under: its own, or each of its table's fields
-    under it, dotted, if it's one of :data:`ROLE_TABLES`."""
     table = ROLE_TABLES.get(field)
     return [field] if table is None else [f"{field}.{key}" for key in table.model_fields]
 
 
 ROLE_KEYS: tuple[str, ...] = tuple(key for field in Role.model_fields for key in _keys_of(field))
-"""The keys of a role's settings, in order, such as ``model`` and ``tools.workspace``."""
 
 
 def role_setting(role: Role, key: str) -> Any:
-    """The value of ``role``'s setting ``key``, one of :data:`ROLE_KEYS`."""
     value: Any = role
     for part in key.split("."):
         value = getattr(value, part)
@@ -420,9 +343,6 @@ def role_setting(role: Role, key: str) -> Any:
 
 
 def old_tools_problems(roles: Mapping[str, object]) -> list[str]:
-    """Why each role table among ``roles``, a config file's, that gives its tools the old way is
-    refused, a line per problem in order, each showing the new form: it sets ``tool_access``, or
-    ``tools`` as a list."""
     return [
         problem
         for name, fields in roles.items()
@@ -432,9 +352,6 @@ def old_tools_problems(roles: Mapping[str, object]) -> list[str]:
 
 
 def list_removed_fields(roles: Mapping[str, object]) -> list[str]:
-    """Why each role table among ``roles``, a config file's, that sets a field of
-    :data:`REMOVED_FIELDS` is refused, a line per field in order, as
-    :func:`~orbit.agent.domain.config_errors.removal_error` says."""
     return [
         removal_error(f"roles.{name}.{field}", instead)
         for name, fields in roles.items()
@@ -445,8 +362,6 @@ def list_removed_fields(roles: Mapping[str, object]) -> list[str]:
 
 
 def _old_tools(name: str, fields: Mapping[str, object]) -> Iterator[str]:
-    """Why role ``name``'s table of ``fields`` is refused for giving its tools the old way, a
-    line per problem."""
     if "tool_access" in fields:
         levels = _levels_of(fields["tool_access"])
         yield f"roles.{name}.tool_access is gone; write [roles.{name}.tools] {levels}."
@@ -457,8 +372,6 @@ def _old_tools(name: str, fields: Mapping[str, object]) -> Iterator[str]:
 
 
 def _levels_of(access: object) -> str:
-    """The ``workspace`` and ``web`` settings tool access ``access`` meant, or what they take if
-    it isn't tool access."""
     levels = levels_of_tool_access(access)
     if levels is None:
         return 'workspace = "none", "read", "write" or "shell", and web = true or false'
@@ -467,12 +380,10 @@ def _levels_of(access: object) -> str:
 
 
 def _unmet(rule: str, needs: Mapping[str, bool]) -> list[str]:
-    """``rule`` followed by each of ``needs`` that isn't met."""
     return [f"{rule} {need}" for need, met in needs.items() if not met]
 
 
 def _merge_problems(role: Role) -> list[str]:
-    """What a merging ``role`` lacks to merge: a worktree to merge from, and verified work."""
     if not role.merge:
         return []
     needs = {'workspace = "worktree"': role.workspace == "worktree", "verify = true": role.verify}
@@ -480,16 +391,12 @@ def _merge_problems(role: Role) -> list[str]:
 
 
 def _verify_problems(role: Role) -> list[str]:
-    """Why ``role``'s verified work would go nowhere, if it would: work checked but not merged
-    vanishes once it's put aside."""
     if role.verify and not role.merge:
         return ["verify = true needs merge = true"]
     return []
 
 
 def _checkout_problems(role: Role) -> list[str]:
-    """Why ``role`` can't work in the user's checkout, if it can't: at a workspace level that
-    edits files it could edit the user's tree."""
     if role.workspace == "checkout" and edits_files(role.workspace_level):
         level = role.workspace_level
         return [f'workspace = "checkout" can\'t have the workspace level "{level}"']
@@ -497,8 +404,6 @@ def _checkout_problems(role: Role) -> list[str]:
 
 
 def _conversation_problems(role: Role) -> list[str]:
-    """What a conversational ``role`` breaks: it plans rather than taking tasks, and leaves the
-    worktree and merging to the roles that do."""
     if not role.conversation:
         return []
     needs = {
@@ -511,7 +416,6 @@ def _conversation_problems(role: Role) -> list[str]:
 
 
 def _task_problems(role: Role) -> list[str]:
-    """What a task ``role`` breaks: it needs get_task to fetch its work, and consults no one."""
     if role.conversation:
         return []
     problems = (
@@ -525,12 +429,9 @@ def _task_problems(role: Role) -> list[str]:
 
 
 ONLY_THE_PLANNER = "depth applies only to the planner"
-"""Why a depth on any role but the planner is refused."""
 
 
 def find_depth_problems(roles: Mapping[str, Role]) -> list[str]:
-    """Why each of ``roles`` but the planner that sets a depth is refused, naming it: depth
-    applies only to the planner."""
     return [
         f"the role {name!r} can't set depth: {ONLY_THE_PLANNER}"
         for name, role in roles.items()
@@ -539,14 +440,10 @@ def find_depth_problems(roles: Mapping[str, Role]) -> list[str]:
 
 
 def resolve_depth(picked: PlannerDepth | None, role: Role | None) -> PlannerDepth:
-    """The depth the planner, in ``role``, if it has one, asks at: the one ``picked``, else its
-    role's, else :data:`DEFAULT_PLANNER_DEPTH`."""
     return picked or (role.depth if role else None) or DEFAULT_PLANNER_DEPTH
 
 
 def word_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
-    """What the planner is told as its depth changes from ``heard``, the one it last heard, to
-    ``depth``."""
     return (
         f"The user changed your depth from {heard} to {depth}: from now on, ask as the Depth "
         "section of your instructions says. Decisions already made stand."
@@ -554,40 +451,30 @@ def word_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
 
 
 def disabled_roles(roles: Mapping[str, Role]) -> frozenset[str]:
-    """The names of the roles among ``roles`` that are disabled, whose work is refused."""
     return frozenset(name for name, role in roles.items() if not role.enabled)
 
 
 def enabled_roles(roles: Mapping[str, Role]) -> dict[str, Role]:
-    """The roles among ``roles`` that aren't disabled, by name, in their order."""
     disabled = disabled_roles(roles)
     return {name: role for name, role in roles.items() if name not in disabled}
 
 
 def disabled_note(name: str) -> str:
-    """Why the work asked of role ``name`` is refused: it's disabled."""
     return f"{name} is disabled in this project's configuration."
 
 
 def check_enabled(roles: Mapping[str, Role], name: str) -> None:
-    """Refuse the work asked of role ``name`` if it's disabled among ``roles``; a role they
-    don't have isn't.
-
-    Raises :class:`Refused`, coded ``not_configured``, naming the role.
-    """
+    """Raises :class:`Refused`, coded ``not_configured``, if role ``name`` is disabled among
+    ``roles``; a role they don't have isn't."""
     if name in disabled_roles(roles):
         raise Refused(NOT_CONFIGURED, disabled_note(name))
 
 
 def role_task(role_name: str, role: Role, prompt: str, skills: tuple[str, ...] = ()) -> TaskSpec:
-    """A task orbit queues for ``role`` (named ``role_name``), with its settings, naming the
-    ``skills`` its agent gets beyond its role's, none unless given."""
     return TaskSpec(prompt=prompt, settings=role.settings, role=role_name, skills=skills)
 
 
 def names_file(instructions: str) -> bool:
-    """Whether a role's ``instructions``, as a file gives them, name the Markdown file whose
-    text they are: they're one line ending in ``.md``."""
     return "\n" not in instructions and instructions.endswith(".md")
 
 
@@ -596,12 +483,8 @@ class _BuiltInRoles(_Config):
 
 
 def load_built_in_roles(data: dict[str, Any]) -> dict[str, Role]:
-    """The built-in roles ``data`` (``roles.toml``'s contents) describes, in order, each told the
-    name of its Markdown file.
-
-    Raises :class:`ConfigError`, naming the role and field, if a role is invalid, or naming the
-    roles, if any built-in ones have no table or a table isn't for a built-in role.
-    """
+    """Raises :class:`ConfigError`, naming the role and field, if a role is invalid, or naming the
+    roles, if any built-in ones have no table or a table isn't for a built-in role."""
     try:
         roles = _BuiltInRoles.model_validate(data).roles
     except ValidationError as exc:
@@ -614,10 +497,7 @@ def load_built_in_roles(data: dict[str, Any]) -> dict[str, Role]:
 
 
 def built_in_roles(roles: Mapping[str, Role], instructions: Mapping[str, str]) -> dict[str, Role]:
-    """The built-in ``roles``, each told ``instructions[its name]`` instead.
-
-    Raises :class:`ConfigError`, naming them, if any have no instructions.
-    """
+    """Raises :class:`ConfigError`, naming them, if any of ``roles`` have no ``instructions``."""
     missing = [name for name in BUILT_IN_ROLE_NAMES if not instructions.get(name, "").strip()]
     if missing:
         raise ConfigError(f"no instructions for the built-in roles {missing}")
