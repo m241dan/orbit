@@ -1,6 +1,6 @@
 /**
- * What the session spent, by window, ported from `orbit_tui.view.spend`: the conversation's
- * corner, the session's total, and the breakdown by role.
+ * What the session spent, by window: the conversation's corner, the session's total, and the
+ * breakdown by role.
  */
 
 import type { Usage } from "../protocol";

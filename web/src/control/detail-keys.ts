@@ -1,6 +1,6 @@
 /**
- * The conversation's detail pane, as the TUI's `DetailPane` and the conversation's keys for it
- * work: scrolling it, copying its call, and moving between it and the conversation.
+ * The conversation's detail pane: scrolling it, copying its call, and moving between it and the
+ * conversation.
  */
 
 import type { Clipboard } from "../link/clipboard";

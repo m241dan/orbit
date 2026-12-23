@@ -122,7 +122,7 @@ test("the why modal scrolls with j/k and closes with esc, until its scroller goe
   expect(scrolled).toHaveLength(4);
 });
 
-test("y in the why modal copies why the task ended, as the TUI's, and a toast says so", async () => {
+test("y in the why modal copies why the task ended, and a toast says so", async () => {
   const { tasks, events, copied } = control();
   const why = { id: "4", status: "error", task: { prompt: "x" }, reason: "boom" } as const;
   press(tasks, { ...selected(), why }, "y");

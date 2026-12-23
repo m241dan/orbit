@@ -177,7 +177,7 @@ test("another session's agent events leave the pane as it is", () => {
   expect(lines()).toEqual(["No agents running"]);
 });
 
-test("h, j, k and l reach the pane in the TUI's order, past the verification steps", () => {
+test("h, j, k and l reach the pane, past the verification steps", () => {
   viewing();
 
   press("l", "j");

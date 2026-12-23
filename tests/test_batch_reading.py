@@ -1,4 +1,4 @@
-"""Reading a batch file and its repository list once for the CLI and the TUI: the list anchored
+"""Reading a batch file and its repository list once for the CLI and any client: the list anchored
 at the batch file's directory, its entries at the list's, and why either can't be read."""
 
 from collections.abc import Callable

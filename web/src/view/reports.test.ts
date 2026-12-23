@@ -1,4 +1,4 @@
-/** The reports as the TUI words them: rows, a report shown, the delete's confirmation, the highlight. */
+/** The reports in words: rows, a report shown, the delete's confirmation, the highlight. */
 
 import {
   confirmDeleteReport,

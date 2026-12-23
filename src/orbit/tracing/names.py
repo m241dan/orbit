@@ -193,7 +193,7 @@ class AttributeKey:
     # Paired tasks.
     PAIR_ID: Final = "orbit.pair.id"
 
-    # The TUI's actions.
+    # A frontend's actions, as orbit-tui records them.
     ACTION: Final = "orbit.action"
 
     # Orbit's own log lines, and the records sent in place of those too large to send.

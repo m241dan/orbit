@@ -1,6 +1,6 @@
 /**
- * The agents pane as the user has it, as the TUI's `AgentsPane` keeps it: the agents running,
- * whether it's active, and the agent highlighted, which stays on its agent as rows come and go.
+ * The agents pane as the user has it: the agents running, whether it's active, and the agent
+ * highlighted, which stays on its agent as rows come and go.
  */
 
 import type { EventEnvelope, RunningAgent } from "../protocol";

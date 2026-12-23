@@ -1,5 +1,5 @@
 """The compose stack in ``deploy/``: orbit, the web app, nginx and the observability backend fit
-together, reached only through nginx on loopback, the TUI joins orbit from inside its container,
+together, reached only through nginx on loopback, a client on the host joins orbit through it,
 and ``deploy/setup.sh`` makes what it needs, for podman, without putting a secret in the
 repository."""
 
@@ -477,9 +477,7 @@ def test_the_orbit_service_depends_on_the_runner_alone_which_setup_starts_first(
     assert SERVICES["orbit"]["depends_on"] == ["runner"]
 
 
-def test_the_example_config_names_this_orbit_as_a_remote_the_tui_joins_inside_its_container() -> (
-    None
-):
+def test_the_example_config_names_this_orbit_as_the_remote_local_on_loopback() -> None:
     port = ServerSettings().port
     assert load_remotes(CONFIG_EXAMPLE) == {
         "local": RemoteSettings(
@@ -493,7 +491,7 @@ def test_the_orbit_service_runs_under_an_init_that_reaps_what_its_processes_leav
     assert SERVICES["orbit"]["init"] is True
 
 
-def test_the_tui_in_the_orbit_container_draws_in_truecolor() -> None:
+def test_a_terminal_program_in_the_orbit_container_draws_in_truecolor() -> None:
     assert environment("orbit") == {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
 
 

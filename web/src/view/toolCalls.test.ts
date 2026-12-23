@@ -1,4 +1,4 @@
-/** Tool calls and requests to orbit, summed up in a line as the TUI sums them up. */
+/** Tool calls and requests to orbit, summed up in a line. */
 
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import {

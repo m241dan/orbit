@@ -1,6 +1,6 @@
 /**
- * The settings pickers, as the TUI's `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open them in
- * `orbit_tui.view.frontend`: the keys opening them, their own keys, and the command a pick sends.
+ * The settings pickers, which `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open: the keys opening
+ * them, their own keys, and the command a pick sends.
  */
 
 import type { AppEvent, AppState } from "../state/app";
@@ -11,8 +11,8 @@ import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
 /**
- * A picker's key, named as the TUI names it, the `description` the footer shows it by, and
- * whether it works while typing in the prompt, as the TUI's does where its prompt doesn't take
+ * A picker's key, named as the keys table names it, the `description` the footer shows it by,
+ * and whether it works while typing in the prompt, which it does where the prompt doesn't take
  * the key itself.
  */
 export interface PickerKey {
@@ -23,7 +23,7 @@ export interface PickerKey {
 }
 
 /**
- * The pickers' keys, in the TUI's order; while typing, `ctrl+y` is the prompt's redo and `ctrl+e`
+ * The pickers' keys, in order; while typing, `ctrl+y` is the prompt's redo and `ctrl+e`
  * moves to the line's end, so they open nothing there.
  */
 export const PICKER_KEYS: readonly PickerKey[] = [
@@ -42,7 +42,7 @@ export interface SettingsDeps {
 /**
  * Opens the settings pickers and sends what's picked through `deps`; the line under the prompt
  * changes once the control plane confirms with `SettingsChanged` or `PlannerDepthChanged`, and a
- * refusal shows in the conversation, as the TUI's does.
+ * refusal shows in the conversation.
  */
 export class SettingsControl {
   readonly #deps: SettingsDeps;

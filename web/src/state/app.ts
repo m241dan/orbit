@@ -1251,8 +1251,8 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
 
 /**
  * `state` halted, its halt's modal open on the explanation, if `envelope` says storage failed: a
- * halting error of the session viewed, or a command refused for the halt, as
- * `orbit_tui.view.router` follows them; the very same otherwise.
+ * halting error of the session viewed, or a command refused for the halt; the very same
+ * otherwise.
  */
 function followHalt(state: AppState, envelope: EventEnvelope): AppState {
   const payload = envelope.payload;
@@ -1408,7 +1408,7 @@ const IS_ACTIVE: Readonly<Partial<Record<WindowName, (state: AppState) => boolea
 
 /**
  * The window selected in `state`, if it's active, so its own keys take over from the app's
- * moving between windows and tabs, as the TUI's focused window does; none while it isn't.
+ * moving between windows and tabs; none while it isn't.
  */
 export function findActiveWindow(state: AppState): WindowName | null {
   const isActive = IS_ACTIVE[state.selected];
@@ -2360,7 +2360,7 @@ function activateIn(sessions: readonly SessionSummary[], session: string): Sessi
 
 /**
  * The offer to make the session viewed the active one, kept once `snapshot` comes while it's for
- * the session `snapshot` shows read-only; moot otherwise, as the TUI's closes.
+ * the session `snapshot` shows read-only; moot otherwise, so closed.
  */
 function keepActivation(
   activation: ActivationOffer | null,
@@ -2395,7 +2395,7 @@ function findActivation(state: AppState): ActivationOffer | null {
 
 /**
  * `state` offering to make the session a pick viewed the active one, holding it back to offer
- * again once the active session is idle, if that runs now, as the TUI's place does.
+ * again once the active session is idle, if that runs now.
  */
 function offerPicked(state: AppState): AppState {
   const activation = findActivation(state);
@@ -2405,8 +2405,7 @@ function offerPicked(state: AppState): AppState {
 
 /**
  * `state` offering again to make the session held back the active one, once the active session
- * that held it back turns idle, as `orbit_tui.view.place.Place.follow_state` does; the very same
- * otherwise.
+ * that held it back turns idle; the very same otherwise.
  */
 function followHeldBack(state: AppState): AppState {
   const { heldBack } = state;
@@ -2556,7 +2555,7 @@ function notePicker(state: AppState, note: string | null): AppState {
 
 /**
  * `state` showing the refusal `message` where it can be seen. With a workspace open, in the
- * conversation, as the TUI's does. Before one is open no conversation shows and the next Snapshot
+ * conversation. Before one is open no conversation shows and the next Snapshot
  * would replace it, so it's the note under the workspace list, or under the session picker's,
  * whichever is open; with neither open, as while an Attach awaits its answer, a warning toast,
  * which shows over whatever comes next and leaves the Attach be.
@@ -2772,7 +2771,7 @@ function clickTaskRow(state: AppState, id: string): AppState {
 
 /**
  * `state` once the row of the task `id`, or the `+ new task` row, is clicked: highlighted, and
- * opening the editor on it if the list was active, as a click on the TUI's active list does;
+ * opening the editor on it if the list was active;
  * else the list selected, activated and held with that row highlighted.
  */
 function pickTaskRow(state: AppState, id: string): AppState {

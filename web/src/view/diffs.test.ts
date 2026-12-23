@@ -1,4 +1,4 @@
-/** An editing tool's call counts the lines its diff adds and removes, as the TUI counts them. */
+/** An editing tool's call counts the lines its diff adds and removes. */
 
 import { diffChange, EDIT_SEPARATOR, fileDiff, lineChange, lineDiff } from "./diffs";
 

@@ -1,9 +1,8 @@
 /**
- * The batches' wording and rules, ported from `orbit.protocol.batches`, `orbit_tui.view.batches`,
- * the batch rows of `orbit_tui.view.workspaces` and `orbit_tui.view.batch_end`: a batch's row, its
- * page's counts and its repositories' cells, the workspaces the batches hold, which acts apply to
- * a batch, what stopping it now and deleting it ask, the batch session a repository's row opens,
- * and the toast a batch finishing shows.
+ * The batches' wording and rules: a batch's row, its page's counts and its repositories' cells,
+ * the workspaces the batches hold, which acts apply to a batch, what stopping it now and
+ * deleting it ask, the batch session a repository's row opens, and the toast a batch finishing
+ * shows.
  */
 
 import type { Attach, BatchFinished, BatchSummary, RepoProgress, StageSpec } from "../protocol";
@@ -54,7 +53,7 @@ export const STOP_NOW_YES = "stop now";
 export const DELETE_BATCH_TITLE = "Delete the batch";
 /** What `y` does in the confirmation deleting a batch. */
 export const DELETE_BATCH_YES = "delete";
-/** How long a toast shows before it goes by itself, as long as the TUI's. */
+/** How long a toast shows before it goes by itself. */
 export const TOAST_TIMEOUT_MS = 5_000;
 
 type RepoState = RepoProgress["state"];
@@ -64,7 +63,7 @@ type BatchState = BatchSummary["state"];
 export const RUNNING_STATES: readonly RepoState[] = ["running", "cloning"];
 /**
  * The repository states the batch page counts as waiting: for another session to be idle, or in
- * line; a batch's line counts only those `waiting`, as the TUI's does.
+ * line; a batch's line counts only those `waiting`.
  */
 export const WAITING_STATES: readonly RepoState[] = ["waiting", "queued"];
 /** The repository states needing attention: stuck short of a stage's goal, or failed. */
@@ -79,11 +78,11 @@ export function countRepos(batch: BatchSummary, states: readonly RepoState[]): n
 
 /**
  * The counts a batch's line gives besides those done, each with the states it counts, in order;
- * queued repositories go uncounted, as in the TUI's line.
+ * queued repositories go uncounted.
  */
 const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
   ["running", RUNNING_STATES],
-  // Only those `waiting`, not WAITING_STATES: the line leaves out queued ones, as the TUI's does.
+  // Only those `waiting`, not WAITING_STATES: the line leaves out queued ones.
   ["waiting", ["waiting"]],
   ["stuck", ["stuck"]],
   ["failed", ["failed"]],

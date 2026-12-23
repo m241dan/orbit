@@ -1,7 +1,7 @@
 /**
- * The task editor as the user has it, as the TUI's `TaskEditor` holds it: what's typed in its
- * text fields, the role and settings picked, which settings were picked in this edit, and what
- * saving it sends, or why it's refused.
+ * The task editor as the user has it: what's typed in its text fields, the role and settings
+ * picked, which settings were picked in this edit, and what saving it sends, or why it's
+ * refused.
  */
 
 import type { AddTask, AgentEntry, EditTask, Settings, TaskSpec, TaskState } from "../protocol";

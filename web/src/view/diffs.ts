@@ -1,7 +1,7 @@
 /**
- * The diff an editing tool's call makes, and how many lines it adds and removes, ported from
- * `orbit_tui.view.diffs`: lines matched as Python's `difflib.SequenceMatcher` matches them, with
- * no junk, are unchanged, and the rest of the old and new lines removed and added.
+ * The diff an editing tool's call makes, and how many lines it adds and removes: lines matched
+ * as Python's `difflib.SequenceMatcher` matches them, with no junk, are unchanged, and the rest
+ * of the old and new lines removed and added.
  */
 
 import { textLines } from "./transcript";
@@ -94,9 +94,8 @@ export function lineChange(old: string, next: string): Change {
 }
 
 /**
- * The lines of `old` and `next` marked as removed, added or unchanged, in order, as
- * `orbit_tui.view.diffs.line_diff` marks them: before each run of equal lines, the old lines
- * since the last run removed, then the new ones added.
+ * The lines of `old` and `next` marked as removed, added or unchanged, in order: before each
+ * run of equal lines, the old lines since the last run removed, then the new ones added.
  */
 export function lineDiff(old: string, next: string): string[] {
   const oldLines = textLines(old);

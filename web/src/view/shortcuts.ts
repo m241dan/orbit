@@ -8,7 +8,7 @@ export const CLOSE_SHORTCUTS_LABEL = "Close";
 
 /** What the sheet says under its title. */
 export const SHORTCUTS_NOTE =
-  "Every TUI key works here. Keys browsers keep use alt instead of ctrl.";
+  "Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.";
 
 /** The composer note's hint at the sheet: the words `before` and `after` the `key` that opens it. */
 export const SHORTCUTS_HINT = { before: "Press", key: "?", after: "for shortcuts" } as const;

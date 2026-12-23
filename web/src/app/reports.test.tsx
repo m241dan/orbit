@@ -324,7 +324,7 @@ test("n and esc keep the report asked about", () => {
   expect(listRows()).toHaveLength(3);
 });
 
-test("a refusal shows in the conversation, as the TUI's does", () => {
+test("a refusal shows in the conversation", () => {
   const socket = openListed();
   press("x");
   press("y");

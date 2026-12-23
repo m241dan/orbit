@@ -1,7 +1,6 @@
 /**
- * The explorer over the server host's directories, as `orbit_tui.view.explorer.Explorer` follows
- * it: the listing shown, the one asked for, the highlight, the field, what was refused and the
- * path typed being completed.
+ * The explorer over the server host's directories: the listing shown, the one asked for, the
+ * highlight, the field, what was refused and the path typed being completed.
  */
 
 import type { DirectoryEntry, DirectoryListing } from "../protocol";

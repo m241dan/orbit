@@ -91,7 +91,7 @@ function listDecisions(socket: Socket): CommandEnvelope["payload"][] {
     .filter((payload) => payload.type === "decide_approval" || payload.type === "decide_tool_call");
 }
 
-test("a consultation held is asked about in the TUI's words, and a allows it", () => {
+test("a consultation held is asked about in words, and a allows it", () => {
   const socket = viewing();
   receive(socket, CONSULTATION);
 
@@ -183,7 +183,7 @@ test("ToolCallDecided closes the call asked about", () => {
   expect(findModal(TOOL_CALL_TITLE)).toBeNull();
 });
 
-test("an expiry closes the call asked about, saying nothing more, as the TUI does", () => {
+test("an expiry closes the call asked about, saying nothing more", () => {
   const socket = viewing();
   receive(socket, holdCall(1));
 

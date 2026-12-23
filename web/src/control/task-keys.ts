@@ -1,7 +1,6 @@
 /**
- * The task list, as the TUI's `TaskList`, `TaskBoard` and `ReasonScreen` work: the keys it binds
- * while it's selected, what clicking and scrolling it and its rows' menus do, accepting and
- * removing tasks, and the modal saying why a task ended.
+ * The task list: the keys it binds while it's selected, what clicking and scrolling it and its
+ * rows' menus do, accepting and removing tasks, and the modal saying why a task ended.
  */
 
 import type { Clipboard } from "../link/clipboard";
@@ -29,8 +28,8 @@ export interface TaskListDeps {
 /**
  * The task list through `deps`: its keys, its rows clicked and their menus, its scrolling, and
  * the "why it ended" modal's keys, scrolling the modal through the scroller it's attached to,
- * and copying why the task ended. A refusal of what it sends shows in the conversation, as the
- * TUI shows a refusal nothing awaits.
+ * and copying why the task ended. A refusal of what it sends shows in the conversation, as any
+ * refusal nothing awaits does.
  */
 export class TaskListControl {
   readonly #dispatch: (event: AppEvent) => void;
@@ -58,8 +57,8 @@ export class TaskListControl {
   };
 
   /**
-   * Edit the task `id`, or a new task on the `+ new task` row, if the list is active, as a click
-   * on the TUI's active list does; else activate the list on that row, as a click on it does.
+   * Edit the task `id`, or a new task on the `+ new task` row, if the list is active; else
+   * activate the list on that row, as a click on it does.
    */
   readonly pick = (id: string): void => {
     this.#dispatch({ kind: "taskPicked", id });
@@ -97,7 +96,7 @@ export class TaskListControl {
 
   /**
    * Send `command`, clearing the note under the list; awaiting nothing, a refusal shows in the
-   * conversation, as the TUI's does.
+   * conversation.
    */
   #send(command: AcceptTask | RemoveTask): void {
     this.#dispatch({ kind: "taskListNoted", note: null });
@@ -151,7 +150,7 @@ export class TaskListControl {
 
   /**
    * The keys of the why modal, showing `why`: `j`/`k` and the arrows scroll it, `y` copies why its
-   * task ended, as the TUI's `ReasonScreen` does, and `esc` closes it.
+   * task ended, and `esc` closes it.
    */
   #whyKeys(why: TaskState): Binding[] {
     return [

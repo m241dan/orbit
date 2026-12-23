@@ -1,7 +1,7 @@
 /**
- * Starting a batch from files chosen in the browser, as the TUI's `Start a batch from a file…`
- * starts one from a path: which chosen file is the batch file and which its repository list, what
- * reading them gives, the entries the browser can't anchor, and the dialog's wording.
+ * Starting a batch from files chosen in the browser: which chosen file is the batch file and
+ * which its repository list, what reading them gives, the entries the browser can't anchor, and
+ * the dialog's wording.
  */
 
 import type { BatchUpdate, StartBatch } from "../protocol";

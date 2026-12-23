@@ -1,6 +1,6 @@
 /**
- * The prompt's words, as `orbit_tui.view.prompt`, `seats` and `transcript` say them:
- * whom it talks to, its title and placeholder, and the warning when that role is busy.
+ * The prompt's words: whom it talks to, its title and placeholder, and the warning when that
+ * role is busy.
  */
 
 import type { AgentEntry } from "../protocol";
@@ -44,8 +44,8 @@ export function findLabel(agents: readonly AgentEntry[], name: string): string |
 }
 
 /**
- * What the empty prompt says while it talks to the role labelled `label`, as the TUI's
- * `prompt_placeholder` says it, the session viewed read-only or not.
+ * What the empty prompt says while it talks to the role labelled `label`, whether the session
+ * viewed is read-only or not.
  */
 export function promptPlaceholder(label: string): string {
   return `Press i to talk to ${label}, esc to stop typing`;

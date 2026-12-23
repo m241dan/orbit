@@ -1,7 +1,6 @@
 /**
- * The storage halt's modal, as `orbit_tui.storage_halt.StorageHaltScreen` and
- * `orbit_tui.view.storage.StorageHalt` drive it: trying again with `ResumeStorage`, scrolling a
- * long explanation, and closing it.
+ * The storage halt's modal: trying again with `ResumeStorage`, scrolling a long explanation,
+ * and closing it.
  */
 
 import type { AppEvent } from "../state/app";

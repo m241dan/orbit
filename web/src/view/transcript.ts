@@ -1,6 +1,6 @@
 /**
- * What each piece of a conversation reads as, ported from `orbit_tui.view.transcript`: the kinds
- * entries are styled as, their text, who speaks them, and how a long prompt collapses.
+ * What each piece of a conversation reads as: the kinds entries are styled as, their text, who
+ * speaks them, and how a long prompt collapses.
  */
 
 import type {
@@ -21,7 +21,7 @@ import type { ShownStatus } from "./status";
 import { countNoun } from "./wording";
 import { ordinal } from "./workspaces";
 
-/** How an entry is styled, as the TUI's `EntryKind`. */
+/** How an entry is styled. */
 export type EntryKind =
   | "user"
   | "prompt"
@@ -99,8 +99,8 @@ export function textLines(text: string): string[] {
 }
 
 /**
- * Whether an entry of `kind` showing `text` starts collapsed, as the TUI's `starts_collapsed`: tool
- * output of several lines, being long and rarely read, or a prompt of over 15 lines.
+ * Whether an entry of `kind` showing `text` starts collapsed: tool output of several lines,
+ * being long and rarely read, or a prompt of over 15 lines.
  */
 export function startsCollapsed(kind: EntryKind, text: string): boolean {
   if (kind === "prompt") {
@@ -122,8 +122,8 @@ function hasMoreLinesThan(text: string, limit: number, from = 0): boolean {
 }
 
 /**
- * What choosing an entry does, as the TUI's `entry_action`: a tool call or request is inspected,
- * anything else is collapsed or expanded.
+ * What choosing an entry does: a tool call or request is inspected, anything else is collapsed
+ * or expanded.
  */
 export type EntryAction = "toggle" | "inspect";
 

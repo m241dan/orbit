@@ -57,7 +57,7 @@ function commands(sent: readonly Sent[]): Command[] {
   return sent.map(([command]) => command);
 }
 
-test("the keys are the TUI's, ctrl+f only while merges are held, ctrl+x not while typing", () => {
+test("the keys are listed, ctrl+f only while merges are held, ctrl+x not while typing", () => {
   const { run } = control();
   const shown = (state: AppState) =>
     run.keys(state).map(({ key, description, whileTyping }) => [key, description, whileTyping]);

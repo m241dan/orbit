@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- The web app's comments and test names, and the comments of `deploy/compose.yaml`, `pyproject.toml` and a few tests, now describe this repository's code on its own terms, where they said it did as the TUI's, which lives in orbit-tui: the orbit service's `TERM` and `COLORTERM` are for any terminal program `exec` runs, and its working directory is where an `orbit` command reads a relative path from. One string changes: the shortcut sheet says `Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.` under its title, where it said every TUI key works ([The web app's keys](web/keys.md#the-shortcut-sheet)).
 - smoke test
 - [Smoke test log line requirements](plans/00089-feature-smoke-test-log-line.md) records this smoke test.
 - A CLI turn now waits for its stderr reader to end before it finishes, rather than only cancelling it, so no reader task outlives the turn: `followed` in `orbit.agent.external.cli_turns` awaits `stop` of the reader in its `finally`. `tests/test_cli_turns.py`'s `test_a_finished_turn_has_stopped_its_stderr_reader_by_the_time_it_ends` and `test_a_turn_closed_mid_way_has_stopped_its_stderr_reader_by_the_time_it_ends` check it as the turn ends, before the CLI is stopped.

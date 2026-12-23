@@ -1,4 +1,4 @@
-/** The settings chips' and pickers' rules, as `orbit_tui.view.settings`' tests hold them. */
+/** The settings chips' and pickers' rules. */
 
 import {
   DEPTH_OPTIONS,
@@ -44,7 +44,7 @@ test("the settings chips show the model, the effort and the depth only when give
   ]);
 });
 
-test("each picker is named and keyed as the TUI binds it", () => {
+test("each picker has its name and the key that opens it", () => {
   expect(PICKER_NAMES).toEqual({
     model: "Model",
     level: "New tasks' tools",

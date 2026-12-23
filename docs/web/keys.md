@@ -271,7 +271,9 @@ pane, Task list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGro
 one column, the columns taking runs of groups in order, balanced by entry count
 (`splitShortcutColumns`), and filled from the left, so no column before a filled one is empty.
 The sheet fits the viewport: its head, the title, filter box and Close,
-stays put while its body scrolls. A test holds it to the
+stays put while its body scrolls. Under its title it says
+`Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.`
+(`SHORTCUTS_NOTE`). A test holds it to the
 table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
 opens, narrows the list to the keys whose name or description holds what's typed, whatever its
 case (`filterShortcutGroups`), and says so when none does. Its text is app state: the

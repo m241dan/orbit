@@ -1,6 +1,6 @@
 /**
- * The workspace's reports as `orbit_tui.view.reports` words them: the list's rows, a report shown,
- * and the confirmation asked before deleting one.
+ * The workspace's reports in words: the list's rows, a report shown, and the confirmation asked
+ * before deleting one.
  */
 
 import type { ReportShown, ReportSummary } from "../protocol";
@@ -8,9 +8,9 @@ import { type ConfirmNotice, noticeConfirm } from "./confirm";
 
 /** The title of the list of reports. */
 export const REPORTS_TITLE = "Reports";
-/** The list's hint, as the TUI's. */
+/** The list's hint. */
 export const REPORTS_HINT = "enter show · x delete · esc close";
-/** The hint of a report shown, as the TUI's; `esc` closes it, back to the list. */
+/** The hint of a report shown; `esc` closes it, back to the list. */
 export const REPORT_HINT = "j/k scroll · y copy · esc close";
 /** The row saying there are no reports. */
 export const NO_REPORTS_ROW = "No reports yet.";

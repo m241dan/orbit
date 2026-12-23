@@ -1,7 +1,6 @@
 /**
- * The explorer's workflow, as `orbit_tui.view.explorer.Explorer` runs it: listing the server
- * host's directories, moving in and out of them, adding one or the path or URL typed, completing
- * the path typed, and the keys it binds.
+ * The explorer's workflow: listing the server host's directories, moving in and out of them,
+ * adding one or the path or URL typed, completing the path typed, and the keys it binds.
  */
 
 import type { AppEvent, AppState } from "../state/app";

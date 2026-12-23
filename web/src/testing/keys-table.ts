@@ -1,4 +1,4 @@
-/** Reading the keys docs' tables, for the tests holding them to the TUI's and to the journeys. */
+/** Reading the keys docs' tables, for the tests holding the sheet and the journeys to them. */
 
 import { readFileSync } from "node:fs";
 

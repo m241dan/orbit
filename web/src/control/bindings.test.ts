@@ -1,4 +1,4 @@
-/** Keys named as the TUI names them, typing, and the binding a key runs among the layers. */
+/** Keys named as the keys table names them, typing, and the binding a key runs among the layers. */
 
 import { type Binding, findBinding, isTyping, nameKey, worksWhileTyping } from "./bindings";
 

@@ -493,7 +493,7 @@ test("a row clicked takes the highlight, holding the list, and a click elsewhere
   expect(taskList()?.classList).toContain("selected");
 });
 
-test("the title names the sets holding merges, and the waiting task says so, as the TUI's do", () => {
+test("the title names the sets holding merges, and the waiting task says so", () => {
   const socket = viewing();
   const state = { type: "session_state_changed", session: "s1", active: true, state: "idle" };
 

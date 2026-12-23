@@ -1,7 +1,6 @@
 /**
- * The task editor's workflow, as the TUI's `TaskEditorScreen` and `Frontend.edit_task` run it:
- * typing and picking in it, the keys it binds, and saving it, which sends `AddTask` or `EditTask`
- * unless it's refused first.
+ * The task editor's workflow: typing and picking in it, the keys it binds, and saving it, which
+ * sends `AddTask` or `EditTask` unless it's refused first.
  */
 
 import { type AppEvent, type AppState, decideEditorSave } from "../state/app";

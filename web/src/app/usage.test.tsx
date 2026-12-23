@@ -99,7 +99,7 @@ const SPENT = {
   caused_spent: { planner: { experimenter: { cost_usd: 1.1 } } },
 };
 
-test("before any usage is reported, there's no usage panel, as the TUI's stays hidden", () => {
+test("before any usage is reported, there's no usage panel", () => {
   viewing();
 
   expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();

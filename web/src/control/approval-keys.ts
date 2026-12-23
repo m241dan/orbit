@@ -1,6 +1,5 @@
 /**
- * Deciding on the consultations and agents' calls held for approval, as
- * `orbit_tui.view.approvals.ApprovalQueue` and the TUI's approval modal do: each choice's key or
+ * Deciding on the consultations and agents' calls held for approval: each choice's key or
  * button, on the card or the modal, the next one held asked about once one is decided.
  */
 

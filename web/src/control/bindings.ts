@@ -1,10 +1,10 @@
 /**
  * The keys a controller binds, which the page frame runs on the keys pressed: each key named as
- * the TUI names it, and the binding it runs, the focused window's before the app's.
+ * `docs/web/keys.md` names it, and the binding it runs, the focused window's before the app's.
  */
 
 /**
- * A key, named as the TUI names it, and what it does; `whileTyping` if it works in an input, and
+ * A key, named as the keys table names it, and what it does; `whileTyping` if it works in an input, and
  * the `description` it's known by, if it has one.
  */
 export interface Binding {
@@ -17,7 +17,7 @@ export interface Binding {
 /** The keys the app binds, the focused window's first; none while a modal asks about the link. */
 export type Layers = readonly (readonly Binding[])[];
 
-/** The TUI's names of the keys whose `KeyboardEvent.key` names them otherwise. */
+/** The keys table's names of the keys whose `KeyboardEvent.key` names them otherwise. */
 const KEY_NAMES: Readonly<Record<string, string>> = {
   Enter: "enter",
   Escape: "esc",
@@ -46,7 +46,7 @@ function isHeld(event: KeyboardEvent): boolean {
   return event.ctrlKey || event.altKey || event.metaKey;
 }
 
-/** The name of the key `key` names, as the TUI names it: `j`, `J`, `enter`, `f5`. */
+/** The name of the key `key` names, as the keys table names it: `j`, `J`, `enter`, `f5`. */
 function translateKey(key: string): string {
   const named = KEY_NAMES[key];
   if (named !== undefined) {
@@ -69,7 +69,7 @@ const MODIFIERS: readonly [string, (event: KeyboardEvent) => boolean][] = [
 ];
 
 /**
- * The key `event` is of, as the TUI names it: `j`, `J`, `enter`, `esc`, `tab`, `shift+tab`,
+ * The key `event` is of, as the keys table names it: `j`, `J`, `enter`, `esc`, `tab`, `shift+tab`,
  * `ctrl+p`, `alt+w`. A key that types a character carries `shift` in it, as `J` does; another
  * names it, as `shift+tab` does.
  */

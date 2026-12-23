@@ -1,8 +1,7 @@
 /**
- * The batch view as the user moves through it, as `orbit_tui.view.batches.BatchList` follows it:
- * the batch it shows, its filter, its highlight, the note under its list, and the confirmation it
- * asks; and
- * the dialog starting a batch from files chosen in the browser.
+ * The batch view as the user moves through it: the batch it shows, its filter, its highlight,
+ * the note under its list, and the confirmation it asks; and the dialog starting a batch from
+ * files chosen in the browser.
  */
 
 import type { BatchSummary } from "../protocol";

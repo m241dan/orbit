@@ -1,6 +1,5 @@
 /**
- * Sending commands to the control plane and following what it makes of each, as
- * `orbit_tui.view.commands.CommandDesk` does.
+ * Sending commands to the control plane and following what it makes of each.
  */
 
 import { NotConnected } from "../link/session";

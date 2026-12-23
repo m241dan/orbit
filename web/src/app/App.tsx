@@ -1424,7 +1424,7 @@ function Sidebar({
 
 /**
  * The agents running in the session viewed in `state`, moved through and cancelled by `agents`,
- * subtitled with whether its review is paused, as the TUI's pane is.
+ * subtitled with whether its review is paused.
  */
 function AgentsBox({
   state,
@@ -1752,7 +1752,7 @@ interface Controllers {
 /**
  * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
  * `state` is unless a command says where it goes; a refusal nothing awaits shows in the
- * conversation, as the TUI's does, or under the workspace list before a workspace is open.
+ * conversation, or under the workspace list before a workspace is open.
  */
 function useDesk(
   link: RefObject<Link | null>,

@@ -1,6 +1,6 @@
 /**
- * Where a list's highlight goes when its rows change, ported from
- * `orbit_tui.view.common.kept_highlight`, for the session picker, the explorer and the batches.
+ * Where a list's highlight goes when its rows change, for the session picker, the explorer and
+ * the batches.
  */
 
 /**

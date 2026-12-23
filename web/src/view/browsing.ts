@@ -1,6 +1,6 @@
 /**
- * Moving through the conversation, as the TUI's `EntryLog` does: whether it's active, the entry
- * each tab marks, and which entries are collapsed.
+ * Moving through the conversation: whether it's active, the entry each tab marks, and which
+ * entries are collapsed.
  */
 
 import { type Filed, filterTabEntries, type Thinking } from "./tabs";

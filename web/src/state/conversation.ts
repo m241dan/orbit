@@ -1,5 +1,5 @@
 /**
- * The conversation's log, ported from `orbit_tui.view.feed.ConversationFeed` for the one
+ * The conversation's log, the one
  * timeline the web app shows: its entries by id, replaced whole by each `Snapshot`'s transcript
  * and extended by the viewed session's live events, with what they need to follow its turns,
  * its calls and who runs. Times are milliseconds, as `Date.now()` gives them.
@@ -801,7 +801,7 @@ export function workingIn(conversation: Conversation): Working {
 }
 
 /**
- * Who runs in `conversation` under the tab keyed `key`, as the TUI's working row shows them:
+ * Who runs in `conversation` under the tab keyed `key`, for the working row:
  * everyone under All (`null`), else the agents whose entries go under that tab.
  */
 export function listTabWorking(conversation: Conversation, key: string | null): Working {

@@ -1,5 +1,4 @@
-"""Fakes for the CLI: the TUI it runs, the WebSocket session it connects and the runtimes it
-finds."""
+"""Fakes for the CLI: the WebSocket session it connects and the runtimes it finds."""
 
 import os
 import ssl

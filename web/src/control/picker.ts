@@ -1,6 +1,6 @@
 /**
- * The workspace picker's workflow, as `orbit_tui.view.workspace_picker.WorkspacePicker` runs it:
- * what picking or removing a row does, the keys it binds, and watching the control-plane stream.
+ * The workspace picker's workflow: what picking or removing a row does, the keys it binds, and
+ * watching the control-plane stream.
  */
 
 import { type AppEvent, type AppState, listPickerRows, type Workspace } from "../state/app";

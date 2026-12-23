@@ -1,6 +1,6 @@
 /**
- * The batch view's workflow, as `orbit_tui.view.batches.BatchList` runs it: opening a repository's
- * batch session, stopping, resuming and deleting the batch, and the keys it binds.
+ * The batch view's workflow: opening a repository's batch session, stopping, resuming and
+ * deleting the batch, and the keys it binds.
  */
 
 import type { BatchSummary, DeleteBatch, RepoProgress, ResumeBatch, StopBatch } from "../protocol";

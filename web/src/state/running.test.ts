@@ -108,7 +108,7 @@ test.each<[string, AppState, RunAction[], RunAction[]]>([
     ["run", "stopRun", "stopTurn", "reset"],
     ["stopRun", "stopTurn", "reset"],
   ],
-])("%s, the actions bound and offered are the TUI's", (_, state, bound, offered) => {
+])("%s, the actions bound and offered are those that apply", (_, state, bound, offered) => {
   expect([...findBoundActions(state)]).toEqual(bound);
   expect([...findOfferedActions(state)]).toEqual(offered);
 });
@@ -121,7 +121,7 @@ test.each<[string, MergeHold[], RunAction[], RunAction[], boolean]>([
   ["holds, only run offered", [HOLD], ["run"], ["stopTurn", "reset", "release"], false],
   ["holds, only release offered", [HOLD], ["release"], ["stopTurn", "reset", "release"], true],
 ])(
-  "with %s, the ⋯ menu lists and enables as the TUI's keys",
+  "with %s, the ⋯ menu lists and enables the actions its keys run",
   (_, holds, offered, actions, enabled) => {
     expect(listMoreActions(holds, new Set(offered))).toEqual({
       actions,

@@ -1,6 +1,6 @@
 /**
  * The right panel's rules: its tabs and the cards each shows; the verification steps and how
- * each fared, ported from `orbit_tui.view.panels`; and the holds on merges.
+ * each fared; and the holds on merges.
  */
 
 import type { MergeHold, StepState, TaskState } from "../protocol";

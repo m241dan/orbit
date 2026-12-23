@@ -1,7 +1,7 @@
 /**
- * What waits for the user's approval, and their decisions on it, as `orbit_tui.view.approvals`
- * words and queues them: consultations held past their asker's hourly limit, and agents' calls to
- * MCP tools whose servers hold them.
+ * What waits for the user's approval, and their decisions on it, worded and queued:
+ * consultations held past their asker's hourly limit, and agents' calls to MCP tools whose
+ * servers hold them.
  */
 
 import type {

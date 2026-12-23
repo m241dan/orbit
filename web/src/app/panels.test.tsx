@@ -157,7 +157,7 @@ test("with no steps configured, the verification panel says so", () => {
   expect(within(panel("Verification steps")).getByText(NO_STEPS_NOTE)).toBeTruthy();
 });
 
-test("a ReviewStatus shows as the agents pane's subtitle, as the TUI's review line does", () => {
+test("a ReviewStatus shows as the agents pane's subtitle", () => {
   const { socket } = viewing();
   const agents = panel("Agents");
   expect(agents.querySelector(".pane-subtitle")).toBeNull();

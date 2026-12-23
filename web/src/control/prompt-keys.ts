@@ -1,8 +1,7 @@
 /**
- * The prompt, as the TUI's `ChatPrompt` and `Frontend.submit` work: typing in it, jumping to it
- * and away, attaching files to it, and sending its text and files to the conversational role it
- * talks to; while the session viewed is read-only, offering to make it the active one, as the
- * TUI's `Frontend.activate` does.
+ * The prompt: typing in it, jumping to it and away, attaching files to it, and sending its text
+ * and files to the conversational role it talks to; while the session viewed is read-only,
+ * offering to make it the active one.
  */
 
 import {
@@ -114,7 +113,7 @@ export class PromptControl {
    * Do what sending the prompt in `state` does: while the session viewed is read-only, offer to
    * make it the active one; else as `promptSubmission` decides, nothing, a warning by the prompt,
    * or its message, with the files attached, sent to the role it talks to, whose lane is busy
-   * from then, as the TUI's is, until `BusyChanged` frees it or a refusal other than `busy` does.
+   * from then, until `BusyChanged` frees it or a refusal other than `busy` does.
    * The text and files stay until the prompt is accepted, and a refusal shows by the prompt.
    */
   submit(state: AppState): void {

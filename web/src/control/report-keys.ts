@@ -1,6 +1,6 @@
 /**
- * Browsing the workspace's reports, as `orbit_tui.view.reports.ReportShelf` and the TUI's
- * reports modals do: `ctrl+k` opening them, the list's keys and a report's, and what each sends.
+ * Browsing the workspace's reports: `ctrl+k` opening them, the list's keys and a report's, and
+ * what each sends.
  */
 
 import type { Clipboard } from "../link/clipboard";
@@ -33,7 +33,7 @@ export interface ReportsDeps {
 
 /**
  * Opens the workspace's reports and asks for them through `deps`, shows one, copies it and
- * deletes one once the user confirms; a refusal shows in the conversation, as the TUI's does.
+ * deletes one once the user confirms; a refusal shows in the conversation.
  */
 export class ReportsControl {
   readonly #deps: ReportsDeps;

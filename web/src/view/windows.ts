@@ -1,4 +1,4 @@
-/** Which window `h`/`j`/`k`/`l` reach from each window, as `orbit_tui.view.windows` says. */
+/** Which window `h`/`j`/`k`/`l` reach from each window. */
 
 /** A window the user can select, whose keys then work. */
 export type WindowName = "conversation" | "detail" | "prompt" | "flow" | SidebarWindow;

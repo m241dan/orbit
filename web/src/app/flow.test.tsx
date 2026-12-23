@@ -108,7 +108,7 @@ function spend(agentId: string): object {
   };
 }
 
-/** Press `key` on the page, as the TUI names it, `alt` held if `alt`. */
+/** Press `key` on the page, a letter, `alt` held if `alt`. */
 function press(key: string, alt = false): void {
   fireEvent.keyDown(document.body, { key, code: `Key${key.toUpperCase()}`, altKey: alt });
 }

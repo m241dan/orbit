@@ -1,12 +1,11 @@
 /**
  * Following what the control plane makes of the commands sent: what to do once each is accepted
- * or refused, by command id, or for only the latest of a kind where a newer one supersedes it,
- * as `orbit_tui.view.outcomes` does.
+ * or refused, by command id, or for only the latest of a kind where a newer one supersedes it.
  */
 
 import type { CommandAccepted } from "../protocol";
 
-/** What a command refused because the link is down says, as the TUI says it. */
+/** What a command refused because the link is down says. */
 export const NOT_CONNECTED = "Not connected";
 
 /** The refusal code of a command refused because the link is down. */

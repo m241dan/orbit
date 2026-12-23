@@ -1,6 +1,5 @@
 /**
- * Paging back through the session viewed, a page above the conversation at a time, as
- * `orbit_tui.view.history` does.
+ * Paging back through the session viewed, a page above the conversation at a time.
  */
 
 import type { EventEnvelope, History, HistoryPage, Snapshot } from "../protocol";

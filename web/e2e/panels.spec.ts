@@ -198,7 +198,7 @@ test("a reviewed task's Work row carries its lens strip, and the fix filed from 
   );
 });
 
-test("whether review is paused shows under the agents pane, as the TUI's subtitle", {
+test("whether review is paused shows under the agents pane", {
   tag: ["@key:enter"],
 }, async ({ page }) => {
   const plane = await viewSession(page);

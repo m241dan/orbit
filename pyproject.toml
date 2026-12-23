@@ -123,7 +123,7 @@ markers = [
 source = ["orbit"]
 branch = true
 # Python's own monitoring, which costs nothing in code coverage doesn't measure; the classic
-# tracer slowed every call, Textual's included, and so the whole run by about half.
+# tracer slowed every call, and so the whole run by about half.
 core = "sysmon"
 # Entry-point shim: `python -m orbit` just calls the Typer app tested in test_cli.
 omit = ["*/orbit/__main__.py"]
@@ -420,8 +420,8 @@ type = "forbidden"
 source_modules = ["orbit.agent.domain"]
 forbidden_modules = ["asyncio", "subprocess", "os", "pathlib", "json", "uuid", "time"]
 
-# The headless frontends run a job through a control plane from the command line: like the
-# TUI, they speak only the protocol, and only the CLI, which builds them, knows the client.
+# The headless frontends run a job through a control plane from the command line: they speak
+# only the protocol, and only the CLI, which builds them, knows the client.
 [[tool.importlinter.contracts]]
 name = "Headless frontends speak only the protocol"
 type = "forbidden"

@@ -1,7 +1,7 @@
 /**
- * Running, stopping and resetting, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `ctrl+n` and
- * `ctrl+f` do in `orbit_tui.view.frontend`: the keys bound, the buttons of the top bar and the
- * panel header, and the confirmation asked before resetting a role or releasing the merge hold.
+ * Running, stopping and resetting, with `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`: the
+ * keys bound, the buttons of the top bar and the panel header, and the confirmation asked
+ * before resetting a role or releasing the merge hold.
  */
 
 import type { CancelTurn, ReleaseHold, ResetConversation, RunTasks } from "../protocol";
@@ -12,9 +12,9 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
 /**
- * An action's key, named as the TUI names it, the `label` of its button or menu item, the
- * `description` the footer shows it by, and whether it works while typing in the prompt, as the
- * TUI's does where its prompt doesn't take the key itself.
+ * An action's key, named as the keys table names it, the `label` of its button or menu item,
+ * the `description` the footer shows it by, and whether it works while typing in the prompt,
+ * which it does where the prompt doesn't take the key itself.
  */
 export interface ActionKey {
   readonly action: RunAction;
@@ -58,8 +58,8 @@ const KEY_OF: Readonly<Record<RunAction, ActionKey>> = {
 };
 
 /**
- * The actions' keys, in the order the TUI's footer lists them; `ctrl+x` cuts while typing, so it
- * stops nothing there.
+ * The actions' keys, in the order they're listed; `ctrl+x` cuts while typing, so it stops
+ * nothing there.
  */
 export const ACTION_KEYS: readonly ActionKey[] = (
   ["run", "release", "stopRun", "stopTurn", "reset"] as const
@@ -77,8 +77,7 @@ export interface RunDeps {
 }
 
 /**
- * Runs, stops and resets through `deps`, a refusal of what it sends showing in the conversation,
- * as the TUI's does.
+ * Runs, stops and resets through `deps`, a refusal of what it sends showing in the conversation.
  */
 export class RunControl {
   readonly #deps: RunDeps;
@@ -120,7 +119,7 @@ export class RunControl {
 
   /**
    * Take `action` in `state`, as its key does: nothing unless `state` offers it, so `ctrl+r` does
-   * nothing while the task run works, as the TUI's.
+   * nothing while the task run works.
    */
   act(state: AppState, action: RunAction): void {
     if (findOfferedActions(state).has(action)) {

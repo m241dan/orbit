@@ -1,6 +1,6 @@
 /**
- * The settings pickers as the user has them, as the TUI's `Pickers` and `Frontend.pick_*` run
- * them: which is open, for which role, its highlight, and the command a pick sends.
+ * The settings pickers as the user has them: which is open, for which role, its highlight, and
+ * the command a pick sends.
  */
 
 import type { SetPlannerDepth, Settings, UpdateSettings } from "../protocol";

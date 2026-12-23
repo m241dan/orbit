@@ -1,7 +1,7 @@
 /**
- * The explorer's wording and rules, ported from `orbit_tui.view.explorer`: what each directory's
- * row says, which rows show, the paths listing or adding one sends, which listing answers
- * the one asked for, and how `tab` completes the path typed.
+ * The explorer's wording and rules: what each directory's row says, which rows show, the paths
+ * listing or adding one sends, which listing answers the one asked for, and how `tab`
+ * completes the path typed.
  */
 
 import type { DirectoryEntry, DirectoryListing } from "../protocol";
@@ -9,12 +9,12 @@ import { joinPath, simplifyPath } from "./workspaces";
 
 /** The explorer's name, which its dialog goes by; its heading is the directory listed. */
 export const EXPLORER_TITLE = "Explorer";
-/** The explorer's hint while its listing has focus, as the TUI's. */
+/** The explorer's hint while its listing has focus. */
 export const EXPLORER_HINT =
   "j/k move · l/enter open · h up · a add · . hidden · / type · esc back";
-/** The field's hint while nothing was refused, as the TUI's. */
+/** The field's hint while nothing was refused. */
 export const FIELD_HINT = "tab complete · enter add · esc back";
-/** What the field shows while it's empty, as the TUI's path box does. */
+/** What the field shows while it's empty. */
 export const PATH_PLACEHOLDER =
   "Absolute path on the server's host, or a repository's URL to clone";
 /** The field's label. */

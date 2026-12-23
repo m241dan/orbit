@@ -361,7 +361,7 @@ test("a refused message keeps the text and shows why", () => {
   expect(title()).toBe("Prompt · planner");
 });
 
-test("the prompt marks its role busy from the moment it sends, as the TUI's does", () => {
+test("the prompt marks its role busy from the moment it sends", () => {
   const socket = viewing();
   type("hello");
   send();

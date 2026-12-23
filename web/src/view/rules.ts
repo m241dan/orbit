@@ -1,7 +1,6 @@
 /**
- * The rules ending turns and agents' runs, ported from `orbit_tui.view.rules`: what each reads
- * as, when an agent's exit redraws the rule of its last turn, and which of a turn's messages are
- * its final answer.
+ * The rules ending turns and agents' runs: what each reads as, when an agent's exit redraws
+ * the rule of its last turn, and which of a turn's messages are its final answer.
  */
 
 import type { AgentExited, TurnFinished, Usage } from "../protocol";

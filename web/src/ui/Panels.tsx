@@ -151,8 +151,7 @@ function WaitingLines({ waiting }: { readonly waiting: readonly TitledTask[] }) 
 /**
  * The usage card: the limits of `report`, the latest usage reported, each limit's label, use and
  * reset time over a meter coloured by how much is used and dimmed while stale, then the line on
- * its status; nothing
- * before any usage is reported, as the TUI's panel stays hidden till then. Reset times read by
+ * its status; nothing before any usage is reported. Reset times read by
  * `clock`, each minute while it shows. Its head holds `Usage by role`, telling `onSpending`, while
  * there's one, as where `u` opens the breakdown.
  */

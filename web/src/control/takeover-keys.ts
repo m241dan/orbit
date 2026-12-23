@@ -1,7 +1,6 @@
 /**
- * The modal offering a freed repository, as `orbit_tui.takeover.TakeoverHost` and
- * `orbit_tui.view.takeover.TakeoverOffer` drive it: taking the repository over or staying
- * read-only, with `TakeOwnership`.
+ * The modal offering a freed repository: taking the repository over or staying read-only, with
+ * `TakeOwnership`.
  */
 
 import type { AppEvent } from "../state/app";

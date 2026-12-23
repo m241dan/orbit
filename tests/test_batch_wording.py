@@ -1,4 +1,4 @@
-"""The words ``orbit batch`` and the TUI share for a batch and its repositories: the parts of a
+"""The words ``orbit batch`` and its clients share for a batch and its repositories: the parts of a
 batch's line, a repository's stage, state and line, and finding a batch by its name."""
 
 import pytest

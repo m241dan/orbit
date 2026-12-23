@@ -1,6 +1,6 @@
 /**
- * The conversation's turns, ported from `orbit_tui.view.turns`: what each running turn said,
- * when turns and agents started, and the rule each agent's last turn drew; and what a turn
+ * The conversation's turns: what each running turn said, when turns and agents
+ * started, and the rule each agent's last turn drew; and what a turn
  * ending or an agent exiting draws from them. Times are milliseconds, as `Date.now()` gives them.
  */
 

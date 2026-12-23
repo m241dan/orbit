@@ -1,6 +1,6 @@
 /**
- * The session picker's rules, ported from `orbit_tui.view.sessions`: which rows it lists, what
- * each says, and what picking one or starting a new session sends.
+ * The session picker's rules: which rows it lists, what each says, and what picking one or
+ * starting a new session sends.
  */
 
 import type {
@@ -519,8 +519,7 @@ function isFree(sessions: readonly SessionSummary[], attached: string | null): b
 
 /**
  * Whether picking sends `commands` to view a session of `sessions` without activating it: an
- * `Attach` alone, to one that isn't the active session, as `orbit_tui.view.sessions.viewed_only`
- * says.
+ * `Attach` alone, to one that isn't the active session.
  */
 export function isViewedOnly(
   commands: readonly (Attach | ActivateSession | NewSession)[],
@@ -572,8 +571,8 @@ export function isReadOnly(sessions: readonly SessionSummary[], session: string 
 
 /**
  * The banner over the composer while the app views the session `name`, which isn't the active one:
- * what the session `active` is doing, `running`, or that it's idle while that's none, as
- * `orbit_tui.view.sessions.viewing_mark` says: `enter` on the prompt offers the switch.
+ * what the session `active` is doing, `running`, or that it's idle while that's none. `enter`
+ * on the prompt offers the switch.
  */
 export function viewingMark(name: string, active: string | null, running: string | null): string {
   if (active === null) {
@@ -599,8 +598,7 @@ export interface ActivationOffer extends ConfirmNotice {
 
 /**
  * What the offer to make the session `viewed` the active one says, while the session `open` is,
- * doing what `running` says, or idle while that's none, as
- * `orbit_tui.view.sessions.activation_message` says.
+ * doing what `running` says, or idle while that's none.
  */
 export function wordActivation(viewed: string, open: string, running: string | null): string {
   if (running !== null) {
@@ -612,7 +610,7 @@ export function wordActivation(viewed: string, open: string, running: string | n
 /**
  * The offer to make the session `session`, named `viewed`, the active one, while the session
  * `open` is, doing what `running` says: making it the active one, unless that runs, then just
- * looking, as `orbit_tui.view.sessions.activation_choices` offers.
+ * looking.
  */
 export function offerActivation(
   session: string,
@@ -627,7 +625,7 @@ export function offerActivation(
 
 /**
  * The offer made again to make the session `session` the active one once the session `open`,
- * which held it back by running, turns idle, as `orbit_tui.view.sessions.idle_now_message` says.
+ * which held it back by running, turns idle.
  */
 export function offerIdleNow(session: string, open: string): ActivationOffer {
   const choices = [ACTIVATE_CHOICE, JUST_LOOK_CHOICE];
@@ -636,7 +634,7 @@ export function offerIdleNow(session: string, open: string): ActivationOffer {
 
 /**
  * The name of the active session among `sessions`, if it's idle and isn't the session `held`;
- * none otherwise, as `orbit_tui.view.sessions.session_turned_idle` finds it.
+ * none otherwise.
  */
 export function findTurnedIdle(sessions: readonly SessionSummary[], held: string): string | null {
   const active = activeSession(sessions);

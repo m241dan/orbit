@@ -1,8 +1,7 @@
 /**
- * The settings chips in the composer and the settings pickers' rules, ported from
- * `orbit_tui.view.settings`: what the chips say of the role the prompt talks to and the planner's
- * depth, what each picker offers and which option it opens on, and the settings or depth each
- * option picks.
+ * The settings chips in the composer and the settings pickers' rules: what the chips say of
+ * the role the prompt talks to and the planner's depth, what each picker offers and which
+ * option it opens on, and the settings or depth each option picks.
  */
 
 import type { PlannerDepthChanged, Settings } from "../protocol";
@@ -104,7 +103,7 @@ export const PICKER_NAMES: Readonly<Record<PickerKind, string>> = {
   depth: DEPTH_TITLE,
 };
 
-/** The key opening each picker, as the TUI binds it. */
+/** The key opening each picker. */
 export const PICKER_KEYS_BY_KIND: Readonly<Record<PickerKind, string>> = {
   model: "ctrl+o",
   level: "ctrl+l",

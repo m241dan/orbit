@@ -1,7 +1,6 @@
 /**
- * The dialog starting a batch from files chosen in the browser, as the TUI's `Start a batch from a
- * file…` starts one from a path: reading the files chosen, sending `StartBatch`, and the keys it
- * binds.
+ * The dialog starting a batch from files chosen in the browser: reading the files chosen,
+ * sending `StartBatch`, and the keys it binds.
  */
 
 import type { CommandAccepted } from "../protocol";

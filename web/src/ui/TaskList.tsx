@@ -47,8 +47,8 @@ export interface TaskListActions {
   /** A row's menu clicked, by its task's id, which highlights the row. */
   readonly onRow: (id: string) => void;
   /**
-   * A row clicked, by its task's id, or `NEW_TASK_ROW`, which edits it on the active list, as the
-   * TUI's click does, and otherwise activates the list with the row highlighted.
+   * A row clicked, by its task's id, or `NEW_TASK_ROW`, which edits it on the active list, and
+   * otherwise activates the list with the row highlighted.
    */
   readonly onPick: (id: string) => void;
   /**

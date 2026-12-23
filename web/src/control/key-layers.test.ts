@@ -109,7 +109,7 @@ test.each<[string, AppState, string[]]>([
   ],
   ["the conversation", ACTIVE_CONVERSATION, ["alt+t", "t"]],
 ])(
-  "with %s active, as the TUI's, only alt+t of the tabs' keys, t in the conversation, is bound, and neither u nor h/j/k/l",
+  "with %s active, only alt+t of the tabs' keys, t in the conversation, is bound, and neither u nor h/j/k/l",
   (_, state, tabs) => {
     expect(keysIn(state)).toEqual([
       ["detail"],
@@ -129,7 +129,7 @@ test.each<[string, AppState, string[]]>([
   },
 );
 
-test("with the detail pane active, as the TUI's, only alt+t of the tabs' keys is bound", () => {
+test("with the detail pane active, only alt+t of the tabs' keys is bound", () => {
   const state: AppState = {
     ...VIEWING,
     selected: "detail",

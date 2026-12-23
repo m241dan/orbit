@@ -1,6 +1,6 @@
 /**
- * Moving through the conversation, as the TUI's `EntryLog` and `HistoryPager` do: the keys it
- * binds while it's selected, what clicking it does, and asking for earlier entries.
+ * Moving through the conversation: the keys it binds while it's selected, what clicking it
+ * does, and asking for earlier entries.
  */
 
 import {

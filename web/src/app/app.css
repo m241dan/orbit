@@ -717,14 +717,14 @@ aside.panel > .panel-body > .card.task-list {
   overflow: hidden;
 }
 
-/* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */
+/* What the tab shown spent, in the conversation's lower right corner. */
 .corner {
   margin: 0 var(--space-5);
   text-align: right;
   color: var(--fg-muted);
 }
 
-/* The storage halt: its modal outlined in red, as the TUI's is. */
+/* The storage halt: its modal outlined in red. */
 .halt {
   border-color: var(--error);
 }

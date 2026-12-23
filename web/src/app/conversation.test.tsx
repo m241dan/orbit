@@ -413,7 +413,7 @@ test("a refused request to orbit shows orbit's reply in the error tone", () => {
   expect(callLines()[0]?.querySelector(".reply.err")?.textContent).toBe("Not yet");
 });
 
-test("output whose call isn't shown starts collapsed, as the TUI's tool output does", () => {
+test("output whose call isn't shown starts collapsed", () => {
   const socket = viewing();
   snapshot(socket);
 
@@ -432,7 +432,7 @@ test("output whose call isn't shown starts collapsed, as the TUI's tool output d
   expect(output?.textContent).not.toContain("third");
 });
 
-test("a refusal nothing awaits shows in the conversation, as the TUI's does", () => {
+test("a refusal nothing awaits shows in the conversation", () => {
   const socket = viewing();
   snapshot(socket);
 

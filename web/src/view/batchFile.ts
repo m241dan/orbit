@@ -3,7 +3,7 @@
  * `orbit.protocol.batches`' `parse_repos_path`, `parse_repository_entries`, `classify_entry` and
  * `parse_batch_file`, with the rules of its `find_spec_problems` and the messages pydantic gives
  * `BatchSpec` and `StageSpec`, so a batch file is refused here for the reasons, and in the words,
- * the CLI and the TUI give; a change to those functions changes these with it.
+ * `orbit batch` gives; a change to those functions changes these with it.
  */
 
 import { parse, TomlError } from "smol-toml";

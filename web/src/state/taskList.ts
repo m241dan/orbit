@@ -1,7 +1,6 @@
 /**
- * How the user holds and moves through the task list, as the TUI's `TaskBoard` and `TaskList`
- * do: following the active task or held, activated or left, the row highlighted, and the lane
- * it's narrowed to.
+ * How the user holds and moves through the task list: following the active task or held,
+ * activated or left, the row highlighted, and the lane it's narrowed to.
  */
 
 import type { TaskState } from "../protocol";

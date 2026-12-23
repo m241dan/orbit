@@ -197,7 +197,7 @@ test("a coder's message shows under coder and All, not under planner", () => {
   expect(shown()).toHaveLength(3);
 });
 
-test("the working row shows the agents running under the tab shown, as the TUI's does", () => {
+test("the working row shows the agents running under the tab shown", () => {
   const socket = viewing(start("agent-1", "coder"), lens("agent-2"));
   receive(socket, { type: "turn_started", agent_id: "agent-1", turn_id: "u1" });
   receive(socket, { type: "turn_started", agent_id: "agent-2", turn_id: "u2" });

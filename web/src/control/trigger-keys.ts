@@ -1,6 +1,6 @@
 /**
- * Firing triggers by hand, as the TUI's `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a` do in
- * `orbit_tui.view.frontend`: the keys bound, and what the top bar's Triggers menu fires.
+ * Firing triggers by hand, with `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a`: the keys bound, and
+ * what the top bar's Triggers menu fires.
  */
 
 import type { AppEvent, AppState } from "../state/app";
@@ -15,8 +15,7 @@ export interface TriggerDeps {
 }
 
 /**
- * Fires triggers through `deps` with `FireTrigger`, a refusal showing in the conversation, as the
- * TUI's does.
+ * Fires triggers through `deps` with `FireTrigger`, a refusal showing in the conversation.
  */
 export class TriggerControl {
   readonly #deps: TriggerDeps;

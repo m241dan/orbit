@@ -287,7 +287,7 @@ test("switching tabs leaves the conversation, so j and k wait for enter", () => 
   expect(findMarked()).toBe("two");
 });
 
-test("tab shows no other tab while the conversation is active, as the TUI's", () => {
+test("tab shows no other tab while the conversation is active", () => {
   viewing(notice("one"), notice("two"));
   press("Enter");
 

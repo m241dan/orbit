@@ -1,6 +1,6 @@
 /**
- * The agents pane, as the TUI's `AgentsPane` and `AgentsList` work: the keys it binds while it's
- * selected, what clicking it and its rows' cancel buttons do, and cancelling an agent's work.
+ * The agents pane: the keys it binds while it's selected, what clicking it and its rows' cancel
+ * buttons do, and cancelling an agent's work.
  */
 
 import type { AppEvent, AppState } from "../state/app";
@@ -19,7 +19,7 @@ export interface AgentsDeps {
 
 /**
  * The agents pane through `deps`: its keys, its rows clicked and their cancel buttons. A refusal
- * of a cancel shows in the conversation, as the TUI shows a refusal nothing else takes.
+ * of a cancel shows in the conversation, as any refusal nothing else takes does.
  */
 export class AgentsControl {
   readonly #dispatch: (event: AppEvent) => void;
@@ -40,7 +40,7 @@ export class AgentsControl {
     this.#dispatch({ kind: "agentClicked", id });
   };
 
-  /** Ask to cancel the work of the agent `id`, sending `CancelAgent`, as the TUI does, unasked. */
+  /** Ask to cancel the work of the agent `id`, sending `CancelAgent` with no confirmation. */
   readonly cancel = (id: string): void => {
     const dispatch = this.#dispatch;
     this.#desk.send(

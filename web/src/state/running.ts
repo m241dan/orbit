@@ -1,4 +1,4 @@
-/** When each run action applies, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`. */
+/** When each run action applies: those of `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`. */
 
 import type { MergeHold } from "../protocol";
 import { type AppState, isPageOpen } from "./app";
@@ -35,7 +35,7 @@ export function findBoundActions(state: AppState): ReadonlySet<RunAction> {
 
 /**
  * The actions that act in `state`: those bound, but `run` not while the task run works, its key
- * then still bound but doing nothing, as the TUI's.
+ * then still bound but doing nothing.
  */
 export function findOfferedActions(state: AppState): ReadonlySet<RunAction> {
   const bound = [...findBoundActions(state)];

@@ -1,4 +1,4 @@
-/** The batches as the TUI words them: their rows, their repositories', what they hold and ask. */
+/** The batches in words: their rows, their repositories', what they hold and ask. */
 
 import type { BatchSummary, RepoProgress } from "../protocol";
 import {

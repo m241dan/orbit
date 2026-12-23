@@ -107,7 +107,7 @@ function listRows(name: string): string[] {
     .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
-/** The batch page's repository rows, each its cells' words joined as the TUI's line joins them. */
+/** The batch page's repository rows, each its cells' words joined into a line. */
 function listRepoRows(): string[] {
   const table = within(findBatchView()).getByRole("table", { name: "Batch" });
   return within(table)
@@ -164,7 +164,7 @@ function readHead(): string {
   return `${name} · ${page.querySelector("header .pill")?.textContent}`;
 }
 
-test("a running batch's row counts its repositories, as the TUI words it", () => {
+test("a running batch's row counts its repositories", () => {
   const counts = { done: 37, running: 4, stuck: 2, queued: 57 };
   const repos = Object.entries(counts).flatMap(([state, count]) =>
     Array.from({ length: count }, (_, index) => ({

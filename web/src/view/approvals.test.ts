@@ -67,7 +67,7 @@ test("a held call is asked about with its role, tool and arguments", () => {
   expect(listHeldChoices(call(1)).map(({ key }) => key)).toEqual(["a", "d"]);
 });
 
-test("long arguments are cut short and short ones kept, spaced as the TUI's", () => {
+test("long arguments are cut short and short ones kept, a space after each comma and colon", () => {
   const shown = showArguments({
     title: "t".repeat(100),
     labels: ["bug", 2, null, true],

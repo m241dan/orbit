@@ -1,6 +1,6 @@
 /**
- * When triggers fire by hand, as the TUI's `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a` do in
- * `orbit_tui.view.triggers`, and which the top bar's Triggers menu offers.
+ * When triggers fire by hand, by `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a`, and which the top
+ * bar's Triggers menu offers.
  */
 
 import type { TriggerEntry } from "../protocol";
@@ -8,7 +8,7 @@ import { type AppState, isPageOpen } from "./app";
 
 /**
  * A key firing a trigger: its name, the `trigger` it fires, by name, and whether it works while
- * typing in the prompt, as the TUI's does where its prompt doesn't take the key itself.
+ * typing in the prompt, which it does where the prompt doesn't take the key itself.
  */
 export interface TriggerKey {
   readonly key: string;
@@ -17,7 +17,7 @@ export interface TriggerKey {
 }
 
 /**
- * The trigger keys, in the TUI's order; while typing, `ctrl+d` deletes the character after the
+ * The trigger keys, in order; while typing, `ctrl+d` deletes the character after the
  * cursor, `ctrl+u` to the line's start, and `ctrl+a` moves to it, so they fire nothing there.
  */
 export const TRIGGER_KEYS: readonly TriggerKey[] = [

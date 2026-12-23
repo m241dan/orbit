@@ -1,6 +1,6 @@
 /**
- * Where the app is, ported from `orbit_tui.view.place`'s rules for a connected frontend: the
- * workspace it's on and the session it views, from the `Catalog` and each `Snapshot`.
+ * Where the app is: the workspace it's on and the session it views, from the `Catalog` and each
+ * `Snapshot`.
  */
 
 import type { Attach, Snapshot } from "../protocol";

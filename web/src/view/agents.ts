@@ -1,7 +1,6 @@
 /**
- * The agents pane's rows and subtitle, ported from `orbit_tui.view.agents`: the agents running
- * now, what each is doing and has cost, kept current by the Snapshot and the agent events, and
- * whether review is paused.
+ * The agents pane's rows and subtitle: the agents running now, what each is doing and has
+ * cost, kept current by the Snapshot and the agent events, and whether review is paused.
  */
 
 import type { AgentContainer, EventEnvelope, ReviewStatus, RunningAgent, Usage } from "../protocol";

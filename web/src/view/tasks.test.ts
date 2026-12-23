@@ -384,7 +384,7 @@ test("the head's note says which task the list follows, or that it's held, and i
   expect(wordTaskListSub("held", null, "review")).toBe("held · review");
 });
 
-test("the title names the sets holding merges before held and the lane, as the TUI's does", () => {
+test("the title names the sets holding merges before held and the lane", () => {
   expect(titleTaskList("held", "review", [hold("stress")])).toBe(
     "Task list · merges held: stress failed · held · review",
   );

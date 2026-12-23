@@ -1,4 +1,4 @@
-/** Moving between the windows with `h`/`j`/`k`/`l`, as the TUI's `Windows` does. */
+/** Moving between the windows with `h`/`j`/`k`/`l`. */
 
 import type { AppEvent, AppState } from "../state/app";
 import { listPanelWindows } from "../view/panels";
