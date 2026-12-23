@@ -15,7 +15,12 @@ from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external import git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
-from orbit.agent.external.git_checkouts import GitCheckouts, find_checkout_path, find_checkouts_dir
+from orbit.agent.external.git_checkouts import (
+    GitCheckouts,
+    confine_checkout_errors,
+    find_checkout_path,
+    find_checkouts_dir,
+)
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import read_git
 from tests.git_repo import commit_file, git
@@ -1190,3 +1195,19 @@ async def test_reading_changes_refuses_a_path_that_isnt_a_checkout(
 ) -> None:
     with pytest.raises(TreeFailed, match="isn't a checkout in"):
         await checkouts_of(repo, tmp_path / "state").read_changes(str(repo), "main")
+
+
+def test_confine_checkout_errors_words_an_os_error_with_failure(tmp_path: Path) -> None:
+    with (
+        pytest.raises(TreeFailed, match=r"^Couldn't read: gone$"),
+        confine_checkout_errors(tmp_path, Path("file"), lambda error: f"Couldn't read: {error}"),
+    ):
+        raise OSError("gone")
+
+
+def test_confine_checkout_errors_lets_an_unrelated_error_pass_through(tmp_path: Path) -> None:
+    with (
+        pytest.raises(ValueError, match=r"^unrelated$"),
+        confine_checkout_errors(tmp_path, Path("file"), lambda error: f"Couldn't read: {error}"),
+    ):
+        raise ValueError("unrelated")

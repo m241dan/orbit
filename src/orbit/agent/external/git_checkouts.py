@@ -78,7 +78,8 @@ def confine_checkout_errors(
 ) -> Iterator[None]:
     """Run the block, which reads or writes the file ``relative`` in the checkout at ``tree``
     through ``confined_files``. Raises ``TreeFailed`` with the refusal of the file when it isn't
-    its own, and with the message ``failure`` makes of any other error."""
+    its own, and with the message ``failure`` makes when the file can't be read, written or
+    decoded (``OSError``, ``UnicodeDecodeError``); any other error passes through."""
     try:
         yield
     except NotOwnFile as error:
