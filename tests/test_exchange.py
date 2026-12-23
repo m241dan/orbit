@@ -1,22 +1,25 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 import pytest
 
 from orbit.headless.batch_progress import HELLO_ID as BATCH_HELLO_ID
-from orbit.headless.exchange import exchange, wait_for
-from orbit.headless.exchange_progress import CLOSED, Failed, Item, pick_catalog
+from orbit.headless.exchange import exchange, send_command, wait_for
+from orbit.headless.exchange_progress import CLOSED, Failed, Item
 from orbit.headless.habitat_progress import HELLO_ID as HABITAT_HELLO_ID
 from orbit.protocol import (
+    INCOMPATIBLE,
     PROTOCOL_VERSION,
     Catalog,
     CommandEnvelope,
+    Event,
     EventEnvelope,
     Hello,
     NotConnected,
+    StopBatch,
     TokenRefused,
 )
-from tests.overview_fakes import FakeConnection
+from tests.overview_fakes import FakeConnection, catalog, refusing
 
 CLIENT = "orbit-exchange test"
 WAIT = 5.0
@@ -48,48 +51,100 @@ class AskFailed(Exception):
     pass
 
 
+class Asked:
+    def __init__(self) -> None:
+        self.catalogs: list[Catalog] = []
+
+    async def __call__(self, catalog: Catalog, items: asyncio.Queue[Item]) -> str | Failed:
+        self.catalogs.append(catalog)
+        return "answered"
+
+
 @HELLO_IDS
 async def test_the_hello_is_sent_first_with_the_given_id_and_client(hello_id: str) -> None:
     connection = PumpedConnection()
 
-    async def ask(items: asyncio.Queue[Item]) -> Catalog | Failed:
-        return await wait_for(items, lambda event: pick_catalog(event, hello_id))
+    outcome = await exchange(connection, connection, CLIENT, hello_id, Asked())
 
-    outcome = await exchange(connection, connection, CLIENT, hello_id, ask)
-
-    assert isinstance(outcome, Catalog)
+    assert outcome == "answered"
     assert [envelope.command_id for envelope in connection.sent] == [hello_id]
     assert connection.commands == [Hello(client=CLIENT, protocol_version=PROTOCOL_VERSION)]
+
+
+async def test_the_ask_is_handed_the_catalog_that_follows_the_hello() -> None:
+    connection = PumpedConnection()
+    asked = Asked()
+
+    await exchange(connection, connection, CLIENT, BATCH_HELLO_ID, asked)
+
+    assert asked.catalogs == [catalog()]
+
+
+@HELLO_IDS
+async def test_a_refused_hello_fails_with_its_message_without_asking(hello_id: str) -> None:
+    connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
+    asked = Asked()
+
+    outcome = await exchange(connection, connection, CLIENT, hello_id, asked)
+
+    assert outcome == Failed("Speak version 3.")
+    assert asked.catalogs == []
+
+
+async def test_the_link_closing_before_the_catalog_fails_with_closed_without_asking() -> None:
+    connection = FakeConnection()
+
+    def end(command_id: str) -> Sequence[Event]:
+        connection.end()
+        return ()
+
+    connection.answers[Hello] = end
+    asked = Asked()
+
+    outcome = await exchange(connection, connection, CLIENT, BATCH_HELLO_ID, asked)
+
+    assert outcome == Failed(CLOSED)
+    assert asked.catalogs == []
+
+
+async def test_the_link_failing_before_the_catalog_fails_with_its_message_without_asking() -> None:
+    connection = FakeConnection()
+
+    def fail_link(command_id: str) -> Sequence[Event]:
+        connection.move_link(TokenRefused(message="Turned away."))
+        return ()
+
+    connection.answers[Hello] = fail_link
+    asked = Asked()
+
+    outcome = await exchange(connection, connection, CLIENT, HABITAT_HELLO_ID, asked)
+
+    assert outcome == Failed("Turned away.")
+    assert asked.catalogs == []
 
 
 async def test_the_pump_is_stopped_once_the_ask_is_answered() -> None:
     connection = PumpedConnection()
 
-    async def ask(items: asyncio.Queue[Item]) -> str | Failed:
-        await asyncio.wait_for(connection.pumping.wait(), WAIT)
-        return "answered"
-
-    assert await exchange(connection, None, CLIENT, BATCH_HELLO_ID, ask) == "answered"
+    assert await exchange(connection, None, CLIENT, BATCH_HELLO_ID, Asked()) == "answered"
     assert connection.pumped_out
 
 
 async def test_a_lost_link_fails_with_its_message_and_stops_the_pump() -> None:
     connection = UnsendableConnection()
+    asked = Asked()
 
-    async def ask(items: asyncio.Queue[Item]) -> str | Failed:
-        return "answered"
-
-    outcome = await exchange(connection, connection, CLIENT, HABITAT_HELLO_ID, ask)
+    outcome = await exchange(connection, connection, CLIENT, HABITAT_HELLO_ID, asked)
 
     assert outcome == Failed(str(NotConnected()))
+    assert asked.catalogs == []
     assert connection.pumped_out
 
 
 async def test_an_ask_that_raises_still_stops_the_pump() -> None:
     connection = PumpedConnection()
 
-    async def ask(items: asyncio.Queue[Item]) -> str | Failed:
-        await asyncio.wait_for(connection.pumping.wait(), WAIT)
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> str | Failed:
         raise AskFailed
 
     with pytest.raises(AskFailed):
@@ -100,13 +155,23 @@ async def test_an_ask_that_raises_still_stops_the_pump() -> None:
 async def test_the_link_moving_reaches_the_ask() -> None:
     connection = PumpedConnection()
 
-    async def ask(items: asyncio.Queue[Item]) -> Catalog | Failed:
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Catalog | Failed:
         connection.move_link(TokenRefused(message="Turned away."))
         return await wait_for(items, lambda event: None)
 
     outcome = await exchange(connection, connection, CLIENT, BATCH_HELLO_ID, ask)
 
     assert outcome == Failed("Turned away.")
+
+
+async def test_a_command_is_sent_in_an_envelope_under_its_id() -> None:
+    connection = FakeConnection()
+
+    await send_command(connection, "batch-change", StopBatch(name="bug-sweep"))
+
+    assert connection.sent == [
+        CommandEnvelope(command_id="batch-change", payload=StopBatch(name="bug-sweep"))
+    ]
 
 
 async def test_the_events_ending_fail_the_wait_with_closed() -> None:

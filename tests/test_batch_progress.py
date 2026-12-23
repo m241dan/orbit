@@ -1,9 +1,10 @@
 from orbit.headless.batch_progress import (
+    CHANGE_ID,
     HELLO_ID,
     START_ID,
     Started,
-    pick_answer,
     pick_change,
+    pick_change_answer,
     pick_start,
     pick_start_answer,
     word_accepted,
@@ -27,19 +28,24 @@ def refused(command_id: str, message: str = "No.") -> CommandRefused:
     return CommandRefused(command_id=command_id, code=BUSY, message=message)
 
 
-def test_the_batch_accepted_is_started() -> None:
-    assert pick_answer(CommandAccepted(command_id=START_ID)) == Started()
+def test_the_change_accepted_is_started() -> None:
+    assert pick_change_answer(CommandAccepted(command_id=CHANGE_ID)) == Started()
 
 
-def test_the_batch_refused_fails_with_the_message() -> None:
-    assert pick_answer(refused(START_ID, "Busy.")) == Failed("Busy.")
+def test_the_change_refused_fails_with_the_message() -> None:
+    assert pick_change_answer(refused(CHANGE_ID, "Busy.")) == Failed("Busy.")
 
 
-def test_answers_to_other_commands_contradicting_the_real_one_are_passed_over() -> None:
-    assert pick_answer(refused("other")) is None
-    assert pick_answer(CommandAccepted(command_id="other")) is None
-    assert pick_answer(refused(HELLO_ID)) is None
-    assert pick_answer(CommandAccepted(command_id=HELLO_ID)) is None
+def test_answers_to_other_commands_contradicting_the_change_are_passed_over() -> None:
+    assert pick_change_answer(refused("other")) is None
+    assert pick_change_answer(CommandAccepted(command_id="other")) is None
+    assert pick_change_answer(refused(HELLO_ID)) is None
+    assert pick_change_answer(CommandAccepted(command_id=HELLO_ID)) is None
+
+
+def test_a_start_answer_doesnt_answer_a_change() -> None:
+    assert pick_change_answer(CommandAccepted(command_id=START_ID)) is None
+    assert pick_change_answer(refused(START_ID)) is None
 
 
 def test_a_change_is_picked_only_from_the_batch_followed_changing() -> None:

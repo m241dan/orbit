@@ -1,11 +1,14 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
+from functools import partial
 from typing import Protocol
 
 from orbit.execution.cancelling import stop_all
-from orbit.headless.exchange_progress import Failed, Item, pick_item
+from orbit.headless.exchange_progress import Failed, Item, pick_catalog, pick_item
 from orbit.protocol import (
     PROTOCOL_VERSION,
+    Catalog,
+    Command,
     CommandEnvelope,
     Event,
     EventEnvelope,
@@ -14,6 +17,8 @@ from orbit.protocol import (
     NotConnected,
     ProtocolError,
 )
+
+type Say = Callable[[str], None]
 
 
 class Connection(Protocol):
@@ -30,22 +35,28 @@ async def exchange[T](
     link: Link | None,
     client: str,
     hello_id: str,
-    ask: Callable[[asyncio.Queue[Item]], Awaitable[T | Failed]],
+    ask: Callable[[Catalog, asyncio.Queue[Item]], Awaitable[T | Failed]],
 ) -> T | Failed:
-    """The answer ``ask`` makes of the events and link changes after greeting with ``hello_id``;
-    a command that can't be sent, as the link is down, fails it."""
+    """The answer ``ask`` makes of the catalog and the events and link changes after it, once
+    greeted with ``hello_id``; the hello refused, the link failing or closing before the catalog,
+    or a command that can't be sent, as the link is down, fails it without asking."""
     items: asyncio.Queue[Item] = asyncio.Queue()
     if link is not None:
         link.watch(items.put_nowait)
     pump = asyncio.create_task(pump_events(connection, items.put_nowait))
     hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
     try:
-        await connection.send(CommandEnvelope(command_id=hello_id, payload=hello))
-        return await ask(items)
+        await send_command(connection, hello_id, hello)
+        catalog = await wait_for(items, partial(pick_catalog, hello_id=hello_id))
+        return catalog if isinstance(catalog, Failed) else await ask(catalog, items)
     except NotConnected as exc:
         return Failed(str(exc))
     finally:
         await stop_all((pump,))
+
+
+async def send_command(connection: Connection, command_id: str, command: Command) -> None:
+    await connection.send(CommandEnvelope(command_id=command_id, payload=command))
 
 
 async def wait_for[T](

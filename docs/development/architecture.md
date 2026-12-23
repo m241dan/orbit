@@ -130,9 +130,11 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
   `orbit batch` and `orbit habitat` share one exchange with a running orbit serve: `exchange` is
   Application, holding the `Connection` port and `pump_events`, which `overview_run` uses too,
-  and `exchange` and `wait_for`, which greet with the command's own `Hello` id, feed its events
-  and link changes to the workflow, turn a lost link into `Failed` and stop the pump however it
-  ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
+  `send_command`, which sends a command in its envelope under its id, `Say`, and `exchange` and
+  `wait_for`: `exchange` greets with the command's own `Hello` id, waits for the catalog, failing
+  without asking the workflow when the hello is refused or the link fails or closes first, then
+  hands the workflow the catalog and the events and link changes after it, turns a lost link into
+  `Failed` and stops the pump however it ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
   hello id), a refusal, the link failing or the events ending, with the one `Failed` that
   `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
   `orbit.cli.joined` joins the running serve (`join`, saying the command's own `NEEDS_SERVE`),

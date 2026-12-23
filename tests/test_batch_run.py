@@ -1,7 +1,9 @@
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
-from orbit.headless.batch_progress import HELLO_ID, START_ID, Finished, Started
+import pytest
+
+from orbit.headless.batch_progress import CHANGE_ID, HELLO_ID, START_ID, Finished, Started
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -17,12 +19,14 @@ from orbit.protocol import (
     BatchDeleted,
     CommandAccepted,
     CommandRefused,
+    DeleteBatch,
     Event,
     EventEnvelope,
     Hello,
     NotConnected,
     ProtocolError,
     Reconnecting,
+    ResumeBatch,
     StartBatch,
     StopBatch,
     TokenRefused,
@@ -70,6 +74,36 @@ async def test_a_refused_greeting_fails_a_command_about_a_batch_sending_nothing_
     outcome = await change_batch(connection, connection, CLIENT, StopBatch(name="bug-sweep"))
     assert outcome == Failed("Speak version 3.")
     assert len(connection.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "command",
+    [StopBatch(name="bug-sweep"), ResumeBatch(name="bug-sweep"), DeleteBatch(name="bug-sweep")],
+)
+async def test_a_change_is_sent_under_the_change_id_and_accepted_by_it(
+    command: StopBatch | ResumeBatch | DeleteBatch,
+) -> None:
+    connection = FakeConnection()
+    outcome = await change_batch(connection, connection, CLIENT, command)
+    assert outcome == Started()
+    assert [envelope.command_id for envelope in connection.sent] == [HELLO_ID, CHANGE_ID]
+    assert connection.commands[1] == command
+
+
+async def test_a_change_refused_fails_with_the_message() -> None:
+    connection = FakeConnection({StopBatch: refusing(BUSY, "No batch named bug-sweep.")})
+    outcome = await change_batch(connection, None, CLIENT, StopBatch(name="bug-sweep"))
+    assert outcome == Failed("No batch named bug-sweep.")
+
+
+async def test_a_start_acceptance_doesnt_answer_a_change() -> None:
+    connection = FakeConnection()
+    connection.answers[StopBatch] = lambda command_id: (
+        CommandAccepted(command_id=START_ID),
+        CommandRefused(command_id=command_id, code=BUSY, message="Busy."),
+    )
+    outcome = await change_batch(connection, None, CLIENT, StopBatch(name="bug-sweep"))
+    assert outcome == Failed("Busy.")
 
 
 async def test_the_events_ending_before_an_answer_fails_it() -> None:

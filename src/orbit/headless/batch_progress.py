@@ -7,6 +7,7 @@ from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
 
 HELLO_ID = "batch-hello"
 START_ID = "batch-start"
+CHANGE_ID = "batch-change"
 
 
 @dataclass(frozen=True)
@@ -22,10 +23,10 @@ class Finished:
 DETACHED = "Detached; the batch carries on."
 
 
-def pick_answer(event: Event) -> Started | Failed | None:
-    if isinstance(event, CommandAccepted) and event.command_id == START_ID:
+def pick_change_answer(event: Event) -> Started | Failed | None:
+    if isinstance(event, CommandAccepted) and event.command_id == CHANGE_ID:
         return Started()
-    return pick_refusal(event, START_ID)
+    return pick_refusal(event, CHANGE_ID)
 
 
 def pick_start_answer(event: Event) -> Started | BatchUpdate | Failed | None:

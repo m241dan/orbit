@@ -1,14 +1,14 @@
 import asyncio
-from collections.abc import Callable
 from functools import partial
 
 from orbit.headless.batch_progress import (
+    CHANGE_ID,
     HELLO_ID,
     START_ID,
     Finished,
     Started,
-    pick_answer,
     pick_change,
+    pick_change_answer,
     pick_start,
     pick_start_answer,
     word_accepted,
@@ -19,11 +19,10 @@ from orbit.headless.batch_status import (
     word_finished,
     word_unknown_batch,
 )
-from orbit.headless.exchange import Connection, exchange, wait_for
-from orbit.headless.exchange_progress import Failed, Item, pick_catalog
+from orbit.headless.exchange import Connection, Say, exchange, send_command, wait_for
+from orbit.headless.exchange_progress import Failed, Item
 from orbit.protocol import (
-    Command,
-    CommandEnvelope,
+    Catalog,
     DeleteBatch,
     Link,
     ResumeBatch,
@@ -32,17 +31,12 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, find_batch
 
-_pick_greeting = partial(pick_catalog, hello_id=HELLO_ID)
-
 
 async def start_batch(
     connection: Connection, link: Link | None, client: str, spec: BatchSpec
 ) -> Started | BatchUpdate | Failed:
-    async def ask(items: asyncio.Queue[Item]) -> Started | BatchUpdate | Failed:
-        greeted = await wait_for(items, _pick_greeting)
-        if isinstance(greeted, Failed):
-            return greeted
-        await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Started | BatchUpdate | Failed:
+        await send_command(connection, START_ID, StartBatch(spec=spec))
         return await wait_for(items, pick_start_answer)
 
     return await exchange(connection, link, client, HELLO_ID, ask)
@@ -54,18 +48,9 @@ async def change_batch(
     client: str,
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> Started | Failed:
-    return await _send(connection, link, client, command)
-
-
-async def _send(
-    connection: Connection, link: Link | None, client: str, command: Command
-) -> Started | Failed:
-    async def ask(items: asyncio.Queue[Item]) -> Started | Failed:
-        greeted = await wait_for(items, _pick_greeting)
-        if isinstance(greeted, Failed):
-            return greeted
-        await connection.send(CommandEnvelope(command_id=START_ID, payload=command))
-        return await wait_for(items, pick_answer)
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Started | Failed:
+        await send_command(connection, CHANGE_ID, command)
+        return await wait_for(items, pick_change_answer)
 
     return await exchange(connection, link, client, HELLO_ID, ask)
 
@@ -73,24 +58,17 @@ async def _send(
 async def read_batches(
     connection: Connection, link: Link | None, client: str
 ) -> tuple[BatchSummary, ...] | Failed:
-    async def ask(items: asyncio.Queue[Item]) -> tuple[BatchSummary, ...] | Failed:
-        catalog = await wait_for(items, _pick_greeting)
-        return catalog if isinstance(catalog, Failed) else catalog.batches
+    async def ask(catalog: Catalog, _: asyncio.Queue[Item]) -> tuple[BatchSummary, ...]:
+        return catalog.batches
 
     return await exchange(connection, link, client, HELLO_ID, ask)
-
-
-type Say = Callable[[str], None]
 
 
 async def start_and_follow(
     connection: Connection, link: Link | None, client: str, spec: BatchSpec, say: Say
 ) -> Finished | Failed:
-    async def ask(items: asyncio.Queue[Item]) -> Finished | Failed:
-        greeted = await wait_for(items, _pick_greeting)
-        if isinstance(greeted, Failed):
-            return greeted
-        await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Finished | Failed:
+        await send_command(connection, START_ID, StartBatch(spec=spec))
         started = await _wait_for_start(items, spec.name)
         if isinstance(started, Failed):
             return started
@@ -121,10 +99,7 @@ async def _wait_for_start(
 async def read_and_follow(
     connection: Connection, link: Link | None, client: str, name: str, say: Say
 ) -> Finished | Failed:
-    async def ask(items: asyncio.Queue[Item]) -> Finished | Failed:
-        catalog = await wait_for(items, _pick_greeting)
-        if isinstance(catalog, Failed):
-            return catalog
+    async def ask(catalog: Catalog, items: asyncio.Queue[Item]) -> Finished | Failed:
         batch = find_batch(catalog.batches, name)
         if batch is None:
             return Failed(word_unknown_batch(name))
