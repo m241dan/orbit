@@ -1,5 +1,3 @@
-/** Hand-written fakes of Flow's 3D: a renderer recording what it's told, and frames run by hand. */
-
 import { fireEvent } from "@testing-library/react";
 import { type Camera, Mesh, type MeshStandardMaterial, type Scene, Vector3 } from "three";
 import type { Timer } from "../link/clock";
@@ -8,10 +6,6 @@ import { makeLoader } from "../ui/flow/three/load";
 import type { SceneRenderer, ThreeKit, ThreeWiring } from "../ui/flow/three/wiring";
 import { readViewAngle, type ViewAngle } from "../view/flow/framing";
 
-/**
- * A renderer drawing nothing, counting its renders and keeping its sizes and the scene and camera
- * it last rendered, its canvas a real one.
- */
 export class FakeRenderer implements SceneRenderer {
   readonly domElement = document.createElement("canvas");
   readonly sizes: { width: number; height: number }[] = [];
@@ -42,7 +36,6 @@ export class FakeRenderer implements SceneRenderer {
   }
 }
 
-/** The colours of the meshes in the scene `renderer`, if any, last rendered, as hex. */
 export function listMeshColours(renderer: FakeRenderer | undefined): string[] {
   const meshes: Mesh[] = [];
   renderer?.scene?.traverse((each) => {
@@ -53,18 +46,15 @@ export function listMeshColours(renderer: FakeRenderer | undefined): string[] {
   return meshes.map((mesh) => (mesh.material as MeshStandardMaterial).color.getHexString());
 }
 
-/** Where the camera `renderer` last drew with stood. */
 export function readCameraPosition(renderer: FakeRenderer | undefined): Vector3 {
   return findCamera(renderer).position.clone();
 }
 
-/** The angle the camera `renderer` last drew with views its target from. */
 export function readCameraAngle(renderer: FakeRenderer | undefined): ViewAngle {
   const looking = findCamera(renderer).getWorldDirection(new Vector3());
   return readViewAngle([-looking.x, -looking.y, -looking.z]);
 }
 
-/** The camera `renderer` last drew with; an error while it drew nothing. */
 function findCamera(renderer: FakeRenderer | undefined): Camera {
   const camera = renderer?.camera;
   if (camera === null || camera === undefined) {
@@ -73,7 +63,6 @@ function findCamera(renderer: FakeRenderer | undefined): Camera {
   return camera;
 }
 
-/** Turn the camera of `renderer` by dragging the mouse across its canvas. */
 export function turnByDrag(renderer: FakeRenderer | undefined): void {
   const canvas = renderer?.domElement as HTMLCanvasElement;
   const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
@@ -82,7 +71,6 @@ export function turnByDrag(renderer: FakeRenderer | undefined): void {
   fireEvent.pointerUp(canvas, { ...pointer, clientX: 300, clientY: 160 });
 }
 
-/** Animation frames the test runs by hand, each at the time it says. */
 export class FakeFrames implements Frames {
   readonly waiting = new Map<number, (time: number) => void>();
   #made = 0;
@@ -94,7 +82,6 @@ export class FakeFrames implements Frames {
     return { cancel: () => this.waiting.delete(id) };
   }
 
-  /** Run the frames waiting now at `time`. */
   run(time: number): void {
     const calls = [...this.waiting.values()];
     this.waiting.clear();
@@ -104,11 +91,6 @@ export class FakeFrames implements Frames {
   }
 }
 
-/**
- * Flow's 3D over the real Three.js code, imported through a loader counting its imports in
- * `imports`, drawing through `renderers`, made one per stage, on `frames`, each colour read
- * through `readToken`, every colour grey when it's left out.
- */
 export function makeFakeThree(readToken: (name: string) => string = () => ""): {
   three: ThreeWiring;
   renderers: FakeRenderer[];

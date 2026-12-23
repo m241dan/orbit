@@ -1,10 +1,7 @@
-/** How much of an element is in view is measured once through `IntersectionObserver`. */
-
 import { measureInBrowser } from "./inView";
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** An `IntersectionObserver` whose observers are kept, each telling its callback by hand. */
 function makeObserver() {
   const made: {
     readonly callback: (entries: { intersectionRatio: number }[]) => void;

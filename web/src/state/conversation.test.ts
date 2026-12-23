@@ -1,5 +1,3 @@
-/** The conversation's log: replaced by each Snapshot's transcript, extended by live events. */
-
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { NO_LAYOUT } from "../view/tabs";
 import {
@@ -13,7 +11,6 @@ import {
 
 type Payload = EventEnvelope["payload"];
 
-/** `payloads` in envelopes, as a Snapshot's transcript holds them. */
 function transcript(...payloads: object[]): EventEnvelope[] {
   return payloads.map(
     (payload, index) =>
@@ -21,7 +18,6 @@ function transcript(...payloads: object[]): EventEnvelope[] {
   );
 }
 
-/** A Snapshot of session s1 whose transcript holds `payloads`, with `extra` fields. */
 function snapshot(payloads: object[], extra: object = {}): Snapshot {
   return {
     type: "snapshot",
@@ -34,12 +30,10 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
   } as unknown as Snapshot;
 }
 
-/** The conversation `shown` shows, viewed at time 0. */
 function viewed(shown: Snapshot): Conversation {
   return buildConversation(shown, 0, NO_CONVERSATION, NO_LAYOUT);
 }
 
-/** `conversation` once each of `payloads` came live, a second apart from time 0. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
     (shown, payload, index) =>
@@ -48,7 +42,6 @@ function live(conversation: Conversation, ...payloads: object[]): Conversation {
   );
 }
 
-/** The text and kind of each of `conversation`'s entries, and `dim` while it's thinking. */
 function texts(conversation: Conversation): string[] {
   return conversation.entries.map(
     (entry) => `${entry.kind}${entry.turn === null ? "" : " dim"}: ${entry.text}`,
@@ -612,13 +605,11 @@ test("an event the conversation doesn't show leaves it the very same", () => {
   ).toBe(shown);
 });
 
-/** A call to `name` with `args` by `agent`, under the id `call`. */
 const calling = (name: string, args: object, agent: string | null = null, call = "k1") => ({
   ...called(name, agent, call),
   arguments: args,
 });
 
-/** The output of the call `call` by `agent`, failed if `failed`. */
 const output = (text: string, agent: string | null = null, call = "k1", failed = false) => ({
   type: "tool_call_finished",
   agent_id: agent,
@@ -1060,7 +1051,6 @@ test("an earlier call still open shows as having no result, its result shown alr
   expect(paged.entries[0]?.action).toBe("inspect");
 });
 
-/** The conversation of a Snapshot mid-turn after a call, with a page holding that turn's start. */
 function pagedMidTurn(): Conversation {
   const started = { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "t" };
   const shown = viewed(

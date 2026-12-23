@@ -1,5 +1,3 @@
-/** The wait before each attempt to reconnect. */
-
 import { computeDelay } from "./backoff";
 
 test("the wait doubles from half a second up to ten with no jitter", () => {

@@ -1,5 +1,3 @@
-/** The task editor, as the app's state opens, fills, saves and closes it. */
-
 import type { AgentEntry, TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import { type AppEvent, type AppState, decideEditorSave, INITIAL_STATE, reduce } from "./app";
@@ -22,7 +20,6 @@ const AGENTS: AgentEntry[] = [
   },
 ];
 
-/** Task `id` standing at `status`, as `extra` says beyond. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}` }, ...extra };
 }
@@ -40,13 +37,11 @@ const TASKS = [
   task("40", "pending", { queued_as: "review" }),
 ];
 
-/** The event of `payload` coming, of s1 on w1 unless `session` says otherwise. */
 function received(payload: object, session: string | null = "s1", workspace = "w1"): AppEvent {
   const envelope = { seq: 1, workspace, session, payload };
   return { kind: "received", envelope, at: 0 } as AppEvent;
 }
 
-/** The app viewing session s1 on w1, whose Snapshot lists `tasks`, as `extra` says beyond. */
 function viewing(extra: object = {}): AppState {
   const catalog = {
     type: "catalog",
@@ -75,7 +70,6 @@ function viewing(extra: object = {}): AppState {
   );
 }
 
-/** `state` once each of `events` happened, those without fields named by their kind. */
 function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): AppState {
   return events.reduce<AppState>(
     (each, event) =>
@@ -84,7 +78,6 @@ function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): App
   );
 }
 
-/** The editor open in `state`, which the test knows is. */
 function editorIn(state: AppState): TaskEditor {
   if (state.editor === null) {
     throw new Error("No editor is open.");

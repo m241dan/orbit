@@ -1,5 +1,3 @@
-/** The link to the control plane: greeting, reconnecting, backoff and how each close ends it. */
-
 import type { CommandEnvelope } from "../protocol";
 import { event, fakeDeps } from "../testing/fakes";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE, UNREACHABLE_CLOSE } from "./closes";
@@ -31,7 +29,6 @@ const SEND: CommandEnvelope = {
   payload: { type: "send_message", agent: "planner", text: "hi" },
 };
 
-/** A link over fake deps, its states recorded, and its events. */
 function makeLink(chance = 0) {
   const fakes = fakeDeps(chance);
   const link = new LinkSession(WS_URL, URL, fakes.deps);
@@ -276,7 +273,6 @@ test("a refused Attach is sent again as it was", () => {
   expect(sockets.last.commands()[1]).toEqual(ATTACH);
 });
 
-/** A link that viewed s1 through the accepted Attach a1, then sent Attach a2 for s2. */
 function attachedThenAttaching() {
   const linkedFakes = makeLink();
   const { link, sockets } = linkedFakes;

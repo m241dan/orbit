@@ -1,5 +1,3 @@
-/** The toasts' state: adding each with a new id, and dismissing one by its id. */
-
 import { addToast, dismissToast, NO_TOASTS } from "./toasts";
 
 const DONE = { message: "Batch a finished.", severity: "information" } as const;

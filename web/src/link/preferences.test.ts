@@ -1,5 +1,3 @@
-/** The browser's preferences are kept in `localStorage`, and storage that throws reads as empty. */
-
 import { browserPreferences } from "./preferences";
 
 afterEach(() => {

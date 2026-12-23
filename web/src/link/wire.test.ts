@@ -1,5 +1,3 @@
-/** Reading events from text frames, and writing commands into them. */
-
 import { decodeEvent, EventUnreadable, encode } from "./wire";
 
 test("an event envelope is read", () => {
@@ -27,12 +25,10 @@ test.each([
 const WORKSPACE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
 const SESSION = { id: "s1", name: "today", active: true, state: "idle", activity: [] };
 
-/** A catalog listing one workspace holding `session`. */
 function makeCatalog(session: unknown): object {
   return { type: "catalog", workspaces: [{ ...WORKSPACE, sessions: [session] }] };
 }
 
-/** The text frame of an envelope holding `payload`, with seq 2 and anything `extra` adds. */
 function frame(payload: object, extra: object = {}): string {
   return JSON.stringify({ seq: 2, payload, ...extra });
 }

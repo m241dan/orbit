@@ -1,5 +1,3 @@
-/** What the app's state holds for running and stopping: merge holds, confirmations, refusals. */
-
 import type { MergeHold } from "../protocol";
 import { confirmReset } from "../view/confirm";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "./app";
@@ -8,18 +6,15 @@ import { openTaskEditor } from "./taskEditor";
 
 const HOLD: MergeHold = { set: "stress", commit: "abc", reason: "Stress failed" };
 
-/** The event of `payload` coming, of s1 on w1. */
 function received(payload: object, session: string | null = "s1"): AppEvent {
   const envelope = { seq: 1, workspace: "w1", session, payload };
   return { kind: "received", envelope, at: 0 } as AppEvent;
 }
 
-/** `state` once each of `events` happened. */
 function after(state: AppState, ...events: AppEvent[]): AppState {
   return events.reduce<AppState>(reduce, state);
 }
 
-/** The app viewing s1 on w1, whose Snapshot holds merges as `holds` says. */
 function viewing(holds: object[] = []): AppState {
   return after(
     INITIAL_STATE,
@@ -28,7 +23,6 @@ function viewing(holds: object[] = []): AppState {
   );
 }
 
-/** A change of session `session`'s state, holding merges as `holds` says. */
 function changed(session: string, holds?: object[]): AppEvent {
   const state = { type: "session_state_changed", session, active: true, state: "idle", viewers: 1 };
   return received(holds === undefined ? state : { ...state, merge_holds: holds }, session);
@@ -62,7 +56,6 @@ test("a refusal shows in the conversation as an error that's no agent's", () => 
   ]);
 });
 
-/** The app viewing s1 on w1 with nothing over it. */
 const VIEWING: AppState = { ...viewing(), link: { kind: "connected", url: "wss://cp/" } };
 
 const WORKING: AppState = {

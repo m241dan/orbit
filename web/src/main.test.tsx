@@ -1,7 +1,6 @@
 import { waitFor } from "@testing-library/react";
 import { act } from "react";
 
-/** A stand-in for the browser's WebSocket, keeping the URLs opened and the frames sent. */
 class StandInWebSocket {
   static urls: string[] = [];
   static sockets: StandInWebSocket[] = [];
@@ -36,7 +35,6 @@ afterEach(() => {
   vi.resetModules();
 });
 
-/** Serve `config` as `/config.json`. */
 function serveConfig(config: unknown): void {
   vi.stubGlobal(
     "fetch",

@@ -1,5 +1,3 @@
-/** The browser's clipboard is written through `navigator.clipboard`, where the page has one. */
-
 import { browserClipboard } from "./clipboard";
 
 test("the browser's clipboard writes through navigator.clipboard", async () => {

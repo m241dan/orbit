@@ -1,5 +1,3 @@
-/** Which tab each of the conversation's entries goes under, and who speaks it there. */
-
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
@@ -14,7 +12,6 @@ type Payload = EventEnvelope["payload"];
 
 const LAYOUT = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
 
-/** A Snapshot of session s1 whose transcript holds `payloads`, with `extra` fields. */
 function snapshot(payloads: object[], extra: object = {}): Snapshot {
   return {
     type: "snapshot",
@@ -28,7 +25,6 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
   } as unknown as Snapshot;
 }
 
-/** `conversation` once each of `payloads` came live, laid out for the shipped triggers. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
     (shown, payload) => applyToConversation(shown, payload as Payload, 0, LAYOUT),
@@ -58,7 +54,6 @@ const called = (id: string) => ({
   arguments: { file_path: "a.py" },
 });
 
-/** Each entry's tab, speaker and text. */
 function filed(conversation: Conversation): string[] {
   return conversation.entries.map((entry) => `${entry.tab} ${entry.speaker}: ${entry.text}`);
 }

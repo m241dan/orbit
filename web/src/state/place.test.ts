@@ -1,5 +1,3 @@
-/** Where the app is: the workspace it's on and the session it views. */
-
 import type { Snapshot } from "../protocol";
 import {
   attachActive,

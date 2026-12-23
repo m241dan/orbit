@@ -1,5 +1,3 @@
-/** The explorer's state: the listing shown and awaited, the highlight, hidden directories, notes. */
-
 import type { DirectoryListing } from "../protocol";
 import {
   acceptCompletion,
@@ -38,7 +36,6 @@ const HOME: DirectoryListing = {
 
 const EMPTY: DirectoryListing = { ...HOME, path: "/home/me/empty", entries: [], total: 0 };
 
-/** The explorer opened and showing `listing`. */
 function showing(listing: DirectoryListing = HOME): Explorer {
   return acceptListing(receiveListing(EXPLORER_OPENED, listing));
 }

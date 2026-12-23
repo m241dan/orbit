@@ -1,5 +1,3 @@
-/** The app's state as a reducer of what happens to it. */
-
 import type { LinkState } from "../link/state";
 import type {
   ContractChanged,
@@ -210,7 +208,6 @@ function snapshot(id: string, workspace: string | null = null): AppEvent {
   } as AppEvent;
 }
 
-/** The app on the workspace w2, having picked it from a catalog of w1 and w2. */
 const ON_W2 = [
   catalog("w1", "w2"),
   { kind: "attachSent", attach: ATTACH },
@@ -687,7 +684,6 @@ test("a catalog keeps the session picker's highlight within its rows", () => {
   expect(state.sessions).toMatchObject({ highlighted: 1 });
 });
 
-/** A catalog of w1, its active session `main`, then the sessions `others` in that order. */
 function sessionsCatalog(...others: string[]): AppEvent {
   return received({
     type: "catalog",
@@ -868,7 +864,6 @@ test("collapsing an entry the conversation doesn't hold changes nothing", () => 
   expect(after({ kind: "entryToggled", id: 9 })).toBe(INITIAL_STATE);
 });
 
-/** The Snapshot of session `id` on w2, which has spent `usage` as saved. */
 function spentSnapshot(id: string, usage: object): AppEvent {
   const session = { id, name: id, usage };
   return {
@@ -878,7 +873,6 @@ function spentSnapshot(id: string, usage: object): AppEvent {
   } as AppEvent;
 }
 
-/** A turn of session `session` on w2 finished live, with `extra` fields such as its usage. */
 function finishTurn(session: string, extra: object = {}): AppEvent {
   const payload = { type: "turn_finished", agent_id: null, turn_id: "t1", reason: "completed" };
   return {
@@ -924,7 +918,6 @@ test("attaching another session starts its spending afresh from what that sessio
   expect(state.conversation.spent).toEqual({ cost_usd: 0.4 });
 });
 
-/** `payloads` in envelopes of s2 on w2, their seqs counting from `first`. */
 function enveloped(first: number, payloads: readonly object[]): object[] {
   return payloads.map((payload, index) => ({
     seq: first + index,
@@ -934,7 +927,6 @@ function enveloped(first: number, payloads: readonly object[]): object[] {
   }));
 }
 
-/** `count` of the user's prompts. */
 function prompts(count: number): object[] {
   return Array.from({ length: count }, (_, index) => ({
     type: "message_sent",
@@ -943,7 +935,6 @@ function prompts(count: number): object[] {
   }));
 }
 
-/** The app viewing s2 on w2, its Snapshot's transcript as many prompts as the cap, seqs from 1. */
 const FULL_W2 = [
   catalog("w1", "w2"),
   { kind: "attachSent", attach: ATTACH },
@@ -961,7 +952,6 @@ const FULL_W2 = [
   },
 ] as AppEvent[];
 
-/** A live prompt of s2 on w2 at `seq`. */
 function livePrompt(seq: number): AppEvent {
   return {
     kind: "received",
@@ -1231,7 +1221,6 @@ test("entering an empty conversation marks nothing, and expands no group", () =>
   expect(state.browsing.collapses.size).toBe(0);
 });
 
-/** The call `call` held, for the user's approval. */
 function holdCall(call: number) {
   return {
     type: "tool_call_held" as const,
@@ -1244,7 +1233,6 @@ function holdCall(call: number) {
   };
 }
 
-/** Viewing s1 on w1, welcomed, with `held` asked about. */
 const HOLDING: AppState = {
   ...INITIAL_STATE,
   link: CONNECTED,
@@ -1289,7 +1277,6 @@ test("nothing held places nothing", () => {
   expect(state.heldPlace).toBeNull();
 });
 
-/** The `Snapshot` of the session `session` on w1, holding the call 1 for approval. */
 function receiveHolding(session: string): AppEvent {
   const payload = {
     type: "snapshot",
@@ -1338,7 +1325,6 @@ test("a fresh snapshot of the same session still holding the request keeps its p
   expect(findHeldShow(state)).toBe("card");
 });
 
-/** The `Snapshot` of the session `session` on w1, holding a consultation and the call 3. */
 function receiveConsulting(session: string): AppEvent {
   const consultation = {
     type: "approval_requested",
@@ -1408,7 +1394,6 @@ test("filtering the closed shortcut sheet leaves it closed", () => {
   });
 });
 
-/** A Work task that agent a1 started and hasn't ended. */
 const RUNNING_WORK: TaskState = {
   id: "7",
   status: "running",
@@ -1416,7 +1401,6 @@ const RUNNING_WORK: TaskState = {
   started_at: "2026-12-09T10:00:00Z",
 };
 
-/** Flow's source with `held` asked about, showing `tab` with `filter`, while a1 runs task 7. */
 function readFlowOn(tab: FlowTab, filter: FlowFilter, held: AppState["held"] = []) {
   const state = after({ kind: "flowTabShown", tab }, { kind: "flowFiltered", filter });
   return {
@@ -1459,12 +1443,10 @@ test("Flow stands still on Trace's Needs attention with nothing held", () => {
 const ARCHITECT_REFUSAL = "Architect can't take attachments; only the planner reads them.";
 const UNREAD = "Can't read the files attached: Error: gone";
 
-/** A text file named `name`, read to attach. */
 function readFile(name: string): PromptFile {
   return { name, mediaType: "text/markdown", size: 1, content: "YQ==" };
 }
 
-/** The app viewing s1 on w1, whose roles are the shipped ones, showing the tab keyed `key`. */
 function showTab(key: string | null): AppState {
   const workspaces = [
     { id: "w1", label: "mine", sessions: [{ id: "s1" }], agents: WORKSPACE_ROLES },
@@ -1483,7 +1465,6 @@ function showTab(key: string | null): AppState {
   );
 }
 
-/** The app viewing s1 on the planner's tab, with `count` files attached already. */
 function holdFiles(count: number): AppState {
   const state = showTab("planner");
   const files = Array.from({ length: count }, (_, index) => readFile(`held${index}.md`));
@@ -1528,14 +1509,12 @@ test("files read with none refused are attached, the note of one that couldn't b
   expect(attached.prompt.note).toBe(UNREAD);
 });
 
-/** The Snapshot of s2 on w2 whose transcript holds `payloads`, from seq 700. */
 function buildSnapshot(...payloads: object[]): AppEvent {
   const transcript = enveloped(700, payloads);
   const payload = { type: "snapshot", session: { id: "s2", name: "s2" }, transcript };
   return { kind: "received", envelope: { seq: 900, payload }, at: 0 } as AppEvent;
 }
 
-/** The app viewing s2 on w2, whose roles are the planner and the architect, shown `shown`. */
 function openWithArchitect(shown: AppEvent): AppState {
   const catalogued = received({
     type: "catalog",
@@ -1554,7 +1533,6 @@ function openWithArchitect(shown: AppEvent): AppState {
   return after(catalogued, { kind: "attachSent", attach: ATTACH }, shown);
 }
 
-/** The planner's page of s2, holding a prompt from seq 100, and saying `more` remain. */
 function buildPlannerPage(more: boolean): AppEvent {
   const events = enveloped(100, prompts(1));
   return received({ type: "history_page", session: "s2", role: "planner", more, events });

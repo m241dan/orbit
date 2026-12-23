@@ -1,5 +1,3 @@
-/** The batch view's state: its filter, highlight, note and question, and following the batches. */
-
 import type { BatchSummary } from "../protocol";
 import {
   askBatchView,
@@ -17,7 +15,6 @@ import {
   START_OPENED,
 } from "./batches";
 
-/** The batch `name` over the repositories `repos`. */
 function batch(name: string, ...repos: string[]): BatchSummary {
   const progress = repos.map((repo) => ({
     repo,

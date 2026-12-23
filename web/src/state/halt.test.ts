@@ -1,5 +1,3 @@
-/** Following a storage halt: halting, closing its modal and reading a Snapshot's. */
-
 import { closeHaltModal, findHaltModal, haltStorage, NOT_HALTED, readHalt } from "./halt";
 
 test("a halt opens its modal on its explanation", () => {

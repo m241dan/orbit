@@ -1,8 +1,5 @@
-/** The browser's WebGL is found by asking a canvas for a context. */
-
 import { checkWebGL } from "./webgl";
 
-/** A canvas giving `contexts` by name, nothing for any other. */
 function makeCanvas(contexts: Record<string, object>): () => HTMLCanvasElement {
   return () => ({ getContext: (name: string) => contexts[name] ?? null }) as HTMLCanvasElement;
 }

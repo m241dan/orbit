@@ -1,10 +1,7 @@
-/** The counts the task list's tabs and pipeline show, from the module its rows come from. */
-
 import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import { countStages, countTabs } from "./taskRows";
 
-/** Task `id` standing at `status`, queued as `queuedAs`. */
 function task(id: string, status: TaskStatus, queuedAs: "task" | "review" = "task"): TaskState {
   return { id, status, queued_as: queuedAs, task: { prompt: `Task ${id}` } };
 }

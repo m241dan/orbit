@@ -1,5 +1,3 @@
-/** Finding an entry by its id. */
-
 import { findById } from "./ids";
 
 const FIRST = { id: "w1", label: "first" };

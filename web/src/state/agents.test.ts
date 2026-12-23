@@ -1,5 +1,3 @@
-/** The agents pane as the user has it: its rows, its highlight kept on its agent, and moving. */
-
 import type { EventEnvelope } from "../protocol";
 import {
   type AgentsPane,
@@ -14,22 +12,18 @@ import {
 
 type Payload = EventEnvelope["payload"];
 
-/** An `AgentStarted` of agent `id` as a `role` on task `task`. */
 function startAgent(id: string, role = "coder", task = "7"): Payload {
   return { type: "agent_started", agent_id: id, role, task_id: task };
 }
 
-/** An `AgentExited` of agent `id`. */
 function exited(id: string): Payload {
   return { type: "agent_exited", agent_id: id, reason: "finished" };
 }
 
-/** `pane` following each of `payloads` in turn. */
 function follow(pane: AgentsPane, ...payloads: Payload[]): AgentsPane {
   return payloads.reduce(followAgents, pane);
 }
 
-/** A pane of agents `agent-1` to `agent-3`, active, the second highlighted. */
 function highlightSecond(): AgentsPane {
   const pane = follow(
     NO_AGENTS_PANE,

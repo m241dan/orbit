@@ -1,5 +1,3 @@
-/** The prompt's state: attaching files, clearing it once accepted, and who answers in each lane. */
-
 import type { PromptFile } from "../view/attachments";
 import {
   acceptPrompt,
@@ -24,7 +22,6 @@ test("an accepted prompt leaves the box as edited since", () => {
   expect(acceptPrompt(prompt, "hello", [])).toBe(prompt);
 });
 
-/** A file attached, named `name`, of `size` bytes. */
 function makeFile(name: string, size = 10): PromptFile {
   return { name, mediaType: "text/markdown", size, content: "aGk=" };
 }

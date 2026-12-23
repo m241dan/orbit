@@ -1,5 +1,3 @@
-/** The browser's animation frames call back through `requestAnimationFrame`. */
-
 import { browserFrames } from "./frames";
 
 afterEach(() => vi.unstubAllGlobals());

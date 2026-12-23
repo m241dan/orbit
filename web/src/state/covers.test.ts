@@ -1,5 +1,3 @@
-/** What covers the page, the keys and the run actions under it giving way. */
-
 import { confirmReset } from "../view/confirm";
 import { type AppState, type Cover, findCover, INITIAL_STATE, isCovered } from "./app";
 import { haltStorage } from "./halt";

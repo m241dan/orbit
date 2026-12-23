@@ -1,5 +1,3 @@
-/** The nav's mode, full or rail, apart from the app. */
-
 import { type AppState, INITIAL_STATE, reduce } from "./app";
 import { NAV_RAIL_KEY, readNavMode, switchNavMode } from "./navRail";
 

@@ -1,5 +1,3 @@
-/** The Flow view in the app's state: switching to it and back, its selection shared with the task list. */
-
 import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
@@ -43,7 +41,6 @@ const TASKS: TaskState[] = [
   },
 ];
 
-/** The event of `payload` of s1 on w1. */
 function received(payload: object): AppEvent {
   return {
     kind: "received",
@@ -52,17 +49,14 @@ function received(payload: object): AppEvent {
   } as AppEvent;
 }
 
-/** `state` once each of `events` happened. */
 function after(state: AppState, ...events: AppEvent[]): AppState {
   return events.reduce<AppState>(reduce, state);
 }
 
-/** The Snapshot of s1 with `extra` fields. */
 function snapshot(extra: object = {}): AppEvent {
   return received({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS, ...extra });
 }
 
-/** The app viewing s1 on w1, its Snapshot with `extra` fields, welcomed and connected. */
 function viewing(extra: object = {}): AppState {
   return after(
     { ...INITIAL_STATE, serverVersion: "1.0", link: { kind: "connected", url: "wss://cp/" } },
@@ -73,7 +67,6 @@ function viewing(extra: object = {}): AppState {
 
 const FLOW: AppEvent = { kind: "centreShown", view: "flow" };
 
-/** Flow in Session, where Metro, the first tab, runs its lines in task order. */
 const IN_TASK_ORDER: AppEvent = { kind: "flowWindowChosen", window: "session" };
 const CONVERSATION: AppEvent = { kind: "centreShown", view: "conversation" };
 
@@ -341,14 +334,12 @@ test("Needs attention reads the held agents' tasks from the agents running", () 
   expect(listFlowTasks(readFlowSource(state)).map((task) => task.id)).toEqual(["8"]);
 });
 
-/** The ids of the tasks Flow lists in `state`. */
 function listFlowIds(state: AppState): string[] {
   return listFlowTasks(readFlowSource(state)).map((task) => task.id);
 }
 
 const HOLD = { set: "stress", commit: "abc1234", reason: "Stress tests failed" };
 
-/** The app with a8 on task 8, Needs attention on, its Flow read once so its build is cached. */
 function openAttention(extra: object = {}): AppState {
   const state = after(
     viewing({ agents: [{ agent_id: "a8", role: "coder", task_id: "8" }], ...extra }),
@@ -404,14 +395,12 @@ test("agents are the same for Flow while each names the same task, in the same o
   expect(isSameFlowAgents([a8], [a8, a9])).toBe(false);
 });
 
-/** Sixteen tasks, the first ten landed, the rest running. */
 const CROWDED: TaskState[] = Array.from({ length: 16 }, (_, at) => ({
   id: String(at + 1),
   status: at < 10 ? "completed" : "running",
   task: { prompt: `Task ${at + 1}` },
 }));
 
-/** The app on Orbital over `CROWDED`, its landed spoke at the top, after `events`. */
 function openCrowded(...events: AppEvent[]): AppState {
   return after(
     viewing({ tasks: CROWDED }),
@@ -421,7 +410,6 @@ function openCrowded(...events: AppEvent[]): AppState {
   );
 }
 
-/** The ids of the tasks the Landed card lists in `state`, or none while it's closed. */
 function listCard(state: AppState): string[] | null {
   const card = listLandedCard(readFlowSource(state));
   return card === null ? null : card.map((task) => task.id);
@@ -439,7 +427,6 @@ test("the Landed card lists the folded tasks Orbital builds of the session, as F
   expect(drawing.tab === "orbital" ? drawing.orbital.folded : null).toEqual(folded);
 });
 
-/** `CROWDED` with times, each task starting a minute after the one before, the landed ended. */
 const TIMED_CROWDED: TaskState[] = CROWDED.map((task, at) => ({
   ...task,
   started_at: new Date(Date.UTC(2026, 11, 9, 10, at)).toISOString(),
@@ -448,7 +435,6 @@ const TIMED_CROWDED: TaskState[] = CROWDED.map((task, at) => ({
     : {}),
 }));
 
-/** The ids of the items each builder draws of `TIMED_CROWDED` on `tab`, filtering nothing. */
 function buildItems(tab: FlowTab, state: AppState): readonly string[] {
   const context = findFlowContext(readFlowSource(state));
   const tasks = selectFlowTasks(TIMED_CROWDED, "all", context);
@@ -460,7 +446,6 @@ function buildItems(tab: FlowTab, state: AppState): readonly string[] {
   return items[tab]();
 }
 
-/** The items `j` selects in turn from the start of `state`'s shown tab, `count` of them. */
 function stepItems(state: AppState, count: number): (string | null)[] {
   const steps = Array.from({ length: count }).reduce<AppState[]>(
     (states) => [...states, after(states.at(-1) ?? state, { kind: "flowMoved", by: 1 })],
@@ -592,10 +577,8 @@ test("a Snapshot leaving too few tasks to fold shows no Landed card", () => {
   expect(listCard(state)).toBeNull();
 });
 
-/** Ten hours past the epoch: a time no other test's tasks end before, by 40 minutes or more. */
 const NOW = 10 * 3_600_000;
 
-/** Three tasks landed 40 minutes before `NOW`, one 10 minutes before, and one running. */
 const AGED: TaskState[] = [
   ...["1", "2", "3"].map((id) => ({
     id,
@@ -619,7 +602,6 @@ const AGED: TaskState[] = [
 
 const SESSION: AppEvent = { kind: "flowWindowChosen", window: "session" };
 
-/** The app on `tab` over `AGED`, after `events`. */
 function showAged(tab: FlowTab, ...events: AppEvent[]): AppState {
   return after(viewing({ tasks: AGED }), FLOW, { kind: "flowTabShown", tab }, ...events);
 }
@@ -629,7 +611,6 @@ test("Flow starts Live, and choosing Session shows Session", () => {
   expect(showAged("orbital", SESSION).flow.window).toBe("session");
 });
 
-/** `source` with Flow shown in 3D. */
 function showIn3d(source: FlowSource): FlowSource {
   return { ...source, flow: { ...source.flow, dimension: "3d" } };
 }
@@ -656,7 +637,6 @@ test.each<[FlowTab, FlowDimension, boolean]>([
   expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "session", dimension)).toBe(moving);
 });
 
-/** The words on the landed spoke of `drawing`, if it's Orbital's and has one. */
 function readLandedLabel(drawing: FlowDrawing): string | undefined {
   return drawing.tab === "orbital"
     ? drawing.orbital.spokes.find((spoke) => spoke.id === LANDED_SPOKE)?.label
@@ -751,7 +731,6 @@ test("Live keeps Metro's drawing while no line fades or folds and its axis stays
   expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
 });
 
-/** The time the last tick of `drawing`'s tunnel stands at along the trunk, if it's Metro's. */
 function readLastTick(drawing: FlowDrawing): number | undefined {
   return drawing.tab === "metro"
     ? layoutMetro3d(drawing.metro, "UTC").ticks.at(-1)?.at[0]
@@ -831,7 +810,6 @@ test("Live redraws Metro as a recent line fades a step, and folds it once it cro
   expect(crossed.tab === "metro" ? crossed.metro.history?.tasks.length : null).toBe(4);
 });
 
-/** 30 recent Work tasks, ended 12 to 1,521 seconds before `NOW`, 51 seconds apart. */
 const SPREAD_AGED: TaskState[] = Array.from({ length: 30 }, (_, at) => ({
   id: `${at + 1}`,
   status: "completed" as const,
@@ -852,7 +830,6 @@ test("in 2D, Live keeps Metro's drawing on every tick within a fade step, howeve
   expect(drawFlow(live, NOW + 150_000)).not.toBe(first);
 });
 
-/** 31 recent Work tasks, the oldest of them, `31`, past Metro's limit, and 3 landed before Live's window. */
 const CROWDED_AGED: TaskState[] = [
   ...["h1", "h2", "h3"].map((id) => ({
     id,

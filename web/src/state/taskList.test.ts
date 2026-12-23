@@ -1,5 +1,3 @@
-/** The task list, as the app's state holds, follows, moves through and narrows it. */
-
 import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
@@ -19,7 +17,6 @@ const AGENTS = [
   { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
 ];
 
-/** Task `id` standing at `status`, in `role`, as `extra` says beyond. */
 function task(
   id: string,
   status: TaskStatus = "pending",
@@ -36,13 +33,11 @@ const TASKS = [
   task("40", "error", "reviewer", { reason: "boom", reason_detail: "trace" }),
 ];
 
-/** The event of `payload` coming, of s1 on w1 unless `session` says otherwise. */
 function received(payload: object, session: string | null = "s1"): AppEvent {
   const envelope = { seq: 1, workspace: "w1", session, payload };
   return { kind: "received", envelope, at: 0 } as AppEvent;
 }
 
-/** The app viewing session s1 on w1, whose Snapshot lists `tasks`, as `extra` says beyond. */
 function viewing(tasks: readonly TaskState[] = TASKS, extra: object = {}): AppState {
   const catalog = {
     type: "catalog",
@@ -68,7 +63,6 @@ function viewing(tasks: readonly TaskState[] = TASKS, extra: object = {}): AppSt
   );
 }
 
-/** `state` once each of `events` happened, those without fields named by their kind. */
 function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): AppState {
   return events.reduce<AppState>(
     (each, event) =>

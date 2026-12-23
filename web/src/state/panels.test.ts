@@ -1,21 +1,16 @@
-/** What the app's state holds for the sidebar's panels: the verification steps and the review. */
-
 import { type AppEvent, type AppState, findViewedRunning, INITIAL_STATE, reduce } from "./app";
 
 const REVIEW = { type: "review_status", paused: false, open_batches: 2 };
 
-/** The event of `payload` coming `at`, of `session` on w1. */
 function received(payload: object, session = "s1", at = 0): AppEvent {
   const envelope = { seq: 1, workspace: "w1", session, payload };
   return { kind: "received", envelope, at } as AppEvent;
 }
 
-/** `state` once each of `events` happened. */
 function after(state: AppState, ...events: AppEvent[]): AppState {
   return events.reduce<AppState>(reduce, state);
 }
 
-/** The app viewing s1 on w1, whose Snapshot, received `at`, has `extra` fields. */
 function viewing(extra: object = {}, at = 0): AppState {
   return after(
     INITIAL_STATE,
@@ -107,7 +102,6 @@ test("a window the tab shown doesn't show can't be selected", () => {
   expect(after(checks, { kind: "windowSelected", window: "tasks" }).selected).toBe("conversation");
 });
 
-/** The catalog listing w1 with `sessions`. */
 function catalog(sessions: object[]): AppEvent {
   const workspaces = [{ id: "w1", label: "mine", sessions, agents: [] }];
   const envelope = {

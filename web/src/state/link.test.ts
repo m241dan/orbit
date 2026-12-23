@@ -1,5 +1,3 @@
-/** How the link shows: the banner over the composer, the pill and its modals. */
-
 import type { LinkState } from "../link/state";
 import {
   type ChoiceEvent,

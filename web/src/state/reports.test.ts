@@ -1,5 +1,3 @@
-/** The reports the user browses: listed, moved through, shown, asked about, deleted and closed. */
-
 import type { ReportShown, ReportSummary } from "../protocol";
 import {
   askDeleteReport,

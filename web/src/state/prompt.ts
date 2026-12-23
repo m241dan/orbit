@@ -1,16 +1,6 @@
-/**
- * The prompt's state: the text in it, the files attached to it, the note by it, and which role
- * answers in each busy lane.
- */
-
 import type { EventEnvelope } from "../protocol";
 import { checkAttaching, type PromptFile } from "../view/attachments";
 
-/**
- * The prompt: its `text`, the `files` attached to it, the `note` by it, such as why a prompt or a
- * file was refused, and the role answering in each busy lane, by lane, where a message to it was
- * accepted.
- */
 export interface PromptState {
   readonly text: string;
   readonly files: readonly PromptFile[];
@@ -18,13 +8,8 @@ export interface PromptState {
   readonly answering: Readonly<Record<string, string>>;
 }
 
-/** The prompt before anything's typed. */
 export const NO_PROMPT: PromptState = { text: "", files: [], note: null, answering: {} };
 
-/**
- * `prompt` once a prompt of `text`, trimmed, with the `files` attached, is accepted: cleared, text
- * and files, unless its text was edited or its files changed since.
- */
 export function acceptPrompt(
   prompt: PromptState,
   text: string,
@@ -37,18 +22,11 @@ export function acceptPrompt(
   return same ? { ...prompt, text: "", files: [], note: null } : prompt;
 }
 
-/** Which of the files offered may be attached: those `accepted`, and the `note` saying why the first of the rest was refused. */
 export interface Attaching<F> {
   readonly accepted: readonly F[];
   readonly note: string | null;
 }
 
-/**
- * Which of `files` may join those `attached`, by their names and sizes alone: each in turn that
- * may join those attached and those accepted before it, the note saying why the first of the rest
- * was refused, or none when all were accepted; while the prompt talks to a role that takes no
- * attachments, `refusal` says why, none accepted.
- */
 export function chooseAttaching<F extends Pick<PromptFile, "name" | "size">>(
   attached: readonly Pick<PromptFile, "size">[],
   files: readonly F[],
@@ -68,11 +46,6 @@ export function chooseAttaching<F extends Pick<PromptFile, "name" | "size">>(
   );
 }
 
-/**
- * `prompt` with each of `files` attached in turn that may join those attached before it, its note
- * saying why the first of the rest was refused, or none when all were attached; while it talks to
- * a role that takes no attachments, `refusal` says why, none attached.
- */
 export function attachFiles(
   prompt: PromptState,
   files: readonly PromptFile[],
@@ -82,16 +55,10 @@ export function attachFiles(
   return { ...prompt, files: prompt.files.concat(accepted), note };
 }
 
-/** `prompt` without the file attached at `index`. */
 export function removeFile(prompt: PromptState, index: number): PromptState {
   return { ...prompt, files: prompt.files.filter((_, each) => each !== index) };
 }
 
-/**
- * `answering` once the session viewed sends `payload` live, its conversational roles answering
- * in `lanes`, by role: a message sent to one of them has it answer in its lane, and a lane
- * that's free has no one answering there.
- */
 export function stepAnswering(
   answering: Readonly<Record<string, string>>,
   payload: EventEnvelope["payload"],
@@ -106,7 +73,6 @@ export function stepAnswering(
   return answering;
 }
 
-/** `answering` with `role` answering in `lane`; the very same for a role in no lane known. */
 function answerInLane(
   answering: Readonly<Record<string, string>>,
   role: string,
@@ -115,7 +81,6 @@ function answerInLane(
   return lane === undefined ? answering : { ...answering, [lane]: role };
 }
 
-/** `answering` with no one answering in `lane`. */
 function freeLane(
   answering: Readonly<Record<string, string>>,
   lane: string,

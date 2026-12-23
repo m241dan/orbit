@@ -2,17 +2,14 @@ import type { LinkState } from "../link/state";
 import type { ConfirmNotice } from "../view/confirm";
 import type { AppEvent, Asking } from "./app";
 
-/** How long the link is down before the user is asked whether to keep trying, in ms. */
 export const LOST_AFTER_MS = 120_000;
 
 export const KEEP_TRYING = "Keep trying";
 export const DISCONNECT = "Disconnect";
 export const RECONNECT = "Reconnect";
 
-/** A link modal, shaped as every modal is. */
 export type Notice = ConfirmNotice;
 
-/** What the banner over the composer says of the link in `link` while it's retried; else none. */
 export function describeLink(link: LinkState | null): string | null {
   switch (link?.kind) {
     case "reconnecting":
@@ -23,19 +20,13 @@ export function describeLink(link: LinkState | null): string | null {
   }
 }
 
-/** How a pill's word reads: well, a warning, or an error. */
 export type PillTone = "ok" | "warn" | "error";
 
-/** The connection pill in the nav: its `word`, and the `tone` it's drawn in. */
 export interface LinkPill {
   readonly word: string;
   readonly tone: PillTone;
 }
 
-/**
- * The connection pill for the link in `link`: `connected`; `connecting…` before the link
- * reports, and `reconnecting…` while it's retried; `disconnected` once it won't be.
- */
 export function describeLinkPill(link: LinkState | null): LinkPill {
   switch (link?.kind) {
     case undefined:
@@ -50,12 +41,10 @@ export function describeLinkPill(link: LinkState | null): LinkPill {
   }
 }
 
-/** The milliseconds from `now` until the user is asked whether to keep trying a link down `since`. */
 export function computeLostDelay(since: number, now: number): number {
   return Math.max(0, LOST_AFTER_MS - (now - since));
 }
 
-/** The modal asking whether to keep trying `url`, which hasn't answered for two minutes. */
 function lostNotice(url: string): Notice {
   return {
     title: `Lost the control plane at ${url}`,
@@ -64,7 +53,6 @@ function lostNotice(url: string): Notice {
   };
 }
 
-/** The modal saying the control plane at `url` stopped, offering to keep trying. */
 function stoppedNotice(url: string): Notice {
   return {
     title: "The control plane stopped",
@@ -73,7 +61,6 @@ function stoppedNotice(url: string): Notice {
   };
 }
 
-/** The modal saying the link to `url` ended for good, for `reason` if one was given. */
 function endedNotice(url: string, reason: string): Notice {
   const because = reason ? `: ${reason}.` : ".";
   return {
@@ -83,12 +70,10 @@ function endedNotice(url: string, reason: string): Notice {
   };
 }
 
-/** The modal saying the link can't be made, as `message` says, with `advice`. */
 function refusedNotice(message: string, advice: string): Notice {
   return { title: "Can't connect", message: `${message} ${advice}`, choices: [RECONNECT] };
 }
 
-/** The modal saying why the link in `link`, if it's one not retried, won't be. */
 function finalNotice(link: LinkState | null): Notice | null {
   switch (link?.kind) {
     case "tokenRefused":
@@ -102,7 +87,6 @@ function finalNotice(link: LinkState | null): Notice | null {
   }
 }
 
-/** The modal to show for the link in `link` while asking `asking`, if any. */
 export function findLinkNotice(link: LinkState | null, asking: Asking): Notice | null {
   if (link === null || asking === "nothing") {
     return finalNotice(link);
@@ -110,16 +94,11 @@ export function findLinkNotice(link: LinkState | null, asking: Asking): Notice |
   return asking === "lost" ? lostNotice(link.url) : stoppedNotice(link.url);
 }
 
-/** What the user picking a notice's choice does: keep trying, disconnect, or reconnect. */
 export type ChoiceEvent = Extract<
   AppEvent,
   { kind: "keptTrying" | "disconnected" | "reconnected" }
 >;
 
-/**
- * What the user picking `choice` in a link's notice does: `Keep trying` keeps trying,
- * `Disconnect` disconnects, and any other choice reconnects.
- */
 export function chooseEvent(choice: string): ChoiceEvent {
   switch (choice) {
     case KEEP_TRYING:

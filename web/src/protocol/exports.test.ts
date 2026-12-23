@@ -4,7 +4,6 @@ import schema from "../../../schema/protocol.schema.json";
 
 const generated = readFileSync(new URL("./generated.ts", import.meta.url), "utf8");
 
-/** The names generated.ts exports. */
 function findExports(text: string): string[] {
   return [...text.matchAll(/^export (?:interface|type|const) (\w+)/gm)].map(
     (match) => match[1] ?? "",

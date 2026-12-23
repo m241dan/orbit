@@ -10,10 +10,6 @@ const HEADER = `/**
  */`;
 
 /**
- * ``node`` with every title dropped but those naming a definition, so only they get types, and
- * every reference stripped of its siblings (defaults), so it names its definition's type; a
- * property named ``title`` is a property, kept like any other.
- * ``keepTitles`` keeps ``node``'s own title, as for a definition.
  * @param {Json} node
  * @param {boolean} keepTitles
  * @returns {Json}
@@ -36,8 +32,6 @@ export function simplify(node, keepTitles) {
 }
 
 /**
- * ``value``, a schema's ``key``, simplified: its ``$defs`` and ``properties`` by name, none
- * dropped for its name, anything else as a schema.
  * @param {string} key
  * @param {Json} value
  * @returns {Json}
@@ -54,8 +48,6 @@ function simplifyValue(key, value) {
 }
 
 /**
- * ``properties``, a map of a schema's properties by name, with each simplified, a property
- * named ``title`` kept.
  * @param {Json} properties
  * @returns {Json}
  */
@@ -69,7 +61,6 @@ function simplifyProperties(properties) {
 }
 
 /**
- * ``defs``, a map of definitions by name, with each simplified keeping its own title.
  * @param {Json} defs
  * @returns {Json}
  */
@@ -81,7 +72,6 @@ function simplifyDefinitions(defs) {
 }
 
 /**
- * The schema rooted on an object naming every definition, so each is exported by name.
  * @param {JsonObject} schema
  * @returns {JsonObject}
  */
@@ -105,7 +95,6 @@ export function rootOnDefinitions(schema) {
 }
 
 /**
- * The text of generated.ts for ``schema``.
  * @param {JsonObject} schema
  * @returns {Promise<string>}
  */

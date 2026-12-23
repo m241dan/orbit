@@ -12,7 +12,6 @@ import { openBrowserSocket } from "./link/socket";
 import { parseConfig, wsUrlFor } from "./state/config";
 import { LonePage } from "./ui/Frame";
 
-/** Read the relay's `/config.json`, then show the app on `root`, linked to its control plane. */
 async function boot(root: Root): Promise<void> {
   try {
     const response = await fetch("/config.json");

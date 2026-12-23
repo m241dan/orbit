@@ -1,5 +1,3 @@
-/** The link's reconnect rules: final closes, going away, the backoff, reattaching and `?linked=1`. */
-
 import type { CommandEnvelope } from "../protocol";
 import { event } from "../testing/fakes";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE, UNREACHABLE_CLOSE } from "./closes";
@@ -44,7 +42,6 @@ const SEND: CommandEnvelope = {
 
 const INITIAL = initialLinkState(WS_URL, URL);
 
-/** Something that happens to the link, as the step it takes the link to. */
 type Happening = (state: LinkSessionState) => LinkStep;
 
 const sent =
@@ -62,17 +59,14 @@ const lost =
     loseSocket(state, { code, reason }, NOW, 0);
 const RETRY_DUE: Happening = retryDue;
 
-/** The step `happening` takes the link in `state` to. */
 function step(state: LinkSessionState, happening: Happening): LinkStep {
   return happening(state);
 }
 
-/** The link after `happenings`, from `INITIAL`. */
 function after(...happenings: Happening[]): LinkSessionState {
   return happenings.reduce((state, happening) => step(state, happening).state, INITIAL);
 }
 
-/** The commands sent opening the next connection of the link after `happenings`. */
 function greeting(...happenings: Happening[]): CommandEnvelope[] {
   const effects = step(after(...happenings, lost(), RETRY_DUE), OPENED).effects;
   return effects.flatMap((effect) => (effect.kind === "send" ? [effect.envelope] : []));
@@ -88,14 +82,12 @@ const REFUSED_A2: Happening = received(
   event(3, { type: "command_refused", command_id: "a2", code: "unknown", message: "no" }),
 );
 
-/** A received `Snapshot` of session `session`, in `workspace` if given. */
 function snapshot(session: string, workspace?: string): Happening {
   return received(
     event(2, { type: "snapshot", session: { id: session, name: session } }, workspace),
   );
 }
 
-/** `ATTACH` for session `session` of workspace `w`, with `ATTACH`'s id. */
 function attachTo(session: string): CommandEnvelope {
   return { ...ATTACH, payload: { type: "attach", workspace: "w", session } };
 }
@@ -261,7 +253,6 @@ test.each<[string, Happening[], CommandEnvelope[]]>([
   expect(greeting(...happenings).map(withoutSince)).toEqual(commands);
 });
 
-/** A viewer of s1 through the accepted `ATTACH`, then sending `ATTACH_S2`. */
 const VIEWING_THEN_ATTACHING: Happening[] = [
   ...CONNECTED,
   sent(ATTACH),
@@ -289,7 +280,6 @@ test.each<[string, Happening[], CommandEnvelope]>([
   expect(greeting(...VIEWING_THEN_ATTACHING, ...answers)[1]).toEqual(attach);
 });
 
-/** `envelope` with no `since`, so greetings compare to the commands sent. */
 function withoutSince(envelope: CommandEnvelope): CommandEnvelope {
   if (envelope.payload.type !== "hello") {
     return envelope;

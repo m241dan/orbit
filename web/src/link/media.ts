@@ -1,20 +1,10 @@
-/** The browser's media queries, which say how wide the window is and which theme the system has. */
-
-/** Reads and watches a media query. */
 export interface Media {
-  /** Whether `query` matches now. */
   matches(query: string): boolean;
-  /**
-   * Tell `heard` whether `query` matches now, then each time that changes, until the function
-   * returned is called.
-   */
+  /** Tells `heard` now, then on each change, until the function returned is called. */
   watch(query: string, heard: (matches: boolean) => void): () => void;
 }
 
-/**
- * The browser's `matchMedia`, read when it's used, since pages without one, such as jsdom's,
- * match nothing and never change.
- */
+/** A page without `matchMedia`, such as jsdom's, matches nothing and never changes. */
 export const browserMedia: Media = {
   matches: (query) => typeof globalThis.matchMedia === "function" && matchMedia(query).matches,
   watch: (query, heard) => {

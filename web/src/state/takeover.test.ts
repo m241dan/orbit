@@ -1,5 +1,3 @@
-/** Following the offer of a freed repository: asking, answering, and asking again. */
-
 import { answerTakeover, followOffer, NO_TAKEOVER, refuseTakeover } from "./takeover";
 
 test("a Snapshot saying the repository is offered asks about it", () => {

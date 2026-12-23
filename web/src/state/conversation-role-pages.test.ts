@@ -1,5 +1,3 @@
-/** Pages of one conversational role's events: confined to its tab, and replaced by unfiltered ones. */
-
 import type { EventEnvelope } from "../protocol";
 import { filterTabEntries, NO_LAYOUT } from "../view/tabs";
 import {
@@ -15,7 +13,6 @@ import {
 
 type Payload = EventEnvelope["payload"];
 
-/** `payloads` in envelopes at the seqs `seqs`, as a page holds them. */
 function enveloped(seqs: readonly number[], payloads: readonly object[]): EventEnvelope[] {
   return payloads.map(
     (payload, index) =>
@@ -23,12 +20,10 @@ function enveloped(seqs: readonly number[], payloads: readonly object[]): EventE
   );
 }
 
-/** A message `text` sent to `agent`, whose tab it goes under. */
 function sent(text: string, agent = "planner"): object {
   return { type: "message_sent", agent, text };
 }
 
-/** `conversation` once each of `payloads` came live, at the seqs `seqs`. */
 function live(
   conversation: Conversation,
   seqs: readonly number[],
@@ -41,7 +36,6 @@ function live(
   );
 }
 
-/** The conversation `role`'s page of `payloads`, at the seqs `seqs`, makes of `conversation`. */
 function pageRole(
   conversation: Conversation,
   seqs: readonly number[],
@@ -51,12 +45,10 @@ function pageRole(
   return prependRoleEarlier(conversation, role, enveloped(seqs, payloads), 0, NO_LAYOUT);
 }
 
-/** Each of `entries`' seq, text and scope. */
 function described(entries: readonly Entry[]): string[] {
   return entries.map((entry) => `${entry.seq} ${entry.text} ${entry.scope}`);
 }
 
-/** The conversation showing the coder's message at seq 100 and the planner's at 110. */
 const SHOWN = live(NO_CONVERSATION, [100, 110], [sent("coding", "coder"), sent("later")]);
 
 test("a role's page shows under its tab alone, above every entry All shows", () => {

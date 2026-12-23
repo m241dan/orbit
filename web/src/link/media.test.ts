@@ -1,10 +1,7 @@
-/** The browser's media queries are watched through `matchMedia`, where the page has one. */
-
 import { browserMedia } from "./media";
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** A `matchMedia` whose one list matches as `matches` does, its listeners kept. */
 function makeMatchMedia(matches: boolean) {
   const listeners = new Set<(event: { matches: boolean }) => void>();
   const list = {

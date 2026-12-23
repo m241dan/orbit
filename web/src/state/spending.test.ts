@@ -1,5 +1,3 @@
-/** What the app's state holds of usage: the limits, the spend by role, its corner and pauses. */
-
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import {
   type AppEvent,
@@ -17,18 +15,15 @@ const ROLE_SPENT = { planner: { cost_usd: 0.42 }, coder: { cost_usd: 0.8 } };
 const CAUSED = { planner: { experimenter: { cost_usd: 1.1 } } };
 const STATE = { type: "session_state_changed", active: true, state: "idle", viewers: 1 };
 
-/** The event of `payload`, of `session` on w1, or of none for `null`. */
 function received(payload: object, session: string | null = "s1"): AppEvent {
   const envelope = { seq: 1, workspace: session && "w1", session, payload };
   return { kind: "received", envelope, at: 0 } as AppEvent;
 }
 
-/** `state` once each of `events` happened. */
 function after(state: AppState, ...events: AppEvent[]): AppState {
   return events.reduce<AppState>(reduce, state);
 }
 
-/** The app on w1, its sessions `sessions`, viewing s1, whose Snapshot has `extra` fields. */
 function viewing(extra: object = {}, sessions: object[] = [{ id: "s1", name: "today" }]): AppState {
   const workspaces = [{ id: "w1", label: "mine", sessions, agents: WORKSPACE_ROLES }];
   return after(
@@ -39,7 +34,6 @@ function viewing(extra: object = {}, sessions: object[] = [{ id: "s1", name: "to
   );
 }
 
-/** `state` showing the tab keyed `key`. */
 function showing(state: AppState, key: string | null): AppState {
   return reduce(state, { kind: "tabShown", key });
 }

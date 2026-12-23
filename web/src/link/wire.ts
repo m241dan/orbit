@@ -1,6 +1,5 @@
 import type { CommandEnvelope, EventEnvelope } from "../protocol";
 
-/** An event that can't be read, as the message says. */
 export class EventUnreadable extends Error {
   override readonly name = "EventUnreadable";
 }
@@ -72,19 +71,11 @@ const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   command_refused: true,
 };
 
-/** `envelope` as the text frame it's sent in. */
 export function encode(envelope: CommandEnvelope): string {
   return JSON.stringify(envelope);
 }
 
-/**
- * The event envelope `text` holds, or `null` for one of an event type this app doesn't know, to
- * be skipped; throws `EventUnreadable` if it holds neither. The fields the app acts on are
- * checked: the envelope's `seq` and `workspace`, and the payloads of `welcome`, `catalog`,
- * `snapshot`, `agents_changed`, `session_state_changed`, `command_accepted` and
- * `command_refused`; the payloads of the other event types it
- * knows aren't acted on yet, so they're passed on as they are.
- */
+/** Returns `null` for an event type this app doesn't know; throws `EventUnreadable` otherwise. */
 export function decodeEvent(text: string): EventEnvelope | null {
   const envelope = readObject(parseJson(text), "Not a JSON object");
   const kind = readObject(envelope.payload, "The envelope has no payload object").type;
@@ -98,10 +89,6 @@ export function decodeEvent(text: string): EventEnvelope | null {
   return envelope as unknown as EventEnvelope;
 }
 
-/**
- * Check `envelope`, holding a payload of the type `kind`, has the fields the app acts on; throws
- * `EventUnreadable` if it doesn't.
- */
 function checkEnvelope(envelope: Record<string, unknown>, kind: EventType): void {
   if (!Number.isInteger(envelope.seq)) {
     throw new EventUnreadable("The envelope has no whole-number seq");
@@ -114,7 +101,6 @@ function checkEnvelope(envelope: Record<string, unknown>, kind: EventType): void
   PAYLOAD_CHECKS[kind]?.(envelope.payload as Record<string, unknown>);
 }
 
-/** Checks a payload of one type holds the fields the app acts on, throwing if it doesn't. */
 type PayloadCheck = (payload: Record<string, unknown>) => void;
 
 const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
@@ -142,14 +128,12 @@ const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
   command_refused: (payload) => checkString(payload.command_id, "command_refused", "command_id"),
 };
 
-/** Check the catalog `payload` lists its workspaces as the app reads them. */
 function checkCatalog(payload: Record<string, unknown>): void {
   for (const workspace of readList(payload.workspaces, "The catalog's workspaces aren't a list")) {
     checkWorkspace(readObject(workspace, "A catalog workspace isn't an object"));
   }
 }
 
-/** Check the catalog's `workspace` entry holds the fields the app lists. */
 function checkWorkspace(workspace: Record<string, unknown>): void {
   checkString(workspace.id, "catalog workspace", "id");
   checkString(workspace.label, "catalog workspace", "label");
@@ -164,7 +148,6 @@ function checkWorkspace(workspace: Record<string, unknown>): void {
   }
 }
 
-/** Check the catalog's `session` summary holds the fields the app shows. */
 function checkSession(session: Record<string, unknown>): void {
   checkString(session.id, "catalog session", "id");
   checkString(session.name, "catalog session", "name");
@@ -173,7 +156,6 @@ function checkSession(session: Record<string, unknown>): void {
   checkActivity(session.activity);
 }
 
-/** Check `activity`, if given, lists what's in progress as the app reads it. */
 function checkActivity(activity: unknown): void {
   if (activity === undefined) {
     return;
@@ -185,7 +167,6 @@ function checkActivity(activity: unknown): void {
   }
 }
 
-/** `value` as a list; throws `EventUnreadable` with `message` if it isn't one. */
 function readList(value: unknown, message: string): unknown[] {
   if (!Array.isArray(value)) {
     throw new EventUnreadable(message);
@@ -193,17 +174,12 @@ function readList(value: unknown, message: string): unknown[] {
   return value;
 }
 
-/** Check `value`, the `field` of a `what`, is a string; throws `EventUnreadable` if it isn't. */
 function checkString(value: unknown, what: string, field: string): void {
   if (typeof value !== "string") {
     throw new EventUnreadable(`The ${what} has no string ${field}`);
   }
 }
 
-/**
- * Check `value` is absent or of the type `kind`; throws `EventUnreadable` with `message` if it
- * isn't.
- */
 function checkOptional(
   value: unknown,
   kind: "string" | "boolean" | "number",
@@ -214,7 +190,6 @@ function checkOptional(
   }
 }
 
-/** The value the JSON `text` holds; throws `EventUnreadable` if it isn't JSON. */
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -223,7 +198,6 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** `value` as an object; throws `EventUnreadable` with `message` if it isn't one. */
 function readObject(value: unknown, message: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new EventUnreadable(message);

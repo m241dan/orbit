@@ -1,5 +1,3 @@
-/** The settings pickers' state: opening, moving and what a pick sends. */
-
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { NO_DEPTH } from "../view/settings";
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
@@ -24,7 +22,6 @@ const REPORT: SettingsReport = {
 
 const NOTHING: SettingsReport = { ...REPORT, roleSettings: {} };
 
-/** The picker `picker` open for `role`, highlighting option `highlighted`. */
 function opened(
   picker: OpenSettingsPicker["picker"],
   role = "planner",
@@ -79,13 +76,11 @@ test("the depth picker sends the depth picked, none for the default", () => {
   });
 });
 
-/** The event of `payload`, of s1 on w1, or of none for `null`. */
 function received(payload: object, session: string | null = "s1"): AppEvent {
   const envelope = { seq: 1, workspace: session && "w1", session, payload };
   return { kind: "received", envelope, at: 0 } as AppEvent;
 }
 
-/** The app viewing s1 on w1, with the planner's settings reported and the Model picker open. */
 function openModelPicker(): AppState {
   const workspaces = [
     { id: "w1", label: "mine", sessions: [{ id: "s1" }], agents: WORKSPACE_ROLES },

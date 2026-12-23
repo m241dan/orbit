@@ -1,10 +1,7 @@
-/** How live events mark the tabs whose output the user hasn't seen. */
-
 import type { EventEnvelope } from "../protocol";
 import type { Entry } from "./conversation";
 import { markOutput, NO_TAB_VIEW, type TabView } from "./tabs";
 
-/** An entry under the tab keyed `tab`, under `id`. */
 function entry(id: number, tab: string | null): Entry {
   return {
     id,
@@ -24,17 +21,12 @@ function entry(id: number, tab: string | null): Entry {
   };
 }
 
-/** Coder shown, with review's output not yet seen. */
 const VIEW: TabView = { ...NO_TAB_VIEW, active: "coder", unread: ["review"] };
 
 const PLANNED = entry(1, "planner");
 
 const BEFORE = [PLANNED, entry(2, "architect")];
 
-/**
- * The entries after an event: planner's changed, architect's untouched, and new ones under All
- * alone, the tab shown, review and experimenter.
- */
 const AFTER = [
   { ...PLANNED, text: "more" },
   BEFORE[1] as Entry,

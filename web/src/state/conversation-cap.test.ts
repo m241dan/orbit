@@ -1,5 +1,3 @@
-/** The conversation's cap: the entries it keeps, and what pointed at those it drops. */
-
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { NO_LAYOUT } from "../view/tabs";
 import {
@@ -17,7 +15,6 @@ import {
 
 type Payload = EventEnvelope["payload"];
 
-/** `payloads` in envelopes from the seq `first` on, as a transcript or a page holds them. */
 function enveloped(first: number, payloads: readonly object[]): EventEnvelope[] {
   return payloads.map(
     (payload, index) =>
@@ -25,7 +22,6 @@ function enveloped(first: number, payloads: readonly object[]): EventEnvelope[] 
   );
 }
 
-/** The conversation a Snapshot of session s1 whose transcript holds `payloads` shows. */
 function viewed(payloads: readonly object[]): Conversation {
   const snapshot = {
     type: "snapshot",
@@ -35,7 +31,6 @@ function viewed(payloads: readonly object[]): Conversation {
   return buildConversation(snapshot, 0, NO_CONVERSATION, NO_LAYOUT);
 }
 
-/** `conversation` once each of `payloads` came live, at the seqs from `first` on. */
 function live(
   conversation: Conversation,
   first: number,
@@ -48,7 +43,6 @@ function live(
   );
 }
 
-/** `count` of the user's prompts, numbered from `first`. */
 function prompts(first: number, count: number): object[] {
   return Array.from({ length: count }, (_, index) => ({
     type: "message_sent",
@@ -81,7 +75,6 @@ const asked = (position: number) => ({
   position,
 });
 
-/** A conversation holding exactly `MAX_ENTRIES` of the user's prompts, seqs and ids from 1. */
 function full(): Conversation {
   return live(NO_CONVERSATION, 1, prompts(1, MAX_ENTRIES));
 }

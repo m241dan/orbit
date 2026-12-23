@@ -1,10 +1,3 @@
-/**
- * The conversation's log, the one
- * timeline the web app shows: its entries by id, replaced whole by each `Snapshot`'s transcript
- * and extended by the viewed session's live events, with what they need to follow its turns,
- * its calls and who runs. Times are milliseconds, as `Date.now()` gives them.
- */
-
 import type {
   AgentExited,
   AgentReply,
@@ -81,21 +74,6 @@ import { addUsage } from "../view/usage";
 import { listWorking, midTurnAgents, type StartedCall, type Working } from "../view/working";
 import { findById } from "./ids";
 
-/**
- * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
- * `agent` it's by, if any, and who it's spoken by, `speaker`. An agent's message thinking out
- * loud keeps the `turn` it's from, and is drawn dim, until it's found to be the turn's final
- * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs,
- * and is inspected when chosen, as its `action` says, where any other entry collapses or expands;
- * it keeps its `call`, as it stands, for the detail pane. It goes under the tab keyed `tab`, and
- * All; under All alone when that's `null`. It notes the `seq` of the event that added it, so
- * paging back can ask again for the events before it once older entries are dropped; `null` for
- * one no event added, such as a refusal. A task's header names the `task` it heads, so it can
- * show where the task stands now; any other entry names none. A notice, rule or task header keeps
- * the `parts` it's drawn from beside its text; any other entry has none. Its `scope` says whether
- * it shows under All too, or, brought by a page of its role's own events, under its tab alone;
- * those confined to their tab sit above every other entry, in the order of their seqs.
- */
 export interface Entry {
   readonly id: number;
   readonly seq: number | null;
@@ -113,33 +91,12 @@ export interface Entry {
   readonly scope: Scope;
 }
 
-/**
- * How many entries the conversation keeps. Appending past it drops the oldest, which paging
- * back asks for again; a page prepended past it drops the newest, so where the user reads, at
- * the top, stays put.
- */
 export const MAX_ENTRIES = 3000;
 
-/**
- * A tool call or request to orbit still running, by its agent, since it started, shown as the
- * entry `entry`.
- */
 interface RunningCall extends StartedCall {
   readonly entry: number;
 }
 
-/**
- * The conversation: its `entries`, in order, the id the next one takes, its running `turns`,
- * the calls still running, which together say who runs right now, the entries of the consultations
- * asked and not yet answered, by number, the role of each agent, and the task list and
- * verification that tasks' notes name its steps from and the verification panel shows. Its `generation` counts the Snapshots that replaced
- * it whole, so a view of it starts afresh with each, its entry ids restarting at 1. Its tabs
- * follow the layout the app gives, the agents running and where they write, its `seating`, and
- * which lanes are `busy`. What the session has `spent`, everything its agents' turns cost, starts
- * from what its Snapshot says it saved and adds each turn that finishes live. The entries an
- * event adds note its `seq`, the seq of the event shown last; `null` before any, or once a
- * refusal is shown.
- */
 export interface Conversation {
   readonly generation: number;
   readonly entries: readonly Entry[];
@@ -156,7 +113,6 @@ export interface Conversation {
   readonly spent: Usage;
 }
 
-/** The conversation before any session is viewed. */
 export const NO_CONVERSATION: Conversation = {
   generation: 0,
   entries: [],
@@ -175,29 +131,19 @@ export const NO_CONVERSATION: Conversation = {
 
 type Payload = EventEnvelope["payload"];
 
-/** A call by its agent and id, a request's apart from a tool call's. */
 function callKey(agent: string | null, id: string, kind: ToolCall["kind"]): string {
   return JSON.stringify([agent, id, kind]);
 }
 
-/**
- * Who `agent`'s entries are spoken by in `conversation`: its numbered role in a trigger's tab,
- * else the agent, but none for the planner's.
- */
 function speakerIn(conversation: Conversation, agent: string | null): string | null {
   const speaker = nameSpeaker(agent, conversation.roles);
   return speaker === null ? null : (conversation.seating.names[speaker] ?? speaker);
 }
 
-/** The name labelling `agent`'s calls in `conversation`: its numbered role in a trigger's tab. */
 function nameIn(conversation: Conversation, agent: string | null): string | null {
   return agent === null ? null : (conversation.seating.names[agent] ?? agent);
 }
 
-/**
- * `conversation` with `shown` added as an entry by `agent`, thinking in `turn` if given, under
- * the tab keyed `tab`, its agent's unless given.
- */
 function append(
   conversation: Conversation,
   shown: Shown,
@@ -231,26 +177,20 @@ function append(
   });
 }
 
-/**
- * The entries arrays a build of the conversation from a log alone holds, which grow and change
- * in place while it runs, so building is linear in the events it shows.
- */
+/** Entries arrays still being built, grown in place so building is linear in the events shown. */
 const BUILDING = new WeakSet<readonly Entry[]>();
 
-/** A new, empty entries array, grown in place until `stopBuilding` hands it on. */
 function startBuilding(): readonly Entry[] {
   const entries: Entry[] = [];
   BUILDING.add(entries);
   return entries;
 }
 
-/** `entries`, built, no longer grown in place, so it can be handed on as a value. */
 function stopBuilding(entries: readonly Entry[]): readonly Entry[] {
   BUILDING.delete(entries);
   return entries;
 }
 
-/** `entries` with `entry` after them: in place while they're being built, else a copy. */
 function appendEntry(entries: readonly Entry[], entry: Entry): readonly Entry[] {
   if (!BUILDING.has(entries)) {
     return [...entries, entry];
@@ -259,7 +199,6 @@ function appendEntry(entries: readonly Entry[], entry: Entry): readonly Entry[] 
   return entries;
 }
 
-/** `entries` with the one at `index` replaced by `entry`: in place while they're being built. */
 function replaceAt(entries: readonly Entry[], index: number, entry: Entry): readonly Entry[] {
   if (!BUILDING.has(entries)) {
     return entries.with(index, entry);
@@ -268,17 +207,12 @@ function replaceAt(entries: readonly Entry[], index: number, entry: Entry): read
   return entries;
 }
 
-/**
- * Where the entry `id` is among `conversation`'s entries; `-1` if they hold none. Entries
- * appended since the last page took their ids in order, so their place is found without a search.
- */
 function findEntryIndex(conversation: Conversation, id: number): number {
   const { entries, nextId } = conversation;
   const guess = entries.length - (nextId - id);
   return entries[guess]?.id === id ? guess : entries.findIndex((entry) => entry.id === id);
 }
 
-/** `conversation` with the entry `id` changed as `patch` says; as it is when it holds none. */
 function patchEntry(conversation: Conversation, id: number, patch: Partial<Entry>): Conversation {
   const index = findEntryIndex(conversation, id);
   const entry = conversation.entries[index];
@@ -291,10 +225,6 @@ function patchEntry(conversation: Conversation, id: number, patch: Partial<Entry
   };
 }
 
-/**
- * `conversation` with each entry `patches` holds changed as its patch says, in one pass over its
- * entries when it changes several of them live; the entries it doesn't hold are left out.
- */
 function patchEntries(
   conversation: Conversation,
   patches: ReadonlyMap<number, Partial<Entry>>,
@@ -312,10 +242,6 @@ function patchEntries(
   );
 }
 
-/**
- * `conversation` holding its newest `MAX_ENTRIES` entries, what pointed at those it dropped
- * forgotten; as it is while it's being built, or holds no more.
- */
 function dropOldest(conversation: Conversation): Conversation {
   const { entries } = conversation;
   if (entries.length <= MAX_ENTRIES || BUILDING.has(entries)) {
@@ -325,7 +251,6 @@ function dropOldest(conversation: Conversation): Conversation {
   return forgetEntries({ ...conversation, entries: entries.slice(start) }, entries.slice(0, start));
 }
 
-/** `conversation` holding its oldest `MAX_ENTRIES` entries, what pointed at the others forgotten. */
 function dropNewest(conversation: Conversation): Conversation {
   const { entries } = conversation;
   if (entries.length <= MAX_ENTRIES) {
@@ -335,11 +260,6 @@ function dropNewest(conversation: Conversation): Conversation {
   return forgetEntries({ ...conversation, entries: kept }, entries.slice(MAX_ENTRIES));
 }
 
-/**
- * `conversation` once the entries `dropped` are: the calls they showed no longer running there,
- * so a call finishing later shows as output of its own, and the consultations they showed as
- * asked no longer updated there.
- */
 function forgetEntries(conversation: Conversation, dropped: readonly Entry[]): Conversation {
   const ids = new Set(dropped.map((entry) => entry.id));
   const calls = Object.fromEntries(
@@ -351,28 +271,16 @@ function forgetEntries(conversation: Conversation, dropped: readonly Entry[]): C
   return { ...conversation, calls, asked };
 }
 
-/**
- * Whether entries were dropped from the front of `before`, the conversation's entries before a
- * live event, to give `after`, as appending past `MAX_ENTRIES` drops them.
- */
 export function isOldestDropped(before: readonly Entry[], after: readonly Entry[]): boolean {
   const first = before[0];
   return first !== undefined && after[0]?.id !== first.id;
 }
 
-/**
- * The seq of the oldest event `entries` show under All (`null`), or under the tab keyed `tab`;
- * `null` when no event added any of them. Each tab shows its entries in the order of their seqs.
- */
 export function findOldestSeq(entries: readonly Entry[], tab: string | null = null): number | null {
   const shows = (entry: Entry) => (tab === null ? entry.scope === "all" : entry.tab === tab);
   return entries.find((entry) => entry.seq !== null && shows(entry))?.seq ?? null;
 }
 
-/**
- * The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs,
- * inspected when chosen, and keeping `call`.
- */
 function describeCall(
   call: ToolCall,
   line: CallLine,
@@ -381,7 +289,6 @@ function describeCall(
   return { text: `${line.lead}${line.text}`, kind: line.kind, spinner, action: "inspect", call };
 }
 
-/** `conversation` with `event`'s message added dim, as thinking out loud until its turn ends. */
 function think(conversation: Conversation, event: AssistantMessage): Conversation {
   const agent = event.agent_id ?? null;
   const turns = turnOutput(conversation.turns, agent, event.turn_id, conversation.nextId);
@@ -393,7 +300,6 @@ function think(conversation: Conversation, event: AssistantMessage): Conversatio
   );
 }
 
-/** `conversation` with the call or request `event` starts at `now` added as its line, running. */
 function addCall(
   conversation: Conversation,
   event: ToolCallStarted | AgentRequest,
@@ -407,26 +313,19 @@ function addCall(
   return showCall(added, running);
 }
 
-/** `conversation` with the entry of `running` showing its call as it stands, if it holds it. */
 function showCall(conversation: Conversation, running: RunningCall): Conversation {
   return patchEntry(conversation, running.entry, describeRunning(conversation, running));
 }
 
-/** How the entry of `running` shows its call in `conversation`, as it stands. */
 function describeRunning(conversation: Conversation, running: RunningCall): Partial<Entry> {
   return describeCall(running.call, callLine(running.call, nameIn(conversation, running.agent)));
 }
 
-/** `conversation` with `event`'s tool call started at `now`, as a step of its turn. */
 function startCall(conversation: Conversation, event: ToolCallStarted, now: number): Conversation {
   const turns = turnOutput(conversation.turns, event.agent_id ?? null, event.turn_id, "tool");
   return addCall({ ...conversation, turns }, event, now);
 }
 
-/**
- * `conversation` once the call or request `event` finishes: its line showing how it went if
- * it's shown running, else with `event` added as an entry of its own, as `shown` reads.
- */
 function finishCall(
   conversation: Conversation,
   event: ToolCallFinished | AgentReply,
@@ -445,10 +344,6 @@ function finishCall(
   return showCall({ ...conversation, calls: without(conversation.calls, key) }, finished);
 }
 
-/**
- * `conversation` with the running calls `ending` picks shown as having no result, and no
- * longer running.
- */
 function endCallsWhere(
   conversation: Conversation,
   ending: (running: RunningCall) => boolean,
@@ -466,7 +361,6 @@ function endCallsWhere(
   return patchEntries({ ...conversation, calls }, patches);
 }
 
-/** `conversation` with `agent`'s tool calls ended, and its requests to orbit too if `requests`. */
 function endCalls(
   conversation: Conversation,
   agent: string | null,
@@ -478,16 +372,11 @@ function endCalls(
   );
 }
 
-/** `conversation` with the messages thought out loud under the entry ids `answer` drawn bright. */
 function promote(conversation: Conversation, answer: readonly number[]): Conversation {
   const bright: Partial<Entry> = { turn: null };
   return patchEntries(conversation, new Map(answer.map((id) => [id, bright])));
 }
 
-/**
- * `conversation` once `agent`'s turn `turn` starts at `now`: the tool calls its turns left open
- * ended, and its last turn's rule no longer ending its run.
- */
 function startTurn(
   conversation: Conversation,
   agent: string | null,
@@ -498,10 +387,6 @@ function startTurn(
   return { ...ended, turns: turnsAfterTurnStart(conversation.turns, agent, turn, now) };
 }
 
-/**
- * `conversation` once `event`'s turn ends at `now`, however it ends: its calls ended, its final
- * answer brightened, and its rule drawn, timed from its start.
- */
 function finishTurn(conversation: Conversation, event: TurnFinished, now: number): Conversation {
   const agent = event.agent_id ?? null;
   const [turns, finished] = turnsAfterFinish(conversation.turns, event, now);
@@ -510,11 +395,6 @@ function finishTurn(conversation: Conversation, event: TurnFinished, now: number
   return append({ ...ended, turns }, rule, agent);
 }
 
-/**
- * `conversation` once `event`'s agent exits at `now`, its tabs following `layout`: its calls and
- * requests ended, the final answers of the turns it left open brightened, and its run ended in
- * one rule.
- */
 function exitAgent(
   conversation: Conversation,
   event: AgentExited,
@@ -540,7 +420,6 @@ function exitAgent(
     : append(promoted, rule.shown, agent);
 }
 
-/** `conversation` with `agent`'s latest rule reading as `shown`; as it is without one. */
 function replaceRule(conversation: Conversation, agent: string, shown: Shown): Conversation {
   const { text, kind, parts } = shown;
   const latest = conversation.entries.findLast(
@@ -551,10 +430,6 @@ function replaceRule(conversation: Conversation, agent: string, shown: Shown): C
     : patchEntry(conversation, latest.id, { text, kind, parts });
 }
 
-/**
- * `conversation` once `event`'s agent starts at `now`, its tabs following `layout`: the calls and
- * requests of any earlier run under its id ended, its role and tab known, and its start noted.
- */
 function startAgent(
   conversation: Conversation,
   event: AgentStarted,
@@ -568,7 +443,6 @@ function startAgent(
   return append({ ...ended, roles, turns, seating }, activityEntry(event), event.agent_id);
 }
 
-/** `conversation` with the consultation `event` asks added, or its place in line updated. */
 function askConsultation(conversation: Conversation, event: ConsultationAsked): Conversation {
   const entry = askedEntry(event.consultant, titleConsultation(event), event.position);
   const shown = conversation.asked[event.consultation];
@@ -579,7 +453,6 @@ function askConsultation(conversation: Conversation, event: ConsultationAsked): 
   return patchEntry(conversation, shown, { text: entry.text, parts: entry.parts });
 }
 
-/** `conversation` with the answer `event` brings: its reply's start, or why it was interrupted. */
 function answerConsultation(conversation: Conversation, event: ConsultationAnswered): Conversation {
   const asked = without(conversation.asked, String(event.consultation));
   return append({ ...conversation, asked }, answeredEntry(event), null, null, event.asker);
@@ -626,10 +499,6 @@ const SHOWS: Shows = {
     append(conversation, resetEntry(event.agent), event.agent),
 };
 
-/**
- * `conversation` with a task run's progress noted, by nobody, under its task's tab in `layout`,
- * its header naming the task it heads.
- */
 function noteProgress(
   conversation: Conversation,
   event: Parameters<typeof progressEntry>[0],
@@ -663,15 +532,10 @@ const FOLLOWS_LIVE_ONLY: Shows = {
   busy_changed: (conversation, event) => markBusy(conversation, event.lane ?? "work", event.busy),
 };
 
-/** `conversation` with `lane` marked `busy`, or no longer. */
 export function markBusy(conversation: Conversation, lane: string, busy: boolean): Conversation {
   return { ...conversation, busy: { ...conversation.busy, [lane]: busy } };
 }
 
-/**
- * What `table` makes of `conversation` once `payload` comes at `now`, its tabs following
- * `layout`; `null` if it makes nothing.
- */
 function made(
   table: Shows,
   conversation: Conversation,
@@ -685,15 +549,10 @@ function made(
   return take === undefined ? null : take(conversation, payload, now, layout);
 }
 
-/** The role of each of the `agents` running, by id. */
 function mapRoles(agents: readonly RunningAgent[]): Readonly<Record<string, string>> {
   return Object.fromEntries(agents.map((agent) => [agent.agent_id, agent.role]));
 }
 
-/**
- * `conversation` with `envelope`, read from the session's log at `now`, shown if it's shown, its
- * tabs following `layout`.
- */
 function logEvent(
   conversation: Conversation,
   envelope: EventEnvelope,
@@ -704,25 +563,15 @@ function logEvent(
   return made(SHOWS, noted, envelope.payload, now, layout) ?? conversation;
 }
 
-/** The verification steps `snapshot` reports, under its title and with its output. */
 function readSteps(snapshot: Snapshot): StepsReport {
   const { steps_title: title, steps_output: output } = snapshot;
   return { steps: listed(snapshot.steps), title, output };
 }
 
-/** `items`, or none where a peer left them out. */
 function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
   return items ?? [];
 }
 
-/**
- * The conversation `snapshot` shows at `now`: its transcript's events, as they were shown when
- * they happened, the calls of agents no longer running shown as having no result, its tasks and
- * steps named as it lists them, its running agents' roles known, and only those mid-turn running
- * turns, timed from `now` where its transcript holds none open, its busy lanes, a generation
- * after the conversation it's `replacing`, its running agents placed in the tabs `layout` gives
- * before and after its transcript.
- */
 export function buildConversation(
   snapshot: Snapshot,
   now: number,
@@ -756,12 +605,6 @@ export function buildConversation(
   };
 }
 
-/**
- * `conversation` once the session it shows sent `payload` live at `now`, at `seq` in its
- * stream: shown, its tabs following `layout`, or followed where it changes the tasks and steps
- * its notes name; the very same when it changes none of them. Past `MAX_ENTRIES`, its oldest
- * entries are dropped.
- */
 export function applyToConversation(
   conversation: Conversation,
   payload: Payload,
@@ -777,31 +620,18 @@ export function applyToConversation(
   return spent === followed.spent ? followed : { ...followed, spent };
 }
 
-/** `conversation` showing why a command was refused, `message`, as an error that's no agent's. */
 export function showRefusal(conversation: Conversation, message: string): Conversation {
   return append({ ...conversation, seq: null }, showNotice("error", message), null);
 }
 
-/**
- * What the session has spent once `payload` comes live: `spent` with the usage of a turn that
- * finished with one added; the very same otherwise.
- */
 export function addSpent(spent: Usage, payload: Payload): Usage {
   return payload.type === "turn_finished" && payload.usage ? addUsage(spent, payload.usage) : spent;
 }
 
-/**
- * Who runs in `conversation` right now: the agents of its running turns, oldest first, with
- * their running tool calls.
- */
 export function workingIn(conversation: Conversation): Working {
   return listWorking(conversation.turns.started, Object.values(conversation.calls));
 }
 
-/**
- * Who runs in `conversation` under the tab keyed `key`, for the working row:
- * everyone under All (`null`), else the agents whose entries go under that tab.
- */
 export function listTabWorking(conversation: Conversation, key: string | null): Working {
   const working = workingIn(conversation);
   return key === null
@@ -809,11 +639,6 @@ export function listTabWorking(conversation: Conversation, key: string | null): 
     : working.filter((running) => tabKey(running.agent, conversation.seating) === key);
 }
 
-/**
- * The entries `envelopes`, events of the session `conversation` shows, read from its log at
- * `now`, show as they were shown when they happened, its tabs following `layout`, their calls
- * still running shown as having no result; with the id the next entry takes after them.
- */
 function buildEarlier(
   conversation: Conversation,
   envelopes: readonly EventEnvelope[],
@@ -835,26 +660,15 @@ function buildEarlier(
   return { entries: stopBuilding(earlier.entries), nextId: earlier.nextId };
 }
 
-/** The seq `entry` sorts by among those confined to their tab: first when no event added it. */
 function findSortingSeq(entry: Entry): number {
   return entry.seq ?? Number.MIN_SAFE_INTEGER;
 }
 
-/** Where the first of `entries` that shows under All too sits; past them all when none does. */
 function findFirstShared(entries: readonly Entry[]): number {
   const index = entries.findIndex((entry) => entry.scope === "all");
   return index === -1 ? entries.length : index;
 }
 
-/**
- * `conversation` with `envelopes`, the events of the session it shows before every one it shows
- * under All, read from its log at `now`, shown as they were shown when they happened, its tabs
- * following `layout`; their calls still running shown as having no result, since their results,
- * if any, are shown already. What follows its turns and calls is its own. They go below the
- * entries confined to their tab, those of which from the oldest of `envelopes` on they replace,
- * so no event shows twice in a tab. Past `MAX_ENTRIES`, its newest entries are dropped, leaving
- * those the user pages back through.
- */
 export function conversationWithEarlier(
   conversation: Conversation,
   envelopes: readonly EventEnvelope[],
@@ -875,13 +689,11 @@ export function conversationWithEarlier(
   });
 }
 
-/** The events a conversation shows: under All from the seq `shared` on, and `confined` to tabs. */
 interface ShownSeqs {
   readonly shared: number;
   readonly confined: ReadonlySet<number | null>;
 }
 
-/** The seqs `entries`, whose first shown under All too sits at `split`, show already. */
 function findShownSeqs(entries: readonly Entry[], split: number): ShownSeqs {
   return {
     shared: findOldestSeq(entries) ?? Number.POSITIVE_INFINITY,
@@ -889,20 +701,10 @@ function findShownSeqs(entries: readonly Entry[], split: number): ShownSeqs {
   };
 }
 
-/** Whether `entry`, added by an event, shows an event `shown` holds already. */
 function isShownAlready(entry: Entry, shown: ShownSeqs): boolean {
   return entry.seq !== null && (entry.seq >= shown.shared || shown.confined.has(entry.seq));
 }
 
-/**
- * `conversation` with `envelopes`, the events of the conversational role `role` before every one
- * its tab shows, read from its log at `now` as `conversationWithEarlier` reads them, shown under
- * its tab alone, above every entry shown under All, in the order of their seqs among the others
- * confined to their tab; those its tab rule puts under another tab, as from a peer that doesn't
- * page by role, show nowhere. Those of events it shows already, under All or confined to a tab,
- * are dropped, so no event shows twice in a tab. Past `MAX_ENTRIES`, its newest entries are
- * dropped.
- */
 export function prependRoleEarlier(
   conversation: Conversation,
   role: string,

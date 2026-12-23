@@ -1,8 +1,5 @@
-/** Command ids, made without a secure context. */
-
 import { ID_BYTES, randomId, uuidFrom } from "./ids";
 
-/** `ID_BYTES` bytes, counting up from `first`. */
 function countingBytes(first: number): Uint8Array {
   return Uint8Array.from({ length: ID_BYTES }, (_, index) => (first + index) % 256);
 }

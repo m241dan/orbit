@@ -1,9 +1,6 @@
-/** The conversation's detail pane, as the app's state opens, moves and closes it. */
-
 import type { AppEvent, AppState } from "./app";
 import { findDetailCall, INITIAL_STATE, reduce } from "./app";
 
-/** The app viewing session s1 on w1, whose transcript holds `payloads`. */
 function viewing(...payloads: object[]): AppState {
   const transcript = payloads.map((payload, index) => ({ seq: index + 1, session: "s1", payload }));
   const events = [
@@ -37,7 +34,6 @@ function viewing(...payloads: object[]): AppState {
   return events.reduce(reduce, INITIAL_STATE);
 }
 
-/** `state` once each of `kinds` happened, events without fields. */
 function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): AppState {
   return events.reduce<AppState>(
     (each, event) =>
@@ -56,7 +52,6 @@ const read = {
   arguments: { file_path: "a.py" },
 };
 
-/** The app viewing a Read call then a notice, the conversation active on the call. */
 function onCall(): AppState {
   return after(viewing(read, notice), "conversationEntered", { kind: "markMoved", by: -1 });
 }

@@ -1,8 +1,5 @@
-/** The socket over the browser's WebSocket. */
-
 import { openBrowserSocket } from "./socket";
 
-/** A stand-in for the browser's WebSocket, recording what's done with it. */
 class StandInWebSocket {
   static last: StandInWebSocket | null = null;
   readonly sent: string[] = [];

@@ -1,5 +1,3 @@
-/** When triggers fire by hand: the keys bound and the triggers the menu offers. */
-
 import type { TriggerEntry } from "../protocol";
 import { SHIPPED_TRIGGERS } from "../testing/tabs";
 import { confirmReset } from "../view/confirm";
@@ -15,12 +13,10 @@ const BROWSER_TESTS: TriggerEntry = {
   tab: null,
 };
 
-/** The app viewing s1 on w1, the Catalog listing `triggers`. */
 function viewing(triggers: readonly TriggerEntry[] = SHIPPED_TRIGGERS): AppState {
   return { ...INITIAL_STATE, triggers, place: { ...NOWHERE, workspace: "w1", session: "s1" } };
 }
 
-/** The keys bound in `state`, each with its trigger, label and whether it works while typing. */
 function keysIn(state: AppState): [string, string, string, boolean][] {
   return findTriggerKeys(state).map(({ key, trigger, label, whileTyping }) => [
     key,

@@ -1,18 +1,10 @@
-/** The browser's storage, which keeps the user's preferences, such as the theme, between visits. */
-
-/** Reads and writes a preference, a string kept by key. */
 export interface Preferences {
-  /** The preference kept under `key`, or null while none is. */
   read(key: string): string | null;
-  /** Keep `value` under `key`, or drop it when the storage refuses. */
+  /** Drops `value` when the storage refuses it, rather than throwing. */
   write(key: string, value: string): void;
 }
 
-/**
- * The browser's `localStorage`, read when it's used, since a private window or a page whose
- * storage is turned off may throw on any use: storage that throws reads as empty, and a write it
- * refuses is dropped.
- */
+/** Storage that throws, as in a private window, reads as empty and drops what's written. */
 export const browserPreferences: Preferences = {
   read: (key) => {
     try {

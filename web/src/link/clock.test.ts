@@ -1,5 +1,3 @@
-/** The browser's clock and timers. */
-
 import { browserClock } from "./clock";
 
 beforeEach(() => {

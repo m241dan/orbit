@@ -1,19 +1,10 @@
-/** Finding an entry by its id, through an index built once for each array of entries. */
-
-/** What finding an entry reads of one: its id. */
 interface Identified {
   readonly id: string | number;
 }
 
-/**
- * The entries indexed by id, built once for each array of them: a batch serves each of its
- * repositories as a workspace, and every progress event finds its task, so finding them one by
- * one would cost lookups × entries. The state replaces its arrays whole, so a new array is
- * indexed afresh.
- */
+/** The state replaces its arrays whole, so each new array is indexed afresh. */
 const INDEXES = new WeakMap<readonly Identified[], ReadonlyMap<Identified["id"], Identified>>();
 
-/** `entries` by id, the first of an id winning, as a search through them finds it. */
 function mapById<Entry extends Identified>(
   entries: readonly Entry[],
 ): ReadonlyMap<Entry["id"], Entry> {
@@ -26,7 +17,6 @@ function mapById<Entry extends Identified>(
   return index;
 }
 
-/** The first entry among `entries` whose id is `id`; none for no id or no match. */
 export function findById<Entry extends Identified>(
   entries: readonly Entry[],
   id: Entry["id"] | null,

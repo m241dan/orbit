@@ -1,5 +1,3 @@
-/** Reading the relay's config, and the WebSocket URL for the page. */
-
 import { parseConfig, wsUrlFor } from "./config";
 
 test("the relay's config gives the control plane URL and version", () => {

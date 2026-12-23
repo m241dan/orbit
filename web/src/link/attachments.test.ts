@@ -1,8 +1,3 @@
-/**
- * The attachment limits: each kind's fits in a message, and every extension is lower case; and
- * sizes in words, as the cases Python's tests share say them.
- */
-
 import {
   IMAGE_EXTENSIONS,
   MAX_FILES,

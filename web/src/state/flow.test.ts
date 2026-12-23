@@ -1,5 +1,3 @@
-/** The centre's view and the Flow view's own state: switching it and stepping its selection. */
-
 import {
   type Flow,
   findFlowLook,
