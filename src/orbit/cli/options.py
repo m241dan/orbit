@@ -56,10 +56,10 @@ ConfigDirOption = Annotated[
     Path | None,
     typer.Option(
         "--config-dir",
-        help="The directory of your own config.toml, whose [storage] sets what orbit keeps of"
-        " sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's"
-        " --remote joins, of the token frontends show it and of the certificates orbit certs"
-        " makes"
+        help="The directory of your own config.toml, whose \\[storage] sets what orbit keeps"
+        " of sessions, \\[server] how orbit serve listens and \\[remotes] the control planes a"
+        " frontend's --remote joins, of the token frontends show it and of the certificates orbit"
+        " certs makes"
         " (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).",
     ),
 ]
@@ -72,7 +72,7 @@ ModelOption = Annotated[
     str | None,
     typer.Option(
         help=f"The planner's model: an alias ({CLAUDE_ALIASES}, or one your config.toml's"
-        " [runtimes.claude.models] adds) or full model name."
+        " \\[runtimes.claude.models] adds) or full model name."
     ),
 ]
 ToolsOption = Annotated[
@@ -95,8 +95,8 @@ RuntimeOption = Annotated[
     typer.Option(
         metavar="NAME",
         help="The runtime of every role that doesn't name its own, in the project's"
-        " .orbit/config.toml or as [roles.<name>] in your config.toml, for this run, over the"
-        f" package's and your [roles] runtime; {known_runtimes()}",
+        " .orbit/config.toml or as \\[roles.<name>] in your config.toml, for this run, over the"
+        f" package's and your \\[roles] runtime; {known_runtimes()}",
     ),
 ]
 ReviewOption = Annotated[
@@ -129,7 +129,7 @@ RemoteOption = Annotated[
     typer.Option(
         "--remote",
         metavar="NAME",
-        help="Connect, as --connect does, to the control plane [remotes.NAME] in your"
+        help="Connect, as --connect does, to the control plane \\[remotes.NAME] in your"
         " config.toml names, with its ca and its token_file or cert and key; the flags given"
         " override them.",
     ),
@@ -232,7 +232,7 @@ SERVE_FLAGS = (
 HostOption = Annotated[
     str | None,
     typer.Option(
-        help="The address to listen on (default: [server] host in your config.toml, else"
+        help="The address to listen on (default: \\[server] host in your config.toml, else"
         " 127.0.0.1); beyond loopback only with --tls."
     ),
 ]
@@ -241,7 +241,7 @@ PortOption = Annotated[
     typer.Option(
         min=0,
         max=HIGHEST_PORT,
-        help="The port to listen on (default: [server] port in your config.toml, else 7433);"
+        help="The port to listen on (default: \\[server] port in your config.toml, else 7433);"
         " 0 lets the system choose one.",
     ),
 ]
@@ -251,14 +251,14 @@ TlsOption = Annotated[
         "--tls",
         help="How to serve: off (plaintext, on loopback alone), tls (wss:// with --cert and"
         " --key) or mtls (also requiring client certificates --client-ca signed) (default:"
-        " [server] tls in your config.toml, else off).",
+        " \\[server] tls in your config.toml, else off).",
     ),
 ]
 CertOption = Annotated[
     Path | None,
     typer.Option(
         "--cert",
-        help="The server certificate, in PEM (default: [server] cert in your config.toml).",
+        help="The server certificate, in PEM (default: \\[server] cert in your config.toml).",
     ),
 ]
 KeyOption = Annotated[
@@ -266,14 +266,14 @@ KeyOption = Annotated[
     typer.Option(
         "--key",
         help="The server certificate's private key, in PEM and readable by you alone (default:"
-        " [server] key in your config.toml).",
+        " \\[server] key in your config.toml).",
     ),
 ]
 ClientCaOption = Annotated[
     Path | None,
     typer.Option(
         "--client-ca",
-        help="The CA that signs client certificates under mtls (default: [server] client_ca in"
+        help="The CA that signs client certificates under mtls (default: \\[server] client_ca in"
         " your config.toml).",
     ),
 ]

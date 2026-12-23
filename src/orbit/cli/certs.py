@@ -152,7 +152,7 @@ UrlOption = Annotated[
     typer.Option(
         "--url",
         help="The wss:// URL the bundle's remote.toml connects to (default: wss://, the server"
-        " certificate's first name and the port in [server]).",
+        " certificate's first name and the port in \\[server]).",
         show_default=False,
     ),
 ]
@@ -234,7 +234,7 @@ def client(
 
 def list_certificates(config_dir: ConfigDirOption = None) -> None:
     """List the certificates in certs in your config directory: each one's kind, name, expiry
-    and fingerprint, marking those expired, expiring soon or, a client's, in [server] revoked."""
+    and fingerprint, marking those expired, expiring soon or, a client's, in \\[server] revoked."""
     config = resolve_config_dir(config_dir, os.environ)
     certs = CertsDir(config)
     with exit_on(CertificateError):

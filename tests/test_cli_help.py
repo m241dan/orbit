@@ -153,6 +153,34 @@ def test_init_help_describes_force_for_the_user_config_as_well_as_the_projects()
     assert "Replace an existing .orbit/config.toml, or with --user your own config.toml," in text
 
 
+@pytest.mark.parametrize(
+    ("args", "shown"),
+    [
+        (
+            ["serve"],
+            ("[storage] sets", "[server] how orbit serve listens", "[remotes] the control"),
+        ),
+        (
+            ["serve"],
+            ("[server] host in your config.toml", "[roles.<name>]", "your [roles] runtime"),
+        ),
+        (["serve"], ("[runtimes.claude.models] adds",)),
+        (["status"], ("[remotes.NAME]",)),
+        (["config", "show"], ("the [[skills]] entries", "[storage], [server], [telemetry],")),
+        (["certs", "client"], ("the port in [server]",)),
+        (["certs", "list"], ("in [server] revoked",)),
+    ],
+)
+def test_help_shows_config_tables_in_brackets_literally(
+    args: list[str], shown: tuple[str, ...]
+) -> None:
+    result = runner.invoke(app, [*args, "--help"], env={"COLUMNS": "200"})
+
+    text = " ".join(result.output.replace("│", " ").split())
+    for words in shown:
+        assert words in text
+
+
 def test_python_isolated_dash_m_orbit_runs_as_orbit_whatever_the_python_variables(
     tmp_path: Path,
 ) -> None:

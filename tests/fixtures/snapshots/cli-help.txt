@@ -85,8 +85,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -124,8 +125,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -152,8 +154,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --follow                    Stay, printing a line for each repository that changes, until the batch finishes.                                                                                        │
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -178,8 +181,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --follow                    Stay, printing a line for each repository that changes, until the batch finishes.                                                                                        │
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -202,8 +206,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --now                       Cancel the running phases' work too, rather than let it finish.                                                                                                          │
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -225,7 +230,7 @@
 │ client  Issue a certificate the CA signs for the client NAME, in certs/clients in your config                                                                                                        │
 │         directory, and print its fingerprint; with --bundle, bundle it for the client too.                                                                                                           │
 │ list    List the certificates in certs in your config directory: each one's kind, name, expiry                                                                                                       │
-│         and fingerprint, marking those expired, expiring soon or, a client's, in  revoked.                                                                                                           │
+│         and fingerprint, marking those expired, expiring soon or, a client's, in [server] revoked.                                                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 === orbit certs client
@@ -245,10 +250,10 @@
 │                                               Replaces the --bundle file too.                                                                                                                        │
 │ --bundle            <path>                    Also write the certificate, its key, the CA's certificate and a remote.toml naming them to this tar, readable by you alone, to unpack on the client in │
 │                                               ~/.config/orbit/certs/NAME.                                                                                                                            │
-│ --url               <str>                     The wss:// URL the bundle's remote.toml connects to (default: wss://, the server certificate's first name and the port in ).                           │
-│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
-│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
-│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --url               <str>                     The wss:// URL the bundle's remote.toml connects to (default: wss://, the server certificate's first name and the port in [server]).                   │
+│ --config-dir        <path>                    The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control   │
+│                                               planes a frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else         │
+│                                               $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                                                         │
 │ --help                                        Show this message and exit.                                                                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -265,9 +270,9 @@
 │ --key-type          <ed25519|p256>            The keys to make: ed25519, or p256 (ECDSA) for a browser or load balancer in front that needs it. [default: ed25519]                                   │
 │ --days              <int range> [1<=x<=3650]  How many days the server certificate is valid for; the CA is valid for 10 years. [default: 365]                                                        │
 │ --force                                       Replace the CA there is, and every certificate it signed, setting the old files aside in certs/old-<time>.                                             │
-│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
-│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
-│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --config-dir        <path>                    The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control   │
+│                                               planes a frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else         │
+│                                               $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                                                         │
 │ --help                                        Show this message and exit.                                                                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -275,11 +280,12 @@
                                                                                                                                                                                                         
  Usage: root certs list [OPTIONS]                                                                                                                                                                       
                                                                                                                                                                                                         
- List the certificates in certs in your config directory: each one's kind, name, expiry and fingerprint, marking those expired, expiring soon or, a client's, in  revoked.                              
+ List the certificates in certs in your config directory: each one's kind, name, expiry and fingerprint, marking those expired, expiring soon or, a client's, in [server] revoked.                      
                                                                                                                                                                                                         
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -298,9 +304,9 @@
 │ --key-type          <ed25519|p256>            The keys to make: ed25519, or p256 (ECDSA) for a browser or load balancer in front that needs it. [default: ed25519]                                   │
 │ --days              <int range> [1<=x<=3650]  How many days the certificate is valid for. [default: 365]                                                                                             │
 │ --ca-key            <path>                    The CA's key, if it isn't ca-key.pem in certs in your config directory, such as on a drive kept offline.                                               │
-│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
-│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
-│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --config-dir        <path>                    The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control   │
+│                                               planes a frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else         │
+│                                               $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                                                         │
 │ --help                                        Show this message and exit.                                                                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -327,16 +333,17 @@
  own, in no file), package (the roles, triggers and skills shipped with orbit), user and the path                                                                                                       
  of your config.toml, or project and the path of the workspace's .orbit/config.toml or skill                                                                                                            
  file. That's the limits, each role field by field, each trigger field by field, the verification                                                                                                       
- steps, the setup, the [] entries, every skill file as skill_files.<skill>.<path>, and                                                                                                                  
- your , , ,  and ; a KEY shows only the settings                                                                                                                                                        
- under it. Roles' instructions and triggers' prompts show as the file they're in and their                                                                                                              
- length, skill files as their length, or any with --full their text; --json prints the same as                                                                                                          
- one JSON object. --skills prints the skill map instead: a row for each skill and a column for                                                                                                          
+ steps, the setup, the [[skills]] entries, every skill file as skill_files.<skill>.<path>, and                                                                                                          
+ your [storage], [server], [telemetry], [habitats] and [images]; a KEY shows only the                                                                                                                   
+ settings under it. Roles' instructions and triggers' prompts show as the file they're in and                                                                                                           
+ their length, skill files as their length, or any with --full their text; --json prints the same                                                                                                       
+ as one JSON object. --skills prints the skill map instead: a row for each skill and a column for                                                                                                       
  each role, each cell saying where that role's agents get the skill: role, from the role's                                                                                                              
- skills; mapped, from the [] entries, given along with any task's list; task or reviewed                                                                                                                
- task, only when that list names it; or —, never. A line then says what each means; with --json,                                                                                                        
- one JSON object. No orbit serve needs to be running, and nothing is written. Exits with status 2                                                                                                       
- if the configuration is invalid, KEY names no setting, or --skills is given with KEY or --full.                                                                                                        
+ skills; mapped, from the [[skills]] entries, given along with any task's list; task or                                                                                                                 
+ reviewed task, only when that list names it; or —, never. A line then says what each means; with                                                                                                       
+ --json, one JSON object. No orbit serve needs to be running, and nothing is written. Exits with                                                                                                        
+ status 2 if the configuration is invalid, KEY names no setting, or --skills is given with KEY or                                                                                                       
+ --full.                                                                                                                                                                                                
                                                                                                                                                                                                         
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   KEY      <str>  Show only the settings at or under this dotted key, such as roles.reviewer or server.port.                                                                                         │
@@ -346,8 +353,9 @@
 │ --json                        Print the configuration as one JSON object rather than text.                                                                                                           │
 │ --full                        Print roles' instructions whole rather than their file and length.                                                                                                     │
 │ --skills                      Print the skill map rather than the settings: for each skill, where each role's agents get it.                                                                         │
-│ --config-dir          <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the  │
-│                               token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                     │
+│ --config-dir          <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a          │
+│                               frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else     │
+│                               ~/.config/orbit).                                                                                                                                                      │
 │ --help                        Show this message and exit.                                                                                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -395,8 +403,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -452,8 +461,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -475,8 +485,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -500,8 +511,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -543,8 +555,9 @@
 │ --skill               NAME    Copy the named skill's files from orbit's own to .orbit/skills/<name>/ to edit, keeping files already there (repeatable); a copied file no longer gets orbit's         │
 │                               updates.                                                                                                                                                               │
 │ --user                        Write your own config.toml in the config directory, every user setting commented out at its default.                                                                   │
-│ --config-dir          <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the  │
-│                               token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                     │
+│ --config-dir          <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a          │
+│                               frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else     │
+│                               ~/.config/orbit).                                                                                                                                                      │
 │ --help                        Show this message and exit.                                                                                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -569,8 +582,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --workspace     -C      <path>  The project to work on (default: the current directory). Inside a git repository, its top level. [default: .]                                                        │
 │ --state-dir             <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).    │
-│ --config-dir            <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of    │
-│                                 the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).               │
+│ --config-dir            <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a        │
+│                                 frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else   │
+│                                 ~/.config/orbit).                                                                                                                                                    │
 │ --no-bundle                     Without a docs bundle (docs/index.md), write the overview from the code, rather than bootstrapping a bundle first.                                                   │
 │ --convert-docs                  Bootstrapping the docs bundle, convert the existing docs into it, rather than building it beside them.                                                               │
 │ --help                          Show this message and exit.                                                                                                                                          │
@@ -632,12 +646,12 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --add                          <str>                      Serve the project at this path from now on, here and in every later orbit serve (repeatable). Inside a git repository, its top level. An   │
 │                                                           https://, ssh:// or file:// URL, or user@host:path, is cloned into clone_dir first.                                                        │
-│ --model                        <str>                      The planner's model: an alias (fable, opus, sonnet, haiku, or one your config.toml's  adds) or full model name.                            │
+│ --model                        <str>                      The planner's model: an alias (fable, opus, sonnet, haiku, or one your config.toml's [runtimes.claude.models] adds) or full model name.    │
 │ --tools                        <none|read|write|shell>    Default workspace level for new tasks: none (orbit's tools only), read (read and search the workspace; the default), write (also edit      │
 │                                                           files, but run no commands), shell (also run commands).                                                                                    │
 │ --web           --no-web                                  Whether new tasks have web access, at any workspace level (default: they do).                                                              │
-│ --runtime                      NAME                       The runtime of every role that doesn't name its own, in the project's .orbit/config.toml or as  in your config.toml, for this run, over    │
-│                                                           the package's and your  runtime; this version of orbit knows the runtimes claude, kiro.                                                    │
+│ --runtime                      NAME                       The runtime of every role that doesn't name its own, in the project's .orbit/config.toml or as [roles.<name>] in your config.toml, for     │
+│                                                           this run, over the package's and your [roles] runtime; this version of orbit knows the runtimes claude, kiro.                              │
 │ --review        --no-review                               Review each landed commit in the background and queue the reviewer's suggestions as tasks (only inside a git repository).                  │
 │                                                           [default: review]                                                                                                                          │
 │ --usage         --no-usage                                Show your Claude subscription's session and weekly usage limits, read with your Claude login's token from ~/.claude/.credentials.json.     │
@@ -645,16 +659,16 @@
 │ --profile                      <path>                     Write a profile of each thread, and a log of every time the UI or backend was blocked for over 50 ms, to this directory.                   │
 │ --state-dir                    <path>                     The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else │
 │                                                           ~/.local/state/orbit).                                                                                                                     │
-│ --config-dir                   <path>                     The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a        │
-│                                                           frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else      │
-│                                                           $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                                             │
-│ --host                         <str>                      The address to listen on (default:  host in your config.toml, else 127.0.0.1); beyond loopback only with --tls.                            │
-│ --port                         <int range> [0<=x<=65535]  The port to listen on (default:  port in your config.toml, else 7433); 0 lets the system choose one.                                       │
+│ --config-dir                   <path>                     The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes]   │
+│                                                           the control planes a frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default:         │
+│                                                           $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                     │
+│ --host                         <str>                      The address to listen on (default: [server] host in your config.toml, else 127.0.0.1); beyond loopback only with --tls.                    │
+│ --port                         <int range> [0<=x<=65535]  The port to listen on (default: [server] port in your config.toml, else 7433); 0 lets the system choose one.                               │
 │ --tls                          <off|tls|mtls>             How to serve: off (plaintext, on loopback alone), tls (wss:// with --cert and --key) or mtls (also requiring client certificates           │
-│                                                           --client-ca signed) (default:  tls in your config.toml, else off).                                                                         │
-│ --cert                         <path>                     The server certificate, in PEM (default:  cert in your config.toml).                                                                       │
-│ --key                          <path>                     The server certificate's private key, in PEM and readable by you alone (default:  key in your config.toml).                                │
-│ --client-ca                    <path>                     The CA that signs client certificates under mtls (default:  client_ca in your config.toml).                                                │
+│                                                           --client-ca signed) (default: [server] tls in your config.toml, else off).                                                                 │
+│ --cert                         <path>                     The server certificate, in PEM (default: [server] cert in your config.toml).                                                               │
+│ --key                          <path>                     The server certificate's private key, in PEM and readable by you alone (default: [server] key in your config.toml).                        │
+│ --client-ca                    <path>                     The CA that signs client certificates under mtls (default: [server] client_ca in your config.toml).                                        │
 │ --help                                                    Show this message and exit.                                                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -673,10 +687,12 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --json                      Print the status as one JSON object rather than text.                                                                                                                    │
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --connect           URL     Ask the control plane orbit serve runs at this wss:// URL (or ws:// on loopback) rather than the one running here.                                                       │
-│ --remote            NAME    Connect, as --connect does, to the control plane  in your config.toml names, with its ca and its token_file or cert and key; the flags given override them.              │
+│ --remote            NAME    Connect, as --connect does, to the control plane [remotes.NAME] in your config.toml names, with its ca and its token_file or cert and key; the flags given override      │
+│                             them.                                                                                                                                                                    │
 │ --token-file        <path>  The file holding the token to show the control plane connected to (default: token in the config directory).                                                              │
 │ --ca                PATH    The CA certificate that signed the server's certificate, to verify a wss:// control plane by (default: the system's trusted CAs).                                        │
 │ --cert              PATH    The client certificate, in PEM, to show a control plane serving mutual TLS rather than the token; with --key.                                                            │
@@ -707,8 +723,9 @@
  Make the token in your config directory unless there's one, leaving one there as it is, so the file exists before anything mounts it.                                                                  
                                                                                                                                                                                                         
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -719,8 +736,9 @@
  Replace the token in your config directory with a new one; frontends connecting need the new token at once, while those connected stay until orbit serve restarts.                                     
                                                                                                                                                                                                         
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
-│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
 │ --help                      Show this message and exit.                                                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -751,14 +769,16 @@
 │ --allow-host        NAME       A host name, besides loopback's, that browsers may reach orbit web by (repeatable).                                                                                   │
 │ --assets            DIR        The built web app to serve (default: the one built into orbit/web/assets).                                                                                            │
 │ --connect           URL        Connect to the control plane orbit serve runs at this wss:// URL (or ws:// on loopback) rather than run one here; the backend flags belong on orbit serve then.       │
-│ --remote            NAME       Connect, as --connect does, to the control plane  in your config.toml names, with its ca and its token_file or cert and key; the flags given override them.           │
+│ --remote            NAME       Connect, as --connect does, to the control plane [remotes.NAME] in your config.toml names, with its ca and its token_file or cert and key; the flags given override   │
+│                                them.                                                                                                                                                                 │
 │ --token-file        <path>     The file holding the token to show the control plane connected to (default: token in the config directory).                                                           │
 │ --ca                PATH       The CA certificate that signed the server's certificate, to verify a wss:// control plane by (default: the system's trusted CAs).                                     │
 │ --cert              PATH       The client certificate, in PEM, to show a control plane serving mutual TLS rather than the token; with --key.                                                         │
 │ --key               PATH       The client certificate's private key, in PEM and readable by you alone.                                                                                               │
 │ --state-dir         <path>     The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).     │
-│ --config-dir        <path>     The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the │
-│                                token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                    │
+│ --config-dir        <path>     The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a         │
+│                                frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else    │
+│                                ~/.config/orbit).                                                                                                                                                     │
 │ --help                         Show this message and exit.                                                                                                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 

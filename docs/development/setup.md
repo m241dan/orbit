@@ -64,6 +64,11 @@ or the MCP server shows fails a test. When the change is deliberate, regenerate 
 `ORBIT_REGENERATE_SNAPSHOTS=1 uv run pytest tests/test_cli_help.py tests/test_mcp_host.py`
 (`tests/snapshots.py`) and commit the files it writes.
 
+Typer renders the CLI's help as rich markup, which takes a bracketed lowercase word for a style
+tag and drops it, so help text and command docstrings escape a config table's opening bracket:
+`"\\[server] host"` shows `[server] host`, and `[\\[skills]]` shows `[[skills]]`. Messages printed
+outside `--help` don't go through rich and keep plain brackets.
+
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.
 
