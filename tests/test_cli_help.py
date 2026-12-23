@@ -6,9 +6,12 @@ import sys
 from pathlib import Path
 
 import pytest
+import typer
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from orbit.cli import app
+from tests.snapshots import check_snapshot
 
 runner = CliRunner()
 
@@ -82,6 +85,45 @@ def test_help_lists_the_commands_and_options(args: list[str], listed: tuple[str,
     assert result.exit_code == 0, result.output
     for name in listed:
         assert name in result.output
+
+
+HELP_ENVIRONMENT: dict[str, str | None] = {
+    "COLUMNS": "200",
+    "LINES": "50",
+    "NO_COLOR": "1",
+    "FORCE_COLOR": None,
+    "TTY_COMPATIBLE": None,
+    "TTY_INTERACTIVE": None,
+}
+"""The environment every command's help renders in, so rich lays it out the same anywhere."""
+
+
+def list_command_paths(command: object, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    """The path of ``command`` and of every command below it, hidden ones included, sorted by
+    name at each level."""
+    below = (
+        [
+            found
+            for name in sorted(command.commands)
+            for found in list_command_paths(command.commands[name], (*path, name))
+        ]
+        if isinstance(command, TyperGroup)
+        else []
+    )
+    return [path, *below]
+
+
+def render_help(path: tuple[str, ...]) -> str:
+    """The ``--help`` of the command at ``path``, under a header line naming it."""
+    result = runner.invoke(app, [*path, "--help"], env=HELP_ENVIRONMENT)
+    assert result.exit_code == 0, result.output
+    return f"=== {' '.join(('orbit', *path))}\n{result.output}"
+
+
+def test_every_commands_help_matches_its_snapshot() -> None:
+    paths = list_command_paths(typer.main.get_command(app))
+
+    check_snapshot("cli-help.txt", "".join(render_help(path) for path in paths))
 
 
 @pytest.mark.parametrize(

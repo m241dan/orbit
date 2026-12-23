@@ -2,6 +2,7 @@
 
 import asyncio
 import errno
+import json
 import os
 import socket
 from collections.abc import AsyncIterator
@@ -20,7 +21,8 @@ from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
 from orbit.agent.domain.tools import COMPLETE_TASK, GET_TASK, ORBIT_TOOLS
 from orbit.agent.external import mcp_host
-from orbit.agent.external.mcp_host import PROMPT_RECIPE, McpHost
+from orbit.agent.external.mcp_host import PROMPT_RECIPE, McpHost, build_server, list_every_tool
+from tests.snapshots import check_snapshot
 from tests.waiting import eventually
 
 OK = Reply("ok")
@@ -96,6 +98,17 @@ def text(result: Any) -> str:
     [content] = result.content
     assert isinstance(content, TextContent)
     return content.text
+
+
+async def test_every_tools_name_description_and_input_schema_match_their_snapshot() -> None:
+    async with Client(build_server(RecordingHandler(), list_every_tool)) as client:
+        tools = (await client.list_tools()).tools
+
+    described = [
+        {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+        for tool in sorted(tools, key=lambda tool: tool.name)
+    ]
+    check_snapshot("mcp-tools.json", json.dumps(described, indent=2, sort_keys=True) + "\n")
 
 
 async def test_serves_on_a_random_local_port() -> None:

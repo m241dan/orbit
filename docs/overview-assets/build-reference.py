@@ -2,12 +2,14 @@
 
 Run from the project's root as ``uv run python docs/overview-assets/build-reference.py``. It walks
 every module under ``src/orbit`` with pdoc (a dev dependency), keeps each public class,
-function and documented constant with its signature and the first line of its docstring, and
-writes ``docs/overview-assets/reference.html``: one collapsible fragment, grouped by package, with
-which the page's search box filters by each entry's text.
+function and constant with its signature and the first line of its own docstring, if it has
+one, and writes ``docs/overview-assets/reference.html``: one collapsible fragment, grouped by
+package, with which the page's search box filters by each entry's text.
 """
 
+import dataclasses
 import html
+import inspect
 import pkgutil
 import warnings
 from collections.abc import Iterable, Iterator
@@ -49,19 +51,34 @@ def shorten(text: str, limit: int = MAX_SIGNATURE) -> str:
 
 
 def is_shown(member: pdoc.doc.Doc, owner: str) -> bool:
-    """Whether ``member`` of the module or class ``owner`` is shown: public, defined there,
-    and, for a constant, documented."""
+    """Whether ``member`` of the module or class ``owner`` is shown: public and defined there."""
     public = not member.name.startswith("_")
     own = member.taken_from[0] == owner
-    documented = not isinstance(member, pdoc.doc.Variable) or bool(member.docstring.strip())
-    return public and own and documented
+    return public and own
+
+
+def own_docstring(member: pdoc.doc.Doc) -> str:
+    """The docstring ``member`` itself carries: none for a function or class that inherits one
+    from a base, or for a dataclass whose ``__doc__`` Python made from its signature."""
+    if not isinstance(member, pdoc.doc.Function | pdoc.doc.Class):
+        return member.docstring
+    docstring = inspect.cleandoc(getattr(member.obj, "__doc__", None) or "")
+    return "" if is_generated_docstring(member.obj, docstring) else docstring
+
+
+def is_generated_docstring(obj: object, docstring: str) -> bool:
+    """Whether ``docstring`` is the one Python gives a dataclass ``obj`` written without one:
+    its name and signature."""
+    name = getattr(obj, "__name__", "")
+    generated = docstring == name or (docstring.startswith(f"{name}(") and docstring.endswith(")"))
+    return dataclasses.is_dataclass(obj) and generated
 
 
 def render_entry(member: pdoc.doc.Doc) -> str:
-    """One ``<li>`` for ``member``: its kind, name, signature and summary, with a class's own
-    public methods and documented fields nested inside."""
+    """One ``<li>`` for ``member``: its kind, name, signature and summary, if it has a docstring,
+    with a class's own public methods and fields nested inside."""
     kind, signature = describe(member)
-    summary = html.escape(summarize(member.docstring))
+    summary = html.escape(summarize(own_docstring(member)))
     inner = render_class_members(member) if isinstance(member, pdoc.doc.Class) else ""
     return (
         f'<li class="ref-{kind}"><span class="ref-kind">{kind}</span> '

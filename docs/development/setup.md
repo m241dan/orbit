@@ -9,6 +9,8 @@ covers:
   - okf-base.yaml
   - tests/test_parameter_limit.py
   - tests/real_podman.py
+  - tests/snapshots.py
+  - tests/fixtures/snapshots/*
   - deploy/compose.habitat-dev.yaml
   - .github/workflows/ci.yml
   - benchmarks/**
@@ -53,6 +55,14 @@ Ruff doesn't flag a private name imported within the importer's own package, so 
 Ruff's `W605` (invalid-escape-sequence) refuses a backslash Python doesn't know as an escape,
 such as ``` ``publish``\es ``` in a docstring, which compiles with a `SyntaxWarning` today and
 will be an error in a later Python. Docstrings say it in plain words instead ("what publishes").
+
+The program's output agents and users read is pinned byte for byte by snapshot files in
+`tests/fixtures/snapshots/`: `cli-help.txt` holds every command's `--help`, hidden commands
+included, rendered at 200 columns (`tests/test_cli_help.py`), and `mcp-tools.json` each MCP tool's
+name, description and input schema (`tests/test_mcp_host.py`), so a change to a docstring the CLI
+or the MCP server shows fails a test. When the change is deliberate, regenerate them with
+`ORBIT_REGENERATE_SNAPSHOTS=1 uv run pytest tests/test_cli_help.py tests/test_mcp_host.py`
+(`tests/snapshots.py`) and commit the files it writes.
 
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.

@@ -1,0 +1,764 @@
+=== orbit
+                                                                                                                                                                                                        
+ Usage: root [OPTIONS] COMMAND [ARGS]...                                                                                                                                                                
+                                                                                                                                                                                                        
+ Orbit command-line tool.                                                                                                                                                                               
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --install-completion          Install completion for the current shell.                                                                                                                              │
+│ --show-completion             Show completion for the current shell, to copy it or customize the installation.                                                                                       │
+│ --help                        Show this message and exit.                                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ web       Serve the web app, relaying its WebSockets to a control plane.                                                                                                                             │
+│ runner    Serve the runner's requests on a Unix socket, the one process that talks to Podman.                                                                                                        │
+│ egress    Relay MCP requests to orbit serve, streaming each answer back as it comes, and, given                                                                                                      │
+│           --proxy-listen, proxy the runs' HTTPS CONNECTs to the hosts their run network may reach.                                                                                                   │
+│ serve     Run the control plane on its own, for frontends to connect to over a WebSocket.                                                                                                            │
+│ status    Show what the control plane orbit serve runs is doing: its workspaces and their                                                                                                            │
+│           sessions, the agents running and what turns have cost, today and over its lifetime.                                                                                                        │
+│ init      Write orbit's reference config to the workspace's .orbit/config.toml: every setting a                                                                                                      │
+│           project can change, commented out at its default under what it does.                                                                                                                       │
+│ overview  Write or update the project's overview, docs/overview.html, and wait until it's done.                                                                                                      │
+│ version   Show the installed version.                                                                                                                                                                │
+│ db        Look after orbit's database of saved sessions.                                                                                                                                             │
+│ token     Look after the token frontends show orbit serve.                                                                                                                                           │
+│ certs     Make the certificates orbit serve uses for TLS and mutual TLS.                                                                                                                             │
+│ config    Show the configuration orbit resolves for a workspace.                                                                                                                                     │
+│ batch     Run one staged goal across many repositories, as a batch file says.                                                                                                                        │
+│ habitat   Show, build and confirm the habitats of the workspaces orbit serve serves.                                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch
+                                                                                                                                                                                                        
+ Usage: root batch [OPTIONS] COMMAND [ARGS]...                                                                                                                                                          
+                                                                                                                                                                                                        
+ Run one staged goal across many repositories, as a batch file says.                                                                                                                                    
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ init    Write a commented batch file template to FILE.                                                                                                                                               │
+│ check   Check the batch file FILE and its repository list on this machine.                                                                                                                           │
+│ start   Start the batch in FILE on the orbit serve running here.                                                                                                                                     │
+│ status  Show the batches the orbit serve running here keeps.                                                                                                                                         │
+│ stop    Stop the batch NAME on the orbit serve running here.                                                                                                                                         │
+│ resume  Resume the batch NAME on the orbit serve running here.                                                                                                                                       │
+│ delete  Delete the stopped or finished batch NAME on the orbit serve running here.                                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch check
+                                                                                                                                                                                                        
+ Usage: root batch check [OPTIONS] {FILE}                                                                                                                                                               
+                                                                                                                                                                                                        
+ Check the batch file FILE and its repository list on this machine.                                                                                                                                     
+                                                                                                                                                                                                        
+ No server is contacted. Each problem is printed on its own line, then the batch's name and                                                                                                             
+ how many repositories and stages it has.                                                                                                                                                               
+                                                                                                                                                                                                        
+ Exits with status 0 if there are no errors (warnings are allowed). Exits with 1 if there                                                                                                               
+ are errors or the repository list can't be read, and 2 if the batch file can't be read or                                                                                                              
+ isn't TOML.                                                                                                                                                                                            
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    FILE      <path>  The batch file, such as batch.toml. [required]                                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch delete
+                                                                                                                                                                                                        
+ Usage: root batch delete [OPTIONS] {NAME}                                                                                                                                                              
+                                                                                                                                                                                                        
+ Delete the stopped or finished batch NAME on the orbit serve running here.                                                                                                                             
+                                                                                                                                                                                                        
+ Its sessions are kept. The workspaces it added stop being served, unless they're busy or                                                                                                               
+ being viewed.                                                                                                                                                                                          
+                                                                                                                                                                                                        
+ Exits with status 0 once it's deleted. Exits with 1 if no orbit serve is running or it                                                                                                                 
+ refuses, as when the batch is running or it keeps no batch named NAME.                                                                                                                                 
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    NAME      <str>  The batch's name. [required]                                                                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch init
+                                                                                                                                                                                                        
+ Usage: root batch init [OPTIONS] {FILE}                                                                                                                                                                
+                                                                                                                                                                                                        
+ Write a commented batch file template to FILE.                                                                                                                                                         
+                                                                                                                                                                                                        
+ If there's no repos.txt beside it, write one too, holding only commented example lines.                                                                                                                
+                                                                                                                                                                                                        
+ Exits with status 0 once written, and 1, leaving the file as it is, if FILE exists.                                                                                                                    
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    FILE      <path>  The batch file, such as batch.toml. [required]                                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch resume
+                                                                                                                                                                                                        
+ Usage: root batch resume [OPTIONS] {NAME}                                                                                                                                                              
+                                                                                                                                                                                                        
+ Resume the batch NAME on the orbit serve running here.                                                                                                                                                 
+                                                                                                                                                                                                        
+ Its failed repositories are tried again, its running ones' planners carry on, and up to                                                                                                                
+ parallel repositories run at once again.                                                                                                                                                               
+                                                                                                                                                                                                        
+ Exits with status 0 once it's resumed. Exits with 1 if no orbit serve is running or it                                                                                                                 
+ refuses, as when it keeps no batch named NAME.                                                                                                                                                         
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    NAME      <str>  The batch's name. [required]                                                                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch start
+                                                                                                                                                                                                        
+ Usage: root batch start [OPTIONS] {FILE}                                                                                                                                                               
+                                                                                                                                                                                                        
+ Start the batch in FILE on the orbit serve running here.                                                                                                                                               
+                                                                                                                                                                                                        
+ The batch file is first checked on this machine, as orbit batch check does, and entries                                                                                                                
+ that repeat an earlier one are left out. If the server already keeps a batch of that name,                                                                                                             
+ that batch is updated instead, and the command says how many repositories were added,                                                                                                                  
+ dropped, and kept though removed because they had started. With --follow, it stays,                                                                                                                    
+ printing a line for each repository that changes, until the batch finishes.                                                                                                                            
+                                                                                                                                                                                                        
+ Exits with status 0 once the batch is accepted, or, with --follow, once it finishes. Exits                                                                                                             
+ with 1 if the check finds errors, no orbit serve is running, the server refuses the batch,                                                                                                             
+ or the connection is lost while following. Exits with 2 if the batch file can't be read or                                                                                                             
+ isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.                                                                                                                                 
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    FILE      <path>  The batch file, such as batch.toml. [required]                                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --follow                    Stay, printing a line for each repository that changes, until the batch finishes.                                                                                        │
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch status
+                                                                                                                                                                                                        
+ Usage: root batch status [OPTIONS] [NAME]                                                                                                                                                              
+                                                                                                                                                                                                        
+ Show the batches the orbit serve running here keeps.                                                                                                                                                   
+                                                                                                                                                                                                        
+ Each batch gets a line. With NAME, show that batch's line, then a line for each of its                                                                                                                 
+ repositories. With --follow, stay, printing a line for each repository that changes, until                                                                                                             
+ the batch finishes.                                                                                                                                                                                    
+                                                                                                                                                                                                        
+ Exits with status 0 once shown, or, with --follow, once the batch finishes. Exits with 1 if                                                                                                            
+ no orbit serve is running, it can't be asked, it keeps no batch named NAME, or the                                                                                                                     
+ connection is lost while following. Exits with 2 for --follow without NAME, and 130 when                                                                                                               
+ Ctrl+C stops following; the batch carries on.                                                                                                                                                          
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   NAME      <str>  The batch to show, with a line per repository.                                                                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --follow                    Stay, printing a line for each repository that changes, until the batch finishes.                                                                                        │
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit batch stop
+                                                                                                                                                                                                        
+ Usage: root batch stop [OPTIONS] {NAME}                                                                                                                                                                
+                                                                                                                                                                                                        
+ Stop the batch NAME on the orbit serve running here.                                                                                                                                                   
+                                                                                                                                                                                                        
+ No more repositories start and no more stages are sent. Running phases finish, but their                                                                                                               
+ planners aren't woken again. With --now, their work is cancelled too. A stopped batch                                                                                                                  
+ carries on with orbit batch resume.                                                                                                                                                                    
+                                                                                                                                                                                                        
+ Exits with status 0 once it's stopped. Exits with 1 if no orbit serve is running or it                                                                                                                 
+ refuses, as when it keeps no batch named NAME.                                                                                                                                                         
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    NAME      <str>  The batch's name. [required]                                                                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --now                       Cancel the running phases' work too, rather than let it finish.                                                                                                          │
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit certs
+                                                                                                                                                                                                        
+ Usage: root certs [OPTIONS] COMMAND [ARGS]...                                                                                                                                                          
+                                                                                                                                                                                                        
+ Make the certificates orbit serve uses for TLS and mutual TLS.                                                                                                                                         
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ init    Make a private CA and a server certificate it signs, in certs in your config directory,                                                                                                      │
+│         and print the config.toml lines that serve mutual TLS with them.                                                                                                                             │
+│ server  Renew the server certificate: set the one in certs in your config directory aside and                                                                                                        │
+│         write a new one the CA signs, which orbit serve uses once restarted; with --keep, for the                                                                                                    │
+│         names it holds and NAMES.                                                                                                                                                                    │
+│ client  Issue a certificate the CA signs for the client NAME, in certs/clients in your config                                                                                                        │
+│         directory, and print its fingerprint; with --bundle, bundle it for the client too.                                                                                                           │
+│ list    List the certificates in certs in your config directory: each one's kind, name, expiry                                                                                                       │
+│         and fingerprint, marking those expired, expiring soon or, a client's, in  revoked.                                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit certs client
+                                                                                                                                                                                                        
+ Usage: root certs client [OPTIONS] {NAME}                                                                                                                                                              
+                                                                                                                                                                                                        
+ Issue a certificate the CA signs for the client NAME, in certs/clients in your config directory, and print its fingerprint; with --bundle, bundle it for the client too.                               
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    NAME      <str>  The client's name: its certificate's CN, which orbit serve's connect lines show, and the name of its files. [required]                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --key-type          <ed25519|p256>            The keys to make: ed25519, or p256 (ECDSA) for a browser or load balancer in front that needs it. [default: ed25519]                                   │
+│ --days              <int range> [1<=x<=3650]  How many days the certificate is valid for. [default: 365]                                                                                             │
+│ --ca-key            <path>                    The CA's key, if it isn't ca-key.pem in certs in your config directory, such as on a drive kept offline.                                               │
+│ --force                                       Issue a new certificate for a client that has one, setting the old pair aside in certs/old-<time>; the old one stays valid until you revoke it.        │
+│                                               Replaces the --bundle file too.                                                                                                                        │
+│ --bundle            <path>                    Also write the certificate, its key, the CA's certificate and a remote.toml naming them to this tar, readable by you alone, to unpack on the client in │
+│                                               ~/.config/orbit/certs/NAME.                                                                                                                            │
+│ --url               <str>                     The wss:// URL the bundle's remote.toml connects to (default: wss://, the server certificate's first name and the port in ).                           │
+│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
+│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
+│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --help                                        Show this message and exit.                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit certs init
+                                                                                                                                                                                                        
+ Usage: root certs init [OPTIONS] [NAMES...]                                                                                                                                                            
+                                                                                                                                                                                                        
+ Make a private CA and a server certificate it signs, in certs in your config directory, and print the config.toml lines that serve mutual TLS with them.                                               
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   NAMES...      <str>  The hostnames and IP addresses frontends reach the server by (default: this machine's hostname); localhost and 127.0.0.1 are added.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --key-type          <ed25519|p256>            The keys to make: ed25519, or p256 (ECDSA) for a browser or load balancer in front that needs it. [default: ed25519]                                   │
+│ --days              <int range> [1<=x<=3650]  How many days the server certificate is valid for; the CA is valid for 10 years. [default: 365]                                                        │
+│ --force                                       Replace the CA there is, and every certificate it signed, setting the old files aside in certs/old-<time>.                                             │
+│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
+│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
+│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --help                                        Show this message and exit.                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit certs list
+                                                                                                                                                                                                        
+ Usage: root certs list [OPTIONS]                                                                                                                                                                       
+                                                                                                                                                                                                        
+ List the certificates in certs in your config directory: each one's kind, name, expiry and fingerprint, marking those expired, expiring soon or, a client's, in  revoked.                              
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit certs server
+                                                                                                                                                                                                        
+ Usage: root certs server [OPTIONS] [NAMES...]                                                                                                                                                          
+                                                                                                                                                                                                        
+ Renew the server certificate: set the one in certs in your config directory aside and write a new one the CA signs, which orbit serve uses once restarted; with --keep, for the names it holds and     
+ NAMES.                                                                                                                                                                                                 
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   NAMES...      <str>  The hostnames and IP addresses frontends reach the server by (default: this machine's hostname); localhost and 127.0.0.1 are added.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --keep                                        Keep the names the server certificate holds, adding NAMES; when it holds them all already, leave it as it is.                                          │
+│ --key-type          <ed25519|p256>            The keys to make: ed25519, or p256 (ECDSA) for a browser or load balancer in front that needs it. [default: ed25519]                                   │
+│ --days              <int range> [1<=x<=3650]  How many days the certificate is valid for. [default: 365]                                                                                             │
+│ --ca-key            <path>                    The CA's key, if it isn't ca-key.pem in certs in your config directory, such as on a drive kept offline.                                               │
+│ --config-dir        <path>                    The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's         │
+│                                               --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit,     │
+│                                               else ~/.config/orbit).                                                                                                                                 │
+│ --help                                        Show this message and exit.                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit config
+                                                                                                                                                                                                        
+ Usage: root config [OPTIONS] COMMAND [ARGS]...                                                                                                                                                         
+                                                                                                                                                                                                        
+ Show the configuration orbit resolves for a workspace.                                                                                                                                                 
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ show  Show the configuration orbit resolves for a workspace from this machine's files.                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit config show
+                                                                                                                                                                                                        
+ Usage: root config show [OPTIONS] [KEY]                                                                                                                                                                
+                                                                                                                                                                                                        
+ Show the configuration orbit resolves for a workspace from this machine's files.                                                                                                                       
+                                                                                                                                                                                                        
+ Every setting in effect is listed, one per line, with the layer it came from: default (orbit's                                                                                                         
+ own, in no file), package (the roles, triggers and skills shipped with orbit), user and the path                                                                                                       
+ of your config.toml, or project and the path of the workspace's .orbit/config.toml or skill                                                                                                            
+ file. That's the limits, each role field by field, each trigger field by field, the verification                                                                                                       
+ steps, the setup, the [] entries, every skill file as skill_files.<skill>.<path>, and                                                                                                                  
+ your , , ,  and ; a KEY shows only the settings                                                                                                                                                        
+ under it. Roles' instructions and triggers' prompts show as the file they're in and their                                                                                                              
+ length, skill files as their length, or any with --full their text; --json prints the same as                                                                                                          
+ one JSON object. --skills prints the skill map instead: a row for each skill and a column for                                                                                                          
+ each role, each cell saying where that role's agents get the skill: role, from the role's                                                                                                              
+ skills; mapped, from the [] entries, given along with any task's list; task or reviewed                                                                                                                
+ task, only when that list names it; or —, never. A line then says what each means; with --json,                                                                                                        
+ one JSON object. No orbit serve needs to be running, and nothing is written. Exits with status 2                                                                                                       
+ if the configuration is invalid, KEY names no setting, or --skills is given with KEY or --full.                                                                                                        
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   KEY      <str>  Show only the settings at or under this dotted key, such as roles.reviewer or server.port.                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --workspace   -C      <path>  The project to work on (default: the current directory). Inside a git repository, its top level. [default: .]                                                          │
+│ --json                        Print the configuration as one JSON object rather than text.                                                                                                           │
+│ --full                        Print roles' instructions whole rather than their file and length.                                                                                                     │
+│ --skills                      Print the skill map rather than the settings: for each skill, where each role's agents get it.                                                                         │
+│ --config-dir          <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the  │
+│                               token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                     │
+│ --help                        Show this message and exit.                                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit db
+                                                                                                                                                                                                        
+ Usage: root db [OPTIONS] COMMAND [ARGS]...                                                                                                                                                             
+                                                                                                                                                                                                        
+ Look after orbit's database of saved sessions.                                                                                                                                                         
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ backup  Back up the database of saved sessions to PATH, safely even while orbit runs.                                                                                                                │
+│ forget  Delete everything orbit keeps of the workspace at PATH: its saved sessions and their                                                                                                         │
+│         events, its session locks and fallback files, its uploads (its .orbit/uploads/,                                                                                                              │
+│         and nothing else of its .orbit/), for a clone orbit made, its directory, and, with habitats                                                                                                  │
+│         on, its images in the habitat runner.                                                                                                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit db backup
+                                                                                                                                                                                                        
+ Usage: root db backup [OPTIONS] {path}                                                                                                                                                                 
+                                                                                                                                                                                                        
+ Back up the database of saved sessions to PATH, safely even while orbit runs.                                                                                                                          
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    path      <path>  The file to write the backup to. [required]                                                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --force                    Replace PATH if it exists.                                                                                                                                                │
+│ --state-dir        <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).         │
+│ --help                     Show this message and exit.                                                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit db forget
+                                                                                                                                                                                                        
+ Usage: root db forget [OPTIONS] {PATH}                                                                                                                                                                 
+                                                                                                                                                                                                        
+ Delete everything orbit keeps of the workspace at PATH: its saved sessions and their events, its session locks and fallback files, its uploads (its .orbit/uploads/, and nothing else of its .orbit/), 
+ for a clone orbit made, its directory, and, with habitats on, its images in the habitat runner.                                                                                                        
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *    PATH      <str>  The workspace's directory, or its id. [required]                                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit egress
+                                                                                                                                                                                                        
+ Usage: root egress [OPTIONS]                                                                                                                                                                           
+                                                                                                                                                                                                        
+ Relay MCP requests to orbit serve, streaming each answer back as it comes, and, given --proxy-listen, proxy the runs' HTTPS CONNECTs to the hosts their run network may reach.                         
+                                                                                                                                                                                                        
+ Only requests for the upstream's path go on, with Host set to 127.0.0.1 on its port;                                                                                                                   
+ anything else is answered with 404. The proxy answers 403 to whatever its allow file                                                                                                                   
+ doesn't allow, reporting the host to orbit serve. Ctrl+C stops it.                                                                                                                                     
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --listen              HOST:PORT  The address to relay from, such as 0.0.0.0:8080. [required]                                                                                                      │
+│ *  --upstream            URL        The http:// URL to relay to, such as http://orbit:18779/mcp; only its path is relayed, and the proxy's refusals are reported beside it. [required]               │
+│    --proxy-listen        HOST:PORT  The address to serve the HTTPS proxy on, such as 0.0.0.0:3128; unset, no proxy.                                                                                  │
+│    --allow-file          PATH       The file the runner writes what the proxy allows each run network into, read again whenever it changes; until it's there, the proxy refuses everything.          │
+│                                     [default: /tmp/orbit-gateway-allow.json]                                                                                                                         │
+│    --help                           Show this message and exit.                                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit habitat
+                                                                                                                                                                                                        
+ Usage: root habitat [OPTIONS] COMMAND [ARGS]...                                                                                                                                                        
+                                                                                                                                                                                                        
+ Show, build and confirm the habitats of the workspaces orbit serve serves.                                                                                                                             
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ status   Show the habitat of each workspace the orbit serve running here serves, or of WORKSPACE.                                                                                                    │
+│ build    Build and prove the habitat of WORKSPACE on the orbit serve running here, and follow it.                                                                                                    │
+│ confirm  Confirm the habitat change awaiting the owner in WORKSPACE on the orbit serve running here.                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit habitat build
+                                                                                                                                                                                                        
+ Usage: root habitat build [OPTIONS] [WORKSPACE]                                                                                                                                                        
+                                                                                                                                                                                                        
+ Build and prove the habitat of WORKSPACE on the orbit serve running here, and follow it.                                                                                                               
+                                                                                                                                                                                                        
+ Each line of the build's progress is printed, its phase first, and each change of the                                                                                                                  
+ habitat's state, until it's proven or broken, printing why.                                                                                                                                            
+                                                                                                                                                                                                        
+ Exits with status 0 once the habitat is proven. Exits with 1 if no orbit serve is running,                                                                                                             
+ it refuses the build, saying why, the habitat breaks, or the connection is lost while                                                                                                                  
+ following, and 130 when Ctrl+C stops following; the build carries on.                                                                                                                                  
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   WORKSPACE      <str>  The workspace to build, by its path or id; the current directory's if left out.                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit habitat confirm
+                                                                                                                                                                                                        
+ Usage: root habitat confirm [OPTIONS] [WORKSPACE]                                                                                                                                                      
+                                                                                                                                                                                                        
+ Confirm the habitat change awaiting the owner in WORKSPACE on the orbit serve running here.                                                                                                            
+                                                                                                                                                                                                        
+ The change the habitat builder proposed is printed, its Dockerfile, new hosts, verify steps                                                                                                            
+ and notes, then confirmed exactly as printed, and its build starts; follow it with orbit                                                                                                               
+ habitat status.                                                                                                                                                                                        
+                                                                                                                                                                                                        
+ Exits with status 0 once confirmed. Exits with 1 if no orbit serve is running, or it refuses                                                                                                           
+ the confirmation, saying why, as when no change awaits or it changed meanwhile.                                                                                                                        
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   WORKSPACE      <str>  The workspace to confirm in, by its path or id; the current directory's if left out.                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit habitat status
+                                                                                                                                                                                                        
+ Usage: root habitat status [OPTIONS] [WORKSPACE]                                                                                                                                                       
+                                                                                                                                                                                                        
+ Show the habitat of each workspace the orbit serve running here serves, or of WORKSPACE.                                                                                                               
+                                                                                                                                                                                                        
+ Each workspace gets its path, then its habitat's state, where its Dockerfile came from, the                                                                                                            
+ Dockerfile and its target, its digest, when it was last proven and the last lines of why it                                                                                                            
+ last failed, or "no habitat" when it has none, as when habitats are off. A change the habitat                                                                                                          
+ builder proposed that awaits confirmation gets a line naming its new hosts and verify steps,                                                                                                           
+ and a hint to confirm it with orbit habitat confirm.                                                                                                                                                   
+                                                                                                                                                                                                        
+ Exits with status 0 once shown. Exits with 1 if no orbit serve is running, it can't be                                                                                                                 
+ asked, or it serves no workspace WORKSPACE.                                                                                                                                                            
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   WORKSPACE      <str>  The workspace to show, by its path or id; every one served if left out.                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit init
+                                                                                                                                                                                                        
+ Usage: root init [OPTIONS]                                                                                                                                                                             
+                                                                                                                                                                                                        
+ Write orbit's reference config to the workspace's .orbit/config.toml: every setting a project can change, commented out at its default under what it does.                                             
+                                                                                                                                                                                                        
+ An existing file is left as it is, exiting with status 2, unless --update adds the settings                                                                                                            
+ it doesn't mention, commented out, each key in its table and each missing table at the end,                                                                                                            
+ or --force replaces it, after keeping it as config.toml.bak.1, or .bak.2 and so on if that's                                                                                                           
+ taken.                                                                                                                                                                                                 
+                                                                                                                                                                                                        
+ --roles, by itself or after --update, copies each built-in role's instructions to                                                                                                                      
+ .orbit/roles/<name>.md, keeping a file already there, and adds to each role's table without                                                                                                            
+ an instructions line a commented-out one naming the copy, writing the reference first if                                                                                                               
+ there's no file; the role keeps orbit's own instructions until the line is uncommented,                                                                                                                
+ with the table's header if that's commented out too. A role set only inline or by dotted                                                                                                               
+ keys gets no line, and is named for its line to be added by hand.                                                                                                                                      
+                                                                                                                                                                                                        
+ --skill, by itself or after --update and --roles, copies each named skill's files from                                                                                                                 
+ orbit's own to .orbit/skills/<name>/, keeping a file already there, without touching the                                                                                                               
+ config; a copied file replaces orbit's and no longer gets its updates. A name that isn't one                                                                                                           
+ of orbit's skills exits with status 2, copying nothing.                                                                                                                                                
+                                                                                                                                                                                                        
+ --user writes orbit's user reference config to your own config.toml in the config directory                                                                                                            
+ instead (--config-dir, else as orbit serve resolves it), making the directory if it has to:                                                                                                            
+ every user setting commented out at its default. An existing file is left as it is, exiting                                                                                                            
+ with status 2, unless --update adds the user settings it doesn't mention, as above, or                                                                                                                 
+ --force replaces it, keeping it as a numbered backup as above.                                                                                                                                         
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --workspace   -C      <path>  The project to work on (default: the current directory). Inside a git repository, its top level.                                                                       │
+│ --update                      Add the settings an existing .orbit/config.toml doesn't mention, commented out, without changing any of its lines.                                                     │
+│ --force                       Replace an existing .orbit/config.toml, or with --user your own config.toml, keeping it as the next free config.toml.bak.N beside it.                                  │
+│ --roles                       Copy each built-in role's instructions to .orbit/roles/<name>.md to edit, and add a commented-out line to its table that switches it to its copy once uncommented,     │
+│                               with the table's header if that's commented out too.                                                                                                                   │
+│ --skill               NAME    Copy the named skill's files from orbit's own to .orbit/skills/<name>/ to edit, keeping files already there (repeatable); a copied file no longer gets orbit's         │
+│                               updates.                                                                                                                                                               │
+│ --user                        Write your own config.toml in the config directory, every user setting commented out at its default.                                                                   │
+│ --config-dir          <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the  │
+│                               token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                     │
+│ --help                        Show this message and exit.                                                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit overview
+                                                                                                                                                                                                        
+ Usage: root overview [OPTIONS]                                                                                                                                                                         
+                                                                                                                                                                                                        
+ Write or update the project's overview, docs/overview.html, and wait until it's done.                                                                                                                  
+                                                                                                                                                                                                        
+ When an orbit serve is running here, it hands the overview trigger to that orbit, in its open                                                                                                          
+ session; otherwise it runs orbit here, in a new session named overview, kept like any. Without a                                                                                                       
+ docs bundle, run here, it first bootstraps one: the planner plans it in one turn at the                                                                                                                
+ autonomous depth, beside the existing docs or, with ``convert_docs``, converting them, and its                                                                                                         
+ tasks run; with ``no_bundle`` it doesn't, and the writer works from the code. It refuses to hand                                                                                                       
+ the overview of a project without a bundle to an orbit serve running here, unless ``no_bundle``.                                                                                                       
+ It prints each step of the bootstrap and of the overview writer's task, then where the page                                                                                                            
+ landed, or why it didn't. Exits with status 0 once the overview landed, or was written in place                                                                                                        
+ outside git, 1 if it or the bootstrap failed, couldn't land or couldn't be handed over, or no                                                                                                          
+ runner answers as it runs orbit here, 130 when interrupted with Ctrl+C, which stops the writer,                                                                                                        
+ its work kept, and 2 when ``convert_docs`` is given with ``no_bundle``.                                                                                                                                
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --workspace     -C      <path>  The project to work on (default: the current directory). Inside a git repository, its top level. [default: .]                                                        │
+│ --state-dir             <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).    │
+│ --config-dir            <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of    │
+│                                 the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).               │
+│ --no-bundle                     Without a docs bundle (docs/index.md), write the overview from the code, rather than bootstrapping a bundle first.                                                   │
+│ --convert-docs                  Bootstrapping the docs bundle, convert the existing docs into it, rather than building it beside them.                                                               │
+│ --help                          Show this message and exit.                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit runner
+                                                                                                                                                                                                        
+ Usage: root runner [OPTIONS]                                                                                                                                                                           
+                                                                                                                                                                                                        
+ Serve the runner's requests on a Unix socket, the one process that talks to Podman.                                                                                                                    
+                                                                                                                                                                                                        
+ Containers may bind only from the root directories given, and inside them; with none, no                                                                                                               
+ binds. With --test-socket and --test-scratch, the check containers that ask for it, and                                                                                                                
+ only those, get that test Podman. Orbit serve sets the registries of its own Podman, in                                                                                                                
+ /etc/containers/registries.conf.d/90-orbit.conf, but not a remote one's, --podman-url's.                                                                                                               
+ Ctrl+C stops it, removing the socket.                                                                                                                                                                  
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --socket               PATH      The Unix socket to serve on, made readable by this user alone; a stale socket there is replaced, one another runner listens on or anything else refused.         │
+│                                     [required]                                                                                                                                                       │
+│    --checkouts            DIR       A root containers may bind checkouts from.                                                                                                                       │
+│    --homes                DIR       A root containers may bind homes from.                                                                                                                           │
+│    --mirrors              DIR       A root containers may bind mirrors from.                                                                                                                         │
+│    --workspaces           DIR       A root containers may bind workspaces from.                                                                                                                      │
+│    --contracts            DIR       A root containers may bind contracts from.                                                                                                                       │
+│    --id                   <str>     The runner's id, the orbit.runner label on every container it starts, of letters, digits, '_' and '.' but no '-'; at start it removes the containers carrying    │
+│                                     it.                                                                                                                                                              │
+│                                     [default: local]                                                                                                                                                 │
+│    --podman               PROGRAM   The Podman program to run. [default: podman]                                                                                                                     │
+│    --podman-url           URL       Pass --url URL to every Podman call; that Podman's registries are then left alone.                                                                               │
+│    --owner-id             N [x>=0]  The id that owns the runner's roots as its Podman sees them; mapped containers run their user as it. 0 for a runner whose root is the owner's user in the        │
+│                                     default rootless namespace.                                                                                                                                      │
+│                                     [default: 0]                                                                                                                                                     │
+│    --gateway-image        REF       The image the runner's gateway runs orbit egress from; without it, the runner refuses to start a gateway.                                                        │
+│    --run-subnets          CIDR      The IPv4 pool the runner's egress network and each workspace's run network take a /24 from. [default: 10.213.0.0/16]                                             │
+│    --memory-mb            N [x>=1]  The memory, in MB, the runner says it can give containers; by default its own cgroup's memory.max, else the machine's memory.                                    │
+│    --test-socket          PATH      The API socket of a Podman for tests, its directory mounted at its own path into the check containers that ask for it, and no others; with --test-scratch.       │
+│    --test-scratch         DIR       The scratch directory the test Podman's tests share with it, mounted at its own path beside --test-socket's.                                                     │
+│    --auth-file            PATH      Registry logins for Podman, its REGISTRY_AUTH_FILE, when the file isn't empty.                                                                                   │
+│    --help                           Show this message and exit.                                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit serve
+                                                                                                                                                                                                        
+ Usage: root serve [OPTIONS]                                                                                                                                                                            
+                                                                                                                                                                                                        
+ Run the control plane on its own, for frontends to connect to over a WebSocket.                                                                                                                        
+                                                                                                                                                                                                        
+ It serves every workspace added with --add, now or by an earlier orbit serve, or from a                                                                                                                
+ frontend, wherever it's started, each opening its most recently active session, and their                                                                                                              
+ work goes on with no frontend connected; the backend flags apply to every workspace it                                                                                                                 
+ serves. One runs per state directory. Frontends show the token in the token file in your                                                                                                               
+ config directory. The first orbit on a repository owns it; while another does, the                                                                                                                     
+ workspace is read-only here, queueing the work it's asked to run. The first ctrl+c stops                                                                                                               
+ it, cancelling the work in progress; a second exits at once. Beyond loopback it serves over                                                                                                            
+ TLS alone, with --tls tls and a certificate and key; with --tls mtls and --client-ca,                                                                                                                  
+ frontends show a client certificate that CA signed rather than the token.                                                                                                                              
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --add                          <str>                      Serve the project at this path from now on, here and in every later orbit serve (repeatable). Inside a git repository, its top level. An   │
+│                                                           https://, ssh:// or file:// URL, or user@host:path, is cloned into clone_dir first.                                                        │
+│ --model                        <str>                      The planner's model: an alias (fable, opus, sonnet, haiku, or one your config.toml's  adds) or full model name.                            │
+│ --tools                        <none|read|write|shell>    Default workspace level for new tasks: none (orbit's tools only), read (read and search the workspace; the default), write (also edit      │
+│                                                           files, but run no commands), shell (also run commands).                                                                                    │
+│ --web           --no-web                                  Whether new tasks have web access, at any workspace level (default: they do).                                                              │
+│ --runtime                      NAME                       The runtime of every role that doesn't name its own, in the project's .orbit/config.toml or as  in your config.toml, for this run, over    │
+│                                                           the package's and your  runtime; this version of orbit knows the runtimes claude, kiro.                                                    │
+│ --review        --no-review                               Review each landed commit in the background and queue the reviewer's suggestions as tasks (only inside a git repository).                  │
+│                                                           [default: review]                                                                                                                          │
+│ --usage         --no-usage                                Show your Claude subscription's session and weekly usage limits, read with your Claude login's token from ~/.claude/.credentials.json.     │
+│                                                           [default: usage]                                                                                                                           │
+│ --profile                      <path>                     Write a profile of each thread, and a log of every time the UI or backend was blocked for over 50 ms, to this directory.                   │
+│ --state-dir                    <path>                     The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else │
+│                                                           ~/.local/state/orbit).                                                                                                                     │
+│ --config-dir                   <path>                     The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a        │
+│                                                           frontend's --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else      │
+│                                                           $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                                                                                             │
+│ --host                         <str>                      The address to listen on (default:  host in your config.toml, else 127.0.0.1); beyond loopback only with --tls.                            │
+│ --port                         <int range> [0<=x<=65535]  The port to listen on (default:  port in your config.toml, else 7433); 0 lets the system choose one.                                       │
+│ --tls                          <off|tls|mtls>             How to serve: off (plaintext, on loopback alone), tls (wss:// with --cert and --key) or mtls (also requiring client certificates           │
+│                                                           --client-ca signed) (default:  tls in your config.toml, else off).                                                                         │
+│ --cert                         <path>                     The server certificate, in PEM (default:  cert in your config.toml).                                                                       │
+│ --key                          <path>                     The server certificate's private key, in PEM and readable by you alone (default:  key in your config.toml).                                │
+│ --client-ca                    <path>                     The CA that signs client certificates under mtls (default:  client_ca in your config.toml).                                                │
+│ --help                                                    Show this message and exit.                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit status
+                                                                                                                                                                                                        
+ Usage: root status [OPTIONS]                                                                                                                                                                           
+                                                                                                                                                                                                        
+ Show what the control plane orbit serve runs is doing: its workspaces and their sessions, the agents running and what turns have cost, today and over its lifetime.                                    
+                                                                                                                                                                                                        
+ It asks the orbit serve running here, or the one --connect or --remote names, showing it                                                                                                               
+ the token or client certificate orbit-tui chat would, and prints the answer, as text or with                                                                                                           
+ --json as one JSON object. Exits with status 1 if no orbit serve is running here, and 2 if                                                                                                             
+ the control plane can't be asked: a connection, TLS or credential error, usage totals it                                                                                                               
+ can't read, or no answer within 10 seconds.                                                                                                                                                            
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json                      Print the status as one JSON object rather than text.                                                                                                                    │
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --connect           URL     Ask the control plane orbit serve runs at this wss:// URL (or ws:// on loopback) rather than the one running here.                                                       │
+│ --remote            NAME    Connect, as --connect does, to the control plane  in your config.toml names, with its ca and its token_file or cert and key; the flags given override them.              │
+│ --token-file        <path>  The file holding the token to show the control plane connected to (default: token in the config directory).                                                              │
+│ --ca                PATH    The CA certificate that signed the server's certificate, to verify a wss:// control plane by (default: the system's trusted CAs).                                        │
+│ --cert              PATH    The client certificate, in PEM, to show a control plane serving mutual TLS rather than the token; with --key.                                                            │
+│ --key               PATH    The client certificate's private key, in PEM and readable by you alone.                                                                                                  │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit token
+                                                                                                                                                                                                        
+ Usage: root token [OPTIONS] COMMAND [ARGS]...                                                                                                                                                          
+                                                                                                                                                                                                        
+ Look after the token frontends show orbit serve.                                                                                                                                                       
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ rotate  Replace the token in your config directory with a new one; frontends connecting need                                                                                                         │
+│         the new token at once, while those connected stay until orbit serve restarts.                                                                                                                │
+│ ensure  Make the token in your config directory unless there's one, leaving one there as it is,                                                                                                      │
+│         so the file exists before anything mounts it.                                                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit token ensure
+                                                                                                                                                                                                        
+ Usage: root token ensure [OPTIONS]                                                                                                                                                                     
+                                                                                                                                                                                                        
+ Make the token in your config directory unless there's one, leaving one there as it is, so the file exists before anything mounts it.                                                                  
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit token rotate
+                                                                                                                                                                                                        
+ Usage: root token rotate [OPTIONS]                                                                                                                                                                     
+                                                                                                                                                                                                        
+ Replace the token in your config directory with a new one; frontends connecting need the new token at once, while those connected stay until orbit serve restarts.                                     
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --config-dir        <path>  The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the    │
+│                             token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                       │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit version
+                                                                                                                                                                                                        
+ Usage: root version [OPTIONS]                                                                                                                                                                          
+                                                                                                                                                                                                        
+ Show the installed version.                                                                                                                                                                            
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit web
+                                                                                                                                                                                                        
+ Usage: root web [OPTIONS]                                                                                                                                                                              
+                                                                                                                                                                                                        
+ Serve the web app, relaying its WebSockets to a control plane.                                                                                                                                         
+                                                                                                                                                                                                        
+ It joins the control plane --connect or --remote names, showing it the token, or the client                                                                                                            
+ certificate with --cert and --key, as orbit-tui chat does, or else the orbit serve running                                                                                                             
+ here; it never runs one itself. Ctrl+C stops it.                                                                                                                                                       
+                                                                                                                                                                                                        
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --listen            HOST:PORT  The address orbit web serves the web app on, [::1]:8433 for IPv6; port 0 lets the system choose one. It has no login, so beyond loopback anyone who reaches the port  │
+│                                drives orbit.                                                                                                                                                         │
+│                                [default: 127.0.0.1:8433]                                                                                                                                             │
+│ --allow-host        NAME       A host name, besides loopback's, that browsers may reach orbit web by (repeatable).                                                                                   │
+│ --assets            DIR        The built web app to serve (default: the one built into orbit/web/assets).                                                                                            │
+│ --connect           URL        Connect to the control plane orbit serve runs at this wss:// URL (or ws:// on loopback) rather than run one here; the backend flags belong on orbit serve then.       │
+│ --remote            NAME       Connect, as --connect does, to the control plane  in your config.toml names, with its ca and its token_file or cert and key; the flags given override them.           │
+│ --token-file        <path>     The file holding the token to show the control plane connected to (default: token in the config directory).                                                           │
+│ --ca                PATH       The CA certificate that signed the server's certificate, to verify a wss:// control plane by (default: the system's trusted CAs).                                     │
+│ --cert              PATH       The client certificate, in PEM, to show a control plane serving mutual TLS rather than the token; with --key.                                                         │
+│ --key               PATH       The client certificate's private key, in PEM and readable by you alone.                                                                                               │
+│ --state-dir         <path>     The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).     │
+│ --config-dir        <path>     The directory of your own config.toml, whose  sets what orbit keeps of sessions,  how orbit serve listens and  the control planes a frontend's --remote joins, of the │
+│                                token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else ~/.config/orbit).                    │
+│ --help                         Show this message and exit.                                                                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
