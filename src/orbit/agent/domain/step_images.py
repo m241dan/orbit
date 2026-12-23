@@ -1,7 +1,3 @@
-"""Where verification steps run: each in a fresh container from a proven habitat's slice
-digest, or nowhere while there's none or the workspace isn't a git repository; and the
-environment check reuse records for each."""
-
 from dataclasses import dataclass, replace
 from typing import assert_never
 
@@ -11,33 +7,23 @@ from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.protocol import habitats
 
 REFUSED_ENVIRONMENT = "refused"
-"""The environment of a refused step, in which nothing passes."""
 
 
 @dataclass(frozen=True)
 class DigestSteps:
-    """Steps run each in a fresh container from the slice image ``digest``, mounting ``binds``
-    beside their checkout, such as a paired task's contract."""
-
     digest: str
     binds: tuple[BindMount, ...] = ()
 
 
 @dataclass(frozen=True)
 class StepsRefused:
-    """Steps that don't run, each failing with ``message``."""
-
     message: str
 
 
 StepImage = DigestSteps | StepsRefused
-"""Where verification steps run."""
 
 
 def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefused:
-    """Where steps run: from the slice digest ``record``'s habitat was last
-    proven on, even while it's rebuilt; refused when there's no record or it was never
-    proven."""
     proven_slice = find_proven_slice(record)
     if proven_slice is None:
         return StepsRefused(habitats.word_work_refusal(habitats.HABITAT_NOT_READY))
@@ -45,16 +31,12 @@ def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefuse
 
 
 def add_step_binds(image: StepImage, binds: tuple[BindMount, ...]) -> StepImage:
-    """``image``, its containers also mounting ``binds``, when its steps run from a digest;
-    as it is otherwise."""
     if not isinstance(image, DigestSteps) or not binds:
         return image
     return replace(image, binds=(*image.binds, *binds))
 
 
 def find_environment(image: StepImage) -> str:
-    """The environment check reuse records for a step run as ``image`` says: the slice's digest
-    as ``digest:<id>``, or :data:`REFUSED_ENVIRONMENT`."""
     match image:
         case DigestSteps(digest=digest):
             return f"digest:{digest}"
@@ -67,10 +49,5 @@ def find_environment(image: StepImage) -> str:
 def build_step_spec(
     run: StepRun, digest: str, mounts: ProofMounts, binds: tuple[BindMount, ...] = ()
 ) -> ContainerSpec:
-    """The container a verification step of ``run``'s workspace runs in: from the slice
-    ``digest``, as the mapped user, with ``mounts``' checkout mounted as they say, as an
-    overlay but for a set-up step, and their mirror read-only, each at its own path, then
-    ``binds``, on the workspace's run network alone, with ``run``'s variables and at most its
-    memory when set, labelled as a run of its orbit and with the workspace."""
     spec = build_proof_spec(run, digest, mounts)
     return replace(spec, binds=(*spec.binds, *binds))

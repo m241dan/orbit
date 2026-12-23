@@ -1,5 +1,3 @@
-"""The rules for fetching and reporting the subscription's usage limits."""
-
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,22 +13,16 @@ _SHOWN_WINDOWS = (("five_hour", "Session"), ("seven_day", "Week"))
 
 @dataclass(frozen=True)
 class UsageReport:
-    """A fetch that returned these ``limits``."""
-
     limits: tuple[UsageLimit, ...]
 
 
 @dataclass(frozen=True)
 class UsageRateLimited:
-    """A fetch refused for its rate, to be tried again after ``retry_after`` if given."""
-
     retry_after: timedelta | None
 
 
 @dataclass(frozen=True)
 class UsageUnavailable:
-    """A fetch that couldn't be made, for ``reason``."""
-
     reason: str
 
 
@@ -38,8 +30,7 @@ UsageFetch = UsageReport | UsageRateLimited | UsageUnavailable
 
 
 def parse_usage(payload: object) -> tuple[UsageLimit, ...]:
-    """The Session and Week limits in the usage endpoint's ``payload``, skipping windows it
-    doesn't measure. Raises ``ValueError`` when the payload is malformed."""
+    """Raises :class:`ValueError` when ``payload`` is malformed."""
     if not isinstance(payload, dict):
         raise ValueError(f"usage isn't an object: {payload!r}")
     limits = (_parse_window(payload.get(key), label) for key, label in _SHOWN_WINDOWS)
@@ -59,9 +50,6 @@ def _parse_window(window: object, label: str) -> UsageLimit | None:
 
 
 def _parse_percent(utilization: object, label: str) -> float:
-    """``utilization`` clamped into a percentage, raising ``ValueError`` unless it's a finite
-    number. Clamping comes before the conversion to float, so an int too big for a float
-    clamps like any other."""
     if isinstance(utilization, bool) or not isinstance(utilization, int | float):
         raise ValueError(f"{label} utilization isn't a number: {utilization!r}")
     if isinstance(utilization, float) and not math.isfinite(utilization):
@@ -70,7 +58,6 @@ def _parse_percent(utilization: object, label: str) -> float:
 
 
 def _parse_time(value: object) -> datetime | None:
-    """``value`` as a UTC time unless it says otherwise, or ``None`` when it's missing."""
     if value is None:
         return None
     if not isinstance(value, str):
@@ -80,9 +67,6 @@ def _parse_time(value: object) -> datetime | None:
 
 
 def next_delay(outcome: UsageFetch) -> timedelta:
-    """The time to wait after ``outcome`` before fetching again: as long as a rate limit asks,
-    between the minimum and the maximum, and the refresh period otherwise, including when the
-    rate limit asks for no time."""
     match outcome:
         case UsageRateLimited(retry_after) if retry_after is not None and retry_after > timedelta():
             return min(max(retry_after, MIN_REFRESH_INTERVAL), MAX_RETRY_WAIT)
@@ -91,9 +75,6 @@ def next_delay(outcome: UsageFetch) -> timedelta:
 
 
 def refresh_due(since_last_fetch: timedelta, last_outcome: UsageFetch) -> bool:
-    """Whether ``since_last_fetch``, the time since the last fetch, which came to
-    ``last_outcome``, is long enough to fetch again: the minimum period, or as long as a rate
-    limit asked."""
     if isinstance(last_outcome, UsageRateLimited):
         return since_last_fetch >= next_delay(last_outcome)
     return since_last_fetch >= MIN_REFRESH_INTERVAL
@@ -102,7 +83,6 @@ def refresh_due(since_last_fetch: timedelta, last_outcome: UsageFetch) -> bool:
 def usage_event(
     outcome: UsageFetch, last_limits: tuple[UsageLimit, ...], now: datetime
 ) -> UsageChanged:
-    """The event reporting ``outcome``, keeping ``last_limits`` when it has none of its own."""
     if isinstance(outcome, UsageReport):
         return UsageChanged(limits=outcome.limits)
     if isinstance(outcome, UsageRateLimited):

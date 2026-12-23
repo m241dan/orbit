@@ -1,6 +1,3 @@
-"""What the backend offers the code that wires and runs it: the names of its three layers that
-the CLI wires and runs, gathered in one place."""
-
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.certificate_issuing import (

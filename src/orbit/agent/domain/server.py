@@ -1,6 +1,3 @@
-"""Where ``orbit serve`` listens: the user's server settings, which hosts it may bind, how it
-serves TLS, and what its run file says while it does."""
-
 import hashlib
 import re
 from collections.abc import Iterable, Mapping
@@ -17,16 +14,12 @@ from orbit.protocol import DEFAULT_MAX_MESSAGE_MB
 from orbit.protocol.transport import LOCALHOST, is_loopback, netloc
 
 DEFAULT_MAX_CODERS = 4
-"""How many coders ``orbit serve`` runs at once across its workspaces unless told otherwise."""
 
 DEFAULT_MAX_CHECKS = 2
-"""How many check runs ``orbit serve`` runs at once across its workspaces unless told otherwise."""
 
 EXPIRY_WARNING = timedelta(days=14)
-"""How long before a server certificate expires ``orbit serve`` warns of it."""
 
 TlsMode = Literal["off", "tls", "mtls"]
-"""How ``orbit serve`` serves: plaintext, TLS with a server certificate, or mutual TLS."""
 
 _NEEDED: dict[TlsMode, tuple[str, ...]] = {
     "off": (),
@@ -36,10 +29,6 @@ _NEEDED: dict[TlsMode, tuple[str, ...]] = {
 
 
 class TlsSettings(BaseModel):
-    """How ``orbit serve`` serves TLS: its ``tls`` mode, the server certificate ``cert`` and its
-    private ``key``, the ``client_ca`` that signs client certificates under mutual TLS, and the
-    ``ca`` that signed ``cert``, each a path or ``None``."""
-
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     tls: TlsMode = Field(
@@ -57,26 +46,19 @@ class TlsSettings(BaseModel):
 
 
 def suggest_mtls_settings(cert: str, key: str, client_ca: str) -> dict[str, str]:
-    """The ``[server]`` keys, in :class:`TlsSettings`' order, that serve mutual TLS with the
-    server certificate ``cert``, its ``key`` and the ``client_ca`` that signs client
-    certificates."""
     settings = TlsSettings(tls="mtls", cert=cert, key=key, client_ca=client_ca)
     return settings.model_dump(exclude_none=True)
 
 
 def suggest_ca_setting(ca: str) -> dict[str, str]:
-    """The ``[server]`` key naming ``ca`` as the CA that signed the server certificate."""
     return TlsSettings(ca=ca).model_dump(exclude_defaults=True)
 
 
 def missing_tls_key(settings: TlsSettings) -> str | None:
-    """The first key ``settings``' mode needs that isn't set; ``None`` if none is missing."""
     return next((key for key in _NEEDED[settings.tls] if getattr(settings, key) is None), None)
 
 
 class CertificateDates(StrEnum):
-    """Where now falls in a certificate's validity."""
-
     VALID = "valid"
     EXPIRING = "expiring"
     EXPIRED = "expired"
@@ -84,8 +66,6 @@ class CertificateDates(StrEnum):
 
 
 def certificate_dates(not_before: datetime, not_after: datetime, now: datetime) -> CertificateDates:
-    """Where ``now`` falls in a certificate valid from ``not_before`` to ``not_after``:
-    expiring if it ends within :data:`EXPIRY_WARNING`."""
     if now < not_before:
         return CertificateDates.NOT_YET_VALID
     if now > not_after:
@@ -104,22 +84,9 @@ SERVER_PATHS = (
     "local_client_key",
     "clone_dir",
 )
-"""The server settings that name files."""
 
 
 class ServerSettings(TlsSettings):
-    """The user config's ``[server]``: the ``host`` and ``port`` ``orbit serve`` listens on (0
-    lets the system choose one), ``max_message_mb``, the largest message either way, its TLS
-    settings, the fingerprints of the client certificates ``revoked`` under mutual TLS, and the
-    client certificate ``local_client_cert``, with its private key ``local_client_key``, that
-    frontends on this machine show it under mutual TLS, and the ``clone_dir`` the repositories
-    it's asked to serve by URL are cloned into, ``workspaces`` in the state directory if
-    ``None``, and ``max_coders``, how many coders run at once across the workspaces it serves,
-    any number if 0, ``max_checks``, how many check runs go at once across them, any number if 0,
-    ``min_free_memory_gb``, the free memory below which no coder or check run starts across
-    them, no such gate if ``None``, and ``browse_root``, the absolute directory frontends may
-    browse and add workspaces within, anywhere the server's account can read if ``None``."""
-
     host: str = Field(
         default="127.0.0.1", min_length=1, description="The host orbit serve listens on."
     )
@@ -191,26 +158,18 @@ class ServerSettings(TlsSettings):
 
     @property
     def secure(self) -> bool:
-        """Whether the server serves over TLS."""
         return self.tls != "off"
 
     @property
     def mutual(self) -> bool:
-        """Whether the server serves mutual TLS, requiring client certificates."""
         return self.tls == "mtls"
 
     @property
     def uses_token(self) -> bool:
-        """Whether frontends show the bearer token: unless under mutual TLS, where the client
-        certificate stands in for it."""
         return not self.mutual
 
     def with_flags(self, given: Mapping[str, object]) -> ServerSettings:
-        """These settings with the command-line flags ``given``, by setting name, over them,
-        ignoring those that are ``None`` and taking paths as strings.
-
-        Raises :class:`ConfigError` naming the flag if one is invalid.
-        """
+        """Raises :class:`ConfigError` naming the flag if one of ``given`` is invalid."""
         flags = {
             k: v.__fspath__() if isinstance(v, _PathLike) else v
             for k, v in given.items()
@@ -224,60 +183,41 @@ class ServerSettings(TlsSettings):
 
 @runtime_checkable
 class _PathLike(Protocol):
-    """A path, such as a flag's ``Path``; the domain leaves ``pathlib`` to the layers above."""
-
     def __fspath__(self) -> str: ...
 
 
 def _flag_problems(error: ValidationError) -> str:
-    """``error``'s problems, one per line, each naming the flag and saying why."""
     return "\n".join(f"{_flag(problem['loc'][0])}: {problem['msg']}" for problem in error.errors())
 
 
 def _flag(setting: object) -> str:
-    """The command-line flag that sets the server setting ``setting``."""
     return "--" + str(setting).replace("_", "-")
 
 
 _SHA256 = re.compile(r"[0-9A-F]{64}")
-"""A SHA-256 fingerprint without colons or spaces, in uppercase."""
 
 
 def client_fingerprint(der: bytes) -> str:
-    """The SHA-256 fingerprint of the certificate ``der``, in DER, as colon-separated
-    uppercase hex."""
     return ":".join(f"{byte:02X}" for byte in hashlib.sha256(der).digest())
 
 
 def is_revoked(fingerprint: str, revoked: Iterable[str]) -> bool:
-    """Whether ``fingerprint`` is among the ``revoked`` ones, which may be written in either
-    case and with or without colons."""
     return _bare(fingerprint) in {_bare(entry) for entry in revoked}
 
 
 def _bare(fingerprint: str) -> str:
-    """``fingerprint`` without colons or spaces, in uppercase."""
     return fingerprint.replace(":", "").replace(" ", "").upper()
 
 
 def load_server(data: dict[str, Any]) -> ServerSettings:
-    """The server settings in ``data``, a user config file's contents, over the defaults; its
-    tables but ``[server]`` are ignored.
-
-    Raises :class:`ConfigError` naming the key if ``[server]`` is invalid.
-    """
+    """Raises :class:`ConfigError` naming the key if ``[server]`` is invalid."""
     return load_section(data, "server", ServerSettings)
 
 
 _WILDCARDS = {"0.0.0.0": (LOCALHOST, "127.0.0.1"), "::": (LOCALHOST, "::1", "127.0.0.1")}
-"""The hosts that listen on every address, each with the names reaching it here: ``0.0.0.0``
-listens on IPv4 only, and ``::`` is dual-stack."""
 
 
 def local_hostname(host: str, names: Iterable[str]) -> str | None:
-    """The name a frontend on this machine connects by to a server listening on ``host`` whose
-    certificate gives ``names``: one of :func:`local_candidates` the certificate covers; ``None``
-    if it covers none."""
     return next((c for c in local_candidates(host) if _named(c, names)), None)
 
 
@@ -292,14 +232,10 @@ def local_candidates(host: str) -> tuple[str, ...]:
 
 
 def _named(candidate: str, names: Iterable[str]) -> bool:
-    """Whether a certificate giving ``names`` covers ``candidate``, a hostname or address."""
     return any(_covers(name, candidate) for name in names)
 
 
 def _covers(name: str, candidate: str) -> bool:
-    """Whether the certificate name ``name`` covers ``candidate``: the same address, the same
-    hostname in any case, or a wildcard ``*.`` standing for its first label. Addresses compare
-    as written, so an IPv4-mapped name doesn't cover its IPv4 form, as TLS matching doesn't."""
     address, wanted = parse_written_address(name), parse_written_address(candidate)
     if address is not None or wanted is not None:
         return address == wanted
@@ -310,10 +246,6 @@ def _covers(name: str, candidate: str) -> bool:
 
 
 class LocalTls(BaseModel):
-    """How a frontend on this machine reaches a server serving TLS: showing a client
-    certificate if ``mutual``, trusting the CA certificate at ``ca``, and connecting by
-    ``hostname``, which the server's certificate gives."""
-
     model_config = ConfigDict(frozen=True, strict=True)
 
     mutual: bool
@@ -322,9 +254,6 @@ class LocalTls(BaseModel):
 
 
 class RunningServer(BaseModel):
-    """A running ``orbit serve``, as its run file says: the ``url`` it listens at, in the
-    process ``pid``, and, if it serves TLS, how a frontend on this machine reaches it."""
-
     model_config = ConfigDict(frozen=True, strict=True)
 
     url: str
@@ -333,8 +262,6 @@ class RunningServer(BaseModel):
 
     @property
     def local_url(self) -> str:
-        """The URL a frontend on this machine connects to: :attr:`url`, by the hostname its TLS
-        certificate gives, if any."""
         if self.tls is None:
             return self.url
         parts = urlsplit(self.url)
@@ -343,7 +270,6 @@ class RunningServer(BaseModel):
 
 
 def parse_running(text: str) -> RunningServer | None:
-    """The server a run file's JSON ``text`` names; ``None`` when it's unreadable."""
     try:
         return RunningServer.model_validate_json(text)
     except ValidationError:
