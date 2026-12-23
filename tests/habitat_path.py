@@ -6,11 +6,8 @@ from orbit.agent.domain.habitats import HabitatRecord, detect_habitat
 from tests.local_runtime import LOCAL_SLICE_ID
 
 LOCAL_HABITATS = HabitatSettings(tools_image="localhost/orbit-tools:test")
-"""The habitats settings of the habitat path: every setting at its default but the tools
-image."""
 
 LOCAL_MIRROR = "/state/mirrors/local.git"
-"""Where the habitat path's mirror of the workspace is."""
 
 LOCAL_UPSTREAM = "127.0.0.1"
 """Where the habitat path's gateway reaches orbit's MCP host: this machine, where its runs run."""

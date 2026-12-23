@@ -9,7 +9,6 @@ STAGES = (
     StageSpec(title="Analyse", goal="Survey the repository.", done="A bundle describes it."),
     StageSpec(title="Find bugs", goal="Find its bugs.", done="Each bug has a failing test."),
 )
-"""Two stages, each with its done."""
 
 
 def spec(name: str = "bug-sweep", *repos: str) -> BatchSpec:

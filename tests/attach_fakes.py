@@ -19,11 +19,9 @@ from tests.connection_helpers import joined, received, say
 from tests.server_fakes import TASK
 
 OPEN = "today-id"
-"""The id of the workspace's open session."""
 
 
 EARLIER = "earlier"
-"""The id of the saved session that isn't open."""
 
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)

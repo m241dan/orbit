@@ -215,7 +215,6 @@ def habitat_of(workspace_id: str, *, proven: bool = True) -> HabitatRecord:
 
 
 NO_TELEMETRY = NoTelemetry()
-"""Telemetry recording nothing, for a plane given none."""
 
 
 @dataclass(frozen=True)

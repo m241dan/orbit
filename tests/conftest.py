@@ -62,7 +62,6 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
 
 OFFLINE = "offline in tests"
-"""Why the usage limits the CLI fetches in tests are unavailable."""
 
 
 class OfflineUsageApi(UsageApi):
@@ -97,7 +96,6 @@ def stand_in_claude(monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path) -> None
 
 
 _TMP_PATHS = itertools.count()
-"""Numbers this process's tests' directories."""
 
 
 @pytest.fixture
@@ -167,7 +165,6 @@ def no_git_identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 SLOW_SSH = 'echo $$ > "$ORBIT_TEST_PIDFILE"\nexec sleep 30\n'
-"""An SSH that notes its pid, then hangs, as one waiting on a slow server."""
 
 
 @pytest.fixture

@@ -57,30 +57,22 @@ from orbit.protocol import (
 )
 
 REPOSITORY = "/home/me/code/project"
-"""The repository the scenarios' ``orbit overview`` runs in."""
 
 WORKSPACE = "workspace-1"
 SESSION = "session-1"
-"""The ids of the workspace at :data:`REPOSITORY` and of its open session."""
 
 TASK = "task-1"
 AGENT = "agent-1"
-"""The ids of the overview writer's task and of the agent working on it."""
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-"""The commit the writer's work lands as."""
 
 PLANNER_AGENT = "agent-planner"
-"""The id of the planner's agent."""
 
 PLANNED = "Proposed the bundle's tasks."
-"""The planner's last message in its bootstrap turn."""
 
 CLIENT = "orbit-overview test"
-"""What the runs greet the control plane as."""
 
 type Answer = Callable[[str], Sequence[Event]]
-"""What answers a command, by the id it was sent with: the events the control plane tells."""
 
 
 def accept(command_id: str) -> Sequence[Event]:
@@ -239,7 +231,6 @@ def bundle_merged(task_id: str, result: MergeResult = "merged", detail: str = ""
 
 
 PLANNER_STARTED = AgentStarted(agent_id=PLANNER_AGENT, role=PLANNER, task_id=PLAN_TASK)
-"""The planner's agent starting."""
 
 
 def planner_turn(*drafts: TaskState, last: str = PLANNED) -> tuple[Event, ...]:

@@ -15,10 +15,8 @@ from pathlib import Path
 from typing import Any
 
 SESSION = "contained-session"
-"""The id of the Claude session every run reports."""
 
 WROTE = "agent-wrote.txt"
-"""The file the coder writes in its working directory."""
 
 SKIPPED = ("/proc", "/sys", "/dev")
 """The trees the search for ``orbit.db`` leaves out: the kernel's, not the container's files."""

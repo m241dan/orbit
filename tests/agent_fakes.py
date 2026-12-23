@@ -228,12 +228,10 @@ from tests.mcp_fakes import FakeConnector, FakeCredentials
 from tests.waiting import eventually, take_a_while
 
 Backend = WorkspaceHost | ControlPlane
-"""A workspace host, driven through the control plane around it, or a control plane."""
 
 ROLES = built_in_roles(
     read_built_in_roles(), {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 )
-"""The built-in roles, with stand-in instructions."""
 
 
 def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Role:
@@ -255,35 +253,26 @@ SURVEYOR_ROLE = ROLES[CODER].model_copy(
         ),
     }
 )
-""":data:`SURVEYOR`'s role: it works in the worktree, in the work lane, without being verified or
-merging."""
 
 
 ONE_AT_A_TIME = ReviewLimits(slots=1)
-"""The review limits with one slot, so the review lane runs its tasks one after another."""
 
 SHIPPED_TRIGGERS = read_built_in_triggers()
-"""The shipped triggers, their prompts their templates' text."""
 
 LENS_TRIGGERS = tuple(
     name for name, trigger in SHIPPED_TRIGGERS.items() if trigger.role in LENS_REVIEWERS
 )
-"""The names of the shipped triggers that queue the lens reviewers, in order."""
 
 REVIEW = "review"
-"""The name of the trigger of a project's own single reviewer, in :data:`TRIGGERS`."""
 
 REVIEW_TEMPLATE = (
     "{title}\n\n{missing}\n\nYou may make at most {cap} suggestions.\n\n{queued}\n\n"
     "{landed_since}\n\n{diff}"
 )
-"""The template of :data:`REVIEW`'s task: the commits to review, and the suggestions allowed."""
 
 REVIEW_TRIGGER = Trigger(
     on="task_landed", role=REVIEWER, prompt=REVIEW_TEMPLATE, guards=("review-rounds",)
 )
-"""A project's own single reviewer's trigger: the ``reviewer`` queued on each landing that's
-reviewed, filing tasks itself with ``suggest_task``."""
 
 TRIGGERS = {
     REVIEW: REVIEW_TRIGGER,
@@ -303,7 +292,6 @@ def super_every(every: int) -> dict[str, Trigger]:
 
 
 SCRIPTED_REVIEWERS = frozenset({REVIEWER})
-"""The roles whose agents play the ``reviewers`` scripts of :class:`ScriptedLauncher`."""
 
 URL = "http://127.0.0.1:8123/mcp"
 """Where :class:`FakeHost` serves: on a port of its own, as orbit's MCP host does, so a gateway
@@ -385,7 +373,6 @@ class FailingHost(FakeHost):
 UNBOUND = (
     "Orbit's MCP server couldn't listen on 192.0.2.1: [Errno 99] Cannot assign requested address"
 )
-"""Why :class:`UnboundHost` can't start."""
 
 
 class UnboundHost(FakeHost):
@@ -408,10 +395,8 @@ EVERYTHING = Capabilities(
     effort=frozenset(get_args(Effort)),
     attachments=frozenset(get_args(AttachmentKind)),
 )
-"""What a runtime that can do everything orbit asks, at every level, can do."""
 
 LIMITED_RUNTIME = "lite"
-"""A runtime that can do little, as :data:`LIMITED` says."""
 
 LIMITED = Capabilities(
     resume=False,
@@ -422,30 +407,22 @@ LIMITED = Capabilities(
     effort=frozenset(),
     attachments=frozenset({"text"}),
 )
-"""What :data:`LIMITED_RUNTIME` can do: run an agent at the workspace level ``read``, with web
-access, reading attached text, and nothing more; it carries no conversation on, reports no usage
-and takes no effort."""
 
 KNOWN_CAPABILITIES = {CLAUDE: EVERYTHING, LIMITED_RUNTIME: LIMITED}
-"""What Claude Code and :data:`LIMITED_RUNTIME` can do, by runtime."""
 
 CLAUDE_MODELS = ModelAliases(
     CLAUDE,
     {"fable": "fable", "opus": "opus", "sonnet": "sonnet", "haiku": "haiku"},
     starting_with("claude-"),
 )
-"""The models Claude Code takes, as orbit ships its aliases."""
 
 KIRO_MODELS = ModelAliases(
     KIRO,
     {"auto": "auto", "sonnet": "claude-sonnet-4.5", "haiku": "claude-haiku-4.5"},
     KiroAcpRunner.full_model_ids,
 )
-"""The models Kiro takes, as orbit ships its aliases."""
 
 KNOWN_RULES = RuntimeRules(KNOWN_CAPABILITIES, {CLAUDE: CLAUDE_MODELS})
-"""What Claude Code and :data:`LIMITED_RUNTIME` can do, and the models Claude Code takes, by
-runtime."""
 
 
 class ScriptedLauncher:
@@ -589,7 +566,6 @@ class Steps:
 
 
 START = datetime(2026, 10, 17, 14, 30, tzinfo=UTC)
-"""When a :class:`Ticks` clock starts."""
 
 
 class Ticks:
@@ -604,7 +580,6 @@ class Ticks:
 
 
 HALTED = "The session is halted."
-"""Why :class:`FakeHalt` refuses a command while halted."""
 
 
 class FakeHalt:
@@ -675,7 +650,6 @@ def catch_overflow(fallback: Fallback | None = None, failed: Failed = ignore_fai
 
 
 WHOLE = StorageSettings(tool_output_kb=0, session_log_mb=0)
-"""Storage settings that cut nothing and trim nothing."""
 
 
 def outbox_for(
@@ -1251,7 +1225,6 @@ def verified(
 
 
 LOCK_RETRY = timedelta(milliseconds=10)
-"""How often a test's read-only session tries the repository's lock."""
 
 LOCK_DECLINED_RETRY = timedelta(minutes=1)
 """How long a test's read-only session holds off offering a repository it was declined: longer
@@ -1328,7 +1301,6 @@ def find_no_refusal(role: str | None) -> WorkRefusal | None:
 
 
 NO_STEP_RUNNER = "This test gave its host no way to run verification steps."
-"""The output of a step run by a host whose test gives it no verification."""
 
 
 async def run_no_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
@@ -1738,14 +1710,10 @@ def split_checking(
 
 
 COMMAND_ID = "command"
-"""The id :func:`send` sends every command under."""
 
 ACCEPTED = CommandAccepted(command_id=COMMAND_ID)
-"""The outcome of a command :func:`send` sent that was accepted."""
 
 QUEUED = CommandAccepted(command_id=COMMAND_ID, disposition=QUEUED_UNTIL_OWNED)
-"""The outcome of a command :func:`send` sent that was accepted and queued until the orbit owns
-the repository."""
 
 
 def refused(code: str, message: str) -> CommandRefused:
@@ -1753,16 +1721,12 @@ def refused(code: str, message: str) -> CommandRefused:
 
 
 HELLO_ID = "hello"
-"""The id :func:`greet` sends Hello under."""
 
 HELLO = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION)
-"""The Hello :func:`greet` sends."""
 
 WORKSPACE = UNREGISTERED_WORKSPACE
-"""The id of the workspace a test's host serves, as it's given none."""
 
 ATTACH_ID = "attach"
-"""The id :func:`greet` sends Attach under."""
 
 
 def host_of(session: Backend) -> WorkspaceHost:
@@ -1877,7 +1841,6 @@ async def events_until(
 
 
 MARK_ID = "mark"
-"""The id :func:`until_marked` sends its ``History`` under."""
 
 
 def _marks(event: Event) -> bool:
@@ -2400,7 +2363,6 @@ async def settle(
 
 
 _QUIET_LOOK_AGAIN_AFTER = 0.05
-"""How long :func:`settle` waits to look again once nothing comes by itself."""
 
 
 async def _quiet(events: list[Event], done: Callable[[list[Event]], bool]) -> None:

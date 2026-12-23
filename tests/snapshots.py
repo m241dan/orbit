@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "snapshots"
-"""Where the snapshot files live."""
 
 REGENERATE = "ORBIT_REGENERATE_SNAPSHOTS"
 """The environment variable that, set to 1, writes the snapshots instead of comparing them."""
@@ -16,7 +15,6 @@ STALE = (
     "`ORBIT_REGENERATE_SNAPSHOTS=1 uv run pytest tests/test_cli_help.py tests/test_mcp_host.py` "
     "and commit the regenerated file; otherwise undo the change."
 )
-"""What a mismatch says, with the snapshot's ``name``."""
 
 
 def check_snapshot(name: str, actual: str) -> None:

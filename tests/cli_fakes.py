@@ -28,8 +28,6 @@ FAKE_RUNTIME = "fake"
 can."""
 
 FAKE_EXECUTABLE = "fake-agent"
-"""The executable :data:`FAKE_RUNTIME`'s and :data:`~tests.agent_fakes.LIMITED_RUNTIME`'s turns
-run."""
 
 
 class FakeRuntimeLauncher(ClaudeCliRunner):

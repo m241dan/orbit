@@ -14,10 +14,8 @@ EMPTY = Contents(
 
 
 WITH_TASK = replace(EMPTY, tasks=(TASK,))
-"""Holding :data:`TASK`, as first saved: unchanged when saved again."""
 
 WITHOUT_TASK = replace(EMPTY, changed=TaskRows(removed=frozenset({TASK.id})))
-"""Holding no task once :data:`WITH_TASK` was saved: its task taken off."""
 
 
 class Published:

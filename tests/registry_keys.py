@@ -10,7 +10,6 @@ ALLOWED_KEYS = frozenset(
         "registry.blocked",
     }
 )
-"""Every key the runner's drop-in may hold, dotted by table."""
 
 
 def find_drop_in_keys(text: str) -> set[str]:

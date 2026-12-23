@@ -5,7 +5,6 @@ from orbit.agent.domain.commits import Commit
 from tests.agent_fakes import FakeTree
 
 ROOT = "base"
-"""The commit the history starts from, the base's at first."""
 
 
 class HistoryTree(FakeTree):

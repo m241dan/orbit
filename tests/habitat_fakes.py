@@ -32,19 +32,14 @@ from orbit.tracing import Attributes, AttributeValue, NoSpan
 from tests.waiting import eventually, take_a_while
 
 HABITAT_ID = "sha256:habitat"
-"""The id of the image :class:`FakeBuildRuntime` builds."""
 
 SLICE_ID = "sha256:slice"
-"""The id of the slice :class:`FakeBuildRuntime` adds."""
 
 GATEWAY_URL = "http://orbit-gateway-fake:8080/mcp"
-"""The MCP URL :class:`FakeBuildRuntime`'s gateway answers."""
 
 BUILD_LINES = ("STEP 1/2: FROM debian", "STEP 2/2: RUN true")
-"""The lines :class:`FakeBuildRuntime`'s builds print."""
 
 SLICE_LINES = ("COPY /opt/orbit-tools/bin",)
-"""The lines :class:`FakeBuildRuntime`'s slices print."""
 
 FAKE_RUNNER_ID = "fake-runner"
 """The runner :class:`FakeBuildRuntime` takes images labelled with as its own."""
@@ -83,7 +78,6 @@ class Spawned:
 
 
 Answers = Callable[[Spawned], Answer]
-"""How each command a fake runtime spawns comes out."""
 
 
 class AnsweredProcess:
@@ -120,7 +114,6 @@ class AnsweredProcess:
 
 
 FAKE_CAPACITY = convert_megabytes(16384)
-"""The memory a :class:`FakeBuildRuntime` can give containers at first."""
 
 
 class FakeBuildRuntime:
@@ -347,7 +340,6 @@ class GatedStartRuntime(FakeBuildRuntime):
 
 
 HOMES = "/state/homes/orbit-agent"
-"""Where :class:`FakeIdentityStates` keeps identities' states."""
 
 
 class FakeIdentityStates:
@@ -360,7 +352,6 @@ class FakeIdentityStates:
 
 
 CHECKOUTS = "/state/checkouts"
-"""Where :class:`FakeCheckouts` says its checkouts are."""
 
 
 class FakeCheckouts:

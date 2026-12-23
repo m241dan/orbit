@@ -53,7 +53,6 @@ from tests.plane_fakes import FakeSource, payloads, welcomed
 from tests.waiting import pause_for
 
 TURNS = 10
-"""How many planner turns each workspace's planner answers."""
 
 
 def batch_host(

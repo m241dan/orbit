@@ -14,7 +14,6 @@ from tests.waiting import eventually
 
 FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 NO_USER_CONFIG = UserConfig(Path("/nonexistent/config"), StorageSettings())
-"""The user config of a server without one."""
 
 
 def serving(

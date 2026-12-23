@@ -732,4 +732,3 @@ EVENTS: tuple[EventEnvelope, ...] = (
 )
 
 EXAMPLES: tuple[CommandEnvelope | EventEnvelope, ...] = COMMANDS + EVENTS
-"""Every command and event, each in its envelope."""

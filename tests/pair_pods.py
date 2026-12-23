@@ -35,13 +35,10 @@ from tests.habitat_hosts import LINT, ON
 from tests.pair_fakes import Side, side
 
 SERVICE = ("uv", "run", "serve")
-"""The command of the service the proposed contract's provider starts."""
 
 READY_URL = "http://localhost:8000/health"
-"""The URL the proposed contract's service answers once it's ready."""
 
 STEP = "step 1 (npm test)"
-"""What the proposed contract's one integration step, run on the consumer's side, is called."""
 
 
 class SideTree(FakeTree):
@@ -196,7 +193,6 @@ PARKED_PAIR = TaskPair(
 """A working pair of the task ``1`` of ``w1``, providing, and one of ``w2``."""
 
 PARKED_CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (), ())
-"""The contract binding :data:`PARKED_PAIR`."""
 
 
 class PairedMail(WorkspacePairs):

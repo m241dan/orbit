@@ -9,10 +9,8 @@ from orbit.agent.domain.certificate_list import CertificateKind, ListedCertifica
 from orbit.agent.domain.certificate_names import list_server_names
 
 NOT_BEFORE = datetime(2026, 1, 1, tzinfo=UTC)
-"""When every certificate the fake issues becomes valid."""
 
 NOT_AFTER = datetime(2027, 1, 1, tzinfo=UTC)
-"""When every certificate the fake issues expires."""
 
 
 @dataclass(frozen=True)

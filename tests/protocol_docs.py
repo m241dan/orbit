@@ -2,7 +2,6 @@ import re
 from pathlib import Path
 
 PROTOCOL_DOCS = Path(__file__).parent.parent / "docs" / "protocol"
-"""The protocol area of the docs bundle, one concept per file beside its ``index.md``."""
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.MULTILINE)
 
 

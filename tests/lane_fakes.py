@@ -13,7 +13,6 @@ from tests.agent_fakes import ROLES, review_hooks_for
 
 SECURITY = Role(instructions="Audit the code.", verify=False, lane="security", workspace="snapshot")
 WITH_SECURITY = {**ROLES, "security": SECURITY}
-"""The built-in roles, with ``security`` in a lane of its own."""
 
 
 def audit(prompt: str = "Audit it.") -> TaskSpec:

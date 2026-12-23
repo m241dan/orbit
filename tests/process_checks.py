@@ -46,7 +46,6 @@ def drop_shell_variables(env: Mapping[str, str]) -> dict[str, str]:
 
 
 OWN_SCORE = Path("/proc/self/oom_score_adj")
-"""This process's OOM killer score adjustment, where Linux shows it."""
 
 
 @contextlib.contextmanager

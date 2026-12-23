@@ -22,7 +22,6 @@ from orbit.agent.domain.inherited_env import (
 )
 
 IMAGE = "docker.io/library/debian:bookworm-slim"
-"""The image every real-Podman test starts its containers from."""
 
 TEST_LABEL = "orbit.test"
 """The label on every container a real-Podman test starts, its value the test run's id."""
@@ -49,7 +48,6 @@ needs_podman = pytest.mark.skipif(
     not ENABLED,
     reason="set ORBIT_PODMAN_TESTS=1, ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH to run",
 )
-"""Skips a real-Podman test unless the real-Podman tests run."""
 
 
 def is_userns_enabled(env: Mapping[str, str]) -> bool:
@@ -61,11 +59,8 @@ needs_podman_userns = pytest.mark.skipif(
     reason="set ORBIT_PODMAN_USERNS_TESTS=1 as well as ORBIT_PODMAN_TESTS=1,"
     " ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH to run",
 )
-"""Skips a real-Podman test that starts user-namespaced containers unless those tests are asked
-for, once the test Podman has their options, as well as the real-Podman tests."""
 
 UPSTREAM_VARIABLE = "ORBIT_TEST_UPSTREAM_HOST"
-"""The variable naming the host the test Podman's containers reach the tests' process by."""
 
 
 def find_upstream_host(env: Mapping[str, str]) -> str | None:
@@ -76,7 +71,6 @@ needs_upstream = pytest.mark.skipif(
     find_upstream_host(os.environ) is None,
     reason=f"set {UPSTREAM_VARIABLE} to the host the test Podman's containers reach the tests by",
 )
-"""Skips a real-Podman test whose containers call back to the tests' process unless they can."""
 
 
 @dataclass(frozen=True)

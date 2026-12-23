@@ -1,7 +1,6 @@
 from pathlib import Path
 
 STAND_IN = "#!/bin/sh\nexit 1\n"
-"""An executable that does nothing but fail, standing in for a runtime's."""
 
 
 def stand_in(directory: Path, name: str) -> Path:

@@ -24,7 +24,6 @@ from orbit.agent.external import processes
 from orbit.agent.external.processes import Reach, find_tagged, kill_tagged, spawned
 
 LOCAL_HABITAT_ID = "local-habitat"
-"""The id of every image :class:`LocalRuntime` builds."""
 
 LOCAL_SLICE_ID = "local"
 """The id of every slice :class:`LocalRuntime` adds, the slice digest of a habitat proven to run

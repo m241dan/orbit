@@ -3,7 +3,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 _CALM_TURNS = 3
-"""How many turns of the loop in a row must find nothing else to run."""
 
 
 async def quiet_within(window: float) -> bool:

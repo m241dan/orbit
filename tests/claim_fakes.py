@@ -19,13 +19,10 @@ BUILD = ProcessIdentity(pid=11, start_ticks=2)
 """A process the agent started and left running."""
 
 Call = Callable[..., Coroutine[Any, Any, Reply]]
-"""Calls one of orbit's tools as the agent."""
 
 Feed = Callable[[Event], None]
-"""Has the agent's stream report an event."""
 
 FedScript = Callable[[Call, Feed, "Watch"], Coroutine[Any, Any, TurnEndReason]]
-"""Plays the agent, calling orbit's tools and feeding its stream events, watching its run."""
 
 
 class Watch:
@@ -93,12 +90,10 @@ reaches orbit."""
 FOREIGN = ToolCallStarted(
     turn_id="agent-1", agent_id="agent-1", call_id="read", name="Read", arguments={}
 )
-"""A foreign call, started."""
 
 EDIT = ToolCallStarted(
     turn_id="agent-1", agent_id="agent-1", call_id="edit", name="Edit", arguments={}
 )
-"""Another foreign call, started."""
 
 
 class FakeLiveProcesses:
