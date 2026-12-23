@@ -195,7 +195,7 @@ async def test_a_proposal_left_queued_when_the_run_is_killed_is_answered_cancell
     take = GatedTake()
     run, running = await started(take, publish_nothing)
     call = asyncio.ensure_future(run.handle("propose_habitat", PROPOSAL))
-    running.cancel()  # Before the run loop wakes to take the queued proposal.
+    running.cancel()
 
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(running, 5)
@@ -211,7 +211,7 @@ async def test_a_proposal_left_queued_when_the_run_times_out_is_answered_cancell
     async def proposes_at_the_timeout(event: Event) -> None:
         if isinstance(event, ErrorOccurred) and "ran out of time" in event.message:
             calls.append(asyncio.ensure_future(runs[0].handle("propose_habitat", PROPOSAL)))
-            await asyncio.sleep(0)  # The proposal is queued, with the run loop stopped.
+            await asyncio.sleep(0)
 
     run, running = await started(take, proposes_at_the_timeout, timeout_minutes=0.005)
     runs.append(run)

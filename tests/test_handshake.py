@@ -118,7 +118,6 @@ async def test_attaching_after_hello_gets_the_snapshot_the_workspace_note_and_a_
         tree=NO_TREE,
     )
     await greet(session)
-    # Its habitat is detected as it opens, apart from the greeting.
     events = [e for e in await published(session, 7) if not isinstance(e, HabitatChanged)]
     await session.close()
 
@@ -185,7 +184,7 @@ OTHER_SESSION = "Session 'other' isn't open; the open session is session-1."
 async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
     session = host_for(new_id=lambda: "session-1")
     await greet(session)
-    await published(session, 6)  # The greeting, its note that there are no steps among it.
+    await published(session, 6)
     await send_as(session, "c1", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace="other")
     await send_as(session, "c2", AddTask(task=TaskSpec(prompt="Add a flag.")), session="other")
     await send_as(session, "c3", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace=WORKSPACE)

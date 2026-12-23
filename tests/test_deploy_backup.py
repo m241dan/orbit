@@ -200,7 +200,6 @@ def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(sandbox: Path) 
     run_backup(sandbox)
     backup = find_backup(sandbox / "home" / "orbit-backups")
     assert stat.S_IMODE(backup.stat().st_mode) == 0o700
-    # Logins, keys and the store inside are private too, whatever the folder's copied into.
     assert {stat.S_IMODE(path.stat().st_mode) for path in backup.iterdir()} == {0o600}
     assert len(backup.name) == len("20261128T120000")
     assert backup.name[8] == "T"
@@ -211,7 +210,7 @@ def test_orbits_database_is_backed_up_with_orbit_in_a_one_off_container(sandbox:
     [orbit] = [c for c in run.commands if c.startswith("podman-compose run")]
     assert "--rm --no-deps" in orbit
     assert orbit.endswith("--entrypoint orbit orbit db backup /backup/orbit.db")
-    assert "orbit-state" not in " ".join(run.commands)  # Its database is the backup's orbit.db.
+    assert "orbit-state" not in " ".join(run.commands)
 
 
 def test_the_runner_is_started_before_the_one_off_run_when_it_isnt_up(sandbox: Path) -> None:

@@ -91,7 +91,7 @@ async def test_commit_raises_when_git_cant_tell_whats_staged(repo: Path) -> None
     commit_file(path, "b.txt", "two\n", "Add b")
     before = git(path, "rev-parse", "HEAD")
     tree_id = git(path, "rev-parse", "HEAD^{tree}")
-    (repo / ".git" / "objects" / tree_id[:2] / tree_id[2:]).unlink()  # HEAD can't be read.
+    (repo / ".git" / "objects" / tree_id[:2] / tree_id[2:]).unlink()
     (path / "c.txt").write_text("three\n")
 
     with pytest.raises(TreeFailed, match=r"git diff failed: .*bad tree object"):
@@ -169,7 +169,7 @@ async def test_a_rebase_cancelled_while_running_is_aborted(
     async def hanging_rebase(cwd: Path | str, *args: str) -> GitResult:
         result = await real(cwd, *args)
         if args[0] == "rebase" and "--abort" not in args:
-            rebasing.set()  # Stopped at its conflict, as if still running when cancelled.
+            rebasing.set()
             await asyncio.Event().wait()
         return result
 
@@ -210,7 +210,7 @@ async def test_a_rebase_cancelled_while_handling_its_conflict_is_still_aborted(
     await listing.wait()
     task.cancel()
     await aborting.wait()
-    task.cancel()  # Again, while it aborts: the abort still finishes.
+    task.cancel()
     await asyncio.sleep(0)
     release.set()
     with pytest.raises(asyncio.CancelledError):
@@ -397,7 +397,7 @@ async def test_a_git_warning_doesnt_change_what_the_tree_reads(
     tree = GitCoderTree(str(repo))
     path = coder_worktree(repo)
     warning_git(monkeypatch)
-    assert not await is_dirty(path)  # Clean, so not dirty despite the warning.
+    assert not await is_dirty(path)
     (path / "a.txt").write_text("orbit\n")
     await commit_all(path, "Orbit edits a")
     assert await read_tip(repo, "orbit/coder") == git(path, "rev-parse", "HEAD")
@@ -419,7 +419,7 @@ async def test_a_tag_named_like_the_coder_branch_doesnt_change_the_leftovers(rep
     path = coder_worktree(repo)
     (path / "a.txt").write_text("orbit\n")
     await commit_all(path, "Orbit edits a")
-    git(repo, "tag", "orbit/coder", "main")  # Behind the branch, so it would count none.
+    git(repo, "tag", "orbit/coder", "main")
     assert await tree.leftovers() == ["1 commit on orbit/coder not yet merged into main."]
 
 
@@ -451,7 +451,7 @@ async def test_setup_reruns_only_when_a_watched_file_changes(repo: Path) -> None
     await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
-    (repo / "a.txt").write_text("two\n")  # An unwatched change.
+    (repo / "a.txt").write_text("two\n")
     await set_up(setup, repo, stamps)
     assert runs.read_text() == "x"
 
@@ -468,7 +468,7 @@ async def test_any_of_several_watched_files_changing_reruns_setup(repo: Path) ->
     assert runs.read_text() == "x"
 
     (repo / "deps").mkdir()
-    (repo / "deps" / "extra.txt").write_text("pin\n")  # A watched file appears.
+    (repo / "deps" / "extra.txt").write_text("pin\n")
     await set_up(setup, repo, stamps)
     assert runs.read_text() == "xx"
 
@@ -527,7 +527,6 @@ async def test_setup_checks_its_files_off_the_event_loops_thread(
         await set_up_tree(setup, repo, read_stamp, write_stamp, run_setup_beside_orbit)
 
     assert runs.read_text() == "x"
-    # Two reads of the watched file, two of the stamp (the first finds none), one write.
     assert len(threads) == 5
     assert threading.current_thread() not in threads
 
@@ -550,7 +549,7 @@ async def test_base_commit_follows_the_base_branch(repo: Path) -> None:
     path = coder_worktree(repo)
     commit_file(repo, "c.txt", "three\n", "user's commit")
     assert await tree.base_commit() == git(repo, "rev-parse", "main")
-    assert await tree.base_commit() != git(path, "rev-parse", "HEAD")  # The tree lags behind.
+    assert await tree.base_commit() != git(path, "rev-parse", "HEAD")
 
 
 async def test_base_commit_on_a_detached_checkout_is_its_head(repo: Path) -> None:
@@ -831,7 +830,6 @@ async def test_read_files_keeps_blank_lines_and_non_ascii_text(repo: Path) -> No
 async def test_read_files_feeds_cat_file_one_line_per_name_without_z(
     monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
-    # Git before 2.38 knows no ``cat-file -z``; this one refuses it as they do.
     tree = GitCoderTree(str(repo))
     calls: list[tuple[tuple[str, ...], bytes | None]] = []
 
@@ -1060,7 +1058,7 @@ async def test_an_unremovable_copy_directory_doesnt_hide_why_the_copy_failed(
         (repo / ".git" / "orbit" / "copies").chmod(0o755)
     left = copy_dirs(repo)
     assert len(left) == 1
-    assert await tree.copies() == [str(left[0])]  # Forgotten, so listed for removal.
+    assert await tree.copies() == [str(left[0])]
 
 
 async def test_a_copy_whose_directory_cant_be_made_raises(repo: Path) -> None:
@@ -1133,7 +1131,7 @@ async def test_a_copy_cancelled_twice_while_making_its_directory_leaves_nothing(
     tree = GitCoderTree(str(repo))
     task = asyncio.create_task(tree.copy("HEAD"))
     await asyncio.to_thread(making.wait)
-    for _ in range(2):  # Again while it waits for the thread: it still removes the directory.
+    for _ in range(2):
         task.cancel()
         await asyncio.sleep(0)
     release.set()
@@ -1193,7 +1191,7 @@ async def test_a_second_tree_s_copy_waits_for_one_held_mid_add(
     taking = asyncio.ensure_future(first.copy("HEAD"))
     await eventually(held.holding.is_set)
     waiting = asyncio.ensure_future(second.copy("HEAD"))
-    await eventually(lambda: len(copy_dirs(repo)) == 2)  # Nothing to await till the lock.
+    await eventually(lambda: len(copy_dirs(repo)) == 2)
     await quiet_within(0.5)
     assert held.count("add") == 1 and not waiting.done()
 

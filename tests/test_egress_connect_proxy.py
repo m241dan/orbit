@@ -480,8 +480,6 @@ async def test_without_an_allow_file_everything_is_refused_unreported(tmp_path: 
 async def test_a_report_orbit_cant_take_is_dropped(tmp_path: Path) -> None:
     allow_file = tmp_path / "allow.json"
     write_allowances(allow_file, EgressList(frozenset({ALLOWED})))
-    # Bound but never listening, so the report's connection is refused, and held until the end,
-    # so no other socket, the proxy's or another test's, is given the port meanwhile.
     unheard = bind_loopback()
     port = unheard.getsockname()[1]
     sock = bind_loopback()

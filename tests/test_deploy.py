@@ -347,7 +347,6 @@ def test_the_smoke_script_builds_and_runs_with_podman() -> None:
     smoke = SMOKE.read_text()
     assert 'podman build -f deploy/Containerfile -t "$image" .' in smoke
     assert 'podman run --rm --entrypoint orbit "$1" --help' in smoke
-    # But for the registry's name and the label podman-compose gives a service.
     assert not re.search(r"(?<!com\.)\bdocker\b(?!\.io)", smoke, re.I)
 
 
@@ -2554,8 +2553,6 @@ def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:
 
 def test_the_smoke_script_finds_services_by_the_label_compose_gives_them() -> None:
     smoke = SMOKE.read_text()
-    # podman-compose labels a container's service as Docker Compose does; its own labels name
-    # the project, version and config alone, as start-runner.sh and backup.sh rely on too.
     assert smoke.count('--filter "label=com.docker.compose.service=$1"') == 2
     assert "io.podman.compose.service" not in smoke
 

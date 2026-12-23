@@ -140,7 +140,7 @@ async def test_readyz_fails_once_shutdown_begins() -> None:
         assert (await client.get("/readyz")).status_code == 200
         stopping = asyncio.create_task(server.stop(close_session))
         await closing.wait()
-        response = await client.get("/readyz")  # Over the connection already open.
+        response = await client.get("/readyz")
     release.set()
     await stopping
     await standing.session.close()

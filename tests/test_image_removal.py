@@ -133,11 +133,9 @@ class FakeImages:
         parent: str | None = None,
         created: int | None = None,
     ) -> None:
-        # The fake runtime removes only the images it chooses, never the one each is built on.
         self.runtime.images[image_id] = FakeImage(labels, in_use, parent)
 
     def take_after_listing(self, image_id: str) -> None:
-        # The fake runtime lists and removes in one step, so nothing takes an image between.
         pass
 
     def held(self) -> set[str]:
@@ -165,9 +163,6 @@ async def images(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterato
 def own(images: Images, workspace_id: str = WORKSPACE) -> dict[str, str]:
     """The labels of an image ``images``' runtime built for the workspace ``workspace_id``."""
     return {RUNNER_LABEL: images.runner_id, WORKSPACE_LABEL: workspace_id}
-
-
-# The contract
 
 
 async def test_removing_a_workspaces_images_leaves_only_the_kept_ones(images: Images) -> None:

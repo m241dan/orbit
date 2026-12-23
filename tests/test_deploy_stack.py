@@ -487,7 +487,6 @@ def test_the_example_config_names_this_orbit_as_the_remote_local_on_loopback() -
 
 
 def test_the_orbit_service_runs_under_an_init_that_reaps_what_its_processes_leave_behind() -> None:
-    # git's detached auto-maintenance, and what agents' shells start, end up on PID 1.
     assert SERVICES["orbit"]["init"] is True
 
 
@@ -1372,8 +1371,6 @@ def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
     assert "http://localhost:8433/" in run.output
 
 
-# How long the stores keep their data, and the collector's archive of every log.
-
 RETENTIONS = [
     ("loki", "RETENTION_PERIOD", "LOKI_RETENTION", "0s"),
     ("tempo", "BLOCK_RETENTION", "TEMPO_RETENTION", "720h"),
@@ -1463,7 +1460,7 @@ def test_the_collector_archives_every_log_as_plain_json_lines_it_never_deletes()
     archive = COLLECTOR["exporters"]["file/archive"]
     assert archive["path"] == "/archive/logs.jsonl"
     assert archive["format"] == "json"
-    assert "compression" not in archive  # Compressed, the exporter frames each record its own way.
+    assert "compression" not in archive
     assert archive["rotation"]["max_days"] == 0
     assert archive["rotation"]["max_backups"] == 0
     assert COLLECTOR["service"]["pipelines"]["logs"]["exporters"] == [

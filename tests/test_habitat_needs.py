@@ -567,7 +567,6 @@ async def test_the_habitat_proven_anew_as_the_asking_turn_runs_reruns_once_it_en
     assert waits is not None
 
     async def proving(need: str) -> None:
-        # In the builder's place, which no agent plays here: the habitat is proven as it's asked.
         await rig.prove_anew()
         assert turns_of(rig.session).running
 
@@ -674,7 +673,6 @@ async def test_a_batch_task_waiting_for_the_habitat_goes_to_no_reviewer_until_it
     await eventually(lambda: turns_of(rig.session).paused is not None)
     await eventually(lambda: [t.status for t in builder_tasks(rig.session)] == ["gave_up"])
 
-    # Task 4, the last of the review's batch, waits for the habitat: its batch isn't reviewed.
     assert (rig.status("3"), rig.status("4")) == ("completed", "pending")
     assert reviews_of(rig.session) == ["2"]
     [commit_review] = briefs

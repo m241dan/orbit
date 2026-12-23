@@ -89,10 +89,10 @@ class Lane:
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.read_only = self.halted = False
         self.paused: str | None = None
-        self.unready: set[str] = set()  # The roles the habitat isn't ready for.
+        self.unready: set[str] = set()
         self.stopped = asyncio.Event()
         self.pauses = Heard()
-        self.checkouts = FakeCheckouts()  # Each run's workspace is made from these.
+        self.checkouts = FakeCheckouts()
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
@@ -397,7 +397,7 @@ async def test_a_review_whose_role_the_session_lacks_fails_without_an_agent() ->
     hooks = review_hooks_for(desk, lane.tasks)
     review = ReviewLane(desk, lane.tasks, ReviewPlanner(ReviewLimits()), hooks)
     review.on_stopped(lane.stopped.set)
-    del roles[REVIEWER]  # Gone once its lane was made.
+    del roles[REVIEWER]
     lane.add(TaskSpec(prompt="Review it.", role=REVIEWER))
     await lane.ran(review.runner)
     failed_for_want_of(lane, REVIEWER)
@@ -437,7 +437,7 @@ async def test_a_run_started_as_the_last_one_ends_goes_on_showing_busy() -> None
     runner: LaneRunner
 
     def next_task(tried: Collection[str]) -> str | None:
-        if ran == ["x"] and queue == ["x"]:  # Kicked again before this run's end is told.
+        if ran == ["x"] and queue == ["x"]:
             asyncio.get_running_loop().call_soon(queue_and_kick)
         return next((task for task in queue if task not in (*tried, *ran)), None)
 

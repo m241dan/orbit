@@ -62,7 +62,7 @@ async def cancel_work(
     if stopped:
         assert lane.stopped_by_user()
         gate.released.set()
-        assert await run == "cancelled"  # The user's stop ends the run, not its task.
+        assert await run == "cancelled"
     else:
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
@@ -138,7 +138,7 @@ async def test_a_work_lane_cancelled_again_as_it_cancels_a_task_just_cancels_it(
     lane = WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
-    gate.reached.clear()  # Hold again as the verification is marked cancelled.
+    gate.reached.clear()
     gate.holds = lambda event: isinstance(event, VerificationChanged)
     run.cancel()
     await gate.reached.wait()
@@ -177,7 +177,7 @@ async def test_a_work_lane_the_user_stops_as_it_closes_still_just_closes() -> No
     lane = WorkLane(desk, review.tasks, verifier, beside_for(desk, review.tasks, review=review))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
-    gate.reached.clear()  # Hold again as the verification is marked cancelled.
+    gate.reached.clear()
     gate.holds = lambda event: isinstance(event, VerificationChanged)
     run.cancel()
     await gate.reached.wait()

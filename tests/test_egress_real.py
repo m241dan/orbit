@@ -97,17 +97,12 @@ RUN apt-get update \\
 """
 """The image the runs reach out from with ``curl``."""
 
-# What ``curl`` prints of each request: the answer to its ``CONNECT``, then the host's own, each
-# ``000`` when there was none.
 CURL_FORMAT = "%{http_connect} %{http_code}"
 
-# Connects to the gateway's proxy from inside the gateway, failing until it listens.
-PROBE = f"import socket; socket.create_connection(('127.0.0.1', {PROXY_PORT})).close()"
+PROXY_PROBE = f"import socket; socket.create_connection(('127.0.0.1', {PROXY_PORT})).close()"
 
 MIRROR_PORT = 443
 
-# The stand-in mirror: serves the directory it starts in over HTTPS with the certificate and key
-# beside it.
 MIRROR = f"""\
 import functools, http.server, ssl
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -118,15 +113,12 @@ server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 """
 
-# Connects to the stand-in mirror from inside it, failing until it listens.
 MIRROR_PROBE = f"import socket; socket.create_connection(('127.0.0.1', {MIRROR_PORT})).close()"
 
 PACKAGE = "tiny"
 
 WHEEL = f"{PACKAGE}-0.1-py3-none-any.whl"
 
-# The habitat's Dockerfile: installs the package from the index ``PIP_INDEX_URL`` names, trusting
-# the mirror's certificate, at once and saying why it fails when it does.
 PIP_DOCKERFILE = f"""\
 FROM {PYTHON}
 ARG PIP_INDEX_URL
@@ -246,7 +238,7 @@ async def find_route(rig: Rig, settings: HabitatSettings) -> tuple[str, GatewayR
 async def is_proxying(rig: Rig) -> bool:
     """Whether ``rig``'s gateway has started its proxy: the runner answers before it has."""
     listening = await asyncio.to_thread(
-        podman, rig.run, "exec", name_gateway(rig.runner_id), "python", "-c", PROBE
+        podman, rig.run, "exec", name_gateway(rig.runner_id), "python", "-c", PROXY_PROBE
     )
     return listening.returncode == 0
 

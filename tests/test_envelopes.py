@@ -155,7 +155,7 @@ async def test_an_event_keeps_the_session_it_was_published_in_when_read_after_a_
     session = saved_session()
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send(session, NewSession(name="other"))
-    await envelopes_until(session, Snapshot)  # Session-1's, sent after the Welcome.
+    await envelopes_until(session, Snapshot)
     after = await envelopes_until(session, Snapshot)
     await session.close()
 

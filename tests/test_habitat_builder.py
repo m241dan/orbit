@@ -209,7 +209,6 @@ async def test_proof_containers_run_the_slice_as_root_on_the_run_network() -> No
 
     specs = {(spec.image, spec.user, spec.network) for _, spec in runtime.started}
     assert specs == {(SLICE_ID, "0:0", RunNetwork("w1"))}
-    # Reaching the internet through the gateway's proxy alone, as its variables say.
     assert all("HTTPS_PROXY" in spec.env for _, spec in runtime.started)
     await session.close()
 

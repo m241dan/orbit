@@ -67,7 +67,6 @@ async def test_concurrent_stores_of_one_name_each_keep_their_own_file(tmp_path: 
     waited: set[int] = set()
 
     def write_together(path: Path, data: bytes) -> None:
-        # Both stores have listed the directory before either writes.
         if threading.get_ident() not in waited:
             waited.add(threading.get_ident())
             arrived.wait()

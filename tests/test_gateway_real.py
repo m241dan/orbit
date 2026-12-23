@@ -32,8 +32,6 @@ STAND_IN_PORT = 9000
 WAIT = 60
 """Seconds a command in the run has, at most, to finish."""
 
-# A stand-in for orbit serve's MCP host: answers a ``tools/list`` POSTed to /mcp naming
-# ``Host: 127.0.0.1:<port>`` and carrying the token, as Orbit's host check and token would.
 STAND_IN = f"""\
 import http.server, json
 class Answer(http.server.BaseHTTPRequestHandler):
@@ -50,8 +48,6 @@ class Answer(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("0.0.0.0", {STAND_IN_PORT}), Answer).serve_forever()
 """
 
-# What the run does: lists the tools through the gateway, retrying while it starts, then tries
-# an outside address, which it must not reach.
 CLIENT = f"""\
 import json, socket, sys, time, urllib.request
 request = json.dumps({{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}}).encode()

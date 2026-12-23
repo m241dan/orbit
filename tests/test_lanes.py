@@ -42,7 +42,7 @@ async def test_work_started_inside_a_span_runs_with_no_span_current() -> None:
     await work.done.wait()
     await lane.close()
 
-    assert work.seen == [current_span()]  # The no-op span current outside any block.
+    assert work.seen == [current_span()]
 
 
 async def test_a_crash_is_reported_once_as_an_error_naming_the_lane(

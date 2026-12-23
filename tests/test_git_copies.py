@@ -48,7 +48,7 @@ async def test_a_copy_is_a_writable_set_up_tree_of_the_commit_under_git(repo: Pa
     assert (path / "a.txt").read_text() == "one\n"
     assert (path / "set-up").read_text() == "yes"
     (path / "notes.txt").write_text("found\n")
-    assert git(repo, "status", "--porcelain") == ""  # The user's checkout is untouched.
+    assert git(repo, "status", "--porcelain") == ""
 
 
 async def test_a_dropped_copy_is_gone_with_what_was_written_in_it(repo: Path) -> None:

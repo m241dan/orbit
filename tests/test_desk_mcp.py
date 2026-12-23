@@ -115,9 +115,6 @@ def text(result: Any) -> str:
     return content.text
 
 
-# Through orbit's MCP server and the stand-in
-
-
 async def test_each_agent_lists_and_calls_the_tools_its_role_allows(tmp_path: Path) -> None:
     desk = desk_with(McpHost(), StdioConnector(), tmp_path / "mcp")
     coder = desk.open(Answering(), "coder", "1")
@@ -198,9 +195,6 @@ async def test_closing_the_workspace_answers_a_call_in_flight_and_stops_the_serv
     assert not process_alive(pid)
 
 
-# With a fake connector
-
-
 async def test_a_token_no_agent_has_lists_orbits_tools_and_nothing_proxied(tmp_path: Path) -> None:
     host = FakeHost()
     desk = desk_with(host, FakeConnector(), tmp_path)
@@ -269,7 +263,7 @@ async def test_an_agents_run_ending_closes_its_own_connections_and_its_token(
     desk.close(coder)
     [session] = connector.sessions
     await eventually(lambda: session.closed)
-    assert session.cwd == "/work/root"  # It was never launched.
+    assert session.cwd == "/work/root"
     assert await desk.handle(coder.token, "own__get_issue", {}) == UNKNOWN_AGENT
     assert await desk.list_tools(coder.token) == ToolListing(ORBIT_TOOLS)
 

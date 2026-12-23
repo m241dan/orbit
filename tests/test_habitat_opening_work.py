@@ -251,7 +251,7 @@ async def test_taking_over_as_the_session_closes_waits_for_no_detection() -> Non
     await greeted(session)
     lock.free = True
     await events_until(session, offered)
-    await habitat_detecting_of(session).close()  # As closing stops it before it starts.
+    await habitat_detecting_of(session).close()
 
     await asyncio.wait_for(send(session, TakeOwnership(take=True)), 5)
     await session.close()

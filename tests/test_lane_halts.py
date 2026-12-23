@@ -99,7 +99,7 @@ async def test_a_halt_as_a_task_ends_starts_no_other_task() -> None:
 
     assert await lane.run() == "cancelled"
 
-    await asyncio.wait_for(session.diverting.wait(), 5)  # The work is left to stop.
+    await asyncio.wait_for(session.diverting.wait(), 5)
     assert tree.prepared == [False]
     assert len(launcher.launches) == 1
     assert session.tasks.board.get(second).status == "pending"

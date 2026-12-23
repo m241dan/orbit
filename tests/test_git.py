@@ -37,7 +37,7 @@ async def test_a_failing_command_gives_its_status_and_message_apart(repo: Path) 
 
 
 async def test_a_warning_is_kept_apart_from_what_git_prints_to_stdout(repo: Path) -> None:
-    git_sync(repo, "tag", "main")  # Now ``main`` is ambiguous, which git warns about.
+    git_sync(repo, "tag", "main")
     result = await git(repo, "rev-parse", "main")
     assert result.text == git_sync(repo, "rev-parse", "refs/heads/main").text
     assert "ambiguous" in result.errors.decode()

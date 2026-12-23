@@ -384,7 +384,7 @@ async def super_review_suggesting(roles: dict[str, Role], replies: list[Reply]) 
     )
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session, until=super_reviewed), 10)
-    assert not lane_of(session).planner.open_batches  # A batch with no tasks closes.
+    assert not lane_of(session).planner.open_batches
     await session.close()
     return events
 

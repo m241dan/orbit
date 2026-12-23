@@ -7,8 +7,6 @@ import pytest
 
 from orbit.agent.external.directories import resolve_config_dir, resolve_state_dir
 
-# The config directory
-
 
 def test_the_config_directory_flag_wins(tmp_path: Path) -> None:
     environ = {"ORBIT_CONFIG_DIR": "/env/orbit", "XDG_CONFIG_HOME": "/xdg"}
@@ -37,9 +35,6 @@ def test_the_config_directory_is_expanded_and_made_absolute(
     assert resolve_config_dir(None, {"ORBIT_CONFIG_DIR": "~/config"}) == Path.home() / "config"
 
 
-# The state directory
-
-
 def test_the_state_directory_flag_wins(tmp_path: Path) -> None:
     environ = {"ORBIT_STATE_DIR": "/env/orbit", "XDG_STATE_HOME": "/xdg"}
     assert resolve_state_dir(tmp_path / "flag", environ) == tmp_path / "flag"
@@ -65,9 +60,6 @@ def test_the_state_directory_is_expanded_and_made_absolute(
     monkeypatch.chdir(tmp_path)
     assert resolve_state_dir(Path("state"), {}) == tmp_path / "state"
     assert resolve_state_dir(None, {"ORBIT_STATE_DIR": "~/state"}) == Path.home() / "state"
-
-
-# Every test's own directories
 
 
 def test_every_test_has_its_own_state_directory(tmp_path: Path) -> None:

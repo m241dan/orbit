@@ -85,7 +85,6 @@ async def test_a_fallback_fix_continues_from_the_failed_work() -> None:
     events = await asyncio.wait_for(run(session), 5)
     assert tree.prepared == [False, True]
     [message] = tree.commits
-    # The fix's commit quotes the failed step and command, not the output in its prompt.
     assert "Fix the failed verification step: Unit tests\n\n" in message
     assert "pytest" in message and "1 test failed" not in message
     assert statuses(events) == ["completed", "completed"]
@@ -185,7 +184,6 @@ async def test_leftovers_from_earlier_runs_are_announced_once_at_the_start() -> 
         Notice(message=NO_STEPS_NOTE),
         Notice(message="2 commits on orbit/coder not yet merged into main."),
     ]
-    # A second listener isn't told again.
     waiting = asyncio.ensure_future(anext(payloads(session)))
     await quiet_within(0.01)
     assert not waiting.done()
@@ -294,7 +292,7 @@ async def test_a_base_that_keeps_moving_leaves_the_work_unmerged() -> None:
     events = await asyncio.wait_for(run(session), 5)
     [merged] = [e for e in events if isinstance(e, TaskMerged)]
     assert merged.result == "rebased" and "kept moving" in merged.detail
-    assert len(steps.runs) == 4  # The claim, then once after each rebase.
+    assert len(steps.runs) == 4
     assert statuses(events) == ["completed"]
 
 
@@ -305,7 +303,7 @@ async def test_work_merged_on_the_last_allowed_rebase_is_reported_merged() -> No
     events = await asyncio.wait_for(run(session), 5)
     [merged] = [e for e in events if isinstance(e, TaskMerged)]
     assert merged.result == "merged" and merged.detail == ""
-    assert len(steps.runs) == 4  # The claim, then once after each rebase.
+    assert len(steps.runs) == 4
 
 
 async def test_without_verification_rebased_work_is_merged_straight_away() -> None:

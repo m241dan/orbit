@@ -201,7 +201,7 @@ async def test_saves_at_once_are_written_in_turn_the_newest_last() -> None:
     keeper, _ = keeper_for(store)
     current = [WITH_TASK]
     first = asyncio.ensure_future(keeper.save(lambda: current[0]))
-    await asyncio.sleep(0)  # The first save is writing.
+    await asyncio.sleep(0)
     current[0] = WITHOUT_TASK
     await asyncio.gather(first, keeper.save(lambda: current[0]))
     assert [r.tasks for r in store.saved] == [(TASK,), ()]
@@ -421,7 +421,7 @@ async def test_retrying_saves_the_session_as_it_is_now_though_halted() -> None:
     assert await keeper.retry(lambda: EMPTY) is None
     assert store.last.tasks == EMPTY.tasks and len(halt.failures) == 1
     assert await keeper.retry(lambda: EMPTY) is None
-    assert len(store.saved) == 1  # Unchanged since, so not saved again.
+    assert len(store.saved) == 1
 
 
 async def test_a_retry_that_fails_returns_the_error_without_telling_the_halt() -> None:
@@ -961,7 +961,7 @@ async def test_a_pending_rename_of_a_session_opened_since_is_dropped_and_reporte
     keeper = SessionKeeper(store, published, halt, NewSessions(Ticks(), lambda: "session-1"))
     await keeper.rename_saved("other", "Renamed")
     store.failure = None
-    halt.failures.clear()  # Lifted as if resumed, though the rename is still pending.
+    halt.failures.clear()
     await keeper.open("other", loads)
 
     assert await keeper.retry(lambda: EMPTY) is None
@@ -1072,8 +1072,6 @@ async def test_a_session_halted_as_an_open_catches_up_keeps_the_logged_events_it
     assert isinstance(opened, Opened) and opened.left == Left(None)
     assert keeper.id == "other" and forgotten == []
 
-
-# The rows of the session's tasks each save writes
 
 SECOND = TaskState(id="2", task=TASK.task)
 

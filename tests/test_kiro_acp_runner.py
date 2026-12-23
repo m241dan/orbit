@@ -241,9 +241,6 @@ class RecordingSpan:
         """Ignore the failure."""
 
 
-# A new session
-
-
 async def test_a_plain_turn_replies_and_completes_with_kiros_credits(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
     events = await run_agent(runner, launch_of(CODER, cwd=str(tmp_path)))
@@ -392,7 +389,7 @@ async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_pa
     [call] = read_calls(scenario)
     name = name_contained_config(CODER.id)
     assert session_new(scenario)["_meta"]["kiro"]["modeId"] == name
-    assert call["configs"] == {}  # Nothing is written on the host.
+    assert call["configs"] == {}
     config = build_kiro_acp_agent_config(AGENT_RULES, launch)
     assert runner.build_home_files(launch) == build_kiro_home_files(name, config)
 
@@ -416,9 +413,6 @@ async def test_kiro_in_a_container_has_none_of_orbits_environment(
     [call] = read_calls(scenario)
     assert call["env"] == {}
     assert build_kiro_env() == {"HOME": AGENT_HOME}
-
-
-# Orbit's MCP server
 
 
 async def test_an_mcp_server_connected_before_the_session_opens_needs_no_wait(
@@ -465,9 +459,6 @@ async def test_kiro_exiting_before_the_mcp_server_connects_fails_the_turn(tmp_pa
     runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=after_result + 1)
     with pytest.raises(RuntimeError, match=UNREACHABLE):
         await run_agent(runner, launch_of(CODER))
-
-
-# Failures
 
 
 async def test_an_outage_ends_the_turn_in_error_naming_its_type(tmp_path: Path) -> None:
@@ -575,9 +566,6 @@ def test_a_permission_request_without_a_tool_title_names_none(request_: dict[str
     assert read_tool_title(request_) == ""
 
 
-# Effort
-
-
 async def test_effort_kiros_model_ignores_is_noted_once_per_role_per_session(
     tmp_path: Path,
 ) -> None:
@@ -598,9 +586,6 @@ async def test_an_effort_is_sent_with_the_new_session(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
     await run_agent(runner, launch_of(CODER, Settings(effort="max")))
     assert session_new(scenario)["_meta"]["kiro"]["effortLevel"] == "max"
-
-
-# Conversations
 
 
 async def test_a_conversations_first_turn_remembers_kiros_session(tmp_path: Path) -> None:
@@ -713,9 +698,6 @@ async def test_a_resume_whose_mcp_server_fails_fails_the_turn_without_a_prompt(
     assert "session/prompt" not in received_methods(scenario)
 
 
-# Cancelling
-
-
 async def test_a_turn_cancelled_mid_prompt_cancels_kiros_session_then_stops_it(
     tmp_path: Path,
 ) -> None:
@@ -787,7 +769,6 @@ async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
         await task
 
     [call] = read_calls(scenario)
-    # A second cancel that reached the turn would have stopped Kiro at once.
     assert call["terminated_at"] - cancelled_again_at >= 0.5
     assert time.monotonic() - cancelled_again_at < 6
     assert await gone(call["pid"])
@@ -822,9 +803,6 @@ async def test_a_cancelled_conversation_turn_still_remembers_kiros_session(
         )
 
     assert runner.conversation("agent-3") == SESSION_ID
-
-
-# What Kiro can do, its failures and its leftovers
 
 
 def test_kiro_over_acp_can_do_what_kiro_can() -> None:

@@ -268,7 +268,7 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     )
     habitat.record = proven_on("sha256:b")
 
-    assert await verifier.check(task_id, None, CHECKOUT) is None  # As a recheck after a rebase.
+    assert await verifier.check(task_id, None, CHECKOUT) is None
     assert [described(spec) for _, spec in runtime.started] == [overlay_from("sha256:b")] * 2
 
 
@@ -369,7 +369,6 @@ async def test_a_named_sets_mirror_checkout_left_from_earlier_is_dropped_first()
     runs = run.start()
     await eventually(lambda: run.steps.runs)
 
-    # The leftover is gone before the fresh checkout is made at its path and the steps run in it.
     assert run.checkouts.calls == [("drop", SET_CHECKOUT), ("make", SET_CHECKOUT)]
     run.steps.gate.set()
     await eventually(lambda: len(run.checkouts.dropped) == 2)

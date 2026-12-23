@@ -166,7 +166,7 @@ async def test_a_server_told_to_exit_stops_at_once_rather_than_on_its_next_tick(
     shutdowns: list[str] = []
     server = with_lifespan(shutdowns)
     serving = await server.start_serving(bound(), "It failed.")
-    await asyncio.sleep(0)  # Into its main loop.
+    await asyncio.sleep(0)
     server.should_exit = True
     await asyncio.wait_for(serving, 5)
     assert shutdowns == ["shut down"]

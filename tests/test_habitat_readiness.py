@@ -208,7 +208,6 @@ async def test_firing_a_planners_trigger_that_runs_checks_is_refused() -> None:
 
 
 async def test_firing_the_super_review_before_the_habitat_is_proven_is_refused() -> None:
-    # A planner's super review, so it's refused for being a review's alone.
     planners = TRIGGERS[SUPER_REVIEW].model_copy(update={"role": PLANNER})
     session = await hosting_unbuilt(
         reviewers=(suggests(),), review=True, triggers={**TRIGGERS, SUPER_REVIEW: planners}
@@ -280,7 +279,7 @@ async def test_in_a_plain_directory_steps_are_refused_saying_to_run_git_init() -
 
 async def test_a_task_orbit_queued_waits_for_the_habitat_then_is_next_once_its_proven() -> None:
     session = await hosting_unbuilt()
-    task_id = session._board.add(CODER_TASK)  # As orbit queues a fix.
+    task_id = session._board.add(CODER_TASK)
     lane = work_lane_of(session)
     assert lane is not None
     assert lane.next_work() is None
@@ -293,7 +292,7 @@ async def test_a_task_orbit_queued_waits_for_the_habitat_then_is_next_once_its_p
 
 async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is_proven() -> None:
     session = await hosting_unbuilt(claims_done, roles=WITH_SECURITY)
-    task_id = session._board.add(audit())  # As a trigger queues one.
+    task_id = session._board.add(audit())
     runner = session._lanes.runner("security")
     assert runner is not None
     runner.kick()
@@ -308,7 +307,7 @@ async def test_a_task_orbit_queued_in_a_lane_of_its_own_runs_once_the_habitat_is
 
 async def test_a_review_orbit_queued_in_the_review_lane_runs_once_the_habitat_is_proven() -> None:
     session = await hosting_unbuilt(reviewers=(suggests(),), review=True)
-    task_id = session._board.add(TaskSpec(prompt="Review it.", role="reviewer"))  # As on landing.
+    task_id = session._board.add(TaskSpec(prompt="Review it.", role="reviewer"))
     runner = lane_of(session).runner
     runner.kick()
     await eventually(lambda: not runner.running, poll=0)

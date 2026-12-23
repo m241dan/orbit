@@ -82,7 +82,7 @@ async def test_an_entered_checkout_is_dropped_to_the_end_when_the_body_is_cancel
     await asyncio.wait_for(entered.wait(), 5)
     running.cancel()
     await asyncio.wait_for(fake.dropping.wait(), 5)
-    running.cancel()  # A second cancellation, mid-drop, doesn't stop the drop either.
+    running.cancel()
     fake.gate.set()
 
     with pytest.raises(asyncio.CancelledError):

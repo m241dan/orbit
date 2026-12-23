@@ -59,16 +59,10 @@ def validate(merged: MergedRoles) -> dict[str, Role]:
     return {name: Role.model_validate(table) for name, table in merged.tables.items()}
 
 
-# Layers
-
-
 def test_a_layer_reads_as_its_name_then_its_file() -> None:
     assert (str(DEFAULT), str(PACKAGE)) == ("default", "package")
     assert str(USER) == "user /home/me/.config/orbit/config.toml"
     assert str(PROJECT) == "project /src/app/.orbit/config.toml"
-
-
-# The user config's roles
 
 
 def test_a_user_config_without_roles_sets_none_and_its_other_tables_are_ignored() -> None:
@@ -300,9 +294,6 @@ def test_every_problem_with_the_user_configs_roles_is_named_on_a_line_of_its_own
     assert [line.split(":", 1)[0] for line in lines] == ["roles.model", "roles.coder.lane"]
 
 
-# The planner's depth in the user config
-
-
 PLANNER_SAMPLE = {"model": "opus", "effort": "high", "runtime": "claude", "depth": "product"}
 """A valid value for each field the user config sets for the planner."""
 
@@ -393,9 +384,6 @@ def test_the_projects_planner_depth_applies_when_the_user_sets_none() -> None:
     )
     assert merged.tables[PLANNER]["depth"] == "technical"
     assert merged.layers[PLANNER]["depth"] == PROJECT
-
-
-# Merging the roles
 
 
 def test_without_user_or_project_roles_the_packages_roles_are_the_roles() -> None:
@@ -582,9 +570,6 @@ def test_a_role_only_the_user_config_names_isnt_a_role() -> None:
     assert "ghost" not in merge(user({"roles": {"ghost": {"model": "opus"}}})).tables
 
 
-# A run's runtime
-
-
 def runtimes(user: UserRoles, project: ProjectRoles) -> dict[str, str]:
     """Each role's runtime, by name, as unvalidated merging resolves it from the package's
     roles, ``user`` and ``project``."""
@@ -619,9 +604,6 @@ def test_a_roles_own_runtime_wins_over_a_runs() -> None:
 def test_without_a_runs_runtime_the_users_roles_are_as_they_are() -> None:
     every = user({"roles": {"runtime": "claude"}})
     assert with_runtime(every, None) is every
-
-
-# What merging leaves to validation
 
 
 def test_merged_roles_keep_an_invalid_project_role_as_given() -> None:

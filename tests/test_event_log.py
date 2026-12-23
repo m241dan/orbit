@@ -45,7 +45,7 @@ async def test_appended_events_are_kept_with_their_type_json_and_size_in_bytes(
     ]
     assert [decode_event(text) for _, _, _, text, _ in rows] == [notice(1, message="café"), tasks]
     assert [size for *_, size in rows] == [len(text.encode()) for _, _, _, text, _ in rows]
-    assert rows[0][4] == len(rows[0][3]) + 1  # The é takes two bytes.
+    assert rows[0][4] == len(rows[0][3]) + 1
 
 
 async def test_the_highest_seq_is_read_at_open_from_every_workspace_and_counts_appends(
@@ -183,14 +183,11 @@ async def test_an_append_that_cant_start_is_refused(
     monkeypatch.setattr(sqlite_schema, "BUSY_TIMEOUT", 0.05)
     store = await open_store(workspace)
     with database(state) as connection:
-        connection.execute("BEGIN IMMEDIATE")  # Another writer holds the database.
+        connection.execute("BEGIN IMMEDIATE")
         with pytest.raises(StorageFailed, match="database is locked"):
             await store.append("abc", [notice(1)])
         connection.execute("ROLLBACK")
     assert logged(state) == []
-
-
-# Reading the latest back
 
 
 async def test_recent_events_are_a_sessions_last_ones_oldest_first(
@@ -271,9 +268,6 @@ async def test_recent_events_under_an_id_that_isnt_a_plain_file_name_are_refused
         await store.recent("../abc", 10)
 
 
-# Reading earlier ones
-
-
 async def test_events_before_a_seq_are_the_latest_before_it_oldest_first_and_whether_more_remain(
     open_store: Opener, workspace: Path
 ) -> None:
@@ -324,9 +318,6 @@ async def test_events_before_a_seq_under_an_id_that_isnt_a_plain_file_name_are_r
     store = await open_store(workspace)
     with pytest.raises(ValueError, match="Not a session id"):
         await store.before("../abc", 10, 10)
-
-
-# Reading those after a seq, and where a session's log stands
 
 
 async def test_events_after_a_seq_are_the_sessions_later_ones_oldest_first(
@@ -410,8 +401,6 @@ async def test_reading_after_a_seq_under_an_id_that_isnt_a_plain_file_name_is_re
     with pytest.raises(ValueError, match="Not a session id"):
         await (store.after("../abc", 0) if read == "after" else store.bounds("../abc", 0))
 
-
-# Trimming
 
 MB = 1024 * 1024
 
@@ -499,14 +488,14 @@ async def test_a_log_over_the_limit_keeps_its_newest_events_under_the_target(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     store = await open_store(workspace)
-    await store.append("abc", [big(seq) for seq in range(1, 211)])  # About 2 MB.
+    await store.append("abc", [big(seq) for seq in range(1, 211)])
     await store.trim("abc", MB, MB * 9 // 10)
 
     kept = [seq for _, seq, *_ in logged(state)]
     size, trimmed = stored_sizes(state)["abc"]
     assert size == sizes_of_events(state)["abc"]
     assert size < MB * 9 // 10
-    assert size + len(encode(big(trimmed)).encode()) >= MB * 9 // 10  # Not one more than needed.
+    assert size + len(encode(big(trimmed)).encode()) >= MB * 9 // 10
     assert kept == list(range(trimmed + 1, 211))
 
 
@@ -628,7 +617,7 @@ async def test_the_log_size_counts_what_appends_add_and_trims_delete(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     store = await open_store(workspace)
-    await store.append("abc", [big(seq) for seq in range(1, 211)])  # About 2 MB.
+    await store.append("abc", [big(seq) for seq in range(1, 211)])
     await store.append("def", [notice(211, "def")])
     appended = (store.log_size(), workspace_sizes(state)[store.workspace_id])
     await store.trim("abc", MB, MB * 9 // 10)
@@ -802,8 +791,6 @@ async def test_forgetting_under_an_id_that_isnt_a_plain_file_name_is_refused(
     with pytest.raises(ValueError, match="Not a session id"):
         await store.forget("../abc")
 
-
-# Forgotten events
 
 Drop = Callable[[OwnView, str], Awaitable[None]]
 DROPS: list[Drop] = [OwnView.forget, OwnView.delete]

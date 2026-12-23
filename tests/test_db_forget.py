@@ -262,7 +262,6 @@ def test_a_clone_a_server_removed_but_couldnt_purge_is_forgotten_while_it_runs(
     result = runner.invoke(app, ["db", "forget", str(clone)])
 
     assert result.exit_code == 0, result.output
-    # The server's purge deleted the session lock and fallback files before it stopped.
     message = f"Forgot {clone}: deleted 1 session, 0 fallback files and its clone {clone}.\n"
     assert result.stdout == message
     assert registered(state) == [] and list(clone.parent.iterdir()) == []

@@ -259,9 +259,6 @@ TWO_FINDINGS = (
 thing."""
 
 
-# In a session as it runs
-
-
 async def test_a_landing_books_both_lenses_into_one_review_that_fans_in_once() -> None:
     store = FakeStore()
     session = lensing(
@@ -283,12 +280,10 @@ async def test_a_landing_books_both_lenses_into_one_review_that_fans_in_once() -
         (REVIEWER, "merge", None, "completed"),
     ]
     assert board(events)[3].task.prompt == TWO_FINDINGS
-    # The merge pass was queued once, as the second lens ended.
     first = next(tasks for tasks in boards(events) if len(tasks) == 4)
     assert [t.status for t in first[1:3]] == ["completed", "completed"]
     assert all(len(tasks) <= 4 for tasks in boards(events))
     reviews = reviews_of(store)
-    # The batch closed and its tasks completed, so the lane forgot what it booked.
     assert (reviews.jobs, reviews.batches) == ({}, {})
     assert (reviews.groups, reviews.planner.batches) == ({}, {})
 
@@ -299,8 +294,8 @@ async def test_the_merge_pass_files_into_the_reviews_batch_under_its_one_cap() -
         claims_done,
         reports(("Crash on empty input", "blocking")),
         reports(("No test for it", "normal")),
-        claims_done,  # The suggestion.
-        reports(),  # The batch's review, by both lenses.
+        claims_done,
+        reports(),
         reports(),
         reviewers=(
             merges(
@@ -343,8 +338,8 @@ async def test_review_commit_takes_a_landings_own_review_and_review_batch_a_batc
         claims_done,
         reports(("Crash on empty input", "blocking")),
         reports(),
-        claims_done,  # The suggestion.
-        reports(),  # The batch's review, by the bugs lens and the batch's tests lens.
+        claims_done,
+        reports(),
         reports(),
         reviewers=(merges(("Fix the crash", ("F1",))),),
         roles=MERGING_ROLES,
@@ -418,7 +413,6 @@ async def test_a_lens_taken_off_the_board_counts_as_ended() -> None:
     await start(session)
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
-    # The tests lens has no script, so it ends in error; a task can't be removed while it runs.
     await eventually(
         lambda: any(t.id == "3" and t.status == "error" for tasks in boards(events) for t in tasks)
     )
@@ -520,12 +514,12 @@ async def test_reviews_of_two_commits_side_by_side_each_fan_in_on_their_own_lens
     collecting = asyncio.ensure_future(settle(session, events))
     c1_bugs, c1_tests = f"c1 {BUGS}", f"c1 {TESTS}"
     c2_bugs, c2_tests = f"c2 {BUGS}", f"c2 {TESTS}"
-    await eventually(lambda: lenses.running == {c1_bugs, c1_tests, c2_bugs})  # Three slots.
+    await eventually(lambda: lenses.running == {c1_bugs, c1_tests, c2_bugs})
     lenses.gate(c1_bugs).set()
     await eventually(lambda: lenses.running == {c1_tests, c2_bugs, c2_tests})
     lenses.gate(c2_bugs).set()
     lenses.gate(c2_tests).set()
-    await eventually(lambda: open_batches(events) == [1, 2, 1])  # c2's batch closed.
+    await eventually(lambda: open_batches(events) == [1, 2, 1])
     assert merged == [(merge_prompt("c2"), frozenset({c1_tests}))]
     lenses.gate(c1_tests).set()
     await asyncio.wait_for(collecting, 10)
@@ -538,11 +532,8 @@ async def test_reviews_of_two_commits_side_by_side_each_fan_in_on_their_own_lens
     ]
     assert open_batches(events) == [1, 2, 1, 0]
     reviews = reviews_of(store)
-    assert (reviews.jobs, reviews.batches) == ({}, {})  # Both batches closed.
+    assert (reviews.jobs, reviews.batches) == ({}, {})
     assert (reviews.groups, reviews.planner.batches) == ({}, {})
-
-
-# Refusals
 
 
 async def test_a_blocking_finding_from_a_lens_without_blocking_findings_is_refused() -> None:
@@ -621,8 +612,6 @@ async def test_a_finding_of_an_unknown_severity_is_refused() -> None:
     ]
 
 
-# Merge passes deciding findings
-
 THREE_FINDINGS = (
     reports(("Crash on empty input", "blocking")),
     reports(("No test for it", "normal"), ("Flaky timing", "normal")),
@@ -684,7 +673,6 @@ async def test_a_merge_pass_files_merges_and_dismisses_every_finding_then_comple
     ]
     assert seen[0].severities == {"5": "blocking"}
     tasks = shown(board(events))
-    # The blocking task holds merges, so it runs first, in a batch of its own.
     assert (tasks[0], tasks[4]) == (
         (CODER, "merge", "batch-2", "completed"),
         (REVIEWER, "merge", None, "completed"),
@@ -705,7 +693,6 @@ async def test_a_merge_pass_completing_with_a_finding_undecided_is_refused_namin
         " them with dismiss_finding.",
         True,
     )
-    # The agent ended its turn regardless: the finding it left is unanswered.
     assert outcomes(seen[0])[1] == ("F2", "unanswered", None, None)
 
 
@@ -752,12 +739,11 @@ async def test_suggestions_naming_no_unknown_or_decided_findings_are_refused() -
         ("F1 is already dismissed.", True),
         ("F1 is already dismissed.", True),
         ("F9 isn't an undecided finding of this review.", True),
-        # F2 was named in a refused suggestion, which decided nothing.
         ("Dismissed F2.", False),
         ("Dismissed F3.", False),
         ("All verification steps passed. End your turn now.", False),
     ]
-    assert len(board(events)) == 4  # Nothing was filed.
+    assert len(board(events)) == 4
 
 
 async def test_a_suggestion_refused_as_a_repeat_leaves_its_findings_undecided() -> None:
@@ -909,7 +895,7 @@ def fixing(
     whose task 6 notes the review state saved in ``store`` in ``seen`` as it starts; traced by
     ``traced``."""
     steps = SetSteps()
-    steps.task_results = [True, False, False]  # Task 1 passes, task 5 fails twice, then all pass.
+    steps.task_results = [True, False, False]
     return merging(
         keeps_claiming,
         fix,
@@ -1091,8 +1077,6 @@ async def test_a_dismissal_is_refused_while_reviews_are_off() -> None:
 
     assert replies[0].text == "Orbit isn't taking dismissals."
 
-
-# In a session read back from a save
 
 JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
 FOUND = Finding(
@@ -1376,9 +1360,6 @@ async def test_a_review_saved_after_its_batch_stopped_filling_is_left_as_saved_o
     assert len(last_of(Snapshot, events).tasks) == 3
     assert reviews_of(store).groups["batch-1"] == lane.groups["batch-1"]
     assert launcher.launches == []
-
-
-# Findings on the review tasks that reported them
 
 
 def list_finding_states(

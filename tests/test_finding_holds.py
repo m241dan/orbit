@@ -87,7 +87,7 @@ async def test_the_fix_and_the_fixes_carrying_on_from_it_land_despite_the_holds(
     other = board.add(TaskSpec(prompt="Something else"))
     assert holds.holds.is_fix(board.get(fix)) and holds.holds.is_fix(board.get(carried))
     assert not holds.holds.is_fix(board.get(other))
-    assert holds.holds.fix_of(board.get(fix)) is None  # No set runs again as it lands.
+    assert holds.holds.fix_of(board.get(fix)) is None
 
 
 async def test_a_blocking_task_filed_again_from_its_fixs_review_is_filed_as_its_next_fix() -> None:
@@ -109,7 +109,7 @@ async def test_its_fixs_review_by_its_lens_lifts_the_hold_with_its_notice_and_re
     )
     assert not holds.holds.held and store.holds == ()
     assert holds.notices()[-1] == word_finding_resumed(BUGS_REVIEWER)
-    assert holds.releases == 2  # Once as no hold kept was read.
+    assert holds.releases == 2
 
 
 async def test_its_fixs_review_without_its_lens_leaves_the_hold_unchecked() -> None:
@@ -117,7 +117,7 @@ async def test_its_fixs_review_without_its_lens_leaves_the_hold_unchecked() -> N
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({"tests-reviewer"})))
     assert holds.holds.held and holds.holds.checking == ()
     assert holds.notices()[-1] == word_unchecked(BUGS_REVIEWER)
-    assert holds.releases == 1  # Once as no hold kept was read.
+    assert holds.releases == 1
 
 
 async def test_its_fixs_batch_closing_unreviewed_leaves_the_hold_unchecked() -> None:
@@ -131,7 +131,7 @@ async def test_merges_wait_for_a_sets_hold_and_a_findings_and_a_release_lifts_bo
     holds = await held()
     await holds.holds.heard(SetResult(STRESS, "c4", "nightly", (STEP, "2 failed")))
     await holds.holds.hear_fix_review(FixReview("batch-2", frozenset({BUGS_REVIEWER})))
-    assert holds.holds.held and holds.releases == 1  # Once as no hold kept was read.
+    assert holds.holds.held and holds.releases == 1
     await holds.holds.hold_finding(CRASH, "7", "batch-3")
     await holds.holds.heard(SetResult(STRESS, "c5", "nightly", None))
     assert holds.holds.held and holds.releases == 1

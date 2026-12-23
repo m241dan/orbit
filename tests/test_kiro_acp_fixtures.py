@@ -16,9 +16,6 @@ ACP = Path(__file__).parent / "fixtures" / "kiro" / "acp"
 CAPTURE_SCRIPT = Path(__file__).parent.parent / "scripts" / "capture_kiro_acp_fixtures.py"
 FIXTURES = sorted(ACP.glob("*.jsonl"))
 
-# A home other than the placeholder's; a token: after ``Bearer`` anything but the placeholder, or
-# anything as long as the capture's tokens but Kiro's ids built on a uuid; a session id other
-# than a numbered one; or an email address other than the placeholder.
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 LEAKS = re.compile(
     rf"/home/(?!user\b)|Bearer (?!TOKEN\b)|(?<![\w-])(?![\w-]*{UUID})[\w-]{{43,}}"

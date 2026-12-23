@@ -263,10 +263,10 @@ async def test_confirming_a_host_tells_the_gateway_before_its_build_runs() -> No
     session = await proposing(runtime, ALLOW_LIST, replies)
     builder = session._builder
     assert builder is not None
-    await until_marked(session)  # Past the answers to the commands sent so far.
+    await until_marked(session)
     told = len(runtime.gateways)
 
-    async with builder._turn:  # Holds the confirmed proposal's build until it's released.
+    async with builder._turn:
         await send(session, ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",)))
         await events_until(session, Stop("answered", is_answer))
         [*_, latest] = runtime.gateways[told:]
@@ -280,7 +280,7 @@ async def test_confirming_while_the_gateway_fails_is_accepted_and_records_the_fa
     traced, runtime, replies = Traced(), FakeBuildRuntime(), list[str]()
     session = await proposing(runtime, ALLOW_LIST, replies, telemetry=traced.telemetry)
     runtime.gateway_failure = "no --gateway-image"
-    await until_marked(session)  # Past the answers to the commands sent so far.
+    await until_marked(session)
 
     await send(session, ConfirmHabitat(workspace_id="w1", allowed_hosts=("pypi.org",)))
     events = await events_until(session, Stop("answered", is_answer))

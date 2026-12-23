@@ -66,7 +66,7 @@ def first_task(session: WorkspaceHost) -> TaskState:
 
 async def test_before_the_proof_a_sets_steps_fail_as_the_habitat_isnt_ready() -> None:
     steps = PlacedSteps()
-    steps.gate = asyncio.Event()  # Holds the proof the opening starts.
+    steps.gate = asyncio.Event()
     session = opening_with_slow(FakeBuildRuntime(), steps)
     sets = sets_of(session)
     assert sets is not None

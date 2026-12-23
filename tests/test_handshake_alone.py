@@ -52,9 +52,9 @@ class Parts:
         self.notes: list[str] = []
         self.closing = False
         self.last_seq = 20
-        self.cancel_at: str | None = None  # The part that's cancelled when it's asked.
-        self.fail_at: str | None = None  # The part that fails when it's asked.
-        self.refuse_view = False  # Whether viewing a session is refused as unknown.
+        self.cancel_at: str | None = None
+        self.fail_at: str | None = None
+        self.refuse_view = False
 
     async def put(self, item: Event) -> None:
         self.log.append(item)

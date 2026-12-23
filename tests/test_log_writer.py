@@ -160,9 +160,6 @@ def read_log(state: Path) -> list[EventEnvelope | None]:
     return [decode_event(text) for (text,) in rows]
 
 
-# The writer
-
-
 async def test_what_queued_is_written_in_one_append_per_session_in_order() -> None:
     log = FakeStore()
     writer = LogWriter(log, Published(), overflow=catch_overflow())
@@ -440,7 +437,7 @@ async def test_a_cancelled_resume_keeps_the_queued_events_and_stays_stopped() ->
     writer.add("a", notice(1))
     await eventually(lambda: fallback.files, poll=0)
     resuming = asyncio.create_task(writer.resume())
-    writer.add("a", notice(2))  # Queued as the resume starts, so it takes it to append.
+    writer.add("a", notice(2))
     await log.waiting.wait()
     resuming.cancel()
 
@@ -710,9 +707,6 @@ async def test_a_cancelled_writer_isnt_taken_for_a_failed_one() -> None:
     assert failures == []
 
 
-# Reserving seqs
-
-
 class GatedReserve(FakeStore):
     """A log whose reservations wait for ``gate``, with ``waiting`` set while one does."""
 
@@ -809,7 +803,7 @@ async def test_recent_events_are_the_logged_ones_then_those_still_queued() -> No
     log.logged = [notice(1), notice(2, "b")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(3))
-    await log.waiting.wait()  # 3 is being written.
+    await log.waiting.wait()
     writer.add("b", notice(4, "b"))
     writer.add("a", notice(5))
 
@@ -824,7 +818,7 @@ async def test_recent_events_written_while_the_log_is_read_are_there_once() -> N
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(1))
     reading = asyncio.create_task(writer.recent("a", 10))
-    await asyncio.sleep(0)  # The writer writes 1 while the log is read.
+    await asyncio.sleep(0)
     writer.add("a", notice(2))
 
     assert await reading == [notice(1), notice(2)]
@@ -862,7 +856,7 @@ async def written_while_read[T](
     writer.add("a", first)
     reading = asyncio.create_task(read(writer))
     await log.reading.wait()
-    await eventually(lambda: log.logged, poll=0)  # 1 is in the log now, not in the read.
+    await eventually(lambda: log.logged, poll=0)
     writer.add("a", notice(2))
     log.gate.set()
     found = await reading
@@ -903,7 +897,7 @@ async def test_events_before_a_seq_are_the_logged_ones_then_those_still_queued()
     log.logged = [notice(1), notice(2), notice(3, "b")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(4))
-    await log.waiting.wait()  # 4 is being written.
+    await log.waiting.wait()
     writer.add("a", notice(5))
     writer.add("a", notice(6))
 
@@ -927,7 +921,7 @@ async def test_a_roles_events_still_queued_join_its_logged_ones_each_once() -> N
     log.logged = [started(1, PLANNER_AGENT, "planner"), said(2, CODER_AGENT)]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", said(3, PLANNER_AGENT))
-    await log.waiting.wait()  # 3 is being written.
+    await log.waiting.wait()
     writer.add("a", said(4, CODER_AGENT))
     writer.add("a", started(5, "agent-3", "planner"))
     writer.add("a", said(6, "agent-3"))
@@ -952,7 +946,7 @@ async def test_a_roles_agents_are_those_logged_and_those_still_queued() -> None:
     log.logged = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "coder")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", started(3, "agent-3", "planner"))
-    await log.waiting.wait()  # 3 is being written.
+    await log.waiting.wait()
     writer.add("a", started(4, "agent-4", "planner"))
 
     role = await writer.read_role("a", "planner")
@@ -967,7 +961,7 @@ async def test_a_roles_first_event_may_be_still_queued() -> None:
     log.logged = [started(1, CODER_AGENT, "coder")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", said(2, CODER_AGENT))
-    await log.waiting.wait()  # 2 is being written.
+    await log.waiting.wait()
     writer.add("a", sent_to(3, "planner"))
 
     role = await writer.read_role("a", "planner")
@@ -1001,7 +995,7 @@ async def test_a_roles_page_holds_the_queued_events_of_its_agents_started_queued
     log = UnreadableAgents()
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", started(1, PLANNER_AGENT, "planner"))
-    await log.waiting.wait()  # 1 is being written.
+    await log.waiting.wait()
     writer.add("a", said(2, PLANNER_AGENT))
     writer.add("a", notice(3))
     page = (started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT))
@@ -1017,7 +1011,7 @@ async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() ->
     log.logged = [notice(1), reasoning(2)]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(3))
-    await log.waiting.wait()  # 3 is being written.
+    await log.waiting.wait()
     writer.add("a", reasoning(4))
     writer.add("a", notice(5))
     writer.add("a", reasoning(6))
@@ -1034,7 +1028,7 @@ async def test_events_after_a_seq_are_the_logged_ones_then_those_still_queued() 
     log.logged = [notice(1), notice(2), notice(3, "b")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(4))
-    await log.waiting.wait()  # 4 is being written.
+    await log.waiting.wait()
     writer.add("a", notice(5))
     writer.add("b", notice(6, "b"))
 
@@ -1049,7 +1043,7 @@ async def test_bounds_count_the_events_still_queued_as_logged() -> None:
     log.logged = [notice(3), notice(4, "b")]
     writer = LogWriter(log, Published(), overflow=catch_overflow())
     writer.add("a", notice(5))
-    await log.waiting.wait()  # 5 is being written.
+    await log.waiting.wait()
     writer.add("b", notice(6, "b"))
     writer.add("c", notice(7, "c"))
 
@@ -1233,9 +1227,6 @@ async def test_a_session_whose_log_cant_be_read_answers_since_with_a_snapshot() 
     await session.close()
 
     assert payloads_of(Snapshot, delivered(session))
-
-
-# What the session logs
 
 
 @pytest.fixture
@@ -1438,9 +1429,6 @@ async def test_a_failing_log_halts_the_session_and_the_frontend_gets_every_event
     assert error.code == STORAGE_FAILED and "disk full" in error.message
 
 
-# The transcript in the Snapshot
-
-
 def snapshots(sent: Sequence[EventEnvelope]) -> list[Snapshot]:
     return payloads_of(Snapshot, sent)
 
@@ -1551,9 +1539,6 @@ async def test_a_session_another_orbit_logged_since_this_one_opened_goes_on_abov
     assert logged[:50] == [notice(seq, "auth") for seq in range(1, 51)]
     assert set(kept(sent)) <= set(logged[50:])
     assert Notice(message="later") in [envelope.payload for envelope in logged[50:]]
-
-
-# Paging through history
 
 
 async def history(session: WorkspaceHost, command: History) -> list[Event]:
@@ -1769,9 +1754,6 @@ async def test_history_of_a_trimmed_log_marks_only_its_oldest_page() -> None:
     )
 
 
-# Trimming the log
-
-
 def log_size(state: Path, session_id: str) -> int:
     """The bytes of the session ``session_id``'s events in the database in ``state``."""
     with database(state) as connection:
@@ -1858,5 +1840,5 @@ async def test_a_frontend_that_saw_only_trimmed_events_gets_a_fresh_snapshot(
     first = await trimmed_log(sqlite)
     assert snapshots(await hello_since(sqlite, first - 2))
 
-    first = await trimmed_log(sqlite)  # The session before forgot its log.
+    first = await trimmed_log(sqlite)
     assert not snapshots(await hello_since(sqlite, first - 1))

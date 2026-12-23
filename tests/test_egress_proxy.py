@@ -201,8 +201,6 @@ async def test_any_other_path_is_not_found() -> None:
 
 
 async def test_an_upstream_that_cant_be_reached_is_a_bad_gateway() -> None:
-    # Bound but never listening, so a connection is refused, and held until the answer, so no
-    # other socket, the relay's or another test's, is given the port meanwhile.
     with bind_loopback() as unheard:
         upstream = Upstream("127.0.0.1", unheard.getsockname()[1], "/mcp")
         async with relaying(upstream) as url, httpx.AsyncClient() as client:

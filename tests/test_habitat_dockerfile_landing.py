@@ -223,7 +223,7 @@ async def test_a_landing_changing_that_dockerfile_without_rebuilds_lands() -> No
 
     assert lane.tasks.board.get(lane.task_ids[0]).status == "completed"
     assert lane.tree.base == "c1"
-    assert lane.tree.asked_changed == [("base", "c1")]  # For the checks' config alone.
+    assert lane.tree.asked_changed == [("base", "c1")]
 
 
 async def test_a_landing_changing_another_dockerfile_lands() -> None:

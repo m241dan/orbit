@@ -144,7 +144,6 @@ async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_i
         f"{SINCE}\n- Change A\n\n{FILES}\n- src/a.py\n\n"
         f"{TOUCHED}\n- docs/a.md\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/b.md"
     )
-    # Each landing's habitat check asks what it changed since the base (docs/habitats/records.md).
     assert tree.asked_changed == [("base", "c1"), ("base", "c2"), ("c1", "c2")]
     assert tree.asked_read == [("c1", tuple(BUNDLE)), ("c2", tuple(BUNDLE))]
     knowledge = lane_of(host).planner.knowledge
@@ -243,7 +242,7 @@ async def test_bundle_present_holds_a_knowledge_review_back_until_the_commit_has
     lane_of(host).planner.counts = {KNOWLEDGE: 1}
     events = await land(host, [], "one")
     assert knowledge_tasks(events) == []
-    assert lane_of(host).planner.counts == {KNOWLEDGE: 2}  # Held back, it stays due.
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 2}
     events = await land(host, events, "two")
     assert [t.task.prompt.split("\n")[0] for t in knowledge_tasks(events)] == [
         "Knowledge review of the docs bundle at c2"
@@ -339,7 +338,7 @@ async def test_a_knowledge_reviews_findings_are_filed_by_the_super_merge_pass_at
     host = session(
         claims_done,
         reports(("Concept A says the wrong default", "normal")),
-        claims_done,  # The fix, which the merge pass files.
+        claims_done,
         reviewers=(files("Update concept A", ["F1"], []),),
         tree=tree,
         triggers=knowledge_every(1, **{"super-merge-pass": SHIPPED_TRIGGERS["super-merge-pass"]}),
@@ -375,8 +374,6 @@ async def test_bundle_present_holds_a_knowledge_sweep_back_without_the_index() -
     host = session(claims_done, tree=tree, triggers={SWEEP: sweep_every(1)})
     events = await land(host, [], "one")
     assert knowledge_tasks(events) == []
-    # Held back, it stays due; the count the store keeps, read as the session opened, counts
-    # no super review (docs/habitats/records.md: the habitat path keeps a store).
     assert lane_of(host).planner.counts == {SWEEP: 1, SUPER_REVIEW: 0}
 
 

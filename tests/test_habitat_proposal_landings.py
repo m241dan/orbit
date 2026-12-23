@@ -577,7 +577,7 @@ async def test_a_users_checkout_blocking_the_landing_ends_the_task_with_the_reco
     rig = await make_rig(tmp_path)
     start = rig.head()
     before = rig.record
-    (rig.repo / "Containerfile").write_text("FROM mine\n")  # Untracked, in the user's way.
+    (rig.repo / "Containerfile").write_text("FROM mine\n")
 
     async def proposes(call: Call, copy: Path) -> TurnEndReason:
         await call("get_task")
