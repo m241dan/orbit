@@ -1,7 +1,3 @@
-"""What orbit's runners of agent CLIs share: the CLI session each agent's turns resume, starting
-a turn's CLI, and following what it prints until it exits, a CLI exiting without finishing the
-turn having crashed. How each CLI's output reads is its own runner's."""
-
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -24,16 +20,11 @@ SECRET_OTLP_HEADER_VARIABLES = (
 
 
 def _read_utc_clock() -> datetime:
-    """The time now, in UTC."""
     return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
 class RunnerWiring:
-    """What every runner's :meth:`build` is given, each taking what it needs: the ``spawner``
-    its agents' processes start through, the OTLP collector at ``endpoint`` its agents send their
-    telemetry to over ``protocol``, if given, and the ``clock`` start-up recovery reads."""
-
     spawner: Spawner
     endpoint: str | None = None
     protocol: str = "http/protobuf"
@@ -41,58 +32,40 @@ class RunnerWiring:
 
 
 class Conversations:
-    """The CLI session each agent's turns resume, by the agent's id."""
-
     def __init__(self) -> None:
         self._session_by_agent: dict[str, str] = {}
 
     def conversation(self, agent_id: str) -> str | None:
-        """The id of the CLI session agent ``agent_id``'s turns resume."""
         return self._session_by_agent.get(agent_id)
 
     def set_conversation(self, agent_id: str, handle: str | None) -> None:
-        """Have agent ``agent_id``'s next turn resume the CLI session ``handle``, or start a new
-        one when it's ``None``."""
         if handle is None:
             self._session_by_agent.pop(agent_id, None)
         else:
             self._session_by_agent[agent_id] = handle
 
     def remember(self, agent_id: str, session_id: str | None) -> None:
-        """Note the CLI session ``session_id`` a turn ran in as agent ``agent_id``'s, if the turn
-        reported one."""
         if session_id:
             self._session_by_agent[agent_id] = session_id
 
 
 class StderrTail:
-    """The last ``limit`` bytes of what a CLI writes to its stderr, kept as it's drained."""
-
     def __init__(self, limit: int = STDERR_TAIL) -> None:
         self._limit = limit
         self._tail = b""
 
     async def drain(self, stderr: asyncio.StreamReader | None) -> None:
-        """Read ``stderr`` until it ends, keeping only its tail, so the CLI never blocks writing
-        to it; nothing when it isn't piped."""
         if stderr is None:
             return
         while chunk := await stderr.read(self._limit):
             self._tail = (self._tail + chunk)[-self._limit :]
 
     def read(self) -> str:
-        """The tail kept so far, decoded with replacements and stripped; empty when there's
-        none."""
         return self._tail.decode(errors="replace").strip()
 
 
 @dataclass(frozen=True)
 class CliCommand:
-    """How a turn's CLI runs: as ``args``, with the environment ``env``, in ``cwd``, in the
-    container ``place``.
-    ``missing_hint`` follows the message saying the program is missing.
-    ``process_tag`` is the tag the CLI and every process it starts carry."""
-
     args: tuple[str, ...]
     env: Mapping[str, str]
     cwd: str
@@ -104,12 +77,8 @@ class CliCommand:
 async def started(
     stack: contextlib.AsyncExitStack, spawner: Spawner, command: CliCommand, stdin: int
 ) -> RunningProcess:
-    """``command``'s CLI, started by ``spawner`` in its place, running with ``stdin`` (such as
-    ``asyncio.subprocess.PIPE``) as its stdin and its stdout and stderr piped, stopped with
-    whatever it started when ``stack`` closes.
-
-    Raises RuntimeError saying why when it can't start.
-    """
+    """``command``'s CLI, stopped with whatever it started when ``stack`` closes. Raises
+    :class:`RuntimeError` saying why when it can't start."""
     try:
         return await stack.enter_async_context(
             spawner.spawn(
@@ -138,13 +107,9 @@ async def followed(
     events: Callable[[asyncio.StreamReader], AsyncIterator[Event]],
     crash: Callable[[int, str], Exception],
 ) -> AsyncIterator[Event]:
-    """The events ``events`` reads from the CLI ``process``'s stdout, until it exits; it was
-    started with its stdout and stderr piped. Its stderr is drained meanwhile, keeping its last
-    :data:`STDERR_TAIL` bytes, and no longer once this ends, however it ends.
-
-    Raises ``crash`` of its exit status and its stderr's tail if it exits without an event
-    finishing the turn.
-    """
+    """The events ``events`` reads from the CLI ``process``'s stdout until it exits, its stderr
+    drained meanwhile and no longer however this ends. Raises ``crash`` of its exit status and its
+    stderr's tail if it exits without an event finishing the turn."""
     stdout, stderr_pipe = _pipes(process)
     tail = StderrTail()
     stderr = asyncio.create_task(tail.drain(stderr_pipe))
@@ -164,16 +129,13 @@ async def followed(
 def _pipes(
     process: RunningProcess,
 ) -> tuple[asyncio.StreamReader, asyncio.StreamReader]:
-    """The process's stdout and stderr; it was started with both piped."""
     assert process.stdout and process.stderr
     return process.stdout, process.stderr
 
 
 class Crashed(RuntimeError):
-    """The CLI ran but exited without finishing the turn."""
+    """Raised when the CLI ran but exited without finishing the turn."""
 
 
 def crashed(program: str, status: int, stderr: str) -> Crashed:
-    """The error for the CLI ``program`` exiting with ``status`` and ``stderr`` without finishing
-    the turn: its stderr, or its status when it printed none."""
     return Crashed(stderr or f"{program} exited with status {status}")

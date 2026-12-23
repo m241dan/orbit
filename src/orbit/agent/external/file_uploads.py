@@ -1,6 +1,3 @@
-"""The files messages to the planner carry, stored in the workspace's uploads directory, which
-the repository's git exclude file keeps out of git."""
-
 import asyncio
 import os
 import shutil
@@ -16,18 +13,15 @@ from orbit.agent.external.repository import find_git_common_dir
 from orbit.agent.external.whole_files import create_whole_bytes
 
 EXCLUDE_COMMENT = "# Files sent to orbit's planner:"
-"""The line above the uploads line orbit adds to the repository's git exclude file."""
 
 Write = Callable[[Path, bytes], None]
-"""Creates a file whole, only if there's none there yet, raising ``FileExistsError`` if there
-is one and ``OSError`` when it can't."""
+"""Create a file whole, only if there's none there yet. Raises :class:`FileExistsError` if
+there is one and :class:`OSError` when it can't."""
 
 
 class FileUploads:
     """Stores uploads in the uploads directory of the workspace at ``root``, creating each file
-    with ``write``, so that concurrent stores never overwrite each other's files, and has the
-    repository the workspace is in, if any, ignore that directory through its git exclude
-    file."""
+    with ``write`` so that concurrent stores never overwrite each other's files."""
 
     def __init__(self, root: str, write: Write = create_whole_bytes) -> None:
         self._root = root
@@ -42,8 +36,6 @@ class FileUploads:
         await asyncio.to_thread(self._remove, stored)
 
     def _remove(self, stored: Sequence[StoredUpload]) -> None:
-        """Remove ``stored`` as :meth:`remove` does, refusing to remove anything through a
-        symlinked ``.orbit`` or uploads directory."""
         directory = Path(self._root) / UPLOADS_DIR
         names = [name for each in stored for name in (each.name, each.text) if name is not None]
         try:
@@ -58,9 +50,6 @@ class FileUploads:
     def _store(
         self, uploads: Sequence[Upload], day: date, exclude: Path | None
     ) -> tuple[StoredUpload, ...]:
-        """Store ``uploads`` as :meth:`store` does, the uploads line added to ``exclude`` first,
-        if there's a repository, refusing to write through a symlinked ``.orbit`` or uploads
-        directory."""
         directory = Path(self._root) / UPLOADS_DIR
         try:
             _check_confined(Path(self._root))
@@ -81,9 +70,6 @@ class FileUploads:
     def _store_one(
         self, directory: Path, upload: Upload, day: date, taken: set[str], written: list[Path]
     ) -> StoredUpload:
-        """Store ``upload`` in ``directory`` under a name not in ``taken``, nor already there,
-        and its text beside it, if any, adding the names to ``taken`` and the paths created to
-        ``written``."""
         name = name_upload(upload.name, day, taken)
         files = _name_files(name, upload)
         taken.update(each for each, _ in files)
@@ -92,8 +78,6 @@ class FileUploads:
         return self._store_one(directory, upload, day, taken, written)
 
     def _create_all(self, files: Sequence[tuple[Path, bytes]], written: list[Path]) -> bool:
-        """Whether each of ``files`` was created, with its content, adding its path to
-        ``written``; when one is already there, those created before it are removed again."""
         for index, (path, data) in enumerate(files):
             try:
                 self._write(path, data)
@@ -107,22 +91,17 @@ class FileUploads:
 
 
 def _name_files(name: str, upload: Upload) -> list[tuple[str, bytes]]:
-    """The files ``upload`` is stored as under ``name``, each name with its content: the upload
-    itself, and its text beside it, if any."""
     text = [] if upload.text is None else [(name_pdf_text(name), upload.text.encode())]
     return [(name, upload.data), *text]
 
 
 async def make_uploads(root: str) -> str | None:
-    """The path of the uploads directory of the workspace at ``root``, made now if it's missing
-    and ``.orbit`` isn't a symlink, if it's then there and confined to it, as
-    :func:`is_confined` says; none when it can't be made there, when it or ``.orbit`` is a
-    symlink or not a directory, or when one can't be looked at."""
+    """The path of the uploads directory of the workspace at ``root``, made if it's missing;
+    none when it can't be made or looked at, or isn't confined, as :func:`is_confined` says."""
     return await asyncio.to_thread(_make_uploads, Path(root))
 
 
 def _make_uploads(root: Path) -> str | None:
-    """The path :func:`make_uploads` makes for the workspace at ``root``."""
     try:
         if is_confined(root):
             (root / UPLOADS_DIR).mkdir(parents=True, exist_ok=True)
@@ -132,17 +111,14 @@ def _make_uploads(root: Path) -> str | None:
 
 
 def _find_uploads(root: Path) -> str | None:
-    """The path of the uploads directory of the workspace at ``root``, looked at now, if it's
-    there and confined to it; raises ``OSError`` if one can't be looked at."""
     directory = root / UPLOADS_DIR
     return str(directory) if is_confined(root) and directory.is_dir() else None
 
 
 def remove_uploads(root: Path) -> int:
     """How many files the uploads directory of the workspace at ``root`` held, having deleted
-    it and all it holds, if it's there, and nothing else of the workspace's ``.orbit``; raises
-    ``OSError`` if it can't. When ``.orbit`` or the uploads directory is a symlink, or something
-    else that isn't a directory, it deletes nothing, not even the link, and returns 0."""
+    it; 0, deleting nothing, when it isn't confined, as :func:`is_confined` says. Raises
+    :class:`OSError` if it can't be deleted."""
     directory = root / UPLOADS_DIR
     if not is_confined(root) or not directory.exists():
         return 0
@@ -152,9 +128,8 @@ def remove_uploads(root: Path) -> int:
 
 
 def is_confined(root: Path) -> bool:
-    """Whether each directory on the way to the uploads directory of the workspace at
-    ``root``, the uploads directory included, is a real directory or not there, so that the
-    uploads directory lies inside ``root``; raises ``OSError`` if one can't be looked at."""
+    """Whether the uploads directory of the workspace at ``root`` lies inside it, with no
+    symlink on the way. Raises :class:`OSError` if one can't be looked at."""
     steps = Path(UPLOADS_DIR).parts
     paths = [root.joinpath(*steps[: index + 1]) for index in range(len(steps))]
     return all(_is_directory_or_absent(path) for path in paths) and (
@@ -163,8 +138,6 @@ def is_confined(root: Path) -> bool:
 
 
 def _check_confined(root: Path) -> None:
-    """Raise ``NotADirectoryError`` unless the uploads directory of the workspace at ``root``
-    is confined to it, as :func:`is_confined` says."""
     if not is_confined(root):
         raise NotADirectoryError(
             f"{root / UPLOADS_DIR} or the directory above it is a symlink or not a directory"
@@ -172,7 +145,6 @@ def _check_confined(root: Path) -> None:
 
 
 def _is_directory_or_absent(path: Path) -> bool:
-    """Whether ``path`` is a real directory, not a symlink to one, or not there."""
     try:
         return stat.S_ISDIR(path.lstat().st_mode)
     except FileNotFoundError:

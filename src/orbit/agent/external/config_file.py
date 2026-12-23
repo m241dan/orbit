@@ -1,5 +1,3 @@
-"""Orbit's project configuration file, ``.orbit/config.toml``."""
-
 from collections.abc import Iterable
 from dataclasses import replace
 from importlib.resources import files
@@ -29,46 +27,21 @@ from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_config, read_user_layer, read_user_roles
 
 REFERENCE = files(__package__) / "reference" / "config.toml"
-"""The reference config shipped with orbit, as
-:func:`~orbit.agent.external.reference_config.render_reference` generates it."""
 
 
 def read_config(root: str, config_dir: Path, runtime: str | None = None) -> OrbitConfig:
-    """The configuration in ``root``'s file over the role fields and personal roles the user
-    config in ``config_dir`` sets (see :func:`read_user_roles`) and the defaults, whose roles
-    and triggers are the shipped ones (see
-    :func:`~orbit.agent.external.built_in_triggers.read_built_in_triggers`); without a file, the
-    defaults with the user config's roles. A role's instructions and a trigger's prompt naming a
-    Markdown file are that file's text (see
-    :func:`~orbit.agent.external.role_instructions.resolve_instructions`), taken from the file's
-    directory. A run's ``runtime``, if given, is the runtime of every role that doesn't name
-    its own (see :func:`~orbit.agent.domain.layers.with_runtime`). Each role's model is held to
-    the models its runtime takes, and each enabled role to what its runtime can do, as
-    :func:`~orbit.agent.external.runtimes.read_runtime_rules` reads them, and the configuration
-    has those models, and the skills in effect in ``root`` (see
-    :func:`~orbit.agent.external.skill_files.read_skill_library`).
+    """The configuration in ``root``'s file over the user config in ``config_dir`` and the
+    defaults, ``runtime`` standing for every role that names none.
 
-    Raises :class:`ConfigError`, naming the file, if it, the user config, a role's instructions
-    file or a trigger's prompt file can't be read or is invalid, as it is when a role's runtime
-    doesn't take
-    its model or a role asks for what its runtime can't do, a role names a skill that isn't in
-    effect (see :func:`~orbit.agent.domain.skills.check_role_skills`), or a ``[[skills]]`` entry
-    names a path that isn't a file or folder in ``root`` or a skill that isn't in effect (see
-    :func:`~orbit.agent.domain.skills.check_skill_mappings`); it names the user config if the
-    personal roles break a rule across the roles that the others keep or it set the skills a
-    role names, and the skill's file or folder if a skill is invalid.
+    Raises :class:`ConfigError`, naming the file at fault, if the project file, the user config,
+    a role's instructions file, a trigger's prompt file or a skill can't be read or is invalid.
     """
     return _read_layered(root, config_dir, runtime).config
 
 
 def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> ConfiguredChecks:
-    """The checks the configuration :func:`read_config` reads in ``root``, over the user config
-    in ``config_dir`` with the run's ``runtime``, if any, sets: its task checks, named sets,
-    setup and triggers, the built-in, the user config's and the project's.
-
-    Raises :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid,
-    as :func:`read_config` says.
-    """
+    """The checks the configuration :func:`read_config` reads sets. Raises
+    :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid."""
     try:
         config = read_config(root, config_dir, runtime)
     except (ConfigError, OSError) as exc:
@@ -77,13 +50,7 @@ def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> Conf
 
 
 def read_config_sources(root: str, config_dir: Path) -> ConfigSources:
-    """What the configuration in effect in ``root`` is resolved from: the configuration
-    :func:`read_config` reads, with the layer each of its roles', triggers' and MCP servers'
-    fields came from, ``root``'s file and the user config in ``config_dir`` as written, and the
-    files the built-in roles' instructions and the shipped triggers' prompts are in.
-
-    Raises :class:`ConfigError` as :func:`read_config` does.
-    """
+    """Raises :class:`ConfigError` as :func:`read_config` does."""
     layered = _read_layered(root, config_dir)
     path = Path(root) / CONFIG_PATH
     project = read_toml(path, dict) if path.exists() else {}
@@ -100,11 +67,6 @@ def read_config_sources(root: str, config_dir: Path) -> ConfigSources:
 
 
 def _read_layered(root: str, config_dir: Path, runtime: str | None = None) -> LayeredConfig:
-    """The configuration :func:`read_config` reads, with the run's ``runtime``, if given, with
-    the layer each of its roles' fields came from.
-
-    Raises :class:`ConfigError` as :func:`read_config` does.
-    """
     layered = _read_files(root, config_dir, runtime)
     skills = read_skill_library(root)
     layered = replace(layered, config=layered.config.model_copy(update={"skill_library": skills}))
@@ -114,11 +76,6 @@ def _read_layered(root: str, config_dir: Path, runtime: str | None = None) -> La
 
 
 def _check_role_skills(root: str, layered: LayeredConfig) -> None:
-    """Raise :class:`ConfigError` if a role among ``layered``'s, built-in, personal or the
-    project's, enabled or not, names a skill that isn't among its skills, role by role in order
-    (see :func:`~orbit.agent.domain.skills.check_role_skills`), naming the file that set the
-    role's skills: the user config or ``root``'s file, which stands in for the package and the
-    defaults, as they have none."""
     config = layered.config
     for name, role in config.roles.items():
         try:
@@ -129,10 +86,6 @@ def _check_role_skills(root: str, layered: LayeredConfig) -> None:
 
 
 def _check_skill_mappings(root: str, config: OrbitConfig) -> None:
-    """Raise :class:`ConfigError`, naming ``root``'s file, if ``config``'s ``[[skills]]`` entries
-    name a path that's empty, holds a NUL byte, isn't relative, leaves the project, by its ``..``
-    or its links, or isn't a file or folder in ``root``, or a skill that isn't among its skills
-    (see :func:`~orbit.agent.domain.skills.check_skill_mappings`)."""
     paths = _looked_for(config.skills)
     present, escaping = _present(root, paths), _escaping(root, paths)
     try:
@@ -142,32 +95,23 @@ def _check_skill_mappings(root: str, config: OrbitConfig) -> None:
 
 
 def _looked_for(mappings: Iterable[SkillMapping]) -> set[str]:
-    """The paths the ``mappings`` name, as written, but those that are empty, hold a NUL byte,
-    aren't relative or leave the project by their ``..``, which aren't looked for."""
     return {path for path in list_mapped_paths(mappings) if inside_project(path)}
 
 
 def _present(root: str, paths: Iterable[str]) -> set[str]:
-    """The ``paths`` that are files or folders in ``root``."""
     return {path for path in paths if _in_project(Path(root) / path)}
 
 
 def _escaping(root: str, paths: Iterable[str]) -> set[str]:
-    """The ``paths`` in ``root`` whose links, followed, lead out of it."""
     top = Path(root).resolve()
     return {path for path in paths if not (Path(root) / path).resolve().is_relative_to(top)}
 
 
 def _in_project(path: Path) -> bool:
-    """Whether ``path`` is a file or folder."""
     return path.is_file() or path.is_dir()
 
 
 def _read_files(root: str, config_dir: Path, runtime: str | None) -> LayeredConfig:
-    """The configuration :func:`_read_layered` reads but its skills, which no file sets.
-
-    Raises :class:`ConfigError` as :func:`read_config` does for the files.
-    """
     built_in = read_built_in_roles()
     package = Package(built_in, read_built_in_triggers())
     user = with_runtime(read_user_roles(config_dir, built_in), runtime)
@@ -187,16 +131,8 @@ def _read_files(root: str, config_dir: Path, runtime: str | None) -> LayeredConf
 
 
 def _with_texts(data: dict[str, Any], base: Path) -> dict[str, Any]:
-    """``data``, the project file's contents, with its roles' instructions and its triggers'
-    prompts that name Markdown files resolved from ``base``, its directory.
-
-    Raises :class:`ConfigError`, naming the role or trigger and the file, if a file can't be
-    read.
-    """
     return with_prompts(with_instructions(data, base), base)
 
 
 def _with_runtime(runtime: str | None) -> str:
-    """What names the run's ``runtime``, if given, after the user config's path, as it stands in
-    for the user config's runtime for every role the refused roles run on; nothing otherwise."""
     return "" if runtime is None else f" with --runtime {runtime}"

@@ -1,6 +1,3 @@
-"""What deleting a clone orbit made would lose, as git sees it: uncommitted changes, stashes, and
-commits on its branches, or on a detached HEAD, that its remote doesn't have."""
-
 import asyncio
 from pathlib import Path
 
@@ -13,9 +10,8 @@ _BRANCHES = ("for-each-ref", "--format=%(refname:short)", "refs/heads")
 
 
 async def clone_loss(path: Path) -> list[str]:
-    """What deleting the clone at ``path`` would lose, a short line each, as
-    :func:`word_clone_losses` words it; none when it would lose nothing, as when it's gone, and a
-    line saying so when git can't tell."""
+    """What deleting the clone at ``path`` would lose, a line each; none when it's gone, and a line
+    saying so, rather than raising, when git can't tell."""
     if not await asyncio.to_thread(path.is_dir):
         return []
     try:
@@ -30,8 +26,6 @@ async def clone_loss(path: Path) -> list[str]:
 
 
 async def _changed(path: Path) -> int:
-    """How many files have uncommitted changes across the worktrees of the clone at ``path``: its
-    own checkout and any others, such as the coder's, that are still there."""
     listed = await _list_worktrees(path)
     trees = [
         Path(line.removeprefix("worktree ")) for line in listed if line.startswith("worktree ")
@@ -44,17 +38,12 @@ async def _changed(path: Path) -> int:
 
 
 async def _list_worktrees(path: Path) -> list[str]:
-    """What ``git worktree list --porcelain`` prints for the clone at ``path``, run under the
-    lock orbit's other worktree commands on the repository take, as orbit may still be adding
-    or removing one of its worktrees there. Raises :class:`TreeFailed` with git's message if it
-    fails."""
     common = await find_git_common_dir(str(path))
     common_dir = None if common is None else Path(common)
     return await read_worktree_lines(path, common_dir, "list", "--porcelain")
 
 
 async def _unpushed(path: Path, branch: str) -> int:
-    """How many commits on ``branch`` in the clone at ``path`` none of its remotes has."""
     (count,) = await read_git_lines(
         path, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes"
     )
@@ -62,8 +51,6 @@ async def _unpushed(path: Path, branch: str) -> int:
 
 
 async def _detached(path: Path) -> int:
-    """How many commits on HEAD in the clone at ``path`` neither a branch nor a remote has: those
-    on a detached HEAD; none when HEAD is unborn, as in an empty clone."""
     if await find_commit(path, "HEAD") is None:
         return 0
     (count,) = await read_git_lines(

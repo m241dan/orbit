@@ -1,7 +1,3 @@
-"""Credentials from ``credentials.toml`` in orbit's config directory: a flat table of
-``NAME = "value"`` strings, readable and writable by its owner alone, read afresh at each
-lookup and kept no longer."""
-
 import os
 import tomllib
 from pathlib import Path
@@ -21,15 +17,13 @@ from orbit.protocol.privacy import can_others_write, is_too_open
 
 
 class CredentialsFile:
-    """The credentials in ``credentials.toml`` in ``config_dir``; none if there's no file."""
-
     def __init__(self, config_dir: Path) -> None:
         self.path = config_dir / CREDENTIALS_FILE
 
     def __call__(self, name: str) -> str | None:
-        """The value the file gives the variable ``name``; ``None`` if it gives none or there's
-        no file. Raises :class:`CredentialsUnreadable` if the file or its directory lets others
-        in, or the file can't be read, isn't valid TOML or holds a value that isn't a string."""
+        """The value the file gives the variable ``name``, if any. Raises
+        :class:`CredentialsUnreadable` if the file or its directory lets others in, or the file
+        can't be read, isn't valid TOML or holds a value that isn't a string."""
         text = self._read_text()
         if text is None:
             return None
@@ -43,7 +37,6 @@ class CredentialsFile:
         return values.get(name)
 
     def _read_text(self) -> str | None:
-        """What the file holds, checked private before it's read; ``None`` if there's none."""
         data = self._read_bytes()
         if data is None:
             return None
@@ -53,8 +46,6 @@ class CredentialsFile:
             raise CredentialsUnreadable(word_unreadable(str(self.path), "it isn't UTF-8")) from None
 
     def _read_bytes(self) -> bytes | None:
-        """The file's bytes, checked private before they're read; ``None`` if there's no file,
-        or no directory to hold it."""
         try:
             with self.path.open("rb") as file:
                 self._check_private(os.fstat(file.fileno()).st_mode)
@@ -67,8 +58,6 @@ class CredentialsFile:
             ) from None
 
     def _check_private(self, file_mode: int) -> None:
-        """Raise :class:`CredentialsUnreadable` if others could replace the open file, by
-        writing to its directory, or could reach it at all, its mode being ``file_mode``."""
         directory = self.path.parent
         if can_others_write(directory.stat().st_mode):
             raise CredentialsUnreadable(word_directory_too_open(str(directory)))

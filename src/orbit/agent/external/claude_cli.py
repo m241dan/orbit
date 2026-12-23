@@ -1,17 +1,3 @@
-"""Agent launcher backed by the Claude Code CLI (``claude -p``).
-
-Each turn spawns ``claude -p --output-format stream-json --verbose`` with the
-prompt on stdin and translates its JSON-lines output into protocol events.
-Later turns of a conversation pass ``--resume <session_id>`` so Claude keeps it.
-
-Agents are runs of the CLI connected to orbit's MCP server, told to fetch their task
-from it. Their token travels in the environment, so other users can't read it from the
-process list. Their effort is orbit's setting, or the CLI's default, never orbit's own
-environment's. Given a collector, agents send the CLI's own metrics, logs and traces to it,
-labelled with who they are, its spans under their process's, but never with orbit's headers or
-the content of their prompts and tools.
-"""
-
 import asyncio
 import contextlib
 import json
@@ -75,49 +61,34 @@ MODEL_ID_PREFIX = "claude-"
 
 @dataclass(frozen=True)
 class ToolRules:
-    """The tools an agent may use, and those it's denied, by the names agents see them by."""
-
     allowed: tuple[str, ...]
     denied: tuple[str, ...]
 
 
 READ_TOOLS = ("Read", "Glob", "Grep")
-"""What an agent at the workspace level ``read`` may use besides orbit's tools: reading and
-searching its tree, never running code or writing files."""
 WEB_FETCH = "WebFetch"
-"""The tool that fetches pages, which ``fetch_page`` replaces while habitats are enabled."""
 WEB_TOOLS = ("WebSearch", WEB_FETCH)
-"""The tools that reach the web, which an agent without web access is denied at every level."""
 WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
-"""The tools that write files: denied at the workspace level ``read``, allowed at ``write``."""
 RUN_TOOLS = ("Bash", "PowerShell", "Monitor")
-"""The tools that run commands, denied at the workspace level ``write``; ``--restricted``
-removes them too, as its ``--help`` says, Bash, PowerShell and the other code-running tools."""
 LEVEL_TOOLS: dict[WorkspaceLevel, ToolRules] = {
     "none": ToolRules((), ()),
     "read": ToolRules(READ_TOOLS, WRITE_TOOLS),
     "write": ToolRules(READ_TOOLS + WRITE_TOOLS, RUN_TOOLS),
     "shell": ToolRules((), ()),
 }
-"""The built-in tools an agent at each workspace level may use, and those it's denied, besides
-the web's; at ``none`` it has none to use, and at ``shell`` every one is approved."""
 WEB_ALLOWED: dict[WorkspaceLevel, tuple[str, ...]] = {
     "none": WEB_TOOLS,
     "read": ("WebSearch",),
     "write": ("WebSearch",),
     "shell": (),
 }
-"""The web tools an agent with web access at each workspace level is allowed by name;
-restricting the CLI disables WebFetch unless the built-in tool set is replaced to name it."""
 RESTRICTED_LEVELS: frozenset[WorkspaceLevel] = frozenset({"read", "write"})
-"""The workspace levels whose agents run the CLI restricted, so they can't run code."""
 LEVEL_ARGS: dict[WorkspaceLevel, tuple[str, ...]] = {
     "none": (),
     "read": (),
     "write": ("--permission-mode", "acceptEdits"),
     "shell": ("--permission-mode", "bypassPermissions"),
 }
-"""The flags giving an agent each workspace level, besides the tools it may use."""
 CAPABILITIES = Capabilities(
     resume=True,
     usage=True,
@@ -135,7 +106,6 @@ TOKEN_KINDS = (
 )
 USAGE_TOTALS = {"total_cost_usd": "cost_usd", "num_turns": "turns", "duration_ms": "duration_ms"}
 DESCRIPTION = RuntimeDescription("Claude", "claude")
-"""What Claude Code is, the same for every launch: its CLI, ``claude``, of any version."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
@@ -145,7 +115,6 @@ LIVE_MCP_STATUSES = ("connected", "pending")
 
 
 def orbit_tool_name(tool: str) -> str:
-    """The name an agent sees orbit's ``tool`` by."""
     return f"mcp__orbit__{tool}"
 
 
@@ -156,15 +125,10 @@ AGENT_RULES = (
 
 
 def replace_web_tools(tools: Sequence[str]) -> tuple[str, ...]:
-    """The web tools an agent granted orbit's ``tools`` goes without, as orbit's replace them:
-    ``WebFetch`` when it's granted ``fetch_page``, as it is while habitats are enabled."""
     return (WEB_FETCH,) if FETCH_PAGE in tools else ()
 
 
 def list_web_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
-    """The web tools an agent with ``settings``, granted orbit's ``tools``, is allowed by name,
-    as its workspace level says, and denied: with web access, those orbit's replace, and
-    without it, every one."""
     if not settings.web:
         return ToolRules((), WEB_TOOLS)
     replaced = replace_web_tools(tools)
@@ -173,10 +137,6 @@ def list_web_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
 
 
 def tool_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
-    """The tools an agent with ``settings`` may use: orbit's ``tools``, those its workspace
-    level allows, and the web's it's allowed by name; and those it's denied: orbit's others,
-    those its workspace level denies, and the web's it's denied, as :func:`list_web_rules`
-    says."""
     grant = orbit_tool_grant(tools)
     level = LEVEL_TOOLS[settings.workspace_level]
     web = list_web_rules(settings, tools)
@@ -186,18 +146,12 @@ def tool_rules(settings: Settings, tools: Sequence[str]) -> ToolRules:
 
 
 def level_args(settings: Settings, tools: Sequence[str]) -> tuple[str, ...]:
-    """The flags giving an agent with ``settings``, granted orbit's ``tools``, its workspace
-    level: at ``none``, only the web's tools it's allowed, as :func:`list_web_rules` says."""
     if settings.workspace_level == "none":
         return ("--tools", ",".join(list_web_rules(settings, tools).allowed))
     return LEVEL_ARGS[settings.workspace_level]
 
 
 def agent_args(launch: AgentLaunch) -> list[str]:
-    """Flags connecting a CLI to orbit's MCP server, and only to it, allowing the role's tools
-    (and hiding orbit's others) and telling it the rules and its role. An agent at the
-    workspace level ``read`` or ``write`` can read and search its tree, and at ``write`` edit
-    it, but run nothing."""
     headers = {"Authorization": f"Bearer ${{{TOKEN_VARIABLE}}}"}
     server = {
         "type": "http",
@@ -217,28 +171,17 @@ def agent_args(launch: AgentLaunch) -> list[str]:
 
 
 SETTINGS_FILE = ".claude/settings.json"
-"""Where in a home Claude Code reads its user settings."""
 
 
 def build_claude_home_files() -> dict[str, str]:
-    """The home files of a container a Claude Code agent runs in: its user settings, empty, so
-    no hook or setting of orbit's user comes along; orbit gives the agent everything else
-    through its flags and environment, on the host as in a container, and writes no settings
-    there."""
     return {SETTINGS_FILE: json.dumps({}) + "\n"}
 
 
 def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
-    """The environment ``agent``'s CLI runs in, in its container: the agent's token and the
-    variables orbit sets for it, the ``telemetry`` ones among them, if any, with nothing of
-    orbit's, as :func:`build_agent_env` says."""
     return build_agent_env(_build_own_env(agent, telemetry))
 
 
 def _build_own_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
-    """The variables orbit sets for ``agent``'s CLI: its token, those loading orbit's tools up
-    front and keeping its context to its task, the tool timeout, and the ``telemetry``
-    ones."""
     return {
         TOKEN_VARIABLE: agent.token,
         "ENABLE_TOOL_SEARCH": "false",
@@ -252,10 +195,6 @@ def _build_own_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]
 def agent_telemetry_env(
     endpoint: str | None, protocol: str, resource: Mapping[str, str], trace: Mapping[str, str]
 ) -> dict[str, str]:
-    """The variables having an agent's CLI send its metrics, logs and traces to the OTLP
-    collector at ``endpoint``, its base URL, over ``protocol`` (``http/protobuf`` or ``grpc``),
-    described by the attributes ``resource``, its spans under the trace context ``trace``'s
-    variables give; none without an endpoint."""
     if endpoint is None:
         return {}
     percent_encoded_attributes = ",".join(
@@ -275,15 +214,11 @@ def agent_telemetry_env(
 
 
 def carry_trace_context(launch: AgentLaunch) -> dict[str, str]:
-    """The variables giving ``launch``'s agent the W3C trace context it carries, those of it
-    it has."""
     context = {"TRACEPARENT": launch.traceparent, "TRACESTATE": launch.tracestate}
     return drop_unknown(context)
 
 
 def describe_agent_resource(launch: AgentLaunch) -> dict[str, str]:
-    """The attributes describing ``launch``'s agent in its telemetry: its task's id, unless it's
-    the planner, which has none, its own id, its role and its workspace's id."""
     agent = launch.agent
     task_id = attribute_task(agent.task_id)
     task = {} if task_id is None else {AttributeKey.TASK_ID: task_id}
@@ -296,7 +231,6 @@ def describe_agent_resource(launch: AgentLaunch) -> dict[str, str]:
 
 
 def check_orbit_connected(message: dict[str, Any]) -> None:
-    """Raise unless the CLI's ``init`` message shows orbit's MCP server connecting."""
     servers = {server["name"]: server["status"] for server in message.get("mcp_servers", [])}
     status = servers.get("orbit")
     if status not in LIVE_MCP_STATUSES:
@@ -304,9 +238,6 @@ def check_orbit_connected(message: dict[str, Any]) -> None:
 
 
 def is_unstarted_result(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is the result of a turn the CLI never started, as when the conversation
-    it was to resume is gone: an error after no turns that gives no reason, Claude Code saying why
-    on its stderr instead."""
     return (
         message.get("type") == "result"
         and bool(message.get("is_error"))
@@ -316,9 +247,8 @@ def is_unstarted_result(message: dict[str, Any]) -> bool:
 
 
 def translate(turn_id: str, message: dict[str, Any]) -> list[Event]:
-    """Map one stream-json message to protocol events. Unknown messages map to none, as does the
-    result of a turn the CLI never started, which leaves the CLI to exit without finishing the
-    turn, its stderr saying why; a known one missing what it should hold raises RuntimeError."""
+    """Map one stream-json message to protocol events. Raises :class:`RuntimeError` when a known
+    message lacks what it should hold."""
     if is_unstarted_result(message):
         return []
     try:
@@ -344,8 +274,6 @@ def _assistant_events(turn_id: str, blocks: list[dict[str, Any]]) -> list[Event]
 
 
 def _translate_block(turn_id: str, block: dict[str, Any]) -> Event | None:
-    """The event an assistant content ``block`` makes, if any: text is a message, thinking is
-    reasoning, and a tool use starts a call; empty text or thinking, and other blocks, make none."""
     match block["type"]:
         case "text" | "thinking":
             return _said(turn_id, block)
@@ -361,8 +289,6 @@ def _translate_block(turn_id: str, block: dict[str, Any]) -> Event | None:
 
 
 def _said(turn_id: str, block: dict[str, Any]) -> Event | None:
-    """The message a text ``block`` makes, or the reasoning a thinking one does, if it isn't
-    empty."""
     if block["type"] == "text":
         return AssistantMessage(turn_id=turn_id, text=block["text"]) if block["text"] else None
     thinking = block["thinking"]
@@ -407,28 +333,22 @@ def _result_events(turn_id: str, message: dict[str, Any]) -> list[Event]:
 
 
 def _usage(message: dict[str, Any]) -> Usage | None:
-    """What the turn a ``result`` message ends cost, if it says anything about that."""
     tokens = message.get("usage") or {}
     fields = {**_known(message, USAGE_TOTALS), **_known(tokens, TOKEN_KINDS)}
     return Usage(**fields) if fields else None
 
 
 def _known(values: dict[str, Any], names: Mapping[str, str] | tuple[str, ...]) -> dict[str, Any]:
-    """The ``values`` given under ``names``' keys, keyed by the Usage fields they name (a tuple
-    names fields of the same name)."""
     fields = names if isinstance(names, Mapping) else {name: name for name in names}
     return {field: values[key] for key, field in fields.items() if values.get(key) is not None}
 
 
 def _stdin(process: RunningProcess) -> ProcessInput:
-    """The process's stdin; it was started with it piped."""
     assert process.stdin
     return process.stdin
 
 
 async def _send(stdin: ProcessInput, prompt: str) -> None:
-    """Write ``prompt`` to the CLI and close its stdin; a CLI that exited before reading it is left
-    for the turn to report from what it printed."""
     with contextlib.suppress(BrokenPipeError, ConnectionResetError):
         stdin.write(prompt.encode())
         await stdin.drain()
@@ -436,11 +356,6 @@ async def _send(stdin: ProcessInput, prompt: str) -> None:
 
 
 class ClaudeCliRunner(Conversations):
-    """Runs agents as Claude CLI sessions connected to orbit, run as ``command`` and started by
-    ``spawner``, which send their telemetry to the OTLP collector at ``endpoint`` over
-    ``protocol``, if given. Its full model ids are those ``full_model_ids`` takes, starting with
-    ``MODEL_ID_PREFIX``, and ``description`` says what it is."""
-
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(orbit_tool_name)
     full_model_ids = starting_with(MODEL_ID_PREFIX)
@@ -462,19 +377,15 @@ class ClaudeCliRunner(Conversations):
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
-        """A runner whose agents start through the spawner ``wiring`` gives and send their
-        telemetry to the collector it gives."""
         return cls(endpoint=wiring.endpoint, protocol=wiring.protocol, spawner=wiring.spawner)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """Run the agent as a new Claude session connected to orbit, as ``launch`` says."""
         async for event in self._turn(launch, None).run(launch.agent.id):
             yield event
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """A turn of the agent's conversation: its first starts a Claude session, later ones
-        resume it, each agent's apart from the others'. A resuming turn whose CLI exits before
-        reporting its session raises ResumeFailed."""
+        """A turn of the agent's conversation, resuming its Claude session after the first. Raises
+        :class:`ResumeFailed` when a resuming turn's CLI exits before reporting its session."""
         agent_id = launch.agent.id
         resume = self.conversation(agent_id)
         turn = self._turn(launch, resume)
@@ -489,11 +400,9 @@ class ClaudeCliRunner(Conversations):
             self.remember(agent_id, turn.session_id)
 
     def failure(self, message: str) -> Failure | None:
-        """The failure Claude Code's error ``message`` tells, as :func:`claude_failure` says."""
         return claude_failure(message)
 
     def _turn(self, launch: AgentLaunch, resume: str | None) -> _Turn:
-        """A turn of ``launch``'s agent, resuming the Claude session ``resume`` if given."""
         args = [*self._command, *STREAM_ARGS]
         if launch.settings.model:
             args += ["--model", launch.settings.model]
@@ -514,7 +423,6 @@ class ClaudeCliRunner(Conversations):
         return _Turn(self._spawner, command, launch.prompt, launch.agent.id)
 
     def env(self, launch: AgentLaunch) -> dict[str, str]:
-        """The environment ``launch``'s agent runs in."""
         telemetry = agent_telemetry_env(
             self._endpoint,
             self._protocol,
@@ -524,15 +432,10 @@ class ClaudeCliRunner(Conversations):
         return agent_env(launch.agent, telemetry)
 
     def build_home_files(self, launch: LaunchPlan) -> dict[str, str]:
-        """The home files of the container ``launch``'s agent runs in, as
-        :func:`build_claude_home_files` says."""
         return build_claude_home_files()
 
 
 class _Turn:
-    """One run of the CLI as ``command``, started by ``spawner``: sends it ``prompt`` and
-    translates what it says, noting the id of the Claude session it ran in."""
-
     def __init__(self, spawner: Spawner, command: CliCommand, prompt: str, agent_id: str):
         self._spawner = spawner
         self._command = command
@@ -557,7 +460,6 @@ class _Turn:
     async def _converse(
         self, turn_id: str, stdin: ProcessInput, stdout: asyncio.StreamReader
     ) -> AsyncIterator[Event]:
-        """Send the prompt on ``stdin``, then translate what the CLI prints on ``stdout``."""
         await _send(stdin, self._prompt)
         async for event in self._read_events(turn_id, stdout):
             yield event

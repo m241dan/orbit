@@ -1,6 +1,3 @@
-"""Cloning the repositories frontends ask a server to serve into its clone directory, with git
-never prompting for credentials, and its progress reported as it clones."""
-
 import asyncio
 import codecs
 import os
@@ -22,18 +19,13 @@ _CHUNK = 4096
 
 
 class Cloner:
-    """Clones repositories into ``clone_dir``, each in a directory of its own named for its URL,
-    as the server's account, with its credential helpers and SSH agent, never prompting."""
-
     def __init__(self, clone_dir: Path) -> None:
         self.clone_dir = clone_dir
 
     async def clone(self, url: str, progress: Callable[[WorkspaceCloning], None]) -> str:
-        """The path of a new clone of the repository at ``url``, in a directory named for it,
-        numbered if the name is taken, telling ``progress`` of git's progress as it clones.
-        Raises :class:`CloneFailed` with git's message if it fails, having removed the
-        directory; cancelled, git and what it started are stopped and the directory removed
-        before the cancellation ends."""
+        """The path of a new clone of the repository at ``url``. Raises :class:`CloneFailed` with
+        git's message if it fails; failed or cancelled, git and what it started are stopped and the
+        directory removed before it returns."""
         directory = await asyncio.to_thread(self._claimed, url)
         try:
             await _cloned(url, directory, progress)
@@ -43,12 +35,9 @@ class Cloner:
         return str(directory)
 
     async def remove(self, path: str) -> None:
-        """Remove the clone at ``path``, as far as it can, off the event loop."""
         await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
 
     def _claimed(self, url: str) -> Path:
-        """A new, empty directory in the clone directory for the clone of ``url``, named for it
-        or, if that's taken, numbered. Raises :class:`CloneFailed` if it can't be made."""
         try:
             self.clone_dir.mkdir(parents=True, exist_ok=True)
             names = clone_names(clone_name(url))
@@ -65,8 +54,6 @@ class Cloner:
 
 
 async def _cloned(url: str, directory: Path, progress: Callable[[WorkspaceCloning], None]) -> None:
-    """Clone the repository at ``url`` into ``directory``, which is empty, telling ``progress``
-    of git's progress. Raises :class:`CloneFailed` if git fails or can't be started."""
     command = ("git", "clone", "--progress", "--", url, str(directory))
     try:
         env = {
@@ -94,8 +81,6 @@ async def _cloned(url: str, directory: Path, progress: Callable[[WorkspaceClonin
 
 
 async def ssh_command(cwd: Path) -> str:
-    """The command git run in ``cwd`` runs SSH with: the one configured, in ``GIT_SSH_COMMAND``
-    or git's ``core.sshCommand``, else ``ssh``, never asking for a password or passphrase."""
     configured = os.environ.get("GIT_SSH_COMMAND")
     if configured is None:
         found = await git(cwd, "config", "--get", "core.sshCommand", stderr=False)
@@ -104,9 +89,6 @@ async def ssh_command(cwd: Path) -> str:
 
 
 class _GitOutput:
-    """What git says as it clones the repository at ``url``: each change in its progress told
-    to ``progress``, and its last other lines kept."""
-
     def __init__(self, url: str, progress: Callable[[WorkspaceCloning], None]) -> None:
         self._url = url
         self._progress = progress
@@ -116,8 +98,6 @@ class _GitOutput:
         self._said: deque[str] = deque(maxlen=_KEPT_FAILURE_LINES)
 
     async def read(self, stream: asyncio.StreamReader) -> list[str]:
-        """Read ``stream``, git's stderr, to its end; returns git's last lines other than its
-        progress. Git ends a progress line with a carriage return, so it's overwritten."""
         while chunk := await stream.read(_CHUNK):
             *lines, self._partial = re.split(r"[\r\n]", self._partial + self._decoder.decode(chunk))
             for line in lines:
@@ -126,7 +106,6 @@ class _GitOutput:
         return list(self._said)
 
     def _line(self, line: str) -> None:
-        """Tell of the progress ``line`` reports if it changed, or else keep it."""
         noted = clone_progress(self._url, line)
         if noted is None:
             if line.strip():

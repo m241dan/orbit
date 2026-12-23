@@ -1,5 +1,3 @@
-"""Verification steps as processes: how to run one."""
-
 import asyncio
 
 from orbit.agent.application.ports import ContainerPlace, Spawner, SpawnOptions, StepRunner
@@ -18,14 +16,7 @@ from orbit.agent.external.processes import (
 
 
 def build_step_runner(spawner: Spawner) -> StepRunner:
-    """The step runner starting each step through ``spawner``, in the container it's given."""
-
     async def run_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
-        """Run ``step`` in ``root`` in ``place``; returns how it came out with its combined
-        stdout and stderr, or a line saying so when it failed without any: killed when SIGKILL
-        ended it, whoever sent it. Whatever the step started is stopped when it ends, what left
-        its process group too. A step that couldn't start for want of its program names
-        it."""
         try:
             returncode, output = await _run(spawner, step, root, place)
         except OSError as error:
@@ -42,12 +33,6 @@ def build_step_runner(spawner: Spawner) -> StepRunner:
 async def _run(
     spawner: Spawner, step: VerificationStep, root: str, place: ContainerPlace
 ) -> tuple[int, bytes]:
-    """``step``'s exit status and combined output, run through ``spawner`` in ``root`` in
-    ``place`` with no input: its streams interleaved where the spawner merges them, else its
-    stdout followed by its stderr.
-
-    Raises ``OSError`` when it can't start.
-    """
     options = SpawnOptions(
         cwd=root,
         env=dict(STEP_ENV),

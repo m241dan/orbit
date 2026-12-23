@@ -1,8 +1,3 @@
-"""Client certificates under mutual TLS: each request's and WebSocket's certificate passed to
-the app in its ASGI scope, as the TLS extension's ``client_cert_chain``, and each handshake
-refused for an untrusted one told to the user, as the TLS layer refuses it before any WebSocket
-opens."""
-
 import asyncio
 import ssl
 from collections.abc import Callable
@@ -21,9 +16,6 @@ _OPENSSL_NO_TRUSTED_CA_ERRORS = frozenset({2, 18, 19, 20, 21})
 
 
 class CertifiedHttpProtocol(H11Protocol):
-    """uvicorn's HTTP protocol, with the client's certificate, if it showed one, in each scope
-    it gives the app."""
-
     def __init__(self, config: Config, *args: Any, **kwargs: Any) -> None:
         super().__init__(config, *args, **kwargs)
         app = self.app
@@ -36,9 +28,6 @@ class CertifiedHttpProtocol(H11Protocol):
 
 
 class CertifiedWebSocketProtocol(WebSocketsSansIOProtocol):
-    """uvicorn's WebSocket protocol, with the client's certificate, if it showed one, in each
-    scope it gives the app."""
-
     def handle_connect(self, event: Request) -> None:
         super().handle_connect(event)
         accepted_scope = getattr(self, "scope", None)
@@ -47,8 +36,6 @@ class CertifiedWebSocketProtocol(WebSocketsSansIOProtocol):
 
 
 def _certify(scope: Scope, transport: asyncio.Transport) -> None:
-    """Put the certificate the client of ``transport`` showed, if it showed one, into
-    ``scope``."""
     der = _peer_certificate(transport)
     if der is not None:
         chain = [ssl.DER_cert_to_PEM_cert(der)]
@@ -56,7 +43,6 @@ def _certify(scope: Scope, transport: asyncio.Transport) -> None:
 
 
 def _peer_certificate(transport: asyncio.Transport) -> bytes | None:
-    """The certificate the client of ``transport`` showed, in DER; none if it showed none."""
     ssl_object = transport.get_extra_info("ssl_object")
     if ssl_object is None:
         return None
@@ -64,20 +50,15 @@ def _peer_certificate(transport: asyncio.Transport) -> bytes | None:
 
 
 def client_certificate(scope: Scope) -> bytes | None:
-    """The client certificate, in DER, that the request or WebSocket of ``scope`` showed; none if it
-    showed none."""
     chain = scope.get("extensions", {}).get("tls", {}).get("client_cert_chain") or []
     return ssl.PEM_cert_to_DER_cert(chain[0]) if chain else None
 
 
 def certificate_subject(der: bytes) -> str:
-    """The subject of the certificate ``der``, in DER, as RFC 4514 writes it."""
     return x509.load_der_x509_certificate(der).subject.rfc4514_string()
 
 
 def refused_client(error: ssl.SSLError, client_ca: str) -> str | None:
-    """What to tell the user about a handshake that failed with ``error`` for a client
-    certificate ``client_ca`` didn't sign; none if it failed for another reason."""
     if (
         isinstance(error, ssl.SSLCertVerificationError)
         and error.verify_code in _OPENSSL_NO_TRUSTED_CA_ERRORS
@@ -87,8 +68,6 @@ def refused_client(error: ssl.SSLError, client_ca: str) -> str | None:
 
 
 def reporting_handshakes(say: Callable[[str], None], client_ca: str) -> type[ssl.SSLObject]:
-    """The TLS connection class whose handshakes ``say`` why a client was refused for a
-    certificate ``client_ca`` didn't sign, which the TLS layer otherwise drops unseen."""
 
     class Reporting(ssl.SSLObject):
         def do_handshake(self) -> None:

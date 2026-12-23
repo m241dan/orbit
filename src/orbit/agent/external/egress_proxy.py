@@ -1,18 +1,3 @@
-"""The gateway, ``orbit egress``: a streaming HTTP reverse proxy from the runs' network to
-Orbit's MCP host, and an HTTPS ``CONNECT`` proxy from the runs to the hosts their run network's
-list allows, as ``orbit.agent.domain.egress`` rules.
-
-Each request for the upstream's path goes on to it over HTTP/1.1 with keep-alive, its body sent
-as it comes and the answer's body handed back chunk by chunk as the upstream writes it, so each
-event of a server-sent stream arrives when it's sent; the upstream request is closed as soon as
-the client goes. It logs nothing of bodies or headers.
-
-The proxy reads what each run network may reach from the file the runner writes, again whenever
-it changes, answers a refused request 403 and reports the refused host to the upstream, best
-effort, and pipes an allowed ``CONNECT``'s bytes both ways until either side closes or both are
-idle too long. It logs nothing of what it pipes.
-"""
-
 import asyncio
 import contextlib
 import socket
@@ -54,24 +39,17 @@ from orbit.execution.crew import Crew
 from orbit.execution.racing import run_unless
 
 RELAYED_METHODS = ["GET", "POST", "DELETE", "PUT", "PATCH", "OPTIONS", "HEAD"]
-"""The methods the relay passes on."""
 
 UNREACHABLE = "The relay couldn't reach its upstream."
-"""The body of the 502 answering a request the upstream couldn't be reached for."""
 
 
 def build_timeout() -> httpx.Timeout:
-    """The relay's timeouts: :data:`CONNECT_TIMEOUT` to connect, :data:`IDLE_TIMEOUT` between
-    the bytes read or written, and none on a request as a whole."""
     idle = IDLE_TIMEOUT.total_seconds()
     connect = CONNECT_TIMEOUT.total_seconds()
     return httpx.Timeout(connect=connect, read=idle, write=idle, pool=connect)
 
 
 class _RelayedResponse(StreamingResponse):
-    """An upstream's answer streamed back, stopped and its upstream request closed as soon as
-    the client leaves, whether or not a chunk is on its way."""
-
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await run_unless(self.stream_response(send), self.listen_for_disconnect(receive))
@@ -81,8 +59,6 @@ class _RelayedResponse(StreamingResponse):
 
 
 def build_egress_app(upstream: Upstream) -> Starlette:
-    """The relay's app, passing requests for ``upstream``'s path to it and answering any other
-    with 404, over an HTTP client of its own that lives as long as the app's lifespan."""
     clients: list[httpx.AsyncClient] = []
 
     @asynccontextmanager
@@ -100,8 +76,6 @@ def build_egress_app(upstream: Upstream) -> Starlette:
 
 
 async def _pass_on(client: httpx.AsyncClient, request: Request, upstream: Upstream) -> Response:
-    """``upstream``'s answer to ``request``, passed on through ``client``, streamed back; a 502
-    when it can't be reached."""
     outgoing = client.build_request(
         request.method,
         upstream.url,
@@ -124,10 +98,7 @@ async def _pass_on(client: httpx.AsyncClient, request: Request, upstream: Upstre
 
 
 def open_listener(listen: Listen) -> socket.socket:
-    """A socket bound to ``listen``'s address, ready to serve on.
-
-    Raises ``OSError`` when it can't be bound.
-    """
+    """A socket bound to ``listen``'s address. Raises :class:`OSError` when it can't be bound."""
     family = socket.AF_INET6 if ":" in listen.host else socket.AF_INET
     bound = socket.socket(family, socket.SOCK_STREAM)
     try:
@@ -140,8 +111,6 @@ def open_listener(listen: Listen) -> socket.socket:
 
 
 async def serve_egress(sock: socket.socket, upstream: Upstream) -> None:
-    """Relay requests arriving on ``sock`` to ``upstream`` until cancelled or stopped by a
-    signal, logging no request."""
     config = uvicorn.Config(
         build_egress_app(upstream), log_level="warning", access_log=False, lifespan="on"
     )
@@ -151,9 +120,6 @@ async def serve_egress(sock: socket.socket, upstream: Upstream) -> None:
 async def serve_gateway(
     relay: socket.socket, upstream: Upstream, proxy: socket.socket | None, allow_file: Path
 ) -> None:
-    """Relay requests arriving on ``relay`` to ``upstream``, and, given ``proxy``, serve the
-    HTTPS proxy on it, as ``allow_file`` allows, until cancelled; either one failing stops the
-    other."""
     async with asyncio.TaskGroup() as group:
         group.create_task(serve_egress(relay, upstream))
         if proxy is not None:
@@ -161,47 +127,33 @@ async def serve_gateway(
 
 
 MAX_HEAD = 8192
-"""The most bytes a proxy request's head may hold; a longer one is refused."""
 
 PIPED_CHUNK = 64 * 1024
-"""The most bytes the proxy reads from one side at a time."""
 
 FORBIDDEN = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-"""The proxy's answer to a request it refuses."""
 
 BAD_GATEWAY = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-"""The proxy's answer to a ``CONNECT`` whose host it can't resolve or reach."""
 
 ESTABLISHED = b"HTTP/1.1 200 Connection Established\r\n\r\n"
-"""The proxy's answer to a ``CONNECT`` it has connected, before it pipes."""
 
 Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
-"""Both ends of a TCP connection."""
 
 
 async def resolve_host(host: str) -> list[str]:
-    """The addresses ``host`` resolves to for HTTPS, in the order the resolver gives them.
-
-    Raises ``OSError`` when it can't be resolved.
-    """
+    """The addresses ``host`` resolves to for HTTPS, in the resolver's order. Raises
+    :class:`OSError` when it can't be resolved."""
     infos = await asyncio.get_running_loop().getaddrinfo(host, HTTPS_PORT, type=socket.SOCK_STREAM)
     return [str(info[4][0]) for info in infos]
 
 
 async def open_tcp(address: str, port: int) -> Streams:
-    """A TCP connection to ``address`` on ``port``.
-
-    Raises ``OSError`` when it can't be made.
-    """
+    """A TCP connection to ``address`` on ``port``. Raises :class:`OSError` when it can't be
+    made."""
     return await asyncio.open_connection(address, port)
 
 
 @dataclass(frozen=True)
 class ProxyNet:
-    """How the proxy reaches out: names resolved by ``resolve``, connections to an address on
-    ``port`` opened by ``connect``, waiting ``connect_timeout`` for either, and pipes closed
-    once both sides are quiet for ``idle``."""
-
     resolve: Callable[[str], Awaitable[list[str]]] = resolve_host
     connect: Callable[[str, int], Awaitable[Streams]] = open_tcp
     port: int = HTTPS_PORT
@@ -211,7 +163,7 @@ class ProxyNet:
 
 class AllowFile:
     """The allowances the runner wrote at ``path``, read again whenever the file changes; the
-    last read kept while it's unreadable, and none before one was read."""
+    last read is kept while the file is unreadable, and none before one was read."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -219,11 +171,9 @@ class AllowFile:
         self._allowances: GatewayAllowances | None = None
 
     async def read(self) -> GatewayAllowances | None:
-        """The allowances the file holds now, read off the loop."""
         return await asyncio.to_thread(self._read)
 
     def _read(self) -> GatewayAllowances | None:
-        """The allowances the file holds now, read only if it changed since last read."""
         try:
             status = self._path.stat()
             seen = (status.st_ino, status.st_size, status.st_mtime_ns)
@@ -236,9 +186,8 @@ class AllowFile:
 
 
 class RefusalReporter:
-    """Reports each refused host to ``upstream``'s :data:`REFUSED_PATH` through ``client``, best
-    effort, in a task of its own, so no report holds the proxy up; a report that fails is
-    dropped."""
+    """Reports each refused host to ``upstream`` through ``client`` in a task of its own, best
+    effort, dropping a report that fails."""
 
     def __init__(self, client: httpx.AsyncClient, upstream: Upstream) -> None:
         self._client = client
@@ -246,7 +195,6 @@ class RefusalReporter:
         self._reporting = Crew()
 
     def report(self, token: str, client_address: str, host: str) -> None:
-        """Report ``host`` refused to ``client_address`` with ``token``; nothing without one."""
         if not token:
             return
         self._reporting.start(
@@ -254,7 +202,6 @@ class RefusalReporter:
         )
 
     async def _post(self, token: str, report: RefusalReport) -> None:
-        """Post ``report`` with ``token``, dropping it if the upstream can't take it."""
         upstream = self._upstream
         url = build_http_url(upstream.host, upstream.port, REFUSED_PATH)
         headers = {
@@ -272,17 +219,13 @@ class RefusalReporter:
 
 @dataclass(frozen=True)
 class _Proxy:
-    """What serves the proxy's clients: the ``allow_file``, the ``reporter`` of refusals, and
-    the ``net`` it reaches out through."""
-
     allow_file: AllowFile
     reporter: RefusalReporter
     net: ProxyNet = field(default_factory=ProxyNet)
 
 
-class _NotPublic(Exception):
-    """The host a ``CONNECT`` names resolves to an address that isn't public, nor, for a
-    mirror, private."""
+class _OutOfReach(Exception):
+    pass
 
 
 async def serve_proxy(
@@ -291,9 +234,8 @@ async def serve_proxy(
     allow_file: Path,
     net: ProxyNet = ProxyNet(),  # noqa: B008 - frozen, so shared safely.
 ) -> None:
-    """Serve the HTTPS proxy on ``sock``, as ``allow_file`` allows, reaching out through ``net``
-    and reporting refusals to ``upstream``, until cancelled, then stop every client's
-    connection and report."""
+    """Serve the HTTPS proxy on ``sock`` until cancelled, then stop every client's connection
+    and refusal report."""
     timeout = httpx.Timeout(CONNECT_TIMEOUT.total_seconds())
     async with httpx.AsyncClient(timeout=timeout) as client:
         reporter = RefusalReporter(client, upstream)
@@ -316,8 +258,6 @@ async def serve_proxy(
 async def _serve_client(
     reader: asyncio.StreamReader, writer: asyncio.StreamWriter, proxy: _Proxy
 ) -> None:
-    """Answer the client on ``reader`` and ``writer`` as ``proxy`` says, then close its
-    connection; a connection that breaks ends only itself."""
     try:
         with contextlib.suppress(OSError):
             await _answer_client(reader, writer, proxy)
@@ -330,13 +270,6 @@ async def _serve_client(
 async def _answer_client(
     reader: asyncio.StreamReader, writer: asyncio.StreamWriter, proxy: _Proxy
 ) -> None:
-    """Carry on the client's ``CONNECT`` if its run network's list allows it and it resolves
-    to public addresses alone, or private ones too for a mirror, piping it until either side
-    closes; else refuse it with 403, reporting the host, or answer 502 when it can't be resolved
-    or reached.
-
-    Raises ``OSError`` when the client's connection breaks.
-    """
     client_address = str(writer.get_extra_info("peername")[0])
     request_line = await _read_request_line(reader, proxy.net.connect_timeout)
     allowances = await proxy.allow_file.read()
@@ -349,7 +282,7 @@ async def _answer_client(
         return
     try:
         upstream = await _open_upstream(proxy.net, check.host, check.reach)
-    except _NotPublic:
+    except _OutOfReach:
         await _answer(writer, FORBIDDEN)
         proxy.reporter.report(token, client_address, check.host)
         return
@@ -361,8 +294,6 @@ async def _answer_client(
 
 
 async def _read_request_line(reader: asyncio.StreamReader, timeout: timedelta) -> str:
-    """The first line of the request head the client sends within ``timeout``; empty when it
-    sends none, or one longer than :data:`MAX_HEAD`, in time."""
     try:
         async with asyncio.timeout(timeout.total_seconds()):
             head = await reader.readuntil(b"\r\n\r\n")
@@ -372,31 +303,20 @@ async def _read_request_line(reader: asyncio.StreamReader, timeout: timedelta) -
 
 
 async def _answer(writer: asyncio.StreamWriter, answer: bytes) -> None:
-    """Send the client ``answer``."""
     writer.write(answer)
     await writer.drain()
 
 
 async def _open_upstream(net: ProxyNet, host: str, reach: AddressReach) -> Streams:
-    """A connection to ``host`` on ``net``'s port, through ``net``, to the first of its
-    addresses that takes it, within ``net``'s timeout for each step.
-
-    Raises ``_NotPublic`` when any address it resolves to isn't one ``reach`` allows, and
-    ``OSError`` or ``TimeoutError`` when it can't be resolved or reached.
-    """
     timeout = net.connect_timeout.total_seconds()
     async with asyncio.timeout(timeout):
         addresses = await net.resolve(host)
     if not addresses or not all(is_reachable_address(address, reach) for address in addresses):
-        raise _NotPublic(host)
+        raise _OutOfReach(host)
     return await _connect_first(net, addresses)
 
 
 async def _connect_first(net: ProxyNet, addresses: Sequence[str]) -> Streams:
-    """A connection through ``net`` to the first of ``addresses`` that takes one in time.
-
-    Raises the last address's ``OSError`` or ``TimeoutError`` when none does.
-    """
     for address in addresses[:-1]:
         with contextlib.suppress(OSError, TimeoutError):
             return await _connect(net, address)
@@ -404,17 +324,11 @@ async def _connect_first(net: ProxyNet, addresses: Sequence[str]) -> Streams:
 
 
 async def _connect(net: ProxyNet, address: str) -> Streams:
-    """A connection through ``net`` to ``address``, within its timeout.
-
-    Raises ``OSError`` or ``TimeoutError`` when it can't be made in time.
-    """
     async with asyncio.timeout(net.connect_timeout.total_seconds()):
         return await net.connect(address, net.port)
 
 
 async def _carry_both_ways(client: Streams, upstream: Streams, idle: timedelta) -> None:
-    """Pipe bytes between ``client`` and ``upstream`` both ways until either side closes, or
-    neither sends anything for ``idle``, then close the upstream."""
     activity = _Activity(idle)
     try:
         await run_unless(
@@ -427,26 +341,20 @@ async def _carry_both_ways(client: Streams, upstream: Streams, idle: timedelta) 
 
 
 class _Activity:
-    """When a pipe last carried bytes either way, which ends it once that's ``idle`` ago."""
-
     def __init__(self, idle: timedelta) -> None:
         self._idle = idle.total_seconds()
         self._last = time.monotonic()
 
     def touch(self) -> None:
-        """Note bytes carried now."""
         self._last = time.monotonic()
 
     def measure_left(self) -> float:
-        """The seconds the pipe has left before it's idle too long."""
         return self._idle - (time.monotonic() - self._last)
 
 
 async def _pump(
     source: asyncio.StreamReader, sink: asyncio.StreamWriter, activity: _Activity
 ) -> None:
-    """Carry what ``source`` sends to ``sink``, noting it on ``activity``, until ``source``
-    closes, either breaks, or the pipe is idle too long."""
     with contextlib.suppress(OSError):
         while (remaining := activity.measure_left()) > 0:
             try:
