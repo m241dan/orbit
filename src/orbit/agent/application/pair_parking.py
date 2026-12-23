@@ -1,7 +1,3 @@
-"""A workspace's work lane as a side of its pairs sees it: where its paired tasks' verified work
-parks until their pairs pass their integration checks, the place each side takes in a check's
-pod, and the fixes and landings its pairs ask of it."""
-
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -21,11 +17,6 @@ from orbit.protocol import CODER
 
 @dataclass(frozen=True)
 class PodParts:
-    """What a workspace's side takes its place in an integration pod with: its ``tree``, whose
-    copies check its parked work out, the ``images`` its steps run from, its ``seat`` at the
-    check slots, what writes a contract's files and gives their directory
-    (``write_contract``), and the ``run_step`` that runs a step in a container."""
-
     tree: CoderTree
     images: StepImages
     seat: CheckSeat
@@ -34,10 +25,6 @@ class PodParts:
 
 
 class PairParking:
-    """The work ``lane`` of the workspace ``workspace_id`` as a side of its pairs, taking its
-    place in their pods with ``parts``, if it can, and running its coder's lane with ``kick``
-    as it's given a fix."""
-
     def __init__(
         self,
         workspace_id: str,
@@ -51,16 +38,14 @@ class PairParking:
         self._kick = kick
 
     def is_parked(self, task_id: str) -> bool:
-        """Whether task ``task_id``'s work is parked."""
         return self._lane.is_parked(task_id)
 
     @asynccontextmanager
     async def enter_pod_side(self, task_id: str, contract: Contract) -> AsyncIterator[PodSide]:
-        """Task ``task_id``'s place in its pair's pod, bound by ``contract``, for the block: its
-        check slot and container's memory held, and its slice's digest, its parked work, or the
-        base once it landed, copied out of the tree and dropped after it. Raises
-        :class:`IntegrationRefused` when the workspace runs no steps in containers, its habitat
-        isn't proven, or the contract's files or the copy can't be made."""
+        """Task ``task_id``'s place in its pair's pod for the block, its check slot, container's
+        memory and copy of its work held until the block ends. Raises :class:`IntegrationRefused`
+        when the workspace runs no steps in containers, its habitat isn't proven, or the
+        contract's files or the copy can't be made."""
         parts = self._parts
         image = None if parts is None else parts.images.choose_image()
         site = None if parts is None else parts.images.site
@@ -74,9 +59,6 @@ class PairParking:
     async def _enter_copy(
         self, parts: PodParts, task_id: str, contract: Contract
     ) -> AsyncIterator[tuple[str, str]]:
-        """A copy of task ``task_id``'s parked work, or of the base once it landed, and the
-        directory of ``contract``'s files, for the block, the copy dropped after it. Raises
-        :class:`IntegrationRefused` when either can't be made."""
         tree = parts.tree
         try:
             directory = await parts.write_contract(contract)
@@ -92,8 +74,6 @@ class PairParking:
     def _place(
         self, parts: PodParts, site: ContainerSite, image: DigestSteps, made: tuple[str, str]
     ) -> PodSide:
-        """The side's place in the pod, its container from ``image``'s digest at ``site``, the
-        copy and contract directory ``made`` mounted."""
         checkout, directory = made
         run = StepRun(
             self._workspace_id, site.run.orbit_id, site.run.memory, test_access=site.test_access
@@ -103,15 +83,12 @@ class PairParking:
         return PodSide(self._workspace_id, site.run.runtime, spec, checkout, parts.run_step)
 
     async def rebase(self, task_id: str) -> Rebase:
-        """Move task ``task_id``'s parked work onto the base if it moved."""
         return await self._lane.rebase_parked(task_id)
 
     async def land(self, task_id: str) -> str | None:
-        """Land task ``task_id``'s parked work; returns why it didn't."""
+        """Land task ``task_id``'s parked work, returning why it didn't, or none once it did."""
         return await self._lane.land_parked(task_id)
 
     async def queue_fix(self, task_id: str, prompt: str) -> None:
-        """Queue a fix of task ``task_id``'s parked work, and run the coder's lane if it starts
-        by itself."""
         await self._lane.queue_pair_fix(task_id, prompt)
         self._kick(CODER)

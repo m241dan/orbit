@@ -1,8 +1,3 @@
-"""Purging a workspace, as ``orbit db forget`` and a server removing a workspace with ``purge``
-both do: deleting everything orbit keeps of it, its checkouts and mirror included, and, for a
-clone orbit made, its directory, unless another orbit holds it or that would lose work its
-remote, or the main repository, doesn't have."""
-
 from orbit.agent.application.cleanups import clean_up
 from orbit.agent.application.ports import HabitatRuntime, WorkspaceDeletion, WorkspacePurging
 from orbit.agent.domain.purging import Purged, PurgeRefused, check_purgeable, word_unregistered
@@ -11,11 +6,9 @@ from orbit.protocol import BUSY
 
 
 async def purge(purging: WorkspacePurging, key: str) -> Purged:
-    """What purging the workspace whose path or id is ``key`` deleted: found, held, checked for
-    what it would lose, stopped and deleted through ``purging``. Raises
+    """What purging the workspace whose path or id is ``key`` deleted. Raises
     :class:`PurgeRefused`, having deleted nothing, as ``invalid`` if none is registered so or
-    deleting its clone or the coder's checkout would lose work, and as ``busy`` if another
-    orbit holds it; what ``purging`` raises if it fails."""
+    purging would lose work, and as ``busy`` if another orbit holds it."""
     workspace = await purging.find(key)
     if workspace is None:
         raise PurgeRefused(word_unregistered(key))
@@ -30,12 +23,9 @@ async def purge(purging: WorkspacePurging, key: str) -> Purged:
 async def erase(
     deletion: WorkspaceDeletion, workspace: RegisteredWorkspace, runtime: HabitatRuntime | None
 ) -> Purged:
-    """What deleting what orbit keeps of ``workspace`` through ``deletion`` deleted: its files
-    first, its fallback files, session locks, uploads, if it's a clone orbit made, its
-    directory, never a directory orbit didn't clone into, and its checkouts and mirror, then its
-    records, so a failure partway leaves it registered for purging again, and last, if habitats
-    are on, every image of it ``runtime`` keeps and then its run network, a failure of either
-    recorded on the span current rather than raised."""
+    """What deleting what orbit keeps of ``workspace`` deleted: its records go after its files, so
+    a failure partway leaves it registered for purging again, and a failure removing its images
+    or network is recorded on the span current rather than raised."""
     files = await deletion.remove_fallback_files(workspace)
     await deletion.remove_session_locks(workspace.id)
     uploads = await deletion.remove_uploads(workspace.path)
@@ -52,6 +42,4 @@ async def erase(
 
 
 async def _remove_images(runtime: HabitatRuntime, workspace_id: str) -> None:
-    """Remove every image ``runtime`` keeps of the workspace ``workspace_id``, but those a
-    container uses."""
     await runtime.remove_images(workspace_id, frozenset())

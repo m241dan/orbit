@@ -1,6 +1,3 @@
-"""The planner's seat in a session, or another conversational role's: its current conversation,
-those a switch or reset retired, the lane its turns run in, and the turns waiting for it."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
@@ -57,12 +54,10 @@ ROLE_KEPT = "Kept the planner's role, as the config is invalid"
 
 
 def busy_reset(role: str) -> str:
-    """Why the conversation of the conversational role ``role`` can't be reset as it answers."""
     return f"The {role} is answering; press ctrl+x to stop it first."
 
 
 def nothing_to_reset(role: str) -> str:
-    """Why the conversational role ``role`` has nothing to reset before its first turn."""
     return f"The {role} has no conversation to reset."
 
 
@@ -70,12 +65,10 @@ PLANNER_BUSY_RESET = busy_reset(PLANNER)
 NOTHING_TO_RESET = nothing_to_reset(PLANNER)
 
 
-def _unplaced(position: int) -> None:
-    """Note nothing of a waiting turn's place."""
+def _unplaced(position: int) -> None: ...
 
 
-async def _unanswered(reason: TurnEndReason, reply: str, why: str | None) -> None:
-    """Do nothing with a turn's reply."""
+async def _unanswered(reason: TurnEndReason, reply: str, why: str | None) -> None: ...
 
 
 class Attach(Protocol):
@@ -87,14 +80,10 @@ class Attach(Protocol):
         they can't be taken or stored, having stored nothing."""
         ...
 
-    async def discard(self) -> None:
-        """Remove the files :meth:`store` stored."""
-        ...
+    async def discard(self) -> None: ...
 
 
 class _NoFiles:
-    """What stores nothing, for a message without files."""
-
     async def store(self) -> tuple[AttachedPath, ...]:
         return ()
 
@@ -103,32 +92,19 @@ class _NoFiles:
 
 
 NO_FILES: Attach = _NoFiles()
-"""What attaches nothing, for a message without files."""
 
 
 def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
-    """What makes ``span``, already started, current for a waiting turn."""
     return lambda: nullcontext(span)
 
 
 TurnSource = Literal["message", "consultation", "replies", "carry_on"]
-"""What a turn answers: a ``message`` the user sent, a ``consultation`` asked of the seat's role,
-the ``replies`` it was delivered, or orbit's asking it to ``carry_on`` a turn a usage limit or an
-outage cut off."""
 
-_REPORTED: frozenset[TurnSource] = frozenset({"message", "replies", "carry_on"})
-"""What the turns whose ends the seat tells its session answer."""
+_REPORTED_SOURCES: frozenset[TurnSource] = frozenset({"message", "replies", "carry_on"})
 
 
 @dataclass(frozen=True)
 class WaitingTurn:
-    """A turn waiting in a seat's line: on ``text`` with ``settings``, run under the span
-    ``opened`` makes current, telling ``answered`` how it ended, its reply and why it gave none,
-    if it didn't, under that span still, and ``placed`` its place in line: 1 once it runs next,
-    or runs. When ``root``, the turn's span starts its own trace instead, linked to each of
-    ``links``. Its ``source`` says what it answers, and ``attached`` names the files stored for
-    it."""
-
     text: str
     settings: Settings
     opened: Callable[[], AbstractContextManager[Span]]
@@ -142,14 +118,6 @@ class WaitingTurn:
 
 @dataclass(frozen=True)
 class SeatHooks:
-    """What the seat asks of its session: to ``save`` it, to mark it ``use``d, the ``step_names``
-    verifying tasks now, to ``check`` it, refusing a turn by raising :class:`Refused` while it's
-    halted, the ``tracing`` its turns are traced by, the ``settings`` of each role, which the turns
-    it didn't ask for run with, the ``timer`` its consultations held for approval are timed by,
-    whether it's ``halted``, which keeps the turns waiting from starting, and what it does as each
-    turn answering a message or the replies delivered, or carrying on a turn that was cut off, has
-    ``ended``, once saved."""
-
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
     step_names: Callable[[], tuple[str, ...]]
@@ -161,14 +129,13 @@ class SeatHooks:
     timer: Timer = field(default_factory=Timer)
 
 
-def _unwatched(lane: BusyLane) -> None:
-    """Note nothing of a lane freed."""
+def _unwatched(lane: BusyLane) -> None: ...
 
 
 class SeatLanes:
     """The turn slots of the seats' lanes, posting through ``post``: one for each lane, shared
-    by every seat whose turns run in it, so a lane runs one turn at a time; ``freed`` is told
-    each lane that's free again."""
+    by every seat in it, so a lane runs one turn at a time; ``freed`` is told each lane that's
+    free again."""
 
     def __init__(
         self, post: Callable[[Event], None], freed: Callable[[BusyLane], None] = _unwatched
@@ -178,7 +145,6 @@ class SeatLanes:
         self._slots: dict[BusyLane, TurnSlot] = {}
 
     def slot(self, lane: BusyLane) -> TurnSlot:
-        """Lane ``lane``'s turn slot, made when first asked for."""
         if lane not in self._slots:
             slot = TurnSlot(lane, f"The {lane} lane is busy.", self._post)
             slot.freed = partial(self._freed, lane)
@@ -188,11 +154,6 @@ class SeatLanes:
 
 @dataclass(frozen=True)
 class SeatParts:
-    """What a seat works with: the ``desk`` running the session's agents, the
-    ``tasks`` its role proposes into, the ``events`` it publishes into, the ``hooks`` it asks
-    its session by, and the ``lanes`` whose slots it shares with the other seats; without, its
-    lane's slot is its own; and how its role ``consult``s others, if it can."""
-
     desk: AgentDesk
     tasks: Tasks
     events: EventSink
@@ -202,14 +163,12 @@ class SeatParts:
 
 
 class PlannerSeat:
-    """The planner of a session with the ``parts``' desk's agents (none without a planner role
-    or while it's disabled), proposing into their tasks and publishing into their
-    events. Given another conversational ``role``, it's that role's seat, its turns in that
-    role's lane, as the planner's are in its role's, or in ``planner`` without one, one at a
-    time with those of the other seats in the lane. A conversation opened from another runtime
-    than its role runs on isn't carried on: it refuses the planner's turns until a reset. Turns
-    it didn't ask for, such as consultations, wait in its line, as do the messages sent while
-    one runs or waits; the messages delivered to it wait for one turn after the line."""
+    """The seat of the planner, or of another conversational ``role``, working with ``parts``;
+    its turns run one at a time with the other seats' in its lane.
+
+    Turns it didn't ask for, and messages sent while one runs or waits, wait in its line; the
+    messages delivered to it wait for one turn after the line.
+    """
 
     def __init__(self, parts: SeatParts, role: str = PLANNER) -> None:
         self._desk = parts.desk
@@ -237,44 +196,34 @@ class PlannerSeat:
 
     @property
     def lane(self) -> BusyLane:
-        """The lane the seat's turns run in."""
         return self._lane
 
     @property
     def disabled(self) -> bool:
-        """Whether the seat's role is disabled, which refuses its work."""
         role = self._role()
         return role is not None and not role.enabled
 
     @property
     def moved(self) -> str | None:
-        """Why the seat can't take turns until a reset: its conversation opened is from another
-        runtime than its role's; none otherwise."""
         if self._stale_conversation is None or self._planner is None:
             return None
         return self._moved(self._stale_conversation, self._planner.runtime).message
 
     @property
     def running(self) -> bool:
-        """Whether the planner is answering."""
         return self._turn is not None and not self._turn.done()
 
     @property
     def carrying_on(self) -> bool:
-        """Whether a turn carrying on one a usage limit or an outage cut off waits in the
-        seat's line or runs."""
         running = self.running and self._turn_source == "carry_on"
         return running or any(turn.source == "carry_on" for turn in self._line)
 
     @property
     def turn(self) -> asyncio.Task[object] | None:
-        """The planner's current or last turn; none before the first."""
         return self._turn
 
     @property
     def conversation(self) -> SavedConversation | None:
-        """The planner's conversation, to save, with the runtime it runs on; without a planner,
-        or while the one opened is from another runtime than its role's, the one opened."""
         if self._planner is None or self._stale_conversation is not None:
             return self._kept_conversation
         handle = self._planner.conversation_id
@@ -284,14 +233,10 @@ class PlannerSeat:
 
     @property
     def notes(self) -> tuple[str, ...]:
-        """What the planner is still to hear, to save; without a planner, the notes opened."""
         return self._planner.notes if self._planner else self._kept_notes.notes
 
     @property
     def depth_notes(self) -> DepthNotes:
-        """What the planner has heard of its depth, to save; without a planner, or while the
-        conversation opened is from another runtime than its role's, what it had heard as the
-        session opened."""
         if self._planner is None or self._stale_conversation is not None:
             return self._kept_notes.depth
         return self._planner.depth_notes
@@ -306,39 +251,32 @@ class PlannerSeat:
         return chat
 
     def _role(self) -> Role | None:
-        """The seat's role; none without that role."""
         return self._desk.agents.roles.get(self._name)
 
     def _absent(self) -> Refused:
-        """The refusal of the seat's work while it has no planner: its role is disabled, or
-        there's no such role."""
         message = disabled_note(self._name) if self.disabled else NO_PLANNER_MESSAGE
         return Refused(NOT_CONFIGURED, message)
 
     def tell(self, note: str) -> None:
-        """Have the planner, if there is one, hear ``note`` ahead of its next prompt."""
         if self._planner is not None:
             self._planner.tell(note)
 
     def change_depth(self, depth: PlannerDepth) -> None:
-        """Have the planner, if there is one, hear with its next prompt that it asks at
-        ``depth`` now, as :meth:`PlannerChat.change_depth` says."""
         if self._planner is not None:
             self._planner.change_depth(depth)
 
     @property
     def has_conversation(self) -> bool:
-        """Whether there's a conversation a reset would end: the planner's, or one opened from
-        another runtime than its role's."""
         return self._planner is not None and self._has_conversation(self._planner)
 
     async def submit(self, text: str, settings: Settings, attach: Attach = NO_FILES) -> None:
-        """Start a turn of the planner's conversation on ``text`` with ``settings``, in its
-        own lane, traced as a child of the span current, the command's asking for it, naming the
-        files ``attach`` stores; refused without a planner, while the conversation opened is
-        from another runtime than its role's, while a role in its lane answers, naming that
-        role, once saving the session halted it, or as ``attach`` refuses, freeing the
-        prompt. A refusal after the files are stored has ``attach`` remove them."""
+        """Start a turn of the planner's conversation on ``text`` with ``settings``, naming the
+        files ``attach`` stores, or put it in the seat's line.
+
+        Raises :class:`Refused` without a planner, while the conversation opened is from another
+        runtime than its role's, while its lane is busy, once the session is halted, or as
+        ``attach`` refuses, freeing the prompt and having ``attach`` remove the files stored.
+        """
         await self._ready()
         self._hooks.use()
         await self._hooks.save()
@@ -353,8 +291,6 @@ class PlannerSeat:
     async def _take(
         self, text: str, settings: Settings, attached: tuple[AttachedPath, ...]
     ) -> None:
-        """Start the turn :meth:`submit` asks for, naming the files ``attached``, or put it in
-        the seat's line; refused as :meth:`submit` says once the files are stored."""
         planner = await self._ready()
         parent = current_span()
         turn = WaitingTurn(text, settings, _under(parent), source="message", attached=attached)
@@ -366,7 +302,6 @@ class PlannerSeat:
         self._turn_waited, self._turn_source = False, turn.source
 
     async def _attach(self, attach: Attach) -> tuple[AttachedPath, ...]:
-        """The paths of the files ``attach`` stores, freeing the prompt as it refuses them."""
         try:
             return await attach.store()
         except Refused:
@@ -374,8 +309,6 @@ class PlannerSeat:
             raise
 
     async def _ready(self) -> PlannerChat:
-        """The planner, to take a turn; refused, freeing the prompt, without one, or while the
-        conversation opened is from another runtime than its role's."""
         planner = self._planner
         if planner is None:
             refusal = self._absent()
@@ -388,38 +321,28 @@ class PlannerSeat:
 
     @property
     def settings(self) -> Settings:
-        """The settings of the seat's role, which the turns it didn't ask for run with."""
         return self._hooks.settings(self._name)
 
     def _waiting(self) -> bool:
-        """Whether a message waits its turn: the seat has turns or messages waiting, or the
-        turn running waited in its line."""
         return bool(self._line or self._unheard_messages) or (self.running and self._turn_waited)
 
     def wait(self, turn: WaitingTurn) -> None:
-        """Put ``turn`` at the end of the seat's line, starting it at once if nothing is ahead
-        and the seat's lane is free."""
         self._line.append(turn)
         self.advance()
         self._place()
 
     def carry_on(self, note: str) -> None:
-        """Have the seat's role hear ``note``, asking it to carry on a turn a usage limit or an
-        outage cut off, in a turn at the end of its line, with its role's settings, as
-        :meth:`wait` starts it."""
         self.wait(WaitingTurn(note, self.settings, _under(current_span()), source="carry_on"))
 
     def deliver(self, message: str, cause: Span | None) -> None:
         """Have the seat's role hear ``message`` in a turn after those in its line, with every
-        other message delivered meanwhile, starting it at once if the seat's lane is free; the
-        turn's span starts its own trace, linked to ``cause``, if given, and the others'."""
+        other message delivered meanwhile."""
         self._unheard_messages.append((message, cause))
         self.advance()
 
     def advance(self) -> None:
-        """Start the seat's next waiting turn, if it has one and its lane is free: the first in
-        its line, else one hearing every message delivered; none while the session is halted,
-        until it's advanced again as the halt lifts."""
+        """Start the seat's next waiting turn, if it has one and its lane is free; none starts
+        while the session is halted, until it's advanced again as the halt lifts."""
         planner = self._planner
         if planner is None or self._kept_waiting():
             return
@@ -433,9 +356,6 @@ class PlannerSeat:
         self._place()
 
     def _kept_waiting(self) -> bool:
-        """Whether the turns waiting are kept from starting: they're held as turns stop, the
-        conversation opened is from another runtime than its role's, the seat's lane is busy,
-        or the session is halted."""
         return (
             self._holding_turns
             or self._stale_conversation is not None
@@ -449,13 +369,9 @@ class PlannerSeat:
         self._holding_turns = True
 
     def drop_waiting(self) -> None:
-        """Forget the turns and messages waiting, as turns stop, and start those waiting from
-        now on again."""
         self._line, self._unheard_messages, self._holding_turns = [], [], False
 
     def _next(self) -> WaitingTurn | None:
-        """The next waiting turn, taken from the line, or made of the messages delivered; none
-        if nothing waits."""
         if self._line:
             return self._line.pop(0)
         if not self._unheard_messages:
@@ -467,42 +383,30 @@ class PlannerSeat:
         return WaitingTurn(text, self.settings, opened, links=causes, root=True, source="replies")
 
     def _place(self) -> None:
-        """Tell each turn in the line its place: after the turn running, if one is."""
         ahead = 1 if self.running else 0
         for position, turn in enumerate(self._line, start=1 + ahead):
             turn.placed(position)
 
     async def _answer_waiting(self, planner: PlannerChat, turn: WaitingTurn) -> TurnEndReason:
-        """``planner``'s ``turn`` that waited in the line, under its span, telling it how it
-        ended, what it answered and why it didn't, if it didn't."""
         with turn.opened() as parent:
             reason = await self._answer(planner, turn, parent)
             await turn.answered(reason, planner.reply, planner.interruption(reason))
         return reason
 
     async def _free_prompt(self) -> None:
-        """Free the prompt of a frontend that marked the seat's lane busy as it sent a message
-        refused, unless another seat's turn holds the lane."""
         if not self._turns.running:
             await self._events.put(BusyChanged(busy=False, lane=self.lane))
 
     def _moved(self, stale: SavedConversation, runtime: str) -> Refused:
-        """The refusal of the seat's turns while the conversation opened, ``stale``, is from
-        another runtime than ``runtime``, the one its role runs on."""
         return Refused(INVALID, runtime_changed_message(self._name, stale.runtime, runtime))
 
     async def _answer(self, planner: PlannerChat, turn: WaitingTurn, parent: Span) -> TurnEndReason:
-        """``planner``'s ``turn``, in its span, a child of ``parent``, or, for a root turn,
-        starting its own trace linked to each of its links, saving the session after it, as its
-        conversation may have changed, then telling the session that a turn answering a message or
-        the replies delivered, or carrying on one cut off, ended. A turn refused, or cancelled
-        before it runs, starts no span."""
         with self._hooks.tracing.turn(
             parent, planner.model(turn.settings), turn.links, root=turn.root
         ):
             reason = await planner.answer(turn.text, turn.settings, turn.attached)
         await self._hooks.save()
-        if turn.source in _REPORTED:
+        if turn.source in _REPORTED_SOURCES:
             stop = planner.find_stop(reason)
             ended = EndedTurn(
                 self._name,
@@ -517,7 +421,6 @@ class PlannerSeat:
         return reason
 
     def cancel(self) -> None:
-        """Cancel the planner's turn, if it runs, leaving another seat's in its lane."""
         if self.running:
             self._turns.cancel()
 
@@ -525,9 +428,7 @@ class PlannerSeat:
         self, conversation: SavedConversation | None, notes: PlannerNotes = NO_PLANNER_NOTES
     ) -> None:
         """Have a new planner, carrying on ``conversation`` if there is one and still to hear
-        ``notes``; the old one is closed by :meth:`close_retired`, once the switch is done. A
-        conversation from another runtime than its role's is kept, to save, but not carried
-        on."""
+        ``notes``; the old one is closed by :meth:`close_retired`, once the switch is done."""
         if self._planner is not None:
             self._planners_to_close.append(self._planner)
         self._planner = self._chat()
@@ -539,9 +440,6 @@ class PlannerSeat:
     def _carry_on(
         self, planner: PlannerChat, conversation: SavedConversation | None, notes: PlannerNotes
     ) -> None:
-        """Have ``planner`` carry on ``conversation``, if there is one, unless it's from another
-        runtime than its role's, and hear ``notes``; without one, a fresh conversation hears
-        its depth from its instructions, not from a note of a change to it."""
         if runtime_changed(conversation, planner.runtime):
             self._stale_conversation = conversation
         if conversation is not None and self._stale_conversation is None:
@@ -553,18 +451,15 @@ class PlannerSeat:
             planner.tell(note)
 
     async def close_retired(self) -> None:
-        """Close the planners retired by leaving a session or by a reset, the last retired
-        first, each even if closing one before it fails, as :func:`close_all` does; then those
-        retired while they closed, round by round until none are left."""
+        """Close the planners retired, the last retired first, each even if closing one before
+        it fails; then those retired while they closed, until none are left."""
         retired, self._planners_to_close = self._planners_to_close, []
         if retired:
             await close_all([*(planner.close for planner in reversed(retired)), self.close_retired])
 
     async def reset(self) -> None:
-        """Drop the turns waiting to carry on the planner's conversation, then end it, or drop
-        the one opened from another runtime than its role's, re-reading its role, then start the
-        others waiting; refused while it answers, and noted when it has no conversation yet.
-        Another role's seat keeps its role."""
+        """End the planner's conversation, dropping the turns waiting to carry it on, then start
+        the others waiting. Raises :class:`Refused` without a planner or while it answers."""
         if self._planner is None:
             raise self._absent()
         if self.running:
@@ -582,23 +477,14 @@ class PlannerSeat:
             self._place()
 
     def drop_carry_ons(self) -> bool:
-        """Drop the turns waiting to carry on a turn that was cut off, keeping the others waiting
-        in order, as the conversation ends or another turn takes over their job; returns whether
-        there were any."""
         line = self._line
         self._line = [turn for turn in line if turn.source != "carry_on"]
         return len(self._line) < len(line)
 
     def _has_conversation(self, planner: PlannerChat) -> bool:
-        """Whether there's a conversation to reset: ``planner``'s, or one opened from another
-        runtime than its role's."""
         return planner.started or self._stale_conversation is not None
 
     async def _reread_role(self, desk: AgentDesk) -> None:
-        """Have the planner's role as the project's config says now, if this is its seat; an
-        invalid config, a role on a runtime with no launcher in this session, or one whose
-        model the models agents launch with don't resolve, keeps the role it has, saying
-        why."""
         read = desk.agents.planner_role
         if self._name != PLANNER:
             return
@@ -611,19 +497,15 @@ class PlannerSeat:
             desk.use_role(PLANNER, role)
 
     async def stop_turn(self) -> None:
-        """Cancel the planner's turn, if it runs, and wait for it to end."""
         if self.running:
             await self._turns.close()
 
     async def close(self) -> None:
-        """End the current planner's conversation, at the session's end."""
         if self._planner is not None:
             await self._planner.close()
 
 
 def _unusable(desk: AgentDesk, role: Role) -> str | None:
-    """Why the planner can't take ``role`` in this session: its runtime has no launcher, or the
-    models agents launch with, read at startup, don't resolve its model; none if it can."""
     if role.runtime not in desk.agents.launchers:
         return not_running(role.runtime)
     try:
