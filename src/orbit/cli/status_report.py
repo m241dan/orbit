@@ -1,6 +1,3 @@
-"""What ``orbit status`` reports of a running control plane, from what it answers, and how it's
-printed: as text, or as one JSON object."""
-
 from datetime import tzinfo
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -34,12 +31,6 @@ class _Report(BaseModel):
 
 
 class SessionStatus(_Report):
-    """The session ``name``d, by its ``id``: whether it's its workspace's ``active`` one, its
-    ``state``, whether its run is ``waiting_for_coder``, at ``coder_position`` in line if that's
-    known, and, while its run is paused, when it starts again, ``paused_until``, why,
-    ``paused_for``, on which runtime, ``paused_runtime``, and, while it waits for the habitat,
-    what the habitat is to gain, ``paused_needs``."""
-
     id: str
     name: str
     active: bool
@@ -53,9 +44,6 @@ class SessionStatus(_Report):
 
 
 class WorkspaceStatus(_Report):
-    """The workspace ``id``, shown as ``label``, at ``path`` on the server's host if it has one,
-    and its ``sessions``."""
-
     id: str
     label: str
     path: str | None
@@ -63,9 +51,6 @@ class WorkspaceStatus(_Report):
 
 
 class AgentStatus(_Report):
-    """Agent ``agent_id``, running in the ``role`` on task ``task_id``, in the session
-    ``session`` of the workspace ``workspace``, shown as ``workspace_label``."""
-
     workspace: str
     workspace_label: str
     session: str
@@ -75,25 +60,17 @@ class AgentStatus(_Report):
 
 
 class Spend(_Report):
-    """What turns cost: their ``tokens``, of every kind, dollars, ``cost_usd``, and
-    ``credits``."""
-
     tokens: int
     cost_usd: float
     credits: float
 
 
 class UsageStatus(_Report):
-    """What turns cost in every workspace, ``today`` and over the ``lifetime``."""
-
     today: Spend
     lifetime: Spend
 
 
 class StatusReport(_Report):
-    """What the control plane at ``url``, orbit ``server_version``, is doing: the ``workspaces``
-    it serves, the ``agents`` running, by workspace, role and task, and the ``usage``."""
-
     url: str
     server_version: str
     workspaces: tuple[WorkspaceStatus, ...]
@@ -104,8 +81,6 @@ class StatusReport(_Report):
 def status_report(
     welcome: Welcome, catalog: Catalog, agents: AgentsChanged, totals: UsageTotals, url: str
 ) -> StatusReport:
-    """What the control plane at ``url`` is doing, as its ``welcome``, ``catalog``, ``agents``
-    and usage ``totals`` say."""
     labels = {entry.id: entry.label for entry in catalog.workspaces}
     running = sorted((_agent(ref, labels) for ref in agents.agents), key=_agent_order)
     return StatusReport(
@@ -118,13 +93,11 @@ def status_report(
 
 
 def _workspace(entry: WorkspaceEntry) -> WorkspaceStatus:
-    """The workspace ``entry`` lists, with its sessions."""
     sessions = tuple(_session(summary) for summary in entry.sessions)
     return WorkspaceStatus(id=entry.id, label=entry.label, path=entry.path, sessions=sessions)
 
 
 def _session(summary: SessionSummary) -> SessionStatus:
-    """The session ``summary`` shows."""
     wait = find_coder_wait(summary.activity)
     return SessionStatus(
         id=summary.id,
@@ -141,8 +114,6 @@ def _session(summary: SessionSummary) -> SessionStatus:
 
 
 def _agent(ref: AgentRef, labels: dict[str, str]) -> AgentStatus:
-    """The agent ``ref`` names, its workspace shown by its label in ``labels``, or by its id if
-    it has none there."""
     return AgentStatus(
         workspace=ref.workspace,
         workspace_label=labels.get(ref.workspace, ref.workspace),
@@ -154,23 +125,18 @@ def _agent(ref: AgentRef, labels: dict[str, str]) -> AgentStatus:
 
 
 def _agent_order(agent: AgentStatus) -> tuple[str, str, str]:
-    """Where ``agent`` goes among those running: by workspace, role and task."""
     return agent.workspace_label, agent.role, agent.task_id
 
 
 def _spend(usage: Usage) -> Spend:
-    """The tokens and cost of ``usage``."""
     return Spend(tokens=usage.tokens, cost_usd=usage.cost_usd, credits=usage.credits)
 
 
 def status_json(report: StatusReport) -> str:
-    """``report`` as one JSON object."""
     return report.model_dump_json(indent=2)
 
 
 def status_text(report: StatusReport, zone: tzinfo | None = None) -> str:
-    """``report`` as text: the server, then its workspaces with their sessions, the agents
-    running and the usage, with times in ``zone`` (the local one by default)."""
     workspaces = [line for each in report.workspaces for line in _workspace_lines(each, zone)]
     agents = [f"  {_agent_line(agent)}" for agent in report.agents]
     sections = [
@@ -183,21 +149,16 @@ def status_text(report: StatusReport, zone: tzinfo | None = None) -> str:
 
 
 def _section(title: str, lines: list[str]) -> list[str]:
-    """The section ``title``d holding ``lines``, or saying there's none."""
     return [title, *(lines or ["  none"])]
 
 
 def _workspace_lines(workspace: WorkspaceStatus, zone: tzinfo | None) -> list[str]:
-    """``workspace``, by its label and path, then its sessions, with times in ``zone``."""
     heading = workspace.label if workspace.path is None else f"{workspace.label}  {workspace.path}"
     sessions = [f"    {_session_line(session, zone)}" for session in workspace.sessions]
     return [f"  {heading}", *(sessions or ["    no sessions"])]
 
 
 def _session_line(session: SessionStatus, zone: tzinfo | None) -> str:
-    """``session``: its name, whether it's active, its state or its wait for a coder, and,
-    while its run is paused, until when, a time in ``zone``, or for what the habitat is to gain:
-    ``main · active · running``."""
     notes = [session.name, *([ACTIVE_NOTE] if session.active else [])]
     notes.append(
         word_coder_wait(session.coder_position) if session.waiting_for_coder else session.state
@@ -207,8 +168,6 @@ def _session_line(session: SessionStatus, zone: tzinfo | None) -> str:
 
 
 def _pause_words(session: SessionStatus, zone: tzinfo | None) -> str | None:
-    """What ``session`` says of its run while it's paused, until a time in ``zone``, or for
-    what the habitat is to gain; none while it isn't paused."""
     if session.paused_for == PAUSED_FOR_HABITAT:
         return word_habitat_pause(session.paused_needs)
     if session.paused_until is None:
@@ -217,18 +176,14 @@ def _pause_words(session: SessionStatus, zone: tzinfo | None) -> str | None:
 
 
 def _agent_line(agent: AgentStatus) -> str:
-    """``agent``, by its workspace, role and task: ``orbit · coder · task 3``."""
     return f"{agent.workspace_label} · {agent.role} · task {agent.task_id}"
 
 
 def _usage_lines(usage: UsageStatus) -> list[str]:
-    """What turns cost today and over the lifetime: ``today     1,200 tokens · $0.25``."""
     return [f"  today     {_spend_text(usage.today)}", f"  lifetime  {_spend_text(usage.lifetime)}"]
 
 
 def _spend_text(spend: Spend) -> str:
-    """``spend``'s tokens and cost: ``1,200 tokens · $0.25``, or with credits, ``1,200 tokens ·
-    $0.25 · 0.62 credits``, or just ``2.00 credits`` for credits with no tokens."""
     cost = word_cost(Usage(cost_usd=spend.cost_usd, credits=spend.credits))
     if spend.credits and not spend.tokens:
         return cost

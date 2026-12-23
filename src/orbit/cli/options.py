@@ -1,5 +1,3 @@
-"""The options the CLI's commands share."""
-
 from pathlib import Path
 from typing import Annotated
 
@@ -66,7 +64,6 @@ ConfigDirOption = Annotated[
 
 
 CLAUDE_ALIASES = ", ".join(read_package_models()[CLAUDE])
-"""The aliases of Claude's models orbit ships, as ``--model`` lists them."""
 
 ModelOption = Annotated[
     str | None,
@@ -226,7 +223,6 @@ SERVE_FLAGS = (
     "usage",
     "profile",
 )
-"""The chat flags that configure the control plane, which a connected chat doesn't run."""
 
 
 HostOption = Annotated[

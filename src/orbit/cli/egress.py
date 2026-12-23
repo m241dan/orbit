@@ -1,6 +1,3 @@
-"""orbit egress: the runner's gateway, relaying the runs' MCP requests on to orbit serve and
-proxying their HTTPS to the hosts their run network may reach."""
-
 import asyncio
 import contextlib
 import socket
@@ -58,8 +55,6 @@ AllowFileOption = Annotated[
 
 @dataclass(frozen=True)
 class _Listening:
-    """The address ``listen`` names, given as ``given``."""
-
     listen: Listen
     given: str
 
@@ -88,19 +83,11 @@ def start_egress(
 
 
 def _parse_listening(option: str, given: str, port: str) -> _Listening:
-    """The address ``given`` as ``option`` names, whose example takes ``port``.
-
-    Exits with status 2 if it isn't one.
-    """
     wanted = f"HOST:PORT, such as 0.0.0.0:{port}"
     return _Listening(_parse_option(option, given, parse_listen, wanted), given)
 
 
 def _parse_option[T](option: str, given: str, parse: Callable[[str], T], wanted: str) -> T:
-    """What ``parse`` makes of ``given``, the value of ``option``.
-
-    Exits with status 2, saying it takes ``wanted``, if ``parse`` refuses it.
-    """
     try:
         return parse(given)
     except ValueError:
@@ -111,11 +98,6 @@ def _parse_option[T](option: str, given: str, parse: Callable[[str], T], wanted:
 def _serve(
     relay: _Listening, upstream: Upstream, proxy: _Listening | None, allow_file: Path
 ) -> None:
-    """Relay from ``relay`` to ``upstream``, and proxy on ``proxy``, if given, as
-    ``allow_file`` allows, saying on stdout where once listening, until Ctrl+C.
-
-    Exits with status 2 if it can't listen on either.
-    """
     relayed = _open(relay)
     try:
         proxied = None if proxy is None else _open(proxy)
@@ -130,11 +112,6 @@ def _serve(
 
 
 def _open(listening: _Listening) -> socket.socket:
-    """A socket bound to ``listening``'s address.
-
-    Exits with status 2 if it can't be bound.
-    """
-
     def describe_unlistenable(error: OSError) -> str:
         return f"Can't listen on {listening.given}: {error.strerror or error}"
 

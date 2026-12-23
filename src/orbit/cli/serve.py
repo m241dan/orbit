@@ -1,5 +1,3 @@
-"""orbit serve: the control plane on its own, for frontends to connect to."""
-
 import asyncio
 import logging
 import os
@@ -144,8 +142,6 @@ def serve(
 
 
 def _default_user_config(config_dir: Path) -> None:
-    """Write the user reference config to the user config in ``config_dir`` if there's none,
-    saying so; if it can't, warn and go on with the defaults."""
     try:
         path = create_user_config(config_dir)
     except OSError as exc:
@@ -162,33 +158,19 @@ def _default_user_config(config_dir: Path) -> None:
 
 
 def _added(text: str) -> Added:
-    """The workspace ``--add`` names with ``text``: a URL, to clone, or else the directory at
-    its path.
-
-    Exits with status 2 if it's a path that doesn't exist or isn't a directory.
-    """
     return text if looks_like_url(text) else resolve_workspace(Path(text))
 
 
 def _browsing(settings: ServerSettings) -> Browsing:
-    """How frontends browse this host: from the account's home, unless confined to the
-    browsable root ``settings`` give."""
     return Browsing(DirectoryLister(), str(Path.home()), settings.browse_root)
 
 
 def _clone_dir(settings: ServerSettings, state: Path) -> Path:
-    """Where repositories added by URL are cloned: ``clone_dir`` in ``settings``, else
-    ``workspaces`` in the ``state`` directory."""
     return Path(settings.clone_dir) if settings.clone_dir else state / "workspaces"
 
 
 @contextmanager
 def _sole_serve(state: Path) -> Iterator[None]:
-    """Hold the serve lock on the ``state`` directory through the block, as the one ``orbit
-    serve`` running on it.
-
-    Exits with status 2 if another is running on it, or the lock can't be taken.
-    """
     lock = ServeLock(state)
     with exit_on(OSError, message=lambda exc: f"Can't take the serve lock {lock.path}: {exc}"):
         taken = lock.take()
@@ -200,11 +182,6 @@ def _sole_serve(state: Path) -> Iterator[None]:
 
 
 def _refuse_second(state: Path, taken: bool) -> None:
-    """Exit with status 2 if an ``orbit serve`` is already running on the ``state``
-    directory, naming it: one its run file names, or, if this hasn't ``taken`` the serve lock,
-    one that holds it, before its run file is written. A run file naming this process is stale,
-    left by a serve that didn't stop cleanly whose pid this one now has, as pid 1 in a
-    container always does."""
     running = running_server(state)
     if running is not None and running.pid != os.getpid():
         where = f"at {running.url} (pid {running.pid})"
@@ -221,10 +198,6 @@ def _refuse_second(state: Path, taken: bool) -> None:
 def _banner(
     workspaces: Sequence[ServedWorkspace], token_file: TokenFile, settings: ServerSettings
 ) -> Callable[[str], str]:
-    """What gives the line ``orbit serve`` prints once listening at a URL, listing the
-    ``workspaces`` it serves, each as its owner, or read-only while another orbit owns it, or
-    saying it serves none yet, and what frontends show it: where ``token_file`` is, or under
-    mutual TLS the client CA in ``settings``."""
     if settings.mutual:
         shown = f"a client certificate {settings.client_ca} signed"
     else:
@@ -239,7 +212,6 @@ def _banner(
 
 
 def _standing(workspace: ServedWorkspace) -> str:
-    """How ``orbit serve`` serves ``workspace``: as its owner, or read-only, naming the owner."""
     owner = workspace.owner
     if owner is None:
         return f"{workspace.root} as its owner"
@@ -247,11 +219,6 @@ def _standing(workspace: ServedWorkspace) -> str:
 
 
 def _serve_until_stopped(parts: _ServeParts, profile: Path | None, user_config: Path) -> None:
-    """Serve as ``parts`` say, profiled into ``profile`` if given, until stopped.
-
-    Exits with status 2 if the server can't listen, naming the user config in
-    ``user_config`` that sets its port.
-    """
     config_file = user_config / USER_CONFIG_FILE
 
     def unable(failed: ListenFailed) -> str:
@@ -265,17 +232,10 @@ def _serve_until_stopped(parts: _ServeParts, profile: Path | None, user_config: 
 
 
 def _absolute(path: Path | None) -> Path | None:
-    """``path`` with ``~`` expanded, taken from the directory ``orbit serve`` started in if
-    relative; ``None`` if not given."""
     return path.expanduser().resolve() if path else None
 
 
 def _server_settings(config_dir: Path, given: Mapping[str, object]) -> ServerSettings:
-    """The server settings in the user config in ``config_dir``, with the ``given`` ones that
-    aren't ``None`` over them, after warning of what they serve with.
-
-    Exits with status 2 if the file or a flag is invalid, or the server can't serve as they say.
-    """
     read = read_configured(lambda: read_server(config_dir))
     settings = read_configured(lambda: read.with_flags(given))
     with exit_on(TlsError):
@@ -285,9 +245,6 @@ def _server_settings(config_dir: Path, given: Mapping[str, object]) -> ServerSet
 
 
 def _local_tls(settings: ServerSettings, root: Path) -> LocalTls | None:
-    """How a frontend on this machine reaches the server ``settings`` serve with TLS, relative
-    paths taken from ``root``, the directory it started in; ``None`` for plaintext, or, with a
-    warning saying why, when it can't find it on its own."""
     if not settings.secure:
         return None
     try:
@@ -298,12 +255,6 @@ def _local_tls(settings: ServerSettings, root: Path) -> LocalTls | None:
 
 
 def _frontend_token(token_file: TokenFile, settings: ServerSettings) -> Callable[[], str]:
-    """What gives the token frontends show the server ``settings`` serve, from ``token_file``,
-    made if there's none; under mutual TLS, which ignores any token, an empty one, leaving the
-    file alone.
-
-    Exits with status 2 if the token file is needed and can't be used.
-    """
     if not settings.uses_token:
         return _no_token
     _token(token_file)
@@ -311,23 +262,15 @@ def _frontend_token(token_file: TokenFile, settings: ServerSettings) -> Callable
 
 
 def _no_token() -> str:
-    """No token, for a server under mutual TLS, where none is asked for."""
     return ""
 
 
 def _token(token_file: TokenFile) -> str:
-    """The token in ``token_file``, made if there's none.
-
-    Exits with status 2 if it can't be used.
-    """
     with exit_on(TokenError):
         return token_file.token()
 
 
 def _current_token(token_file: TokenFile) -> Callable[[], str]:
-    """What gives the token in ``token_file`` as it is now, empty with a warning if it can't be
-    used, so that it admits no one."""
-
     def current() -> str:
         try:
             return token_file.token()
@@ -339,9 +282,6 @@ def _current_token(token_file: TokenFile) -> Callable[[], str]:
 
 
 def _current_revoked(config_dir: Path, first: Collection[str]) -> Callable[[], Collection[str]]:
-    """What gives the revoked fingerprints in the user config in ``config_dir`` as it is now,
-    ``first`` those it started with; while it's invalid, a warning and those last read, so a
-    fingerprint revoked stays revoked."""
     last = [first]
 
     def current() -> Collection[str]:
@@ -356,14 +296,6 @@ def _current_revoked(config_dir: Path, first: Collection[str]) -> Callable[[], C
 
 @dataclass(frozen=True)
 class _ServeParts:
-    """What ``orbit serve`` serves: the control plane ``build`` makes, each workspace's most
-    recently active saved session opened and its background work started, on the server
-    ``settings`` say, to frontends showing the token ``token`` gives as they connect, or under
-    mutual TLS a certificate not among those ``revoked`` gives then, saying where it is in
-    ``run_file`` while it listens, and how frontends here reach it over TLS, ``local``, the
-    ``banner`` it prints once listening, given the server's URL, and the workspaces ``served``,
-    whose locks name the server's URL while they're held."""
-
     build: Callable[[], ControlPlane]
     settings: ServerSettings
     token: Callable[[], str]
@@ -375,12 +307,6 @@ class _ServeParts:
 
 
 async def _served(parts: _ServeParts, profile: Path | None) -> None:
-    """Serve as ``parts`` say, profiled into ``profile`` if given, until the first ctrl+c or
-    SIGTERM, then stop.
-
-    Raises :class:`ListenFailed` if the server can't listen, and exits with status 2 if a store
-    fails as a workspace's latest session opens.
-    """
     with profiled(profile, "serve") if profile else nullcontext():
         plane = parts.build()
         plane.cap_coders(parts.settings.max_coders)
@@ -401,18 +327,12 @@ async def _served(parts: _ServeParts, profile: Path | None) -> None:
         await _until_stopped(plane, server, parts, url)
 
 
-async def _nothing() -> None:
-    """Do nothing, for a server stopped before its control plane is closed."""
+async def _nothing() -> None: ...
 
 
 async def _until_stopped(
     plane: ControlPlane, server: ControlPlaneServer, parts: _ServeParts, url: str
 ) -> None:
-    """Serve ``plane`` on ``server``, listening at ``url``, until the first ctrl+c or
-    SIGTERM, then stop it, removing the run file it wrote.
-
-    Exits with status 2 if the run file or a workspace lock can't be written.
-    """
     stopping = asyncio.Event()
     _on_signals(stopping)
     written: RunFile | None = None
@@ -431,8 +351,6 @@ async def _until_stopped(
 async def _stop_serving(
     plane: ControlPlane, server: ControlPlaneServer, written: RunFile | None
 ) -> None:
-    """Stop ``server``, closing ``plane``, then remove the run file ``written``, if any: one
-    that couldn't be written may not be removable either."""
     try:
         await server.stop(plane.close)
     finally:
@@ -441,26 +359,16 @@ async def _stop_serving(
 
 
 def _write_run_file(run_file: RunFile, url: str, local: LocalTls | None) -> None:
-    """Say in ``run_file`` that this process is serving at ``url``, reached from this machine
-    as ``local`` says, in place of a stale one.
-
-    Exits with status 2 if it can't.
-    """
     with exit_on(OSError, message=lambda exc: f"Can't write the run file {run_file.path}: {exc}"):
         run_file.write(url, os.getpid(), local)
 
 
 def _announce(lock: WorkspaceLock, url: str) -> None:
-    """Say in ``lock`` that its owner is serving at ``url``.
-
-    Exits with status 2 if it can't.
-    """
     with exit_on(OSError, message=lambda exc: f"Can't write the workspace lock {lock.path}: {exc}"):
         lock.announce(url)
 
 
 def _on_signals(stopping: asyncio.Event) -> None:
-    """Have the first ctrl+c or SIGTERM set ``stopping``, and a second ctrl+c exit at once."""
     loop = asyncio.get_running_loop()
 
     def first() -> None:
@@ -472,5 +380,4 @@ def _on_signals(stopping: asyncio.Event) -> None:
 
 
 def _exit_now() -> None:
-    """Exit at once, as a second ctrl+c asks, without stopping anything."""
     os._exit(130)

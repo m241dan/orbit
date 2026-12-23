@@ -1,6 +1,3 @@
-"""orbit overview: the project's overview written by the orbit running here, or by one run here
-for it."""
-
 import asyncio
 import logging
 import os
@@ -38,7 +35,6 @@ from orbit.headless.overview_run import Connection, OverviewRun, write_overview
 from orbit.protocol import BUNDLE_INDEX, CommandEnvelope, EventEnvelope, Link, has_bundle
 
 CLIENT = f"orbit-overview {__version__}"
-"""What ``orbit overview`` greets a control plane as."""
 
 NoBundleOption = Annotated[
     bool,
@@ -99,8 +95,6 @@ def update(
 
 
 def _is_bundled(root: Path) -> bool:
-    """Whether the workspace at ``root`` has a docs bundle, as :func:`has_bundle` says of the
-    files git tracks there, or, outside git, whether its index is on disk."""
     tracked = list_tracked_files(str(root))
     if tracked is None:
         return (root / BUNDLE_INDEX).is_file()
@@ -110,12 +104,6 @@ def _is_bundled(root: Path) -> bool:
 def _write_handed_off(
     ctx: typer.Context, found: Discovered, config_dir: Path, root: Path, bundling: Bundling
 ) -> Outcome:
-    """How writing the overview of the workspace at ``root``, handed to the orbit ``found``
-    running here, joined with what the config directory ``config_dir`` holds, ended.
-
-    Exits with status 1, sending nothing, if ``bundling`` wants the docs bundle bootstrapped
-    first.
-    """
     refusal = refuse_handing(bundling)
     if refusal is not None:
         typer.echo(refusal, err=True)
@@ -125,12 +113,9 @@ def _write_handed_off(
 
 
 def find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
-    """The orbit serve running on the ``state`` directory, as :func:`discover_control_plane` finds
-    it, shown what the config directory ``config_dir`` holds; none if there's none.
-
-    Exits with status 2 if the token, the user config, the CA or the client certificate can't be
-    used, the control plane turns the token away, or refuses the handshake.
-    """
+    """The orbit serve running on the ``state`` directory; none if there's none. Exits with status 2
+    if the token, the user config, the CA or the client certificate can't be used, the control plane
+    turns the token away, or refuses the handshake."""
     given = ClientFiles()
     refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
     with (
@@ -141,12 +126,6 @@ def find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
 
 
 def _run_here(directories: Directories, bundling: Bundling) -> Outcome:
-    """How writing the overview with orbit run here, over the workspace in ``directories``, in a
-    new session named overview, ended, the docs bundle bootstrapped first as ``bundling`` says.
-
-    Exits with status 2 if the workspace can't be opened, and with status 1 if no runner
-    answers.
-    """
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     flags = Backend(
         model=None,
@@ -164,18 +143,12 @@ def _run_here(directories: Directories, bundling: Bundling) -> Outcome:
 
 
 class _Closing(Connection, Protocol):
-    """A connection to a control plane, closed once done with."""
-
     async def close(self) -> None: ...
 
 
 async def _write_through(
     connection: _Closing, link: Link | None, root: Path, start: RunStart, bundling: Bundling
 ) -> Outcome:
-    """How writing the overview of the workspace at ``root`` through ``connection``, told how its
-    ``link`` to a control plane in another process stands, if it has one, starting the run its
-    task waits in as ``start`` says and bootstrapping the docs bundle first as ``bundling`` says,
-    ended, its lines printed; Ctrl+C interrupts it, and the connection is closed after."""
     interrupted = asyncio.Event()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGINT, interrupted.set)

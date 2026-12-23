@@ -1,5 +1,3 @@
-"""orbit web: the web app, its WebSockets relayed to a control plane it joins."""
-
 import asyncio
 import contextlib
 import os
@@ -44,10 +42,8 @@ from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_
 from orbit.web.rules import parse_listen
 
 BUILT_ASSETS = Path(orbit.web.__file__).parent / "assets"
-"""Where the web app's build puts the assets orbit web serves by default."""
 
 NO_SERVE = "No orbit serve is running here; start one, or pass --connect or --remote."
-"""What orbit web says when it was given no control plane to join and finds none here."""
 
 
 def start_web(
@@ -85,10 +81,6 @@ def start_web(
 
 
 def _parse_listen_option(listen: str) -> tuple[str, int]:
-    """The host and port --listen, ``listen``, names.
-
-    Exits with status 2 if it names no host and port.
-    """
     try:
         return parse_listen(listen)
     except ValueError:
@@ -97,10 +89,6 @@ def _parse_listen_option(listen: str) -> tuple[str, int]:
 
 
 def _check_built_assets(assets: Path) -> Path:
-    """The directory ``assets``, holding the built web app.
-
-    Exits with status 2 if it holds no ``index.html``.
-    """
     if not (assets / "index.html").is_file():
         typer.echo(
             f"The web app isn't built in {assets}: run npm --prefix web ci and npm --prefix web"
@@ -112,12 +100,6 @@ def _check_built_assets(assets: Path) -> Path:
 
 
 def _discover_or_exit(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
-    """The control plane running on the ``state`` directory, shown the files ``given``.
-
-    Exits with status 2 if there's none, the token, the user config, the CA or the client
-    certificate can't be used, the control plane turns the token away, or refuses the
-    handshake.
-    """
     refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
     with (
         exit_on(TokenRejected, message=lambda _: refused),
@@ -131,22 +113,10 @@ def _discover_or_exit(state: Path, given: ClientFiles, config_dir: Path) -> Disc
 
 
 def _build_opener(url: str, joining: Joining) -> UpstreamOpener:
-    """The opener of WebSockets to the control plane at ``url``, shown the token or client
-    certificate ``joining`` gives, verified by the CA it gives, if any.
-
-    Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
-    client certificate can't be read.
-    """
     return open_upstream_for(url, joining.token_file, check_joining(url, joining))
 
 
 def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:
-    """Serve the web app as ``config`` says, opening upstreams with ``opener``, saying on stdout
-    where once listening, until Ctrl+C.
-
-    Exits with status 2 if it can't listen on ``listen``.
-    """
-
     def announce(served: str) -> None:
         typer.echo(f"orbit web serving {served} for {config.url}")
 

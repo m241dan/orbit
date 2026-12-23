@@ -1,6 +1,3 @@
-"""orbit config show: the configuration orbit resolves for a workspace, each value with the
-layer it came from, or with --skills its skill map."""
-
 import os
 from pathlib import Path
 
@@ -36,7 +33,6 @@ from orbit.cli.telemetry import load_telemetry_settings
 from orbit.telemetry import TelemetrySettings
 
 SKILLS_ALONE = "--skills shows the whole map; it takes no key or --full."
-"""Why ``--skills`` with a key or ``--full`` is refused."""
 
 
 def show(
@@ -84,29 +80,17 @@ def show(
 
 
 def _refuse_with_skills(key: str | None, full: bool) -> None:
-    """Exit with status 2 if ``key`` or ``full`` is given with --skills, which shows the whole
-    map."""
     if key is not None or full:
         typer.echo(SKILLS_ALONE, err=True)
         raise typer.Exit(2)
 
 
 def _show_skills(root: Path, config_dir: Path, as_json: bool) -> None:
-    """Print the skill map of the workspace at ``root``, over the user config in
-    ``config_dir``, as a table, or with ``as_json`` as one JSON object.
-
-    Exits with status 2 if the configuration is invalid.
-    """
     skills = read_configured(lambda: skill_map(read_config(str(root), config_dir)))
     typer.echo(skill_map_json(skills) if as_json else skill_map_text(skills))
 
 
 def _report(root: Path, config_dir: Path) -> ConfigReport:
-    """The configuration in effect in the workspace at ``root``, over the user config in
-    ``config_dir``, each setting with the layer it came from.
-
-    Raises :class:`ConfigError`, naming the file, if one is invalid.
-    """
     sources = read_config_sources(str(root), config_dir)
     tables = {
         "storage": read_storage(config_dir),

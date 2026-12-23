@@ -1,7 +1,3 @@
-"""Writing the project's overview through a control plane, as ``orbit overview`` does: firing the
-overview trigger in the session it views, saying each step of the writer's task as it goes, and
-ending as it ends, or stopping it on the user's Ctrl+C."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -25,8 +21,8 @@ from orbit.protocol import CommandEnvelope, EventEnvelope, Link, NotConnected, P
 
 
 class Connection(Protocol):
-    """The port ``orbit overview`` talks to a control plane through: it takes commands, each in
-    its envelope, and streams events."""
+    """The port a headless job talks to a control plane through: it takes commands, each in its
+    envelope, and streams events; ``send`` raises :class:`NotConnected` while the link is down."""
 
     async def send(self, envelope: CommandEnvelope, /) -> None: ...
 
@@ -35,12 +31,6 @@ class Connection(Protocol):
 
 @dataclass(frozen=True)
 class OverviewRun:
-    """How ``orbit overview`` runs: on the workspace at ``repository``, starting the run its task
-    waits in as ``start`` says, greeting the control plane as ``client``, printing each line with
-    ``say``, interrupted once ``interrupted`` is set, told how its connection's ``link`` stands,
-    if it has one, to a control plane in another process, and bootstrapping the docs bundle
-    first as ``bundling`` says."""
-
     repository: str
     start: RunStart
     client: str
@@ -51,9 +41,8 @@ class OverviewRun:
 
 
 async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
-    """How writing the overview through ``connection``, as ``run`` says, ended, its lines said as
-    it went, the last saying how it ended; a command that can't be sent, as the link is down,
-    fails it."""
+    """How writing the overview through ``connection`` ended; a command that can't be sent, as the
+    link is down, fails it."""
     items: asyncio.Queue[Item] = asyncio.Queue()
     if run.link is not None:
         run.link.watch(items.put_nowait)
@@ -74,9 +63,6 @@ async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
 async def _follow_items(
     connection: Connection, run: OverviewRun, items: asyncio.Queue[Item]
 ) -> Outcome:
-    """How following what comes in ``items`` ended, as the overview's domain rules decide, from
-    greeting the control plane on, carrying out each decision through ``connection`` and saying
-    its lines as ``run`` says."""
     step = begin(run.repository, run.start, run.client, run.bundling)
     await _carry_out(connection, run.say, step)
     while step.outcome is None:
@@ -86,8 +72,6 @@ async def _follow_items(
 
 
 async def _carry_out(connection: Connection, say: Callable[[str], None], step: Next) -> None:
-    """Say ``step``'s lines with ``say``, then send its commands through ``connection``, in
-    order."""
     for line in step.lines:
         say(line)
     for command in step.commands:
@@ -107,6 +91,5 @@ async def pump_events(connection: Connection, put: Callable[[EventEnvelope | Non
 
 
 async def _pass_interrupt(interrupted: asyncio.Event, items: asyncio.Queue[Item]) -> None:
-    """Put the user's Ctrl+C in ``items`` once ``interrupted`` is set."""
     await interrupted.wait()
     items.put_nowait(Interrupt())

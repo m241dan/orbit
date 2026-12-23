@@ -1,5 +1,3 @@
-"""The commands that make the certificates orbit serves TLS and mutual TLS with."""
-
 import os
 import socket
 from datetime import UTC, datetime
@@ -249,7 +247,6 @@ def list_certificates(config_dir: ConfigDirOption = None) -> None:
 
 
 def _word_client_refusal(refusal: ClientRefusal, name: str) -> str:
-    """What's said when the certificate of the client ``name`` is refused for ``refusal``."""
     match refusal:
         case ClientExists():
             return CLIENT_EXISTS.format(name=name)
@@ -264,14 +261,11 @@ def _word_client_refusal(refusal: ClientRefusal, name: str) -> str:
 
 
 def _say_moved(old: Path | None) -> None:
-    """Say the old files were moved to ``old``, if they were moved."""
     if old is not None:
         typer.echo(f"Moved the old files to {old}.")
 
 
 def _init_note(certs: CertsDir, issued: Issued, config: Path) -> str:
-    """What's said once ``certs`` holds the new CA and server certificate ``issued``: the
-    files, and the lines of ``config`` that serve mutual TLS with them."""
     files = "".join(f"\n  {path}" for path in issued.files)
     server = suggest_mtls_settings(str(certs.server), str(certs.server_key), str(certs.ca))
     table = tomlkit.dumps({"server": server})
@@ -285,7 +279,6 @@ def _init_note(certs: CertsDir, issued: Issued, config: Path) -> str:
 
 
 def _server_note(issued: Issued) -> str:
-    """What's said once the new server certificate ``issued`` is written."""
     files = "".join(f"\n  {path}" for path in issued.files)
     return (
         f"Wrote a server certificate for {join_in_words(issued.names)}:{files}\n\n"
@@ -294,8 +287,6 @@ def _server_note(issued: Issued) -> str:
 
 
 def _client_note(certs: CertsDir, issued: Issued, bundle: Path | None) -> str:
-    """What's said once ``certs`` holds the new client certificate ``issued``, and it's bundled
-    in ``bundle`` if that's given."""
     [name] = issued.names
     files = "".join(f"\n  {path}" for path in issued.files)
     wrote = (
@@ -311,8 +302,6 @@ def _client_note(certs: CertsDir, issued: Issued, bundle: Path | None) -> str:
 
 
 def _bundle_note(certs: CertsDir, name: str, bundle: Path) -> str:
-    """What's said of the bundle ``bundle`` of the client ``name`` once it's written: how to
-    use it on the client."""
     directory = bundle_directory(name)
     return (
         f"Bundled them with {certs.ca} and a {REMOTE_FILE} naming them in {bundle}, readable by"

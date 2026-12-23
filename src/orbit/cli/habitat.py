@@ -1,7 +1,3 @@
-"""The ``orbit habitat`` commands: saying the habitat of each workspace the running orbit serve
-serves, building one there, following its build until it's proven or broken, and confirming the
-change awaiting the owner there."""
-
 import asyncio
 import os
 from collections.abc import Awaitable
@@ -30,7 +26,6 @@ from orbit.protocol import Link
 
 NEEDS_SERVE = "orbit habitat needs a running orbit serve; start one with orbit serve."
 CLIENT = f"orbit-habitat {__version__}"
-"""What ``orbit habitat`` greets a control plane as."""
 
 StatusWorkspaceArgument = Annotated[
     str | None,
@@ -62,8 +57,6 @@ ConfirmWorkspaceArgument = Annotated[
 
 
 class _Joined(Connection, Link, Protocol):
-    """A connection to a control plane in another process, closed once done with."""
-
     async def close(self) -> None: ...
 
 
@@ -147,19 +140,11 @@ def confirm(
 
 
 def _name_workspace(workspace: str) -> str:
-    """The workspace ``workspace`` names: the top level of the project at it, if it's a
-    directory here, else ``workspace`` as given, an id."""
     path = Path(workspace)
     return str(resolve_workspace(path)) if path.expanduser().is_dir() else workspace
 
 
 def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:
-    """The connection to the orbit serve running on the ``state`` directory, joined with the
-    flags in ``ctx`` and what the config directory ``config_dir`` holds.
-
-    Exits with status 1 if none is running, and 2 if it can't be joined, as
-    :func:`find_running_orbit` and :func:`joined_client` say.
-    """
     user_config = resolve_config_dir(config_dir, os.environ)
     found = find_running_orbit(resolve_state_dir(state, os.environ), user_config)
     if found is None:
@@ -168,7 +153,6 @@ def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _J
 
 
 async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
-    """What ``asking`` gives, with ``client`` closed after."""
     try:
         return await asking
     finally:
@@ -176,6 +160,5 @@ async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
 
 
 def _fail(message: str) -> NoReturn:
-    """Print ``message`` and exit with status 1."""
     typer.echo(message, err=True)
     raise typer.Exit(1)

@@ -1,7 +1,3 @@
-"""The workspaces ``orbit serve`` serves: those added with ``--add``, by their paths or cloned
-from their URLs, and those flagged served by an earlier run, each opened with its lock held
-while it's served."""
-
 import asyncio
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
@@ -50,12 +46,6 @@ def _workspaces(
     runtime: HabitatRuntime,
     clone_dir: Path,
 ) -> ServedWorkspaces:
-    """The workspaces ``orbit serve`` serves from the ``store``, each configured over the
-    ``user`` config, with its host made as ``flags`` ask, its processes starting in
-    ``runtime``'s containers, keeping its sessions as the ``user``
-    config says, and its lock held until it's removed or ``stack`` closes, those added by URL
-    cloned into ``clone_dir`` and, unless they're kept, removed when ``stack`` closes, and
-    those purged removed from the habitat runtime too."""
     make = build_maker(flags, user, runtime, pick_session=False)
     configuring = Configuring(user.directory, worktree=True, runtime=flags.runtime)
     cloner = Cloner(clone_dir)
@@ -66,15 +56,10 @@ def _workspaces(
 
 
 type Added = Path | str
-"""A workspace added with ``--add``: the directory it's at, or the URL it's cloned from."""
 
 
 @dataclass(frozen=True)
 class _Serving:
-    """What ``orbit serve`` serves: what ``build``s its control plane, letting frontends browse
-    as it's given, the ``workspaces`` it starts serving, and what's ``served`` as frontends add
-    and remove workspaces."""
-
     build: Callable[[Browsing], ControlPlane]
     workspaces: tuple[ServedWorkspace, ...]
     served: ServedWorkspaces
@@ -84,22 +69,11 @@ class _Serving:
 def serve_workspaces(
     flags: Backend, added: Sequence[Added], state: Path, user_config: Path, clone_dir: Path
 ) -> Iterator[_Serving]:
-    """Run the block serving the ``added`` workspaces, those added by URL cloned first into
-    ``clone_dir`` and marked managed, flagged as served in the store in ``state`` once every one
-    is found to be servable, and those flagged before, with the backend ``flags`` ask for and
-    the user config in ``user_config``, holding each one's workspace lock if no other orbit
-    does, its run containers labelled with the id of the orbit keeping its state in ``state``,
-    which removes those its previous run left as it starts; yields what's served, then lets the
-    locks go and closes the store. A workspace
-    flagged before whose directory is gone, or that can't be served, is skipped, with a
-    warning.
-
-    Exits with status 2 if the store can't be opened or the workspaces flagged before can't be
-    read, a clone fails, or an ``added`` workspace can't be registered, locked, opened or
-    flagged, git has no identity for its repository with the coder committing there, or its
-    configuration is invalid, leaving each flagged as it was and removing the clones it made;
-    and with status 1, before any of that, if no runner answers, as :func:`check_runner` says.
-    """
+    """Run the block serving the ``added`` workspaces and those flagged before, holding each one's
+    workspace lock if no other orbit does; yields what's served, then lets the locks go and closes
+    the store. Exits with status 2 if an ``added`` workspace can't be cloned, registered, locked,
+    opened or flagged, leaving each flagged as it was and removing the clones it made, and first
+    with status 1 if no runner answers."""
     orbit_id = name_orbit("serve", str(state))
     user = load_user_config(user_config)
     runtime = build_habitat_runtime(user.habitats)
@@ -140,11 +114,6 @@ def serve_workspaces(
 def _added(
     source: ServedWorkspaces, added: Added
 ) -> tuple[ServedWorkspace, Callable[[], WorkspaceHost]]:
-    """The workspace ``added`` with ``--add``, at its directory or cloned from its URL by
-    ``source`` and marked managed, served by ``source``, not yet flagged served.
-
-    Exits with status 2 if the clone fails or it can't be served.
-    """
     if isinstance(added, Path):
         root, managed = added, False
     else:
@@ -154,10 +123,6 @@ def _added(
 
 
 def _cloned(source: ServedWorkspaces, url: str) -> Path:
-    """The directory ``source`` cloned the repository at ``url`` into, saying so.
-
-    Exits with status 2, with git's message, if the clone fails.
-    """
     typer.echo(f"Cloning {url}…")
     with exit_on(CloneFailed):
         root = Path(source.cloned(url))
@@ -168,12 +133,6 @@ def _cloned(source: ServedWorkspaces, url: str) -> Path:
 def _restore_earlier(
     source: ServedWorkspaces,
 ) -> list[tuple[ServedWorkspace, Callable[[], WorkspaceHost]]]:
-    """The workspaces flagged as served by an earlier run that ``source`` doesn't serve yet,
-    served by it once it has flagged those it serves, but for those that are gone or can't be
-    served, warning of each.
-
-    Exits with status 2 if the store fails as the flags are read or set.
-    """
     with exit_on(WorkspaceUnavailable):
         restored = source.flag_and_restore()
     for warning in restored.warnings:

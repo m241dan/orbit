@@ -1,7 +1,3 @@
-"""What ``orbit overview`` makes of bootstrapping the project's docs bundle before it writes the
-overview: the planner's one turn at the ``autonomous`` depth, its drafts accepted and run as
-ordinary tasks, the line it prints for each, and whether they all landed."""
-
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal, assert_never
@@ -39,38 +35,23 @@ from orbit.protocol import (
 from orbit.wording import counted, strip_controls
 
 Bundling = Literal["none", "beside", "convert"]
-"""Whether ``orbit overview`` bootstraps the docs bundle before writing the overview: not at all,
-``none``; building it beside the project's existing docs, ``beside``; or converting them into it,
-``convert``."""
 
 PLANNING = "Planning the docs bundle…"
-"""What says the planner is planning the docs bundle."""
 
 BESIDE = "Bootstrap this project's docs bundle; build it beside the existing docs."
 CONVERT = "Bootstrap this project's docs bundle; convert the existing docs into it."
-"""What ``orbit overview`` asks the planner, bootstrapping the bundle beside the existing docs or
-converting them."""
 
 NO_DRAFTS = "The planner proposed no bundle tasks: {message}"
-"""Why ``orbit overview`` failed when the planner's turn ended with no drafts proposed, its last
-message to fill in."""
 
 UNFINISHED_PLAN = "The planner's turn ended ({reason}) before it finished planning the bundle."
-"""Why ``orbit overview`` failed when the planner's turn ended uncompleted, such as on an error
-or at its step limit, the reason it ended to fill in."""
 
 TASK_REMOVED = "A bundle task was taken off the task list."
-"""Why bootstrapping failed when one of the bundle tasks left the task list before it ended."""
 
 _ASKS: Mapping[Bundling, str] = {"beside": BESIDE, "convert": CONVERT}
-"""What ``orbit overview`` asks the planner for each way of bootstrapping."""
 
 
 @dataclass(frozen=True)
 class Planning:
-    """The planner's bootstrap turn under way: the ids of the drafts on the list ``before`` it,
-    the planner's ``agent`` once known, and its ``last`` message so far."""
-
     before: frozenset[str]
     agent: str | None = None
     last: str = ""
@@ -78,9 +59,6 @@ class Planning:
 
 @dataclass(frozen=True)
 class Running:
-    """The bundle ``tasks``, by id in order, running: those said ``finished``, the ``merges`` of
-    their work by task id, and those whose work was ``held`` waiting for a merge hold to lift."""
-
     tasks: tuple[str, ...]
     finished: frozenset[str] = frozenset()
     merges: Mapping[str, TaskMerged] = field(default_factory=dict)
@@ -88,39 +66,29 @@ class Running:
 
 
 type Bootstrap = Planning | Running
-"""Where bootstrapping the docs bundle stands."""
 
 
 @dataclass(frozen=True)
 class Board:
-    """The task list of the session ``orbit overview`` views, its ``tasks`` by id in order, and
-    the ids of those whose work is ``waiting`` for a merge hold to lift."""
-
     tasks: Mapping[str, TaskState]
     waiting: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
 class Bootstrapped:
-    """Every bundle task finished, its work landed or written."""
+    pass
 
 
 @dataclass(frozen=True)
 class BundleFailed:
-    """Bootstrapping the docs bundle failed, as ``message`` says."""
-
     message: str
 
 
 type BundleEnd = Bootstrapped | BundleFailed
-"""How bootstrapping the docs bundle ended."""
 
 
 @dataclass(frozen=True)
 class BundleNext:
-    """What bootstrapping does next: where it stands from now on, ``bootstrap``, the ``commands``
-    it sends, the ``lines`` it prints and, once it ends, its ``end``."""
-
     bootstrap: Bootstrap
     commands: tuple[Command, ...] = ()
     lines: tuple[str, ...] = ()
@@ -128,13 +96,9 @@ class BundleNext:
 
 
 type _Settled = Literal["done", "unsettled"] | BundleFailed
-"""Where one bundle task stands: done, its work landed or written; still unsettled; or failed."""
 
 
 def start_bootstrap(bundling: Bundling, board: Board, planner: str | None) -> BundleNext:
-    """Bootstrapping the docs bundle as ``bundling`` says, with ``board`` as the task list stands
-    and ``planner``, the planner's agent, if one is open: set the planner's depth to
-    ``autonomous`` and ask it for the bundle."""
     before = frozenset(task.id for task in board.tasks.values() if task.status == "draft")
     commands = (
         SetPlannerDepth(depth="autonomous"),
@@ -144,8 +108,6 @@ def start_bootstrap(bundling: Bundling, board: Board, planner: str | None) -> Bu
 
 
 def take_bundle_event(bootstrap: Bootstrap, event: Event, board: Board) -> BundleNext:
-    """What bootstrapping at ``bootstrap`` does on ``event``, with ``board`` as the task list
-    stands."""
     if isinstance(bootstrap, Planning):
         return _take_planning(bootstrap, event, board)
     if isinstance(event, TaskMerged) and event.task_id in bootstrap.tasks:
@@ -155,8 +117,6 @@ def take_bundle_event(bootstrap: Bootstrap, event: Event, board: Board) -> Bundl
 
 
 def _take_planning(planning: Planning, event: Event, board: Board) -> BundleNext:
-    """What the planner's bootstrap turn at ``planning`` does on ``event``: notes the planner's
-    agent and its messages, and accepts its drafts and runs them once its turn ends."""
     match event:
         case AgentStarted():
             return BundleNext(_note_planner(planning, event))
@@ -167,22 +127,17 @@ def _take_planning(planning: Planning, event: Event, board: Board) -> BundleNext
 
 
 def _note_planner(planning: Planning, started: AgentStarted) -> Planning:
-    """``planning`` knowing the planner's agent, if ``started`` is it starting."""
     is_planner = (started.role, started.task_id) == (PLANNER, PLAN_TASK)
     return replace(planning, agent=started.agent_id) if is_planner else planning
 
 
 def _is_planner(planning: Planning, agent: str | None) -> bool:
-    """Whether ``agent`` is the planner's, as ``planning`` knows it."""
     return agent is not None and agent == planning.agent
 
 
 def _hear_planner(
     planning: Planning, event: AssistantMessage | TurnFinished, board: Board
 ) -> BundleNext:
-    """What the planner's bootstrap turn at ``planning`` does on the planner's ``event``: notes
-    its message, or, once its turn completes, runs its drafts as ``board`` has them; fails if
-    its turn ends uncompleted, its drafts unfinished."""
     if isinstance(event, AssistantMessage):
         return BundleNext(replace(planning, last=event.text))
     if event.reason != "completed":
@@ -191,8 +146,6 @@ def _hear_planner(
 
 
 def _run_drafts(planning: Planning, board: Board) -> BundleNext:
-    """Accept each draft the planner proposed in its turn, as ``planning`` and ``board`` have
-    them, then run them; fails, with the planner's last message, when it proposed none."""
     drafts = tuple(task.id for task in board.tasks.values() if _is_new_draft(planning, task))
     if not drafts:
         return BundleNext(planning, end=BundleFailed(NO_DRAFTS.format(message=planning.last)))
@@ -201,19 +154,15 @@ def _run_drafts(planning: Planning, board: Board) -> BundleNext:
 
 
 def _is_new_draft(planning: Planning, task: TaskState) -> bool:
-    """Whether ``task`` is a draft the planner proposed in the turn ``planning`` follows."""
     is_planners = task.status == "draft" and task.proposed_by == PLANNER
     return is_planners and task.id not in planning.before
 
 
 def _word_running(count: int) -> str:
-    """What says ``count`` bundle tasks run."""
     return f"Running {counted(count, 'bundle task')}…"
 
 
 def follow_bundle(bootstrap: Bootstrap, board: Board) -> BundleNext:
-    """What bootstrapping at ``bootstrap`` does as ``board`` stands now: say each bundle task
-    that finished, and end once all have, or once one failed."""
     if isinstance(bootstrap, Planning):
         return BundleNext(bootstrap)
     held = bootstrap.held | (board.waiting & frozenset(bootstrap.tasks))
@@ -227,8 +176,6 @@ def follow_bundle(bootstrap: Bootstrap, board: Board) -> BundleNext:
 
 
 def _say_settled(running: Running, board: Board, settled: Mapping[str, _Settled]) -> BundleNext:
-    """Bootstrapping at ``running`` saying each bundle task ``settled`` says is done, in order,
-    then ending once one failed, or once every one is done."""
     done = tuple(task_id for task_id, end in settled.items() if end == "done")
     lines = tuple(f"Done: {_title(board.tasks[task_id])}" for task_id in done)
     finished = replace(running, finished=running.finished | frozenset(done))
@@ -236,8 +183,6 @@ def _say_settled(running: Running, board: Board, settled: Mapping[str, _Settled]
 
 
 def _end_bundle(running: Running, settled: Iterable[_Settled]) -> BundleEnd | None:
-    """How bootstrapping at ``running`` ended, as its unfinished tasks ``settled``: failed as the
-    first failure says, done once every task is, or not yet."""
     failure = next((end for end in settled if isinstance(end, BundleFailed)), None)
     if failure is not None:
         return failure
@@ -245,9 +190,6 @@ def _end_bundle(running: Running, settled: Iterable[_Settled]) -> BundleEnd | No
 
 
 def _settle(running: Running, board: Board, task_id: str) -> _Settled:
-    """Where bundle task ``task_id`` stands at ``running``, with ``board`` as the list stands:
-    done once it completed and its work merged, or was written in place; failed if it ended
-    otherwise, its work didn't land, or it left the list."""
     task = board.tasks.get(task_id)
     if task is None:
         return BundleFailed(TASK_REMOVED)
@@ -259,9 +201,6 @@ def _settle(running: Running, board: Board, task_id: str) -> _Settled:
 
 
 def _settle_landing(running: Running, board: Board, task: TaskState) -> _Settled:
-    """Where the completed bundle ``task``'s work stands at ``running``: done once merged, or
-    written in place without waiting for a merge hold; unsettled while it waits; failed if it
-    didn't merge, or stopped waiting without merging."""
     landing = _land(running, board, task.id)
     match landing:
         case Merged() | InPlace():
@@ -275,42 +214,32 @@ def _settle_landing(running: Running, board: Board, task: TaskState) -> _Settled
 
 
 def _land(running: Running, board: Board, task_id: str) -> Landing:
-    """Where completed bundle task ``task_id``'s work stands at ``running``, with ``board`` as
-    the list stands."""
     waiting: Waiting = "waiting" if task_id in board.waiting else "not_waiting"
     held: Holding = "held" if task_id in running.held else "unheld"
     return settle_landing(running.merges.get(task_id), waiting, held)
 
 
 def _word_failure(task: TaskState) -> str:
-    """What says the bundle ``task`` ended without its work done, and why, if it says."""
     return word_ending(task, Subject(_name(task)))
 
 
 def _word_unlanded(task: TaskState, merge: TaskMerged | None) -> str:
-    """What says the bundle ``task``'s work didn't land, as ``merge`` says, or, with none, that
-    it stopped waiting on the merge hold."""
     if merge is None:
         return f"{_name(task)} stopped waiting on the merge hold without landing."
     return f"{_name(task)} didn't land: {merge.detail or merge.result}"
 
 
 def _name(task: TaskState) -> str:
-    """The bundle ``task``, named by its title."""
     return f'The bundle task "{_title(task)}"'
 
 
 def _title(task: TaskState) -> str:
-    """The title of ``task``: its prompt's first line, without control characters."""
     return strip_controls(extract_title(task.task.prompt) or task.id)
 
 
 def find_bundle_agent(
     bootstrap: Bootstrap, tasks: Iterable[TaskState], agents: Mapping[str, str]
 ) -> str | None:
-    """The agent working on bootstrapping at ``bootstrap``: the planner's, while it plans, else
-    the one in ``agents``, by task id, on the bundle task among ``tasks`` running; none if none
-    is known."""
     if isinstance(bootstrap, Planning):
         return bootstrap.agent
     working = (agents.get(task.id) for task in tasks if _is_working(bootstrap, task))
@@ -318,5 +247,4 @@ def find_bundle_agent(
 
 
 def _is_working(running: Running, task: TaskState) -> bool:
-    """Whether ``task`` is one of the bundle tasks ``running`` follows, and running."""
     return task.id in running.tasks and task.status in ACTIVE_STATUSES

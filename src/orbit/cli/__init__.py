@@ -1,5 +1,3 @@
-"""Command-line interface for orbit."""
-
 import typer
 
 from orbit.cli import (

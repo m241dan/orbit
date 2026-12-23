@@ -1,5 +1,3 @@
-"""The commands that look after orbit: its version, database and token."""
-
 import asyncio
 import os
 from pathlib import Path
@@ -48,7 +46,6 @@ def backup(
 
 
 async def _backed_up(state: Path, target: Path) -> None:
-    """Back up the database in ``state`` to ``target``, registering and importing nothing."""
     store = await SqliteStore.open_for_backup(state)
     try:
         await store.backup(target)
@@ -76,10 +73,6 @@ def forget(
 
 
 async def _forget(state: Path, key: str, runtime: HabitatRuntime | None) -> Purged:
-    """Purge the workspace whose path or id is ``key`` from the store in ``state``, and its
-    images from the habitat ``runtime``, if any, as :func:`forget_workspace` does. Raises
-    :class:`PurgeRefused` if there's none, a running ``orbit serve`` serves it, another orbit
-    holds its lock or purging it would lose work."""
     store = await SqliteStore.open(state)
     try:
         return await forget_workspace(store, key, runtime)
@@ -109,6 +102,5 @@ def ensure(config_dir: ConfigDirOption = None) -> None:
 
 
 def _word_ensured(outcome: TokenOutcome, path: Path) -> str:
-    """What's said once the token at ``path`` is ``outcome``: made or kept, never the token."""
     verb = "Made" if outcome is TokenOutcome.MADE else "Kept"
     return f"{verb} the token in {path}, the token frontends show orbit serve."

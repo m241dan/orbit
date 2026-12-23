@@ -1,7 +1,3 @@
-"""The ``orbit batch`` commands: writing a batch file's template, checking a batch file and its
-repository list on this machine, starting, stopping, resuming and deleting a batch on the running
-orbit serve, and saying how its batches stand, following one until it finishes if asked."""
-
 import asyncio
 import os
 from collections.abc import Awaitable, Mapping
@@ -83,7 +79,6 @@ BATCH_EXISTS = "{path} exists; give another file, or edit that one."
 NEEDS_SERVE = "orbit batch needs a running orbit serve; start one with orbit serve."
 FOLLOW_NEEDS_NAME = "Name the batch to follow: orbit batch status NAME --follow."
 CLIENT = f"orbit-batch {__version__}"
-"""What ``orbit batch`` greets a control plane as."""
 
 BatchFileArgument = Annotated[
     Path,
@@ -137,8 +132,6 @@ FollowOption = Annotated[
 
 
 class _Joined(Connection, Link, Protocol):
-    """A connection to a control plane in another process, closed once done with."""
-
     async def close(self) -> None: ...
 
 
@@ -284,8 +277,6 @@ def _change(
     config_dir: Path | None,
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
-    """Send ``command`` to the orbit serve running on the ``state`` directory, joined as
-    :func:`_join` says; exits with status 1, saying why, if it's refused or can't be sent."""
     client = _join(ctx, state, config_dir)
     outcome = asyncio.run(_close_after(client, change_batch(client, client, CLIENT, command)))
     if isinstance(outcome, Failed):
@@ -293,9 +284,6 @@ def _change(
 
 
 def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
-    """The batch the batch file ``file`` describes, checked with its repository list on this
-    machine, each problem printed on its own line, and the facts of the paths it names. Exits as
-    :func:`check` says if it can't be read or has errors."""
     spec = _read_spec(file)
     facts = {path: read_path_facts(path) for path in list_named_paths(spec)}
     problems = check_batch(spec, facts)
@@ -306,12 +294,6 @@ def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
 
 
 def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:
-    """The connection to the orbit serve running on the ``state`` directory, joined with the
-    flags in ``ctx`` and what the config directory ``config_dir`` holds.
-
-    Exits with status 1 if none is running, and 2 if it can't be joined, as
-    :func:`find_running_orbit` and :func:`joined_client` say.
-    """
     user_config = resolve_config_dir(config_dir, os.environ)
     found = find_running_orbit(resolve_state_dir(state, os.environ), user_config)
     if found is None:
@@ -322,9 +304,6 @@ def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _J
 def _follow_status(
     ctx: typer.Context, name: str | None, state: Path | None, config_dir: Path | None
 ) -> NoReturn:
-    """Say the batch ``name`` and follow it, as :func:`status` does with --follow, on the orbit
-    serve running on the ``state`` directory, joined as :func:`_join` says; exits with status 2
-    without ``name``."""
     if name is None:
         typer.echo(FOLLOW_NEEDS_NAME, err=True)
         raise typer.Exit(2)
@@ -333,9 +312,6 @@ def _follow_status(
 
 
 def _follow(client: _Joined, following: Awaitable[Finished | Failed]) -> NoReturn:
-    """Follow a batch with ``following``, closing ``client`` after, and exit: with status 0 once
-    it finishes, 1, saying why, if it can't be followed, and 130, saying the batch carries on,
-    when Ctrl+C stops it."""
     try:
         outcome = asyncio.run(_close_after(client, following))
     except KeyboardInterrupt:
@@ -347,7 +323,6 @@ def _follow(client: _Joined, following: Awaitable[Finished | Failed]) -> NoRetur
 
 
 async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
-    """What ``asking`` gives, with ``client`` closed after."""
     try:
         return await asking
     finally:
@@ -355,14 +330,11 @@ async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
 
 
 def _fail(message: str) -> NoReturn:
-    """Print ``message`` and exit with status 1."""
     typer.echo(message, err=True)
     raise typer.Exit(1)
 
 
 def _read_spec(file: Path) -> BatchSpec:
-    """The batch the batch file ``file`` describes, with its paths made absolute from the
-    working directory. Exits as :func:`check` says if it's refused."""
     spec = read_batch(str(file), os.getcwd(), _read_text, os.path.expanduser)
     if isinstance(spec, BatchFileError):
         _refuse(spec)
@@ -370,18 +342,14 @@ def _read_spec(file: Path) -> BatchSpec:
 
 
 def _read_text(file: str) -> str:
-    """The text of the file at ``file``."""
     return Path(file).read_text()
 
 
 def _refuse(error: BatchFileError) -> NoReturn:
-    """Say ``error``'s problems, and exit with status 2 if the batch file can't be read or isn't
-    TOML, else 1."""
     _say(error.problems)
     raise typer.Exit(1 if error.kind == "invalid" else 2)
 
 
 def _say(problems: tuple[BatchProblem, ...]) -> None:
-    """Print each of ``problems`` on its own line, its severity first."""
     for problem in problems:
         typer.echo(word_problem(problem))

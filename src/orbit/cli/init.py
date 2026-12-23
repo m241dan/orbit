@@ -1,7 +1,3 @@
-"""orbit init: a workspace's .orbit/config.toml started from orbit's reference config, brought
-up to date with it, or given copies of the built-in roles' instructions to edit; and the
-workspace given copies of orbit's skills to edit."""
-
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -91,7 +87,6 @@ InitWorkspaceOption = Annotated[
         " repository, its top level.",
     ),
 ]
-"""The workspace option, ``None`` when it isn't given, so that ``--user`` can refuse it."""
 
 InitUpdateOption = Annotated[
     bool,
@@ -192,7 +187,6 @@ def init(
 def _init_project(
     workspace: Path, update: bool, force: bool, roles: bool, skills: tuple[str, ...]
 ) -> None:
-    """Do what ``orbit init`` does to the workspace at ``workspace`` without ``--user``."""
     _refuse_with_force(force, update=update, roles=roles, skills=bool(skills))
     root = resolve_workspace(workspace)
     with (
@@ -211,8 +205,6 @@ def _init_project(
 
 
 def _refuse_with_user(roles: bool, skills: bool, workspace: bool) -> None:
-    """Exit with status 2 if ``--user`` is given with ``roles``, ``skills`` or ``workspace``,
-    which work on a project."""
     for given, option in ((roles, "--roles"), (skills, "--skill"), (workspace, "-C")):
         if given:
             typer.echo(WITH_USER.format(option=option), err=True)
@@ -220,16 +212,12 @@ def _refuse_with_user(roles: bool, skills: bool, workspace: bool) -> None:
 
 
 def _refuse_config_dir(config_dir: Path | None) -> None:
-    """Exit with status 2 if ``config_dir`` is given without ``--user``."""
     if config_dir is not None:
         typer.echo(CONFIG_DIR_WITHOUT_USER, err=True)
         raise typer.Exit(2)
 
 
 def _init_user(config_dir: Path | None, update: bool, force: bool) -> None:
-    """Write the user reference config to the user config in ``config_dir``, resolved as
-    ``orbit serve`` resolves it, replacing a file there if ``force``, or, with ``update``, add
-    to the file there what the user reference has that it doesn't mention."""
     _refuse_with_force(force, update=update, roles=False, skills=False)
     directory = resolve_config_dir(config_dir, os.environ)
     if update:
@@ -249,8 +237,6 @@ def _init_user(config_dir: Path | None, update: bool, force: bool) -> None:
 
 
 def _refuse_with_force(force: bool, update: bool, roles: bool, skills: bool) -> None:
-    """Exit with status 2 if ``force`` is given with ``update``, ``roles`` or ``skills``, which
-    keep the file it replaces."""
     for given, option in ((update, "--update"), (roles, "--roles"), (skills, "--skill")):
         if force and given:
             typer.echo(WITH_FORCE.format(option=option), err=True)
@@ -258,22 +244,16 @@ def _refuse_with_force(force: bool, update: bool, roles: bool, skills: bool) -> 
 
 
 def _existing(force: bool) -> ExistingFile:
-    """What writing the config does with a file already there: replaces it with ``force``,
-    else keeps it."""
     return "replace" if force else "keep"
 
 
 def _say(failed: str, step: Callable[[], str]) -> None:
-    """Say what ``step`` says once done, exiting with status 2 after ``failed`` and the error if
-    it raises ``OSError``."""
     with exit_on(OSError, message=lambda exc: f"{failed}{exc}"):
         said = step()
     typer.echo(said)
 
 
 def _written(result: InitResult, what: str = "orbit's reference config") -> str:
-    """What's said once ``result``, ``what`` was written, is written: where, where the old file
-    was kept, and that every setting is commented out."""
     written = f"{what} to {result.path}."
     if result.backup is None:
         return f"Wrote {written}\n{WRITTEN}"
@@ -281,9 +261,6 @@ def _written(result: InitResult, what: str = "orbit's reference config") -> str:
 
 
 def _updated(result: UpdateResult, what: str = "orbit's reference config") -> str:
-    """What's said once ``result`` is done: what was added to the file, and where, or that
-    there was nothing to add; that ``what``, the reference, was written, if there was no
-    file."""
     if result.additions is None:
         return _written(InitResult(result.path), what)
     added = _added(result.additions.keys, result.additions.tables)
@@ -293,8 +270,6 @@ def _updated(result: UpdateResult, what: str = "orbit's reference config") -> st
 
 
 def _added(keys: dict[str, tuple[str, ...]], tables: tuple[str, ...]) -> list[str]:
-    """A line per table the ``keys`` were added to, by its header, then one of the ``tables``
-    and keys appended at the end, if there are any."""
     lines = [
         f"in {header or 'the top level'}: {', '.join(added)}" for header, added in keys.items()
     ]
@@ -302,10 +277,6 @@ def _added(keys: dict[str, tuple[str, ...]], tables: tuple[str, ...]) -> list[st
 
 
 def _copied(result: RolesResult, root: Path) -> str:
-    """What's said once ``result`` is done in the workspace at ``root``: that the reference was
-    written, if it was; each role's instructions copied or file kept; and the lines added to
-    the file, and what uncommenting them does, and the roles set inline that were given none,
-    or that there were none to add."""
     said = [_written(InitResult(result.path))] if result.config == "written" else []
     said += [
         f"Copied the {name}'s instructions to {path.relative_to(root)}."
@@ -316,8 +287,6 @@ def _copied(result: RolesResult, root: Path) -> str:
 
 
 def _skills_copied(result: dict[str, SkillCopy], root: Path) -> str:
-    """What's said once ``result`` is done in the workspace at ``root``: for each skill in
-    turn, that its files were copied, if any were, then each file kept."""
     said: list[str] = []
     for name, copy in result.items():
         folder = copy.folder.relative_to(root)
@@ -327,8 +296,6 @@ def _skills_copied(result: dict[str, SkillCopy], root: Path) -> str:
 
 
 def _lines_added(path: Path, lines: InstructionLines) -> list[str]:
-    """What's said of ``lines``' instructions lines added to the file at ``path``, then a line
-    per role set inline that was given none; that every role's table has one, if neither."""
     inline = [
         INLINE.format(header=_header(name), name=name, setting=instructions_setting(name))
         for name in lines.inline
@@ -337,9 +304,6 @@ def _lines_added(path: Path, lines: InstructionLines) -> list[str]:
 
 
 def _added_lines(path: Path, lines: InstructionLines) -> list[str]:
-    """A line per role whose table at ``path`` was given ``lines``' instructions line, then one
-    per role whose table was appended with it, under where and over what uncommenting them does;
-    none if there were none."""
     in_tables = lines.added + lines.commented
     if not in_tables and not lines.appended:
         return []
@@ -352,8 +316,6 @@ def _added_lines(path: Path, lines: InstructionLines) -> list[str]:
 
 
 def _switches(lines: InstructionLines) -> list[str]:
-    """What uncommenting ``lines``' instructions lines does: for the roles under set headers,
-    then for those under commented-out ones, if there are any."""
     said = ((SWITCHES, lines.added), (HEADERS_TOO, lines.under_commented_headers))
     return [
         message.format(headers=", ".join(map(_header, names))) for message, names in said if names
@@ -361,5 +323,4 @@ def _switches(lines: InstructionLines) -> list[str]:
 
 
 def _header(name: str) -> str:
-    """Role ``name``'s table's header."""
     return f"[roles.{name}]"

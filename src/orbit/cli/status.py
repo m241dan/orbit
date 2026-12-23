@@ -1,5 +1,3 @@
-"""orbit status: what the control plane an orbit serve runs is doing, asked once and printed."""
-
 import asyncio
 import os
 from contextlib import suppress
@@ -64,10 +62,8 @@ from orbit.protocol import (
 )
 
 STATUS_WAIT = timedelta(seconds=10)
-"""How long the control plane has to answer every question orbit status asks."""
 
 NOT_RUNNING = "No orbit serve is running for this account."
-"""What orbit status says when it finds no control plane running here."""
 
 _HELLO = CommandEnvelope(
     command_id="status",
@@ -113,13 +109,6 @@ def status(
 
 
 def _running(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
-    """The control plane running on the ``state`` directory, as :func:`discover_control_plane`
-    finds it, shown the files ``given`` over those in the config directory ``config_dir``.
-
-    Exits with status 1 if there's none, and 2 if the token, the user config, the CA or the
-    client certificate can't be used, the control plane turns the token away, or refuses the
-    handshake.
-    """
     refused = messages.TOKEN_REFUSED.format(path=given.token_path(config_dir))
     with (
         exit_on(TokenRejected, message=lambda _: refused),
@@ -133,25 +122,17 @@ def _running(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
 
 
 class _Unreachable(Exception):
-    """The control plane couldn't be asked; the message says why."""
+    pass
 
 
 class _Client(Session, Link, Protocol):
-    """A session with a control plane, whose link reports how it stands."""
+    pass
 
 
 type _Item = EventEnvelope | LinkState | None
-"""What comes from a client while it's asked: an event, a state its link moved to, or ``None``
-once its events end."""
 
 
 async def _reported(client: _Client, url: str, seconds: float) -> StatusReport:
-    """What the control plane at ``url`` reports through ``client``, which is closed after.
-
-    Raises :class:`_Unreachable` if the link fails, a command is refused, the usage totals
-    can't be read or the events end before every answer has come, or they don't all come
-    within ``seconds``.
-    """
     try:
         async with asyncio.timeout(seconds):
             return await _asked(client, url)
@@ -164,12 +145,6 @@ async def _reported(client: _Client, url: str, seconds: float) -> StatusReport:
 
 
 async def _asked(client: _Client, url: str) -> StatusReport:
-    """What the control plane at ``url`` reports through ``client``, greeted, then asked to
-    tell the control-plane stream.
-
-    Raises :class:`_Unreachable` if the link fails, a command is refused, the usage totals
-    can't be read or the events end before every answer has come.
-    """
     items: asyncio.Queue[_Item] = asyncio.Queue()
     client.watch(items.put_nowait)
     pumping = asyncio.create_task(_pumped(client, items))
@@ -185,7 +160,6 @@ async def _asked(client: _Client, url: str) -> StatusReport:
 
 
 async def _pumped(client: _Client, items: asyncio.Queue[_Item]) -> None:
-    """Put each event ``client`` brings in ``items``, then ``None`` once they end."""
     with suppress(ProtocolError):
         async for envelope in client.events():
             items.put_nowait(envelope)
@@ -194,29 +168,18 @@ async def _pumped(client: _Client, items: asyncio.Queue[_Item]) -> None:
 
 @dataclass(frozen=True)
 class _Answers:
-    """The latest ``Welcome``, ``Catalog``, ``AgentsChanged`` and ``UsageTotals`` that came, each
-    ``None`` until one has."""
-
     welcome: Welcome | None = None
     catalog: Catalog | None = None
     agents: AgentsChanged | None = None
     totals: UsageTotals | None = None
 
     def report(self, url: str) -> StatusReport | None:
-        """The report these answers make of the control plane at ``url``; none until every one
-        has come."""
         welcome, catalog, agents, totals = self.welcome, self.catalog, self.agents, self.totals
         if welcome is None or catalog is None or agents is None or totals is None:
             return None
         return status_report(welcome, catalog, agents, totals, url)
 
     def taking(self, item: _Item, url: str) -> _Answers:
-        """These answers with ``item``, from the client of the control plane at ``url``, taken
-        in, an answer in place of the one before it.
-
-        Raises :class:`_Unreachable` if it says the link failed, a command was refused or the
-        usage totals couldn't be read, or it's the end of the events.
-        """
         if item is None:
             raise _Unreachable(
                 f"The connection to the control plane at {url} closed before it answered."
@@ -228,20 +191,12 @@ class _Answers:
         return self._with(item.payload)
 
     def _linked(self, state: LinkState) -> _Answers:
-        """These answers, the link having moved to ``state``.
-
-        Raises :class:`_Unreachable` unless it's up.
-        """
         failure = _link_failure(state)
         if failure is not None:
             raise _Unreachable(failure)
         return self
 
     def _with(self, event: Event) -> _Answers:
-        """These answers with ``event`` in place of the one before it, if it's one of them.
-
-        Raises :class:`_Unreachable` if it's the error saying the usage totals couldn't be read.
-        """
         match event:
             case Welcome():
                 return replace(self, welcome=event)
@@ -256,20 +211,12 @@ class _Answers:
         return self
 
     def _erred(self, error: ErrorOccurred) -> _Answers:
-        """These answers, ``error`` having come.
-
-        Raises :class:`_Unreachable` if it came after the agents and before any usage totals:
-        the control plane tells those back to back, telling the error in place of the totals
-        when it can't read them.
-        """
         if self.agents is None or self.totals is not None:
             return self
         raise _Unreachable(f"The control plane couldn't read its usage totals: {error.message}")
 
 
 def _link_failure(state: LinkState) -> str | None:
-    """What says the link, now in ``state``, failed before every answer came; none while it's
-    up."""
     if isinstance(state, Connected):
         return None
     if isinstance(state, TokenRefused | HandshakeFailed):
@@ -278,7 +225,6 @@ def _link_failure(state: LinkState) -> str | None:
 
 
 def _lost(state: Ended | Stopped | Reconnecting) -> str:
-    """What says the link was lost, or never made, as ``state`` says."""
     if isinstance(state, Ended):
         because = f": {state.reason}." if state.reason else "."
         return f"The connection to the control plane at {state.url} ended{because}"
