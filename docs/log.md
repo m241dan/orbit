@@ -9,6 +9,7 @@
 - smoke test
 - [Smoke test log line requirements](plans/00089-feature-smoke-test-log-line.md) records this smoke test.
 - A CLI turn now waits for its stderr reader to end before it finishes, rather than only cancelling it, so no reader task outlives the turn: `followed` in `orbit.agent.external.cli_turns` awaits `stop` of the reader in its `finally`. `tests/test_cli_turns.py`'s `test_a_finished_turn_has_stopped_its_stderr_reader_by_the_time_it_ends` and `test_a_turn_closed_mid_way_has_stopped_its_stderr_reader_by_the_time_it_ends` check it as the turn ends, before the CLI is stopped.
+- smoke test
 
 ## 2026-12-22
 
