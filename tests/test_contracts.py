@@ -226,6 +226,10 @@ WEB_SOURCES = ("src", "bench")
 """The web app's directories whose functions are held to verb names; its browser tests'
 helpers, in ``e2e/`` and ``e2e-stack/``, stay out."""
 WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
+WEB_OUTPUT = frozenset(
+    {"node_modules", "coverage", "dist", ".e2e-dist", "test-results", "playwright-report"}
+)
+"""The web app's directories of packages, builds and reports, which no one writes by hand."""
 WEB_NAMES_KEPT: Mapping[str, str] = {}
 """The web functions whose noun or past-tense names stay, each keyed by its file, relative to
 the web app, and name, as ``src/protocol/payload.ts:payloadOf``, with why the name stays."""
@@ -252,14 +256,33 @@ def _unexplained_noun_names(source: str, path: str, kept: Collection[str]) -> li
     return [number for number, key in _noun_name_keys(source, path) if key not in kept]
 
 
-def _web_sources() -> list[Path]:
-    """The web app's source files whose functions are held to verb names."""
+def _web_files(directory: Path) -> Iterator[Path]:
+    """The files under ``directory``, at any depth, outside the web app's output directories,
+    which are never entered."""
+    for entry in directory.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            yield from () if entry.name in WEB_OUTPUT else _web_files(entry)
+        else:
+            yield entry
+
+
+def _web_sources(root: Path = WEB) -> list[Path]:
+    """The source files of the web app at ``root`` whose functions are held to verb names."""
     return sorted(
         path
         for directory in WEB_SOURCES
-        for path in (WEB / directory).rglob("*")
+        if (root / directory).is_dir()
+        for path in _web_files(root / directory)
         if path.suffix in WEB_SUFFIXES
     )
+
+
+def test_web_sources_skip_output_and_symlinked_directories(tmp_path: Path) -> None:
+    for name in ("src/a.ts", "src/a/node_modules/y.ts", "src/dist/z.ts", "elsewhere/b.ts"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    (tmp_path / "src" / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    assert _web_sources(tmp_path) == [tmp_path / "src" / "a.ts"]
 
 
 def _web_noun_name_keys() -> list[tuple[int, str]]:
@@ -384,10 +407,6 @@ def test_python_comments_are_found_but_not_tool_directives_or_strings() -> None:
 
 
 WEB_SCANNED_SUFFIXES = (*WEB_SUFFIXES, ".css")
-WEB_OUTPUT = frozenset(
-    {"node_modules", "coverage", "dist", ".e2e-dist", "test-results", "playwright-report"}
-)
-"""The web app's directories of packages, builds and reports, which no one writes by hand."""
 WEB_DIRECTIVES = (
     "biome-ignore",
     "@ts-expect-error",
@@ -686,16 +705,6 @@ def _web_comments(source: str, suffix: str) -> list[int]:
         for comment in comments
         if not _is_web_directive(comment.group())
     ]
-
-
-def _web_files(directory: Path) -> Iterator[Path]:
-    """The files under ``directory``, at any depth, outside the web app's output directories,
-    which are never entered."""
-    for entry in directory.iterdir():
-        if entry.is_dir() and not entry.is_symlink():
-            yield from () if entry.name in WEB_OUTPUT else _web_files(entry)
-        else:
-            yield entry
 
 
 def _web_scanned_sources(root: Path = WEB) -> list[Path]:

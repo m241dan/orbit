@@ -124,7 +124,9 @@ gets it (`listTabs`, `findShownKey`, `readPaging`, `bindAppKeys`, `computeDelay`
 `is…` (`isPicking`, `isWatching`). A React component is CapWords (`Conversation`, `TabStrip`).
 Variables, fields and props are nouns. The `kind` and `type` strings of the protocol's events and
 the reducer's actions (`tabCycled`, `earlierAsked`) name events, not functions, and stay as they
-are. Contract tests in `tests/test_contracts.py` hold the rule under `src/` and `bench/`. One
+are. Contract tests in `tests/test_contracts.py` hold the rule under `src/` and `bench/`,
+outside output directories such as `node_modules/` and `dist/` and symlinked directories, which
+the comment contract skips too. One
 fails on a function declared (`function name(` or `const name = (`) with a name ending in `Of`,
 `After`, `Started`, `Finished` or `Exited`. The other holds every module-level function, a
 `function` declaration or a `const` bound to an arrow function or a function expression,
