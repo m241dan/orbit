@@ -11,9 +11,15 @@ from typing import Annotated
 
 import typer
 
-from orbit.agent.domain.egress import Listen, Upstream, parse_listen, parse_upstream
-from orbit.agent.domain.runner_networks import ALLOW_FILE
-from orbit.agent.external.egress_proxy import open_listener, serve_gateway
+from orbit.agent.api import (
+    ALLOW_FILE,
+    Listen,
+    Upstream,
+    open_listener,
+    parse_listen,
+    parse_upstream,
+    serve_gateway,
+)
 from orbit.cli.errors import exit_on
 
 EgressListenOption = Annotated[

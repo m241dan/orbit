@@ -24,9 +24,9 @@ from orbit.agent.api import (
     SqliteStore,
     WorkspaceHost,
     WorkspaceUnavailable,
+    name_orbit,
     read_available_memory,
 )
-from orbit.agent.domain.containers import name_orbit
 from orbit.cli.backend import (
     Backend,
     UserConfig,

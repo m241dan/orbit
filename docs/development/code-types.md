@@ -24,6 +24,7 @@ Domain at the bottom.
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener) |
 | Execution | `orbit.execution` (see [Execution](execution.md)) |
 | Entry | `orbit.cli` and `orbit.__main__` |
+| The backend's door | `orbit.agent.api`: the names of the backend's three layers the CLI wires and runs, gathered in one module; the CLI's only way into `orbit.agent`. A name the CLI newly needs is added here. Tests import names from their defining modules. |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library and `orbit.wording` only, with the Domain rules of `orbit.tracing.redaction` beside it, and `orbit.tracing.names`, telemetry's span names and attribute keys, written once) and `orbit.profiling` (wired in by the CLI) |
 | Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and a frontend's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
 
@@ -43,12 +44,17 @@ get it, with where new ports, adapters, messages and tests go.
   `habitat_progress`) do no I/O; each new headless rules module joins that contract's list and the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer). The domain does no I/O.
+- `orbit.cli` imports `orbit.agent` only through `orbit.agent.api`, never `orbit.agent.domain`,
+  `orbit.agent.application` or `orbit.agent.external` directly; tests import names from their
+  defining modules. `orbit/agent/__init__.py` imports nothing, so a module of one layer loads
+  only what it imports.
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx, and the
   only place that reads PDFs, with pypdf, through `pypdf_reader`.
 - `orbit.agent.external` is the only place that turns HTML into Markdown, with markdownify and
   BeautifulSoup (`bs4`), through `page_fetcher`.
-- Only `orbit.agent.external` and `orbit.cli` import the runner's modules (`runner_wire`,
-  `runner_server`, `runner_client`, `podman_runner`, `gateway_wire`); the rest reach it through `HabitatRuntime`.
+- Only `orbit.agent.external` and the CLI, through `orbit.agent.api`, import the runner's modules
+  (`runner_wire`, `runner_server`, `runner_client`, `podman_runner`, `gateway_wire`); the rest
+  reach it through `HabitatRuntime`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
   imports no orbit package but `orbit.wording`; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
   `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its

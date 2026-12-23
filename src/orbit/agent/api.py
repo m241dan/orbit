@@ -98,7 +98,14 @@ from orbit.agent.domain.config_report import (
     subtree,
 )
 from orbit.agent.domain.config_update import InstructionLines, instructions_setting
-from orbit.agent.domain.egress import find_remote_host
+from orbit.agent.domain.containers import UNNAMED_ORBIT, name_orbit
+from orbit.agent.domain.egress import (
+    Listen,
+    Upstream,
+    find_remote_host,
+    parse_listen,
+    parse_upstream,
+)
 from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
     ImageSettings,
@@ -106,13 +113,24 @@ from orbit.agent.domain.habitat_settings import (
     find_runner_socket,
     word_no_runner,
 )
+from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.agent.domain.layers import Layer
+from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused, word_forgotten
 from orbit.agent.domain.registries_conf import build_registry_plan
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.runner_auth import check_auth_file, has_logins, word_unreadable_auth_file
+from orbit.agent.domain.runner_networks import (
+    ALLOW_FILE,
+    DEFAULT_RUN_SUBNETS,
+    GatewaySettings,
+    check_runner_id,
+    parse_run_subnets,
+)
+from orbit.agent.domain.runner_rules import PodmanForTests, check_test_podman
 from orbit.agent.domain.runtimes import (
     CLAUDE,
     KIRO,
@@ -178,6 +196,7 @@ from orbit.agent.external.control_plane import ControlPlaneServer, ListenFailed
 from orbit.agent.external.credentials_file import CredentialsFile
 from orbit.agent.external.directories import resolve_config_dir, resolve_state_dir
 from orbit.agent.external.directory_lister import DirectoryLister
+from orbit.agent.external.egress_proxy import open_listener, serve_gateway
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.file_names import file_names
@@ -193,9 +212,11 @@ from orbit.agent.external.mcp_connectors import TransportConnector
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
-from orbit.agent.external.meminfo import read_available_memory
+from orbit.agent.external.meminfo import read_available_memory, read_memory_capacity
 from orbit.agent.external.page_fetcher import HttpxPageFetcher
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner, RunnerSettings
 from orbit.agent.external.pypdf_reader import PypdfReader
+from orbit.agent.external.real_paths import PathUnreadable, read_real_path
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     git_top_level,
@@ -207,6 +228,12 @@ from orbit.agent.external.repository import (
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
 from orbit.agent.external.runner_client import RunnerClient
+from orbit.agent.external.runner_server import (
+    LocalRegistries,
+    Registries,
+    RemoteRegistries,
+    serve_runner,
+)
 from orbit.agent.external.runtimes import (
     RUNNERS,
     list_runtime_names,
@@ -245,10 +272,13 @@ from orbit.agent.external.workspace_purge import StorePurging, forget_workspace,
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 
 __all__ = [
+    "ALLOW_FILE",
     "CA_DAYS",
     "CERTIFICATE_DAYS",
     "CLAUDE",
     "CONTRACTS_DIR",
+    "DEFAULT_RUN_SUBNETS",
+    "HIGHEST_PORT",
     "INVALID_CONFIG",
     "KIRO",
     "LIMIT_KEYS",
@@ -259,6 +289,7 @@ __all__ = [
     "ROLE_CELL",
     "RUNNERS",
     "TASK_CELL",
+    "UNNAMED_ORBIT",
     "UPLOADS_DIR",
     "USER_CONFIG_FILE",
     "AddressingRuntime",
@@ -296,6 +327,7 @@ __all__ = [
     "FileUploads",
     "GatewayLink",
     "GatewayPolicy",
+    "GatewaySettings",
     "GitCheckouts",
     "GitCoderTree",
     "GitMirror",
@@ -320,13 +352,16 @@ __all__ = [
     "Layer",
     "LayeredCredentials",
     "Limits",
+    "Listen",
     "ListenFailed",
     "LocalDiscoveryUnavailable",
+    "LocalRegistries",
     "LocalTls",
     "LocalZone",
     "LockHold",
     "McpHost",
     "McpProxying",
+    "Memory",
     "NamesHeld",
     "NoCertificates",
     "NotARepository",
@@ -337,12 +372,18 @@ __all__ = [
     "PageFetching",
     "PathFacts",
     "PathKind",
+    "PathUnreadable",
     "PlaneParts",
+    "PodmanFailed",
+    "PodmanForTests",
+    "PodmanRunner",
     "PurgeRefused",
     "Purged",
     "PypdfReader",
     "RecoveryFailed",
     "RefusalReports",
+    "Registries",
+    "RemoteRegistries",
     "RemoteSettings",
     "RepositoryUnreadable",
     "Restored",
@@ -352,6 +393,7 @@ __all__ = [
     "RunFile",
     "RunMounts",
     "RunnerClient",
+    "RunnerSettings",
     "RunnerWiring",
     "RunningServer",
     "RuntimeFailed",
@@ -391,6 +433,7 @@ __all__ = [
     "UnknownKey",
     "UnknownSkill",
     "UpdateResult",
+    "Upstream",
     "UrlNotWss",
     "UrlWithoutBundle",
     "UsageApi",
@@ -412,8 +455,12 @@ __all__ = [
     "build_step_runner",
     "bundle_directory",
     "certificate_lines",
+    "check_auth_file",
     "check_batch",
+    "check_runner_id",
+    "check_test_podman",
     "config_report",
+    "convert_megabytes",
     "create_user_config",
     "drop_repeats",
     "file_names",
@@ -424,6 +471,7 @@ __all__ = [
     "forget_workspace",
     "git_top_level",
     "has_git_identity",
+    "has_logins",
     "in_git_work_tree",
     "init_certificates",
     "init_config",
@@ -442,9 +490,14 @@ __all__ = [
     "local_tls",
     "make_container_scanner",
     "make_uploads",
+    "name_orbit",
+    "open_listener",
     "open_workspace",
     "open_workspace_store",
     "orbit_dir",
+    "parse_listen",
+    "parse_run_subnets",
+    "parse_upstream",
     "purge",
     "purge_workspace",
     "read_available_memory",
@@ -454,10 +507,12 @@ __all__ = [
     "read_habitats",
     "read_images",
     "read_machine",
+    "read_memory_capacity",
     "read_origin_url",
     "read_package_models",
     "read_path_facts",
     "read_planner_depths",
+    "read_real_path",
     "read_remotes",
     "read_server",
     "read_storage",
@@ -467,6 +522,8 @@ __all__ = [
     "resolve_state_dir",
     "running_server",
     "runtime_roles",
+    "serve_gateway",
+    "serve_runner",
     "skill_map",
     "subtree",
     "suggest_ca_setting",
@@ -477,5 +534,6 @@ __all__ = [
     "update_user_config",
     "word_forgotten",
     "word_no_runner",
+    "word_unreadable_auth_file",
     "write_workspace_tree",
 ]

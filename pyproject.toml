@@ -407,6 +407,15 @@ type = "layers"
 containers = ["orbit.agent"]
 layers = ["external", "application", "domain"]
 
+# The CLI takes what it wires from the backend through orbit.agent.api alone, so a module of
+# one layer can move without the CLI noticing; the API itself reaches the layers.
+[[tool.importlinter.contracts]]
+name = "The CLI reaches the backend only through its API"
+type = "forbidden"
+source_modules = ["orbit.cli"]
+forbidden_modules = ["orbit.agent.domain", "orbit.agent.application", "orbit.agent.external"]
+allow_indirect_imports = true
+
 # Schedules need only cron arithmetic, not the triggers whose expressions they read.
 [[tool.importlinter.contracts]]
 name = "Schedules read cron without triggers"

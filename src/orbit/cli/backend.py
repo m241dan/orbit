@@ -14,6 +14,7 @@ import typer
 
 from orbit.agent.api import (
     CONTRACTS_DIR,
+    UNNAMED_ORBIT,
     AddressingRuntime,
     Agents,
     BootstrapSlices,
@@ -87,6 +88,7 @@ from orbit.agent.api import (
     list_runtime_names,
     make_container_scanner,
     make_uploads,
+    name_orbit,
     open_workspace,
     read_checks,
     read_config,
@@ -100,7 +102,6 @@ from orbit.agent.api import (
     word_no_runner,
     write_workspace_tree,
 )
-from orbit.agent.domain.containers import UNNAMED_ORBIT, name_orbit
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import PLANNER, PlannerDepth, Settings, WorkspaceLevel
