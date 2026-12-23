@@ -319,8 +319,7 @@ class AgentHost(Protocol):
         ...
 
 
-# asyncio's own limit on a line its streams read.
-STREAM_LIMIT = 64 * 1024
+ASYNCIO_STREAM_LIMIT = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -336,7 +335,7 @@ class SpawnOptions:
     stdin: int | None = None
     stdout: int | None = None
     stderr: int | None = None
-    limit: int = STREAM_LIMIT
+    limit: int = ASYNCIO_STREAM_LIMIT
 
 
 class ProcessInput(Protocol):
@@ -481,7 +480,7 @@ class HabitatRuntime(Protocol):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` running in the container ``container_id``, in ``cwd`` with the variables
         ``env``, its stdin, stdout and stderr piped, its streams reading lines of up to ``limit``

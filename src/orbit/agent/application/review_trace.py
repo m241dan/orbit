@@ -83,7 +83,7 @@ class ReviewTracing:
         queued. It yields the tally of the review's suggestions; on leaving the block, the span
         is given that tally and the review's usage as the board has it, and ended."""
         attributes = self._identity(board.get(task_id), queued)
-        with no_span():  # So the span starts its own trace.
+        with no_span():
             span = self.telemetry.start(SpanName.REVIEW, attributes, _links(queued))
         tally = ReviewTally(findings=None if queued is None or queued.lens is None else 0)
         with span_block(span):
@@ -92,7 +92,6 @@ class ReviewTracing:
                 yield tally
                 escaped = False
             finally:
-                # An error escaping is recorded as itself as the span ends.
                 _ended(span, board.find(task_id), tally, failed=escaped)
 
     def _identity(self, state: TaskState, queued: Queued | None) -> dict[str, AttributeValue]:

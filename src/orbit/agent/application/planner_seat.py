@@ -218,25 +218,20 @@ class PlannerSeat:
         self._hooks = parts.hooks
         self._consult = parts.consult
         self._name = role
-        self._line: list[WaitingTurn] = []  # The turns waiting to run, in order.
-        # The messages waiting to be heard, in one turn, each with the span that caused it.
-        self._delivered: list[tuple[str, Span | None]] = []
-        self._waited = False  # Whether the turn running, or the last, waited in the line.
-        self._source: TurnSource = "message"  # What the turn running, or the last, answers.
-        self._held = False  # Whether waiting turns are kept from starting, as turns stop.
+        self._line: list[WaitingTurn] = []
+        self._unheard_messages: list[tuple[str, Span | None]] = []
+        self._turn_waited = False
+        self._turn_source: TurnSource = "message"
+        self._holding_turns = False
         self._planner = self._chat()
-        self._retired: list[PlannerChat] = []  # Planners of sessions left or reset, still to close.
-        # The conversation opened, kept to save without a planner, or while it's stale.
-        self._kept: SavedConversation | None = None
-        # Its notes, kept to save without a planner, and what it had heard of its depth, kept
-        # also while its conversation is stale.
+        self._planners_to_close: list[PlannerChat] = []
+        self._kept_conversation: SavedConversation | None = None
         self._kept_notes = NO_PLANNER_NOTES
-        # The conversation opened from another runtime than its role's, until a reset.
-        self._stale: SavedConversation | None = None
+        self._stale_conversation: SavedConversation | None = None
         found = self._role()
         self._lane: BusyLane = found.lane if found else PLANNER_LANE
         lanes = parts.lanes or SeatLanes(parts.events.put_nowait)
-        self._turns = lanes.slot(self._lane)  # The lane's, which other seats may share.
+        self._turns = lanes.slot(self._lane)
         self._refusal = f"The {role} is already answering."
         self._turn: asyncio.Task[object] | None = None
 
@@ -255,9 +250,9 @@ class PlannerSeat:
     def moved(self) -> str | None:
         """Why the seat can't take turns until a reset: its conversation opened is from another
         runtime than its role's; none otherwise."""
-        if self._stale is None or self._planner is None:
+        if self._stale_conversation is None or self._planner is None:
             return None
-        return self._moved(self._stale, self._planner.runtime).message
+        return self._moved(self._stale_conversation, self._planner.runtime).message
 
     @property
     def running(self) -> bool:
@@ -268,7 +263,7 @@ class PlannerSeat:
     def carrying_on(self) -> bool:
         """Whether a turn carrying on one a usage limit or an outage cut off waits in the
         seat's line or runs."""
-        running = self.running and self._source == "carry_on"
+        running = self.running and self._turn_source == "carry_on"
         return running or any(turn.source == "carry_on" for turn in self._line)
 
     @property
@@ -280,8 +275,8 @@ class PlannerSeat:
     def conversation(self) -> SavedConversation | None:
         """The planner's conversation, to save, with the runtime it runs on; without a planner,
         or while the one opened is from another runtime than its role's, the one opened."""
-        if self._planner is None or self._stale is not None:
-            return self._kept
+        if self._planner is None or self._stale_conversation is not None:
+            return self._kept_conversation
         handle = self._planner.conversation_id
         if handle is None:
             return None
@@ -297,7 +292,7 @@ class PlannerSeat:
         """What the planner has heard of its depth, to save; without a planner, or while the
         conversation opened is from another runtime than its role's, what it had heard as the
         session opened."""
-        if self._planner is None or self._stale is not None:
+        if self._planner is None or self._stale_conversation is not None:
             return self._kept_notes.depth
         return self._planner.depth_notes
 
@@ -347,7 +342,7 @@ class PlannerSeat:
         await self._ready()
         self._hooks.use()
         await self._hooks.save()
-        self._hooks.check()  # The save may have halted the session.
+        self._hooks.check()
         attached = await self._attach(attach)
         try:
             await self._take(text, settings, attached)
@@ -360,7 +355,6 @@ class PlannerSeat:
     ) -> None:
         """Start the turn :meth:`submit` asks for, naming the files ``attached``, or put it in
         the seat's line; refused as :meth:`submit` says once the files are stored."""
-        # A switch from another connection may have replaced the planner during the awaits.
         planner = await self._ready()
         parent = current_span()
         turn = WaitingTurn(text, settings, _under(parent), source="message", attached=attached)
@@ -369,7 +363,7 @@ class PlannerSeat:
             return
         work = self._answer(planner, turn, parent)
         self._turn = await self._turns.start(work, self._refusal)
-        self._waited, self._source = False, turn.source
+        self._turn_waited, self._turn_source = False, turn.source
 
     async def _attach(self, attach: Attach) -> tuple[AttachedPath, ...]:
         """The paths of the files ``attach`` stores, freeing the prompt as it refuses them."""
@@ -385,8 +379,8 @@ class PlannerSeat:
         planner = self._planner
         if planner is None:
             refusal = self._absent()
-        elif self._stale is not None:
-            refusal = self._moved(self._stale, planner.runtime)
+        elif self._stale_conversation is not None:
+            refusal = self._moved(self._stale_conversation, planner.runtime)
         else:
             return planner
         await self._free_prompt()
@@ -400,7 +394,7 @@ class PlannerSeat:
     def _waiting(self) -> bool:
         """Whether a message waits its turn: the seat has turns or messages waiting, or the
         turn running waited in its line."""
-        return bool(self._line or self._delivered) or (self.running and self._waited)
+        return bool(self._line or self._unheard_messages) or (self.running and self._turn_waited)
 
     def wait(self, turn: WaitingTurn) -> None:
         """Put ``turn`` at the end of the seat's line, starting it at once if nothing is ahead
@@ -419,7 +413,7 @@ class PlannerSeat:
         """Have the seat's role hear ``message`` in a turn after those in its line, with every
         other message delivered meanwhile, starting it at once if the seat's lane is free; the
         turn's span starts its own trace, linked to ``cause``, if given, and the others'."""
-        self._delivered.append((message, cause))
+        self._unheard_messages.append((message, cause))
         self.advance()
 
     def advance(self) -> None:
@@ -434,7 +428,7 @@ class PlannerSeat:
             return
         work = self._answer_waiting(planner, turn)
         self._turn = self._turns.begin(work, self._refusal)
-        self._waited, self._source = True, turn.source
+        self._turn_waited, self._turn_source = True, turn.source
         turn.placed(1)
         self._place()
 
@@ -442,26 +436,31 @@ class PlannerSeat:
         """Whether the turns waiting are kept from starting: they're held as turns stop, the
         conversation opened is from another runtime than its role's, the seat's lane is busy,
         or the session is halted."""
-        return self._held or self._stale is not None or self._turns.running or self._hooks.halted()
+        return (
+            self._holding_turns
+            or self._stale_conversation is not None
+            or self._turns.running
+            or self._hooks.halted()
+        )
 
     def hold(self) -> None:
         """Keep the turns waiting from starting, as the seat's turn stops, until
         :meth:`drop_waiting`."""
-        self._held = True
+        self._holding_turns = True
 
     def drop_waiting(self) -> None:
         """Forget the turns and messages waiting, as turns stop, and start those waiting from
         now on again."""
-        self._line, self._delivered, self._held = [], [], False
+        self._line, self._unheard_messages, self._holding_turns = [], [], False
 
     def _next(self) -> WaitingTurn | None:
         """The next waiting turn, taken from the line, or made of the messages delivered; none
         if nothing waits."""
         if self._line:
             return self._line.pop(0)
-        if not self._delivered:
+        if not self._unheard_messages:
             return None
-        delivered, self._delivered = self._delivered, []
+        delivered, self._unheard_messages = self._unheard_messages, []
         text = "\n\n".join(message for message, _ in delivered)
         causes = tuple(cause for _, cause in delivered if cause is not None)
         opened = _under(current_span())
@@ -496,9 +495,8 @@ class PlannerSeat:
         """``planner``'s ``turn``, in its span, a child of ``parent``, or, for a root turn,
         starting its own trace linked to each of its links, saving the session after it, as its
         conversation may have changed, then telling the session that a turn answering a message or
-        the replies delivered, or carrying on one cut off, ended."""
-        # The span starts as the turn does, not as it's asked for, so a turn refused, or
-        # cancelled before it runs, leaves no span unended.
+        the replies delivered, or carrying on one cut off, ended. A turn refused, or cancelled
+        before it runs, starts no span."""
         with self._hooks.tracing.turn(
             parent, planner.model(turn.settings), turn.links, root=turn.root
         ):
@@ -531,10 +529,10 @@ class PlannerSeat:
         conversation from another runtime than its role's is kept, to save, but not carried
         on."""
         if self._planner is not None:
-            self._retired.append(self._planner)
+            self._planners_to_close.append(self._planner)
         self._planner = self._chat()
-        self._kept, self._kept_notes = conversation, notes
-        self._stale = None
+        self._kept_conversation, self._kept_notes = conversation, notes
+        self._stale_conversation = None
         if self._planner is not None:
             self._carry_on(self._planner, conversation, notes)
 
@@ -545,13 +543,11 @@ class PlannerSeat:
         runtime than its role's, and hear ``notes``; without one, a fresh conversation hears
         its depth from its instructions, not from a note of a change to it."""
         if runtime_changed(conversation, planner.runtime):
-            self._stale = conversation
-        if conversation is not None and self._stale is None:
+            self._stale_conversation = conversation
+        if conversation is not None and self._stale_conversation is None:
             planner.restore(conversation.handle, notes)
             return
-        # A stale conversation keeps its notes as they are, to save, so a return to its runtime
-        # restores its depth note; its turns wait for a reset, which drops them all.
-        stale = self._stale is not None
+        stale = self._stale_conversation is not None
         heard = notes.notes if stale else drop_depth_notes(notes.notes, notes.depth)
         for note in heard:
             planner.tell(note)
@@ -560,10 +556,8 @@ class PlannerSeat:
         """Close the planners retired by leaving a session or by a reset, the last retired
         first, each even if closing one before it fails, as :func:`close_all` does; then those
         retired while they closed, round by round until none are left."""
-        retired, self._retired = self._retired, []
+        retired, self._planners_to_close = self._planners_to_close, []
         if retired:
-            # The last stop closes the planners a switch or reset retired during the awaits
-            # before it, so close_all collects their failures with the rest.
             await close_all([*(planner.close for planner in reversed(retired)), self.close_retired])
 
     async def reset(self) -> None:
@@ -578,15 +572,13 @@ class PlannerSeat:
         if not self._has_conversation(self._planner):
             await self._events.put(Notice(message=nothing_to_reset(self._name)))
         else:
-            # Dropped before the first await, so no lane freeing meanwhile starts one, on the
-            # old planner or the new.
             self.drop_carry_ons()
             await self._reread_role(self._desk)
             self.replace(None)
             await self.close_retired()
             await self._events.put(ConversationReset(agent=self._name))
             await self._hooks.save()
-            self.advance()  # Messages delivered while the conversation was stale.
+            self.advance()
             self._place()
 
     def drop_carry_ons(self) -> bool:
@@ -600,7 +592,7 @@ class PlannerSeat:
     def _has_conversation(self, planner: PlannerChat) -> bool:
         """Whether there's a conversation to reset: ``planner``'s, or one opened from another
         runtime than its role's."""
-        return planner.started or self._stale is not None
+        return planner.started or self._stale_conversation is not None
 
     async def _reread_role(self, desk: AgentDesk) -> None:
         """Have the planner's role as the project's config says now, if this is its seat; an

@@ -68,7 +68,6 @@ class MemoryGate:
         self._sleep = sleep
         self.changed = changed
         self._needed: Memory | None = None
-        # Each run waiting -> the free memory it's shown, to a tenth of a GB.
         self._free: dict[_Waiter, Memory] = {}
         self._polling: asyncio.Task[None] | None = None
 
@@ -95,7 +94,7 @@ class MemoryGate:
         free = self._read()
         if not is_short_of_memory(free, self._needed):
             return True
-        assert free is not None  # A run waits only on a free memory read.
+        assert free is not None
         waiter = _Waiter(group, member, asker, asyncio.Event(), asyncio.Event())
         self._free[waiter] = convert_to_shown_memory(free)
         self.changed()
@@ -145,7 +144,7 @@ class MemoryGate:
         """Let every run waiting but dropped through if ``free`` is enough, or else show
         them all ``free``, noting a change once."""
         if is_short_of_memory(free, self._needed):
-            assert free is not None  # Too little is free only when it's read.
+            assert free is not None
             self._show(convert_to_shown_memory(free))
             return
         passing = [waiter for waiter in self._free if not waiter.dropped.is_set()]

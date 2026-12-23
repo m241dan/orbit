@@ -20,7 +20,6 @@ from orbit.execution.cancelling import waited_out
 from orbit.protocol import MergeResult, TaskMerged
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
-# Times the work is rebased onto a base that keeps moving before orbit stops trying.
 MAX_REBASES = 3
 
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
@@ -126,7 +125,6 @@ class Lander:
         if not isinstance(merge, Merge):
             return Landing(failure=merge)
         _record_merge(merge)
-        # Waited out: work that merged is on the base, so it's always noted and told of.
         return await waited_out(self._report(task_id, merge, start, (beneath, stack)))
 
     async def _land_alone(
@@ -142,7 +140,6 @@ class Lander:
         verified on top of them; a conflict without them sets its own aside too, told of as
         one."""
         base = await self._tree.base_commit()
-        # Waited out: work taken off the tree is always told of.
         aside = await waited_out(self._set_beneath_aside(base, start, refused))
         if aside.replay == "replayed":
             failure = await self._recheck(task_id, root)
@@ -232,7 +229,6 @@ class Lander:
     ) -> Landing:
         """What task ``task_id``'s ``merge`` landed, from the tree's head before the task,
         ``start``, with the work stacked ``beneath`` it, if any, noted and published."""
-        # Read after any rebase, which rewrites the commits.
         head = await self._tree.head()
         pieces, stack = beneath
         stacked = () if stack is None else await self._stacked(merge, head, stack)

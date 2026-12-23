@@ -179,12 +179,8 @@ class PairLandings:
         self._sleep = parts.sleep
         self._telemetry = parts.telemetry
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
-        self._moving = asyncio.Lock()  # One side's park or one move of a pair at a time.
-        # Each pair's sides that landed, by its id, until it's over; changed with the lock held.
+        self._moving = asyncio.Lock()
         self._landed: dict[str, frozenset[TaskRef]] = {}
-        # The pairs whose job still reads notes, set and cleared with the lock held; those a
-        # side was noted parked for while their job read notes, and those whose landing that
-        # job saw refused for a halt or a hold.
         self._reading: set[str] = set()
         self._noted: set[str] = set()
         self._held: set[str] = set()
@@ -220,7 +216,6 @@ class PairLandings:
         work = partial(self._run_job, pair)
         with no_span():
             if not self._jobs.start(pair.id, work):
-                # Its last job read its last note and returned, but isn't forgotten yet.
                 self._jobs.cancel(pair.id)
                 self._jobs.start(pair.id, work)
         self._reading.add(pair.id)
@@ -427,7 +422,7 @@ class PairLandings:
         """Where ``pair``'s integration check failed, its contract at its latest version; none if
         it passed."""
         contract = await self._store.load_latest_contract(pair.contract_id)
-        assert contract is not None  # A pair is kept after its contract's first version.
+        assert contract is not None
         refs = (pair.provider, pair.consumer)
         try:
             async with AsyncExitStack() as stack:

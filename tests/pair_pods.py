@@ -14,7 +14,13 @@ from typing import Any
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import STREAM_LIMIT, Merge, Replay, Restore, RunningProcess
+from orbit.agent.application.ports import (
+    ASYNCIO_STREAM_LIMIT,
+    Merge,
+    Replay,
+    Restore,
+    RunningProcess,
+)
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_pairs import WorkspacePairs
@@ -179,7 +185,7 @@ class GatedProbes(FakeBuildRuntime):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
         async with super().spawn(container_id, command, cwd, env, limit) as process:
             if is_probe(self.spawned[-1]):

@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from orbit.agent.application.ports import STREAM_LIMIT, ContainerPlace, SpawnOptions
+from orbit.agent.application.ports import ASYNCIO_STREAM_LIMIT, ContainerPlace, SpawnOptions
 from orbit.agent.external.container_spawner import ContainerSpawner
 from tests.runtime_fakes import ContainerSpawn, FakeHabitatRuntime
 
@@ -20,7 +20,7 @@ async def test_a_command_in_a_container_starts_through_the_runtime_and_yields_it
         output, _ = await process.communicate()
 
     assert runtime.spawns == [
-        ContainerSpawn("c1", ("echo", "hi"), "/work/x", {"NO_COLOR": "1"}, STREAM_LIMIT)
+        ContainerSpawn("c1", ("echo", "hi"), "/work/x", {"NO_COLOR": "1"}, ASYNCIO_STREAM_LIMIT)
     ]
     assert runtime.started == [process]
     assert output == b"hi\n"
@@ -29,12 +29,12 @@ async def test_a_command_in_a_container_starts_through_the_runtime_and_yields_it
 async def test_a_command_in_a_container_reads_lines_up_to_the_limit_its_options_set() -> None:
     runtime = FakeHabitatRuntime()
     spawner = ContainerSpawner(runtime)
-    options = replace(OPTIONS, limit=STREAM_LIMIT * 1024)
+    options = replace(OPTIONS, limit=ASYNCIO_STREAM_LIMIT * 1024)
 
     async with spawner.spawn(("true",), ContainerPlace("c1", "/work/x"), options) as process:
         await process.wait()
 
-    assert [spawn.limit for spawn in runtime.spawns] == [STREAM_LIMIT * 1024]
+    assert [spawn.limit for spawn in runtime.spawns] == [ASYNCIO_STREAM_LIMIT * 1024]
 
 
 async def test_a_runtime_failing_to_start_the_command_raises_os_error_with_its_message() -> None:

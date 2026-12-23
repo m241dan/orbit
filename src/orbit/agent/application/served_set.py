@@ -148,7 +148,7 @@ class ServedSet:
             await self._confine_source(url)
             self._clone(url)
             return
-        assert command.path is not None  # added_url refuses an AddWorkspace with neither.
+        assert command.path is not None
         async with self._locked():
             await self._add(command.path, connection)
 
@@ -206,7 +206,7 @@ class ServedSet:
         await self._confine(path, managed)
         check_directory(path, await workspaces.kind(path))
         root = await workspaces.top_level(path)
-        await self._confine(root, managed)  # Its work tree may reach above the browsable root.
+        await self._confine(root, managed)
         served = self._served_at(root)
         if served is not None:
             return served
@@ -258,7 +258,7 @@ class ServedSet:
                 else:
                     await stop()
         finally:
-            if command.purge:  # Some of its records may be gone even if purging failed.
+            if command.purge:
                 self._parts.totals_changed()
 
     async def _stop(

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
-    STREAM_LIMIT,
+    ASYNCIO_STREAM_LIMIT,
     ContainerInfo,
     ProcessInput,
     RunningProcess,
@@ -109,7 +109,7 @@ class FakeHabitatRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
         """Record the command, then start it on the machine running the tests, or fail to start
         it."""

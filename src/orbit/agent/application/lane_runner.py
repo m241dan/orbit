@@ -121,17 +121,11 @@ class LaneRunner:
         self._background = Background(lane, parts.desk.publish)
         self._background.ended = self._ended
         self._stopped: Callable[[], None] = ignore_change
-        # The run's slots, while it runs.
         self._slots: SideBySide[str] | None = None
-        self._busy = False  # The lane was last shown busy.
-        # The tasks running, earliest started first, each with its agent's run, and whether the
-        # user stopped that task.
+        self._shown_busy = False
         self._agents: dict[str, StoppableRun[Outcome]] = {}
-        # Runtimes whose agents hit a limit that paused nothing, each with the runtime paused
-        # then, if any, skipped while it stays so, or for the rest of the run; and the tasks
-        # they left to run again.
-        self._held: dict[str, str | None] = {}
-        self._again: set[str] = set()
+        self._paused_runtimes: dict[str, str | None] = {}
+        self._tasks_to_rerun: set[str] = set()
 
     @property
     def running(self) -> bool:
@@ -141,7 +135,7 @@ class LaneRunner:
     @property
     def busy(self) -> bool:
         """Whether the lane shows busy: its run has picked a task and not ended yet."""
-        return self._busy
+        return self._shown_busy
 
     @property
     def current(self) -> str | None:
@@ -211,9 +205,9 @@ class LaneRunner:
         await self._tasks.change_task(
             task_id, lambda board: board.set_status(task_id, "pending", self._tasks.now())
         )
-        self._again.add(task_id)
+        self._tasks_to_rerun.add(task_id)
         if not self._parts.pauses.pause_for(stop, outcome.detail):
-            self._held[stop.runtime] = self._parts.paused()
+            self._paused_runtimes[stop.runtime] = self._parts.paused()
         return True
 
     def _heard_from(self, role: str) -> None:
@@ -241,7 +235,7 @@ class LaneRunner:
         """The board's tasks whose role runs on the paused runtime, or on one held while the
         same runtime, or none, is paused."""
         paused = self._parts.paused()
-        held = {runtime for runtime, under in self._held.items() if under == paused}
+        held = {runtime for runtime, under in self._paused_runtimes.items() if under == paused}
         if paused is not None:
             held.add(paused)
         agents = self._desk.agents
@@ -249,8 +243,8 @@ class LaneRunner:
 
     def _show_busy(self, busy: bool) -> None:
         """Show the lane ``busy`` or not, unless it's shown so already."""
-        if busy != self._busy:
-            self._busy = busy
+        if busy != self._shown_busy:
+            self._shown_busy = busy
             self._parts.post(BusyChanged(busy=busy, lane=self.lane))
 
     def _ended(self) -> None:
@@ -265,7 +259,7 @@ class LaneRunner:
         but those on a paused runtime or no task may start, and those running have ended,
         showing the lane busy once it picks one."""
         tried = self._work.spent()
-        self._held.clear()
+        self._paused_runtimes.clear()
         slots = self._slots = SideBySide(
             self._work.slots, partial(self._pick, tried), partial(self._run_task, tried)
         )
@@ -294,8 +288,8 @@ class LaneRunner:
             await self._work.run(task_id)
         finally:
             self._agents.pop(task_id, None)
-            tried.difference_update(self._again)
-            self._again.clear()
+            tried.difference_update(self._tasks_to_rerun)
+            self._tasks_to_rerun.clear()
 
     def _next_in_lane(self, tried: Collection[str]) -> str | None:
         """The board's next task in one of the lane's roles, skipping those ``tried``."""

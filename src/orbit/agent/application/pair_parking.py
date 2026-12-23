@@ -82,7 +82,7 @@ class PairParking:
             directory = await parts.write_contract(contract)
             commit = self._lane.find_parked_tip(task_id) or await tree.base_commit()
             checkout = await tree.copy(commit)
-        except TreeFailed as error:  # A contract's files failing too.
+        except TreeFailed as error:
             raise IntegrationRefused(self._workspace_id, str(error)) from error
         try:
             yield checkout, directory

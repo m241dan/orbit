@@ -22,7 +22,6 @@ async def purge(purging: WorkspacePurging, key: str) -> Purged:
     async with purging.held(workspace) as holder:
         if holder is not None:
             raise PurgeRefused(holder, BUSY)
-        # Checked last before the deletion, so no work done since is lost.
         check_purgeable(workspace, await purging.losses(workspace))
         await purging.stop(workspace)
         return await purging.delete(workspace)
@@ -43,14 +42,10 @@ async def erase(
     clone = workspace.path if workspace.managed else None
     if clone is not None:
         await deletion.remove_clone(clone)
-    # The checkouts before the mirror whose objects they borrow, so a checkout left by a failure
-    # can still say what it holds.
     await deletion.remove_checkouts(workspace.id)
     await deletion.remove_mirror(workspace.id)
     sessions = await deletion.remove_records(workspace.id)
     if runtime is not None:
-        # Workspace ids are never used again, so nothing would ever remove these otherwise,
-        # and each run network holds a subnet of the runner's pool until it's removed.
         await clean_up(_remove_images(runtime, workspace.id))
         await clean_up(runtime.remove_network(workspace.id))
     return Purged(workspace, sessions, files, uploads, clone)

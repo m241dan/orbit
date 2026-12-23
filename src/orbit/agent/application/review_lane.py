@@ -244,7 +244,7 @@ class ReviewLane:
     def __init__(
         self, desk: AgentDesk, tasks: Tasks, planner: ReviewPlanner, hooks: ReviewHooks
     ) -> None:
-        assert desk.agents.tree is not None  # Reviews read commits.
+        assert desk.agents.tree is not None
         self._desk = desk
         self._tree: CoderTree = desk.agents.tree
         self._tasks = tasks
@@ -252,23 +252,15 @@ class ReviewLane:
         self.planner = planner
         self._hooks = hooks
         self._publish = desk.publish
-        self._jobs: dict[str, ReviewJob] = {}  # Review task id -> what it reviews.
-        self._batches: dict[str, str] = {}  # Review task id -> the batch it suggests into.
-        # Review task id -> what its prompt is rendered from, for a review of commits that may
-        # still run.
-        self._templates: dict[str, ReviewTemplate] = {}
-        # Review task id -> the span current as it was queued, this time the session was open,
-        # until it ends.
-        self._causes: dict[str, Span] = {}
-        self._tallies: dict[str, ReviewTally] = {}  # Review task id -> its suggestions, as it runs.
-        # Review task id -> what it reviews, if the lane booked it, while it runs: shown till it
-        # returns, though its booking may be forgotten as it ends.
-        self._shown: dict[str, ReviewJob | None] = {}
-        # Batch -> the review behind it, if it keeps a group, while the batch is open.
-        self._groups: dict[str, ReviewGroup] = {}
-        # Task id -> the severity a merge pass filed it at, while its findings are kept.
-        self._severities: dict[str, Severity] = {}
-        self._fanning: set[str] = set()  # Batches whose reviews_finished is being raised.
+        self._job_by_review: dict[str, ReviewJob] = {}
+        self._batch_by_review: dict[str, str] = {}
+        self._template_by_review: dict[str, ReviewTemplate] = {}
+        self._cause_by_review: dict[str, Span] = {}
+        self._tally_by_review: dict[str, ReviewTally] = {}
+        self._shown_job_by_review: dict[str, ReviewJob | None] = {}
+        self._group_by_batch: dict[str, ReviewGroup] = {}
+        self._severity_by_task: dict[str, Severity] = {}
+        self._batches_finishing: set[str] = set()
         self.holds: MergeHolds | None = None
         self._triggers = hooks.triggers
         self.runner = self._runner(hooks)
@@ -297,11 +289,11 @@ class ReviewLane:
         """The lane's state for this session, to :meth:`load` later."""
         return LaneSnapshot(
             planner=self.planner.snapshot(),
-            jobs=dict(self._jobs),
-            batches=dict(self._batches),
-            templates=dict(self._templates),
-            groups=dict(self._groups),
-            severities=dict(self._severities),
+            jobs=dict(self._job_by_review),
+            batches=dict(self._batch_by_review),
+            templates=dict(self._template_by_review),
+            groups=dict(self._group_by_batch),
+            severities=dict(self._severity_by_task),
         )
 
     @property
@@ -323,7 +315,7 @@ class ReviewLane:
         review = self.runner.current
         if review is None or not self._is_review(review):
             return None
-        job = self._shown.get(review) or self._jobs.get(review)
+        job = self._shown_job_by_review.get(review) or self._job_by_review.get(review)
         return job.reviewed if job else ()
 
     @property
@@ -342,16 +334,16 @@ class ReviewLane:
         """Replace the lane's state with ``snapshot``'s; :meth:`end_interrupted` follows. The
         templates an older orbit kept with their diffs keep them no longer."""
         self.planner.restore(snapshot.planner)
-        self._jobs, self._batches = dict(snapshot.jobs), dict(snapshot.batches)
-        self._templates = {
+        self._job_by_review, self._batch_by_review = dict(snapshot.jobs), dict(snapshot.batches)
+        self._template_by_review = {
             task_id: replace(template, values=drop_diff(template.values))
             for task_id, template in snapshot.templates.items()
         }
-        self._groups = dict(snapshot.groups)
-        self._severities = dict(snapshot.severities)
-        self._causes.clear()  # The session's task ids are reused by the next.
-        self._status = self.status  # The switch's snapshot shows the restored status,
-        self._paused_noted = False  # but a pause is news.
+        self._group_by_batch = dict(snapshot.groups)
+        self._severity_by_task = dict(snapshot.severities)
+        self._cause_by_review.clear()
+        self._status = self.status
+        self._paused_noted = False
 
     async def end_interrupted(self, interrupted: Collection[str]) -> None:
         """End the reviews in ``interrupted``, which were stopped by a crash, as a cancelled
@@ -361,8 +353,8 @@ class ReviewLane:
         says. The board and the review status aren't published: the switch's snapshot, which
         follows, shows them, and :meth:`note_pause` then notes a pause."""
         for task_id in interrupted:
-            self._templates.pop(task_id, None)
-            batch = self._batches.get(task_id)
+            self._template_by_review.pop(task_id, None)
+            batch = self._batch_by_review.get(task_id)
             if batch is not None and batch in self.planner.open_batches:
                 await self._end_quietly(task_id, batch)
                 await self._hooks.changed()
@@ -376,8 +368,7 @@ class ReviewLane:
         raised for one whose lenses have all ended, if it wasn't yet, or again if it may not
         have finished being raised, as :func:`fan_in_due_again` says, and one that's over
         ends."""
-        # Settling one changes no other group; it may only prune those whose batch closed.
-        for batch, saved_group in tuple(self._groups.items()):
+        for batch, saved_group in tuple(self._group_by_batch.items()):
             if self.planner.filling(batch):
                 await self._settle_filling(batch, self._with_finished(batch, saved_group))
 
@@ -388,7 +379,7 @@ class ReviewLane:
         other tasks are doing."""
         again = fan_in_due_again(group)
         restored = replace(group, stage="reviewing") if again else group
-        self._groups[batch] = restored
+        self._group_by_batch[batch] = restored
         if not (fan_in_due(restored) or review_over(restored, self._members(batch))):
             await self._show_findings((restored,), "quiet")
             return
@@ -417,7 +408,7 @@ class ReviewLane:
     async def _end_quietly(self, task_id: str, batch: str) -> None:
         """End task ``task_id``, booked into the review behind open ``batch``, as a crash
         stopped it, queuing what that leads to without publishing it."""
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         if group is None or not self.planner.filling(batch):
             await self._queue_quietly(self.planner.review_ended(batch))
             return
@@ -435,15 +426,13 @@ class ReviewLane:
         been removed since it finished, and its work is reviewed all the same."""
         await self._end_filed(state, "fixed", span)
         job = self.planner.landed(state, commit)
-        # Counted before the commit's own review is queued, which would hold a due super review;
-        # one due is taken at once, so the count saved as that review is queued has its commit.
         fired = self._triggers.fire_checks(await self._count(state, commit))
         wholes = self._start_wholes(fired, commit)
         await self._land(state, commit, job)
         for whole in wholes:
             await self._queue_whole(whole)
         await self._ended(state.id)
-        await self._hooks.changed()  # The count changed even if no review is due.
+        await self._hooks.changed()
 
     async def _count(self, state: TaskState, commit: str) -> list[tuple[str, Trigger]]:
         """Count the landing of ``commit`` by the task that ended as ``state`` toward the
@@ -504,7 +493,7 @@ class ReviewLane:
             return
         try:
             commit = await self._tree.base_commit()
-        except TreeFailed as exc:  # Git failed; the review is skipped rather than the run.
+        except TreeFailed as exc:
             label = BUILT_IN_LABELS.get(name, name)
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=f"{label} skipped: {exc}"))
             return
@@ -571,14 +560,15 @@ class ReviewLane:
         as ``ending`` says, counting them on ``span``, the task's, and show them on the review
         tasks that reported them."""
         fixed = self._board.list_fixed(state)
-        count = sum(len(find_filed_in(group, fixed)) for group in self._groups.values())
+        count = sum(len(find_filed_in(group, fixed)) for group in self._group_by_batch.values())
         if not count:
             return
-        self._groups = {
-            batch: mark_task_ended(group, fixed, ending) for batch, group in self._groups.items()
+        self._group_by_batch = {
+            batch: mark_task_ended(group, fixed, ending)
+            for batch, group in self._group_by_batch.items()
         }
         span.set_attributes({_ENDED_FINDINGS[ending]: count})
-        await self._show_findings(self._groups.values())
+        await self._show_findings(self._group_by_batch.values())
 
     async def _show_findings(
         self, groups: Iterable[ReviewGroup], publishing: Publishing = "published"
@@ -611,20 +601,22 @@ class ReviewLane:
         """Forget the groups of the batches that closed, reviewed or not, unless they filed a
         finding into a batch still open, the severities of the tasks whose findings they kept,
         and the bookings no longer needed, as :func:`kept_bookings` says."""
-        self._groups = kept_groups(self._groups, self.planner.open_batches, self._board.find)
+        self._group_by_batch = kept_groups(
+            self._group_by_batch, self.planner.open_batches, self._board.find
+        )
         filed = self._filed_tasks()
-        self._severities = {t: s for t, s in self._severities.items() if t in filed}
+        self._severity_by_task = {t: s for t, s in self._severity_by_task.items() if t in filed}
         self._prune_bookings()
 
     def _prune_bookings(self) -> None:
         """Forget the bookings no longer needed, as :func:`kept_bookings` says, once the groups
         of the batches that closed were."""
         held = self._held_batches()
-        live = {*self.planner.open_batches, *self._groups, *held}
+        live = {*self.planner.open_batches, *self._group_by_batch, *held}
         runnable = runnable_tasks(self._board.tasks)
-        kept = kept_bookings(self._batches, self._jobs, runnable, live, held)
-        self._batches = {t: b for t, b in self._batches.items() if t in kept}
-        self._jobs = {t: job for t, job in self._jobs.items() if t in kept}
+        kept = kept_bookings(self._batch_by_review, self._job_by_review, runnable, live, held)
+        self._batch_by_review = {t: b for t, b in self._batch_by_review.items() if t in kept}
+        self._job_by_review = {t: job for t, job in self._job_by_review.items() if t in kept}
 
     def _held_batches(self) -> set[str]:
         """The batches of the latest fixes of the holds a review may still check."""
@@ -634,21 +626,23 @@ class ReviewLane:
 
     def _filed_tasks(self) -> set[str | None]:
         """The tasks the findings of the groups kept were filed in."""
-        return {finding.task for group in self._groups.values() for finding in group.findings}
+        return {
+            finding.task for group in self._group_by_batch.values() for finding in group.findings
+        }
 
     async def removed(self, task_id: str, state: TaskState) -> None:
         """Task ``task_id``, which was ``state``, was taken off the board. A review's batch
         ends as if it suggested nothing, or, for a task of a review that keeps a group, the task
         counts as ended; any other task leaves its batch."""
-        self._shown.pop(task_id, None)
-        batch = self._batches.pop(task_id, None)
+        self._shown_job_by_review.pop(task_id, None)
+        batch = self._batch_by_review.pop(task_id, None)
         if batch is None:
             await self._queue(self.planner.removed(state))
             return
-        del self._jobs[task_id]
-        self._causes.pop(task_id, None)
-        self._templates.pop(task_id, None)
-        group = self._groups.get(batch)
+        del self._job_by_review[task_id]
+        self._cause_by_review.pop(task_id, None)
+        self._template_by_review.pop(task_id, None)
+        group = self._group_by_batch.get(batch)
         if group is not None and self.planner.filling(batch):
             await self._settle(batch, end_task_in(group, task_id), "published")
             return
@@ -671,15 +665,14 @@ class ReviewLane:
         """Review task ``task_id`` makes ``suggestion``; queue it unless it's refused, from the
         review's own origin, its trigger's name, counting it on the review's span either way.
         A merge pass's suggestion files the findings it names."""
-        # Taken now: the review may end as the suggestion is queued. One ended counts no more.
-        tally = self._tallies.get(task_id, ReviewTally())
+        tally = self._tally_by_review.get(task_id, ReviewTally())
         reply = await self._suggestion(task_id, suggestion)
         tally.count(refused=reply.is_error)
         return reply
 
     async def _suggestion(self, task_id: str, suggestion: ReviewSuggestion) -> Reply:
         """What review task ``task_id`` making ``suggestion`` comes to: queued, or refused."""
-        batch = self._batches.get(task_id)
+        batch = self._batch_by_review.get(task_id)
         if batch is None:
             return Reply("Only reviews orbit queued itself can suggest tasks.", is_error=True)
         roles = self._desk.agents.roles
@@ -714,8 +707,6 @@ class ReviewLane:
         ``batch``, to the board: in ``batch``, where the place of the trigger that queued the
         review says, or, if it's ``filed`` as a blocking task that holds merges, first, in a
         batch of its own at the same round; returns its id and the batch it went into."""
-        # The review is running, as its agent suggests, so it's on the board. Its suggestions
-        # take its origin, the trigger that queued it, whatever its job is.
         review = self._board.get(task_id)
         roles = self._desk.agents.roles
         title = suggestion.title
@@ -734,7 +725,7 @@ class ReviewLane:
             return new_id, placed
 
         added = await self._tasks.change(add)
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         await self._show_findings(() if group is None else (group,))
         return added
 
@@ -756,13 +747,13 @@ class ReviewLane:
     def _blocking(self, batch: str, suggestion: ReviewSuggestion) -> BlockingTask | None:
         """The blocking task ``suggestion``, accepted from the merge pass of the review behind
         ``batch``, is; none if it isn't one."""
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         return None if group is None else build_blocking_task(group, suggestion)
 
     def _filed_elsewhere(self, batch: str) -> int:
         """How many tasks the review behind ``batch`` filed findings into outside it, as a
         blocking finding's fix goes into a batch of its own: they count toward its cap."""
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         tasks = {finding.task for finding in group.findings} if group is not None else set()
         return sum(self._outside(task_id, batch) for task_id in tasks)
 
@@ -776,7 +767,7 @@ class ReviewLane:
         ``suggestion``'s findings at its severity: a merge pass must name some it may decide, a
         blocking one among them if it's blocking, and another review none, nor file a blocking
         task; ``None`` if it can."""
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         findings, severity = suggestion.findings, suggestion.severity
         if group is None or task_id not in group.merges:
             return NOT_A_MERGE_PASS if findings else refuse_severity((), severity)
@@ -787,8 +778,8 @@ class ReviewLane:
         ``task_id``, keeping the ``severity`` it was filed at."""
         if not findings:
             return
-        self._groups[batch] = mark_filed(self._groups[batch], findings, task_id)
-        self._severities[task_id] = severity
+        self._group_by_batch[batch] = mark_filed(self._group_by_batch[batch], findings, task_id)
+        self._severity_by_task[task_id] = severity
 
     async def dismiss(self, task_id: str, dismissed: Dismissal) -> Reply:
         """Merge pass ``task_id`` dismisses a finding of its review, unless it's refused: from a
@@ -796,12 +787,12 @@ class ReviewLane:
         batch = self._merging_in(task_id)
         if batch is None:
             return Reply(NOT_MERGING, is_error=True)
-        group = self._groups[batch]
+        group = self._group_by_batch[batch]
         refusal = refuse_decision(group, dismissed.finding)
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._groups[batch] = mark_dismissed(group, dismissed)
-        await self._show_findings((self._groups[batch],))
+        self._group_by_batch[batch] = mark_dismissed(group, dismissed)
+        await self._show_findings((self._group_by_batch[batch],))
         await self._hooks.changed()
         return Reply(f"Dismissed {dismissed.finding}.")
 
@@ -809,13 +800,13 @@ class ReviewLane:
         """Why task ``task_id`` can't complete yet: it's a merge pass whose review has findings
         undecided; ``None`` if it can."""
         batch = self._merging_in(task_id)
-        return None if batch is None else refuse_undecided(self._groups[batch])
+        return None if batch is None else refuse_undecided(self._group_by_batch[batch])
 
     def _merging_in(self, task_id: str) -> str | None:
         """The batch of the review whose merge pass task ``task_id`` is, if it hasn't ended
         there; none otherwise."""
-        batch = self._batches.get(task_id)
-        group = None if batch is None else self._groups.get(batch)
+        batch = self._batch_by_review.get(task_id)
+        group = None if batch is None else self._group_by_batch.get(batch)
         merging = group is not None and task_id in group.merges and task_id not in group.ended
         return batch if merging else None
 
@@ -826,16 +817,16 @@ class ReviewLane:
         batch = self._reviewing_in(task_id)
         if batch is None:
             return Reply(NOT_BOOKED_FOR_FINDINGS, is_error=True)
-        group = self._groups[batch]
+        group = self._group_by_batch[batch]
         reporter = self._board.get(task_id).task.role
         limit = self.planner.limits.lens_findings
         role = self._desk.agents.roles[reporter]
         refusal = finding_refusal(group, reporter, role, report, limit)
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._groups[batch], finding = with_finding(group, reporter, report, task_id)
-        await self._show_findings((self._groups[batch],))
-        tally = self._tallies.get(task_id)
+        self._group_by_batch[batch], finding = with_finding(group, reporter, report, task_id)
+        await self._show_findings((self._group_by_batch[batch],))
+        tally = self._tally_by_review.get(task_id)
         if tally is not None:
             tally.found()
         await self._hooks.changed()
@@ -844,8 +835,8 @@ class ReviewLane:
     def _reviewing_in(self, task_id: str) -> str | None:
         """The batch of the review keeping a group that task ``task_id``, on the board, is booked
         into and hasn't ended in; none if there's no such review."""
-        batch = self._batches.get(task_id)
-        group = None if batch is None else self._groups.get(batch)
+        batch = self._batch_by_review.get(task_id)
+        group = None if batch is None else self._group_by_batch.get(batch)
         reviewing = group is not None and task_id not in group.ended
         return batch if reviewing and self._board.find(task_id) is not None else None
 
@@ -919,7 +910,7 @@ class ReviewLane:
         """Whether a task of the role ``lens`` was booked into a review of ``batch``."""
         return any(
             job.batch == batch and self._role_of(task_id) == lens
-            for task_id, job in self._jobs.items()
+            for task_id, job in self._job_by_review.items()
         )
 
     def _role_of(self, task_id: str) -> str | None:
@@ -931,7 +922,7 @@ class ReviewLane:
         """``job``'s review as the ``review-rounds`` guard finds it due, booking each task
         queued for it into it, with the roles that raised the findings of the batch it reviews,
         if it reviews one."""
-        raised = raised_roles(job, self._groups.values(), self._board.tasks)
+        raised = raised_roles(job, self._group_by_batch.values(), self._board.tasks)
         return ReviewRound(job, partial(self._book, _Booking(job, current_span())), raised)
 
     def _book(self, booking: _Booking, task_id: str, template: ReviewTemplate) -> None:
@@ -944,9 +935,11 @@ class ReviewLane:
         batch = booking.batch
         self._record(task_id, batch, booking, template)
         lens = self._is_lens(task_id)
-        group = self._groups.get(batch) or self._new_group(batch, booking.job, task_id)
+        group = self._group_by_batch.get(batch) or self._new_group(batch, booking.job, task_id)
         if group is not None:
-            self._groups[batch] = with_lens(group, task_id) if lens else with_task(group, task_id)
+            self._group_by_batch[batch] = (
+                with_lens(group, task_id) if lens else with_task(group, task_id)
+            )
 
     def _new_group(self, batch: str, job: ReviewJob, task_id: str) -> ReviewGroup | None:
         """The group the review of ``job`` behind ``batch``, keeping none yet, keeps now that
@@ -965,10 +958,10 @@ class ReviewLane:
         of a set's report, whose prompt tells nothing of what landed. The triggers
         queued its task as a review (see :data:`~orbit.protocol.QueuedAs`), so it can't be
         edited, and holds back ``suggestions-pending`` while it waits."""
-        self._jobs[task_id], self._batches[task_id] = booking.job, batch
-        self._causes[task_id] = booking.cause
+        self._job_by_review[task_id], self._batch_by_review[task_id] = booking.job, batch
+        self._cause_by_review[task_id] = booking.cause
         if review_kind(booking.job) in ("commit", "batch"):
-            self._templates[task_id] = template
+            self._template_by_review[task_id] = template
 
     def _is_lens(self, task_id: str) -> bool:
         """Whether task ``task_id``, just queued, is a finding role's: one granted
@@ -978,7 +971,9 @@ class ReviewLane:
 
     def _members(self, batch: str) -> tuple[str, ...]:
         """The tasks booked into the review behind ``batch`` that weren't taken off the board."""
-        return tuple(task_id for task_id, booked in self._batches.items() if booked == batch)
+        return tuple(
+            task_id for task_id, booked in self._batch_by_review.items() if booked == batch
+        )
 
     async def _landed(self, whole: _Whole) -> LandedSince:
         """What landed that ``whole``'s reviewers, a super or knowledge review's lenses, are
@@ -1029,7 +1024,7 @@ class ReviewLane:
             texts = await self._tree.read_files(
                 commit, [path for path in tracked if is_bundle_file(path)]
             )
-        except TreeFailed as exc:  # The review goes ahead without its concepts, but not unseen.
+        except TreeFailed as exc:
             note_triggers(SpanEventName.TRIGGER_BUNDLE_UNREAD, fired, lambda _: True, exc)
             return None
         return await asyncio.to_thread(parse_bundle, texts)
@@ -1042,7 +1037,7 @@ class ReviewLane:
         its template with the values it was told. One with no template kept keeps its
         prompt, and this returns nothing: a super review, told what landed as it was queued, or
         one an older orbit saved."""
-        template = self._templates.get(task_id)
+        template = self._template_by_review.get(task_id)
         if template is None:
             return None
         subjects = await self._landed_after(job.commits[-1])
@@ -1130,11 +1125,11 @@ class ReviewLane:
         """Reviews that ended, however they did: their batch is over or no longer filling, or
         they ended in a review that keeps a group, so running them again could suggest
         nothing."""
-        return {t for t, b in self._batches.items() if self._ended_in(t, b)}
+        return {t for t, b in self._batch_by_review.items() if self._ended_in(t, b)}
 
     def _ended_in(self, task_id: str, batch: str) -> bool:
         """Whether task ``task_id``, booked into the review behind ``batch``, has ended there."""
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         ended = group is not None and task_id in group.ended
         return ended or not self.planner.filling(batch)
 
@@ -1159,25 +1154,25 @@ class ReviewLane:
             with self._lens_traced(task_id):
                 await self._run_and_end(task_id, run)
             return
-        self._shown[task_id] = self._jobs.get(task_id)
+        self._shown_job_by_review[task_id] = self._job_by_review.get(task_id)
         try:
             with self._traced(task_id):
                 await self._run_and_end(task_id, partial(self._run_review, task_id))
         finally:
-            self._shown.pop(task_id, None)  # Removing it as it ended forgot it already.
+            self._shown_job_by_review.pop(task_id, None)
 
     def _lens_traced(self, task_id: str) -> AbstractContextManager[None]:
         """What traces task ``task_id``, on the board, as it runs: a review's span if it's a
         finding role's booked into a review, else nothing."""
-        lens = task_id in self._jobs and self._is_lens(task_id)
+        lens = task_id in self._job_by_review and self._is_lens(task_id)
         return self._traced(task_id) if lens else nullcontext()
 
     async def _run_and_end(self, task_id: str, run: Callable[[], Awaitable[bool]]) -> None:
         """Run task ``task_id`` to its end with ``run``, which returns whether it's left to run
         again, as one its runtime's limit or an outage stopped is, its batch as it was; any
-        other then ends, as :meth:`_ended` says."""
+        other then ends, as :meth:`_ended` says, even if ``run`` raises."""
         again = False
-        try:  # Even a bug ends the task, or the batch the lane booked it into would stay open.
+        try:
             again = await run()
         finally:
             if not again:
@@ -1186,7 +1181,6 @@ class ReviewLane:
     async def _run_review(self, task_id: str) -> bool:
         """Run review ``task_id`` to its end; returns whether it's left to run again, as
         :meth:`LaneRunner.ran` says."""
-        # Only :meth:`cancel`, which the user asks for, stops a review on its own.
         run = partial(self._reviewed, task_id)
         stop = UserStop(REVIEW_STOPPED_BY_YOU)
         outcome = await run_task_to_end(self._tasks, task_id, run, stop, self._publish)
@@ -1198,37 +1192,38 @@ class ReviewLane:
         suggestions."""
         tracing = self._hooks.tracing
         with tracing.review(self._board, task_id, self._queued(task_id)) as tally:
-            self._tallies[task_id] = tally
+            self._tally_by_review[task_id] = tally
             try:
                 yield
             finally:
-                del self._tallies[task_id]
+                del self._tally_by_review[task_id]
 
     def _queued(self, task_id: str) -> Queued | None:
         """What orbit queued review ``task_id`` for; none if the user queued it. A review orbit
         queued only runs while its batch is open."""
-        job = self._jobs.get(task_id)
+        job = self._job_by_review.get(task_id)
         if job is None:
             return None
-        batch = self._batches[task_id]
+        batch = self._batch_by_review[task_id]
         state = self._board.find(task_id)
         lens = state.task.role if state is not None and self._is_lens(task_id) else None
-        return Queued(job, batch, self.planner.cap_of(batch), self._causes.get(task_id), lens)
+        return Queued(
+            job, batch, self.planner.cap_of(batch), self._cause_by_review.get(task_id), lens
+        )
 
     async def _ended(self, task_id: str) -> None:
         """Task ``task_id``, a review or another task, ended: forget what queued it, if the lane
         booked it, and go on as :meth:`_after` says, unless the lane is stopping, which leaves
         its batches as they are and the task to run again, linked to what queued it."""
         if not cancelling():
-            # Its batch no longer fills, so this lane won't run it again.
-            self._causes.pop(task_id, None)
-            self._templates.pop(task_id, None)
-            await self._after(task_id, self._batches.get(task_id))
+            self._cause_by_review.pop(task_id, None)
+            self._template_by_review.pop(task_id, None)
+            await self._after(task_id, self._batch_by_review.get(task_id))
 
     async def _reviewed(self, task_id: str) -> Outcome:
         """How started review ``task_id`` ended, run as a task of its own that the user's stop
         cancels; anything unexpected escapes."""
-        job = self._jobs.get(task_id)
+        job = self._job_by_review.get(task_id)
         return await self.runner.alone(task_id, partial(self._run_reviewer, task_id, job))
 
     async def _run_reviewer(self, task_id: str, job: ReviewJob | None) -> Outcome:
@@ -1251,7 +1246,7 @@ class ReviewLane:
         once it failed, ends again."""
         if batch is None or not self.planner.filling(batch):
             return
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         if group is None:
             await self._close_review(batch, "published")
             return
@@ -1262,7 +1257,7 @@ class ReviewLane:
     def _count_outcomes(self, task_id: str, group: ReviewGroup) -> None:
         """Count the outcomes of ``group``'s findings on task ``task_id``'s review span, if it's
         a merge pass of it traced as it runs."""
-        tally = self._tallies.get(task_id)
+        tally = self._tally_by_review.get(task_id)
         if tally is not None and task_id in group.merges:
             tally.outcomes = count_outcomes(group)
 
@@ -1272,24 +1267,24 @@ class ReviewLane:
         over, showing what that queues as ``publishing`` says. Its findings are shown on the
         review tasks that reported them last, as they stand then: as ``group`` left them if the
         group was forgotten as its review closed."""
-        self._groups[batch] = group
-        if fan_in_due(group) and batch not in self._fanning:
+        self._group_by_batch[batch] = group
+        if fan_in_due(group) and batch not in self._batches_finishing:
             await self._fan_in(batch, group, publishing)
-        settled = self._groups[batch]
-        if batch not in self._fanning and review_over(settled, self._members(batch)):
+        settled = self._group_by_batch[batch]
+        if batch not in self._batches_finishing and review_over(settled, self._members(batch)):
             await self._close_review(batch, publishing)
-        await self._show_findings((self._groups.get(batch, group),), publishing)
+        await self._show_findings((self._group_by_batch.get(batch, group),), publishing)
 
     async def _fan_in(self, batch: str, group: ReviewGroup, publishing: Publishing) -> None:
         """Raise ``reviews_finished`` once for ``group``, the review behind ``batch``, each task
         a trigger queues on it booked into it, showing them as ``publishing`` says. It's marked
         raised first, and its review held open while it's raised."""
-        self._groups[batch] = replace(group, stage="merging")
-        self._fanning.add(batch)
+        self._group_by_batch[batch] = replace(group, stage="merging")
+        self._batches_finishing.add(batch)
         try:
             queued = await self._raise_finished(batch, group, publishing)
         finally:
-            self._fanning.discard(batch)
+            self._batches_finishing.discard(batch)
         if publishing == "published":
             await self._queue_ended(queued)
 
@@ -1357,7 +1352,7 @@ class ReviewLane:
         tasks that completed, those that reported a blocking finding in it, and whether one of
         its merge passes completed."""
         completed = self._completed_in(self._members(batch))
-        group = self._groups.get(batch)
+        group = self._group_by_batch.get(batch)
         if group is None:
             return FixReview(reviewed, completed)
         merged: MergePassEnding = "completed" if self._completed_in(group.merges) else "incomplete"
@@ -1371,8 +1366,8 @@ class ReviewLane:
     def _job_of(self, batch: str) -> ReviewJob | None:
         """What the review behind ``batch`` reviews; none if none of its tasks is on the
         board."""
-        group = self._groups.get(batch)
-        booked = (self._jobs[task_id] for task_id in self._members(batch))
+        group = self._group_by_batch.get(batch)
+        booked = (self._job_by_review[task_id] for task_id in self._members(batch))
         return group.job if group is not None else next(booked, None)
 
     def _fixes_waiting(self) -> bool:

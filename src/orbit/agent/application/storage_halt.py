@@ -108,9 +108,9 @@ class StorageHalt:
         self._retry = hooks.retry
         self._fault: StorageFault | None = None
         self._explanation: str | None = None
-        self._halting = False  # The halt is under way in the background.
-        self._resuming = False  # A resume is under way.
-        self._lifting: list[Failure] | None = None  # The failures while the halt is lifted.
+        self._halting = False
+        self._resuming = False
+        self._failures_while_lifted: list[Failure] | None = None
         self._background = Background("storage halt", publish)
 
     @property
@@ -133,11 +133,10 @@ class StorageHalt:
         once closed, only mark it halted. While :meth:`resume` lifts the halt, the failure
         halts the session again once it's lifted."""
         if self._fault is not None:
-            if self._lifting is not None:
-                self._lifting.append((write, error))
+            if self._failures_while_lifted is not None:
+                self._failures_while_lifted.append((write, error))
             return
         self._fault = fault_of(write, error)
-        # Once closed, the halt doesn't start, so it isn't under way.
         self._halting = self._background.start(self._halt(self._fault))
 
     def log_failed(self, error: StoreFailed) -> None:
@@ -171,11 +170,11 @@ class StorageHalt:
     async def _lift(self) -> list[Failure]:
         """Retry the writes that failed; returns the failures while they were retried, or
         raises :class:`Refused`, the halt explained afresh, when a write still fails."""
-        self._lifting = []
+        self._failures_while_lifted = []
         try:
             failure = await self._retry()
         finally:
-            failed, self._lifting = self._lifting, None
+            failed, self._failures_while_lifted = self._failures_while_lifted, None
         if failure is not None:
             fault = fault_of(*failure)
             raise Refused(STORAGE_FAILED, await self._explain(fault))

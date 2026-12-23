@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from orbit.agent.application.ports import (
-    STREAM_LIMIT,
+    ASYNCIO_STREAM_LIMIT,
     ContainerInfo,
     RunningProcess,
     RuntimeFailed,
@@ -110,7 +110,7 @@ class LocalRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
         """``command`` running here, in ``cwd``, as the container ``container_id``'s, its
         streams reading lines of up to ``limit`` bytes.

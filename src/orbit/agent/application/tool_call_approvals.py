@@ -105,7 +105,7 @@ class ToolCallApprovals:
             await self._save()
             decision = await answer
         finally:
-            self._settle(request.call, "withdrawn")  # Unless it was settled already.
+            self._settle(request.call, "withdrawn")
             noted(Ruling(decision, timedelta(seconds=self._clock() - started)))
         return decision
 

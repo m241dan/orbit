@@ -30,9 +30,9 @@ class UsageRecorder:
         self._ledger = ledger
         self._halt = halt
         self._clock = clock
-        self._pending: list[UsageRow] = []  # The rows not yet written, oldest first.
+        self._pending: list[UsageRow] = []
         self._writer = Background("usage", publish)
-        self._writing = asyncio.Lock()  # Writes the rows once at a time, a retry's included.
+        self._writing = asyncio.Lock()
         self.recorded: Callable[[], None] = _unheard
 
     def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
@@ -43,7 +43,6 @@ class UsageRecorder:
             workspace_id, session_id, launch.agent.role, model, counted(usage), self._clock()
         )
         self._pending.append(row)
-        # A write under way carries on to the rows added meanwhile.
         self._writer.start(self._write_pending(self._ledger))
 
     async def _write_pending(self, ledger: UsageLedger) -> None:

@@ -101,8 +101,8 @@ class StoppableRun[T]:
     starts, until :meth:`reset`: so a stop before a run begins still cancels it."""
 
     def __init__(self) -> None:
-        self._stopped = False  # The user stopped the run, or the one about to start.
-        self._run: asyncio.Task[T] | None = None  # The run going, which a stop cancels.
+        self._stopped = False
+        self._run: asyncio.Task[T] | None = None
 
     @property
     def stopped(self) -> bool:
@@ -114,7 +114,7 @@ class StoppableRun[T]:
         starts if the user stopped it already, raising :class:`asyncio.CancelledError`; anything
         unexpected escapes."""
         task = asyncio.create_task(run)
-        if self._stopped:  # The user stopped the run as it started.
+        if self._stopped:
             task.cancel()
         self._run = task
         try:

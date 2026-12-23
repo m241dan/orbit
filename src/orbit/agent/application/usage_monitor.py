@@ -46,7 +46,6 @@ class UsageMonitor:
         self._now = now
         self._limits: tuple[UsageLimit, ...] = ()
         self._fetching = False
-        # When the last fetch started, and its outcome.
         self._last: tuple[float, UsageFetch] | None = None
         self._wake = asyncio.Event()
         self._background = Background("usage", publish)
@@ -71,13 +70,13 @@ class UsageMonitor:
             self._wake.set()
 
     async def close(self) -> None:
+        """Stop the monitor, even if the fetch under way swallows the cancel and returns."""
         self._closed = True
         await self._background.close()
 
     async def _run(self) -> None:
         while True:
             outcome = await self._fetch()
-            # A fetch can swallow the cancel that closing sends, and return as if never sent.
             if self._closed:
                 return
             self._latest = usage_event(outcome, self._limits, self._now())
@@ -90,10 +89,10 @@ class UsageMonitor:
         """The source's outcome, a failure in it being one where usage is unavailable."""
         self._fetching = True
         fetched_at = self._clock()
-        self._wake.clear()  # A nudge from before this fetch is answered by it.
+        self._wake.clear()
         try:
             outcome = await self._source()
-        except Exception as exc:  # A bug in the source mustn't stop the monitor.
+        except Exception as exc:
             log_unexpected(failed_to("fetch the usage", exc), exc)
             outcome = UsageUnavailable(str(exc) or "error")
         finally:

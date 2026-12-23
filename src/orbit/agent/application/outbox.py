@@ -119,7 +119,6 @@ class Seqs:
 
     def __init__(self, last: int = 0, reserve: Callable[[int], None] = _reserved_nowhere) -> None:
         self.last = last
-        # The highest seq reserved: at first, the last stamped before, which the log counts.
         self.reserved = last
         self._reserve = reserve
 
@@ -166,14 +165,10 @@ class Outbox:
         overflow: Overflow,
     ) -> None:
         self._open = open_session
-        # Stamped on every event but the control plane's own, once set.
         self.workspace: str | None = None
-        # What carries the current span's trace context in each envelope, once set.
         self.telemetry: Telemetry = _NO_TELEMETRY
-        # What's known of the agent an event names, for its log record, once set.
         self.find_agent: FindAgent = find_no_agent
         self._cut_bytes = storage.tool_output_bytes
-        # The last event's place in the stream, counted across sessions and workspaces.
         self.seqs = Seqs(log.max_seq(), self.reserve)
         self._event_log = log
         self.deliver: Callable[[EventEnvelope], None] = _drop
@@ -273,7 +268,7 @@ class Outbox:
         """The events of the session ``session_id`` after ``since`` and up to the last stamped,
         oldest first, logged or still to be, when a frontend that saw those up to ``since``
         catches up on them alone; ``None`` when it can't, or the log can't be read."""
-        last = self.seqs.last  # Those stamped from now on reach the frontend anyway.
+        last = self.seqs.last
         try:
             if not await self._replayable(session_id, since, last):
                 return None

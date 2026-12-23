@@ -63,7 +63,7 @@ class PlannerTracing:
             AttributeKey.CONSULTATION_CONSULTANT: consultant,
             AttributeKey.CONSULTATION_WAIT_MS: wait_ms,
         }
-        with no_span():  # So the span starts its own trace.
+        with no_span():
             span = self.telemetry.start(SpanName.CONSULTATION, attributes, (cause,))
         with span_block(span):
             yield span

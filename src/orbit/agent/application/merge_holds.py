@@ -113,12 +113,12 @@ class MergeHolds:
         self._board = parts.tasks.board
         self._reads = ReportedOnce(parts.publish, INTERNAL)
         self._holds: tuple[AnyHold, ...] = ()
-        self._kept: tuple[AnyHold, ...] = ()  # The holds the store held when last read or saved.
-        self._lifted: Lifted = NONE_LIFTED  # Those lifted here since then, which it may still hold.
+        self._holds_last_read: tuple[AnyHold, ...] = ()
+        self._lifted_since_read: Lifted = NONE_LIFTED
         self._read: _Read = "unread"
-        self._passed: dict[str, str] = {}  # Set name -> the commit it last passed on.
-        self._saving = asyncio.Lock()  # Saves once at a time, so the newest is written last.
-        self._loading = asyncio.Lock()  # Reads the holds kept once at a time, the newest last.
+        self._commit_passed_by_set: dict[str, str] = {}
+        self._saving = asyncio.Lock()
+        self._loading = asyncio.Lock()
         self.changed: Callable[[], None] = ignore_change
         self.released: Callable[[], None] = ignore_change
 
@@ -132,7 +132,7 @@ class MergeHolds:
         """Whether the holds on are known, so :attr:`held` misses none: those the store keeps
         were read since the last restore began, or every hold they could add was lifted since,
         as releasing them by hand lifts all."""
-        return self._read != "unread" or not unlifted_sets(self._holding, self._lifted)
+        return self._read != "unread" or not unlifted_sets(self._holding, self._lifted_since_read)
 
     @property
     def holds(self) -> tuple[AnyHold, ...]:
@@ -167,13 +167,13 @@ class MergeHolds:
         """Take on ``loaded``, the holds ``store`` keeps, as :meth:`restore` says, saving the
         result if it differs and telling :attr:`released` if no hold is left, as work saved
         waiting for one that has gone lands then."""
-        started = tuple(hold for hold in self._holds if hold not in self._kept)
-        self._holds = fold_holds(loaded, self._holding, self._lifted, started)
-        self._kept = loaded
-        self._lifted = NONE_LIFTED
+        started = tuple(hold for hold in self._holds if hold not in self._holds_last_read)
+        self._holds = fold_holds(loaded, self._holding, self._lifted_since_read, started)
+        self._holds_last_read = loaded
+        self._lifted_since_read = NONE_LIFTED
         self._read = "read"
         self.changed()
-        if self._holds != loaded:  # Holds dropped, lifted, or started since they were last read.
+        if self._holds != loaded:
             await self._save(store)
         if not self._holds:
             self.released()
@@ -275,7 +275,7 @@ class MergeHolds:
             return
         names = tuple(hold.name for hold in filter_set_holds(holds))
         lenses = tuple(hold.lens for hold in filter_finding_holds(holds))
-        self._lifted = "every"
+        self._lifted_since_read = "every"
         await self._replace(())
         await self._parts.publish(Notice(message=word_released(names, lenses)))
         self.released()
@@ -289,11 +289,11 @@ class MergeHolds:
     async def _lift(self, name: str, commit: str) -> None:
         """Note that the set ``name`` passed on ``commit``, and lift its hold, if any, telling
         :attr:`released` once no hold is left."""
-        self._passed[name] = commit
+        self._commit_passed_by_set[name] = commit
         if find_hold(self._holds, name) is None:
             self._lift_unread(name)
             return
-        self._lifted = add_lift(self._lifted, name)
+        self._lifted_since_read = add_lift(self._lifted_since_read, name)
         await self._replace(lift_hold(self._holds, name))
         await self._parts.publish(Notice(message=word_resumed(name)))
         if not self._holds:
@@ -303,7 +303,7 @@ class MergeHolds:
         """Have the holds be as ``decision`` says, noting those it lifts, telling the user its
         notes, and :attr:`released` once it lifted the last."""
         dropped = {hold.key for hold in self._holds} - {hold.key for hold in decision.holds}
-        self._lifted = reduce(add_lift, sorted(dropped), self._lifted)
+        self._lifted_since_read = reduce(add_lift, sorted(dropped), self._lifted_since_read)
         await self._replace(decision.holds)
         for note in decision.notes:
             await self._parts.publish(Notice(message=note))
@@ -318,7 +318,7 @@ class MergeHolds:
         if self._read == "read":
             return
         known = self.is_known
-        self._lifted = add_lift(self._lifted, name)
+        self._lifted_since_read = add_lift(self._lifted_since_read, name)
         if not known and self.is_known and not self._holds:
             self.released()
 
@@ -357,7 +357,7 @@ class MergeHolds:
     async def _subjects(self, hold: Hold) -> list[str] | None:
         """The subjects of the commits up to the one ``hold``'s set failed on since it last
         passed; none if it hasn't passed since orbit started, or git can't list them."""
-        passed = self._passed.get(hold.name)
+        passed = self._commit_passed_by_set.get(hold.name)
         if passed is None:
             return None
         try:
@@ -387,11 +387,11 @@ class MergeHolds:
         save writes."""
         if self._read == "unread":
             return None
-        holds, lifted = self._holds, self._lifted
+        holds, lifted = self._holds, self._lifted_since_read
         error = await outcome(store.save_merge_holds(holds))
         if isinstance(error, StoreFailed):
             return error
-        self._kept = holds
-        if self._lifted == lifted:
-            self._lifted = NONE_LIFTED
+        self._holds_last_read = holds
+        if self._lifted_since_read == lifted:
+            self._lifted_since_read = NONE_LIFTED
         return None

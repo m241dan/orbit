@@ -123,8 +123,6 @@ class RunMounts:
             contract = await self._write_contract_for(mounts)
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract)
             place = place_mounts(mounts, paths)
-            # The run reads the uploads at the bind's target in its container, UPLOADS_TARGET,
-            # as the planner words its prompt.
             root = checkouts[0] if workroom is None else workroom
             yield RunPlace(root, place.workdir, place.binds, uploads)
 

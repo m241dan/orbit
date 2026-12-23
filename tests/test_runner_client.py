@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import (
-    STREAM_LIMIT,
+    ASYNCIO_STREAM_LIMIT,
     ContainerInfo,
     RunningProcess,
     RuntimeFailed,
@@ -957,7 +957,7 @@ async def test_a_line_longer_than_the_default_limit_reads_whole_within_the_spawn
     tmp_path: Path,
 ) -> None:
     socket_path = tmp_path / "r.sock"
-    longer = b"x" * (STREAM_LIMIT * 2) + b"\n"
+    longer = b"x" * (ASYNCIO_STREAM_LIMIT * 2) + b"\n"
     pieces = [longer[start : start + CHUNK] for start in range(0, len(longer), CHUNK)]
     answer = b"".join(
         encode_frame(StdoutFrame(frame="stdout", data=piece)) for piece in pieces
@@ -965,7 +965,9 @@ async def test_a_line_longer_than_the_default_limit_reads_whole_within_the_spawn
 
     async with (
         answering(socket_path, answer),
-        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}, STREAM_LIMIT * 4) as process,
+        RunnerClient(socket_path).spawn(
+            "own", ["cat"], "/", {}, ASYNCIO_STREAM_LIMIT * 4
+        ) as process,
     ):
         assert process.stdout is not None
         line = await asyncio.wait_for(process.stdout.readline(), WAIT)
@@ -1015,7 +1017,7 @@ class Counting(asyncio.StreamReader):
 
 @pytest.mark.parametrize(
     ("limit", "taken"),
-    [(1024, 1), (STREAM_LIMIT, 3)],
+    [(1024, 1), (ASYNCIO_STREAM_LIMIT, 3)],
     ids=["small limit", "default limit"],
 )
 async def test_reading_frames_pauses_once_twice_the_limit_waits_unread(

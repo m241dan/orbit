@@ -252,7 +252,6 @@ class Verifier:
         self.telemetry: Telemetry = _NO_TELEMETRY
         self.seat: CheckSeat = UNCAPPED
         self.images = StepImages()
-        # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = ignore_change
 
     @property

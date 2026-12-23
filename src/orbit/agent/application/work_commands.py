@@ -160,8 +160,8 @@ class WorkCommands:
 
     def __init__(self, parts: CommandParts) -> None:
         self._parts = parts
-        self._queued: list[tuple[QueuedWork, Span]] = []  # With the span current as queued.
-        self._owning = False  # Taking ownership: queued work hasn't all run yet.
+        self._queued: list[tuple[QueuedWork, Span]] = []
+        self._owning = False
 
     @property
     def queued(self) -> tuple[QueuedWork, ...]:
@@ -186,7 +186,7 @@ class WorkCommands:
             self._queued.append((command, current_span()))
             return QUEUED_UNTIL_OWNED
         if self._queued:
-            self.taking()  # Work sent meanwhile queues behind what's left.
+            self.taking()
             await self.own(command_id)
         await self._dispatch(command, command_id)
         return HANDLED
@@ -332,7 +332,6 @@ class WorkCommands:
         files = MessageFiles(decoded, self._parts.desk.agents, command.agent, day)
         await seat.submit(command.text, self._parts.settings.of(command.agent), files)
         self._parts.wait.hear_message(command.agent)
-        # Put at once, before the turn just started runs, so the log has it ahead of the answer.
         self._parts.events.put_nowait(
             MessageSent(
                 command_id=command_id,
@@ -445,7 +444,6 @@ class WorkCommands:
             board.edit(task_id, task)
             return board.get(task_id)
 
-        # The edited task is taken from the change: it may be removed while the save is awaited.
         state = await self._parts.tasks.change_task(task_id, edit)
         self._parts.lanes.kick_for(state.task.role)
         if lane is not None:
@@ -458,7 +456,7 @@ class WorkCommands:
         other side removed too."""
         state = self._parts.tasks.board.find(task_id)
         await self._parts.tasks.change(lambda board: board.remove(task_id))
-        assert state is not None  # The board removed it, so it was there.
+        assert state is not None
         if self._parts.lane is not None:
             await self._parts.lane.removed(task_id, state)
         await self._parts.turns.drop_task(task_id)
@@ -503,7 +501,7 @@ class WorkCommands:
         rereads = command.agent == PLANNER and seat.has_conversation
         await seat.reset()
         self._parts.wait.reset(command.agent)
-        if rereads:  # The planner's role was read again, and the depth it gives with it.
+        if rereads:
             await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
@@ -519,7 +517,7 @@ class WorkCommands:
             await self._raise_manual(command.trigger)
             return
         lane = self._parts.lane
-        assert lane is not None  # _check_trigger refuses a review without reviews.
+        assert lane is not None
         if command.trigger == SUPER_REVIEW:
             await lane.super_review()
         else:

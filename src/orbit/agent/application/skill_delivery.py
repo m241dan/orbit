@@ -36,7 +36,6 @@ class SkillDelivery:
         self._library = library
         self._mappings = tuple(mappings)
         self._process_of = process_of
-        # The skills each opened agent's task gives it beyond its role's, by its id.
         self._task_skills: dict[str, tuple[str, ...]] = {}
 
     def open(self, agent_id: str, skills: Sequence[str]) -> None:

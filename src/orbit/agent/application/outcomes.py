@@ -101,7 +101,7 @@ async def run_task_to_end(
     Stopped on its own, it ends as ``stop`` says; when the lane itself is stopping, it ends as
     cancelled and the cancellation goes on. A failure of the tree or of the host agents reach
     orbit through is published with ``publish``; anything else is a bug."""
-    default = ended("cancelled", (CANCELLED, ""))  # What the lane stopping leaves it as.
+    default = ended("cancelled", (CANCELLED, ""))
     return await see_to_end(
         tasks, task_id, default, _run_from_start(tasks, task_id, run, stop, publish)
     )
@@ -120,7 +120,7 @@ async def _run_from_start(
         return await run()
     except asyncio.CancelledError:
         await stop.cleanup()
-        if cancelling():  # The lane itself is stopping, not just this task.
+        if cancelling():
             raise
         return ended("cancelled", (stop.reason, ""))
     except TreeFailed as exc:

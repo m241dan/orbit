@@ -62,8 +62,8 @@ class MessageFiles:
         self._agents = agents
         self._role = role
         self._day = day
-        self.sent: tuple[AttachedFile, ...] = ()  # The files as stored, once they are.
-        self._stored: tuple[StoredUpload, ...] = ()  # What store wrote, for discard to remove.
+        self.sent: tuple[AttachedFile, ...] = ()
+        self._stored: tuple[StoredUpload, ...] = ()
 
     async def store(self) -> tuple[AttachedPath, ...]:
         """Store the files, each with the text of a PDF the role's runtime can't read beside

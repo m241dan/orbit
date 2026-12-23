@@ -52,7 +52,7 @@ class TaskTracing:
         and starting its own trace, linked to each of ``links``; on leaving it, it's given the
         task's usage, status and reason as the board has them, and ended."""
         attributes = self._identity(board.get(task_id), model)
-        with no_span():  # So the span starts its own trace.
+        with no_span():
             span = self.telemetry.start(SpanName.TASK, attributes, links)
         with span_block(span):
             escaped = True
@@ -60,7 +60,6 @@ class TaskTracing:
                 yield span
                 escaped = False
             finally:
-                # An error escaping is recorded as itself as the span ends.
                 _ended(span, board.find(task_id), failed=escaped)
 
     @contextmanager

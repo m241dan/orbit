@@ -83,7 +83,7 @@ class Takeover:
         if take:
             self._read_only = False
             return
-        assert self._lock is not None  # Only a lock taken is offered.
+        assert self._lock is not None
         self._lock.close()
         self._background.start(self._retry(self._times.declined))
 
@@ -95,7 +95,7 @@ class Takeover:
         """Try the lock every interval until it's taken, then offer the repository; until the
         intervals waited add up to ``hold_off``, a lock taken is let go again unless another
         orbit has held it since."""
-        assert self._lock is not None  # Only started with a lock.
+        assert self._lock is not None
         interval = self._times.interval
         left = hold_off
         while True:
@@ -107,10 +107,8 @@ class Takeover:
             elif attempt is _Attempt.TAKEN:
                 if left <= timedelta():
                     break
-                # Still free since the decline: keep watching without holding it.
                 self._lock.close()
         await self._publish(OwnershipOffered())
-        # Open once published, so an answer finds this try ended and can start another.
         self._offered = True
 
 

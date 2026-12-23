@@ -24,10 +24,10 @@ class ReviewCount:
         self._store = store
         self._halt = halt
         self._loads = ReportedOnce(publish, INTERNAL)
-        self._count: SuperReviewCount | None = None  # The store's count; none until it's read.
-        self._wanted: SuperReviewCount | None = None  # The count last asked to be saved.
-        self._saving = asyncio.Lock()  # Saves one at a time, so the newest is written last.
-        self._loading = asyncio.Lock()  # Reads it once at a time, a recount's last.
+        self._count: SuperReviewCount | None = None
+        self._wanted: SuperReviewCount | None = None
+        self._saving = asyncio.Lock()
+        self._loading = asyncio.Lock()
 
     async def count_on(self, planner: ReviewPlanner) -> None:
         """Have ``planner`` count on from the count saved, unless that's been read already,

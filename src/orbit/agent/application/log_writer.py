@@ -85,19 +85,19 @@ class LogWriter:
         self._trims = ReportedOnce(publish, SAVE_FAILED)
         self._forgets = ReportedOnce(publish, SAVE_FAILED)
         self._queued: Queued = []
-        self._forgetting: list[str] = []  # The sessions whose events to delete, once written.
-        self._held: list[str] = []  # Those whose delete failed while stopped, or raised, to retry.
-        self._writing: Queued = []  # Taken from the queue to write.
-        self._diverted: Queued = []  # Sent to the fallback, as the log can't take them.
-        self._places: dict[str, str | None] = {}  # Each session's fallback file, if written.
-        self._reserving = 0  # The highest seq to reserve in the log.
-        self._reserved = 0  # The highest seq the log reserved.
-        self._parked: set[int] = set()  # The seqs written to a fallback file.
-        self._lost: set[int] = set()  # The seqs no fallback file could take.
-        self._diverting = asyncio.Lock()  # One fallback write at a time, so lines stay whole.
-        self._appending = asyncio.Lock()  # Held through each batch's appends, for stop to await.
-        self._stopped = False  # An append failed, or the writer was stopped: nothing appends.
-        self._ready = asyncio.Event()  # Set while envelopes are queued, or once closing.
+        self._forgetting: list[str] = []
+        self._forgets_to_retry: list[str] = []
+        self._writing: Queued = []
+        self._diverted: Queued = []
+        self._fallback_files: dict[str, str | None] = {}
+        self._seq_to_reserve = 0
+        self._seq_reserved = 0
+        self._seqs_in_fallback: set[int] = set()
+        self._seqs_lost: set[int] = set()
+        self._fallback_write_lock = asyncio.Lock()
+        self._batch_append_lock = asyncio.Lock()
+        self._stopped = False
+        self._ready = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._closing = False
         self._closed = False
@@ -124,7 +124,7 @@ class LogWriter:
         reserved."""
         if self._closed:
             return
-        self._reserving = max(self._reserving, seq)
+        self._seq_to_reserve = max(self._seq_to_reserve, seq)
         self._wake()
 
     def _wake(self) -> None:
@@ -196,8 +196,6 @@ class LogWriter:
         """What ``read`` reads from the log, and the envelopes still to be written as it starts
         and as it ends, some maybe twice. Raises :class:`ReadFailed` when the log can't be
         read."""
-        # Taken on both sides of the log's read: an event written meanwhile is in the log, or
-        # was still to be written before it, and one added meanwhile is still to be written.
         before = self._pending()
         logged = await read()
         return logged, [*before, *self._pending()]
@@ -223,13 +221,15 @@ class LogWriter:
         envelope sent there so far, by ``seq``, and the fallback file of the session
         ``session_id``, made now if need be; ``None`` when it couldn't be written."""
         self._stopped = True
-        async with self._appending:
+        async with self._batch_append_lock:
             queued, self._queued = self._queued, []
             await self._divert(queued)
-        if session_id not in self._places:
-            async with self._diverting:
-                self._places[session_id] = await self._to_fallback(session_id, [])
-        return in_order([envelope for _, envelope in self._diverted]), self._places[session_id]
+        if session_id not in self._fallback_files:
+            async with self._fallback_write_lock:
+                self._fallback_files[session_id] = await self._to_fallback(session_id, [])
+        return in_order([envelope for _, envelope in self._diverted]), self._fallback_files[
+            session_id
+        ]
 
     async def resume(self) -> list[SeqSpan] | StoreFailed:
         """Append to the log again, once stopped: the envelopes the fallback took, then those
@@ -239,20 +239,20 @@ class LogWriter:
         Returns the error when an append fails, and stays stopped, as it does when cancelled."""
         if not self._stopped:
             return []
-        async with self._diverting:
+        async with self._fallback_write_lock:
             queued, self._queued = self._queued, []
-            parked = [(s, e) for s, e in self._diverted if e.seq in self._parked]
+            parked = [(s, e) for s, e in self._diverted if e.seq in self._seqs_in_fallback]
             error = await self._append_taken(parked, queued)
             if error is not None:
                 return error
             seqs = [envelope.seq for _, envelope in [*self._diverted, *queued]]
-            spans = lost_spans(self._lost, seqs)
+            spans = lost_spans(self._seqs_lost, seqs)
             await self._settle()
         return spans
 
     def _release(self) -> None:
         """Have the writer delete the events of the sessions forgotten while stopped."""
-        held, self._held = self._held, []
+        held, self._forgets_to_retry = self._forgets_to_retry, []
         if held:
             self._forgetting[:0] = held
             self._wake()
@@ -287,14 +287,14 @@ class LogWriter:
     async def _settle(self) -> None:
         """Forget the envelopes the fallback took or lost, removing its files, and append
         again."""
-        for session_id in self._places:
+        for session_id in self._fallback_files:
             await self._fallback.remove(session_id)
-        settled = self._parked | self._lost
+        settled = self._seqs_in_fallback | self._seqs_lost
         self._diverted = [(s, e) for s, e in self._diverted if e.seq not in settled]
-        self._places, self._parked, self._lost = {}, set(), set()
+        self._fallback_files, self._seqs_in_fallback, self._seqs_lost = {}, set(), set()
         self._stopped = False
         self._release()
-        self._ready.set()  # For the seqs reserved meanwhile.
+        self._ready.set()
 
     async def close(self) -> None:
         """Write what's queued, then stop the writer; cancelled, it stops at once, an append in
@@ -314,7 +314,7 @@ class LogWriter:
             self._ready.clear()
             try:
                 await self._write()
-            except Exception as exc:  # A bug; nothing awaits the writer till it closes.
+            except Exception as exc:
                 await self._crashed(exc)
 
     async def _crashed(self, exc: Exception) -> None:
@@ -333,7 +333,7 @@ class LogWriter:
     @property
     def _unreserved(self) -> bool:
         """Whether a ``seq`` is still to be reserved, and can be, the writer not stopped."""
-        return self._reserving > self._reserved and not self._stopped
+        return self._seq_to_reserve > self._seq_reserved and not self._stopped
 
     async def _write(self) -> None:
         """Write what's queued, then delete the events of the sessions to forget, whose events
@@ -354,7 +354,7 @@ class LogWriter:
         if self._stopped:
             await self._divert(self._writing)
             return
-        async with self._appending:
+        async with self._batch_append_lock:
             await self._append(self._writing)
 
     def _forget_later(self, forgetting: list[str]) -> None:
@@ -368,12 +368,12 @@ class LogWriter:
         the appending, as a failed append does, and is told to ``failed``."""
         if not self._unreserved:
             return
-        seq = self._reserving
+        seq = self._seq_to_reserve
         error = await outcome(self._log.reserve(seq))
         if isinstance(error, StoreFailed):
             self._halt(error)
             return
-        self._reserved = max(self._reserved, seq)
+        self._seq_reserved = max(self._seq_reserved, seq)
 
     async def _forget_each(self, forgetting: list[str]) -> None:
         """Delete the events of the sessions ``forgetting`` from the log in turn; when that
@@ -382,9 +382,7 @@ class LogWriter:
             try:
                 await self._forget(session_id)
             except BaseException:
-                # Held for resume, not retried at once: an error that repeats would crash the
-                # writer again on every write.
-                self._held.append(session_id)
+                self._forgets_to_retry.append(session_id)
                 self._forget_later(forgetting[done + 1 :])
                 raise
 
@@ -392,12 +390,11 @@ class LogWriter:
         """Delete the events of the session ``session_id`` from the log; once stopped, drop
         those not in it too, and when the delete fails, unreported, try it again once
         resumed."""
-        async with self._diverting:
+        async with self._fallback_write_lock:
             if self._stopped:
                 await self._drop(session_id)
-                # The halt that stopped the writer already reported the storage problem.
                 if isinstance(await outcome(self._log.forget(session_id)), StoreFailed):
-                    self._held.append(session_id)
+                    self._forgets_to_retry.append(session_id)
                 return
         await self._forgets.attempt(self._log.forget(session_id))
 
@@ -407,9 +404,9 @@ class LogWriter:
         dropped = {envelope.seq for envelope in self._unwritten(session_id)}
         self._diverted = _without(self._diverted, session_id)
         self._queued = _without(self._queued, session_id)
-        self._parked -= dropped
-        self._lost -= dropped
-        self._places.pop(session_id, None)
+        self._seqs_in_fallback -= dropped
+        self._seqs_lost -= dropped
+        self._fallback_files.pop(session_id, None)
         await self._fallback.remove(session_id)
 
     async def _append(self, queued: Queued) -> None:
@@ -429,7 +426,7 @@ class LogWriter:
         if isinstance(error, StoreFailed):
             self._halt(error)
             return False
-        self._writing = _without(self._writing, session_id)  # Logged, so not to divert.
+        self._writing = _without(self._writing, session_id)
         if self._log_bytes and not self._stopped:
             limit = self._log_bytes
             await self._trims.attempt(self._log.trim(session_id, limit, trim_target(limit)))
@@ -439,14 +436,14 @@ class LogWriter:
         """Send ``queued`` to the fallback, each session's to its own file, noting which it
         took; queue them to append instead if the writer resumed meanwhile."""
         self._diverted += queued
-        async with self._diverting:
+        async with self._fallback_write_lock:
             if not self._stopped:
                 self._requeue(queued)
                 return
             for session_id, envelopes in _by_session(queued).items():
                 place = await self._to_fallback(session_id, envelopes)
-                self._places[session_id] = place
-                taken = self._lost if place is None else self._parked
+                self._fallback_files[session_id] = place
+                taken = self._seqs_lost if place is None else self._seqs_in_fallback
                 taken.update(envelope.seq for envelope in envelopes)
 
     def _requeue(self, queued: Queued) -> None:

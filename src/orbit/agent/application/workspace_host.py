@@ -457,19 +457,14 @@ class WorkspaceHost:
     while the offer is open; ``Handover`` answers ``TakeOwnership``, calling ``owned`` first.
     """
 
-    # The pairs of tasks across the workspaces served, which the control plane serving this host
-    # keeps; none until it gives them.
     task_pairs: TaskPairs | None = None
 
     def __init__(self, parts: HostParts) -> None:
-        self.telemetry = parts.telemetry  # What its work will be traced with.
+        self.telemetry = parts.telemetry
         self.owned: Callable[[], None] = ignore_change
-        # The usage limits fetched last, which the control plane serving this host knows.
         self.latest_usage: Callable[[], UsageChanged | None] = lambda: None
         self.catalog_changed: Callable[[WorkspaceEntry], Awaitable[None]] = _unannounced
         self.usage_recorded: Callable[[], None] = ignore_change
-        # The coders' and check runs' slots, and the gates on free memory and on containers'
-        # memory limits they pass, shared by the control plane serving this host.
         self.coder_slots = CoderSlots()
         self.check_slots = CheckSlots()
         self.memory_gate = MemoryGate()
@@ -518,7 +513,7 @@ class WorkspaceHost:
         self._startup_notes = _make_startup_notes(parts)
         self._closing = False
         self._started = False
-        self._owned_started = False  # Whether the owner's background work was started.
+        self._owned_started = False
         self._opens = parts.opens_session and not self._takeover.read_only
         self._copy_dropping = Background("copies", self._events.put)
         self._detecting = Background("habitat detection", self._events.put)
@@ -540,7 +535,7 @@ class WorkspaceHost:
         self._proposals = self._make_habitat_proposals(parts)
         self._waits = self._make_habitat_waits()
         self._holds, self._sets = self._check_sets(parts.verification)
-        self._outages = Outages()  # One backoff per runtime, which every lane counts on.
+        self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
@@ -625,8 +620,6 @@ class WorkspaceHost:
 
     def _find_bootstrap_slices(self) -> frozenset[str]:
         """The bootstrap slices the agents' turns built so far."""
-        # Asked by the habitat's builder, which only a repository's host, whose agents have
-        # their containers with their tree, has.
         assert self._desk.agents.containers is not None
         return self._desk.agents.containers.slices.known
 
@@ -648,7 +641,7 @@ class WorkspaceHost:
         if builder is None or made is None:
             return None
         tree = desk.agents.tree
-        assert tree is not None  # A builder works only with a tree.
+        assert tree is not None
         proposal_parts = ProposalParts(
             parts.workspace_id,
             self._habitat,
@@ -712,7 +705,6 @@ class WorkspaceHost:
 
     async def _ask_builder(self, need: str) -> None:
         """Ask the habitat builder for ``need``."""
-        # A run asks from a container, which only a repository's host, with a builder, starts.
         assert self._proposals is not None
         await self._proposals.add_need(need)
 
@@ -1175,7 +1167,6 @@ class WorkspaceHost:
             self._check_modes,
             self._kick_lanes,
             self._start_schedules if opens_session else lambda: None,
-            # Offers open only once start_background has started the takeover.
             self._start_owned_background,
         )
         return Handover(parts)
@@ -1227,7 +1218,7 @@ class WorkspaceHost:
         return RecordMoves(self._tasks, store, self._halt, hooks)
 
     def _work_lane(self) -> WorkLane:
-        desk = self._desk  # Its agents' roles may be read again, so asked as each task runs.
+        desk = self._desk
         tracing = TaskTracing(
             self.telemetry,
             self._workspace_id,
@@ -1352,7 +1343,7 @@ class WorkspaceHost:
         holds.changed = lambda: self._states.check()
         holds.released = self._release_waiting
         if self._lane is not None:
-            self._lane.holds = holds  # Its merge passes' blocking tasks hold merges.
+            self._lane.holds = holds
         return holds
 
     def _release_waiting(self) -> None:
@@ -1362,7 +1353,7 @@ class WorkspaceHost:
     def _rerun_set(self, name: str, trigger: str) -> None:
         """Run the set ``name`` again, as the trigger named ``trigger`` fired, as a fix for it
         landed."""
-        assert self._sets is not None  # Sets that hold merges run here, or none would hold.
+        assert self._sets is not None
         self._sets.run(name, trigger)
 
     async def _open_session(self) -> None:
@@ -1597,7 +1588,7 @@ class WorkspaceHost:
         checked = check_build(self._find_habitat_mode(), activity)
         if isinstance(checked, BuildBlocked):
             raise refuse_build(checked.reason)
-        assert builder is not None  # check_build refuses without one.
+        assert builder is not None
         builder.start(ASKED)
 
     async def confirm_habitat(self, command: ConfirmHabitat) -> None:
@@ -1693,7 +1684,6 @@ class WorkspaceHost:
         """Make the session ``command`` names, or a new one, the open one, viewed live by
         ``connection``, then give the other connections the snapshots of what they view now:
         the session left a read-only view. Activating the open session attaches to it."""
-        # The session left is the one the switch left, as others' switches may run meanwhile.
         left = await self._switcher.activate(command)
         if isinstance(left, AlreadyOpen):
             await self._views.attach(connection, self._keeper.id)
@@ -1721,7 +1711,6 @@ class WorkspaceHost:
             await self._handover.answer(command, command_id)
         else:
             await self._wait_habitat_detected()
-            # Closing or a halt may have begun during the wait.
             self._check_modes(command)
             self._switcher.stay()
             return await self._commands.handle(command, command_id)
@@ -1800,7 +1789,7 @@ class WorkspaceHost:
             self._is_habitat_ready,
         )
         lane = ReviewLane(desk, self._tasks, planner, hooks)
-        desk.suggest = lane.suggest  # Set here, as the lane needs the desk it takes calls from.
+        desk.suggest = lane.suggest
         desk.report_finding = lane.report
         desk.dismiss_finding = lane.dismiss
         desk.completion_refusal = lane.completion_refusal
@@ -1844,7 +1833,7 @@ class WorkspaceHost:
     async def _reviews_changed(self) -> None:
         """Save the review state, which may have changed, and the repository's super review
         count."""
-        assert self._lane is not None  # Only the review lane changes it.
+        assert self._lane is not None
         await self._review_count.save(self._lane.planner.super_count)
         await self._save()
 
@@ -2024,7 +2013,6 @@ class WorkspaceHost:
         proposals = self._proposals
         await (detection.detect() if proposals is None else proposals.open())
         attributes = {AttributeKey.WORKSPACE_ID: self._workspace_id}
-        # A span of its own: opening runs with none current, so a failure would go unrecorded.
         with self.telemetry.span(SpanName.HABITAT_GATEWAY, attributes):
             await self._tell_gateway()
         await self._switcher.between_switches(self._work.recheck_habitat)

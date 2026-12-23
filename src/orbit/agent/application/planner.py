@@ -129,29 +129,26 @@ class PlannerChat:
     ) -> None:
         self._desk = desk
         self._new_id = new_id
-        # How it asks the roles it consults, once given.
         self.consult: Consult = _no_consultants
         self._role = role
         self._tasks = tasks
         self._board = tasks.board
         self._step_names = step_names
         self._agent: Agent | None = None
-        self._told: tuple[str, ...] | None = None  # The steps the planner last heard about.
-        self._notes: list[str] = []  # What it's been told, until a turn surely delivers it.
-        self._attached: tuple[AttachedPath, ...] = ()  # The files the turn running names.
-        # What it has heard of its depth, and the note of a change among the notes, if pending.
+        self._steps_heard: tuple[str, ...] | None = None
+        self._undelivered_notes: list[str] = []
+        self._attached: tuple[AttachedPath, ...] = ()
         self._depth_notes = NOTHING_HEARD
-        self._saved: str | None = None  # The saved conversation, until a turn resumes it.
-        self._place: RunPlace | None = None  # Where the conversation runs, once made.
-        self._workspace = AsyncExitStack()  # Drops that place as the conversation ends.
-        self._usage = Usage()  # What the turn running, or the last, cost.
-        self._proposed: list[str] = []  # The ids of the drafts it proposed.
-        self._done: str | None = None  # The summary it marked the goal done with, if it did.
-        self._said = ""  # The last message of the turn running, or the last.
-        self._error: str | None = None  # The last error that turn reported.
-        self._failed: str | None = None  # That error as the runtime reported it.
-        self._span: Span = NoSpan("none")  # That turn's span, which its consultations link to.
-        # The span of the agent's process while a turn runs it, which its events publish under.
+        self._saved_conversation: str | None = None
+        self._place: RunPlace | None = None
+        self._place_cleanup = AsyncExitStack()
+        self._usage = Usage()
+        self._proposed: list[str] = []
+        self._done_summary: str | None = None
+        self._last_message = ""
+        self._error: str | None = None
+        self._runtime_error: str | None = None
+        self._turn_span: Span = NoSpan("none")
         self._process: AgentProcess | None = None
         self._tools: dict[str, Tool] = {
             PROPOSE_TASK: self._propose_task,
@@ -164,7 +161,7 @@ class PlannerChat:
             MOVE_DRAFT: self._move_draft,
             FINISH_GOAL: self._finish_goal,
         }
-        if role == PLANNER:  # The record allows pairs to the planner alone.
+        if role == PLANNER:
             self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
             self._tools[REVISE_CONTRACT] = self._revise_contract
 
@@ -179,7 +176,7 @@ class PlannerChat:
         which may change after each turn; the restored one before the first turn, and otherwise
         none until a turn starts it."""
         if self._agent is None:
-            return self._saved
+            return self._saved_conversation
         return self._desk.agents.launcher(self._role).conversation(self._agent.id)
 
     @property
@@ -191,7 +188,7 @@ class PlannerChat:
     def reply(self) -> str:
         """What the turn running, or the last, answered: its last message, or, once it reported
         an error, that error's text."""
-        return self._said if self._error is None else self._error
+        return self._last_message if self._error is None else self._error
 
     @property
     def proposed(self) -> tuple[str, ...]:
@@ -202,7 +199,7 @@ class PlannerChat:
     def done(self) -> str | None:
         """The summary the turn running, or the last, marked the goal done with, if it called
         ``finish_goal``."""
-        return self._done
+        return self._done_summary
 
     def interruption(self, reason: TurnEndReason) -> str | None:
         """Why the turn that ended for ``reason`` gave no reply: it was cancelled, or it failed,
@@ -218,7 +215,7 @@ class PlannerChat:
     def error(self) -> str:
         """The error the turn running, or the last, failed with, as its runtime reported it;
         empty if it reported none."""
-        return self._failed or ""
+        return self._runtime_error or ""
 
     def find_stop(self, reason: TurnEndReason) -> RuntimeStop | None:
         """The usage limit or outage that ended the turn that ended for ``reason`` in error, as
@@ -239,7 +236,7 @@ class PlannerChat:
     def started(self) -> bool:
         """Whether the planner has a conversation to end: one restored, or one its first turn
         opened."""
-        return self._agent is not None or self._saved is not None
+        return self._agent is not None or self._saved_conversation is not None
 
     def restore(self, conversation_id: str, notes: PlannerNotes = NO_PLANNER_NOTES) -> None:
         """Carry on the saved conversation ``conversation_id`` from the first turn on, which
@@ -247,8 +244,8 @@ class PlannerChat:
         a prompt, the planner last heard the depth ``notes`` say it did, with their pending note
         of a change from it, else the depth in effect now, the restored session's; a change of
         depth replaces that note."""
-        self._saved = conversation_id
-        self._notes = [*self._notes, *notes.notes]
+        self._saved_conversation = conversation_id
+        self._undelivered_notes = [*self._undelivered_notes, *notes.notes]
         if self._role == PLANNER:
             in_effect = self._desk.planner_depth_in_effect()
             self._depth_notes = restore_depth_notes(notes.depth, in_effect)
@@ -256,7 +253,7 @@ class PlannerChat:
     @property
     def notes(self) -> tuple[str, ...]:
         """What the planner has been told and is still to hear, to save."""
-        return tuple(self._notes)
+        return tuple(self._undelivered_notes)
 
     @property
     def depth_notes(self) -> DepthNotes:
@@ -266,7 +263,7 @@ class PlannerChat:
 
     def tell(self, note: str) -> None:
         """Have the planner hear ``note`` ahead of its next prompt."""
-        self._notes.append(note)
+        self._undelivered_notes.append(note)
 
     def change_depth(self, depth: PlannerDepth) -> None:
         """Have the planner hear, ahead of its next prompt, that it asks at ``depth`` now, from
@@ -274,7 +271,9 @@ class PlannerChat:
         nothing before the conversation's first prompt, or once ``depth`` is the one it was last
         prompted at, which drops that note."""
         changed = change_depth(self._depth_notes, depth)
-        self._notes = list(place_depth_note(self._notes, self._depth_notes, changed))
+        self._undelivered_notes = list(
+            place_depth_note(self._undelivered_notes, self._depth_notes, changed)
+        )
         self._depth_notes = changed
 
     def model(self, settings: Settings) -> str | None:
@@ -297,10 +296,10 @@ class PlannerChat:
         The span current, the turn's, records each error the turn reports as it does, in its own
         words, and what the turn cost, the drafts it proposed and how it ended as it ends.
         """
-        self._usage, self._proposed, self._done = Usage(), [], None
-        self._said, self._error, self._span = "", None, current_span()
-        self._failed, self._attached = None, attached
-        reason: TurnEndReason = "cancelled"  # What a turn cancelled again as it ends escapes as.
+        self._usage, self._proposed, self._done_summary = Usage(), [], None
+        self._last_message, self._error, self._turn_span = "", None, current_span()
+        self._runtime_error, self._attached = None, attached
+        reason: TurnEndReason = "cancelled"
         try:
             reason = await self._answer(text, settings)
         finally:
@@ -310,8 +309,8 @@ class PlannerChat:
     async def _answer(self, text: str, settings: Settings) -> TurnEndReason:
         """The turn :meth:`answer` runs on ``text``; returns how it ended."""
         turn_id = self._new_id()
-        finished: TurnEndReason | None = None  # How it ended, once its TurnFinished is out.
-        role = self._desk.agents.roles[self._role]  # Read again on a reset.
+        finished: TurnEndReason | None = None
+        role = self._desk.agents.roles[self._role]
         try:
             async with asyncio.timeout(role.timeout_seconds) as deadline:
                 async for event in self.run_turn(turn_id, text, settings):
@@ -335,9 +334,9 @@ class PlannerChat:
         with self._in_process(event):
             await self._desk.publish(heard)
         if isinstance(event, AssistantMessage):
-            self._said = event.text
+            self._last_message = event.text
         if isinstance(event, ErrorOccurred):
-            self._error, self._failed = self._heard(event).message, event.message
+            self._error, self._runtime_error = self._heard(event).message, event.message
             current_span().error(event.message)
         if not isinstance(event, TurnFinished):
             return finished
@@ -363,7 +362,7 @@ class PlannerChat:
         current_span().error(message, failure)
         error = ErrorOccurred(turn_id=turn_id, agent_id=self.agent_id, code=code, message=message)
         heard = self._heard(error)
-        self._error, self._failed = heard.message, message
+        self._error, self._runtime_error = heard.message, message
         await self._desk.publish(heard)
         return await self._end(turn_id, finished, "error")
 
@@ -383,8 +382,8 @@ class PlannerChat:
         """Tell the planner ``prompt``, with the session's model, and yield what it does. If it
         can't resume a saved conversation, the prompt goes to a fresh one, with a Notice."""
         await self._open()
-        saved, self._saved = self._saved, None
-        unheard = self._depth_notes  # Its pending note, if a fresh conversation must drop it.
+        saved, self._saved_conversation = self._saved_conversation, None
+        unheard = self._depth_notes
         try:
             async for event in self._converse(turn_id, prompt, settings):
                 yield event
@@ -394,7 +393,7 @@ class PlannerChat:
             async for event in self._start_fresh(turn_id, prompt, settings, unheard):
                 yield event
         except asyncio.CancelledError:
-            self._saved = saved  # It may not have reached the saved conversation yet.
+            self._saved_conversation = saved
             raise
 
     async def _open(self) -> None:
@@ -403,9 +402,10 @@ class PlannerChat:
         if self._agent is not None:
             return
         self._agent = self._desk.open(self, self._role, PLAN_TASK)
-        if self._saved is not None:
-            self._desk.agents.launcher(self._role).set_conversation(self._agent.id, self._saved)
-        # The frontend learns from this which agent's output is the planner's, or its role's.
+        if self._saved_conversation is not None:
+            self._desk.agents.launcher(self._role).set_conversation(
+                self._agent.id, self._saved_conversation
+            )
         await self._desk.publish(
             AgentStarted(agent_id=self._agent.id, role=self._role, task_id=PLAN_TASK)
         )
@@ -418,18 +418,19 @@ class PlannerChat:
         directory made for the one it replaces, as it needs no other; it hears the notes saved
         but the note of a change to its depth pending as the turn began, ``unheard``'s, or
         since, as it hears its depth from its instructions."""
-        assert self._agent is not None  # It was opened to try resuming.
+        assert self._agent is not None
         self._desk.agents.launcher(self._role).set_conversation(self._agent.id, None)
-        self._told = None  # A fresh conversation hasn't heard the steps.
-        self._notes = list(drop_depth_notes(self._notes, unheard, self._depth_notes))
+        self._steps_heard = None
+        self._undelivered_notes = list(
+            drop_depth_notes(self._undelivered_notes, unheard, self._depth_notes)
+        )
         self._depth_notes = NOTHING_HEARD
         yield Notice(message=resume_failed_note(self._role))
         async for event in self._converse(turn_id, prompt, settings):
             if not isinstance(event, TurnStarted):
                 yield event
             else:
-                # Its TurnStarted is out already, but this process's turn needs its own span.
-                assert self._process is not None  # The process runs while it reports.
+                assert self._process is not None
                 self._process.start_turn(event.turn_id)
 
     async def _converse(
@@ -448,7 +449,7 @@ class PlannerChat:
             web=role.web,
             effort=settings.effort,
         )
-        steps, notes = self._step_names(), tuple(self._notes)
+        steps, notes = self._step_names(), tuple(self._undelivered_notes)
         self._prompted()
         launch = await self._desk.launch(
             self._agent, self._compose_prompt(prompt, steps, notes, place), own, place.root
@@ -467,11 +468,9 @@ class PlannerChat:
                         marked = mark_orbit_tool(reported, launcher.orbit_tools)
                         event = mark_container(marked, container)
                         process.saw(event)
-                        # Only a completed turn surely delivered the notes; otherwise the next
-                        # prompt repeats them. Notes told during the turn wait for the next.
                         if isinstance(event, TurnFinished) and event.reason == "completed":
-                            self._told = steps
-                            del self._notes[: len(notes)]
+                            self._steps_heard = steps
+                            del self._undelivered_notes[: len(notes)]
                         yield event
                 finally:
                     self._process = None
@@ -491,12 +490,12 @@ class PlannerChat:
         Making it raises as :func:`place_for` does, leaving the next turn to try again.
         """
         if self._place is None:
-            role = self._desk.agents.roles[self._role]  # Read again on a reset.
+            role = self._desk.agents.roles[self._role]
             mounts_for: MountsFor = (
                 "conversational-planner" if self._role == PLANNER else "other-run"
             )
             where = place_for(role.workspace, self._desk, mounts_for=mounts_for)
-            self._place = await self._workspace.enter_async_context(where)
+            self._place = await self._place_cleanup.enter_async_context(where)
         return self._place
 
     def _compose_prompt(
@@ -514,7 +513,7 @@ class PlannerChat:
             else move_attached(self._attached, UPLOADS_TARGET)
         )
         attached = (word_attached_note(files),) if files else ()
-        heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
+        heard = () if steps == self._steps_heard else (self._word_steps_and_machine(steps),)
         said = (prompt,) if prompt else ()
         return "\n\n".join((*attached, *heard, *notes, *said))
 
@@ -531,7 +530,7 @@ class PlannerChat:
     async def close(self) -> None:
         """End the planner's conversation, at the session's end or on a reset, removing the
         place it ran in, if one was made, even if ending it fails."""
-        workspace, self._workspace, self._place = self._workspace, AsyncExitStack(), None
+        workspace, self._place_cleanup, self._place = self._place_cleanup, AsyncExitStack(), None
         async with workspace:
             if self._agent is not None:
                 self._desk.close(self._agent)
@@ -571,7 +570,7 @@ class PlannerChat:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._done = read_goal_summary(arguments)
+        self._done_summary = read_goal_summary(arguments)
         return Reply(FINISH_GOAL_REPLY)
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:
@@ -625,10 +624,10 @@ class PlannerChat:
 
     async def _consult(self, arguments: dict[str, Any]) -> Reply:
         role, message = read_consultation(arguments)
-        return await self.consult(self._role, role, message, self._span)
+        return await self.consult(self._role, role, message, self._turn_span)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
-        assert self._agent is not None  # It called, so it was opened.
+        assert self._agent is not None
         return await report_progress(self._desk.publish, self._agent.id, PLAN_TASK, arguments)
 
     def _heard(self, error: ErrorOccurred) -> ErrorOccurred:

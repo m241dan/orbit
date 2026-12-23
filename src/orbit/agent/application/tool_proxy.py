@@ -186,10 +186,10 @@ class ToolProxy:
         self._telemetry = telemetry
         self._approvals = approvals
         self._links: dict[_Key, _Link] = {}
-        self._calls: dict[str, set[asyncio.Task[Reply]]] = {}  # In flight, by agent.
-        self._closing: set[asyncio.Task[None]] = set()  # Connections being closed.
-        self._failing: set[str] = set()  # The servers in a streak of failures.
-        self._checked: set[str] = set()  # The servers whose tools were checked against roles.
+        self._calls_by_agent: dict[str, set[asyncio.Task[Reply]]] = {}
+        self._closing_connections: set[asyncio.Task[None]] = set()
+        self._failing_servers: set[str] = set()
+        self._role_checked_servers: set[str] = set()
         self._closed = False
 
     async def list_tools(self, caller: Caller) -> tuple[ProxiedTool, ...]:
@@ -210,7 +210,7 @@ class ToolProxy:
         if self._closed:
             return Reply(word_call_failure(name.partition(SEPARATOR)[0], CLOSING), is_error=True)
         task = asyncio.ensure_future(self._call(caller, name, arguments))
-        calls = self._calls.setdefault(caller.agent_id, set())
+        calls = self._calls_by_agent.setdefault(caller.agent_id, set())
         calls.add(task)
         task.add_done_callback(calls.discard)
         try:
@@ -223,7 +223,7 @@ class ToolProxy:
     def release(self, agent_id: str) -> None:
         """Stop agent ``agent_id``'s calls in flight, and close its own connections, as its run
         ends."""
-        for task in self._calls.pop(agent_id, set()):
+        for task in self._calls_by_agent.pop(agent_id, set()):
             task.cancel()
         for key, link in list(self._links.items()):
             if key[1] == agent_id:
@@ -233,10 +233,10 @@ class ToolProxy:
         """Stop every call in flight, answering it with an error, and close every connection,
         stopping the servers started for them; nothing is connected to from now on."""
         self._closed = True
-        await stop_all([task for calls in self._calls.values() for task in calls])
+        await stop_all([task for calls in self._calls_by_agent.values() for task in calls])
         for key, link in list(self._links.items()):
             self._forget(key, link)
-        await asyncio.gather(*list(self._closing), return_exceptions=True)
+        await asyncio.gather(*list(self._closing_connections), return_exceptions=True)
 
     def _proxied(self, server: str) -> bool:
         """Whether ``server`` is declared, and so proxied."""
@@ -273,9 +273,7 @@ class ToolProxy:
             return await self._run(found.opened, found.tool, arguments)
         if await self._hold_call(caller, found.tool, arguments, span) != "allowed":
             return Reply(word_declined(name), is_error=True), "declined"
-        again = await self._find_tool(
-            caller, grant, name
-        )  # The connection may have closed meanwhile.
+        again = await self._find_tool(caller, grant, name)
         if not isinstance(again, _Found):
             return again
         return await self._run(again.opened, again.tool, arguments)
@@ -329,7 +327,7 @@ class ToolProxy:
         finally:
             connection.calls -= 1
             self._rest(opened)
-        self._failing.discard(tool.server)
+        self._failing_servers.discard(tool.server)
         return reply, "tool_error" if reply.is_error else "ok"
 
     def _refuse(self, caller: Caller, name: str) -> Reply:
@@ -340,8 +338,8 @@ class ToolProxy:
     async def _failed(self, server: str, reason: FailureReason) -> Reply:
         """The answer to a call ``server`` failed for ``reason``, noticed if it starts a
         streak."""
-        if server not in self._failing:
-            self._failing.add(server)
+        if server not in self._failing_servers:
+            self._failing_servers.add(server)
             await self._publish(Notice(message=word_failure_notice(server, reason)))
         return Reply(word_call_failure(server, reason), is_error=True)
 
@@ -362,7 +360,7 @@ class ToolProxy:
             return _Failure(CLOSING)
         try:
             result = link.result()
-        except Exception:  # A bug: raised to the caller, the link forgotten, to try again.
+        except Exception:
             self._forget(key, link)
             raise
         if isinstance(result, _Failure):
@@ -375,7 +373,7 @@ class ToolProxy:
 
     def _open_link(self, key: _Key, caller: Caller) -> _Link:
         """A connection being opened for ``key``, for ``caller``, kept under it."""
-        with no_span():  # It outlives the call that opens it, serving others.
+        with no_span():
             link = asyncio.ensure_future(self._open(key, caller))
         self._links[key] = link
         return link
@@ -426,9 +424,9 @@ class ToolProxy:
     async def _check_tools(self, server: str, tools: tuple[UpstreamTool, ...]) -> None:
         """Notice each tool a role lists that ``server`` doesn't offer among ``tools``, the first
         time it's connected to."""
-        if server in self._checked:
+        if server in self._role_checked_servers:
             return
-        self._checked.add(server)
+        self._role_checked_servers.add(server)
         for notice in word_missing_tool_notices(server, self._roles(), tools):
             await self._publish(Notice(message=notice))
 
@@ -451,8 +449,8 @@ class ToolProxy:
         del self._links[key]
         with no_span():
             closing = asyncio.ensure_future(_end(link))
-        self._closing.add(closing)
-        closing.add_done_callback(self._closing.discard)
+        self._closing_connections.add(closing)
+        closing.add_done_callback(self._closing_connections.discard)
 
     async def _crashed(self, exc: Exception) -> None:
         """Report ``exc``, which escaped waiting for a connection to idle."""

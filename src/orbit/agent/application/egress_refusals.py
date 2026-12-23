@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 
 from orbit.agent.application.ports import (
-    STREAM_LIMIT,
+    ASYNCIO_STREAM_LIMIT,
     ContainerInfo,
     HabitatRuntime,
     RefusalReports,
@@ -92,7 +92,7 @@ class AddressingRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AbstractAsyncContextManager[RunningProcess]:
         """``command`` running in ``container_id``, as the runtime runs it."""
         return self._runtime.spawn(container_id, command, cwd, env, limit)

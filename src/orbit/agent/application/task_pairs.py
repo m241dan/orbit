@@ -199,8 +199,6 @@ class TaskPairs:
         self._landings = parts.make_landings(
             store, self._find_lane, self._tell_latest, self._publish, parts
         )
-        # One message or revision counted, or one move of a pair, at a time, so two sides
-        # sending at once both count and a move doesn't lose a revision's count, nor it the move.
         self._counting = self._landings.moving
 
     async def propose(
@@ -324,8 +322,6 @@ class TaskPairs:
         if working is None:
             return
         other = find_other_side(working, task)
-        # The other side is found afresh after the last await, and its draft accepted with no
-        # await between, so its gates are those it has as it's accepted.
         side = self._find_open_side(other)
         refused = None if side is None else await _accept_draft(side, other.task_id)
         await self._store.save_pair(working)
@@ -397,7 +393,7 @@ class TaskPairs:
         workspaces = (pair.provider.workspace_id, pair.consumer.workspace_id)
         given = command.model_dump(include={"text", "files", "services", "steps"})
         latest = await self._store.load_latest_contract(pair.contract_id)
-        assert latest is not None  # A pair is kept after its contract's first version.
+        assert latest is not None
         edited = revise_contract(pair, latest, read_contract(given, workspaces))
         if isinstance(edited, ContractRefused):
             raise _refuse_edit(CONTRACT_INVALID, edited.reason)
@@ -417,7 +413,7 @@ class TaskPairs:
         if pair is None:
             return None
         contract = await self._store.load_latest_contract(pair.contract_id)
-        assert contract is not None  # A pair is kept after its contract's first version.
+        assert contract is not None
         return find_pairing(pair, task, contract)
 
     async def find_escalated(self, task: TaskRef) -> TaskPair | None:
@@ -452,9 +448,9 @@ class TaskPairs:
         refusal = check_requestable(pair)
         if refusal is not None:
             return ArgumentsRefused(refusal)
-        assert pair is not None  # check_requestable refuses a missing pair.
+        assert pair is not None
         latest = await self._store.load_latest_contract(pair.contract_id)
-        assert latest is not None  # A pair is kept after its contract's first version.
+        assert latest is not None
         asked = replace(pairing, pair=pair, contract=latest)
         message = write_change_request(asked, request, self._new_id(), self._now())
         await self._store.add_peer_message(message)
@@ -484,9 +480,9 @@ class TaskPairs:
             refusal = check_revisable(pair, owner_workspace)
             if refusal is not None:
                 return ArgumentsRefused(word_revision_refusal(refusal, revision.pair_id))
-            assert pair is not None  # check_revisable refuses a pair there's none of.
+            assert pair is not None
             latest = await self._store.load_latest_contract(pair.contract_id)
-            assert latest is not None  # A pair is kept after its contract's first version.
+            assert latest is not None
             workspaces = (pair.provider.workspace_id, pair.consumer.workspace_id)
             terms = read_contract(name_revision_workspaces(revision, pair), workspaces)
             revised = revise_working_contract(pair, latest, terms, limit)

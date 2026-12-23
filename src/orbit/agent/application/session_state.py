@@ -91,7 +91,7 @@ class SessionStates:
 
     def __init__(self, parts: StateParts) -> None:
         self._parts = parts
-        self._last = self.current()  # As last published, or as it was to begin with.
+        self._last = self.current()
 
     def current(self, *, joining: bool = False) -> dict[str, SessionStateChanged]:
         """The state now of the open session, last, and of those connections view before it, by

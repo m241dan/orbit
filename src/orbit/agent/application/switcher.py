@@ -140,12 +140,9 @@ class SessionSwitcher:
         self._settings = settings
         self._events = events
         self._picking = picking
-        self.spent = Usage()  # What the session's agents have spent, the planner's included.
-        self.spend = RoleSpend()  # The same, by role and by the role consulting.
-        # What the opened session saved that no review lane here holds, kept to save back.
+        self.spent = Usage()
+        self.spend = RoleSpend()
         self._kept_reviews: LaneSnapshot | None = None
-        # What orbit adds between switches waits for those under way, keeping new ones waiting,
-        # so it lands in exactly one session.
         self._adding = asyncio.Lock()
         self._under_way = 0
         self._settled = asyncio.Event()
@@ -323,7 +320,7 @@ class SessionSwitcher:
         try:
             await self.save()
             yield
-        except BaseException:  # Cancellation too, or every decision on them stays refused.
+        except BaseException:
             await self._stay_consultations()
             raise
 
@@ -410,7 +407,6 @@ class SessionSwitcher:
         """Have ``tasks`` on the board, numbering new ones on past the highest id its ``record``
         handed out, if it has one, and after them, while no session was picked yet, the tasks
         orbit added."""
-        # Published in the snapshot of the session opened, in _switched, not half-switched here.
         board = self._parts.tasks.board
         carried = board.tasks if self._picking else ()
         board.restore(tasks, record.last_task if record else 0)

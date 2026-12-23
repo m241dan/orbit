@@ -19,7 +19,7 @@ class MarkReservations:
         self._reserved = 0
         self._task: asyncio.Task[None] | None = None
         self._closed = False
-        self._failure: BaseException | None = None  # The first unexpected error reserving.
+        self._failure: BaseException | None = None
 
     def reserve(self, seq: int) -> None:
         """Have every ``seq`` up to ``seq`` reserved in the mark, in the background; once
@@ -35,7 +35,6 @@ class MarkReservations:
         """Reserve the highest ``seq`` asked for, until all are or one fails."""
         while self._asked > self._reserved:
             seq = self._asked
-            # The workspaces' logs, over the same store, report its failures.
             if isinstance(await outcome(self._mark.reserve(seq)), StoreFailed):
                 return
             self._reserved = seq
@@ -51,7 +50,7 @@ class MarkReservations:
         the first unexpected error reserving, if there was one."""
         self._closed = True
         if self._task is not None:
-            with suppress(Exception):  # Collected, and raised once the rest are reserved.
+            with suppress(Exception):
                 await self._task
             self._collect()
         await self._run()

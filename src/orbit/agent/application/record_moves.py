@@ -48,8 +48,8 @@ class RecordMoves:
         self._halt = halt
         self._hooks = hooks
         self._reads = ReportedOnce(hooks.publish, INTERNAL)
-        self._pending: dict[str, str] = {}  # The moves not yet kept.
-        self._saving = asyncio.Lock()  # Saves once at a time, a retry's included.
+        self._pending: dict[str, str] = {}
+        self._saving = asyncio.Lock()
 
     async def move(self, task_id: str, root: str) -> None:
         """Move each record task ``task_id`` names that isn't written at ``root`` yet but whose
@@ -61,7 +61,6 @@ class RecordMoves:
             return
         for old, new in moves.items():
             self._hooks.tell_planner(planner_note(old, new))
-        # After telling the planner, so the session saved with the board holds what it heard.
         await self._tasks.change(lambda board: board.move_records(moves))
         for old, new in moves.items():
             await self._hooks.publish(Notice(message=moved_note(old, new)))
@@ -73,12 +72,11 @@ class RecordMoves:
         board = self._tasks.board
         prompt = board.get(task_id).task.prompt
         listings = {
-            # A large directory, or a slow filesystem, would stall the event loop.
             directory: await asyncio.to_thread(names, str(PurePath(root, directory)))
             for directory in record_directories(prompt)
         }
         if not clashing_records(prompt, listings):
-            return {}  # Scanning every other task's prompt for its records takes long.
+            return {}
         others = named_records(t.task.prompt for t in board.tasks if t.id != task_id)
         return moved_records(prompt, listings, others, await self._logged())
 
@@ -109,6 +107,5 @@ class RecordMoves:
         error = await outcome(store.save_record_moves(pending))
         if isinstance(error, StoreFailed):
             return error
-        # A move made as it saved stays to be saved.
         self._pending = {old: new for old, new in self._pending.items() if pending.get(old) != new}
         return None

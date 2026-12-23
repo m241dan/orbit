@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import (
-    STREAM_LIMIT,
+    ASYNCIO_STREAM_LIMIT,
     ContainerInfo,
     RuntimeFailed,
     StartedContainer,
@@ -82,7 +82,7 @@ class RunnerClient:
     """The habitat runtime ``orbit runner`` serves on the Unix socket at ``socket_path``, a
     build's output handed on in lines of up to ``limit`` bytes."""
 
-    def __init__(self, socket_path: Path, limit: int = STREAM_LIMIT) -> None:
+    def __init__(self, socket_path: Path, limit: int = ASYNCIO_STREAM_LIMIT) -> None:
         self._socket_path = socket_path
         self._limit = limit
 
@@ -126,7 +126,7 @@ class RunnerClient:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunnerProcess]:
         """``command`` running in the runner's container ``container_id``, in ``cwd`` with the
         variables ``env``, its streams reading lines of up to ``limit`` bytes; leaving the block
@@ -423,7 +423,7 @@ class RunnerProcess:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
         socket_path: Path,
-        limit: int = STREAM_LIMIT,
+        limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> None:
         self.stdin = _FrameInput(writer)
         self.stdout, self._stdout_flow = _make_stream(limit)

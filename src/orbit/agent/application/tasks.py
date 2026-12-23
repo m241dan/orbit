@@ -53,7 +53,7 @@ class Tasks:
         self._publish = publish
         self._changed = changed
         self._clock = clock
-        self._moved = asyncio.Event()  # Set, then replaced, as the board is published.
+        self._moved = asyncio.Event()
 
     @property
     def board(self) -> TaskBoard:

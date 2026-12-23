@@ -144,7 +144,6 @@ class SessionViews:
         what's published instead."""
         parts = self._parts
         record = None if session_id == parts.keeper.id else await parts.keeper.saved(session_id)
-        # It may have been deleted, or opened, while it was read.
         if session_id in self._deleted:
             raise Refused(UNKNOWN, missing_message(session_id))
         if session_id == parts.keeper.id:
@@ -188,9 +187,7 @@ class SessionViews:
         the switch published its snapshot to those listening, but not to viewers still
         ``attaching``, which this publishes it to."""
         view = await self._view(record)
-        # One may have attached elsewhere while the view was read.
         still = attached_to(record.id, viewers)
-        # Another switch may have opened it again meanwhile.
         if record.id == self._parts.keeper.id:
             for connection in still if attaching else []:
                 await self._attach_live(connection)
@@ -239,7 +236,6 @@ class SessionViews:
             connection.attach(None)
         if moved:
             live = await parts.live()
-            # One may have attached elsewhere while the snapshot was taken.
             for connection in [c for c in moved if c.attached is None]:
                 await live.publish(connection.publish_here)
         parts.states.check()
@@ -248,7 +244,7 @@ class SessionViews:
         """Have each connection attached to the session ``session_id``, now renamed ``name``,
         name it so from now on."""
         named = session_name(name)
-        assert named is not None  # An empty name is refused.
+        assert named is not None
         self._parts.connections.renamed(SessionRef(id=session_id, name=named))
 
     async def read_pairs(self) -> PairsRead:
@@ -280,7 +276,6 @@ class SessionViews:
         logged events, nothing running in it, and why it shows no events or no pairs if they
         can't be read."""
         parts = self._parts
-        # Read before the transcript, which holds any change to them made meanwhile.
         pairs = await self.read_pairs()
         transcript = await parts.events.transcript(record.id)
         view = self.snapshot(

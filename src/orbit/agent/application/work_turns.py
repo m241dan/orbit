@@ -128,18 +128,15 @@ class WorkTurns:
     def __init__(self, parts: WorkParts) -> None:
         self._parts = parts
         self._board = parts.tasks.board
-        self._held = False  # The user cancelled: don't start work by itself.
-        self._closed = False  # The host is going away: start nothing.
+        self._user_cancelled = False
+        self._closed = False
         self._turns = TurnSlot(parts.name, TASKS_RUNNING_MESSAGE, parts.post)
-        # A run the usage limit or an outage stopped waits here to start again.
-        self._wait = Background(parts.name, _posting(parts.post))
-        self._waiting = False  # The wait hasn't ended yet.
-        self._lane_wait = False  # A lane that starts by itself started the wait.
-        # How the run whose wait ended while the session was halted starts again, if one did.
-        self._due: _Restart | None = None
-        self._paused: Paused | None = None  # Until the waiting run starts again, and why.
-        # How the run the habitat let go while a turn ran starts once it ends, if it did.
-        self._after_turn: _Restart | None = None
+        self._limit_wait = Background(parts.name, _posting(parts.post))
+        self._wait_pending = False
+        self._lane_started_wait = False
+        self._halted_restart: _Restart | None = None
+        self._paused: Paused | None = None
+        self._restart_after_turn: _Restart | None = None
         self._turns.freed = self._turn_ended
         self._outages = parts.outages
 
@@ -187,12 +184,12 @@ class WorkTurns:
     def hold(self) -> None:
         """Cancel the run, or its wait to start again, which lets the other lanes start their
         tasks again, and hold the lane until the user asks for work again."""
-        self._held = True
+        self._user_cancelled = True
         if self.forget_wait():
             self._parts.post(Notice(message=WAIT_CANCELLED_NOTE))
             self._kick_lanes()
         if self._turns.running and not self._parts.work.stopped_by_user():
-            self._turns.cancel()  # The turn hasn't begun its run, so nothing is left to end.
+            self._turns.cancel()
 
     async def wake(self) -> None:
         """Run the work a review queued, started by the review's span, the current one, unless
@@ -222,11 +219,11 @@ class WorkTurns:
         halt lifts while the session is halted, once the turn running ends while one runs, and
         now otherwise, unless something keeps it waiting or no work is left."""
         if self._parts.gate.halted():
-            if not self._waiting:  # A wait running starts the work as it ends.
-                self._due = restart
+            if not self._wait_pending:
+                self._halted_restart = restart
             return
         if self.running:
-            self._after_turn = restart
+            self._restart_after_turn = restart
             return
         work = self._startable(asked=False)
         if work is None:
@@ -237,16 +234,16 @@ class WorkTurns:
     def _turn_ended(self) -> None:
         """Start the run the habitat's wait let go while the turn ran, if it did, now it has
         ended."""
-        restart, self._after_turn = self._after_turn, None
+        restart, self._restart_after_turn = self._restart_after_turn, None
         if restart is not None:
             self._rerun(restart)
 
     def forget_wait(self) -> bool:
         """Cancel the wait to start again of a run the usage limit or an outage stopped, or its
         start once a halt lifts; returns whether there was one."""
-        waiting, self._waiting = self._waiting, False
-        due, self._due = self._due is not None, None
-        self._wait.cancel()
+        waiting, self._wait_pending = self._wait_pending, False
+        due, self._halted_restart = self._halted_restart is not None, None
+        self._limit_wait.cancel()
         self._pause_as(None)
         return due or waiting
 
@@ -285,7 +282,7 @@ class WorkTurns:
     async def lifted(self) -> None:
         """Start the run again whose wait ended while the session was halted, now the halt is
         lifted."""
-        restart, self._due = self._due, None
+        restart, self._halted_restart = self._halted_restart, None
         if restart is not None:
             await self._start_now(restart)
 
@@ -295,17 +292,19 @@ class WorkTurns:
         self._closed = True
         self.forget_wait()
         try:
-            await self._wait.close()
-        finally:  # Cancelled meanwhile, the run is still stopped.
+            await self._limit_wait.close()
+        finally:
             await self._turns.close()
 
     @property
     def _waits(self) -> bool:
         """Whether work not asked for waits: held, already running, waiting to start again
         itself or halted."""
-        waiting = self._waiting and not self._lane_wait
+        waiting = self._wait_pending and not self._lane_started_wait
         habitat = self._find_habitat_needs() is not None
-        return self._held or self.running or waiting or habitat or self._parts.gate.halted()
+        return (
+            self._user_cancelled or self.running or waiting or habitat or self._parts.gate.halted()
+        )
 
     async def _start_asked(self) -> None:
         """Start a run the user asked for, started by the span current, the command's: drop the
@@ -335,9 +334,8 @@ class WorkTurns:
         if self._closed:
             return None
         if asked:
-            # The session may have halted since the command was admitted, as it was saved.
             self._parts.gate.check()
-            self._held = False
+            self._user_cancelled = False
         elif self._waits:
             return None
         next_work = work.next_work()
@@ -361,14 +359,13 @@ class WorkTurns:
         if end not in ("limited", "api_unavailable"):
             return
         stop = work.runtime_stop
-        assert stop is not None  # A runtime stopped the run.
-        # Read now: a lane's agent on that runtime may end its run without it across the await.
+        assert stop is not None
         outage = self._outages.of(stop.runtime)
-        await self._wait.stop()  # The work lane's pause takes a lane's place.
+        await self._limit_wait.stop()
         if end == "limited":
             self._wait_for_reset(stop, cause)
         else:
-            assert outage is not None  # The work lane noted it as the run stopped.
+            assert outage is not None
             self._wait_out(stop, outage, cause)
 
     def _decide_pause(self, stop: RuntimeStop, outage: Outage | None) -> tuple[Paused, str]:
@@ -397,7 +394,7 @@ class WorkTurns:
         """Say ``note`` about the run that just stopped, and start it again as ``restart`` says
         once it's ``paused`` no longer."""
         stopped = self._turns.turn
-        assert stopped is not None  # This runs as the turn stopped.
+        assert stopped is not None
         self._wait_until(paused, note, restart, stopped)
 
     def _wait_until(
@@ -406,9 +403,9 @@ class WorkTurns:
         """Say ``note``, and start again as ``restart`` says once it's ``paused`` no longer and
         the ``stopped`` turn, if any, has ended."""
         self._parts.post(Notice(message=note))
-        self._waiting, self._lane_wait = True, not restart.work
+        self._wait_pending, self._lane_started_wait = True, not restart.work
         self._pause_as(paused)
-        self._wait.start(self._start_again(stopped, paused.until, restart))
+        self._limit_wait.start(self._start_again(stopped, paused.until, restart))
 
     def _pause_as(self, paused: Paused | None) -> None:
         """Note the run waiting to start again is ``paused`` so, or none is, telling of it if
@@ -428,13 +425,13 @@ class WorkTurns:
                 await asyncio.wait([stopped])
             pause = self._pause
             await pause.sleep(max(timedelta(), at - pause.now()))
-        except Exception:  # Failed, it no longer keeps work waiting; reported as it goes on.
-            self._waiting = False
+        except Exception:
+            self._wait_pending = False
             self._pause_as(None)
             raise
-        self._waiting = False
+        self._wait_pending = False
         if self._parts.gate.halted():
-            self._due = restart
+            self._halted_restart = restart
             return
         await self._start_now(restart)
 
@@ -444,7 +441,7 @@ class WorkTurns:
         so the other lanes start their tasks again."""
         self._pause_as(None)
         self._kick_lanes()
-        if not restart.work:  # A lane's pause: run what a wake meanwhile was kept from.
+        if not restart.work:
             self._parts.post(Notice(message=restart.note))
             await self._start(restart.cause, asked=False)
             return

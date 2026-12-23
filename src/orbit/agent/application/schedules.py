@@ -57,10 +57,9 @@ class FiredTimes:
         self._store = store
         self._halt = halt
         self._reads = ReportedOnce(publish, INTERNAL)
-        # The store's, as last read or saved; none until a read works.
         self._saved: Mapping[str, datetime] | None = None
-        self._wanted: Mapping[str, datetime] | None = None  # The times last asked to be saved.
-        self._saving = asyncio.Lock()  # Saves one at a time, so the newest is written last.
+        self._wanted: Mapping[str, datetime] | None = None
+        self._saving = asyncio.Lock()
 
     async def load(self) -> Mapping[str, datetime] | None:
         """The times kept; ``None`` when they can't be read, the
@@ -119,7 +118,7 @@ class Schedules:
     def __init__(self, parts: ScheduleParts) -> None:
         self._parts = parts
         self._background = Background("schedules", parts.publish)
-        self._times: ScheduleTimes = TimesRead({})  # The time each trigger last fired.
+        self._times: ScheduleTimes = TimesRead({})
 
     @property
     def times(self) -> FiredTimes:
@@ -162,7 +161,7 @@ class Schedules:
         wait = measure_wait(crons, self._times.fired, clock.now(), clock.zone)
         await clock.sleep(wait)
         kept = await self._read_unread()
-        now = clock.now()  # The time after the wait, which may have ended late, and the read.
+        now = clock.now()
         await self._fire(decide_wake_firing(crons, self._times, kept, now, clock.zone))
 
     async def _read_unread(self) -> Mapping[str, datetime] | None:

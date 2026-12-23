@@ -131,16 +131,14 @@ class SetRun:
         self._site = site
         self._tracing = tracing
         self._shown = shown
-        self._image: StepImage = (
-            site.images.choose_image()
-        )  # Where the run going, or the last, runs.
+        self._image: StepImage = site.images.choose_image()
         self._check_run = self._new_run(check_set)
-        self._due = False  # Whether a run waits for the one running, or a halt, to end.
-        self._showing = False  # Whether the run going still shows in the panel.
+        self._run_due = False
+        self._shown_in_panel = False
         self._background = Background(f"{check_set.name} set", site.publish)
         self._background.ended = self.start_due
-        self._trigger = ""  # The trigger that fired the run due or going, by name.
-        self._output = ""  # The failing step's output, trimmed, once the run going failed.
+        self._trigger_name = ""
+        self._failing_output = ""
         self.failure: Failure | None = None
 
     @property
@@ -162,7 +160,7 @@ class SetRun:
         """What it shows in the verification panel: its steps' progress, under its name, with
         the failing step's output once a run failed."""
         return VerificationChanged(
-            steps=self._check_run.progress.steps, title=self._set.name, output=self._output
+            steps=self._check_run.progress.steps, title=self._set.name, output=self._failing_output
         )
 
     def use(self, check_set: CheckSet) -> None:
@@ -174,35 +172,35 @@ class SetRun:
         """Run the set, as the trigger named ``trigger`` fired: now, unless a run is going or
         the session is halted; else once that run ends or the halt lifts, as the one run due,
         fired by the trigger that fired last."""
-        self._due = True
-        self._trigger = trigger
+        self._run_due = True
+        self._trigger_name = trigger
         self.start_due()
 
     def start_due(self) -> None:
         """Start the run due, if one is, unless one is going or the session is halted."""
-        if not self._due or self._background.running or self._site.halted():
+        if not self._run_due or self._background.running or self._site.halted():
             return
-        self._due = False
-        self._background.start(self._run(self._trigger))
+        self._run_due = False
+        self._background.start(self._run(self._trigger_name))
 
     def release_panel(self) -> None:
         """A task's verification takes the panel over: the run going, if any, shows no more of
         its progress there."""
-        self._showing = False
+        self._shown_in_panel = False
 
     def cancel(self) -> None:
         """Cancel the run going, if any, and the run due after it."""
-        self._due = False
+        self._run_due = False
         self._background.cancel()
 
     async def stop(self) -> None:
         """Cancel the run going, if any, and the run due after it, and wait for it to stop."""
-        self._due = False
+        self._run_due = False
         await self._background.stop()
 
     async def close(self) -> None:
         """Stop the runs, as :meth:`stop` does, for good: none starts from now on."""
-        self._due = False
+        self._run_due = False
         await self._background.close()
 
     async def _run(self, trigger: str) -> None:
@@ -210,8 +208,8 @@ class SetRun:
         with self._tracing.run(check_set.name):
             self._image = self._site.images.choose_image()
             self._check_run = self._new_run(check_set)
-            self._showing = True
-            self._output = ""
+            self._shown_in_panel = True
+            self._failing_output = ""
 
             async def check() -> SetResult:
                 commit, found = await self._verify_base()
@@ -259,7 +257,7 @@ class SetRun:
         self.failure = failure
         if failure is not None:
             _, output = failure
-            self._output = trim_output(output)
+            self._failing_output = trim_output(output)
             await self._show()
         holds = result.check_set.effect == "holds_merges"
         if holds:
@@ -268,7 +266,6 @@ class SetRun:
         listened = can_raise_triggers(found) and await self._site.finished(_outcome_of(result))
         if not holds and not listened:
             await self._note_failure(failure)
-        # Only once it's reported, so a run cancelled meanwhile names no failed step.
         record_result(found)
 
     async def _note_failure(self, failure: Failure | None) -> None:
@@ -280,7 +277,7 @@ class SetRun:
         await self._site.publish(Notice(message=note))
 
     async def _show(self) -> None:
-        if not self._showing:
+        if not self._shown_in_panel:
             return
         self._shown(self._set.name)
         await self._site.publish(self.panel)
@@ -296,7 +293,7 @@ class SetRuns:
         self._site = site
         self._tracing = tracing
         self._runs = {check_set.name: self._new_run(check_set) for check_set in sets}
-        self._shown: str | None = None  # The set whose run has the panel, if one has.
+        self._shown: str | None = None
 
     def use_sets(self, sets: Sequence[CheckSet]) -> None:
         """Run ``sets`` from now on, as triggers name them: a set run here already runs as it's

@@ -370,10 +370,10 @@ class TriggerEngine:
         if not needs_bundle(fired):
             return Sifted(list(fired), [])
         tree = self._desk.agents.tree
-        assert tree is not None  # Only work in a tree lands.
+        assert tree is not None
         try:
             tracked = await tree.tracked_files(commit)
-        except TreeFailed as exc:  # Git failed; the review fires rather than be skipped unseen.
+        except TreeFailed as exc:
             note_triggers(SpanEventName.TRIGGER_BUNDLE_FAILED, fired, _is_bundle_guarded, exc)
             return Sifted(list(fired), [])
         return sift_bundle(fired, tracked)
@@ -470,7 +470,7 @@ class TriggerEngine:
         if not self._keeps_diff(firing):
             return replace(firing, values=hold_diff(firing.values))
         tree = self._desk.agents.tree
-        assert tree is not None  # Only work in a tree lands.
+        assert tree is not None
         diff = await show_diff(tree, firing.event.commits)
         return replace(firing, values=quote_diff(firing.values, diff))
 
@@ -495,7 +495,7 @@ class TriggerEngine:
             return Sifted(found, [])
         try:
             changed = await self._changed_paths(event)
-        except TreeFailed as exc:  # Git failed; reviews fire rather than be skipped unseen.
+        except TreeFailed as exc:
             note_triggers(SpanEventName.TRIGGER_PATHS_FAILED, found, reads_paths, exc)
             return Sifted(found, [])
         mapped = list_mapped_paths(self._desk.agents.skill_mappings)
@@ -505,7 +505,7 @@ class TriggerEngine:
         """The paths ``event``'s commits changed, as git lists them; raises
         :class:`~orbit.agent.application.ports.TreeFailed` if it can't."""
         tree = self._desk.agents.tree
-        assert tree is not None  # Only work in a tree lands, and only a landing takes paths.
+        assert tree is not None
         return [
             path
             for commit in event.commits
@@ -564,7 +564,7 @@ class TriggerEngine:
         the review due does so with the skills of what it reviews, whatever its role, and is
         queued as a review, booked into its batches with what its prompt was rendered from, but
         the diff it quotes."""
-        assert trigger.prompt is not None  # It listened without checks, so it has a prompt.
+        assert trigger.prompt is not None
         values = {**firing.values, TRIGGER_VARIABLE: name}
         prompt = render_template(trigger.prompt, values)
         if not firing.counted and held_back(trigger, prompt, adding.seen):

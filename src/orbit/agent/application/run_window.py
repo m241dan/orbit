@@ -69,10 +69,10 @@ class RunWindow:
     is reused."""
 
     def __init__(self) -> None:
-        self._window = EMPTY_WINDOW  # The agent's tool calls since its last foreign call.
-        self._moved = asyncio.Event()  # Set as the stream changes the window.
-        self._turns = count()  # Numbers each turn, so a scan a new turn overtakes is dropped.
-        self._scan = TurnScan(None, next(self._turns))  # Replaced whole.
+        self._window = EMPTY_WINDOW
+        self._window_moved = asyncio.Event()
+        self._turn_numbers = count()
+        self._scan = TurnScan(None, next(self._turn_numbers))
 
     @property
     def window(self) -> CheckWindow:
@@ -85,7 +85,7 @@ class RunWindow:
         leaves it as it was."""
         self._window = _record_call(self._window, event)
         self._scan = _see_start(self._scan, event)
-        self._moved.set()
+        self._window_moved.set()
 
     def admit_check(self, step: str) -> CheckTicket:
         """The ticket of the agent's ``run_check`` call of ``step``, admitted as it arrives,
@@ -114,7 +114,7 @@ class RunWindow:
         """Scan the processes with ``scan`` from now on, those of a turn that starts in a
         container of its own, its baseline dropped, so the turn's first tool call takes it
         afresh; without a scan they can't be told."""
-        self._scan = TurnScan(scan, next(self._turns))
+        self._scan = TurnScan(scan, next(self._turn_numbers))
 
     async def see_orbit_call(self) -> None:
         """Take the baseline at a call of one of Orbit's tools, before it's answered, if it's the
@@ -157,8 +157,8 @@ class RunWindow:
         while not (
             is_completion_reported(self._window, ticket) and self._scan.own_start == "reported"
         ):
-            self._moved.clear()
-            await self._moved.wait()
+            self._window_moved.clear()
+            await self._window_moved.wait()
 
     async def _take_baseline(self, call: BaselineCall) -> None:
         """Take the baseline at ``call``, unless it's taken already or the call doesn't take it.
