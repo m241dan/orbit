@@ -1,7 +1,8 @@
 import asyncio
+from functools import partial
 
 from orbit.headless.exchange import Connection, Say, exchange, send_command, wait_for
-from orbit.headless.exchange_progress import Failed, Item, pick_item
+from orbit.headless.exchange_progress import Failed, Item
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
@@ -107,9 +108,7 @@ async def _read_named(
 
 async def _follow(items: asyncio.Queue[Item], workspace_id: str, say: Say) -> BuildOutcome:
     while True:
-        followed = pick_item(await items.get(), lambda event: follow_build(event, workspace_id))
-        if followed is None:
-            continue
+        followed = await wait_for(items, partial(follow_build, workspace_id=workspace_id))
         if isinstance(followed, Failed):
             return followed
         for line in followed.lines:

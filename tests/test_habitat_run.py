@@ -1,8 +1,8 @@
 import asyncio
 from collections.abc import Sequence
 
-from orbit.headless.exchange_progress import Failed
-from orbit.headless.habitat_progress import Proven, WorkspaceHabitat
+from orbit.headless.exchange_progress import CLOSED, Failed
+from orbit.headless.habitat_progress import Broken, Proven, WorkspaceHabitat
 from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
 from orbit.protocol import (
     UNKNOWN,
@@ -15,6 +15,7 @@ from orbit.protocol import (
     Connected,
     Event,
     HabitatChanged,
+    HabitatProgress,
     Hello,
     NotConnected,
     Welcome,
@@ -144,6 +145,77 @@ async def test_a_link_moving_up_while_following_settles_nothing() -> None:
 
     assert outcome == Proven()
     assert lines == ["Habitat proven."]
+
+
+async def test_build_lines_are_said_in_order_across_progress_events() -> None:
+    connection = FakeConnection(
+        {
+            BuildHabitat: lambda command_id: (
+                CommandAccepted(command_id=command_id),
+                HabitatProgress(workspace_id=WORKSPACE, phase="build", line="step 1"),
+                HabitatProgress(workspace_id="elsewhere", phase="build", line="not ours"),
+                HabitatProgress(workspace_id=WORKSPACE, phase="build", line="step 2"),
+                HabitatProgress(workspace_id=WORKSPACE, phase="prove", line="checks"),
+                PROVEN,
+            )
+        }
+    )
+    lines: list[str] = []
+
+    outcome = await asyncio.wait_for(
+        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
+    )
+
+    assert outcome == Proven()
+    assert lines == ["build: step 1", "build: step 2", "prove: checks", "Habitat proven."]
+
+
+async def test_a_link_closing_mid_build_fails_after_the_lines_said() -> None:
+    connection = FakeConnection()
+
+    def progress_then_close(command_id: str) -> Sequence[Event]:
+        connection.tell(HabitatProgress(workspace_id=WORKSPACE, phase="build", line="step 1"))
+        connection.end()
+        return (CommandAccepted(command_id=command_id),)
+
+    connection.answers[BuildHabitat] = progress_then_close
+    lines: list[str] = []
+
+    outcome = await asyncio.wait_for(
+        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
+    )
+
+    assert outcome == Failed(CLOSED)
+    assert lines == ["build: step 1"]
+
+
+async def test_a_broken_build_is_returned_once_set_with_its_failure_said() -> None:
+    broken = HabitatChanged(
+        workspace_id=WORKSPACE, state="broken", source="repository", failure="no compiler"
+    )
+    connection = FakeConnection(
+        {BuildHabitat: lambda command_id: (CommandAccepted(command_id=command_id), broken, PROVEN)}
+    )
+    lines: list[str] = []
+
+    outcome = await asyncio.wait_for(
+        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
+    )
+
+    assert outcome == Broken()
+    assert lines[-1] == "  no compiler"
+
+
+async def test_a_refused_build_is_returned_as_its_failure() -> None:
+    connection = FakeConnection({BuildHabitat: refusing(UNKNOWN, "Already building.")})
+    lines: list[str] = []
+
+    outcome = await asyncio.wait_for(
+        build_habitat(connection, connection, CLIENT, WORKSPACE, lines.append), 2
+    )
+
+    assert outcome == Failed("Already building.")
+    assert lines == []
 
 
 async def test_each_workspace_is_read_in_catalog_order_with_its_own_habitat() -> None:
