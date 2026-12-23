@@ -417,7 +417,6 @@ function listFolded(placed: readonly Placed[]): readonly Placed[] {
  */
 function foldPlaced(placed: readonly Placed[], window: FlowWindow, now: number): Folded {
   const { history, rest } = splitLive(placed, window, now);
-  // Sets, so telling kept from folded stays linear past MAX_SPOKES with most tasks landed.
   const folded = new Set([...history, ...listFolded(rest)]);
   return {
     tasks: new Set(placed.filter((each) => folded.has(each))),
@@ -461,11 +460,10 @@ function placeUnstarted(spokes: readonly Unplaced[]): OrbitalSpoke[] {
  */
 function keepApart(ideals: readonly number[], limit: number): number[] {
   const gap = Math.min(LEAST_GAP, limit / Math.max(1, ideals.length - 1));
-  // Each pushed angle is the farthest any earlier ideal reaches with a gap per step since it.
-  const lifted = ideals.map((ideal, at) => ideal - gap * at);
-  return lifted.map((_, at) =>
+  const lessGapsSoFar = ideals.map((ideal, at) => ideal - gap * at);
+  return lessGapsSoFar.map((_, at) =>
     Math.min(
-      gap * at + Math.max(...lifted.slice(0, at + 1)),
+      gap * at + Math.max(...lessGapsSoFar.slice(0, at + 1)),
       limit - gap * (ideals.length - 1 - at),
     ),
   );

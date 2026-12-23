@@ -82,7 +82,6 @@ export function countRepos(batch: BatchSummary, states: readonly RepoState[]): n
  */
 const COUNTED: readonly (readonly [string, readonly RepoState[]])[] = [
   ["running", RUNNING_STATES],
-  // Only those `waiting`, not WAITING_STATES: the line leaves out queued ones.
   ["waiting", ["waiting"]],
   ["stuck", ["stuck"]],
   ["failed", ["failed"]],

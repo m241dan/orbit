@@ -35,7 +35,6 @@ function Image({ alt }: ComponentProps<"img">) {
 
 const COMPONENTS: Components = { a: Link, img: Image };
 
-// Module constants, so each render hands react-markdown the same plugins.
 const REMARK_PLUGINS = [remarkGfm, remarkHtmlAsText];
 const REHYPE_PLUGINS = [rehypeHighlight];
 

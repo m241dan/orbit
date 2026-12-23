@@ -393,8 +393,8 @@ function drawEditHead(edit: NumberedEdit, index: number, several: boolean): Diff
  */
 function wordHunk(lines: readonly string[], start: number, several: boolean): string {
   const counted = (marker: string) => lines.filter((each) => !each.startsWith(marker)).length;
-  // A side with no lines starts, as in a unified diff, at the line before.
-  const side = (count: number) => `${count === 0 ? start - 1 : start},${count}`;
+  const startOfEmptySide = start - 1;
+  const side = (count: number) => `${count === 0 ? startOfEmptySide : start},${count}`;
   const fresh = `+${side(counted("-"))}`;
   return several ? `@@ ${fresh} @@` : `@@ -${side(counted("+"))} ${fresh} @@`;
 }

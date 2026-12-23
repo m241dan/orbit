@@ -12,13 +12,11 @@ import { Conversation } from "./Conversation";
 import type { Decision } from "./DecisionCard";
 import { Markdown } from "./Markdown";
 
-// Markdown as it is, wrapped in a spy so tests can count which texts each render parsed.
 vi.mock("./Markdown", async (importActual) => {
   const actual = await importActual<typeof import("./Markdown")>();
   return { Markdown: vi.fn(actual.Markdown) };
 });
 
-// The call words as they are, wrapped in a spy so tests can count which call lines each render drew.
 vi.mock("../view/toolCalls", async (importActual) => {
   const actual = await importActual<typeof import("../view/toolCalls")>();
   return { ...actual, readCallResult: vi.fn(actual.readCallResult) };

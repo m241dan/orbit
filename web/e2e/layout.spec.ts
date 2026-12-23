@@ -78,7 +78,6 @@ test("at 1440×900 the headings and the tab selected are drawn bold, as orbit.cs
 
   expect(await weightOf(heading)).toBeGreaterThanOrEqual(600);
   expect(await weightOf(brand)).toBeGreaterThanOrEqual(600);
-  // system-ui can be a face with no bold on Linux, so a face with real bold weights comes first.
   expect(await facesBeforeSystemUiOf(heading)).toContain("Liberation Sans");
   expect(await facesBeforeSystemUiOf(brand)).toContain("Liberation Sans");
   const strip = page.getByRole("tablist", { name: "Tabs" });

@@ -120,7 +120,6 @@ test("the task list and agents pane turn their head the accent colour while sele
   const tasks = page.getByRole("region", { name: /^Task list/ });
   const agents = page.getByRole("region", { name: "Agents" });
   const accent = await readAccent(page);
-  // A card keeps the design system's resting shadow, selected or not; a ring would change it.
   const resting = await agents.evaluate((element) => getComputedStyle(element).boxShadow);
 
   await expect(tasks.locator(".card-head")).not.toHaveCSS("color", accent);

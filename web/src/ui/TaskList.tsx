@@ -103,7 +103,6 @@ export const TaskList = memo(function TaskList({
   readonly actions: TaskListActions;
 }) {
   const list = useRef<HTMLElement>(null);
-  // The body is an `ol` on Work and a `div` on Reviews, so the scroll listeners follow it in state.
   const [body, setBody] = useState<HTMLElement | null>(null);
   const placed = useCallback((element: HTMLElement | null) => {
     list.current = element;
@@ -223,8 +222,6 @@ function ReviewGroupCard({
   const [opening, setOpening] = useState<GroupOpening>(() =>
     followGroupMark(group, { chosen: undefined, marked: null }, shown.marked),
   );
-  // Following the highlight as it renders, not in an effect, draws the rows it opens before the
-  // list keeps the highlighted row in view.
   const followed = followGroupMark(group, opening, shown.marked);
   if (followed !== opening) {
     setOpening(followed);
@@ -393,7 +390,6 @@ function findRowTop(item: HTMLElement, list: HTMLElement): number {
 function scrollFollowing(view: HTMLElement, top: number, followed: { current: number | null }) {
   const before = view.scrollTop;
   view.scrollTop = top;
-  // The body clamps what it's given, and fires no scroll event when that moves nothing.
   followed.current = view.scrollTop === before ? followed.current : view.scrollTop;
 }
 
@@ -490,8 +486,7 @@ function useScrollIntent(
     };
     const noted = (event: Event) => told(event, { kind: "recent", at: event.timeStamp });
     const held = (event: Event) => told(event, HELD);
-    // A pointer down on the body itself, not a row in it, is on its scrollbar.
-    const grabbed = (event: Event) => {
+    const grabbedScrollbar = (event: Event) => {
       if (event.target === view) {
         held(event);
       }
@@ -507,7 +502,7 @@ function useScrollIntent(
       }
     };
     const onView = [
-      ["pointerdown", grabbed],
+      ["pointerdown", grabbedScrollbar],
       ["touchstart", held],
       ["touchmove", held],
       ["wheel", noted],

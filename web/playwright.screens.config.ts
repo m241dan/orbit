@@ -1,13 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The screen capture: the redesigned screens rendered against the scripted control plane and
-// saved beside the mockups, for comparing by eye. No task check runs it.
+const PREVIEW_PORT = 4874;
 
-// The loopback port `vite preview` serves the built app on while the captures run.
-const PORT = 4874;
+const PREVIEW_BUILD_DIR = ".e2e-dist";
 
-// Where the app is built for the captures, apart from the build `orbit web` serves.
-const OUT = ".e2e-dist";
+const SCENE_TIMEZONE = "UTC";
+
+const REPAINT_WHOLE_TILES_FOR_STEADY_CORNERS = "--disable-partial-raster";
 
 export default defineConfig({
   testDir: "e2e-screens",
@@ -17,10 +16,9 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: `http://127.0.0.1:${PORT}`,
+    baseURL: `http://127.0.0.1:${PREVIEW_PORT}`,
     headless: true,
-    // The scenes' times are UTC, so Trace's axis reads 10:20 to 10:53 on every machine.
-    timezoneId: "UTC",
+    timezoneId: SCENE_TIMEZONE,
     trace: "retain-on-failure",
   },
   projects: [
@@ -29,16 +27,14 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },
-        // A repaint of part of a tile, as after a tab's label changes width, can smooth a rounded
-        // corner a shade apart from a whole one; repainting whole tiles saves the same image.
-        launchOptions: { args: ["--disable-partial-raster"] },
+        launchOptions: { args: [REPAINT_WHOLE_TILES_FOR_STEADY_CORNERS] },
       },
     },
   ],
   webServer: {
-    command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
-    env: { ORBIT_WEB_OUT: OUT },
-    url: `http://127.0.0.1:${PORT}/`,
+    command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${PREVIEW_PORT} --strictPort`,
+    env: { ORBIT_WEB_OUT: PREVIEW_BUILD_DIR },
+    url: `http://127.0.0.1:${PREVIEW_PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,
   },

@@ -132,7 +132,6 @@ export class PromptControl {
     }
     const { agent, lane, text, files } = submission;
     dispatch({ kind: "promptNoted", note: null });
-    // Busy from now, not from BusyChanged, so a second prompt can't race the turn.
     dispatch({ kind: "laneMarked", lane, busy: true });
     const attachments = files.length === 0 ? {} : { attachments: listAttachments(files) };
     this.#deps.desk.send(

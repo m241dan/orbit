@@ -1,6 +1,3 @@
-// Generates src/protocol/generated.ts from ../schema/protocol.schema.json, or with --check,
-// exits 1 when the file differs from what the schema generates. The generating itself is
-// src/protocol/generate.js.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { generate } from "../src/protocol/generate.js";
 

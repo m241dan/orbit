@@ -42,7 +42,6 @@ export const FlowScene = memo(function FlowScene({
   const size = useAreaSize(host);
   const motion = useMotion(wiring);
   const stage = useStage(host, wiring, { onPick, onLost }, motion);
-  // Sized before it first shows, so the camera's first fit is for the area's own shape.
   useEffect(() => stage?.resize(size), [stage, size]);
   const drawn = useShown(stage, scene);
   useEffect(() => stage?.focus(chosen), [stage, chosen]);

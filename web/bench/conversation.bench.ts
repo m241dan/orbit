@@ -85,8 +85,7 @@ const output = (call: string) => ({
 });
 const finished = { type: "turn_finished", agent_id: "agent-3", turn_id: "t1", reason: "completed" };
 
-// The user's prompts fill the log without opening turns or calls, so each scenario starts alone.
-const filled = followAll(
+const filledWithPromptsAlone = followAll(
   NO_CONVERSATION,
   Array.from({ length: ENTRIES }, (_, index) => ({
     type: "message_sent",
@@ -94,7 +93,7 @@ const filled = followAll(
     text: `prompt ${index}`,
   })),
 );
-const turning = followAll(filled, [started]);
+const turning = followAll(filledWithPromptsAlone, [started]);
 const opened = followAll(
   turning,
   Array.from({ length: OPEN_CALLS }, (_, index) => called(`open-${index}`)),
@@ -218,8 +217,7 @@ describe(`a live event on an app viewing a conversation at its cap, headed by ${
   });
 });
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
-describe(`a live event on a conversation filled with ${ENTRIES} entries, held at its cap`, () => {
+describe(`a live event on a conversation filledWithPromptsAlone with ${ENTRIES} entries, held at its cap`, () => {
   test("a tool call starting, then finishing", async ({ bench }) => {
     await bench("tool call", () => {
       follow(follow(turning, asPayload(called("k1"))), asPayload(output("k1")));

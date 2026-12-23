@@ -7,8 +7,6 @@ import { findCollapse } from "../view/browsing";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// The browsing view as it is, its collapse wrapped in a spy so tests can count the entries the
-// conversation's timeline lays out.
 vi.mock("../view/browsing", async (importActual) => {
   const actual = await importActual<typeof import("../view/browsing")>();
   return { ...actual, findCollapse: vi.fn(actual.findCollapse) };
@@ -669,7 +667,6 @@ test("with the detail pane open, l from the pane or the prompt skips the sidebar
   press("Tab");
   press("Escape");
 
-  // The pane fills the sidebar's column, so its windows are skipped, as when ctrl+b hides it.
   press("l");
   expect(selected()).toEqual(["detail"]);
   expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();

@@ -7,7 +7,6 @@ export class EventUnreadable extends Error {
 
 type EventType = EventEnvelope["payload"]["type"];
 
-// Every event type the protocol names, held to the generated types both ways.
 const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   settings_changed: true,
   planner_depth_changed: true,
@@ -118,7 +117,6 @@ function checkEnvelope(envelope: Record<string, unknown>, kind: EventType): void
 /** Checks a payload of one type holds the fields the app acts on, throwing if it doesn't. */
 type PayloadCheck = (payload: Record<string, unknown>) => void;
 
-// The payloads the app acts on, by type; the rest it passes on unchecked.
 const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
   welcome: (payload) => checkString(payload.server_version, "welcome", "server_version"),
   catalog: checkCatalog,

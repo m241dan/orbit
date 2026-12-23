@@ -141,7 +141,6 @@ test("with no choice stored on a dark system, the first theme shown is dark, nev
   openApp(new FakePreferences(), new FakeMedia({ [DARK]: true }));
   const records = observer.takeRecords();
   observer.disconnect();
-  // Each record keeps the value before its write, so the next record's says what it wrote.
   const shown = [...records.slice(1).map((record) => record.oldValue), readShownTheme()];
 
   expect(shown[0]).toBe("dark");

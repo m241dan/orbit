@@ -41,7 +41,6 @@ export function Dropdown({
   const [open, setOpen] = useState(false);
   const menu = useId();
   if (open && !enabled) {
-    // Closed for good, so it doesn't open again once what covered the page goes.
     setOpen(false);
   }
   const shown = open && enabled;

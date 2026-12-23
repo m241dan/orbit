@@ -6,7 +6,6 @@ import { readChosen } from "../view/batchStart";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// The chosen files' reading as it is, wrapped in a spy so tests can count how often they're read.
 vi.mock("../view/batchStart", async (importActual) => {
   const actual = await importActual<typeof import("../view/batchStart")>();
   return { ...actual, readChosen: vi.fn(actual.readChosen) };

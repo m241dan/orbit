@@ -19,7 +19,6 @@ function mapById<Entry extends Identified>(
 ): ReadonlyMap<Entry["id"], Entry> {
   const cached = INDEXES.get(entries);
   if (cached !== undefined) {
-    // The index cached for this very array holds only its entries.
     return cached as ReadonlyMap<Entry["id"], Entry>;
   }
   const index = new Map(entries.toReversed().map((entry) => [entry.id, entry]));

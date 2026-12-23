@@ -25,6 +25,7 @@ import {
   type PickerKind,
 } from "../view/settings";
 import { SHORTCUTS_HINT } from "../view/shortcuts";
+import { takeChosenFiles } from "./chosenFiles";
 import { Avatar } from "./EntryView";
 import { useFitHeight } from "./fitHeight";
 import { Icon } from "./Icon";
@@ -223,9 +224,7 @@ function AttachButton({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.currentTarget.files ?? [])];
-    // Cleared, so choosing the same file again, as after removing it, is a change too.
-    event.currentTarget.value = "";
+    const files = takeChosenFiles(event.currentTarget);
     onAttach(files);
   };
   return (

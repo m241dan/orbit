@@ -9,6 +9,7 @@ import {
   START_LABEL,
   wordChosen,
 } from "../view/batchStart";
+import { takeChosenFiles } from "./chosenFiles";
 
 /** What the dialog's chooser and buttons do: choosing files, starting the batch and going back. */
 export interface BatchStartActions {
@@ -45,9 +46,7 @@ export function BatchStartDialog({
     actions.onChoose([...event.dataTransfer.files]);
   };
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.currentTarget.files ?? [])];
-    // Cleared, so choosing the same file again, as after fixing it, is a change too.
-    event.currentTarget.value = "";
+    const files = takeChosenFiles(event.currentTarget);
     actions.onChoose(files);
   };
   return (

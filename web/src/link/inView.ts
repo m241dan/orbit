@@ -11,7 +11,6 @@ export type MeasureInView = (element: Element, heard: (ratio: number) => void) =
  * jsdom's, can't tell, so they hear 0 at once, the share that can't go unseen.
  */
 export const measureInBrowser: MeasureInView = (element, heard) => {
-  // Typed as always present, but absent from some environments.
   if (typeof globalThis.IntersectionObserver !== "function") {
     heard(0);
     return () => {};

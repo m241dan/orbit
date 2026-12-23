@@ -59,7 +59,6 @@ function showRows(text: string): void {
   }
 }
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`the batch page over ${REPOS} served repositories`, () => {
   test("with no filter", async ({ bench }) => {
     await bench("filter and name every repository", () => {

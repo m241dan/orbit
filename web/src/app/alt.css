@@ -1,11 +1,7 @@
-/* alt.css: components for the alternative layouts (builds on orbit.css tokens) */
-
-/* View switcher in the top bar */
 .views { display: inline-flex; padding: 2px; gap: 2px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 10px; border-radius: 7px; font-size: var(--text-sm); color: var(--fg-muted); cursor: pointer; }
 .views button[aria-pressed="true"] { background: var(--bg-surface); color: var(--fg); box-shadow: var(--shadow-sm); font-weight: 550; }
 
-/* Lens strip: one cell per lens review, then the merge pass */
 .lenses { display: inline-flex; align-items: center; gap: 3px; }
 .lens { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font: 600 9.5px/1 var(--font-sans); color: #fff; }
 .lens.ok { background: var(--ok); }
@@ -19,7 +15,6 @@
 .review-strip { grid-column: 2 / span 2; display: flex; flex-wrap: wrap; row-gap: 4px; align-items: center; gap: 8px; margin-top: 4px; padding: 5px 8px; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border); font-size: var(--text-xs); color: var(--fg-muted); }
 .review-strip .find-count { color: var(--warn); font-weight: 600; }
 
-/* Pipeline summary */
 .pipeline { display: flex; align-items: stretch; gap: 0; padding: 4px; }
 .pipe-stage { flex: 1; text-align: center; padding: 6px 2px; position: relative; }
 .pipe-stage .n { font-size: 18px; font-weight: 650; line-height: 1.1; }
@@ -27,14 +22,12 @@
 .pipe-stage + .pipe-stage::before { content: "›"; position: absolute; left: -3px; top: 10px; color: var(--fg-faint); }
 .pipe-stage.active .n { color: var(--running); }
 
-/* Finding rows */
 .finding { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; padding: 6px 8px; font-size: var(--text-sm); border-radius: var(--radius-sm); }
 .finding:hover { background: var(--bg-hover); }
 .finding .fid { font-family: var(--font-mono); font-size: 11px; color: var(--fg-faint); padding-top: 2px; }
 .finding .fmeta { grid-column: 2 / span 2; font-size: var(--text-xs); color: var(--fg-faint); }
 .sev-block { color: var(--error); font-weight: 600; }
 
-/* Board */
 .board { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 12px; padding: 16px 20px 12px; overflow: auto; min-height: 0; }
 .col { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .col-head { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; padding: 2px 4px; }
@@ -59,13 +52,11 @@
 .rgroup { min-width: 250px; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--bg-subtle); font-size: var(--text-xs); color: var(--fg-muted); }
 .rgroup b { color: var(--fg); font-size: var(--text-sm); }
 
-/* Chat drawer (board view) */
 .chat-drawer { width: 340px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; background: var(--bg-surface); min-height: 0; }
 .chat-drawer .timeline { padding: 14px 14px; }
 .chat-drawer .entry-body { font-size: var(--text-md); }
 .chat-drawer .composer-wrap { padding: 0 12px 12px; }
 
-/* Flow map */
 .flow { position: relative; flex: 1; min-height: 0; overflow: hidden;
   background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
 .flow svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -84,7 +75,6 @@
 .node.ghost { border-style: dashed; background: transparent; box-shadow: none; color: var(--fg-muted); }
 .flow-label { position: absolute; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--fg-faint); }
 
-/* Timeline (swimlanes) */
 .tl { border-top: 1px solid var(--border); background: var(--bg-surface); padding: 8px 20px 12px; }
 .tl-head { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); font-weight: 600; margin-bottom: 6px; }
 .tl-grid { display: grid; grid-template-columns: 130px 1fr; row-gap: 5px; font-size: var(--text-xs); }
@@ -101,8 +91,6 @@
 .review-strip > span { white-space: nowrap; }
 .flow svg.edges path.back { stroke-width: 1.8; }
 
-/* The right panel's tabs on one line: Work and Reviews with their counts as small badges, then Checks,
-   tight enough that the spend shows whole beside them and Run at 360px */
 .panel-head { padding: 0 var(--space-2); gap: 6px; }
 .panel-head .segmented { flex: none; flex-wrap: nowrap; gap: 0; padding: 1px; }
 .panel-head .btn-sm { padding: 0 6px; gap: 4px; }
@@ -110,7 +98,6 @@
 .segmented button[aria-selected="true"] { background: var(--bg-surface); color: var(--fg); box-shadow: var(--shadow-sm); font-weight: 550; }
 .segmented button .count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--bg-hover); color: var(--fg-muted); font-size: 10px; font-weight: 600; line-height: 1; }
 
-/* The merge holds card on the Checks tab */
 .holds, .merging { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-sm); }
 .hold .hold-set { font-weight: 600; }
 .hold .hold-commit, .merging .tid { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-faint); }

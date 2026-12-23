@@ -15,8 +15,7 @@ export function useFitHeight(ref: RefObject<HTMLElement | null>, text: string): 
   useLayoutEffect(() => {
     fitHeight(ref.current as HTMLElement);
   }, [ref, text]);
-  // The width last fitted at, so the box's own change of height doesn't refit it again.
-  const width = useRef<number | null>(null);
+  const lastFittedWidth = useRef<number | null>(null);
   useEffect(() => {
     const box = ref.current;
     if (box === null || typeof ResizeObserver === "undefined") {
@@ -24,10 +23,10 @@ export function useFitHeight(ref: RefObject<HTMLElement | null>, text: string): 
     }
     const observer = new ResizeObserver((entries) => {
       const resized = entries[0]?.contentRect.width;
-      if (resized === undefined || resized === width.current) {
+      if (resized === undefined || resized === lastFittedWidth.current) {
         return;
       }
-      width.current = resized;
+      lastFittedWidth.current = resized;
       fitHeight(box);
     });
     observer.observe(box);

@@ -24,7 +24,6 @@ export const openBrowserSocket: OpenSocket = (url, handlers) => {
   const websocket = new WebSocket(url);
   websocket.onopen = () => handlers.opened();
   websocket.onmessage = (message: MessageEvent<unknown>) => {
-    // The protocol is text frames alone; a binary one is no event.
     if (typeof message.data === "string") {
       handlers.received(message.data);
     }

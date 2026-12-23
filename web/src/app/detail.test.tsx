@@ -7,7 +7,6 @@ import { detailBody, readDetailDiff, readDetailHead } from "../view/detail";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// The detail view as it is, its body, head and diff wrapped in spies so tests can count how often they're built.
 vi.mock("../view/detail", async (importActual) => {
   const actual = await importActual<typeof import("../view/detail")>();
   return {

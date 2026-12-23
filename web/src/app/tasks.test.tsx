@@ -9,14 +9,11 @@ import { buildTaskRows, type TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// The task rows as they are, their building wrapped in a spy so tests can count the times the
-// list's rows are built.
 vi.mock("../view/tasks", async (importActual) => {
   const actual = await importActual<typeof import("../view/tasks")>();
   return { ...actual, buildTaskRows: vi.fn(actual.buildTaskRows) };
 });
 
-// The status icon as it is, wrapped in a spy so tests can count the times a row's icon is drawn.
 vi.mock("../ui/StatusIcon", async (importActual) => {
   const actual = await importActual<typeof import("../ui/StatusIcon")>();
   return { ...actual, StatusIcon: vi.fn(actual.StatusIcon) };

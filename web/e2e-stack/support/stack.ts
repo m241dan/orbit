@@ -304,9 +304,7 @@ async function stopServer(server: Server): Promise<void> {
   const exited = async () => (isRunning(server) ? undefined : true);
   try {
     process.kill(server.pid, "SIGINT");
-  } catch {
-    // It has exited already; its group may not have.
-  }
+  } catch {}
   if ((await poll(exited, STOP_MS)) === undefined && isRunning(server)) {
     process.kill(-server.pid, "SIGKILL");
     await poll(exited, KILLED_MS);

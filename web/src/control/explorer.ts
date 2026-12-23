@@ -37,7 +37,7 @@ function findExplorer(state: AppState): Explorer {
  */
 export class ExplorerControl {
   readonly #deps: ExplorerDeps;
-  #completions = 0; // How many listings have been asked for to complete from.
+  #listingsAskedToCompleteFrom = 0;
 
   constructor(deps: ExplorerDeps) {
     this.#deps = deps;
@@ -149,8 +149,8 @@ export class ExplorerControl {
       dispatch({ kind: "explorerCompleted", listing: explorer.listing, parent });
       return;
     }
-    this.#completions += 1;
-    const request = this.#completions;
+    this.#listingsAskedToCompleteFrom += 1;
+    const request = this.#listingsAskedToCompleteFrom;
     dispatch({ kind: "explorerCompletionAsked", parent, request });
     this.#deps.desk.send(
       { type: "list_directory", path: parent },

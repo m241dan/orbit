@@ -11,8 +11,6 @@ import { App } from "./App";
 import { startLink } from "./connect";
 import { useNavActions, useNavLists } from "./nav";
 
-// The rows' menu button wording and icons as they are, wrapped in spies so tests can count how
-// often the nav's session, workspace and batch rows render.
 vi.mock("../view/nav", async (importActual) => {
   const actual = await importActual<typeof import("../view/nav")>();
   return { ...actual, wordActionsFor: vi.fn(actual.wordActionsFor) };

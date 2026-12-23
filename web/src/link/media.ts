@@ -16,10 +16,8 @@ export interface Media {
  * match nothing and never change.
  */
 export const browserMedia: Media = {
-  // Typed as always present, but absent from some environments.
   matches: (query) => typeof globalThis.matchMedia === "function" && matchMedia(query).matches,
   watch: (query, heard) => {
-    // Typed as always present, but absent from some environments.
     if (typeof globalThis.matchMedia !== "function") {
       return () => {};
     }

@@ -49,8 +49,7 @@ function collectSegments(
   return nodes.flatMap((node) =>
     node.type === "element"
       ? collectSegments(node.children, [...classes, ...(node.properties.className as string[])])
-      : // lowlight's trees hold only elements and text.
-        [{ text: (node as Text).value, classes }],
+      : [{ text: (node as Text).value, classes }],
   );
 }
 

@@ -89,7 +89,6 @@ test("j and k select a task in Flow, highlighting its row; enter shows the hidde
   const row = (id: string) => list.locator(`li[data-task="${id}"]`);
 
   await page.keyboard.press("Alt+v");
-  // Session runs Metro's lines in task order; Live's order by last activity reads the clock.
   await showSession(page);
   await page.keyboard.press("j");
   await page.keyboard.press("j");

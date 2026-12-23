@@ -24,8 +24,6 @@ export const browserPreferences: Preferences = {
   write: (key, value) => {
     try {
       localStorage.setItem(key, value);
-    } catch {
-      // Dropped: the choice still holds for this visit.
-    }
+    } catch {}
   },
 };

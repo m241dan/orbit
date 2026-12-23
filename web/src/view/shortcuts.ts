@@ -233,12 +233,10 @@ export function splitShortcutColumns(groups: readonly ShortcutGroup[]): Shortcut
     (size, index) => sizes.slice(0, index).reduce((sum, before) => sum + before, 0) + size / 2,
   );
   const cuts = middles.map((middle) => Math.floor((middle * COLUMNS) / total));
-  // Each place is the least of its own index and, for each group up to it, that group's cut
-  // plus the steps between them: the cuts with each place at most one past the place before.
-  const places = cuts.map((_, index) =>
+  const cutsAtMostOnePastThePlaceBefore = cuts.map((_, index) =>
     Math.min(index, ...cuts.slice(0, index + 1).map((cut, before) => cut + index - before)),
   );
   return Array.from({ length: COLUMNS }, (_, column) =>
-    groups.filter((_, index) => places[index] === column),
+    groups.filter((_, index) => cutsAtMostOnePastThePlaceBefore[index] === column),
   );
 }

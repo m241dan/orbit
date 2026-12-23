@@ -49,7 +49,6 @@ function openStage() {
   return stage;
 }
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`Metro's 3D stage on a task event in a session of ${tasks.length} tasks`, () => {
   test("showing a tunnel with one line changed", async ({ bench }) => {
     const stage = openStage();

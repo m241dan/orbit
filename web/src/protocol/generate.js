@@ -1,5 +1,3 @@
-// The text of generated.ts for the protocol's JSON schema, which scripts/protocol.mjs reads and
-// writes. JavaScript typed with JSDoc, which tsc checks, so plain `node` runs it as it is.
 import { compile } from "json-schema-to-typescript";
 
 /** @typedef {null | boolean | number | string | Json[] | { [key: string]: Json }} Json */

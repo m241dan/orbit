@@ -12,7 +12,6 @@ export interface Clipboard {
  */
 export const browserClipboard: Clipboard = {
   writeText: async (text) => {
-    // Typed as always present, but undefined outside secure contexts.
     const clipboard: globalThis.Clipboard | undefined = navigator.clipboard;
     if (clipboard === undefined) {
       throw new Error("the browser offers no clipboard on this page");

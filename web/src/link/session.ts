@@ -64,13 +64,13 @@ type Carriers = {
 export class LinkSession {
   readonly #deps: LinkDeps;
   #rules: LinkSessionState;
-  #socket: Socket | null = null; // The socket open or opening.
+  #openOrOpeningSocket: Socket | null = null;
   #retry: Timer | null = null;
   readonly #watchers: ((state: LinkState) => void)[] = [];
   readonly #listeners: ((envelope: EventEnvelope) => void)[] = [];
   readonly #carriers: Carriers = {
     connect: (effect) => this.#connect(effect.url),
-    send: (effect) => this.#socket?.send(encode(effect.envelope)),
+    send: (effect) => this.#openOrOpeningSocket?.send(encode(effect.envelope)),
     retry: (effect) => {
       this.#retry = this.#deps.clock.after(effect.delayMs, () => this.#retried());
     },
@@ -134,18 +134,18 @@ export class LinkSession {
 
   /** Open a new socket to `url`, in place of any before it. */
   #connect(url: string): void {
-    // Each handler acts only while its socket is the link's, not after it's dropped.
+    const isStillTheLinks = () => socket === this.#openOrOpeningSocket;
     const socket: Socket = this.#deps.openSocket(url, {
-      opened: () => socket === this.#socket && this.#apply(openLink(this.#rules)),
-      received: (text) => socket === this.#socket && this.#apply(receiveFrame(this.#rules, text)),
-      closed: (code, reason) => socket === this.#socket && this.#lost(code, reason),
+      opened: () => isStillTheLinks() && this.#apply(openLink(this.#rules)),
+      received: (text) => isStillTheLinks() && this.#apply(receiveFrame(this.#rules, text)),
+      closed: (code, reason) => isStillTheLinks() && this.#lost(code, reason),
     });
-    this.#socket = socket;
+    this.#openOrOpeningSocket = socket;
   }
 
   /** Forget the socket that closed with `code` and `reason`, and note how it closed. */
   #lost(code: number, reason: string): void {
-    this.#socket = null;
+    this.#openOrOpeningSocket = null;
     const now = this.#deps.clock.now();
     this.#apply(loseSocket(this.#rules, { code, reason }, now, this.#deps.random()));
   }
@@ -164,8 +164,8 @@ export class LinkSession {
 
   /** Close the socket, if any, and forget it, so nothing more is sent on it nor taken from it. */
   #closeSocket(): void {
-    const socket = this.#socket;
-    this.#socket = null;
+    const socket = this.#openOrOpeningSocket;
+    this.#openOrOpeningSocket = null;
     socket?.close();
   }
 

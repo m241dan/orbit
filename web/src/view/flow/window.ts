@@ -153,7 +153,6 @@ export function splitLive<T extends AgedTask>(
   now: number,
 ): LiveSplit<T> {
   const history = window === "live" ? listHistory(tasks, now) : [];
-  // A set, so telling history from the rest stays linear however many tasks there are.
   const folded = new Set(history);
   return { history, rest: tasks.filter((each) => !folded.has(each)) };
 }

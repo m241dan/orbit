@@ -12,7 +12,6 @@ import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-// Flow's tasks built as they are, wrapped in a spy so tests can count the times they're worked out.
 vi.mock("../view/flow/filters", async (importActual) => {
   const actual = await importActual<typeof import("../view/flow/filters")>();
   return { ...actual, selectFlowTasks: vi.fn(actual.selectFlowTasks) };

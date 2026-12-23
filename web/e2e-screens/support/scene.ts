@@ -445,7 +445,6 @@ function repo(
   phase = 0,
 ): RepoProgress {
   const opened = state !== "queued" && state !== "cloning";
-  // Each repository opened is its own workspace, which the batch keeps out of the picker.
   const workspace = opened ? `batch-${name}` : null;
   return { repo: name, workspace_id: workspace, stage, state, reason, phase };
 }

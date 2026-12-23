@@ -1,12 +1,3 @@
-/* shell.css: what the page's columns need beyond orbit.css, which is kept verbatim: a font stack
-   that finds a bold face, the root's height, the nav's buttons and brand, the page shown alone,
-   the drawers below 1100px and 760px wide, the dialogs' and decision cards' few extras, the
-   pickers as quick switchers, and the batch view and the reports as pages filling the centre
-   column. */
-
-/* orbit.css's stack falls through to system-ui where Inter isn't installed, which on Linux can be
-   a face with no bold, drawing every heading and label at the regular weight; the common faces
-   with real bold weights come before it here. */
 :root {
   --font-sans:
     "Inter", ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
@@ -44,7 +35,6 @@
   flex: none;
 }
 
-/* The nav collapsed to its rail of icons, as the Flow mockups draw it. */
 .rail-brand {
   padding: 4px 0 10px;
 }
@@ -80,7 +70,6 @@
   padding: 0 6px;
 }
 
-/* The rail narrows the nav's column only where the nav is a column, not the narrow drawer. */
 @media (width >= 760px) {
   .app[data-nav-mode="rail"] {
     --nav-w: 56px;
@@ -109,7 +98,6 @@ button.nav-item {
   background: none;
 }
 
-/* A page alone, such as the disconnected page: the brand over its content, centred. */
 .lone {
   min-height: 100%;
   display: flex;
@@ -119,7 +107,6 @@ button.nav-item {
   gap: var(--space-4);
 }
 
-/* Below 1100px the right panel, while shown, is a drawer over the conversation. */
 @media (width < 1100px) {
   .app,
   .app[data-panel="closed"] {
@@ -137,7 +124,6 @@ button.nav-item {
   }
 }
 
-/* Below 760px the nav is a drawer too, opened by the menu button at the centre's top. */
 @media (width < 760px) {
   .app,
   .app[data-panel="closed"] {
@@ -176,8 +162,6 @@ button.nav-item {
   padding: var(--space-2) var(--space-3) 0;
 }
 
-/* The nav's lists under the brand: the workspace switcher, the sessions, the workspaces and the
-   batches, scrolling between the brand and the foot. */
 .nav-lists {
   flex: 1;
   min-height: 0;
@@ -319,8 +303,6 @@ h2.nav-section {
   background: var(--role-6);
 }
 
-/* The workspace activity spinner draws its whole ring, its track the strong border, which shows
-   on the sidebar in both themes where the running ring's soft tint doesn't (decision 11). */
 .status.running.nav-status {
   width: 12px;
   height: 12px;
@@ -361,15 +343,11 @@ h2.nav-section {
   background: var(--error);
 }
 
-/* The top bar's parts sit closer than the mockup's, its actions pushed right by their margin
-   rather than a spacer and its gaps, the session's name giving way first on a narrow bar
-   (decision 63; decision 12 of the web UI tweaks). */
 .topbar {
   gap: 6px;
   padding: 0 var(--space-4);
 }
 
-/* The top bar's actions, and the menus its Triggers and ⋯ buttons open under them. */
 .topbar-actions {
   display: flex;
   flex: none;
@@ -378,13 +356,11 @@ h2.nav-section {
   margin-left: auto;
 }
 
-/* The Triggers button: its bolt, label and chevron (decision 12 of the web UI tweaks). */
 .btn-trigger {
   gap: 4px;
   padding: 0 var(--space-2);
 }
 
-/* The top bar's pills never shrink: on a narrow centre the session's name gives way first. */
 .topbar > .pill {
   flex: none;
 }
@@ -398,7 +374,6 @@ h2.nav-section {
   right: 0;
 }
 
-/* The right panel's header, over its body, and the spend beside its switch. */
 aside.panel > .panel-head {
   flex: none;
 }
@@ -413,13 +388,10 @@ aside.panel > .panel-head {
   white-space: nowrap;
 }
 
-/* A card's title, with its actions, such as the Usage card's Usage by role, beside it. */
 .card-head h2 {
   flex: 1;
 }
 
-/* The inspector, the detail pane in the right panel's column: its body scrolls under its head,
-   which, as it has no rows to highlight, turns the accent colour while it's selected or active. */
 .inspector.selected > .panel-head,
 .inspector.active > .panel-head {
   color: var(--accent);
@@ -448,7 +420,6 @@ aside.panel > .panel-head {
   margin-left: auto;
 }
 
-/* What the inspector shows besides a diff: highlighted text, each piece in its tone. */
 .inspector-rows {
   font: 12px / 1.6 var(--font-mono);
   white-space: pre-wrap;
@@ -473,8 +444,6 @@ aside.panel > .panel-head {
   color: var(--error);
 }
 
-/* The composer at the foot of the centre column: it takes the room the conversation leaves, a
-   2px accent ring while it's selected, and its note says whom it talks to and why it refused. */
 .composer-wrap {
   flex: none;
 }
@@ -499,8 +468,6 @@ aside.panel > .panel-head {
   color: var(--warn);
 }
 
-/* The files attached, as chips above the text box, each with a ✕ removing it, and the paperclip
-   button left of the send button, faint while the role it talks to takes no files. */
 .composer-files {
   display: flex;
   flex-wrap: wrap;
@@ -547,7 +514,6 @@ aside.panel > .panel-head {
   color: var(--fg);
 }
 
-/* The banners over the composer, and under the window when there's no composer. */
 .banners {
   margin-top: auto;
 }
@@ -556,7 +522,6 @@ aside.panel > .panel-head {
   flex: 1;
 }
 
-/* A settings picker, a menu over its chip in the composer. */
 .chip-anchor {
   position: relative;
 }
@@ -590,12 +555,10 @@ aside.panel > .panel-head {
   color: var(--fg-faint);
 }
 
-/* A dialog takes the focus as it opens, so its keys work, without a ring around it. */
 .dialog:focus {
   outline: none;
 }
 
-/* The count of the requests held for approval on the All tab, the card at the timeline's end. */
 .tab .count {
   min-width: 16px;
   height: 16px;
@@ -620,14 +583,10 @@ aside.panel > .panel-head {
   color: var(--fg-faint);
 }
 
-/* The scrolling dialogs' text keeps its lines, the why modal's, the usage breakdown's and the
-   storage halt's. */
 .dialog.why .why-text {
   margin-bottom: 0;
 }
 
-/* The task editor: a picker's title as a field's label, and its segments radio buttons, each
-   radio hidden in its label, which shows it checked and focused. */
 .field > .field-label {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -640,7 +599,6 @@ aside.panel > .panel-head {
   align-items: center;
 }
 
-/* Beside the model, Effort keeps its options on one row, and the model takes the rest. */
 .settings-row > .field:first-child {
   min-width: 0;
 }
@@ -698,7 +656,6 @@ aside.panel > .panel-head {
   accent-color: var(--accent);
 }
 
-/* The model select: the alias picked, its id muted beside it, over a native select it covers. */
 .model-select {
   position: relative;
   display: flex;
@@ -745,7 +702,6 @@ aside.panel > .panel-head {
   cursor: not-allowed;
 }
 
-/* The toasts, stacked in the page's corner over everything, each going on a click or with time. */
 .toasts {
   position: fixed;
   right: var(--space-5);
@@ -767,8 +723,6 @@ aside.panel > .panel-head {
   cursor: pointer;
 }
 
-/* The pickers as quick switchers: a compact dialog near the top of the page, its rows the nav's,
-   the highlighted one tinted, a row's buttons showing as it's pointed at, focused or highlighted. */
 .overlay.switching {
   place-items: start center;
   padding-top: 10vh;
@@ -803,7 +757,6 @@ aside.panel > .panel-head {
   vertical-align: middle;
 }
 
-/* A session row's task counts: each count beside its status icon. */
 .switcher-rows .counts {
   display: inline-flex;
   gap: var(--space-2);
@@ -870,8 +823,6 @@ aside.panel > .panel-head {
   white-space: pre-line;
 }
 
-/* The batch view and the reports: pages filling the centre column over the conversation, the nav
-   beside them, each with a head like the top bar. */
 .main {
   position: relative;
 }
@@ -914,14 +865,13 @@ aside.panel > .panel-head {
 .page-body {
   min-height: 0;
   overflow: auto;
-  /* The bottom leaves room under the last row for a toast, about 3rem high, and a gap. */
-  padding: var(--space-6) var(--space-8) calc(var(--space-5) + 3rem + var(--space-6));
+  --toast-height: 3rem;
+  padding: var(--space-6) var(--space-8) calc(var(--space-5) + var(--toast-height) + var(--space-6));
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
 }
 
-/* The page scrolls rather than shrinking its cards, which would hide a table's rows. */
 .page-body > .card {
   flex: none;
 }
@@ -1051,7 +1001,6 @@ aside.panel > .panel-head {
   text-align: right;
 }
 
-/* The reports: the list on the left, the report shown on the right, rendered. */
 .reports-page {
   flex-direction: row;
 }

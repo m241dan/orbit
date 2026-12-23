@@ -54,7 +54,6 @@ const TICKED: readonly (readonly [string, Flow])[] = [
   ["trace", showTab("trace")],
 ];
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`Flow on a task event in a session of ${tasks.length} tasks`, () => {
   for (const tab of TABS) {
     test(`drawing ${tab}`, async ({ bench }) => {
@@ -96,15 +95,13 @@ describe(`Flow on a task event in a session of ${tasks.length} tasks`, () => {
 describe(`Flow on Live's tick in a session of ${tasks.length} tasks`, () => {
   for (const [name, flow] of TICKED) {
     test(`redrawing ${name} five seconds on`, async ({ bench }) => {
-      // One source throughout, drawn at each run five seconds from the last, so every run is a
-      // tick: `rememberTimed`'s same-source path at a new time, never `keepFlowTasks`'s rebuild.
       const source = readSource({ ...flow, window: "live" });
-      const times = [NOW, NOW + TICK];
+      const alternatingTickTimes = [NOW, NOW + TICK];
       const ticks = { count: 0 };
       drawFlow(source, NOW);
       await bench(`tick ${name}`, () => {
         ticks.count += 1;
-        drawFlow(source, times[ticks.count % 2] ?? NOW);
+        drawFlow(source, alternatingTickTimes[ticks.count % 2] ?? NOW);
       }).run();
     });
   }

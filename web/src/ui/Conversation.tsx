@@ -291,24 +291,22 @@ function useScrolling(
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
   const anchor = useRef<Anchor | null>(null);
-  // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
-  const ours = useRef<number | null>(null);
+  const selfScrolledOffset = useRef<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, a held request's card, another tab shown or its mark moving may scroll it.
   useLayoutEffect(() => {
-    // A layout effect runs once the list it scrolls is rendered, so its ref is set.
     const shown = list.current as HTMLOListElement;
     const before = held.current;
     held.current = { key, mark };
     const offset = scrollTimeline(shown, places.current, anchor.current, before, scrolled);
     if (offset !== null) {
-      ours.current = offset;
+      selfScrolledOffset.current = offset;
     }
     anchor.current = measureHeldAnchor(shown, places.current, scrolled);
   }, [visibleEntries, workingLines, card, key, mark]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
-    const theirs = scrollTop !== ours.current;
-    ours.current = null;
+    const theirs = scrollTop !== selfScrolledOffset.current;
+    selfScrolledOffset.current = null;
     const following = isAtBottom(scrollTop, clientHeight, scrollHeight);
     places.current.set(key, following ? FOLLOWING : { following, top: scrollTop });
     if (theirs && isAtTop(scrollTop)) {

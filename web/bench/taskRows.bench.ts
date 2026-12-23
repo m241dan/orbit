@@ -13,7 +13,6 @@ const tasks = makeReviewedSession();
 const work = tasks.filter((task) => task.queued_as !== "review");
 const context: RowContext = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks };
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`building rows in a session of ${tasks.length} tasks`, () => {
   test(`Work's ${work.length} rows`, async ({ bench }) => {
     await bench("work rows", () => {

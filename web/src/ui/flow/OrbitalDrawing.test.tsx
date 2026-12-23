@@ -19,7 +19,6 @@ import {
 } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
-// The view's layout, wrapped in a spy that still lays out, so a test can count its runs.
 vi.mock("../../view/flow/orbital", async (importOriginal) => {
   const view = await importOriginal<typeof import("../../view/flow/orbital")>();
   return { ...view, layOrbitalArea: vi.fn(view.layOrbitalArea) };

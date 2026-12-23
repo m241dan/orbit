@@ -40,7 +40,6 @@ function listSpokes(count: number): readonly LabelledSpoke[] {
   return drawing.orbital.spokes;
 }
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`layOrbitalArea in an area of ${SIZE.width}×${SIZE.height}`, () => {
   for (const count of COUNTS) {
     test(`over the spokes of ${count} unlanded tasks`, async ({ bench }) => {

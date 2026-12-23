@@ -6,7 +6,6 @@ import type { ThreeKit } from "./wiring";
 export function makeLoader<T>(importer: () => Promise<T>): () => Promise<T> {
   let loading: Promise<T> | null = null;
   return () => {
-    // A failed import (a network blip, `orbit web` restarting) is forgotten, so 3D can try again.
     loading ??= importer().catch((error: unknown) => {
       loading = null;
       throw error;

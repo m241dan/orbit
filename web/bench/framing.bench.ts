@@ -44,7 +44,6 @@ function makeView(cards: readonly CardArea[]): FrameView {
 
 const OUTLINE = makeOutline();
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`fitScene over a skyline outline of ${OUTLINE.length} points`, () => {
   test("with no cards", async ({ bench }) => {
     await bench("fit with no cards", () => {

@@ -3,9 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { callsOf, conversationOf, viewSession } from "./support/journey";
 
-// Wide enough that the right panel is a column, which the pane fills in place of the task list;
-// the journeys narrow the window where they want it a drawer.
-test.use({ viewport: { width: 1280, height: 800 } });
+const WIDE_ENOUGH_FOR_A_PANEL_COLUMN = { width: 1280, height: 800 };
+
+test.use({ viewport: WIDE_ENOUGH_FOR_A_PANEL_COLUMN });
 
 const LONG_OUTPUT = Array.from({ length: 200 }, (_, index) => `row ${index + 1}`).join("\n");
 
@@ -30,8 +30,6 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
   );
   const call = callsOf(page).filter({ hasText: "Read src/x.py" });
 
-  // The turn's rule is the latest entry, which enter marks; the call is the one above it, in a
-  // group that arrived finished, collapsed, which the mark entering expands.
   await page.keyboard.press("Enter");
   await page.keyboard.press("k");
   await expect(call).toHaveAttribute("aria-selected", "true");
@@ -172,7 +170,6 @@ test("from the detail pane left selected, j selects the prompt and l skips the t
   await page.keyboard.press("j");
   await expect(pane).toHaveClass(/\bselected\b/);
 
-  // The task list is under the pane, which fills its column: l skips it, leaving the pane selected.
   await page.keyboard.press("l");
   await expect(pane).toHaveClass(/\bselected\b/);
   await expect(pane).toBeVisible();

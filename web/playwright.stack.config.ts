@@ -1,7 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The full-stack journey: the app built and served by a real `orbit web`, relaying to a real
-// `orbit serve`, which its global setup starts and its global teardown stops.
 export default defineConfig({
   testDir: "e2e-stack",
   outputDir: "test-results/stack",

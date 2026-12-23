@@ -594,7 +594,6 @@ type Shows = {
   ) => Conversation;
 };
 
-// What each event the conversation shows, logged or live, makes of it; it shows no others.
 const SHOWS: Shows = {
   message_sent: (conversation, event) =>
     append(conversation, showPrompt(event.text, event.attachments ?? []), event.agent),
@@ -651,8 +650,7 @@ function noteProgress(
     : noted;
 }
 
-// What each event about the state tasks' notes read makes of it, live; the log's leave it be.
-const FOLLOWS: Shows = {
+const FOLLOWS_LIVE_ONLY: Shows = {
   tasks_changed: (conversation, event) => ({ ...conversation, tasks: event.tasks }),
   task_changed: (conversation, { task }) => ({
     ...conversation,
@@ -772,7 +770,7 @@ export function applyToConversation(
   seq: number | null = null,
 ): Conversation {
   const followed =
-    made(FOLLOWS, conversation, payload, now, layout) ??
+    made(FOLLOWS_LIVE_ONLY, conversation, payload, now, layout) ??
     made(SHOWS, { ...conversation, seq }, payload, now, layout) ??
     conversation;
   const spent = addSpent(followed.spent, payload);

@@ -1,11 +1,6 @@
-/* orbit.css: design tokens and components for Orbit's web client (proposal).
-   One set of semantic variables; [data-theme="dark"] swaps the palette. */
-
-/* ---------- 1. Tokens ---------- */
 :root {
   color-scheme: light;
 
-  /* Palette: warm neutrals, one accent, four status hues */
   --gray-0: #ffffff;
   --gray-25: #fbfaf8;
   --gray-50: #f6f5f2;
@@ -20,7 +15,6 @@
   --accent-500: #6366f1;
   --accent-100: #e8e7fd;
 
-  /* Semantic surfaces */
   --bg-app: var(--gray-50);
   --bg-sidebar: var(--gray-100);
   --bg-surface: var(--gray-0);
@@ -43,7 +37,6 @@
   --accent-soft: var(--accent-100);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent-500);
 
-  /* Status: each has a strong (text/icon) and soft (pill bg) value */
   --ok: #15803d;        --ok-soft: #dcfce7;
   --warn: #b45309;      --warn-soft: #fef3c7;
   --danger: #c2410c;    --danger-soft: #ffedd5;
@@ -53,21 +46,18 @@
   --diff-add: #e6f6ea;  --diff-add-fg: #166534;
   --diff-del: #fdecec;  --diff-del-fg: #991b1b;
 
-  /* Role colours: tabs and avatars (stable hash of the role name picks one) */
   --role-1: #6366f1; --role-2: #0d9488; --role-3: #d97706;
   --role-4: #db2777; --role-5: #2563eb; --role-6: #7c3aed;
 
-  /* Type */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --text-xs: 0.75rem;   /* 12 */
-  --text-sm: 0.8125rem; /* 13 */
-  --text-md: 0.875rem;  /* 14 */
-  --text-lg: 0.9375rem; /* 15: conversation body */
-  --text-xl: 1.125rem;  /* 18 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 0.9375rem;
+  --text-xl: 1.125rem;
   --leading: 1.55;
 
-  /* Space, radius, elevation, motion */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
   --space-5: 20px; --space-6: 24px; --space-8: 32px;
   --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px; --radius-full: 999px;
@@ -77,7 +67,6 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --dur: 140ms;
 
-  /* Layout */
   --nav-w: 264px;
   --panel-w: 360px;
   --reading-w: 760px;
@@ -120,7 +109,6 @@
   --shadow-lg: 0 16px 48px rgb(0 0 0 / 50%);
 }
 
-/* ---------- 2. Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
@@ -135,7 +123,6 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.9em; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* ---------- 3. Shell ---------- */
 .app {
   display: grid;
   grid-template-columns: var(--nav-w) minmax(0, 1fr) var(--panel-w);
@@ -193,7 +180,6 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.9em; }
 .panel-head { height: 56px; display: flex; align-items: center; padding: 0 var(--space-4); border-bottom: 1px solid var(--border); gap: var(--space-2); }
 .panel-body { overflow: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 
-/* ---------- 4. Primitives ---------- */
 .btn {
   white-space: nowrap; flex: none;
   display: inline-flex; align-items: center; gap: 6px;
@@ -243,7 +229,6 @@ kbd {
 .chip:hover { background: var(--bg-hover); color: var(--fg); }
 .chip b { color: var(--fg); font-weight: 600; }
 
-/* Status icon: one shape per state, never colour alone */
 .status { width: 16px; height: 16px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
 .status.done { background: var(--ok); }
 .status.done::after { content: ""; width: 7px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
@@ -260,7 +245,6 @@ kbd {
 
 .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; flex: none; }
 
-/* ---------- 5. Tabs (role filter) ---------- */
 .tabs { display: flex; gap: 2px; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .tab {
   display: inline-flex; align-items: center; gap: 6px;
@@ -274,7 +258,6 @@ kbd {
 .tab.temporary { font-style: italic; }
 .tab-sep { width: 1px; background: var(--border); margin: 6px var(--space-1); }
 
-/* ---------- 6. Conversation ---------- */
 .timeline { flex: 1; overflow: auto; padding: var(--space-6) var(--space-5) var(--space-8); }
 .timeline > * { max-width: var(--reading-w); margin-inline: auto; }
 .entry { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-2); border-radius: var(--radius-md); position: relative; }
@@ -291,8 +274,6 @@ kbd {
 .user-msg .bubble { background: var(--bg-user); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg); padding: 10px 14px; max-width: 80%; font-size: var(--text-lg); }
 .user-msg .to { font-size: var(--text-xs); color: var(--fg-faint); text-align: right; margin-bottom: 4px; }
 
-/* Tool calls: a quiet, collapsible group of one-line rows, indented 36px inside the centred
-   column, whose side gutters are what the timeline's width leaves beside --reading-w */
 .tools {
   --column-gutter: max(0px, (100% - var(--reading-w)) / 2);
   margin: 2px var(--column-gutter) 8px calc(var(--column-gutter) + 36px);
@@ -311,11 +292,9 @@ kbd {
 .tool .result.err::before { content: "✗ "; }
 .add { color: var(--diff-add-fg); } .del { color: var(--diff-del-fg); }
 
-/* Orbit request: agent → orbit tool */
 .request { display: flex; align-items: center; gap: var(--space-2); margin: 4px 0 4px 36px; font-size: var(--text-sm); color: var(--fg-muted); }
 .request .orbit-tool { font-family: var(--font-mono); font-size: 12px; background: var(--accent-soft); color: var(--accent); padding: 1px 6px; border-radius: 4px; }
 
-/* Task header card and system notices */
 .task-card {
   display: flex; align-items: center; gap: var(--space-3);
   border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface);
@@ -326,13 +305,11 @@ kbd {
 .notice { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--fg-muted); padding: 4px var(--space-2); }
 .notice.error { color: var(--error); }
 
-/* Turn rule */
 .rule { display: flex; align-items: center; gap: var(--space-3); color: var(--fg-faint); font-size: var(--text-xs); margin: var(--space-4) auto; }
 .rule::before, .rule::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .rule.error { color: var(--error); }
 .rule .mono { font-size: 11px; }
 
-/* Decision card: approvals, confirms, take-over, make-active */
 .decision {
   border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-raised);
   box-shadow: var(--shadow-md); padding: var(--space-4); margin: var(--space-3) auto var(--space-3);
@@ -344,14 +321,12 @@ kbd {
 .decision .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .decision .actions kbd { margin-left: 2px; }
 
-/* Working strip: what runs now, pinned above the composer */
 .working { max-width: var(--reading-w); margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 0 var(--space-5) var(--space-2); }
 .working-row { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--fg-muted); }
 .working-row .who { font-weight: 600; color: var(--fg); }
 .working-row .t { min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 11px; }
 .working-row .call-clock { margin-left: auto; }
 
-/* ---------- 7. Composer ---------- */
 .composer-wrap { padding: 0 var(--space-5) var(--space-4); }
 .composer {
   max-width: var(--reading-w); margin: 0 auto;
@@ -371,7 +346,6 @@ kbd {
 .banner.error { background: var(--error-soft); color: var(--error); }
 .banner .btn { margin-left: auto; }
 
-/* ---------- 8. Right panel cards ---------- */
 .card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .card-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); font-size: var(--text-sm); font-weight: 600; }
 .card-head .sub { margin-left: auto; font-weight: 400; color: var(--fg-faint); font-size: var(--text-xs); }
@@ -409,7 +383,6 @@ kbd {
 .agent-row .what { font-size: var(--text-xs); color: var(--fg-faint); }
 .agent-row .cost { margin-left: auto; font-size: var(--text-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 
-/* ---------- 9. Inspector (detail pane as a drawer) ---------- */
 .inspector-title { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .diff { font: 12px/1.6 var(--font-mono); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); }
 .diff-head { padding: 6px var(--space-3); background: var(--bg-subtle); border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 11px; }
@@ -419,7 +392,6 @@ kbd {
 .diff .ln.d { background: var(--diff-del); } .diff .ln.d .s { color: var(--diff-del-fg); }
 .diff .hunk { color: var(--accent); background: var(--accent-soft); padding: 2px var(--space-3); }
 
-/* ---------- 10. Dialogs, menus, toasts ---------- */
 .overlay { position: fixed; inset: 0; background: var(--bg-overlay); display: grid; place-items: center; z-index: 50; backdrop-filter: blur(2px); }
 .dialog { width: min(640px, 92vw); max-height: 86vh; overflow: auto; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .dialog-head { padding: var(--space-5) var(--space-5) var(--space-2); }
@@ -450,7 +422,6 @@ kbd {
 
 .toast { position: fixed; right: var(--space-5); bottom: var(--space-5); background: var(--fg); color: var(--bg-surface); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); font-size: var(--text-sm); display: flex; gap: var(--space-3); align-items: center; }
 
-/* ---------- 11. Tables (batches, reports) ---------- */
 .table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .table th { text-align: left; font-weight: 600; font-size: var(--text-xs); color: var(--fg-faint); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
 .table td { padding: 10px var(--space-3); border-bottom: 1px solid var(--border); vertical-align: middle; }

@@ -27,7 +27,6 @@ test("ctrl+k lists the reports, enter shows one, y copies it, and x deletes anot
 }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const plane = await viewServed(page, { ...servedWith(), reports: [MEMORY, TIMINGS] });
-  // The page takes ctrl+k from the browser, whose own search would open otherwise.
   await page.evaluate(() => {
     window.addEventListener("keydown", (event) => {
       if (event.key === "k" && event.ctrlKey) {

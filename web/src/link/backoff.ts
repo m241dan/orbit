@@ -11,7 +11,6 @@ export interface Backoff {
 /** Half a second at first, doubling up to ten, cut by up to half. */
 export const BACKOFF: Backoff = { firstMs: 500, mostMs: 10_000, jitter: 0.5 };
 
-// Capped, so hours of failures can't overflow.
 const MOST_DOUBLINGS = 64;
 
 /**

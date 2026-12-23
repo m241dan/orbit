@@ -4,9 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { conversationOf } from "../e2e/support/journey";
 import { outputOf, PLANNER_REPLY, PROJECT, runningStack } from "./support/stack";
 
-// Playwright reads a hook's fixtures from its first parameter's pattern; this one needs none, so
-// it runs even when the browser fails to launch.
-// biome-ignore lint/correctness/noEmptyPattern: as above
+// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a hook's fixtures from this pattern, and asking none runs the hook even when the browser fails to launch.
 test.afterEach(async ({}, testInfo) => {
   if (testInfo.status === testInfo.expectedStatus) {
     return;

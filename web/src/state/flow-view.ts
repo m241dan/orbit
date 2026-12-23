@@ -98,9 +98,6 @@ function rememberLast<I, O>(
   isSame: (last: I, next: I) => boolean,
   build: (input: I) => O,
 ): (input: I) => O {
-  // The module's only changing state, one entry per cache, kept here rather than in `app.ts`: a
-  // task event's derivations, the drawing, the Landed card and `j`/`k`'s order, each read the
-  // same build rather than building the session's again.
   let last: { readonly input: I; readonly built: O } | null = null;
   return (input) => {
     if (last === null || !isSame(last.input, input)) {
@@ -153,8 +150,6 @@ function rememberTimed<O>(
   build: (source: FlowSource, now: number) => O,
   isSameDrawing: (last: O, next: O, source: FlowSource) => boolean = () => false,
 ): (input: TimedInput) => O {
-  // One entry per cache, as `rememberLast`'s; its time stands in for a call giving none, so the
-  // Landed card and `j`/`k`'s order read the drawing Flow last drew, not one at the epoch.
   let last: Drawn<O> | null = null;
   return (input) => {
     if (last === null || !isSameTimed(last, input, isTimed)) {

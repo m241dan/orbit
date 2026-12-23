@@ -1,7 +1,3 @@
-/* app.css: the rules of the app's components that orbit.css, alt.css and shell.css lack, on
-   orbit.css's variables; where a class orbit.css also has is kept, the rule is scoped so both
-   work. */
-
 .status-text {
   color: var(--fg-muted);
 }
@@ -21,7 +17,6 @@
   color: var(--fg-muted);
 }
 
-/* The old components' buttons, but orbit.css's and the nav's, which style their own. */
 :where(button:not(.btn, .nav-item)) {
   font: inherit;
   color: var(--fg);
@@ -43,7 +38,6 @@
   color: var(--fg-muted);
 }
 
-/* The conversation window fills the centre column edge to edge, its tab strip under the top bar. */
 .conversation {
   flex: 1;
   display: flex;
@@ -51,7 +45,6 @@
   min-height: 0;
 }
 
-/* The window's title names its region for assistive technology, and isn't drawn. */
 .conversation > h2 {
   position: absolute;
   width: 1px;
@@ -63,13 +56,11 @@
   white-space: nowrap;
 }
 
-/* What paging back says above the timeline: that a page loads, or why it was refused. */
 .paging {
   margin: var(--space-2) var(--space-5) 0;
   color: var(--fg-muted);
 }
 
-/* The timeline, orbit.css's reading column, as a list its entries are measured against. */
 .timeline {
   position: relative;
   min-height: 0;
@@ -82,7 +73,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The files a prompt carried, as chips under its bubble, at the right. */
 .user-msg {
   flex-direction: column;
   align-items: flex-end;
@@ -102,19 +92,16 @@
   cursor: default;
 }
 
-/* The marked entry's accent bar, on every look of entry, not only orbit.css's `.entry`. */
 .timeline > [aria-current="true"] {
   background: var(--bg-subtle);
   border-radius: var(--radius-md);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-/* A speaker's avatar draws its initial from an attribute, so it isn't read as the entry's words. */
 .avatar[data-initial]::before {
   content: attr(data-initial);
 }
 
-/* A message under the same speaker keeps the avatar's room, lining up with the one above. */
 .avatar-gap {
   width: 24px;
   flex: none;
@@ -131,7 +118,6 @@
   color: var(--warn);
 }
 
-/* Tool output whose call isn't shown, indented under its speaker's messages, as groups are. */
 .output {
   padding: 2px var(--space-2) 2px 36px;
   font-size: var(--text-sm);
@@ -143,7 +129,6 @@
   overflow-wrap: anywhere;
 }
 
-/* A collapsible entry's caret, and a group of tool calls', turned down while it's expanded. */
 .expanded {
   display: flex;
   gap: var(--space-1);
@@ -178,7 +163,6 @@
   transform: rotate(90deg);
 }
 
-/* A group of tool calls' head is a button across the group, its caret turned as an entry's is. */
 .tools-head {
   width: 100%;
   border: none;
@@ -193,7 +177,6 @@
   font-size: 12px;
 }
 
-/* A group's requests to orbit sit under its box, outside its collapse, each a line marked as a tool's is. */
 .requests .request {
   padding: 2px var(--space-2);
   margin-left: 28px;
@@ -259,7 +242,6 @@
   color: var(--accent);
 }
 
-/* Wide tables and long code lines scroll inside their entry rather than widening it. */
 .markdown pre,
 .markdown table {
   display: block;
@@ -279,7 +261,6 @@
   border: 1px solid var(--border-strong);
 }
 
-/* A highlight.js theme for code in messages, in the theme's colours. */
 .hljs {
   color: var(--fg);
   background: var(--bg-code);
@@ -338,7 +319,6 @@
   font-weight: bold;
 }
 
-/* The working strip, a list: its running icons small, what each runs clipped to fit. */
 .working {
   list-style: none;
 }
@@ -355,19 +335,16 @@
   white-space: nowrap;
 }
 
-/* The roles' tabs show their names capitalised, `Planner`, the names themselves left as they are. */
 .tab.role {
   text-transform: capitalize;
 }
 
-/* The planner's tab carries its avatar, drawn small. */
 .tab .avatar {
   width: 16px;
   height: 16px;
   font-size: 9px;
 }
 
-/* A tab's live dot pulses while its role is at work. */
 .tab .live {
   animation: live-pulse 1.6s var(--ease) infinite;
 }
@@ -378,7 +355,6 @@
   }
 }
 
-/* The centre's window, padded. */
 .desk {
   flex: 1;
   display: flex;
@@ -388,13 +364,10 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
-/* The conversation takes the centre column edge to edge, its tab strip right under the top bar. */
 .desk:has(> .conversation) {
   padding: 0;
 }
 
-/* The right panel's cards, one under another in its body, which scrolls while the cards are taller
-   than it; the rows are laid out from its top. */
 aside.panel > .panel-body {
   flex: 1;
   min-height: 0;
@@ -436,9 +409,6 @@ aside.panel > .panel-body > .card {
   max-height: 30%;
 }
 
-/* The task list takes the panel's spare height, its rows scrolling in its own body, so the cards
-   under it show whole at the panel's foot. Its body places its rows' lists, and the list places
-   the row it follows itself, so the browser anchors nothing as the rows change. */
 aside.panel > .panel-body > .card.task-list {
   flex: 1 1 auto;
   min-height: 120px;
@@ -459,8 +429,6 @@ aside.panel > .panel-body > .card.task-list {
   overflow-wrap: anywhere;
 }
 
-/* The Reviews tab's groups, one per review or origin, flat inside the task list's card with a
-   divider between them, in alt-a-reviews.html's order of head, strip and findings. */
 .review-groups {
   display: flex;
   flex-direction: column;
@@ -485,14 +453,12 @@ aside.panel > .panel-body > .card.task-list {
   padding: 0 var(--space-1) var(--space-1);
 }
 
-/* The short commit a group reviewed, faint beside its title, as the mockup's head has it. */
 .review-group .group-commit {
   font-size: 11px;
   font-weight: 400;
   color: var(--fg-faint);
 }
 
-/* Inside a group the strip sits on the list's own background, the divider setting it apart. */
 .review-group > .review-strip {
   margin: var(--space-1) var(--space-2) 0;
   padding: 0;
@@ -508,8 +474,6 @@ aside.panel > .panel-body > .card.task-list {
   font-size: 11px;
 }
 
-/* A group's review task rows fold under a disclosure, so the strip and findings lead, as the
-   reviews mockup shows them; its chevron points down while open. */
 .review-group > .group-disclosure {
   display: flex;
   align-items: center;
@@ -532,8 +496,6 @@ aside.panel > .panel-body > .card.task-list {
   margin-bottom: 0;
 }
 
-/* Why a task ended, cut to the list's width with an ellipsis, and the why? link after it, always
-   in view; it and f show it whole. */
 .task-row .t-reason {
   display: flex;
   gap: var(--space-1);
@@ -557,7 +519,6 @@ aside.panel > .panel-body > .card.task-list {
   cursor: pointer;
 }
 
-/* The modal saying why a task ended, its text scrolling within it. */
 .why {
   display: flex;
   flex-direction: column;
@@ -572,7 +533,6 @@ aside.panel > .panel-body > .card.task-list {
   margin-bottom: 1rem;
 }
 
-/* A task's Accept button, on a draft, and its menu, at its right, for the mouse. */
 .task-actions {
   display: flex;
   align-items: center;
@@ -587,8 +547,6 @@ aside.panel > .panel-body > .card.task-list {
   position: relative;
 }
 
-/* On a draft, the menu sits under Accept, out of the column's width, so Accept ends at the row's
-   right edge and the title wraps only at it. */
 .task-actions.draft {
   position: relative;
 }
@@ -610,7 +568,6 @@ aside.panel > .panel-body > .card.task-list {
   min-width: 120px;
 }
 
-/* The list's trailing row, to add a task: its button fills it. */
 .new-task button {
   display: flex;
   align-items: center;
@@ -634,12 +591,10 @@ aside.panel > .panel-body > .card.task-list {
   color: var(--accent);
 }
 
-/* The id a model alias resolves to, muted beside it. */
 .model-id {
   color: var(--fg-muted);
 }
 
-/* The steps and the agents start right under their card's head, as the mockup's do. */
 .steps,
 .agent-rows {
   list-style: none;
@@ -648,7 +603,6 @@ aside.panel > .panel-body > .card.task-list {
   padding-right: 0;
 }
 
-/* The pipeline row's stages, a list, stack their count over their label, as the mockup's do. */
 .pipeline {
   list-style: none;
   margin: 0;
@@ -659,18 +613,17 @@ aside.panel > .panel-body > .card.task-list {
   display: block;
 }
 
-/* The chevrons between the stages sit on their numbers' line: from the stage's 6px padding, a line
-   as tall as the number's, 18px at line height 1.1. */
 .pipe-stage + .pipe-stage::before {
-  top: 6px;
-  line-height: calc(18px * 1.1);
+  --stage-padding-top: 6px;
+  --stage-number-line-height: calc(18px * 1.1);
+  top: var(--stage-padding-top);
+  line-height: var(--stage-number-line-height);
 }
 
 .panel-note {
   margin: 0 var(--space-2);
 }
 
-/* A failed set's output scrolls with its card, which takes at most 40% of the panel. */
 .verification .output {
   max-height: none;
   overflow-x: auto;
@@ -678,7 +631,6 @@ aside.panel > .panel-body > .card.task-list {
   color: var(--error);
 }
 
-/* A stale limit's meter is dimmed: the last good numbers. */
 .meter.stale .meter-label,
 .usage-status {
   color: var(--fg-faint);
@@ -688,7 +640,6 @@ aside.panel > .panel-body > .card.task-list {
   background: var(--fg-faint);
 }
 
-/* An agent's avatar, cost and cancel button sit on its row's first line. */
 .agent-rows .agent-row {
   align-items: flex-start;
 }
@@ -701,7 +652,6 @@ aside.panel > .panel-body > .card.task-list {
   background: var(--accent-soft);
 }
 
-/* An agent's id over what it's doing, which takes at most two lines. */
 .agent-who {
   display: flex;
   flex-direction: column;
@@ -717,21 +667,16 @@ aside.panel > .panel-body > .card.task-list {
   overflow: hidden;
 }
 
-/* What the tab shown spent, in the conversation's lower right corner. */
 .corner {
   margin: 0 var(--space-5);
   text-align: right;
   color: var(--fg-muted);
 }
 
-/* The storage halt: its modal outlined in red. */
 .halt {
   border-color: var(--error);
 }
 
-/* The sheet of keyboard shortcuts: its title, filter box and close button in a row, staying put
-   while its body, holding its groups in three columns, each group whole in one, scrolls; the
-   sheet fits the viewport. */
 .dialog.shortcuts {
   width: min(820px, 94vw);
   max-height: calc(100vh - 48px);
@@ -796,9 +741,6 @@ aside.panel > .panel-body > .card.task-list {
   margin-left: auto;
 }
 
-/* The top bar's switch between the conversation and Flow: a fieldset, so no legend or margins,
-   that never shrinks. Its buttons show their icons and labels, as the mockups draw them
-   (decision 73). */
 fieldset.views {
   flex: none;
   margin: 0;
@@ -809,7 +751,6 @@ fieldset.views button {
   padding: 4px 8px;
 }
 
-/* Flow takes the conversation's place edge to edge: its tool row over its drawing area. */
 .desk:has(> .flow-view) {
   padding: 0;
 }
@@ -821,7 +762,6 @@ fieldset.views button {
   min-height: 0;
 }
 
-/* The tool row: the tabs, then the filter chips. */
 .flow-tools {
   display: flex;
   flex-wrap: wrap;
@@ -857,7 +797,6 @@ fieldset.views button {
   font-weight: 550;
 }
 
-/* The drawing keeps its last state while the link is down, dimmed until it reconnects. */
 .flow.dimmed {
   opacity: 0.5;
 }
@@ -869,7 +808,6 @@ fieldset.views button {
   color: var(--fg-muted);
 }
 
-/* Metro: the map scales to the drawing area, scrolling when its lines need more height. */
 .metro {
   position: absolute;
   inset: 0;
@@ -1020,7 +958,6 @@ fieldset.views button {
   stroke-dasharray: 6 5;
 }
 
-/* Orbital: the rings, spokes and dots fill the drawing area, redrawn to its size. */
 .orbital {
   position: absolute;
   inset: 0;
@@ -1050,7 +987,6 @@ fieldset.views button {
   fill: var(--fg-faint);
 }
 
-/* The core glows softly and stands still, under prefers-reduced-motion as ever. */
 .orbital-core-disc {
   fill: var(--bg-raised);
   stroke: var(--accent);
@@ -1121,7 +1057,6 @@ fieldset.views button {
   stroke-width: 1.5;
 }
 
-/* Trace: the gates and why merges are held side by side, the waterfall below, scrolling. */
 .trace {
   position: absolute;
   inset: 0;
@@ -1165,7 +1100,6 @@ fieldset.views button {
   padding-right: 6px;
 }
 
-/* Live's switch between the window's landings and every one, under the gates. */
 .trace-show-all {
   display: block;
   margin: var(--space-1) 0 var(--space-2);
@@ -1179,7 +1113,6 @@ fieldset.views button {
   cursor: pointer;
 }
 
-/* The history row, Live's summary of the work that landed before the window. */
 .trace-history-row b {
   color: var(--fg-muted);
 }
@@ -1263,14 +1196,13 @@ fieldset.views button {
   grid-template-columns: 300px minmax(0, 1fr);
 }
 
-/* The axis's header row sticks to the top of Trace's scroll while the rows pass under it, raised
-   by `.trace`'s top padding, which a sticky offset counts from, so it meets the visible top. */
 .trace-axis {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
+  --trace-padding-top: var(--space-4);
   position: sticky;
-  top: calc(-1 * var(--space-4));
+  top: calc(-1 * var(--trace-padding-top));
   z-index: 1;
   background: var(--bg-surface);
 }
@@ -1389,7 +1321,6 @@ fieldset.views button {
   fill: var(--fg-muted);
 }
 
-/* The Landed card: the tasks folded into Orbital's landed spoke, each a button selecting it. */
 .landed-tasks {
   list-style: none;
   margin: 0;
@@ -1420,13 +1351,11 @@ fieldset.views button {
   color: var(--fg-faint);
 }
 
-/* Flow's switch between 2D and 3D, at the end of its tool row. */
 .flow-dimensions {
   margin: 0 0 0 auto;
   min-width: 0;
 }
 
-/* Flow's switch between Live and Session, after the 2D and 3D switch. */
 .flow-windows {
   margin: 0;
   min-width: 0;
@@ -1437,7 +1366,6 @@ fieldset.views button {
   opacity: 0.5;
 }
 
-/* Flow in 3D: a canvas filling the drawing area, its labels pinned over it, a legend over both. */
 .flow-scene {
   position: absolute;
   inset: 0;
@@ -1545,7 +1473,6 @@ fieldset.views button {
   flex: none;
 }
 
-/* Trace's card in 3D sits right, its swatches as wide as their shares; its note bottom left. */
 .flow-scene .flow-tokens {
   left: auto;
   right: 20px;
@@ -1562,7 +1489,6 @@ fieldset.views button {
   color: var(--fg-muted);
 }
 
-/* Orbital's legend in 3D sits bottom left; the chosen task's card top right, its state a chip. */
 .flow-scene .flow-states {
   top: auto;
   bottom: 16px;
@@ -1615,15 +1541,11 @@ fieldset.views button {
   font-weight: 600;
 }
 
-/* A window shows focus without a ring round it: each right-panel card turns its head the accent
-   colour while it's selected or active, and the task list and agents pane also mark their
-   highlighted row once active, as the mockups do. */
 .card.selected > .card-head,
 .card.active > .card-head {
   color: var(--accent);
 }
 
-/* The ✕ removing a file attached in the composer, smaller than the icons beside it. */
 .chip.file .ico {
   width: 12px;
   height: 12px;

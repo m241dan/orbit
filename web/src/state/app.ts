@@ -1045,7 +1045,6 @@ type Receivers = {
   ) => AppState;
 };
 
-// What each event the app acts on makes of its state; it ignores the others.
 const RECEIVERS: Receivers = {
   welcome: (state, { server_version }) => ({
     ...state,

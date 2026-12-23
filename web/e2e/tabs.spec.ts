@@ -54,7 +54,6 @@ test("a coder's message shows under coder, not planner, t hides thinking, shift+
   await page.keyboard.press("t");
   await expect(message).toBeVisible();
 
-  // The All tab clicked has focus; shift+tab wraps round to the last tab, leaving focus there.
   const tabs = conversation.getByRole("tab");
   const focused = () => page.evaluate(() => document.activeElement?.textContent ?? "");
   const focusedBefore = await focused();

@@ -100,8 +100,8 @@ test("a reset on the same day is the time", () => {
 
 test("a reset on another day names the day", () => {
   expect(describeReset("2026-10-19T13:00:00Z", NOW, ZONE)).toBe("Mon 9:00am");
-  // Midnight UTC on the 17th is still the 16th in the zone.
-  expect(describeReset("2026-10-17T00:00:00Z", NOW, ZONE)).toBe("8:00pm");
+  const midnightUtcStillThe16thInTheZone = "2026-10-17T00:00:00Z";
+  expect(describeReset(midnightUtcStillThe16thInTheZone, NOW, ZONE)).toBe("8:00pm");
 });
 
 test("a reset reads in the local zone by default", () => {

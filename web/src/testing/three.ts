@@ -21,7 +21,6 @@ export class FakeRenderer implements SceneRenderer {
   disposed = false;
 
   constructor() {
-    // jsdom's elements capture no pointers, which Three.js's controls ask of the canvas.
     this.domElement.setPointerCapture = () => {};
     this.domElement.releasePointerCapture = () => {};
   }

@@ -93,7 +93,6 @@ const state: AppState = {
 
 const source = readNavSource(state);
 
-// Vitest runs these only under `vitest bench`, in its own project, one benchmark at a time.
 describe(`describing the nav of ${SESSIONS} sessions`, () => {
   test(`${SESSIONS} sessions, ${WORKSPACES} workspaces and ${BATCHES} batches`, async ({
     bench,

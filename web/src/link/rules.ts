@@ -322,7 +322,6 @@ export function receiveFrame(state: LinkSessionState, text: string): LinkStep {
   }
   const envelope = readEvent(text);
   if (envelope instanceof EventUnreadable) {
-    // The control plane would resend it on reconnecting, from the last seq received.
     return end(state, ended(state.config.url, unreadableReason(envelope)));
   }
   const heard = { ...state, connection: { ...connection, heard: "heard" as const } };

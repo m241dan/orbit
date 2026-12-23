@@ -94,7 +94,6 @@ async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
  */
 async function openScene(page: Page, theme: Theme, served = SCENE): Promise<ControlPlane> {
   await chooseTheme(page, theme);
-  // Reduced motion stills what the screenshot's own stop leaves moving, so runs save the same image.
   await page.emulateMedia({ reducedMotion: "reduce" });
   const connected = MOMENT.getTime() - CONNECTED_AGO;
   await page.clock.install({ time: connected - 1000 });

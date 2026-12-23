@@ -403,7 +403,6 @@ export class SessionPicking {
         dispatch({ kind: "startSent", workspace: spot.workspace });
         return desk.send(command, { why, spot });
       default:
-        // The Attach sent before it has the connection view the session by then.
         return desk.send(command, { why, spot: { ...spot, session: command.session } });
     }
   }

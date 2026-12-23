@@ -135,14 +135,13 @@ function numbered(lines: readonly string[], start: number | null): (number | nul
   if (start === null) {
     return lines.map(() => null);
   }
-  // How many lines each file has up to each line, counted as one running total: [old, new].
-  const counts = lines.reduce<[number, number][]>((totals, line) => {
+  const runningOldAndNewCounts = lines.reduce<[number, number][]>((totals, line) => {
     const [old, fresh] = totals.at(-1) ?? [0, 0];
     totals.push([old + (line.startsWith("+") ? 0 : 1), fresh + (line.startsWith("-") ? 0 : 1)]);
     return totals;
   }, []);
   return lines.map((line, index) => {
-    const [old, fresh] = counts[index] as [number, number];
+    const [old, fresh] = runningOldAndNewCounts[index] as [number, number];
     return start + (line.startsWith("-") ? old : fresh) - 1;
   });
 }
