@@ -5,6 +5,7 @@ from orbit.headless.batch_progress import (
     CHANGE_ID,
     HELLO_ID,
     START_ID,
+    Changed,
     Finished,
     Started,
     pick_change,
@@ -47,8 +48,8 @@ async def change_batch(
     link: Link | None,
     client: str,
     command: StopBatch | ResumeBatch | DeleteBatch,
-) -> Started | Failed:
-    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Started | Failed:
+) -> Changed | Failed:
+    async def ask(_: Catalog, items: asyncio.Queue[Item]) -> Changed | Failed:
         await send_command(connection, CHANGE_ID, command)
         return await wait_for(items, pick_change_answer)
 

@@ -16,6 +16,11 @@ class Started:
 
 
 @dataclass(frozen=True)
+class Changed:
+    pass
+
+
+@dataclass(frozen=True)
 class Finished:
     pass
 
@@ -23,9 +28,9 @@ class Finished:
 DETACHED = "Detached; the batch carries on."
 
 
-def pick_change_answer(event: Event) -> Started | Failed | None:
+def pick_change_answer(event: Event) -> Changed | Failed | None:
     if isinstance(event, CommandAccepted) and event.command_id == CHANGE_ID:
-        return Started()
+        return Changed()
     return pick_refusal(event, CHANGE_ID)
 
 

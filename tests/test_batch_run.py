@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Sequence
 
 import pytest
 
-from orbit.headless.batch_progress import CHANGE_ID, HELLO_ID, START_ID, Finished, Started
+from orbit.headless.batch_progress import CHANGE_ID, HELLO_ID, START_ID, Changed, Finished, Started
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -85,7 +85,7 @@ async def test_a_change_is_sent_under_the_change_id_and_accepted_by_it(
 ) -> None:
     connection = FakeConnection()
     outcome = await change_batch(connection, connection, CLIENT, command)
-    assert outcome == Started()
+    assert outcome == Changed()
     assert [envelope.command_id for envelope in connection.sent] == [HELLO_ID, CHANGE_ID]
     assert connection.commands[1] == command
 

@@ -2,6 +2,7 @@ from orbit.headless.batch_progress import (
     CHANGE_ID,
     HELLO_ID,
     START_ID,
+    Changed,
     Started,
     pick_change,
     pick_change_answer,
@@ -28,8 +29,8 @@ def refused(command_id: str, message: str = "No.") -> CommandRefused:
     return CommandRefused(command_id=command_id, code=BUSY, message=message)
 
 
-def test_the_change_accepted_is_started() -> None:
-    assert pick_change_answer(CommandAccepted(command_id=CHANGE_ID)) == Started()
+def test_the_change_accepted_is_changed() -> None:
+    assert pick_change_answer(CommandAccepted(command_id=CHANGE_ID)) == Changed()
 
 
 def test_the_change_refused_fails_with_the_message() -> None:
