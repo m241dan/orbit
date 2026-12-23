@@ -43,7 +43,6 @@ class Slots:
         self.changed = changed
         self._taken = 0
         self._line: list[_Place] = []
-        # The holders waiting to run alone, first the one running alone, if any.
         self._alone: list[_Place] = []
 
     @property

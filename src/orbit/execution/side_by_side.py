@@ -25,8 +25,8 @@ class SideBySide[K]:
         self._size = size
         self._pick = pick
         self._job = job
-        self._jobs: dict[K, asyncio.Task[object]] = {}  # The jobs running, oldest first.
-        self._changed = asyncio.Event()  # A job ended, or the run was woken.
+        self._jobs: dict[K, asyncio.Task[object]] = {}
+        self._changed = asyncio.Event()
 
     @property
     def running(self) -> tuple[K, ...]:

@@ -168,9 +168,6 @@ class MetricsFromSpans(SpanProcessor):
 def _build_span_context(span: ReadableSpan) -> Context:
     """The context whose current span is ``span``, for the exemplars recorded from it; an empty
     one, naming no span, if ``span`` has no span context."""
-    # Orbit keeps its own current span, not OpenTelemetry's, and a span has left the current
-    # context by the time it ends, so the recordings name the span through a context of their
-    # own; without one, their exemplars would name no span.
     if span.context is None:
         return Context()
     return trace.set_span_in_context(trace.NonRecordingSpan(span.context), Context())

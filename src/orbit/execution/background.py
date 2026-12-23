@@ -39,7 +39,6 @@ class Background:
             work.close()
             return False
         self._task = self._start_task(self._guarded(work))
-        # Work cancelled before it starts is closed, not left never awaited.
         self._task.add_done_callback(lambda _: work.close())
         self._task.add_done_callback(lambda _: self.ended())
         return True
@@ -62,5 +61,5 @@ class Background:
     async def _guarded(self, work: Coroutine[Any, Any, object]) -> None:
         try:
             await work
-        except Exception as exc:  # A bug; nothing else awaits the work, so say so here.
+        except Exception as exc:
             await self._on_crash(exc)

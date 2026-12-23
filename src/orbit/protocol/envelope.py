@@ -133,13 +133,10 @@ def trace_carrier(envelope: _Traced) -> dict[str, str]:
 def with_trace_carrier[E: _Traced](envelope: E, carrier: Mapping[str, str]) -> E:
     """A copy of ``envelope`` carrying the trace context in ``carrier``, ignoring its other
     keys."""
-    # copy.replace would type the copy as a _Traced rather than an E.
     traceparent, tracestate = carrier.get("traceparent"), carrier.get("tracestate")
     return envelope.__replace__(traceparent=traceparent, tracestate=tracestate)
 
 
-# The Snapshot's transcript and history pages hold envelopes, so they're complete once those
-# are defined.
 Snapshot.model_rebuild()
 HistoryPage.model_rebuild()
 EventEnvelope.model_rebuild()

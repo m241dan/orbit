@@ -19,7 +19,7 @@ from orbit.protocol.clones import looks_like_url
 from orbit.protocol.models import SessionSummary, WireTolerant
 from orbit.wording import strip_controls
 
-if TYPE_CHECKING:  # Events carry batches, so what events hold is imported where it is used.
+if TYPE_CHECKING:
     from orbit.protocol.events import WorkspaceEntry
 
 DEFAULT_PARALLEL = 4

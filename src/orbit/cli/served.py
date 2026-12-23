@@ -111,7 +111,6 @@ def serve_workspaces(
         source = _workspaces(
             stack, replace(flags, orbit_id=orbit_id), store, user, runtime, clone_dir
         )
-        # Those added are served first, so restoring flags them and doesn't serve them twice.
         served = [_added(source, root) for root in dict.fromkeys(added)] + _restore_earlier(source)
         workspaces = tuple(workspace for workspace, _ in served)
         makers = [make for _, make in served]

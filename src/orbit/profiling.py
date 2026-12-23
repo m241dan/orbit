@@ -40,7 +40,6 @@ class LoopWatchdog:
         if self._thread is None:
             return
         self._stopping.set()
-        # The loop's own thread usually calls this, so it can't run a pending check.
         self._pending.set()
         self._thread.join()
 
@@ -109,7 +108,7 @@ def _profile(path: Path) -> Iterator[None]:
     profile = cProfile.Profile()
     try:
         profile.enable()
-    except ValueError:  # Another profile is on.
+    except ValueError:
         yield
         return
     try:

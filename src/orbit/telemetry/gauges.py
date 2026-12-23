@@ -38,8 +38,6 @@ class _Observed:
 
     def __call__(self, options: CallbackOptions) -> list[Observation]:
         """What ``read`` gives as observations; none if it raises."""
-        # A gauge reads state another thread changes, so a read can fail; the other gauges
-        # still report, and a gauge failing at every collection isn't warned of every time.
         try:
             observations = [Observation(value, attributes) for value, attributes in self._read()]
         except Exception as error:

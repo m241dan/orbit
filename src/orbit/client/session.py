@@ -80,7 +80,6 @@ class Backoff:
     def delay(self, failures: int, chance: float) -> float:
         """The wait after ``failures`` attempts in a row failed, ``chance`` a random number from
         0 up to 1."""
-        # Capped, so hours of failures can't overflow the float.
         doubled = self.first * 2.0 ** min(failures, _MOST_DOUBLINGS)
         return min(self.most, doubled) * (1 - self.jitter * chance)
 
@@ -129,18 +128,18 @@ class WebSocketSession:
         self._token_file = token_file
         self._backoff = backoff
         self._events: asyncio.Queue[EventEnvelope | Exception | None] = asyncio.Queue()
-        self._open: ClientConnection | None = None  # While connected, greeting included.
-        self._websocket: ClientConnection | None = None  # While connected, once greeted.
-        self._hello: CommandEnvelope | None = None  # The last Hello sent.
-        self._attach: CommandEnvelope | None = None  # The last Attach sent.
-        self._watch: CommandEnvelope | None = None  # The last Watch sent.
-        self._pending = False  # Whether the last Attach sent is yet to be shown or refused.
-        self._accepted = False  # Whether the last Attach sent was accepted.
-        self._viewed: Attach | None = None  # The session the last Snapshot received showed.
-        self._seq: int | None = None  # The last seq received.
-        self._ever_linked = False  # Whether a connection was ever made.
+        self._open_websocket: ClientConnection | None = None
+        self._greeted_websocket: ClientConnection | None = None
+        self._last_hello: CommandEnvelope | None = None
+        self._last_attach: CommandEnvelope | None = None
+        self._last_watch: CommandEnvelope | None = None
+        self._attach_pending = False
+        self._attach_accepted = False
+        self._last_viewed: Attach | None = None
+        self._last_seq: int | None = None
+        self._ever_linked = False
         self._watchers: list[Callable[[LinkState], None]] = []
-        self.state: LinkState | None = None  # None until the first attempt to connect ends.
+        self.state: LinkState | None = None
         self._running: asyncio.Task[None] | None = None
         self._closed = False
 
@@ -153,13 +152,13 @@ class WebSocketSession:
         it holds a ``Hello`` or a ``Watch``, which is sent on connecting."""
         self._start()
         if isinstance(envelope.payload, Hello):
-            self._hello = envelope
-            with suppress(NotConnected):  # Sent again on reconnecting.
+            self._last_hello = envelope
+            with suppress(NotConnected):
                 await self._send_now(self._greeting(envelope))
             return
         if isinstance(envelope.payload, Watch):
-            self._watch = envelope
-            with suppress(NotConnected):  # Sent again on reconnecting.
+            self._last_watch = envelope
+            with suppress(NotConnected):
                 await self._send_now(envelope)
             return
         if isinstance(envelope.payload, Attach):
@@ -177,8 +176,8 @@ class WebSocketSession:
     async def close(self) -> None:
         """Close the WebSocket and stop reconnecting; the events end."""
         self._closed = True
-        if self._open is not None:
-            await self._open.close()
+        if self._open_websocket is not None:
+            await self._open_websocket.close()
         try:
             if self._running is not None:
                 await stop(self._running)
@@ -199,7 +198,7 @@ class WebSocketSession:
 
     async def _send_now(self, envelope: CommandEnvelope) -> None:
         """Send ``envelope`` on the connection; raises :class:`NotConnected` if it's down."""
-        websocket = self._websocket
+        websocket = self._greeted_websocket
         if websocket is None:
             raise NotConnected()
         try:
@@ -210,19 +209,19 @@ class WebSocketSession:
     async def _send_attach(self, attach: CommandEnvelope) -> None:
         """Send ``attach``, noted as the last ``Attach`` first, so its answer is known as one
         however soon it comes, unless it can't be sent."""
-        previous = self._attach, self._pending, self._accepted
-        self._attach, self._pending, self._accepted = attach, True, False
+        previous = self._last_attach, self._attach_pending, self._attach_accepted
+        self._last_attach, self._attach_pending, self._attach_accepted = attach, True, False
         try:
             await self._send_now(attach)
         except NotConnected:
-            self._attach, self._pending, self._accepted = previous
+            self._last_attach, self._attach_pending, self._attach_accepted = previous
             raise
 
     def _greeting(self, hello: CommandEnvelope) -> CommandEnvelope:
         """``hello`` asking for the events since the last ``seq`` received, if any was."""
-        if self._seq is None:
+        if self._last_seq is None:
             return hello
-        payload = hello.payload.model_copy(update={"since": self._seq})
+        payload = hello.payload.model_copy(update={"since": self._last_seq})
         return hello.model_copy(update={"payload": payload})
 
     async def _run(self) -> None:
@@ -234,7 +233,6 @@ class WebSocketSession:
         except Exception as error:
             self._events.put_nowait(error)
             if not isinstance(self.state, Ended):
-                # The events already carry the error, so a watcher's failing again is dropped.
                 with suppress(Exception):
                     self._report(Ended(self.url, str(error)))
 
@@ -252,7 +250,6 @@ class WebSocketSession:
             self._report(Ended(self.url, str(ended)))
         except ProtocolError as error:
             self._events.put_nowait(error)
-            # The control plane would resend it on reconnecting, from the last seq received.
             self._report(Ended(self.url, f"An event can't be read: {error}"))
 
     async def _keep_connected(self) -> None:
@@ -287,7 +284,6 @@ class WebSocketSession:
                 linked=self._ever_linked,
                 ping_interval=PING_INTERVAL.total_seconds(),
                 ping_timeout=PING_INTERVAL.total_seconds(),
-                # Unlimited: the control plane, shown the token, enforces its own limit.
                 max_size=None,
             )
         except TokenRejected:
@@ -313,12 +309,12 @@ class WebSocketSession:
         that closes while it's greeted never is. Raises :class:`_Ended` if it closed, from
         either side, in a way that would recur, unless the session closed it."""
         async with websocket:
-            self._open = websocket
+            self._open_websocket = websocket
             self._ever_linked = True
             try:
                 received = await self._greeted(websocket) and await self._use(websocket)
             finally:
-                self._open = self._websocket = None
+                self._open_websocket = self._greeted_websocket = None
         self._closed_as(_closing(websocket))
         return received
 
@@ -334,7 +330,7 @@ class WebSocketSession:
     async def _use(self, websocket: ClientConnection) -> bool:
         """Send commands on ``websocket``, greeted, and report it connected, then take its
         events until it closes; whether it brought any."""
-        self._websocket = websocket
+        self._greeted_websocket = websocket
         self._report(Connected(self.url))
         return await self._read(websocket)
 
@@ -353,18 +349,18 @@ class WebSocketSession:
         """Send the last ``Hello`` on ``websocket``, if any, then, if an ``Attach`` was sent,
         the one attaching the connection again to what it viewed, then the last ``Watch``, unless
         none was sent or it watched nothing, as a new connection watches nothing already."""
-        if self._hello is None:
+        if self._last_hello is None:
             return
-        await websocket.send(encode(self._greeting(self._hello)))
-        if self._attach is not None:
-            await websocket.send(encode(self._reattach(self._attach)))
-        if self._watch is not None and self._watching(self._watch):
-            await websocket.send(encode(self._watch))
+        await websocket.send(encode(self._greeting(self._last_hello)))
+        if self._last_attach is not None:
+            await websocket.send(encode(self._reattach(self._last_attach)))
+        if self._last_watch is not None and self._watching(self._last_watch):
+            await websocket.send(encode(self._last_watch))
 
     @staticmethod
     def _watching(watch: CommandEnvelope) -> bool:
         """Whether ``watch``, a ``Watch``, names any stream."""
-        assert isinstance(watch.payload, Watch)  # Only a Watch is kept as one.
+        assert isinstance(watch.payload, Watch)
         return bool(watch.payload.streams)
 
     def _reattach(self, attach: CommandEnvelope) -> CommandEnvelope:
@@ -372,9 +368,9 @@ class WebSocketSession:
         refused, else for the session the last ``Snapshot`` received showed, if any was, as
         switches and deletions change what the connection views, and a refused one leaves it as
         it was."""
-        if self._pending or self._viewed is None:
+        if self._attach_pending or self._last_viewed is None:
             return attach
-        return attach.model_copy(update={"payload": self._viewed})
+        return attach.model_copy(update={"payload": self._last_viewed})
 
     async def _read(self, websocket: ClientConnection) -> bool:
         """Queue the events ``websocket`` brings, skipping those of unknown types, until it
@@ -386,7 +382,7 @@ class WebSocketSession:
                 envelope = decode_event(await websocket.recv(decode=True))
                 received = True
                 if envelope is not None:
-                    self._seq = envelope.seq
+                    self._last_seq = envelope.seq
                     self._note(envelope)
                     self._events.put_nowait(envelope)
         return received
@@ -395,24 +391,26 @@ class WebSocketSession:
         """Note what ``envelope`` tells of the view: whether it answers the last ``Attach``
         sent, and the session it shows, if it holds a ``Snapshot``."""
         answer = envelope.payload
-        if self._attach is None or not isinstance(answer, CommandAccepted | CommandRefused):
+        if self._last_attach is None or not isinstance(answer, CommandAccepted | CommandRefused):
             self._note_shown(envelope)
-        elif answer.command_id == self._attach.command_id:
-            self._accepted = isinstance(answer, CommandAccepted)
-            self._pending = self._pending and self._accepted
+        elif answer.command_id == self._last_attach.command_id:
+            self._attach_accepted = isinstance(answer, CommandAccepted)
+            self._attach_pending = self._attach_pending and self._attach_accepted
 
     def _note_shown(self, envelope: EventEnvelope) -> None:
         """Note the session ``envelope`` shows, if it holds a ``Snapshot``, in the workspace it
         names, or else that of the last ``Attach`` sent, as answering that ``Attach`` if it's
         the one it named or it came after the ``Attach`` was accepted."""
         snapshot = envelope.payload
-        if not isinstance(snapshot, Snapshot) or self._attach is None:
+        if not isinstance(snapshot, Snapshot) or self._last_attach is None:
             return
-        attached = self._attach.payload
-        assert isinstance(attached, Attach)  # Only an Attach is kept as one.
+        attached = self._last_attach.payload
+        assert isinstance(attached, Attach)
         workspace = envelope.workspace or attached.workspace
-        self._viewed = Attach(workspace=workspace, session=snapshot.session.id)
-        self._pending = self._pending and not (self._accepted or self._viewed == attached)
+        self._last_viewed = Attach(workspace=workspace, session=snapshot.session.id)
+        self._attach_pending = self._attach_pending and not (
+            self._attach_accepted or self._last_viewed == attached
+        )
 
     def _lost(self) -> None:
         """Report that the connection is down, from now unless it already was."""

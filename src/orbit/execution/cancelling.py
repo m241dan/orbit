@@ -21,7 +21,6 @@ async def stop(task: asyncio.Task[Any]) -> None:
     try:
         await task
     except asyncio.CancelledError:
-        # The task's own cancel ends here; one meant for the caller goes on.
         if cancelling():
             raise
 

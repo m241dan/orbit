@@ -66,8 +66,8 @@ class ThreadedSession[C, E]:
         self._backend: _Backend[C, E] | None = None
         self._error: Exception | None = None
         self._ready = threading.Event()
-        self._stopping = asyncio.Event()  # Set on, and awaited by, the backend's loop.
-        self._pumps: set[asyncio.Task[None]] = set()  # Touched only on the backend's loop.
+        self._stopping = asyncio.Event()
+        self._pumps: set[asyncio.Task[None]] = set()
         self._closed = False
 
     def start(self) -> None:
@@ -85,10 +85,10 @@ class ThreadedSession[C, E]:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[_Item[E]] = asyncio.Queue()
 
-        pump: list[asyncio.Task[None]] = []  # Touched only on the backend's loop.
+        pump: list[asyncio.Task[None]] = []
 
         def deliver(item: _Item[E]) -> None:
-            with suppress(RuntimeError):  # The caller's loop has closed: nobody is listening.
+            with suppress(RuntimeError):
                 loop.call_soon_threadsafe(queue.put_nowait, item)
 
         backend.loop.call_soon_threadsafe(self._start_pump, backend.session, deliver, pump)

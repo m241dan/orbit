@@ -21,7 +21,6 @@ async def read_next_before[T](items: AsyncIterator[T], pending: asyncio.Future[A
     try:
         await asyncio.wait({next_item, pending}, return_when=asyncio.FIRST_COMPLETED)
         if not next_item.done():
-            # An item queued before ``pending`` settled comes through in one step.
             await asyncio.sleep(0)
         return next_item.result() if next_item.done() else None
     finally:
@@ -60,6 +59,5 @@ async def run_unless[T](
         try:
             await stop(interrupting)
         finally:
-            # Cancelled from outside, the first stop raises; the work is stopped all the same.
             await stop(working)
     return Interrupted() if working.cancelled() else Finished(working.result())

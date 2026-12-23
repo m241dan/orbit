@@ -123,7 +123,7 @@ class OtelTelemetry:
         self._counts = counts
         self._flush_wait = flush_wait
         self._logs = logs
-        self._hiding = threading.Lock()  # Records may be made, and values hidden, off the loop.
+        self._hiding = threading.Lock()
         self._hidden: dict[str, str] = {}
         self._lines = LogLines(self.record) if logs is not None else None
         if self._lines is not None:
@@ -418,8 +418,6 @@ def otel_telemetry(
     """Telemetry describing ``resource``, every span batched to ``exporter``, with no sampling,
     the metrics recorded from them read by ``reader``, with exemplars naming their spans, and
     log records batched to ``logs``, if given."""
-    # Exemplars name the span each recording comes from, which MetricsFromSpans passes in
-    # explicitly: orbit keeps its own current span, not OpenTelemetry's.
     meters = MeterProvider(
         metric_readers=[reader],
         resource=resource,

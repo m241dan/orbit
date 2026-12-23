@@ -70,7 +70,6 @@ def span_block[H: SpanHandle](handle: H) -> Iterator[H]:
     try:
         with use_span(handle):
             yield handle
-    # Cancellation and exits end the span but aren't failures of what it times.
     except Exception as error:
         handle.error(str(error), error)
         raise

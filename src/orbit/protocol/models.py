@@ -266,8 +266,6 @@ class Usage(_Message):
         return Usage(**{name: mine[name] + theirs[name] for name in mine})
 
 
-# State the backend owns and reports whole, so the frontend only renders it.
-
 TaskStatus = Literal[
     "draft",
     "pending",

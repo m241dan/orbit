@@ -628,7 +628,7 @@ async def test_a_command_on_a_connection_closed_unnoticed_raises_not_connected()
         session, _ = client(url)
         async with connect(url) as closed:
             await closed.close()
-            session._websocket = closed
+            session._greeted_websocket = closed
             with pytest.raises(NotConnected):
                 await session.send(RUN)
             await session.send(HELLO)  # Kept for the next connection.
@@ -1053,8 +1053,8 @@ async def test_a_rotated_token_file_is_shown_on_reconnecting() -> None:
             assert type((await next_event(events)).payload) is Welcome
             TOKEN_FILE.write_text("the-new-token\n")
             tokens.append("the-new-token")
-            assert session._websocket is not None
-            await session._websocket.close(1011)
+            assert session._greeted_websocket is not None
+            await session._greeted_websocket.close(1011)
             while type((await next_event(events)).payload) is not Welcome:
                 pass
             assert [type(state) for state in states.seen] == [Connected, Reconnecting, Connected]

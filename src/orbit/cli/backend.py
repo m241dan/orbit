@@ -218,12 +218,10 @@ def run_in_process(
 
     Exits with status 2 if the workspace can't be opened.
     """
-    # Every adapter is given the workspace's root, as under orbit serve, which serves several
-    # from one process, so the current directory is left as it is.
     backend = make(flags, directories, pick_session=pick_session)
     try:
         yield backend
-    finally:  # Whatever ran the session has closed it, so nothing uses the store any more.
+    finally:
         try:
             asyncio.run(backend.store.close())
         finally:
@@ -247,8 +245,6 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     runtime = build_habitat_runtime(user.habitats)
     check_runner(runtime, user.habitats)
     usage_source = build_usage_source(flags)
-    # A chat reading a workspace another orbit holds takes a token of its own, so the lock's
-    # next holder, pruning the holder's id as it starts, never removes this chat's runs.
     reader = secrets.token_hex(8)
 
     def name(workspace: ServedWorkspace) -> str:
@@ -379,7 +375,6 @@ def _host_maker(
         container_scanner=make_container_scanner(runtime),
     )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
-    # Asked here, off the event loop, as git can be slow; the host is made on the loop.
     in_git = in_git_work_tree(str(root))
 
     def make(opened: OpenedStore) -> WorkspaceHost:

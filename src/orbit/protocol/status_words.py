@@ -25,8 +25,6 @@ CODER_WAIT = "waiting for a coder"
 
 PAUSED_PREFIX = "run paused"
 
-# What a paused run says of why it's paused, by reason, with the runtime it's paused on, before
-# the time it starts again.
 PAUSED_REASONS = {
     PAUSED_FOR_API_UNAVAILABLE: ": {runtime}'s API isn't answering; trying again at",
     PAUSED_FOR_USAGE_LIMIT: ": usage limit on {runtime}; starts again at",

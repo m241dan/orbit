@@ -186,7 +186,6 @@ async def _asked(client: _Client, url: str) -> StatusReport:
 
 async def _pumped(client: _Client, items: asyncio.Queue[_Item]) -> None:
     """Put each event ``client`` brings in ``items``, then ``None`` once they end."""
-    # An event that can't be read ends the link too, which reports it, saying why.
     with suppress(ProtocolError):
         async for envelope in client.events():
             items.put_nowait(envelope)

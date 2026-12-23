@@ -108,7 +108,7 @@ def keep_head_bytes(text: str, limit: int, marker: str) -> str:
 def _cut_bytes(text: str, limit: int) -> str:
     """As much of the start of ``text`` as fits in ``limit`` bytes of UTF-8, cut between
     characters."""
-    return text.encode()[:limit].decode(errors="ignore")  # Ignored: a character cut in two.
+    return text.encode()[:limit].decode(errors="ignore")
 
 
 def keep_tail(text: str, limit: int, marker: str) -> str:

@@ -63,7 +63,7 @@ from orbit.protocol.names import (
     PauseReason,
 )
 
-if TYPE_CHECKING:  # Envelopes carry events, so those events hold are resolved in envelope.py.
+if TYPE_CHECKING:
     from orbit.protocol.envelope import EventEnvelope
 
 TurnEndReason = Literal["completed", "cancelled", "max_steps", "error"]
@@ -91,9 +91,6 @@ class PlannerDepthChanged(_Message):
     depth: PlannerDepth | None = None
     in_effect: PlannerDepth
     default: PlannerDepth = DEFAULT_PLANNER_DEPTH
-
-
-# Turn events carry ``agent_id`` when an agent runs the turn, and none when orbit ends it itself.
 
 
 class AgentContainer(_Message):
@@ -1173,7 +1170,6 @@ HiddenEvent = ReasoningMessage
 """Events kept in the log and sent to telemetry but shown nowhere: agents' reasoning. A union
 once there are more, read by both frontends and the backend."""
 
-# ``get_args`` of a single class is empty; make this one with ``get_args`` once it's a union.
 HIDDEN_EVENTS: tuple[type[HiddenEvent], ...] = (ReasoningMessage,)
 """The classes of :data:`HiddenEvent`, for ``isinstance``."""
 

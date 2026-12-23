@@ -48,12 +48,11 @@ class TurnSlot:
         start_task: StartTask = asyncio.create_task,
     ) -> None:
         self._refusal = refusal
-        self._busy = refusal  # What a turn is refused with while the current one runs.
+        self._busy_refusal = refusal
         self._on_busy = on_busy
         self._on_crash = on_crash
         self._start_task = start_task
         self._turn: asyncio.Task[object] | None = None
-        # Called once the slot is free again, after on_busy, to start what waits.
         self.freed: Callable[[], None] = ignore_change
 
     @property
@@ -79,12 +78,10 @@ class TurnSlot:
         runs, another is refused with ``refusal``, if given, or else the slot's."""
         if self.running:
             work.close()
-            raise SlotBusy(self._busy)
-        self._busy = self._refusal if refusal is None else refusal
+            raise SlotBusy(self._busy_refusal)
+        self._busy_refusal = self._refusal if refusal is None else refusal
         turn = self._turn = self._start_task(work)
-        # A callback, so it also runs if the work is cancelled before it starts.
         turn.add_done_callback(self._ended)
-        # Called once the turn is running, so what it reaches sees the slot busy.
         self._on_busy(True)
         return turn
 
@@ -104,9 +101,8 @@ class TurnSlot:
 
     def _ended(self, turn: asyncio.Task[object]) -> None:
         crash = crash_of(turn)
-        if crash is not None:  # A bug; nothing awaits the turn, so it's passed on here.
+        if crash is not None:
             self._on_crash(crash)
-        # A turn started since then reports its own end; staying quiet keeps the slot busy.
         if turn is self._turn:
             self._on_busy(False)
             self.freed()

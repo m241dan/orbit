@@ -97,7 +97,6 @@ async def _carry_out(connection: Connection, say: Callable[[str], None], step: N
 async def pump_events(connection: Connection, put: Callable[[EventEnvelope | None], None]) -> None:
     """Put each event ``connection`` brings with ``put``, then ``None`` once they end, however
     they do."""
-    # An event that can't be read ends the link too, which reports it, saying why.
     try:
         async for envelope in connection.events():
             put(envelope)

@@ -147,9 +147,7 @@ def _run_here(directories: Directories, bundling: Bundling) -> Outcome:
     Exits with status 2 if the workspace can't be opened, and with status 1 if no runner
     answers.
     """
-    # Only warnings, as orbit serve logs, between the lines the run prints.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    # No reviews: they'd start as the work lands, and be cut short as the command exits.
     flags = Backend(
         model=None,
         tools=None,

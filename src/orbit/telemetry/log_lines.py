@@ -15,20 +15,20 @@ Recorder = Callable[[str, object, Attributes, Severity], None]
 """Emits one log record, given its name, body, attributes and severity, under orbit's current
 span."""
 
-_FORMATTER = logging.Formatter()  # Formats tracebacks as logging's handlers do.
+_TRACEBACK_FORMATTER = logging.Formatter()
 
-_thread = threading.local()  # Whether this thread is emitting a line, or exporting records.
+_emitting_thread = threading.local()
 
 
 @contextmanager
 def skip_lines() -> Iterator[None]:
     """Run the block, an export of log records or the emitting of a line, without exporting the
     lines logged in it, so a failing export can't loop."""
-    _thread.busy = True
+    _emitting_thread.busy = True
     try:
         yield
     finally:
-        _thread.busy = False
+        _emitting_thread.busy = False
 
 
 def decide_line_severity(level: int) -> Severity:
@@ -41,7 +41,7 @@ def compose_line_body(record: logging.LogRecord) -> dict[str, str]:
     message = {"message": record.getMessage()}
     if not record.exc_info:
         return message
-    return {**message, "exception": _FORMATTER.formatException(record.exc_info)}
+    return {**message, "exception": _TRACEBACK_FORMATTER.formatException(record.exc_info)}
 
 
 class LogLines(logging.Handler):
@@ -63,7 +63,7 @@ class LogLines(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         """Make the record of ``record``, unless this thread is emitting or exporting already."""
-        if getattr(_thread, "busy", False):
+        if getattr(_emitting_thread, "busy", False):
             return
         with skip_lines():
             try:

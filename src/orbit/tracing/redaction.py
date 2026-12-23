@@ -34,22 +34,10 @@ under half the limit."""
 LONGEST_ID = 256
 """The most bytes, in UTF-8, a string attribute may take to be kept on an oversize record."""
 
-# Known secrets shorter than this are left in the text, so a short header value can't blank
-# common words.
 _SHORTEST_SECRET = 8
 
-# Prefix- and structure-anchored patterns only: shape or entropy rules would blank the SHAs and
-# UUIDs an analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
-# Each prefix must start a token, so ``risk-assessment-…`` or ``task-management-…`` stays. In
-# escaped text, such as JSON, a repr or a URL query, a token also starts after a backslash escape
-# (``\n``, ``\"``) or a percent-escape (``%3D``), whose last character is a letter or digit.
 _TOKEN_START = r"(?:(?<![A-Za-z0-9_-])|(?<=\\[nrt\"'])|(?<=%[0-9A-Fa-f]{2}))"
-# What ends a URL's userinfo: the ``/``, whitespace, ``?`` or ``#`` that ends its authority, and
-# the quotes, brackets and backslash RFC 3986 doesn't allow unencoded there, which close a URL in
-# JSON, markup or prose, so ``"https://u:p@h","email":"me@x.org"`` keeps its host and field.
 _USERINFO_END = r"/\s?#\"'<>()\[\]{}\\"
-# One character of a userinfo, or a whole marker an earlier redaction left in it, such as the
-# user's ``[redacted:github-token]``, so the whole userinfo is still replaced.
 _USERINFO_MARKER = r"\[redacted:[A-Za-z0-9_.-]+\]"
 _USERINFO_CHAR = rf"(?:{_USERINFO_MARKER}|[^{_USERINFO_END}])"
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -58,10 +46,6 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
     (re.compile(_TOKEN_START + r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
     (re.compile(_TOKEN_START + r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
-    # Anchored on URL structure, ``scheme://user:password@``, the whole userinfo replaced, as the
-    # user can be a token too; last, so a token in it is named by its own kind first. RFC 3986
-    # lets userinfo hold ``,`` and ``;`` unencoded, and git takes an unencoded ``@`` in the
-    # password, so the password runs to the last ``@`` before whatever ends the userinfo.
     (
         re.compile(
             rf"(?<=://)(?:{_USERINFO_MARKER}|[^@:{_USERINFO_END}])*:"
@@ -73,13 +57,8 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
-# A key's body without its END line, as tool output cut short or ``head id_rsa`` leaves it: the
-# base64 and header lines after BEGIN, up to a blank line or anything else. A line break may be
-# escaped (a literal ``\n`` or ``\r\n``), as in a JSON ``private_key`` field.
 _KEY_BODY = re.compile(r"(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[A-Za-z0-9+/=:, \t-]+)*")
 
-# Every private key starts with a BEGIN line, and only a key spans more than a known secret or
-# a token, so text with no BEGIN line before a slice edge has no key across it.
 _KEY_START = "-----BEGIN"
 
 _EDGE_MARGIN = 4096
@@ -90,30 +69,14 @@ _EDGE_SEARCH = 4096
 """The most characters searched for a slice edge, and for the start of the whitespace before
 one."""
 
-# A slice edge is just before one of these. No pattern or bearer token holds whitespace, a comma
-# or a semicolon, but for a URL credential's userinfo, which may hold a comma or semicolon but no
-# whitespace, so one inside a userinfo is no edge. A bearer header holds only whitespace, never a
-# comma or semicolon. The URL credential's ``://`` and ``@`` sit right beside it, so neither can
-# fall across an edge either.
 _EDGE_CANDIDATE = ",;"
-# The ``://`` before a userinfo with nothing after it that ends one, and the userinfo's rest up
-# to its ``@``.
 _USERINFO_BEFORE = re.compile(rf"://{_USERINFO_CHAR}*\Z")
 _USERINFO_AFTER = re.compile(rf"{_USERINFO_CHAR}*@")
-# A search window holding userinfo characters only, so the ``://`` or ``@`` may lie beyond it, as
-# the URL credential pattern has no length limit; a marker may be cut at the window's start or end.
 _USERINFO_RUN_BEFORE = re.compile(rf"(?:[A-Za-z0-9_.:-]*\])?{_USERINFO_CHAR}*")
 _USERINFO_RUN_AFTER = re.compile(rf"{_USERINFO_CHAR}*(?:\[[A-Za-z0-9_.:-]*)?")
-# What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
-# it, ``:`` or ``=``, or ``bearer``.
 _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
 
-# Quotes may be escaped with a backslash, as in JSON inside a JSON string; the token ends before
-# a backslash, so the escaped quote after it stays.
 _BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
-# The value of a structured ``Authorization`` header, a mapping's value or a header pair's second
-# item, has no ``authorization`` of its own for ``_BEARER`` to anchor on: its credential is the
-# first token, after leading whitespace and any one scheme word, which is kept as written.
 _HEADER_CREDENTIAL = re.compile(r"^(\s*([A-Za-z][A-Za-z0-9._-]*\s+)?)[^\s\"',;]+")
 _AUTHORIZATION_HEADERS = frozenset({"authorization", "proxy-authorization"})
 
@@ -169,7 +132,6 @@ def _redact_private_keys(text: str) -> str:
 
 def _find_private_keys(text: str) -> Iterator[tuple[int, int]]:
     """The start and end of each private key in ``text``, in order and without overlaps."""
-    # END lines are found once, so a BEGIN without one doesn't rescan the rest of the text.
     ends = [(match.start(), match.end()) for match in _KEY_END.finditer(text)]
     position = 0
     while (begin := _KEY_BEGIN.search(text, position)) is not None:
@@ -228,7 +190,6 @@ def _cut_slices(
     (head_end, head), (tail_start, tail) = slices
     half = limit_bytes // 2
     middle = text[head_end:tail_start]
-    # An ASCII string knows it is; another is encoded only to be counted.
     middle_bytes = len(middle) if middle.isascii() else len(middle.encode())
     cut_bytes = len(head) + middle_bytes + len(tail) - 2 * half
     return join_ends(head[:half], cut_bytes, tail[len(tail) - half :], setting)
@@ -323,7 +284,6 @@ def _is_inside_userinfo(text: str, position: int) -> bool:
 def _can_follow_scheme(text: str, position: int) -> bool:
     """Whether the userinfo characters before ``position`` in ``text`` run back to a ``://``
     or through the whole ``_EDGE_SEARCH`` characters before it, with text before those."""
-    # Two characters more, so a ``://`` cut by the window's start is still found.
     before = text[max(position - _EDGE_SEARCH - 2, 0) : position]
     return _USERINFO_BEFORE.search(before) is not None or (
         position > _EDGE_SEARCH
@@ -380,7 +340,6 @@ class _Preparing:
 def _prepare(value: object, preparing: _Preparing) -> object:
     """``value`` prepared as :func:`prepare_body` says, under ``preparing``: the marker
     :func:`_mark_cycle` says when ``value`` is one of the values being prepared further up."""
-    # Ids stay unique here: every value in ``open_ids`` is held by a caller further up the stack.
     if isinstance(value, str):
         return _prepare_text(value, preparing)
     if id(value) in preparing.open_ids:
@@ -430,8 +389,6 @@ def _prepare_keys(keys: Sequence[object]) -> tuple[object, ...]:
     """``keys``, in order, each as it is if JSON allows it as a dict key, else its marker as
     :func:`_mark_unserialisable` says, numbered as :func:`_number_marker` says when the plain
     marker is a key already taken, so every key gives a distinct one."""
-    # A marker rather than ``skipkeys``, so the record still shows the field was there; the
-    # JSON-able keys are taken first, so a string key equal to a marker stays as it is.
     kept = frozenset(key for key in keys if _is_json_key(key))
     start: tuple[tuple[object, ...], frozenset[object]] = ((), kept)
     prepared, _ = reduce(_add_key, keys, start)
@@ -487,8 +444,6 @@ def _prepare_other(value: object, preparing: _Preparing) -> object:
 def _prepare_set(value: Set[object], preparing: _Preparing) -> list[object]:
     """The items of ``value``, each prepared as :func:`prepare_body` says, as a list sorted by
     their JSON text, so the same set always gives the same list."""
-    # Item by item rather than the set's ``str``, whose repr of bytes escapes a secret past
-    # redaction.
     return sorted(
         (_prepare(item, preparing) for item in value),
         key=lambda prepared: json.dumps(prepared, default=repr),
@@ -499,8 +454,6 @@ def _prepare_dataclass(value: DataclassInstance, preparing: _Preparing) -> objec
     """``value``, a dataclass instance, as a mapping of its ``repr=True`` fields' names to their
     values, prepared as :func:`prepare_body` says for a mapping; a field it would itself be met
     in again becomes the marker :func:`_mark_cycle` says."""
-    # ``fields`` rather than ``asdict``, which deep-copies every value first; ``repr=False``
-    # fields left out as the generated repr leaves them, the usual way to hide a credential.
     return _prepare(
         {field.name: getattr(value, field.name) for field in fields(value) if field.repr},
         preparing,
@@ -585,7 +538,6 @@ def prepare_record(
     :data:`RecordName.OVERSIZE` record in its place, with an empty body, the id attributes as
     :func:`_is_id` says, ``orbit.log.name`` and ``orbit.log.size``."""
     prepared = prepare_body(body, limit_bytes, secrets, "log_field_kb")
-    # ``default`` so an attribute of a type the port doesn't allow can't raise into the caller.
     text = json.dumps(prepared, ensure_ascii=False, default=_mark_unserialisable)
     size = len(text.encode()) + len(
         json.dumps(dict(attributes), default=_mark_unserialisable).encode()

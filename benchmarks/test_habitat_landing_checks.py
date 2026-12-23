@@ -118,6 +118,5 @@ def test_checking_a_landing_in_a_large_repository(
 
     benchmark(lambda: asyncio.run(_check_landing(lander, rebuilds, before)))
 
-    # Its inputs' recorded blob ids are made up, so a listing would have marked it stale.
     assert detection.record is not None
     assert detection.record.state == "proven"

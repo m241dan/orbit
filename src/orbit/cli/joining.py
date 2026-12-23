@@ -194,7 +194,7 @@ def refuse_state_dir(ctx: typer.Context, flag: str) -> None:
 
 def is_option_given(ctx: typer.Context, name: str) -> bool:
     """Whether the option ``name`` was given, not left at its default."""
-    source = ctx.get_parameter_source(name)  # Typer's own click, so its enum is compared by name.
+    source = ctx.get_parameter_source(name)
     return source is not None and source.name != "DEFAULT"
 
 
@@ -299,7 +299,7 @@ def check_joining(url: str, joining: Joining) -> ssl.SSLContext | None:
     with exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
         refuse_plaintext(url)
         if joining.token_file is not None:
-            read_token(joining.token_file)  # The frontend reads it again for each connection.
+            read_token(joining.token_file)
         return build_ssl_context(url, joining)
 
 

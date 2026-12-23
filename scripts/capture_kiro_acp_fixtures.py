@@ -82,11 +82,7 @@ OUTAGE = {
 }
 BAD_MODEL = "no-such-model"
 
-# What an agent's config lets it do: orbit's tools and ``read``, all allowed; ``read`` and
-# ``write`` with only reading allowed, so that writing asks for permission; or orbit's tools and
-# every built-in, the shell's included, all allowed, as orbit's ``shell`` workspace level does.
 Permissions = Literal["trusted", "read-only", "shell"]
-# Where an agent's config points orbit's MCP server: at orbit's host, or at a closed port.
 Reach = Literal["host", "closed-port"]
 BUILTINS: dict[Permissions, list[str]] = {
     "trusted": ["read"],
@@ -389,8 +385,6 @@ async def new_session(client: AcpClient, agent: Agent, cwd: Path) -> str:
     return session
 
 
-# How a run drives its process: the client, the run's agent, the working directory and the
-# run's message.
 Steps = Callable[[AcpClient, Agent, Path, str], Awaitable[None]]
 
 

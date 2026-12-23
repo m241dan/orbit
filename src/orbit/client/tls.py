@@ -36,7 +36,7 @@ def client_ssl_context(
     """
     try:
         context = ssl.create_default_context(cafile=ca)
-    except OSError as exc:  # ssl.SSLError among them, for a file that isn't PEM.
+    except OSError as exc:
         reason = exc.strerror or str(exc)
         raise CaUnreadable(messages.CA_UNREADABLE.format(path=ca, reason=reason)) from None
     if cert is not None or key is not None:
@@ -56,7 +56,7 @@ def _load_client_certificate(context: ssl.SSLContext, cert: Path | None, key: Pa
     try:
         _check_key(key)
         context.load_cert_chain(cert, key)
-    except OSError as exc:  # ssl.SSLError among them, for files that aren't PEM or don't match.
+    except OSError as exc:
         reason = exc.strerror or str(exc)
         message = messages.CLIENT_CERT_UNREADABLE.format(cert=cert, key=key, reason=reason)
         raise ClientCertUnusable(message) from None
