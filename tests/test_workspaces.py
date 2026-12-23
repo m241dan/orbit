@@ -12,6 +12,7 @@ from orbit.agent.domain.workspaces import (
     check_directory,
     check_removable,
     served_workspace,
+    word_no_work_tree,
     word_not_repository,
 )
 from orbit.protocol import BUSY, INVALID, PLANNER, UNKNOWN, WRONG_SESSION
@@ -111,6 +112,12 @@ def test_a_directory_outside_git_is_worded_as_no_repository_with_what_to_run() -
     assert word_not_repository("/src/c") == (
         "/src/c isn't a git repository, and Orbit runs agents only in git repositories; run git"
         " init there."
+    )
+
+
+def test_a_git_directory_is_worded_as_having_no_work_tree_with_what_to_add() -> None:
+    assert word_no_work_tree("/src/c.git") == (
+        "/src/c.git is a bare git repository or a git directory, with no work tree; add a clone."
     )
 
 

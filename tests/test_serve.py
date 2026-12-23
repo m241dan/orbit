@@ -411,11 +411,7 @@ def test_serve_stops_if_it_cant_name_its_url_in_the_workspace_lock_naming_it(
 
     lock = project / ".git" / "orbit" / "workspace.lock"
     assert result.exit_code == 2
-    # In a repository the MCP host may still be starting as serve stops, and uvicorn logs that
-    # start's cancellation as an error after serve's own line, which says the failure whole.
-    assert result.stderr.split("ERROR:")[0] == (
-        f"Can't write the workspace lock {lock}: disk full\n"
-    )
+    assert result.stderr == f"Can't write the workspace lock {lock}: disk full\n"
     assert not list((state / "run").glob("*.json"))
     assert not [t for t in threading.enumerate() if t.name.startswith("orbit-sqlite")]
 

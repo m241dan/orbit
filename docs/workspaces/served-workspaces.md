@@ -48,7 +48,9 @@ stands for the repository's top level. A path where there's nothing is refused a
 as `invalid`, and adding a workspace already served changes nothing. A directory outside a git
 repository is refused as `invalid` too, with
 `<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`
-(`word_not_repository` in `orbit.agent.domain.workspaces`), before orbit takes a lock or registers
+(`word_not_repository` in `orbit.agent.domain.workspaces`), or, for a bare repository or a git
+directory, `<path> is a bare git repository or a git directory, with no work tree; add a clone.`
+(`word_no_work_tree`), before orbit takes a lock or registers
 anything, so nothing is left in it: agents and checks work from a mirror of a repository, so none
 could work there. `open_workspace` in `orbit.agent.external.served_workspaces` asks git first,
 for every way a workspace is opened: `orbit serve --add`, a frontend's `AddWorkspace`, a batch's

@@ -42,6 +42,7 @@ from orbit.agent.domain.habitat_settings import ImageSettings
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.domain.registries_conf import build_registry_plan
+from orbit.agent.domain.workspaces import word_no_work_tree
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
 from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_backend
@@ -380,6 +381,17 @@ async def test_a_directory_outside_git_is_unavailable_saying_so_with_nothing_lef
     assert refused.value.code == INVALID
     assert list(root.iterdir()) == []
     assert await WorkspaceRegistry(store).served() == []
+
+
+async def test_a_git_directory_is_unavailable_as_it_has_no_work_tree(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path
+) -> None:
+    root = repository(tmp_path) / ".git"
+
+    with pytest.raises(WorkspaceUnavailable) as refused:
+        await workspaces(stack, store).open(str(root))
+    assert str(refused.value) == word_no_work_tree(str(root))
+    assert refused.value.code == INVALID
 
 
 async def test_a_directory_with_no_git_on_path_is_unavailable_as_git_cant_say_what_it_is(

@@ -75,6 +75,12 @@ def check_directory(path: str, kind: PathKind) -> None:
         raise Refused(INVALID, f"Can't add {path}: it isn't a directory.")
 
 
+def word_no_work_tree(path: str) -> str:
+    """Why the directory at ``path`` can't be served as a workspace: it's a bare git repository,
+    or inside a repository's git directory, with no files checked out to work on."""
+    return f"{path} is a bare git repository or a git directory, with no work tree; add a clone."
+
+
 def word_not_repository(path: str) -> str:
     """Why the directory at ``path`` can't be served as a workspace: it isn't a git repository,
     which agents and checks work from a mirror of."""

@@ -103,7 +103,7 @@ asked for is accepted, and a late answer to an earlier one, accepted or refused,
 nowhere. A listing of more than 2,000 directories says how many more there are, to be typed in the
 field.
 
-`a`, or a row's `Add` button, sends `AddWorkspace(path=…)` for that directory, or for a symlink's
+`a`, or a repository's `Add` button, sends `AddWorkspace(path=…)` for that directory, or for a symlink's
 target. `/` or a click puts the focus in the field, where `enter` or the field's `Add` button adds
 what's typed, trimmed: a repository's whole URL (`https://…`, `ssh://…`, `file://…` or
 `user@host:path`) as `AddWorkspace(url=…)`, else `AddWorkspace(path=…)`; `esc` goes back to the
@@ -117,8 +117,8 @@ browser does. Accepted, the explorer closes: a workspace added by its path opens
 soon as a `Catalog` lists it, the deepest workspace holding the path being the one added; a clone
 goes on in the picker, in its row. A refusal (`invalid`, `unknown`, a path outside the server's
 `browse_root`) shows why under the listing for an add from it, or in place of the field's hint for
-what was typed, and the explorer stays open. Every directory's row has its `Add` button, those
-not marked `⎇` too: adding one outside a git repository is refused by the server, with `Can't
+what was typed, and the explorer stays open. A repository's row, marked `⎇`, has an `Add` button; `a`
+sends any directory highlighted, as does typing its path, and one outside a git repository is refused by the server, with `Can't
 add <path>: <path> isn't a git repository, and Orbit runs agents only in git repositories; run
 git init there.`, shown the same way.
 

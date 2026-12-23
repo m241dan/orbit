@@ -2,6 +2,7 @@
 identifies it, whether git has an identity for commits in it, and orbit's directory in it."""
 
 from pathlib import Path
+from typing import Literal
 
 from orbit.agent.external.git import GitResult, GitUnavailable, git, git_sync
 
@@ -36,10 +37,18 @@ def in_git_work_tree(path: str) -> bool:
     return _git_query(path, "rev-parse", "--is-inside-work-tree") == "true"
 
 
-def is_in_work_tree(path: str) -> bool:
-    """Whether ``path`` is inside a git work tree. Raises :class:`GitUnavailable` when git can't
-    be started, so its caller can tell that from a directory outside one."""
-    return _answer(git_sync(path, "rev-parse", "--is-inside-work-tree", stderr=False)) == "true"
+type GitPlace = Literal["work-tree", "git-directory", "outside"]
+"""Where a directory stands to git: in a repository's work tree, in its git directory, as a bare
+repository is, or outside any repository."""
+
+_PLACES: dict[str | None, GitPlace] = {"true": "work-tree", "false": "git-directory"}
+
+
+def find_git_place(path: str) -> GitPlace:
+    """Where the directory ``path`` stands to git. Raises :class:`GitUnavailable` when git can't
+    be started, so its caller can tell that from a directory outside a repository."""
+    answer = _answer(git_sync(path, "rev-parse", "--is-inside-work-tree", stderr=False))
+    return _PLACES.get(answer, "outside")
 
 
 def git_top_level(path: str) -> str | None:

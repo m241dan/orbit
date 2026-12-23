@@ -10,7 +10,7 @@ from datetime import timedelta
 import uvicorn
 
 from orbit.agent.application.ports import HostFailed
-from orbit.execution.cancelling import stop_all
+from orbit.execution.cancelling import stop_all, waited_out
 
 logger = logging.getLogger("uvicorn.error")
 """Where uvicorn says what a server shutting down waits for."""
@@ -76,9 +76,14 @@ class EmbeddedServer(uvicorn.Server):
         return serving
 
     async def _serve_on(self, sockets: list[socket.socket]) -> None:
-        """Serve on ``sockets`` until told to stop, releasing them however serving ends."""
+        """Serve on ``sockets`` until told to stop, releasing them however serving ends.
+        Cancelled, it ends once the app's lifespan has shut down: uvicorn runs the lifespan as a
+        task of its own, which cancelling serving leaves running."""
         try:
             await self.serve(sockets=sockets)
+        except asyncio.CancelledError:
+            await waited_out(self.lifespan.shutdown())
+            raise
         finally:
             _release(sockets)
 

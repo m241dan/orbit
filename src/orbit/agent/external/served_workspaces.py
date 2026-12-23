@@ -20,16 +20,16 @@ from orbit.agent.domain.config_errors import INVALID_CONFIG, ConfigError
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeLosses, PurgeRefused
 from orbit.agent.domain.refusals import failed_to
-from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.domain.workspaces import PathKind, word_no_work_tree
 from orbit.agent.external.batch_paths import read_path_facts
 from orbit.agent.external.config_file import read_config
 from orbit.agent.external.git import GitUnavailable
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
+    find_git_place,
     git_top_level,
     has_git_identity,
     in_git_work_tree,
-    is_in_work_tree,
     orbit_dir,
 )
 from orbit.agent.external.session_import import ImportBlocked
@@ -40,7 +40,7 @@ from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_purge import purge_losses, purge_workspace
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.execution.cancelling import shielded
-from orbit.protocol import INTERNAL, WorkspaceCloning
+from orbit.protocol import INTERNAL, INVALID, WorkspaceCloning
 
 
 @dataclass(frozen=True)
@@ -156,16 +156,18 @@ def _prepared(root: Path, make_host: HostMaker, opening: Opening) -> _Prepared:
 def _check_repository(root: Path) -> None:
     """Refuse serving the directory at ``root`` unless it's in a git work tree, leaving nothing
     in it: agents and checks work from a mirror of its repository, so none could work there.
-    Raises :class:`NotARepository` outside one, and :class:`WorkspaceUnavailable` as
-    ``INTERNAL`` if git can't be run to say, or can't read the repository ``root`` is in."""
+    Raises :class:`NotARepository` outside a repository, and :class:`WorkspaceUnavailable` as
+    ``INVALID`` in a bare one, and as ``INTERNAL``, with what git said, if git can't be run to
+    say or can't read the repository ``root`` is in."""
     try:
-        inside = is_in_work_tree(str(root))
+        place = find_git_place(str(root))
     except GitUnavailable as exc:
         raise WorkspaceUnavailable(
             f"Can't tell whether {root} is a git repository: {exc}", INTERNAL
         ) from None
-    if not inside:
-        # A repository git can't read says what git said, not that there's none.
+    if place == "git-directory":
+        raise WorkspaceUnavailable(word_no_work_tree(str(root)), INVALID)
+    if place == "outside":
         _orbit_dir(root)
         raise NotARepository(str(root))
 

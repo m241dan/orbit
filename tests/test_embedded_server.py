@@ -29,10 +29,6 @@ def embedded() -> EmbeddedServer:
     return EmbeddedServer(uvicorn.Config(Starlette(), log_config=None, lifespan="off"))
 
 
-async def hang(self: object, sockets: object = None) -> None:
-    await asyncio.Event().wait()
-
-
 async def forever() -> None:
     await asyncio.Event().wait()
 
@@ -66,9 +62,9 @@ async def test_starting_cancelled_stops_serving_and_closes_the_socket(
 
     async def hang_noted(self: object, sockets: object = None) -> None:
         serving.set()
-        await hang(self, sockets)
+        await forever()
 
-    monkeypatch.setattr("uvicorn.Server.serve", hang_noted)
+    monkeypatch.setattr("uvicorn.Server.startup", hang_noted)
     server, sock = embedded(), bound()
     starting = asyncio.create_task(server.start_serving(sock, "It failed."))
     await eventually(serving.is_set)
@@ -109,7 +105,7 @@ async def test_starting_cancelled_once_the_loop_listens_leaves_the_loop_no_reade
         listening.set()
         await forever()
 
-    monkeypatch.setattr("uvicorn.Server.serve", listen_and_hang)
+    monkeypatch.setattr("uvicorn.Server.startup", listen_and_hang)
     sock = bound()
     fd = sock.fileno()
     starting = asyncio.create_task(embedded().start_serving(sock, "It failed."))
@@ -227,6 +223,38 @@ async def test_tasks_left_running_are_waited_for_until_they_finish() -> None:
     server.should_exit = True
     await asyncio.wait_for(serving, 5)
     assert task.done() and not task.cancelled()
+
+
+async def test_starting_cancelled_while_the_lifespan_starts_waits_for_it_to_shut_down() -> None:
+    starting_up, ready = asyncio.Event(), asyncio.Event()
+    ended: list[str] = []
+
+    @asynccontextmanager
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
+        starting_up.set()
+        await ready.wait()
+        yield
+        ended.append("shut down")
+
+    server = EmbeddedServer(uvicorn.Config(Starlette(lifespan=lifespan), log_config=None))
+    starting = asyncio.create_task(server.start_serving(bound(), "It failed."))
+    await starting_up.wait()
+    starting.cancel()
+    asyncio.get_running_loop().call_later(0.01, ready.set)
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+    assert ended == ["shut down"]
+    assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def test_serving_cancelled_shuts_the_lifespan_down() -> None:
+    shutdowns: list[str] = []
+    serving = await with_lifespan(shutdowns).start_serving(bound(), "It failed.")
+    serving.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await serving
+    assert shutdowns == ["shut down"]
+    assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
 async def test_a_server_forced_to_exit_waits_for_nothing_and_skips_the_lifespans_shutdown(

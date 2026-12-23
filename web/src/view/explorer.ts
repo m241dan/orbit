@@ -47,6 +47,11 @@ export function labelEntry(entry: DirectoryEntry): string {
   return [name, ...served, ...link].join(" ");
 }
 
+/** Whether `entry`'s row offers its `Add` button: only a repository can be served. */
+export function isAddable(entry: DirectoryEntry): boolean {
+  return entry.is_repository;
+}
+
 /** The `entries` the explorer shows: all of them while hidden ones are `shown`, else those that aren't hidden. */
 export function filterShownEntries(
   entries: readonly DirectoryEntry[],

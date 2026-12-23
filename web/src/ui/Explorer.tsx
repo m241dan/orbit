@@ -8,6 +8,7 @@ import {
   EXPLORER_TITLE,
   FIELD_HINT,
   FIELD_LABEL,
+  isAddable,
   joinCandidates,
   labelEntry,
   labelHidden,
@@ -150,16 +151,18 @@ export function ExplorerModal({
               >
                 <span className="label">{labelEntry(entry)}</span>
               </button>
-              <span className="row-actions">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost row-action"
-                  aria-label={`${ADD_LABEL} ${entry.name}`}
-                  onClick={() => actions.onAdd(index)}
-                >
-                  {ADD_LABEL}
-                </button>
-              </span>
+              {isAddable(entry) ? (
+                <span className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost row-action"
+                    aria-label={`${ADD_LABEL} ${entry.name}`}
+                    onClick={() => actions.onAdd(index)}
+                  >
+                    {ADD_LABEL}
+                  </button>
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>

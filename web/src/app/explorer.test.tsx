@@ -334,13 +334,14 @@ test("adding /srv/projects/app sends AddWorkspace by its path, then opens its se
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
 });
 
-test("a row's Add button adds its directory", () => {
+test("a repository's Add button adds it, and other directories have none", () => {
   const socket = browseProjects();
 
-  fireEvent.click(screen.getByRole("button", { name: "Add docs" }));
+  expect(screen.queryByRole("button", { name: "Add docs" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add app" }));
 
   expect(listSent(socket, "add_workspace")).toEqual([
-    { type: "add_workspace", path: "/srv/projects/docs", url: null },
+    { type: "add_workspace", path: "/srv/projects/app", url: null },
   ]);
 });
 
