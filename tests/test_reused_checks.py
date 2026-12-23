@@ -66,7 +66,7 @@ class Workspace:
     def __init__(self) -> None:
         self.state = "edited"
 
-    async def __call__(self, root: str) -> object:
+    async def __call__(self, root: str) -> str:
         return self.state
 
 
@@ -118,7 +118,7 @@ async def runs_checks(
         await run_check(call, feed, step, number + offset)
 
 
-async def change_src(root: str, before: str, after: str) -> list[str] | None:
+async def change_src(root: str, before: str, after: str) -> list[str]:
     return ["src/orbit/cli.py"]
 
 

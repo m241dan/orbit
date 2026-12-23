@@ -54,9 +54,9 @@ class WorkTree(FakeTree):
     async def untracked(self) -> frozenset[str]:
         return frozenset(self.created)
 
-    async def fingerprint(self, root: str) -> object:
+    async def fingerprint(self, root: str) -> str:
         ignored = set().union(*self.ignored)
-        return (self.content, frozenset(self.created - ignored))
+        return " ".join([self.content, *sorted(self.created - ignored)])
 
 
 async def ignore(event: Event) -> None:
@@ -101,8 +101,8 @@ async def test_a_passing_step_that_changes_nothing_records_a_pass_on_equal_trees
         step=STEP.name,
         command=STEP.command,
         result="passed",
-        tree_before=("original", frozenset()),
-        tree_after=("original", frozenset()),
+        tree_before="original",
+        tree_after="original",
         environment=LOCAL_ENVIRONMENT,
     )
 
@@ -118,8 +118,8 @@ async def test_a_step_that_rewrites_a_tracked_file_records_unequal_trees() -> No
 
     assert (run.result, run.tree_before, run.tree_after) == (
         "passed",
-        ("original", frozenset()),
-        ("formatted", frozenset()),
+        "original",
+        "formatted",
     )
 
 
@@ -132,7 +132,7 @@ async def test_a_step_that_creates_an_untracked_file_records_equal_trees() -> No
 
     run = recorded(await window_after(Verification(creates, tree.fingerprint), tree, CHECK_STARTED))
 
-    assert run.tree_before == run.tree_after == ("original", frozenset())
+    assert run.tree_before == run.tree_after == "original"
 
 
 async def test_a_failing_step_records_a_failed_run() -> None:

@@ -12,6 +12,7 @@ from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
     ContainerPlace,
+    Fingerprint,
     HostFailed,
     Reply,
     TokenCheck,
@@ -1080,7 +1081,7 @@ GIT_STATUS_FAILED = RuntimeError("git status failed")
 
 
 class BreakingWorkspace(FakeWorkspace):
-    async def __call__(self, root: str) -> object:
+    async def __call__(self, root: str) -> Fingerprint:
         if not self.states:
             raise GIT_STATUS_FAILED
         return await super().__call__(root)

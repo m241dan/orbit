@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import (
     ContainerPlace,
+    GitFailed,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
@@ -566,7 +567,7 @@ async def test_tasks_that_change_no_files_skip_verification() -> None:
 async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes() -> None:
     tree = {"state": "clean"}
 
-    async def fingerprint(root: str) -> object:
+    async def fingerprint(root: str) -> str:
         return tree["state"]
 
     async def edits_and_keeps_claiming(call: Call) -> TurnEndReason:
@@ -687,7 +688,7 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
 async def test_tasks_are_verified_when_the_tree_cannot_be_read() -> None:
     steps = Steps(True)
     session, _, _ = session_for(
-        claims_done, verification=verified(steps, FakeWorkspace(None, None))
+        claims_done, verification=verified(steps, FakeWorkspace(GitFailed(), GitFailed()))
     )
     events = await asyncio.wait_for(run(session), 5)
     assert steps.runs == ["Unit tests"]

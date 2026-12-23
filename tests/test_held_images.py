@@ -92,7 +92,7 @@ async def ignore(event: Event) -> None:
     return None
 
 
-async def edits_nothing(root: str) -> object:
+async def edits_nothing(root: str) -> str:
     return "tree"
 
 

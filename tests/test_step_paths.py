@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
+from orbit.agent.application.ports import Changes, Fingerprint, GitFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -106,11 +107,11 @@ def test_a_glob_no_git_path_can_match_is_refused_naming_the_step(glob: str) -> N
 class FakeChangedPaths:
     """Reports ``paths`` as those changed between any two trees, recording each ask."""
 
-    def __init__(self, paths: list[str] | None) -> None:
+    def __init__(self, paths: Changes) -> None:
         self.paths = paths
         self.asked: list[tuple[str, str, str]] = []
 
-    async def __call__(self, root: str, before: str, after: str) -> list[str] | None:
+    async def __call__(self, root: str, before: str, after: str) -> Changes:
         self.asked.append((root, before, after))
         return self.paths
 
@@ -124,7 +125,7 @@ class Lane:
         checks: tuple[VerificationStep, ...],
         steps: Steps,
         changed: FakeChangedPaths,
-        *trees: object,
+        *trees: Fingerprint,
     ) -> None:
         self.published: list[Event] = []
         self.tasks = Tasks(TaskBoard(), self.publish)
@@ -216,20 +217,20 @@ async def test_a_task_that_is_no_fix_ignores_a_fix_target() -> None:
 
 async def test_changes_that_cannot_be_told_run_every_step() -> None:
     steps = Steps(True, True)
-    lane = Lane((B, C), steps, FakeChangedPaths(None), "after")
+    lane = Lane((B, C), steps, FakeChangedPaths(GitFailed()), "after")
     task_id = lane.add()
 
     assert await lane.verifier.check(task_id, "before", ROOT) is None
     assert steps.runs == ["B", "C"]
 
 
-async def test_trees_that_are_not_git_trees_run_every_step() -> None:
+async def test_a_tree_git_failed_to_tell_runs_every_step() -> None:
     steps = Steps(True, True)
     changed = FakeChangedPaths(["docs/x.md"])
-    lane = Lane((B, C), steps, changed, 2)
+    lane = Lane((B, C), steps, changed, GitFailed())
     task_id = lane.add()
 
-    assert await lane.verifier.check(task_id, 1, ROOT) is None
+    assert await lane.verifier.check(task_id, "before", ROOT) is None
     assert steps.runs == ["B", "C"]
     assert changed.asked == []
 
@@ -274,7 +275,7 @@ class CountedTrees:
     def __init__(self) -> None:
         self.told = 0
 
-    async def __call__(self, root: str) -> object:
+    async def __call__(self, root: str) -> str:
         tree = f"t{self.told}"
         self.told += 1
         return tree
@@ -285,9 +286,9 @@ class ChangesSinceStart(FakeChangedPaths):
     only ``src/a.py`` since any later tree, as a fix edits only the code."""
 
     def __init__(self) -> None:
-        super().__init__(None)
+        super().__init__(GitFailed())
 
-    async def __call__(self, root: str, before: str, after: str) -> list[str] | None:
+    async def __call__(self, root: str, before: str, after: str) -> Changes:
         self.asked.append((root, before, after))
         return TASK_CHANGES if before == "t0" else ["src/a.py"]
 
@@ -373,7 +374,7 @@ def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
 
 
 async def ask_for_checks(
-    changed: FakeChangedPaths, tree: object, before: object = "before"
+    changed: FakeChangedPaths, tree: Fingerprint, before: object = "before"
 ) -> list[str]:
     replies: list[str] = []
     lane = Lane((B, C), Steps(*[True] * 9), changed, *[tree] * 9)

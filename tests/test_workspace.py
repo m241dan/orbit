@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.ports import GitFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
@@ -41,7 +42,7 @@ def index_of(root: Path) -> Path:
 
 async def test_an_unchanged_tree_has_the_same_id(staged: Path) -> None:
     first = await write_workspace_tree(staged)
-    assert first is not None
+    assert isinstance(first, str)
     assert await write_workspace_tree(staged) == first
 
 
@@ -97,7 +98,7 @@ async def test_the_real_index_is_left_as_it_was(staged: Path, scratch: Path) -> 
     content, mtime = index.read_bytes(), index.stat().st_mtime_ns
     cached = git(staged, "diff", "--cached", "--name-status")
 
-    assert await write_workspace_tree(staged) is not None
+    assert isinstance(await write_workspace_tree(staged), str)
 
     assert (index.read_bytes(), index.stat().st_mtime_ns) == (content, mtime)
     assert git(staged, "diff", "--cached", "--name-status") == cached
@@ -143,7 +144,7 @@ async def test_the_index_is_copied_with_its_timestamps(
         return await real_add(cwd, *args, stderr=stderr, env=env)
 
     monkeypatch.setattr(workspace, "git", noting_git)
-    assert await write_workspace_tree(staged) is not None
+    assert isinstance(await write_workspace_tree(staged), str)
     assert copied == [index_of(staged).stat().st_mtime_ns]
 
 
@@ -151,7 +152,7 @@ async def test_the_index_copied_is_the_repositorys_own(
     staged: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sources = record_copies(monkeypatch)
-    assert await write_workspace_tree(staged) is not None
+    assert isinstance(await write_workspace_tree(staged), str)
     assert [source.resolve() for source in sources] == [(staged / ".git" / "index").resolve()]
 
 
@@ -162,7 +163,7 @@ async def test_from_a_linked_worktree_its_own_index_is_copied(
     linked = tmp_path / "linked"
     git(staged, "worktree", "add", "-q", "--detach", str(linked))
     sources = record_copies(monkeypatch)
-    assert await write_workspace_tree(linked) is not None
+    assert isinstance(await write_workspace_tree(linked), str)
     own = staged / ".git" / "worktrees" / "linked" / "index"
     assert own.exists()
     assert [source.resolve() for source in sources] == [own.resolve()]
@@ -173,13 +174,13 @@ async def test_a_repository_without_an_index_is_told_and_keeps_none(
 ) -> None:
     root = init_repo(tmp_path / "empty")
     (root / "a.py").write_text("")
-    assert await write_workspace_tree(root) is not None
+    assert isinstance(await write_workspace_tree(root), str)
     assert not index_of(root).exists()
     assert list(scratch.iterdir()) == []
 
 
 @pytest.mark.parametrize("failing", ["add", "write-tree"])
-async def test_when_git_fails_the_id_is_unknown_and_nothing_is_left_behind(
+async def test_when_git_fails_the_id_says_so_and_nothing_is_left_behind(
     failing: str, staged: Path, scratch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def failing_git(
@@ -190,28 +191,30 @@ async def test_when_git_fails_the_id_is_unknown_and_nothing_is_left_behind(
         return await run_git(cwd, *args, stderr=stderr, env=env)
 
     monkeypatch.setattr(workspace, "git", failing_git)
-    assert await write_workspace_tree(staged) is None
+    assert await write_workspace_tree(staged) == GitFailed()
     assert list(scratch.iterdir()) == []
 
 
-async def test_an_unreadable_index_leaves_the_id_unknown(
+async def test_an_unreadable_index_says_git_failed(
     staged: Path, scratch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def refuse(source: Path, target: Path) -> None:
         raise PermissionError(source)
 
     monkeypatch.setattr(shutil, "copy2", refuse)
-    assert await write_workspace_tree(staged) is None
+    assert await write_workspace_tree(staged) == GitFailed()
     assert list(scratch.iterdir()) == []
 
 
-async def test_outside_a_git_work_tree_the_id_is_unknown(tmp_path: Path) -> None:
-    assert await write_workspace_tree(tmp_path) is None
+async def test_outside_a_git_work_tree_the_id_says_git_failed(tmp_path: Path) -> None:
+    assert await write_workspace_tree(tmp_path) == GitFailed()
 
 
-async def test_without_git_the_id_is_unknown(staged: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_without_git_the_id_says_git_failed(
+    staged: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("PATH", "")
-    assert await write_workspace_tree(staged) is None
+    assert await write_workspace_tree(staged) == GitFailed()
 
 
 async def test_a_task_that_rewrote_a_file_unchanged_skips_verification(staged: Path) -> None:
@@ -245,24 +248,24 @@ async def test_the_changed_paths_list_a_modified_an_added_and_a_deleted_file(
     (staged / "docs" / "new.md").write_text("new\n")
     (staged / "gone.py").unlink()
     after = await write_workspace_tree(staged)
-    assert before is not None and after is not None
+    assert isinstance(before, str) and isinstance(after, str)
 
     changed = await list_changed_paths(staged, before, after)
 
-    assert changed is not None
+    assert isinstance(changed, list)
     assert sorted(changed) == ["docs/new.md", "gone.py", "tracked.py"]
 
 
-async def test_the_changed_paths_of_an_unknown_tree_are_unknown(staged: Path) -> None:
+async def test_the_changed_paths_of_an_unknown_tree_say_git_failed(staged: Path) -> None:
     after = await write_workspace_tree(staged)
-    assert after is not None
-    assert await list_changed_paths(staged, "0" * 40, after) is None
+    assert isinstance(after, str)
+    assert await list_changed_paths(staged, "0" * 40, after) == GitFailed()
 
 
-async def test_without_git_the_changed_paths_are_unknown(
+async def test_without_git_the_changed_paths_say_git_failed(
     staged: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tree = await write_workspace_tree(staged)
-    assert tree is not None
+    assert isinstance(tree, str)
     monkeypatch.setenv("PATH", "")
-    assert await list_changed_paths(staged, tree, tree) is None
+    assert await list_changed_paths(staged, tree, tree) == GitFailed()

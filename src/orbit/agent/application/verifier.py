@@ -10,6 +10,7 @@ from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
+    GitFailed,
     Publish,
     RunStep,
     StepRunner,
@@ -321,7 +322,8 @@ class Verifier:
         comparable = find_comparable_trees(*trees)
         if changed_paths is None or comparable is None or not is_picking_by_changes(configured):
             return None
-        return await changed_paths(root, *comparable)
+        changed = await changed_paths(root, *comparable)
+        return None if isinstance(changed, GitFailed) else changed
 
     async def run_one(
         self,
@@ -356,9 +358,12 @@ class Verifier:
             await self._publish(Notice(message=message))
         return result
 
-    async def fingerprint(self, root: str) -> object:
+    async def fingerprint(self, root: str) -> str | None:
         workspace = self.verification.workspace
-        return None if workspace is None else await workspace(root)
+        if workspace is None:
+            return None
+        tree = await workspace(root)
+        return None if isinstance(tree, GitFailed) else tree
 
     async def skip_unchanged(self, task_id: str) -> None:
         self._progress = self._progress.skip()
