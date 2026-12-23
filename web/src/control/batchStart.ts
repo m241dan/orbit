@@ -52,9 +52,10 @@ export class BatchStarting {
       return;
     }
     const dispatch = this.#deps.dispatch;
-    const name = chosen.spec.name;
+    const command = startCommand(chosen.spec);
+    const name = command.spec.name;
     dispatch({ kind: "batchStartNoted", note: null });
-    this.#deps.desk.send(startCommand(chosen.spec), {
+    this.#deps.desk.send(command, {
       accepted: (accepted) => this.#started(name, accepted),
       why: (note) => dispatch({ kind: "batchStartNoted", note }),
     });

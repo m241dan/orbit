@@ -6,7 +6,7 @@ from pydantic_core import from_json
 from orbit.protocol.commands import Command
 from orbit.protocol.envelope import CommandEnvelope, EventEnvelope
 from orbit.protocol.events import EVENT_TYPES
-from orbit.protocol.models import message_types, names_unknown_type
+from orbit.protocol.models import describe_validation_error, message_types, names_unknown_type
 
 _WIRE = {"wire": True}
 _COMMAND_TYPES = message_types(Command)
@@ -29,7 +29,9 @@ def encode(envelope: CommandEnvelope | EventEnvelope) -> str:
 
 
 def decode_command(text: str) -> CommandEnvelope:
-    """The command envelope ``text`` holds. Raises :class:`ProtocolError` when it holds none."""
+    """The command envelope ``text`` holds. Raises :class:`ProtocolError` when it holds none,
+    an invalid command's saying ``<field path>: <message>`` a line per problem, the path counted
+    from the command's own fields."""
     data = _load(text)
     command_id = data.get("command_id")
     if not isinstance(command_id, str) or not command_id:
@@ -39,7 +41,7 @@ def decode_command(text: str) -> CommandEnvelope:
     try:
         return CommandEnvelope.model_validate(data, context=_WIRE)
     except ValidationError as error:
-        raise ProtocolError(str(error), command_id) from error
+        raise ProtocolError(_describe_command_errors(error), command_id) from error
 
 
 def decode_event(text: str) -> EventEnvelope | None:
@@ -52,6 +54,17 @@ def decode_event(text: str) -> EventEnvelope | None:
         return EventEnvelope.model_validate(data, context=_WIRE)
     except ValidationError as error:
         raise ProtocolError(str(error)) from error
+
+
+def _describe_command_errors(error: ValidationError) -> str:
+    return "\n".join(
+        describe_validation_error(_place_in_command(detail["loc"]), detail["msg"])
+        for detail in error.errors()
+    )
+
+
+def _place_in_command(where: tuple[str | int, ...]) -> tuple[str | int, ...]:
+    return where[2:] if len(where) > 1 and where[0] == "payload" else where
 
 
 def _load(text: str) -> dict[str, Any]:

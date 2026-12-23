@@ -64,27 +64,36 @@ the session viewed does (`viewed` on `NavBatch`).
 `orbit.css`'s `.dialog` look, over the picker, and with it the browser's file chooser (an `<input
 type="file" multiple>`, labelled `Batch file and repository list`), taking the [batch
 file](../batches/batch-files.md) and, as it names one, its repository list, chosen together; files
-dropped on the dialog are chosen too. The app reads them in the browser, as `parse_batch_file`
-reads them: the batch file is the first chosen whose name ends in `.toml`, else the first naming a
-repository list (`repos`) that no other chosen file names as its own, so a list chosen after its
-batch file, or before it, is never read as the batch file, else the first; its list the file named
+dropped on the dialog are chosen too. The app reads them in the browser: the batch file is the
+first chosen whose name ends in `.toml`, else the first naming a repository list (`repos`) that
+no other chosen file names as its own, so a list chosen after its batch file, or before it, is
+never read as the batch file, else the first; its list the file named
 as the last part of its `repos`, such as `repos.txt` for `lists/repos.txt`. While that one isn't
 among them, the dialog asks for it by name, `The batch file names its repository list repos.txt;
 choose it too.`, and holds the batch file, so the list chosen next joins it; a file chosen again
 takes the place of the one of its name.
 
-The dialog says what the files give, a line each: a file that isn't TOML or breaks a batch file's
-rules shows its problems as `orbit batch check` words them, such as `error: Stage Map has no done;
-say when its goal is met.`; a batch that checks out shows `Batch bug-sweep: 2 repositories, 1
-stage.` The browser's files say nothing of where they are on the server's host, so an entry that's
+The browser checks only what the server can't say for it: that the batch file is TOML, that its
+`repos` names the list, and that it has no key a batch file doesn't have, at the top (`name`,
+`repos`, `parallel`, `hub`, `stages`) or in a `[[stages]]` table (`title`, `goal`, `done`,
+`handoff`), as the server drops such a key unread, so a misspelt `handof` would start a batch
+without its handoff. The dialog says what the files give, a line each: a refusal shows its
+problems as `orbit batch check` words them, such as `error: stages.0.handof: Extra inputs are not
+permitted`; files read show `Batch bug-sweep: 2 repositories, 1 stage.`, or `2 repositories, 1
+stage.` when the file gives no string `name`, counting no stages when `stages` isn't a list.
+Everything else, required fields, types, ranges and the batch's rules, the server checks and
+words as the batch starts (see [Wire format](../protocol/wire-format.md)), such as `spec.name:
+Field required` or `Stage Map has no done; say when its goal is met.` The browser's files say nothing of where they are on the server's host, so an entry that's
 a relative path or starts with `~` is refused here, `error: ../app: give an absolute path on the
 server's host or a URL`, where `orbit batch start` makes it absolute from the
 list's directory. Absolute paths and URLs go as they are; the hub is left to the server, which
 refuses one that isn't absolute.
 
-`enter` or `Start`, enabled once the batch checks out, sends `StartBatch(spec)`, a control-plane
-command. The server's refusal, such as `invalid` for a path that isn't a repository, shows in the
-dialog, which stays open. Accepted, the dialog closes and the batch's row comes with
+`enter` or `Start`, enabled once the files are read, every entry is anchored and no unknown key
+is present, sends `StartBatch(spec)`, a control-plane command, its spec the batch file's table
+with `repos` replaced by the list's entries and no defaults filled in; the server fills them. The
+server's refusal, such as `invalid` with `spec.name: Field required` or for a path that isn't a
+repository, shows in the dialog's alert, and the dialog stays open with the files chosen held. Accepted, the dialog closes and the batch's row comes with
 `BatchChanged`; for a name a batch has already, the line under the picker's list says what the
 update did, from `batch_update`, as `orbit batch start` words it: `Updated batch bug-sweep: 1
 added, 0 dropped, 2 kept though removed (already started).` `esc` or `Back` goes back to the
@@ -198,10 +207,10 @@ confirmation, while `isBatchShown` says whether the page shows without filtering
 (`web/src/ui/Frame.tsx`) to fill the centre column, while the confirmations stay modals over it
 (`Batch`, `BatchAsking` in `web/src/app/App.tsx`).
 
-Reading a batch file is ported from `orbit.protocol.batches` into `web/src/view/batchFile.ts`
-(`parseReposPath`, `parseRepositoryEntries`, `classifyEntry`, `parseBatchFile` and
-`findSpecProblems`, with the messages pydantic gives `BatchSpec` and `StageSpec`), which mirrors
-those functions and parses TOML with `smol-toml`. `web/src/view/batchStart.ts` decides which file
+`web/src/view/batchFile.ts` reads a batch file, parsing TOML with `smol-toml`: `parseReposPath`,
+`parseRepositoryEntries` and `classifyEntry` mirror `orbit.protocol.batches`' functions of those
+names, and `parseBatchFile` gives the table with the list's entries, refusing only keys a batch
+file doesn't have, in pydantic's words. `web/src/view/batchStart.ts` decides which file
 chosen is which (`readChosen`, `keepChosen`), refuses the entries the browser can't anchor
 (`findUnanchored`) and words the dialog. The open workspace picker keeps the dialog's `starting`
 (`web/src/state/batches.ts`: the files chosen and the server's refusal); `BatchStarting`

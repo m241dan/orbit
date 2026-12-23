@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import Field, ValidationError
 
 from orbit.protocol.clones import looks_like_url
-from orbit.protocol.models import SessionSummary, WireTolerant
+from orbit.protocol.models import SessionSummary, WireTolerant, describe_validation_error
 from orbit.wording import strip_controls
 
 if TYPE_CHECKING:
@@ -278,7 +278,10 @@ def parse_batch_file(text: str, repos_text: str) -> BatchSpec | BatchFileError:
         spec = BatchSpec.model_validate({**data, "repos": parse_repository_entries(repos_text)})
     except ValidationError as exc:
         return _make_invalid(
-            *(_make_error(_describe_validation_error(error)) for error in exc.errors())
+            *(
+                _make_error(describe_validation_error(error["loc"], error["msg"]))
+                for error in exc.errors()
+            )
         )
     problems = find_spec_problems(spec)
     return _make_invalid(*problems) if problems else spec
@@ -377,11 +380,6 @@ def _parse_toml(text: str) -> dict[str, Any] | BatchFileError:
         return BatchFileError(
             kind="not_toml", problems=(_make_error(f"The batch file isn't TOML: {exc}"),)
         )
-
-
-def _describe_validation_error(error: Any) -> str:
-    where = ".".join(str(part) for part in error["loc"])
-    return f"{where}: {error['msg']}" if where else str(error["msg"])
 
 
 def _make_invalid(*problems: BatchProblem) -> BatchFileError:

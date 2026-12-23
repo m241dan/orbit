@@ -1,4 +1,4 @@
-import type { ReadSpec } from "./batchFile";
+import type { BatchTable } from "./batchFile";
 import {
   CHOOSE_NOTE,
   type ChosenFile,
@@ -26,13 +26,11 @@ function list(...entries: string[]): ChosenFile {
   return { name: "repos.txt", text: `${entries.join("\n")}\n` };
 }
 
-function makeSpec(...repos: string[]): ReadSpec {
+function makeSpec(...repos: string[]): BatchTable {
   return {
     name: "bug-sweep",
     repos,
-    parallel: 4,
-    hub: null,
-    stages: [{ title: "Map", goal: "Map it.", done: "Mapped.", handoff: null }],
+    stages: [{ title: "Map", goal: "Map it.", done: "Mapped." }],
   };
 }
 
@@ -83,13 +81,12 @@ test("a batch file not ending in .toml is the batch file when its list comes fir
 test("a file named as another's repository list is not taken for the batch file", () => {
   const other = { name: "other.batch", text: 'name = "x"\nrepos = "sweep.batch"\n' };
 
-  expect(readChosen([{ name: "sweep.batch", text: BATCH }, other])).toEqual({
-    kind: "refused",
-    error: {
-      kind: "invalid",
-      problems: ["The batch has no stages; add at least one [[stages]] table."],
-    },
-  });
+  const read = readChosen([{ name: "sweep.batch", text: BATCH }, other]);
+
+  expect(read).toMatchObject({ kind: "refused", error: { kind: "invalid" } });
+  expect(read.kind === "refused" && read.error.problems[0]).toBe(
+    'name = "bug-sweep": give an absolute path on the server\'s host or a URL',
+  );
 });
 
 test("files that name each other as their lists leave the first for the batch file", () => {
@@ -135,12 +132,21 @@ test("a batch file that isn't TOML, or names no list, is refused", () => {
   });
 });
 
-test("a batch that breaks the batch's rules is refused for them", () => {
-  const text = BATCH.replace('done = "Mapped."\n', "");
+test("a batch file with a key a batch file doesn't have is refused for it", () => {
+  const text = BATCH.replace('done = "Mapped."', 'done = "Mapped."\nhandof = "x"');
 
   expect(readChosen([{ name: "sweep.toml", text }, list("/srv/app")])).toEqual({
     kind: "refused",
-    error: { kind: "invalid", problems: ["Stage Map has no done; say when its goal is met."] },
+    error: { kind: "invalid", problems: ["stages.0.handof: Extra inputs are not permitted"] },
+  });
+});
+
+test("a batch file breaking the server's rules is ready, for the server to refuse", () => {
+  const text = 'repos = "repos.txt"\nparallel = 0\n';
+
+  expect(readChosen([{ name: "sweep.toml", text }, list("/srv/app")])).toEqual({
+    kind: "ready",
+    spec: { repos: ["/srv/app"], parallel: 0 },
   });
 });
 
@@ -175,13 +181,24 @@ test("a batch checked counts its repositories and stages", () => {
   );
 });
 
+test("a batch without a name for a string is counted without one", () => {
+  expect(wordChecked({ ...makeSpec("/a"), name: 1 })).toBe("1 repository, 1 stage.");
+});
+
+test("stages that aren't a list count none", () => {
+  expect(wordChecked({ name: "x", repos: ["/a"], stages: 3 })).toBe(
+    "Batch x: 1 repository, 0 stages.",
+  );
+  expect(wordChecked({ repos: [] })).toBe("0 repositories, 0 stages.");
+});
+
 test("an update says what it added, dropped and kept, as orbit batch start does", () => {
   expect(wordUpdated("bug-sweep", { added: 1, dropped: 2, kept: 3 })).toBe(
     "Updated batch bug-sweep: 1 added, 2 dropped, 3 kept though removed (already started).",
   );
 });
 
-test("starting sends StartBatch with the spec", () => {
+test("starting sends StartBatch with the table as it is", () => {
   expect(startCommand(makeSpec("/srv/app"))).toEqual({
     type: "start_batch",
     spec: makeSpec("/srv/app"),

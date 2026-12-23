@@ -40,11 +40,7 @@ test("a batch file and its list chosen start the batch, and a relative entry is 
   expect(start.payload.spec).toEqual({
     name: "bug-sweep",
     repos: ["/srv/app", "https://github.com/x/y"],
-    parallel: 4,
-    hub: null,
-    stages: [
-      { title: "Find bugs", goal: "Find them.", done: "Every bug found is fixed.", handoff: null },
-    ],
+    stages: [{ title: "Find bugs", goal: "Find them.", done: "Every bug found is fixed." }],
   });
   await expect(dialog).toBeHidden();
   await expect(rowsOf(workspaces)).toHaveText([

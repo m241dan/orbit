@@ -30,9 +30,7 @@ done = "Mapped."
 const SPEC = {
   name: "bug-sweep",
   repos: ["/srv/app", "https://github.com/x/y"],
-  parallel: 4,
-  hub: null,
-  stages: [{ title: "Map", goal: "Map it.", done: "Mapped.", handoff: null }],
+  stages: [{ title: "Map", goal: "Map it.", done: "Mapped." }],
 };
 
 function serveApp(): Socket {
@@ -134,7 +132,12 @@ test("a batch file and its list chosen together start the batch, its row showing
   const [start] = listStarts(socket);
   receive(socket, {
     type: "batch_changed",
-    batch: { name: "bug-sweep", state: "running", spec: SPEC, repos: [] },
+    batch: {
+      name: "bug-sweep",
+      state: "running",
+      spec: { ...SPEC, parallel: 4, hub: null },
+      repos: [],
+    },
   });
   receive(socket, { type: "command_accepted", command_id: start?.command_id });
 
@@ -190,6 +193,30 @@ test("the server's invalid refusal shows in the dialog, which stays open", async
   expect(within(findDialog()).getByRole("alert").textContent).toBe(
     "/srv/app isn't a git repository.",
   );
+});
+
+test("a batch file without a name starts, and the server's naming of the field shows in the dialog", async () => {
+  const socket = opened();
+  const nameless = BATCH.replace('name = "bug-sweep"\n', "");
+
+  await choose({ "sweep.toml": nameless, "repos.txt": "/srv/app\n" });
+  expect(findSaid()).toBe("1 repository, 1 stage.");
+  fireEvent.click(findButton("Start"));
+  const [start] = listStarts(socket);
+  receive(socket, {
+    type: "command_refused",
+    command_id: start?.command_id,
+    code: "invalid",
+    message: "spec.name: Field required",
+  });
+
+  expect(start?.payload).toEqual({
+    type: "start_batch",
+    spec: { repos: ["/srv/app"], stages: SPEC.stages },
+  });
+  expect(within(findDialog()).getByRole("alert").textContent).toBe("spec.name: Field required");
+  expect(findSaid()).toBe("1 repository, 1 stage.");
+  expect(findButton("Start").disabled).toBe(false);
 });
 
 test("starting a batch of a name kept says what the update did, under the picker's list", async () => {

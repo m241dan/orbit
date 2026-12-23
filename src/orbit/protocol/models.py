@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, get_args
 
 from pydantic import (
@@ -33,6 +33,11 @@ class WireTolerant(BaseModel):
         if not isinstance(data, dict) or not (info.context or {}).get("wire"):
             return data
         return {name: value for name, value in data.items() if name in cls.model_fields}
+
+
+def describe_validation_error(where: Sequence[str | int], message: str) -> str:
+    path = ".".join(str(part) for part in where)
+    return f"{path}: {message}" if path else message
 
 
 def message_types(union: Any) -> frozenset[str]:

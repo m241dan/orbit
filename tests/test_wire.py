@@ -166,6 +166,52 @@ def test_an_invalid_known_command_carries_its_command_id() -> None:
     assert not caught.value.unknown
 
 
+def refusal_of(payload: dict[str, Any]) -> str:
+    with pytest.raises(ProtocolError) as caught:
+        decode_command(json.dumps({"command_id": "c1", "payload": payload}))
+    return caught.value.message
+
+
+STAGES = [{"title": "Map", "goal": "Map it."}]
+
+
+def test_an_invalid_command_names_the_field_counted_from_the_command() -> None:
+    message = refusal_of({"type": "start_batch", "spec": {"stages": STAGES}})
+
+    assert message == "spec.name: Field required"
+
+
+def test_an_invalid_command_says_what_pydantic_says_of_the_value_without_echoing_it() -> None:
+    spec = {"name": "sweep", "parallel": 1.5, "stages": STAGES}
+
+    assert refusal_of({"type": "start_batch", "spec": spec}) == (
+        "spec.parallel: Input should be a valid integer, got a number with a fractional part"
+    )
+
+
+def test_each_problem_of_an_invalid_command_gets_a_line() -> None:
+    message = refusal_of({"type": "start_batch", "spec": {"parallel": 1.5}})
+
+    assert message.splitlines() == [
+        "spec.name: Field required",
+        "spec.parallel: Input should be a valid integer, got a number with a fractional part",
+    ]
+
+
+def test_a_problem_outside_the_command_keeps_its_whole_path() -> None:
+    with pytest.raises(ProtocolError) as caught:
+        decode_command('{"command_id":"c1","session":5,"payload":{"type":"run_tasks"}}')
+
+    assert caught.value.message == "session: Input should be a valid string"
+
+
+def test_a_payload_that_isnt_an_object_is_named_the_payload() -> None:
+    with pytest.raises(ProtocolError) as caught:
+        decode_command('{"command_id":"c1","payload":3}')
+
+    assert caught.value.message.startswith("payload: Input should be a valid dictionary")
+
+
 def test_an_unknown_command_type_is_marked_unknown() -> None:
     with pytest.raises(ProtocolError) as caught:
         decode_command('{"command_id":"c1","payload":{"type":"something_new"}}')

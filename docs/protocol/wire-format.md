@@ -18,6 +18,16 @@ when it could be read. `decode_event` returns `None` for an event type it doesn'
 skipped, while `decode_command` raises a `ProtocolError` marked `unknown` for a command type it
 doesn't know.
 
+For a command it knows but can't read, `decode_command`'s message says what's wrong a line per
+problem, `<field path>: <message>`, such as `spec.name: Field required` for a `StartBatch` whose
+spec has no name: the path is counted from the command's own fields, without the envelope's
+`payload` and the command type pydantic puts before them, while a problem outside the payload,
+such as `session: Input should be a valid string`, keeps its whole path. It echoes no input and
+carries no link, and the control plane sends it as the `invalid` refusal's message (see
+[Transport](transport.md)). `describe_validation_error` in `orbit.protocol.models` words each line,
+as it words a batch file's field problems for `orbit batch`. `decode_event`'s message is
+pydantic's own.
+
 Decoding is tolerant only here, from the wire: it drops fields it doesn't know, while messages
 built in-process stay strict (see [Compatibility](compatibility.md)). A frontend running
 the backend in-process, as `orbit overview` and a local `orbit-tui chat` do, passes the messages

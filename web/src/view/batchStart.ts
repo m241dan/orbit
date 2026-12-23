@@ -1,10 +1,10 @@
-import type { BatchUpdate, StartBatch } from "../protocol";
+import type { BatchSpec, BatchUpdate, StartBatch } from "../protocol";
 import {
   type BatchFileError,
+  type BatchTable,
   classifyEntry,
   parseBatchFile,
   parseReposPath,
-  type ReadSpec,
   refuse,
 } from "./batchFile";
 import { countNoun } from "./wording";
@@ -27,7 +27,7 @@ export type ChosenBatch =
   | { readonly kind: "nothing" }
   | { readonly kind: "missing"; readonly name: string }
   | { readonly kind: "refused"; readonly error: BatchFileError }
-  | { readonly kind: "ready"; readonly spec: ReadSpec };
+  | { readonly kind: "ready"; readonly spec: BatchTable };
 
 export function keepChosen(
   held: readonly ChosenFile[],
@@ -62,14 +62,14 @@ function pickBatchFile(chosen: readonly ChosenFile[]): ChosenFile | undefined {
 }
 
 function readSpec(text: string, reposText: string): ChosenBatch {
-  const spec = parseBatchFile(text, reposText);
-  if ("problems" in spec) {
-    return { kind: "refused", error: spec };
+  const read = parseBatchFile(text, reposText);
+  if (read.kind !== "read") {
+    return { kind: "refused", error: read };
   }
-  const unanchored = findUnanchored(spec.repos);
+  const unanchored = findUnanchored(read.table.repos);
   return unanchored.length > 0
     ? { kind: "refused", error: refuse(...unanchored) }
-    : { kind: "ready", spec };
+    : { kind: "ready", spec: read.table };
 }
 
 function nameFile(path: string): string {
@@ -100,9 +100,11 @@ export function wordFileError(error: BatchFileError): string {
   return error.problems.map((problem) => `error: ${problem}`).join("\n");
 }
 
-export function wordChecked(spec: ReadSpec): string {
+export function wordChecked(spec: BatchTable): string {
   const repos = countNoun(spec.repos.length, "repository", "repositories");
-  return `Batch ${spec.name}: ${repos}, ${countNoun(spec.stages.length, "stage")}.`;
+  const stages = countNoun(Array.isArray(spec.stages) ? spec.stages.length : 0, "stage");
+  const counts = `${repos}, ${stages}.`;
+  return typeof spec.name === "string" ? `Batch ${spec.name}: ${counts}` : counts;
 }
 
 export function wordUpdated(name: string, update: BatchUpdate): string {
@@ -112,6 +114,7 @@ export function wordUpdated(name: string, update: BatchUpdate): string {
   );
 }
 
-export function startCommand(spec: ReadSpec): StartBatch {
-  return { type: "start_batch", spec };
+/** The table goes unchecked: the server refuses a spec that isn't a `BatchSpec`, naming the field. */
+export function startCommand(spec: BatchTable): StartBatch {
+  return { type: "start_batch", spec: spec as unknown as BatchSpec };
 }
