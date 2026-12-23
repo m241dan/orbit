@@ -1,13 +1,14 @@
 """The CLI's help: every command, and each command's options, listed."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import typer
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 from typer.testing import CliRunner
 
 from orbit.cli import app
@@ -179,6 +180,65 @@ def test_help_shows_config_tables_in_brackets_literally(
     text = " ".join(result.output.replace("│", " ").split())
     for words in shown:
         assert words in text
+
+
+UNESCAPED_BRACKET = re.compile(r"(?<!\\)\[(?=[a-z\[])")
+"""A ``[`` that rich would read as the start of a style tag: unescaped, before a lowercase letter
+or another ``[``. ``[[skills]]`` escaped is ``[\\[skills]]``, whose first ``[`` comes before a
+backslash."""
+
+
+def find_command(command: object, path: tuple[str, ...]) -> TyperCommand | TyperGroup:
+    """The command at ``path`` below ``command``."""
+    if not path:
+        assert isinstance(command, TyperCommand | TyperGroup)
+        return command
+    assert isinstance(command, TyperGroup)
+    return find_command(command.commands[path[0]], path[1:])
+
+
+def list_unescaped_helps(path: tuple[str, ...]) -> list[str]:
+    """The command at ``path`` and each of its parameters, named, whose help leaves a config
+    table's bracket unescaped."""
+    command = find_command(typer.main.get_command(app), path)
+    helps = [
+        ("help", command.help),
+        *((f"parameter {param.name}", getattr(param, "help", None)) for param in command.params),
+    ]
+    return [
+        f"{' '.join(('orbit', *path))}: {where}"
+        for where, text in helps
+        if text is not None and UNESCAPED_BRACKET.search(text)
+    ]
+
+
+def test_no_help_text_leaves_a_config_tables_bracket_for_rich_to_drop() -> None:
+    paths = list_command_paths(typer.main.get_command(app))
+
+    assert [found for path in paths for found in list_unescaped_helps(path)] == []
+
+
+@pytest.mark.parametrize(
+    "text", ["the [server] table", "the [[skills]] entries", "as [roles.<name>]", "[bold red]"]
+)
+def test_a_bracket_before_a_lowercase_letter_or_another_bracket_counts_as_unescaped(
+    text: str,
+) -> None:
+    assert UNESCAPED_BRACKET.search(text) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the \\[server] table",
+        "the [\\[skills]] entries",
+        "orbit [OPTIONS] COMMAND",
+        "[BOLD]loud[/BOLD]",
+        "no brackets at all",
+    ],
+)
+def test_escaped_brackets_metavars_and_capitalised_markup_pass(text: str) -> None:
+    assert UNESCAPED_BRACKET.search(text) is None
 
 
 def test_python_isolated_dash_m_orbit_runs_as_orbit_whatever_the_python_variables(

@@ -69,6 +69,9 @@ tag and drops it, so help text and command docstrings escape a config table's op
 `"\\[server] host"` shows `[server] host`, and `[\\[skills]]` shows `[[skills]]`. Command docstrings
 are also read by the code reference (`docs/overview-assets/build-reference.py`), which undoes the
 escape. Messages printed outside `--help` don't go through rich and keep plain brackets.
+`tests/test_cli_help.py` walks every command and fails on any command's or parameter's help that
+leaves a `[` unescaped before a lowercase letter or another `[`, naming the command and parameter,
+so a snapshot regenerated with a dropped bracket can't pass.
 
 Property-based tests use Hypothesis, at its default example count and with no example database
 (`settings(database=None)`), so a run never replays examples an earlier one saved.
