@@ -1,6 +1,8 @@
 import ast
+import io
 import pkgutil
 import re
+import tokenize
 import tomllib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -241,6 +243,318 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
         "export function findStarted(tasks: Task[]) {\n"
     )
     assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6, 13]
+
+
+ROOT = TESTS.parent
+PYTHON_SOURCES = ("src", "tests", "benchmarks", "scripts")
+PYTHON_DIRECTIVES = (
+    "noqa",
+    "type:",
+    "pragma:",
+    "fmt:",
+    "#lizard",
+    "ruff:",
+    "mypy:",
+    "pyright:",
+    "isort:",
+)
+"""How a Python comment a tool reads begins, after its ``#``."""
+PYTHON_ENCODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
+
+
+def _is_python_directive(comment: tokenize.TokenInfo) -> bool:
+    """Whether ``comment`` is a shebang, an encoding line or a directive a tool reads."""
+    line = comment.start[0]
+    return (
+        (line == 1 and comment.string.startswith("#!"))
+        or (line <= 2 and PYTHON_ENCODING.match(comment.string) is not None)
+        or comment.string[1:].strip().startswith(PYTHON_DIRECTIVES)
+    )
+
+
+def _python_comments(source: str) -> list[int]:
+    """The lines of the Python ``source`` that carry a comment other than a tool's directive."""
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    return [
+        token.start[0]
+        for token in tokens
+        if token.type == tokenize.COMMENT and not _is_python_directive(token)
+    ]
+
+
+def _python_sources() -> list[Path]:
+    """The Python files held to carry no comments."""
+    return sorted(path for directory in PYTHON_SOURCES for path in (ROOT / directory).rglob("*.py"))
+
+
+def test_no_python_module_carries_a_comment_but_a_tool_directive() -> None:
+    commented = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for path in _python_sources()
+        for line in _python_comments(path.read_text())
+    ]
+    assert not commented, (
+        f"{', '.join(commented)} carry a comment; say it with a name, a type, a named constant, "
+        "a test or a contract's docstring, or delete it"
+    )
+
+
+def test_python_comments_are_found_but_not_tool_directives_or_strings() -> None:
+    source = (
+        "#!/usr/bin/env python\n"
+        "# -*- coding: utf-8 -*-\n"
+        "x = 1  # why\n"
+        "y = 'a very long line'  # noqa: E501\n"
+        "z = thing.attribute  # type: ignore[attr-defined]\n"
+        "if TYPE_CHECKING:  # pragma: no cover\n"
+        "    pass\n"
+        "def command(a, b, c, d, e, f):  # #lizard forgives(parameter_count): CLI\n"
+        "    return '# not a comment'\n"
+        "# a whole line\n"
+        "    # fmt: skip\n"
+        '"""# inside a docstring"""\n'
+        "#!/usr/bin/env python\n"
+    )
+    assert _python_comments(source) == [3, 10, 13]
+
+
+WEB_SCANNED_SUFFIXES = (*WEB_SUFFIXES, ".css")
+WEB_OUTPUT = frozenset(
+    {"node_modules", "coverage", "dist", ".e2e-dist", "test-results", "playwright-report"}
+)
+"""The web app's directories of packages, builds and reports, which no one writes by hand."""
+WEB_DIRECTIVES = (
+    "biome-ignore",
+    "@ts-expect-error",
+    "@ts-ignore",
+    "@vitest-environment",
+    "istanbul ignore",
+    "v8 ignore",
+    "c8 ignore",
+)
+"""How a web comment a tool reads begins, after its ``//`` or ``/*``."""
+TRIPLE_SLASH_REFERENCE = "/ <reference "
+SCRIPT_TOKEN = re.compile(
+    r"""(?P<block>/\*.*?(?:\*/|\Z))
+    |(?P<line>//[^\n]*)
+    |(?P<string>'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?)
+    |(?P<template>`)
+    |(?P<word>[\w$]+)
+    |(?P<open>\{)
+    |(?P<close>\})
+    |(?P<slash>/)
+    |(?P<space>\s+)
+    |(?P<closing>[)\]])
+    |(?P<other>.)""",
+    re.DOTALL | re.VERBOSE,
+)
+"""The tokens of TypeScript and JavaScript the comment scanner tells apart."""
+TEMPLATE_PART = re.compile(r"(?:\\.|[^`\\$]|\$(?!\{))*(?:`|\$\{|\Z)", re.DOTALL)
+"""A template literal's text up to its closing backtick or its next ``${``."""
+REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
+WORDS_BEFORE_EXPRESSION = frozenset(
+    {
+        "return",
+        "typeof",
+        "case",
+        "in",
+        "of",
+        "delete",
+        "void",
+        "throw",
+        "new",
+        "instanceof",
+        "yield",
+        "await",
+        "else",
+        "do",
+    }
+)
+"""The keywords after which a ``/`` opens a regular expression rather than divides."""
+STYLE_TOKEN = re.compile(
+    r"""(?P<block>/\*.*?(?:\*/|\Z))|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|[^/'"]+|.""",
+    re.DOTALL,
+)
+"""The tokens of CSS the comment scanner tells apart: comments, strings and the rest."""
+
+
+@dataclass(frozen=True)
+class ScriptCursor:
+    """Where the comment scanner stands in a script: its ``position``, the open braces of each
+    ``${`` it is inside in ``braces``, and whether a ``/`` there opens a regular expression in
+    ``slash_opens_regex``."""
+
+    position: int
+    braces: tuple[int, ...] = ()
+    slash_opens_regex: bool = True
+
+
+def _continue_template(source: str, position: int, braces: tuple[int, ...]) -> ScriptCursor:
+    """Where the scanner stands after a template literal's text from ``position``: past its
+    closing backtick, or inside its next ``${``."""
+    part = TEMPLATE_PART.match(source, position)
+    assert part is not None
+    opens_expression = part.group().endswith("${")
+    return ScriptCursor(
+        part.end(),
+        (*braces, 0) if opens_expression else braces,
+        slash_opens_regex=opens_expression,
+    )
+
+
+def _close_brace(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
+    """Where the scanner stands after a ``}`` ending at ``end``: back in a template's text when
+    it closes a ``${``."""
+    match cursor.braces:
+        case (*outer, 0):
+            return _continue_template(source, end, tuple(outer))
+        case (*outer, depth):
+            return ScriptCursor(end, (*outer, depth - 1), slash_opens_regex=False)
+    return ScriptCursor(end, slash_opens_regex=False)
+
+
+def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
+    """Where the scanner stands after a ``{`` ending at ``end``."""
+    match cursor.braces:
+        case (*outer, depth):
+            return ScriptCursor(end, (*outer, depth + 1))
+    return ScriptCursor(end)
+
+
+def _read_slash(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
+    """Where the scanner stands after a ``/``: past a whole regular expression when one opens
+    there, or past the division sign."""
+    regex = REGEX_LITERAL.match(source, cursor.position) if cursor.slash_opens_regex else None
+    if regex is not None:
+        return ScriptCursor(regex.end(), cursor.braces, slash_opens_regex=False)
+    return ScriptCursor(end, cursor.braces)
+
+
+def _advance(source: str, cursor: ScriptCursor, token: re.Match[str]) -> ScriptCursor:
+    """Where the scanner stands after ``token``, read at ``cursor``."""
+    end = token.end()
+    match token.lastgroup:
+        case "template":
+            return _continue_template(source, end, cursor.braces)
+        case "open":
+            return _open_brace(cursor, end)
+        case "close":
+            return _close_brace(source, cursor, end)
+        case "slash":
+            return _read_slash(source, cursor, end)
+    return ScriptCursor(end, cursor.braces, _opens_regex_after(token, cursor))
+
+
+def _opens_regex_after(token: re.Match[str], cursor: ScriptCursor) -> bool:
+    """Whether a ``/`` after ``token`` opens a regular expression."""
+    match token.lastgroup:
+        case "block" | "line" | "space":
+            return cursor.slash_opens_regex
+        case "word":
+            return token.group() in WORDS_BEFORE_EXPRESSION
+        case "other":
+            return True
+    return False
+
+
+def _script_comments(source: str) -> Iterator[re.Match[str]]:
+    """The comments of the TypeScript or JavaScript ``source``, past any shebang, with its
+    strings, template literals and regular expressions skipped."""
+    cursor = ScriptCursor(source.find("\n") + 1 if source.startswith("#!") else 0)
+    while cursor.position < len(source):
+        token = SCRIPT_TOKEN.match(source, cursor.position)
+        assert token is not None
+        if token.lastgroup in ("block", "line"):
+            yield token
+        cursor = _advance(source, cursor, token)
+
+
+def _style_comments(source: str) -> Iterator[re.Match[str]]:
+    """The comments of the CSS ``source``, with its strings skipped."""
+    return (token for token in STYLE_TOKEN.finditer(source) if token.group("block"))
+
+
+def _is_web_directive(comment: str) -> bool:
+    """Whether ``comment`` is a documentation block or a directive a tool reads."""
+    if comment.startswith("/*"):
+        return (comment.startswith("/**") and comment != "/**/") or _is_tool_directive(comment)
+    return comment[2:].startswith(TRIPLE_SLASH_REFERENCE) or _is_tool_directive(comment)
+
+
+def _is_tool_directive(comment: str) -> bool:
+    """Whether ``comment``'s text, past its ``//`` or ``/*``, begins as a tool's directive."""
+    return comment[2:].strip().startswith(WEB_DIRECTIVES)
+
+
+def _web_comments(source: str, suffix: str) -> list[int]:
+    """The lines of the web ``source``, written in the language of ``suffix``, that open a
+    comment other than a documentation block or a tool's directive."""
+    comments = _style_comments(source) if suffix == ".css" else _script_comments(source)
+    return [
+        source.count("\n", 0, comment.start()) + 1
+        for comment in comments
+        if not _is_web_directive(comment.group())
+    ]
+
+
+def _web_scanned_sources() -> list[Path]:
+    """The web app's hand-written TypeScript, JavaScript and CSS files."""
+    return sorted(
+        path
+        for path in WEB.rglob("*")
+        if path.suffix in WEB_SCANNED_SUFFIXES
+        and not WEB_OUTPUT.intersection(path.relative_to(WEB).parts)
+    )
+
+
+def test_no_web_source_carries_a_comment_but_a_doc_block_or_a_tool_directive() -> None:
+    commented = [
+        f"{path.relative_to(WEB)}:{line}"
+        for path in _web_scanned_sources()
+        for line in _web_comments(path.read_text(), path.suffix)
+    ]
+    assert not commented, (
+        f"{', '.join(commented)} carry a comment; say it with a name, a type, a named constant "
+        "or a test, or delete it"
+    )
+
+
+def test_web_comments_are_found_but_not_doc_blocks_directives_or_literals() -> None:
+    source = (
+        "#!/usr/bin/env node\n"
+        "const a = 1; // why\n"
+        "/* note */\n"
+        "/** doc */\n"
+        "// biome-ignore lint/x: reason\n"
+        '/// <reference types="vite/client" />\n'
+        'const url = "http://x";\n'
+        "const text = `a // b ${c} /* d */`;\n"
+        "const nested = `a ${`b // ${{ c: '//' }.c}`} // e`;\n"
+        r"const slashes = /\/\//g;"
+        "\n"
+        "const ratio = width / height; // after a division\n"
+        "const quoted = 'it\\'s // here';\n"
+        "/* istanbul ignore next */\n"
+        "return /[/]/.test(x);\n"
+        "const done = items.map((x) => x / 2) / 3;\n"
+        "/**/\n"
+        "/// not a reference\n"
+        "if (ok) { run(); } // after a block\n"
+        "// @ts-expect-error the old type\n"
+    )
+    assert _web_comments(source, ".ts") == [2, 3, 11, 16, 17, 18]
+
+
+def test_css_comments_are_found_but_not_inside_strings() -> None:
+    source = (
+        "/* section */\n"
+        "a { background: url('//x/*y*/'); }\n"
+        'b { content: "/* none */"; }\n'
+        "/** doc */\n"
+        "c { width: 1px; } /* trailing */\n"
+        "// not a CSS comment\n"
+    )
+    assert _web_comments(source, ".css") == [1, 5]
 
 
 def test_tracing_imports_no_orbit_package_but_the_shared_wording() -> None:

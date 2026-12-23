@@ -97,3 +97,19 @@ unless it's on `UNIT_SUFFIXED_ALLOWED`: plain numbers that cross a boundary, suc
 or an environment variable another program reads. The list is empty: `SILENT_CALL_TIMEOUT`, which the
 Claude CLI reads in milliseconds, is a timedelta converted where it crosses. An allowed entry no
 module defines any more fails too.
+
+## No comments
+
+Code explains itself, as the `code-style` skill says, so two contracts in
+`tests/test_contracts.py` keep it free of comments, each naming every `path:line` it finds. One
+reads every `.py` file under `src/`, `tests/`, `benchmarks/` and `scripts/` with `tokenize`, so
+text inside strings is never taken for a comment, and fails on a `#` comment other than a
+shebang on line 1, an encoding line, or a tool's directive: `noqa`, `type:`, `pragma:`, `fmt:`,
+`#lizard`, `ruff:`, `mypy:`, `pyright:` or `isort:`. The other reads the web app's `.ts`, `.tsx`,
+`.js`, `.mjs` and `.css` files under `web/`, outside `node_modules/` and its build and report
+directories, with a small scanner that skips strings, template literals (with their `${…}`) and
+regular expressions, and fails on a `//` comment or a `/* */` comment other than a `/** */` block,
+a `/// <reference …/>`, a shebang, or a tool's directive: `biome-ignore`, `@ts-expect-error`,
+`@ts-ignore`, `@vitest-environment`, `istanbul ignore`, `v8 ignore` or `c8 ignore`. CSS has only
+`/* */` comments. Docstrings and `/** */` blocks stay; configuration files, shell scripts,
+Containerfiles and Markdown aren't read.
