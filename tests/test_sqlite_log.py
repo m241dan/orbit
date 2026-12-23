@@ -1,5 +1,3 @@
-"""The events' log's statements, run directly on an opened database."""
-
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -20,7 +18,6 @@ WORKSPACE = "w1"
 
 @pytest.fixture
 def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
-    """A new database with the workspace ``WORKSPACE`` registered."""
     with closing(open_database(tmp_path / "orbit.db")) as opened:
         opened.execute(
             "INSERT INTO workspaces (id, path, name) VALUES (?, ?, ?)",
@@ -30,7 +27,6 @@ def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def size_of(connection: sqlite3.Connection, session_id: str = "a") -> int | None:
-    """The size the ``logs`` table holds for the session ``session_id``, if it has a row."""
     row = connection.execute(
         "SELECT size FROM logs WHERE workspace_id = ? AND session_id = ?", (WORKSPACE, session_id)
     ).fetchone()
@@ -38,7 +34,6 @@ def size_of(connection: sqlite3.Connection, session_id: str = "a") -> int | None
 
 
 def length(envelope: EventEnvelope) -> int:
-    """The bytes of ``envelope``'s JSON."""
     return len(encode(envelope).encode())
 
 
@@ -173,7 +168,6 @@ def test_logged_proposal_events_an_older_orbit_wrote_are_skipped_on_every_read(
 
 
 def traced(connection: sqlite3.Connection) -> list[str]:
-    """The statements ``connection`` runs from now on, with their parameters, as they run."""
     statements: list[str] = []
     connection.set_trace_callback(statements.append)
     return statements

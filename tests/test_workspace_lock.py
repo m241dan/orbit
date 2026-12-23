@@ -1,5 +1,3 @@
-"""The workspace lock: the first orbit to reach a repository owns it until its process ends."""
-
 import json
 import os
 import stat

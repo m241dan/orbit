@@ -1,5 +1,3 @@
-"""Spans made through the port, exported by the OpenTelemetry SDK."""
-
 import asyncio
 import logging
 import threading
@@ -52,8 +50,6 @@ def _exported(build: Build) -> dict[str, ReadableSpan]:
 
 
 class Build:
-    """Telemetry exporting to memory."""
-
     def __init__(self) -> None:
         self.exporter = InMemorySpanExporter()
         self.telemetry = _telemetry(self.exporter)
@@ -234,13 +230,11 @@ def test_a_span_started_under_a_carried_span_is_its_child_in_the_same_trace() ->
 
 
 def _ids(span: ReadableSpan) -> tuple[int, int]:
-    """The trace and span ids of ``span``."""
     assert span.context is not None
     return span.context.trace_id, span.context.span_id
 
 
 def _linked(span: ReadableSpan) -> list[tuple[int, int]]:
-    """The trace and span ids of each span ``span`` links to, in order."""
     return [(link.context.trace_id, link.context.span_id) for link in span.links]
 
 
@@ -306,8 +300,6 @@ def test_spans_carry_the_resource() -> None:
 
 
 class Failing(SpanExporter):
-    """An exporter that can't export."""
-
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         return SpanExportResult.FAILURE
 
@@ -372,8 +364,6 @@ def test_closing_waits_no_longer_than_the_flush_time(caplog: pytest.LogCaptureFi
 
 
 class Collected(MetricExporter):
-    """A metric exporter keeping the metrics' names each export has."""
-
     def __init__(self) -> None:
         super().__init__()
         self.exports: list[list[str]] = []
@@ -390,8 +380,7 @@ class Collected(MetricExporter):
     def force_flush(self, timeout_millis: float = 10_000) -> bool:
         return True
 
-    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
-        """Nothing to shut down."""
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None: ...
 
 
 class StuckMetrics(Collected):

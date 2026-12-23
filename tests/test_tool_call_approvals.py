@@ -1,7 +1,3 @@
-"""The agents' calls held for approval: numbered on from the session's mark, published as they're
-held, settled once by the user, expired after an hour with no frontend connected, withdrawn as
-their caller stops waiting, and declined as the session is left or orbit closes."""
-
 import asyncio
 from datetime import timedelta
 
@@ -36,8 +32,6 @@ def held(number: int) -> ToolCallHeld:
 
 
 class Clock:
-    """A clock that sleeping moves on, at once."""
-
     def __init__(self) -> None:
         self.now = 0.0
         self.slept: list[timedelta] = []
@@ -52,9 +46,6 @@ class Clock:
 
 
 class Holding:
-    """Approvals over a :class:`Clock`, with what they posted and how many saves they asked
-    for, and the rulings noted."""
-
     def __init__(self) -> None:
         self.clock = Clock()
         self.posted: list[Event] = []
@@ -68,11 +59,10 @@ class Holding:
         self.saves += 1
 
     def ask(self) -> asyncio.Task[ToolCallDecision]:
-        """``CALL`` asked about, in a task of its own."""
         return asyncio.ensure_future(self.approvals.ask(CALL, self.rulings.append))
 
     async def asked(self, count: int = 1) -> list[asyncio.Task[ToolCallDecision]]:
-        """``count`` calls asked about, once all are held."""
+        """Return once all ``count`` calls asked about are held."""
         tasks = [self.ask() for _ in range(count)]
         await eventually(lambda: len(self.approvals.waiting) == count, poll=0)
         return tasks

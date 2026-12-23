@@ -1,6 +1,3 @@
-"""Each session's state as connections see it: whether it's the workspace's open one, whether
-it's running, and how many connections view it."""
-
 import asyncio
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -42,7 +39,6 @@ from tests.connection_helpers import joined, received, say, until
 from tests.session_builders import saved
 
 OPEN = "session-1"
-"""The id of the session :func:`session_for` opens."""
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
 
@@ -54,8 +50,6 @@ def state(
     active: bool = True,
     activity: tuple[Activity, ...] = (),
 ) -> SessionStateChanged:
-    """The state change of ``session`` to ``state`` with ``viewers``, doing ``activity``, with
-    an empty spend by role if ``active`` and an unknown one otherwise."""
     return SessionStateChanged(
         session=session,
         active=active,
@@ -68,22 +62,18 @@ def state(
 
 
 def running(*activity: Activity) -> SessionStateChanged:
-    """The open session's state change to running ``activity``, with one viewer."""
     return state("running", activity=activity)
 
 
 def changes(events: list[Event]) -> list[SessionStateChanged]:
-    """The state changes among ``events``."""
     return [e for e in events if isinstance(e, SessionStateChanged)]
 
 
 def idle_again(event: Event) -> bool:
-    """Whether ``event`` says the open session is idle."""
     return isinstance(event, SessionStateChanged) and event.state == "idle"
 
 
 def running_now(event: Event) -> bool:
-    """Whether ``event`` says the open session is running."""
     return isinstance(event, SessionStateChanged) and event.state == "running"
 
 
@@ -92,13 +82,11 @@ def changed(event: Event) -> bool:
 
 
 async def greeted_and_counted(session: WorkspaceHost) -> list[Event]:
-    """Greet ``session`` and return its events up to the change counting its frontend."""
     await greet(session)
     return await asyncio.wait_for(until(session, changed), 5)
 
 
 def open_entry(events: list[Event]) -> tuple[SessionSummary, ...]:
-    """The sessions in the one workspace of the Catalog among ``events``."""
     [catalog] = [e for e in events if isinstance(e, Catalog)]
     [workspace] = catalog.workspaces
     return workspace.sessions
@@ -308,5 +296,4 @@ async def test_a_turn_ending_with_usage_publishes_what_the_session_spent_by_role
 
 
 def spent(event: Event) -> bool:
-    """Whether ``event`` says the open session spent anything by role."""
     return isinstance(event, SessionStateChanged) and bool(event.role_spent)

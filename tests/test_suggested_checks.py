@@ -1,7 +1,3 @@
-"""The checks the language skills suggest: each language skill points to its ``checks.md``, a
-Suggested checks table of what each check catches, its tool and command, and where it fits, and
-states no check as one that runs."""
-
 import re
 from pathlib import Path
 
@@ -25,18 +21,15 @@ LANGUAGES = ("python", "cpp")
 
 
 def skill_text(skill: str, path: str) -> str:
-    """The text of the shipped skill ``skill``'s file at ``path``."""
     return (SKILL_DIRECTORY / skill / path).read_text(encoding="utf-8")
 
 
 def table_rows(text: str) -> list[list[str]]:
-    """The cells of each row of the table in ``text`` below its header and divider."""
     rows = [line for line in text.splitlines() if line.startswith("|")][2:]
     return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows]
 
 
 def suggested(skill: str) -> dict[str, list[str]]:
-    """The rows of the shipped skill ``skill``'s Suggested checks table, by check."""
     return {row[0]: row for row in table_rows(skill_text(skill, "checks.md"))}
 
 

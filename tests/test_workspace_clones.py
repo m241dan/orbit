@@ -1,7 +1,3 @@
-"""Adding a workspace by URL: the control plane accepts it at once, has the repository cloned in
-the background, telling every connection of git's progress and any failure, then serves the
-clone, managed, as one added by its path."""
-
 import asyncio
 import logging
 
@@ -36,7 +32,6 @@ PROGRESS = WorkspaceCloning(url=URL, phase="Receiving objects", percent=50)
 
 
 async def received_until(connection: SessionConnection, kind: type[Event]) -> list[EventEnvelope]:
-    """The envelopes queued for ``connection`` up to the first of ``kind``."""
     envelopes: list[EventEnvelope] = []
 
     def arrived() -> bool:
@@ -48,7 +43,6 @@ async def received_until(connection: SessionConnection, kind: type[Event]) -> li
 
 
 async def received_served(connection: SessionConnection) -> list[EventEnvelope]:
-    """The envelopes queued for ``connection`` up to the clone's last news, once it's served."""
     envelopes: list[EventEnvelope] = []
 
     def arrived() -> bool:
@@ -63,12 +57,10 @@ async def received_served(connection: SessionConnection) -> list[EventEnvelope]:
 
 
 async def cloning(source: FakeSource) -> None:
-    """Wait until ``source`` has started cloning."""
     await eventually(lambda: source.cloning)
 
 
 async def removed(source: FakeSource) -> None:
-    """Wait until ``source`` has removed a clone."""
     await eventually(lambda: source.removed)
 
 

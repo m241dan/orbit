@@ -1,5 +1,3 @@
-"""How an agent's suggested or proposed task becomes a coder's task, or is refused."""
-
 import pytest
 
 from orbit.agent.domain.refusals import ArgumentsRefused

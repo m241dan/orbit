@@ -1,5 +1,3 @@
-"""Each workspace's habitat record, as the SQLite store and its fake keep it."""
-
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -19,7 +17,6 @@ PROVEN = datetime(2026, 12, 13, 9, 30, 15, 250, tzinfo=timezone(timedelta(hours=
 
 
 def full_record(workspace_id: str) -> HabitatRecord:
-    """A habitat record of the workspace ``workspace_id`` with every field set."""
     return HabitatRecord(
         workspace_id=workspace_id,
         source="configured",
@@ -184,7 +181,6 @@ async def test_a_habitat_saved_once_the_store_is_closed_fails_as_storage(
 
 
 def proof_of(outcome: str, output: str) -> HabitatProof:
-    """A habitat proof that came out as ``outcome``, printing ``output``."""
     return HabitatProof(
         digest="sha256:slice",
         commit="0123abcd",

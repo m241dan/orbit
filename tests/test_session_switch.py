@@ -1,6 +1,3 @@
-"""Switching sessions: listing the saved ones, opening one in place of the open session, and
-starting a new one; refused while anything runs."""
-
 import asyncio
 from typing import Any
 
@@ -100,7 +97,6 @@ def errors(events: list[Event]) -> list[tuple[str, str]]:
 async def refused(
     session: WorkspaceHost, command: ActivateSession | NewSession
 ) -> list[tuple[str, str]]:
-    """The codes and messages ``command`` is refused with, reporting no error."""
     await send(session, command)
     events = await until_marked(session)
     assert messages(ErrorOccurred, events) == []
@@ -108,7 +104,6 @@ async def refused(
 
 
 def refusals(events: list[Event]) -> list[tuple[str, str]]:
-    """The codes and messages of the refusals among ``events``."""
     return [(e.code, e.message) for e in events if isinstance(e, CommandRefused)]
 
 
@@ -144,8 +139,6 @@ LEFTOVER = "2 commits on orbit/coder not yet merged into main."
 
 
 def starting(**session: Any) -> WorkspaceHost:
-    """A session started without the list of sessions, whose coder's tree has a leftover;
-    ``session`` goes to :class:`HostParts`."""
     parts = {"store": FakeStore(), "clock": Ticks(), **session}
     host, _ = build_host(tree=FakeTree(leftovers=(LEFTOVER,)), parts=parts)
     return host
@@ -589,8 +582,6 @@ async def test_a_new_session_has_a_fresh_planner_conversation() -> None:
 
 
 async def with_a_chain_out_of_fixes(store: FakeStore, *scripts: Script) -> WorkspaceHost:
-    """A session whose task 1 failed verification until its fix, task 2, ran out of fixes,
-    whose later tasks run through agents playing ``scripts``."""
     always_fails = Steps(*[False] * 40)
     session, _ = switching(
         store,
@@ -607,7 +598,6 @@ async def with_a_chain_out_of_fixes(store: FakeStore, *scripts: Script) -> Works
 
 
 async def ran(session: WorkspaceHost, *tasks: TaskSpec) -> tuple[TaskState, ...]:
-    """The board once ``tasks`` were added and ran."""
     for task in tasks:
         await send(session, AddTask(task=task))
     await send(session, RunTasks())
@@ -643,14 +633,11 @@ async def test_a_new_session_keeps_no_fix_counts_from_the_one_before() -> None:
 
 
 def spent_live(events: list[Event]) -> Usage:
-    """What the turns ending among ``events`` cost, as the task list adds it up live."""
     finished = (e.usage for e in events if isinstance(e, TurnFinished) and e.usage is not None)
     return sum(finished, Usage())
 
 
 async def spent_on_a_removed_task(session: WorkspaceHost, launcher: ScriptedLauncher) -> Usage:
-    """What ``session`` spent, as its events showed it, on a planner turn and a task that was
-    removed once it ran."""
     launcher.planner_turns = [chats]
     launcher.planner_usages = [Usage(input_tokens=400, cost_usd=0.4, turns=1)]
     launcher.usages = [(Usage(output_tokens=100, cost_usd=1.0, turns=3),)]
@@ -746,12 +733,10 @@ async def test_tasks_orbit_added_before_a_session_was_picked_carry_over_into_it(
 
 
 def latest(store: FakeStore) -> dict[str, SessionRecord]:
-    """The record each session in ``store`` was saved as last, by its id."""
     return {record.id: record for record in store.saved}
 
 
 def drafts(store: FakeStore) -> dict[str, int]:
-    """How many drafts each session in ``store`` was saved with last, by its id."""
     return {i: sum(t.status == "draft" for t in r.tasks) for i, r in latest(store).items()}
 
 

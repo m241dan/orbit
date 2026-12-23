@@ -1,7 +1,3 @@
-"""Tasks' skills checked as the user adds and edits tasks: a task naming a skill that isn't one
-is refused, naming it and listing the skills, and changes nothing; one naming skills there are,
-or none, is taken with them."""
-
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.skills import Skill, SkillLibrary
 from orbit.protocol import (
@@ -23,20 +19,16 @@ LIBRARY = SkillLibrary(
         for name in ("python", "application", "cpp")
     }
 )
-"""The skills a session's agents can be given, listed in name order."""
 
 PYTON = "Task skills names pyton, which isn't a skill; the skills are application, cpp, python."
-"""Why a task naming the skill ``pyton`` is refused."""
 
 
 async def answer_to(session: WorkspaceHost, command: Command) -> list[Event]:
-    """The events until ``command``, sent to ``session``, is accepted or refused."""
     await send(session, command)
     return await events_until(session, answered)
 
 
 def answered(event: Event) -> bool:
-    """Whether ``event`` says a command was accepted or refused."""
     return isinstance(event, CommandAccepted | CommandRefused)
 
 

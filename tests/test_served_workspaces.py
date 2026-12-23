@@ -1,6 +1,3 @@
-"""A control plane serving many workspaces: its Catalog lists every one, each connection gets
-the events of the workspace it's attached to alone, and its commands go there."""
-
 import asyncio
 
 from orbit.agent.application.control_plane import ControlPlane
@@ -256,8 +253,6 @@ async def test_the_catalogs_agents_carry_their_roles_runtime() -> None:
 
 
 def audited_on_lite(name: str) -> WorkspaceHost:
-    """The host of the workspace ``name``, whose auditor runs on :data:`LIMITED_RUNTIME`, which
-    doesn't report its agents' usage."""
     auditor = ROLES[REVIEWER].model_copy(update={"lane": "audit", "runtime": LIMITED_RUNTIME})
     lite = ScriptedLauncher(FakeHost())
     lite.capabilities = LIMITED
@@ -267,7 +262,6 @@ def audited_on_lite(name: str) -> WorkspaceHost:
 
 
 def audited_on_claude(name: str) -> WorkspaceHost:
-    """The host of the workspace ``name``, whose auditor runs on Claude."""
     host, _ = agent_workspace(name, roles={**ROLES, "auditor": ROLES[REVIEWER]})
     return host
 
@@ -321,7 +315,6 @@ async def test_a_role_personal_only_in_a_later_workspace_isnt_listed_personal() 
 
 
 async def catalog_served(*hosts: WorkspaceHost) -> Catalog:
-    """The catalog a control plane serving ``hosts`` sends a connection saying hello."""
     plane = ControlPlane(list(hosts))
     connection = plane.connect()
     await say(connection, "hello", HELLO)
@@ -332,7 +325,6 @@ async def catalog_served(*hosts: WorkspaceHost) -> Catalog:
 
 
 def agents_by_workspace(catalog: Catalog) -> list[dict[str, AgentEntry]]:
-    """The agents of each workspace ``catalog`` lists, by name."""
     return [{agent.name: agent for agent in entry.agents} for entry in catalog.workspaces]
 
 
@@ -395,7 +387,6 @@ async def test_the_catalog_a_change_sends_carries_each_workspaces_agents() -> No
 
 
 def read_only_in(envelopes: list[EventEnvelope]) -> list[dict[str, bool]]:
-    """Which workspaces are read-only in each Catalog among ``envelopes``."""
     catalogs = [e for e in payloads(envelopes) if isinstance(e, Catalog)]
     return [{w.id: w.read_only for w in catalog.workspaces} for catalog in catalogs]
 

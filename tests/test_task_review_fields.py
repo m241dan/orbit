@@ -1,6 +1,3 @@
-"""A task's review and timing fields: what they default to, how they cross the wire, and the
-finding outcomes' names both sides share."""
-
 from datetime import UTC, datetime
 from typing import get_args
 

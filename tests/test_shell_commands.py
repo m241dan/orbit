@@ -1,6 +1,3 @@
-"""The program a shell command runs first, and the program a tool call runs, as shell tool calls'
-spans name it."""
-
 from collections.abc import Mapping
 
 import pytest

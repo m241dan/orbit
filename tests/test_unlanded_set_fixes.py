@@ -1,8 +1,3 @@
-"""Fixes for a set holding merges that end without their work merging, in a session: giving up or
-meeting a conflict queues the next fix first, counted with the hold, until the fixes run out and
-the user is asked to step in; a fix carrying on from one that failed verification ends the chain
-instead, and one that ends in error, or that the user stops, is left to run again."""
-
 import asyncio
 
 from orbit.agent.application.ports import Merge, TreeFailed
@@ -43,9 +38,7 @@ RESUMED = "Merges resumed: stress passed."
 async def held_session(
     steps: SetSteps, *scripts: Script, tree: LandingTree | None = None, fixes: int = 3
 ) -> tuple[WorkspaceHost, FakeStore, Seen]:
-    """A session whose fixes run through agents playing ``scripts``, in ``tree``, allowing
-    ``fixes`` fixes, held as stress, run by ``steps``, failed on the base, with its first fix
-    queued and the lane idle; the store it saves to, and what it publishes, gathered."""
+    """Return once stress, failed on the base, has its first fix queued and the lane is idle."""
     store = FakeStore()
     session, _, _ = session_for(
         *scripts,
@@ -65,7 +58,6 @@ async def held_session(
 
 
 def saved_fixes(store: FakeStore) -> list[int]:
-    """The fix counts of stress's hold, as each save of the holds had it."""
     return [hold.fixes for holds in store.holds_saved for hold in holds]
 
 

@@ -1,8 +1,3 @@
-"""The per-commit lens reviewers and the merge pass orbit ships: a landing queues the six lens
-tasks, whose findings, if any, the ``reviewer`` files into the review's batch; a batch of fixes
-reviewed narrowly, by Bugs, Tests and the lenses whose findings it fixes; and the reviews a
-session saved before them, cancelled as it opens."""
-
 import asyncio
 import json
 from collections.abc import Sequence
@@ -62,16 +57,13 @@ from tests.session_builders import last_of, messages, opened, saved, store_with,
 from tests.task_rows_helpers import held_fields
 
 CODE = ("src/x.py",)
-"""What each commit landed changes: code, so every lens reviews it."""
 
 LENS_TRIGGERS = tuple(f"{role.removesuffix('-reviewer')}-review" for role in LENS_REVIEWERS)
-"""The shipped lens triggers, each named for its lens, in the order they fire."""
 
 
 def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
-    """A session with the shipped roles and triggers, reviewing what lands in a tree, its tasks
-    and lenses played by ``scripts`` and its merge passes by ``reviewers``; review pauses after
-    round 1, so a batch isn't reviewed. ``options`` go to :func:`session_for`."""
+    """A session with the shipped roles and triggers; review pauses after round 1, so a batch isn't
+    reviewed."""
     defaults: dict[str, Any] = {
         "triggers": SHIPPED_TRIGGERS,
         "review_limits": ReviewLimits(rounds=1),
@@ -84,11 +76,9 @@ def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 LENSES_OFF = {
     name: SHIPPED_TRIGGERS[name].model_copy(update={"enabled": False}) for name in LENS_TRIGGERS
 }
-"""The shipped lens triggers, disabled, as a project replacing them sets them."""
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, TaskStatus]]:
-    """Each of ``tasks``' role, origin, batch and status."""
     return [(t.task.role, t.origin, t.batch, t.status) for t in tasks]
 
 
@@ -96,7 +86,6 @@ LENS_TASKS = [
     (role, name, None, "completed")
     for role, name in zip(LENS_REVIEWERS, LENS_TRIGGERS, strict=True)
 ]
-"""The six lens tasks a landing queues, as they end."""
 
 
 async def test_a_landing_queues_the_six_lens_tasks_and_nothing_else_when_they_find_nothing() -> (
@@ -113,12 +102,9 @@ async def test_a_landing_queues_the_six_lens_tasks_and_nothing_else_when_they_fi
 
 
 LONG_DIFF = "+ a changed line\n" * (DIFF_LIMIT // 10)
-"""A diff of a commit past the length a review quotes."""
 
 
 class LongDiffTree(FakeTree):
-    """A coder tree each of whose commits' messages and diffs are :data:`LONG_DIFF`."""
-
     async def show(self, commits: Sequence[str]) -> str:
         await super().show(commits)
         return LONG_DIFF
@@ -137,15 +123,12 @@ def record_brief(briefs: list[str]) -> Script:
 
 
 def find_diff_quotes(events: list[Event], store: FakeStore) -> list[str]:
-    """The boards published in ``events`` and the records saved in ``store``, as JSON, that
-    quote :data:`LONG_DIFF`."""
     boards = [e.model_dump_json() for e in events if isinstance(e, TasksChanged | Snapshot)]
     records = [json.dumps(held_fields(record)) for record in store.saved]
     return [text for text in [*boards, *records] if "a changed line" in text]
 
 
 def quotes_trimmed_diff(brief: str) -> bool:
-    """Whether ``brief``, a lens's task, quotes :data:`LONG_DIFF` trimmed, as its task's diff."""
     trimmed = f"{LONG_DIFF[:DIFF_LIMIT]}\n… (diff trimmed)\n\nWhen you have finished"
     return trimmed in brief and DIFF_HELD not in brief
 
@@ -197,8 +180,6 @@ async def test_a_lens_finding_queues_one_merge_pass_that_files_into_the_reviews_
 
 
 async def merge_prompt(tree: FakeTree, task: str) -> str:
-    """The prompt of the merge pass of the review of the commit of ``task``, landed in
-    ``tree``, whose Bugs lens reports one finding."""
     lenses = lenses_finding(bugs=("Crash on empty input", "blocking"))
     session = shipped(claims_done, *lenses, reviewers=(dismisses("F1"),), tree=tree)
     await start(session, task)
@@ -244,7 +225,6 @@ async def test_the_bugs_reviewer_may_report_a_blocking_finding_and_the_fit_revie
 
 
 def dismisses(*findings: str) -> Script:
-    """A merge pass dismissing each of ``findings``."""
 
     async def merge(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -270,8 +250,6 @@ def watching(store: FakeStore, seen: list[LaneSnapshot], script: Script) -> Scri
 
 
 def lenses_finding(**found: tuple[str, str]) -> list[Script]:
-    """The six lenses of a commit's review, in order, those named in ``found`` by their lens
-    each reporting its one finding, a title and severity, the rest nothing."""
     return [
         reports(found[lens]) if lens in found else reports()
         for lens in (role.removesuffix("-reviewer") for role in LENS_REVIEWERS)
@@ -283,7 +261,6 @@ TWO_ROUNDS = ReviewLimits(rounds=2)
 
 
 def batch_lenses(events: list[Any]) -> list[tuple[str, str, str | None, TaskStatus]]:
-    """The tasks queued after the first merge pass's, the batch's review and what followed."""
     return shown(board(events))[9:]
 
 
@@ -384,20 +361,15 @@ async def test_a_batch_at_the_last_round_is_not_reviewed_but_pauses_review() -> 
 
 
 def job(commit: str) -> ReviewJob:
-    """A review of ``commit`` on its own."""
     return ReviewJob(commits=(commit,), round=0, batch=None, reviewed=("1",))
 
 
 def review(task_id: str, status: TaskStatus) -> TaskState:
-    """Task ``task_id``, a reviewer's review orbit queued, at ``status``."""
     task = TaskSpec(prompt=f"Review commit {task_id}.", role=REVIEWER)
     return TaskState(id=task_id, task=task, status=status, origin="review", queued_as="review")
 
 
 def saved_before_lenses() -> SessionRecord:
-    """A session an orbit before the lens reviewers saved, as its upgrade left it: one of the
-    user's tasks, then reviews cancelled before they started (2), running (3) and completed (4),
-    each booked into a batch of its own; the batches of 2 and 3 still filling."""
     reviews = LaneSnapshot(
         planner=PlannerSnapshot(
             next_batch=4,

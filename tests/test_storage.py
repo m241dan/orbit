@@ -1,5 +1,3 @@
-"""The storage settings and the long text fields cut from stored events."""
-
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError

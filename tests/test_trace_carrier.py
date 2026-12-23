@@ -1,5 +1,3 @@
-"""The trace context an envelope carries, as a carrier of W3C trace headers."""
-
 from orbit.protocol import (
     CommandEnvelope,
     EventEnvelope,
@@ -14,7 +12,6 @@ TRACESTATE = "orbit=1"
 
 
 def command(traceparent: str | None = None, tracestate: str | None = None) -> CommandEnvelope:
-    """An envelope for a command with the trace context given."""
     return CommandEnvelope(
         command_id="c1",
         payload=RemoveTask(task_id="t1"),

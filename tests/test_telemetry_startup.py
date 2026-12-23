@@ -1,5 +1,3 @@
-"""Starting the telemetry the settings ask for, and what each exporter does with spans."""
-
 import json
 import logging
 import socket
@@ -117,13 +115,11 @@ def test_telemetry_configured_without_its_extra_names_the_extra(
 
 
 def _lines(directory: Path) -> list[dict[str, Any]]:
-    """The OTLP JSON requests in the span files in ``directory``, oldest first."""
     files = sorted(directory.glob("spans-*.jsonl"))
     return [json.loads(line) for path in files for line in path.read_text().splitlines()]
 
 
 def _attributes(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """OTLP JSON ``items``' attributes, by key, their values unwrapped."""
     return {item["key"]: next(iter(item["value"].values())) for item in items}
 
 
@@ -152,7 +148,6 @@ def test_the_file_exporter_writes_otlp_json_lines_with_the_resource(tmp_path: Pa
 
 
 def _metric_lines(directory: Path) -> list[str]:
-    """The lines of the metrics files in ``directory``, oldest first."""
     files = sorted(directory.glob("metrics-*.jsonl"))
     return [line for path in files for line in path.read_text().splitlines()]
 
@@ -328,7 +323,6 @@ def test_a_file_export_that_cant_be_written_logs_a_warning(
 
 
 def _metrics(name: str) -> MetricsData:
-    """Metrics holding one counter called ``name``, counted once."""
     reader = InMemoryMetricReader()
     MeterProvider(metric_readers=[reader]).get_meter("tests").create_counter(name).add(1)
     data = reader.get_metrics_data()
@@ -337,7 +331,6 @@ def _metrics(name: str) -> MetricsData:
 
 
 def _metric_names(directory: Path) -> list[str]:
-    """The name of the one metric of each line of the metrics files in ``directory``."""
     return [
         json.loads(line)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["name"]
         for line in _metric_lines(directory)
@@ -398,13 +391,11 @@ def test_a_metrics_file_export_that_cant_be_written_fails_logging_a_warning(
 
 
 def _log_lines(directory: Path) -> list[str]:
-    """The lines of the logs files in ``directory``, oldest first."""
     files = sorted(directory.glob("logs-*.jsonl"))
     return [line for path in files for line in path.read_text().splitlines()]
 
 
 def _logged(name: str) -> ReadableLogRecord:
-    """A log record called ``name``, made inside a span."""
     traced = Traced()
     with traced.telemetry.span("orbit.task"):
         traced.telemetry.record(name, {"text": "hi"})
@@ -413,7 +404,6 @@ def _logged(name: str) -> ReadableLogRecord:
 
 
 def _log_names(directory: Path) -> list[str]:
-    """The name of the one log record of each line of the logs files in ``directory``."""
     return [
         json.loads(line)["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]["eventName"]
         for line in _log_lines(directory)
@@ -552,9 +542,6 @@ def test_the_console_exporter_writes_no_log_records(
 
 @dataclass
 class Received:
-    """What a collector received: each request's path and authorization header, the spans' and
-    metrics' names, and the log records' names and bodies."""
-
     paths: list[str] = field(default_factory=list)
     authorization: list[str | None] = field(default_factory=list)
     spans: list[str] = field(default_factory=list)
@@ -562,7 +549,6 @@ class Received:
     records: list[tuple[str, str]] = field(default_factory=list)
 
     def logs(self, body: bytes) -> None:
-        """Keep the names and bodies of the log records in ``body``, an OTLP logs request."""
         request = ExportLogsServiceRequest.FromString(body)
         for resource in request.resource_logs:
             for scope in resource.scope_logs:
@@ -571,14 +557,12 @@ class Received:
                 ]
 
     def traces(self, body: bytes) -> None:
-        """Keep the names of the spans in ``body``, an OTLP traces request."""
         request = ExportTraceServiceRequest.FromString(body)
         for resource in request.resource_spans:
             for scope in resource.scope_spans:
                 self.spans += [span.name for span in scope.spans]
 
     def metric_names(self, body: bytes) -> None:
-        """Keep the names of the metrics in ``body``, an OTLP metrics request."""
         request = ExportMetricsServiceRequest.FromString(body)
         for resource in request.resource_metrics:
             for scope in resource.scope_metrics:
@@ -600,15 +584,13 @@ def _handler(received: Received) -> type[BaseHTTPRequestHandler]:
             self.send_response(200)
             self.end_headers()
 
-        def log_message(self, format: str, *args: Any) -> None:
-            """Log nothing."""
+        def log_message(self, format: str, *args: Any) -> None: ...
 
     return Collector
 
 
 @pytest.fixture
 def collector() -> Iterator[tuple[str, Received]]:
-    """A collector receiving OTLP over HTTP, its base URL, and what it received."""
     received = Received()
     server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(received))
     thread = Thread(target=server.serve_forever, daemon=True)
@@ -619,7 +601,6 @@ def collector() -> Iterator[tuple[str, Received]]:
 
 
 def _closed_port() -> int:
-    """A port nothing listens on."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port: int = probe.getsockname()[1]
@@ -784,8 +765,6 @@ def test_closing_with_an_unreachable_collector_returns_in_time_warning_of_the_dr
 
 
 class Recorded(SpanExporter):
-    """A stand-in for the gRPC span exporter, recording how it was made."""
-
     made: ClassVar[list[dict[str, Any]]] = []
 
     def __init__(self, **kwargs: Any) -> None:
@@ -796,26 +775,19 @@ class Recorded(SpanExporter):
 
 
 class RecordedLogs(LogRecordExporter):
-    """A stand-in for the gRPC log exporter, recording how it was made with the span
-    exporter's."""
-
     def __init__(self, **kwargs: Any) -> None:
         Recorded.made.append(kwargs)
 
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
         return LogRecordExportResult.SUCCESS
 
-    def shutdown(self) -> None:
-        """Nothing to shut down."""
+    def shutdown(self) -> None: ...
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         return True
 
 
 class RecordedMetrics(MetricExporter):
-    """A stand-in for the gRPC metric exporter, recording how it was made with the span
-    exporter's."""
-
     def __init__(self, **kwargs: Any) -> None:
         super().__init__()
         Recorded.made.append(kwargs)
@@ -828,8 +800,7 @@ class RecordedMetrics(MetricExporter):
     def force_flush(self, timeout_millis: float = 10_000) -> bool:
         return True
 
-    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
-        """Nothing to shut down."""
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None: ...
 
 
 def test_otlp_over_grpc_sends_lowercase_headers_to_the_endpoint_as_given(

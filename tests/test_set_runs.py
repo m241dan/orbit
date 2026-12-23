@@ -1,9 +1,3 @@
-"""The named sets' runs: each in the background, in a set-up checkout of the mirror at the base's
-latest commit, its steps each in a container from the habitat's slice, shown in the verification
-panel under its set's name and as a checker; ``set_finished`` raised as each ends, a failure's
-notice while no trigger listens, a firing while one runs folded into one more run, halts,
-cancelling, and their spans."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -58,25 +52,18 @@ SOAK = VerificationStep("Soak", ("soak",), "slow")
 SLOW = CheckSet("slow", (MUTATION, SOAK))
 FAST = CheckSet("fast", (VerificationStep("Smoke", ("smoke",), "fast"),))
 CHECKOUT = "/state/checkouts/ws/set-slow"
-"""Where a run of the set slow checks: in a checkout of the mirror of its own."""
 
 
 def images_making(checkouts: FakeCheckouts) -> StepImages:
-    """Where the runs' steps run: each in a container a fresh :class:`LocalRuntime` starts, from
-    the slice of the workspace ``ws``'s habitat proven here, a run's checkout made by
-    ``checkouts``."""
     record = prove_habitat("ws", None, ("Dockerfile",))
     site = ContainerSite(RunSite(LocalRuntime()), "ws", LOCAL_MIRROR, lambda: record, checkouts)
     return StepImages(site)
 
 
 class Runs:
-    """Runs of ``sets`` in ``tree``, their steps played by ``steps``, recording what they
-    publish and the ``set_finished`` they raise, halted while :attr:`halted` says so, a trigger
-    listening while :attr:`listens` says so, traced by ``traced`` if given, each holding a slot
-    of ``slots``, without a cap unless given, its checkout made by :attr:`checkouts`, its steps
-    running where :attr:`images` say, in containers of the proven slice unless a subclass says
-    otherwise."""
+    """Runs of ``sets`` in ``tree``, halted while :attr:`halted` says so and heard by a trigger
+    while :attr:`listens` says so, their steps in containers of the proven slice unless a subclass
+    says otherwise."""
 
     images: StepImages | None = None
 
@@ -142,7 +129,6 @@ class RefusedRuns(Runs):
 
 
 def shown(*statuses: StepStatus, title: str = "slow", output: str = "") -> VerificationChanged:
-    """The panel showing ``slow``'s steps at ``statuses``, under ``title``, with ``output``."""
     names = (MUTATION.name, SOAK.name)
     steps = tuple(StepState(name=n, status=s) for n, s in zip(names, statuses, strict=True))
     return VerificationChanged(steps=steps, title=title, output=output)
@@ -646,8 +632,6 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 
 
 def children(traced: Traced, parent: ReadableSpan) -> list[str]:
-    """The names of the steps whose spans are children of ``parent``, in the order they
-    started."""
     assert parent.context is not None
     steps = [
         span

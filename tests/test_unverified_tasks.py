@@ -1,8 +1,3 @@
-"""Tasks without verification steps: a workspace opening with no steps queues nothing and
-greets saying so, and the tasks a trigger queues run in their lanes, with no note that they
-wait; a host given no verification runs them too. (A run the user asks for without steps lands
-its task unverified, in ``test_task_runs``.)"""
-
 import asyncio
 
 from orbit.protocol import (
@@ -35,7 +30,6 @@ CODE = TaskSpec(prompt="Add a flag.")
 
 
 def notes(events: list[Event]) -> list[str]:
-    """What the notices among ``events`` say."""
     return [event.message for event in events if isinstance(event, Notice)]
 
 

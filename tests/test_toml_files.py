@@ -1,5 +1,3 @@
-"""TOML files read for their settings."""
-
 import os
 import re
 import subprocess

@@ -1,9 +1,3 @@
-"""Each agent turn in a fresh container of its own while habitats are enabled: from the image its
-role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and
-its home files, on the workspace's run network, reaching orbit through the gateway, and removed
-once the turn ends, however it ends, its memory limit held at the gate on containers' limits
-meanwhile, a turn waiting there while the limits held leave too little."""
-
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
@@ -96,16 +90,12 @@ BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
 TOOLS_IMAGE = "localhost/orbit-tools:latest"
 DIGEST = "sha256:proven"
 NONE = start_habitat(WORKSPACE, HabitatOrigin("repository", "Dockerfile", None), ())
-"""A habitat never built."""
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 CODER_BIND = BindMount(FakeTree.path, FakeTree.path, "writable")
 MIRROR_BIND = BindMount(MIRROR, MIRROR, "read-only")
 
 
 class UnstoppableRuntime(FakeBuildRuntime):
-    """A build runtime whose stops fail with :data:`STOP_FAILURE`, recording in
-    :attr:`asked_to_stop` each container it was asked to stop."""
-
     def __init__(self) -> None:
         super().__init__(stop_failure=STOP_FAILURE)
         self.asked_to_stop: list[str] = []
@@ -116,20 +106,14 @@ class UnstoppableRuntime(FakeBuildRuntime):
 
 
 STOP_FAILURE = "podman stop timed out"
-"""What a stop of :class:`UnstoppableRuntime`'s fails with."""
 
 
 async def no_uploads() -> str | None:
-    """No uploads folder."""
     return None
 
 
 @dataclass
 class Contained:
-    """A desk running turns in containers of ``runtime``, its agents played by ``launcher``,
-    their checkouts made by ``checkouts``, their states kept by ``identities``, and what it
-    published, ``events``."""
-
     desk: AgentDesk
     runtime: FakeBuildRuntime
     launcher: ScriptedLauncher
@@ -140,7 +124,6 @@ class Contained:
 
     @property
     def specs(self) -> list[ContainerSpec]:
-        """The specs of the containers started, in order."""
         return [spec for _, spec in self.runtime.started]
 
 
@@ -151,9 +134,6 @@ def make_contained(
     uploads: MakeUploads = no_uploads,
     roles: Mapping[str, Role] = ROLES,
 ) -> Contained:
-    """A desk whose agents play ``scripts``, running each turn in a container of ``runtime``,
-    a new :class:`FakeBuildRuntime` unless given, with the habitat ``record``, its mounts finding
-    the uploads folder with ``uploads``, and its ``roles``, :data:`ROLES` unless given."""
     built = runtime or FakeBuildRuntime()
     checkouts = FakeCheckouts()
     identities = FakeIdentityStates()
@@ -180,8 +160,6 @@ def make_contained(
 
 
 def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
-    """The tasks of ``contained``'s session, holding a task in ``role``, the coder's unless
-    given, and its id."""
     tasks = Tasks(TaskBoard(), contained.desk.publish)
     spec = TaskSpec(prompt="Add a flag.") if role is None else TaskSpec(prompt="Look.", role=role)
     return tasks, tasks.board.add(spec)
@@ -477,8 +455,6 @@ async def test_two_runs_of_a_task_run_in_two_containers_on_the_same_coder_checko
 
 
 async def run_again(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:
-    """How task ``task_id`` of ``tasks``' rerun through a new agent of ``desk``'s ended, in the
-    coder's checkout kept as its last run left it, as a coder's next turn runs."""
     run = AgentRun(task_id, tasks, None, desk).run
     async with place_for("worktree", desk, keep=True) as place:
         return await run(None, place.root, place=place)
@@ -498,7 +474,6 @@ async def test_a_coders_second_turn_runs_in_a_new_container_on_the_checkout_its_
 
 
 def plan_with(contained: Contained, turns: int) -> PlannerChat:
-    """The planner's chat on ``contained``'s desk, playing ``turns`` turns."""
     contained.launcher.planner_turns = [chats] * turns
     tasks = Tasks(TaskBoard(), contained.desk.publish)
     return PlannerChat(contained.desk, tasks, lambda: ())
@@ -620,7 +595,6 @@ class HeldTurns:
 
 
 def gated_memory(contained: Contained, capacity: int = 8192) -> ContainerMemory:
-    """The gate on ``contained``'s containers' limits, its runtime giving ``capacity`` MB."""
     contained.runtime.memory_capacity = convert_megabytes(capacity)
     memory = ContainerMemory(contained.runtime.find_capacity)
     contained.desk.container_memory = lambda: memory

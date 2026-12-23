@@ -1,6 +1,3 @@
-"""The repository's orbit directory, where an older orbit saved sessions, which the import
-reads."""
-
 from pathlib import Path
 
 from orbit.agent.external.repository import orbit_dir

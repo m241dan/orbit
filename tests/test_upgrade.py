@@ -1,6 +1,3 @@
-"""Opening a WebSocket to a control plane, showing a frontend's token, as the probe and the
-session both do."""
-
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,8 +17,6 @@ from tests.server_fakes import TOKEN
 
 @asynccontextmanager
 async def plane(status: int | None = None) -> AsyncIterator[tuple[str, list[str | None]]]:
-    """The URL of a control plane turning upgrades away with ``status`` if it's given, and the
-    ``Authorization`` header each upgrade showed."""
     shown: list[str | None] = []
 
     def check(connection: ServerConnection, request: Request) -> Response | None:
@@ -60,7 +55,6 @@ async def test_an_upgrade_turned_away_otherwise_makes_no_connection() -> None:
 
 
 async def rejecting(url: str, token: str, **options: Any) -> ClientConnection | None:
-    """Turns every token away, as the shared opener does on a 401."""
     raise TokenRejected()
 
 

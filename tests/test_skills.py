@@ -1,6 +1,3 @@
-"""Skills: folders of files, each opening with a SKILL.md whose front matter names and describes
-it, checked as Claude Code checks them."""
-
 import re
 
 import pytest
@@ -38,39 +35,32 @@ NEEDS_FRONT_MATTER = "needs front matter between --- lines, with name and descri
 
 
 def skill_md(name: str = "python", description: str = "Python conventions.") -> str:
-    """A SKILL.md naming and describing its skill, with a body."""
     return f"---\nname: {name}\ndescription: {description}\n---\n\n# Python\n"
 
 
 def skill_file(text: str, path: str = "SKILL.md") -> SkillFile:
-    """The package's file at ``path`` in the python skill's folder, holding ``text``."""
     return SkillFile(text=text, layer=PACKAGE, location=f"{FOLDER}/{path}")
 
 
 def project_file(text: str, path: str, folder: str = "python") -> SkillFile:
-    """The project's file at ``path`` in its folder for the skill ``folder``, holding ``text``."""
     location = f"{PROJECT}/{folder}/{path}"
     return SkillFile(text=text, layer=Layer("project", location), location=location)
 
 
 def shipped(*paths: str) -> dict[str, SkillFolder]:
-    """The package's python skill, its SKILL.md and a file at each of ``paths``."""
     files = {path: skill_file(f"Shipped {path}.\n", path) for path in paths}
     return {"python": SkillFolder(FOLDER, {"SKILL.md": skill_file(skill_md()), **files})}
 
 
 def projects(folder: str, files: dict[str, SkillFile]) -> dict[str, SkillFolder]:
-    """The project's folder for the skill ``folder``, holding ``files``."""
     return {folder: SkillFolder(f"{PROJECT}/{folder}", files)}
 
 
 def load(text: str, folder: str = "python") -> Skill:
-    """The skill in ``folder`` whose SKILL.md holds ``text``."""
     return load_skill(folder, FOLDER, {"SKILL.md": skill_file(text)})
 
 
 def refused(problem: str, location: str = SKILL_MD) -> str:
-    """The pattern of the error naming ``location`` for ``problem``, matched whole."""
     return f"^{re.escape(f'{location}: {problem}')}$"
 
 
@@ -349,7 +339,6 @@ OUTSIDE = "skills.1.paths: paths are relative to the project root and stay insid
 
 
 def library(*names: str) -> SkillLibrary:
-    """The library of a skill of each of ``names``."""
     return SkillLibrary(skills={name: load(skill_md(name=name), folder=name) for name in names})
 
 
@@ -362,12 +351,10 @@ def check(
 
 
 def mapping(*paths: str, use: tuple[str, ...] = ("python",)) -> SkillMapping:
-    """The mapping of ``paths`` to the skills ``use`` names."""
     return SkillMapping(paths=paths, use=use)
 
 
 def whole(message: str) -> str:
-    """The pattern matching ``message`` whole."""
     return f"^{re.escape(message)}$"
 
 
@@ -528,8 +515,6 @@ def test_a_tasks_skills_without_mappings_follow_the_roles_alone() -> None:
 
 
 def skill_of(name: str, *paths: str) -> Skill:
-    """The skill ``name``, with its SKILL.md and a file at each of ``paths``, in that order,
-    each holding its skill's name and its path."""
     files = {
         path: SkillFile(text=f"{name} {path}\n", layer=PACKAGE, location=f"/s/{name}/{path}")
         for path in ("SKILL.md", *paths)
@@ -590,12 +575,9 @@ READING = (
     'A line such as "Read `code-style`\'s `testing.md`." means: call read_skill with skill'
     " `code-style` and file `testing.md`."
 )
-"""The line telling an agent how to read the files its skills point it to."""
 
 
 def bodied(*names: str) -> SkillLibrary:
-    """The library of a skill of each of ``names``, each body naming its skill and ending in a
-    newline, as a SKILL.md's does."""
     return SkillLibrary(
         skills={
             name: Skill(
@@ -607,7 +589,6 @@ def bodied(*names: str) -> SkillLibrary:
 
 
 DELIVERING = bodied("code-style", "security", "python", "application", "cpp")
-"""A library of the skills delivered below."""
 
 
 def test_the_skills_section_reads_skills_then_each_body_then_where_the_mapped_ones_apply() -> None:
@@ -735,7 +716,6 @@ def test_a_tasks_first_unknown_skill_is_refused_as_unknown_listing_the_skills() 
 
 
 def described(**descriptions: str) -> SkillLibrary:
-    """The library of a skill of each name among ``descriptions``, each described as given."""
     return SkillLibrary(
         skills={
             name: Skill(name=name, description=description, body="", files={})

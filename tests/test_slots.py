@@ -1,6 +1,3 @@
-"""Slots: taken first come, first served under a cap, and a seat's hold always giving its slot
-back."""
-
 import asyncio
 
 import pytest
@@ -17,7 +14,6 @@ async def waiting(slots: Slots, group: str, member: str = "m") -> asyncio.Task[b
 
 
 def seat_of(slots: Slots, group: str, member: str = "m") -> Seat:
-    """A seat at ``slots`` for ``group``'s ``member``."""
     return Seat(lambda: slots, group, lambda: member)
 
 

@@ -1,6 +1,3 @@
-"""Steps with ``paths``: which steps a task's changes pick, how the config refuses a glob no git
-path can match, and a task's verification running only the steps its changes call for."""
-
 import asyncio
 from collections.abc import Sequence
 from typing import Any
@@ -58,7 +55,6 @@ ROOT = "/work"
 
 
 def names(steps: Sequence[VerificationStep]) -> list[str]:
-    """The names of ``steps``, in order."""
     return [step.name for step in steps]
 
 
@@ -83,7 +79,6 @@ def test_no_change_picks_only_the_steps_without_paths() -> None:
 
 
 def loaded_steps(*steps: dict[str, Any]) -> tuple[VerificationStep, ...]:
-    """The steps a config holding ``steps`` loads."""
     return load_config({"verification": {"steps": list(steps)}}, ROLES).verification.steps
 
 
@@ -141,7 +136,6 @@ class Lane:
         self.published.append(event)
 
     def add(self, fixes: str | None = None) -> str:
-        """Add a task, fixing task ``fixes`` if given; returns its id."""
         return self.tasks.board.add(TaskSpec(prompt="Do it."), fixes=fixes)
 
 
@@ -272,7 +266,6 @@ LINT = VerificationStep("Lint", ("lint",), paths=("src/**",))
 DOCS = VerificationStep("Docs", ("docs",), paths=("docs/**",))
 OTHER = VerificationStep("Other", ("other",), paths=("other/**",))
 TASK_CHANGES = ["src/a.py", "docs/x.md"]
-"""What the user's task changed: code and docs."""
 
 
 class CountedTrees:
@@ -300,7 +293,6 @@ class ChangesSinceStart(FakeChangedPaths):
 
 
 async def claims_done(call: Call) -> TurnEndReason:
-    """Fetches the task and claims it done once."""
     await call("get_task")
     await call("complete_task", summary="done")
     return "completed"
@@ -371,8 +363,6 @@ async def test_a_plain_task_touching_only_code_runs_lint_and_not_docs() -> None:
 
 
 def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
-    """Fetches the task and runs each of ``steps``, keeping the answers in ``replies``."""
-
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
         for step in steps:
@@ -385,8 +375,6 @@ def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
 async def ask_for_checks(
     changed: FakeChangedPaths, tree: object, before: object = "before"
 ) -> list[str]:
-    """The answers to a coder asking for :data:`B` then :data:`C` with its tree at ``tree``, its
-    task's having been at ``before``, and ``changed`` telling the changes."""
     replies: list[str] = []
     lane = Lane((B, C), Steps(*[True] * 9), changed, *[tree] * 9)
     script = runs_checks(B, C, replies=replies)

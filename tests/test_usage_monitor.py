@@ -1,5 +1,3 @@
-"""The usage monitor: fetches the usage limits on a schedule and publishes them."""
-
 import asyncio
 import logging
 from collections.abc import AsyncIterator
@@ -38,8 +36,6 @@ class Clock:
 
 
 class Monitored:
-    """A monitor over ``source``, with its clock and the events it publishes."""
-
     def __init__(self, source: Source) -> None:
         self.events: asyncio.Queue[Event] = asyncio.Queue()
         self.clock = Clock()
@@ -49,7 +45,6 @@ class Monitored:
         return await asyncio.wait_for(self.events.get(), 1)
 
     async def none(self) -> bool:
-        """Whether nothing is published for a moment."""
         try:
             await asyncio.wait_for(self.events.get(), 0.05)
         except TimeoutError:
@@ -236,7 +231,6 @@ async def test_close_before_start_does_nothing() -> None:
 
 
 async def usage_events(stream: AsyncIterator[Event], count: int) -> list[UsageChanged]:
-    """The next ``count`` usage events in ``stream``, skipping the others."""
     found: list[UsageChanged] = []
     while len(found) < count:
         event = await asyncio.wait_for(anext(stream), 1)
@@ -246,7 +240,6 @@ async def usage_events(stream: AsyncIterator[Event], count: int) -> list[UsageCh
 
 
 async def quiet_of_usage(stream: AsyncIterator[Event]) -> bool:
-    """Whether ``stream`` publishes no usage event for a moment."""
     try:
         while True:
             event = await asyncio.wait_for(anext(stream), 0.05)

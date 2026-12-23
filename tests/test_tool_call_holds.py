@@ -1,7 +1,3 @@
-"""Proxied calls to tools whose servers hold them for the user's approval, against a fake
-connector: held before they go upstream, run once allowed, declined, expired or withdrawn, and
-the spans that say so."""
-
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -41,8 +37,6 @@ CREATED = Reply("Created issue 'Flaky test'.")
 
 
 class Clock:
-    """A clock that sleeping moves on, at once."""
-
     def __init__(self) -> None:
         self.now = 0.0
 
@@ -55,16 +49,10 @@ class Clock:
 
 
 async def instantly(duration: timedelta) -> None:
-    """Sleep no time at all."""
     await asyncio.sleep(0)
 
 
 class Holding:
-    """A proxy of :data:`SERVERS` to a coder, through a fake connector offering :data:`TOOLS`,
-    holding calls in approvals over a :class:`Clock`, noting what's posted and tracing to
-    ``traced``; ``approving`` false, it holds them in none. Connections idle for as long as
-    ``idle`` sleeps, ten minutes unless given."""
-
     def __init__(self, approving: bool = True, idle: Sleep = sleep_for) -> None:
         self.connector = FakeConnector(TOOLS)
         self.clock = Clock()
@@ -89,12 +77,11 @@ class Holding:
         self.posted.append(event)
 
     def call(self, name: str = "github__create_issue", **arguments: Any) -> asyncio.Task[Reply]:
-        """The coder's call to ``name``, in a task of its own."""
         caller = Caller("a1", "coder", CODER, "/work/a1", NoSpan("a"))
         return asyncio.ensure_future(self.proxy.call(caller, name, arguments))
 
     async def held(self, name: str = "github__create_issue") -> asyncio.Task[Reply]:
-        """The coder's call to ``name`` with a title, once it's held."""
+        """Return once the coder's call to ``name``, with a title, is held."""
         task = self.call(name, title="Flaky test")
         await eventually(lambda: self.approvals.waiting, poll=0)
         return task

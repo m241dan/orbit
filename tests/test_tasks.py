@@ -1,6 +1,3 @@
-"""The task board as the application changes it: each change through it is published, whole or
-as the one task it changed, and acted on, but for a turn's usage."""
-
 import asyncio
 from datetime import UTC, timedelta, timezone
 
@@ -14,9 +11,6 @@ from tests.task_clocks import NOW
 
 
 def tasks_on(published: list[Event], acted: list[str] | None = None) -> Tasks:
-    """Tasks on a new board, publishing to ``published`` and noting in ``acted``, if given, each
-    change acted on."""
-
     async def publish(event: Event) -> None:
         published.append(event)
 
@@ -126,18 +120,15 @@ async def test_change_refused_by_the_board_publishes_nothing() -> None:
 
 
 def removes_missing(board: TaskBoard) -> str:
-    """Removes a task that isn't on ``board``, which the board refuses."""
     board.remove("missing")
     return "removed"
 
 
 def adds(board: TaskBoard) -> None:
-    """Adds a task to ``board``."""
     board.add(TaskSpec(prompt="a"))
 
 
-async def ignored(error: Refused) -> None:
-    """Ignores the board refusing a change."""
+async def ignored(error: Refused) -> None: ...
 
 
 async def test_change_refused_by_the_board_is_handed_to_refused_with_nothing_published() -> None:

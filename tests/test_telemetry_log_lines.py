@@ -1,5 +1,3 @@
-"""Orbit's own warning and error log lines, exported as log records."""
-
 import json
 import logging
 from collections.abc import Sequence
@@ -22,13 +20,11 @@ from tests.waiting import eventually_sync
 
 
 def _line(traced: Traced) -> ReadableLogRecord:
-    """The one ``orbit.log`` record ``traced`` exported."""
     [record] = traced.records("orbit.log")
     return record
 
 
 def _body(record: ReadableLogRecord) -> dict[str, str]:
-    """``record``'s body, parsed from its JSON."""
     body = record.log_record.body
     assert isinstance(body, str)
     parsed = json.loads(body)
@@ -37,7 +33,6 @@ def _body(record: ReadableLogRecord) -> dict[str, str]:
 
 
 def _line_handlers() -> list[logging.Handler]:
-    """The handlers on orbit's logger that export its lines."""
     return [each for each in logging.getLogger("orbit").handlers if isinstance(each, LogLines)]
 
 

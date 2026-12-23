@@ -1,6 +1,3 @@
-"""One turn at a time: a second turn refused while one runs, the slot shown busy while it does,
-and a turn's crash passed on rather than lost."""
-
 import asyncio
 import inspect
 from collections.abc import Coroutine
@@ -17,9 +14,6 @@ from tests.waiting import eventually
 
 
 class Heard:
-    """A slot's callbacks, noting in order what it tells them: ``"busy"``, ``"idle"``,
-    ``"freed"``, or the exception a turn crashed on."""
-
     def __init__(self) -> None:
         self.calls: list[str | BaseException] = []
 
@@ -90,7 +84,6 @@ LABEL: ContextVar[str] = ContextVar("label", default="unlabelled")
 
 
 def labelled(work: Coroutine[Any, Any, object]) -> asyncio.Task[object]:
-    """``work`` as a task that sees ``LABEL`` set to ``"labelled"``."""
     token = LABEL.set("labelled")
     try:
         return asyncio.create_task(work)

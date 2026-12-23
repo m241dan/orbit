@@ -1,5 +1,3 @@
-"""Tests for how a verification step's exit status and output decide how it came out."""
-
 import signal
 
 import pytest

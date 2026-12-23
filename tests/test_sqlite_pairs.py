@@ -1,6 +1,3 @@
-"""Pairs of tasks, their contracts' versions and their peer messages, as the SQLite store keeps
-them, and deleted with a workspace either side of a pair is in."""
-
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -29,8 +26,6 @@ SENT_AT = datetime(2026, 12, 18, 9, 30, tzinfo=UTC)
 def make_pair(
     pair_id: str, provider: TaskRef, consumer: TaskRef, owner: str | None = None
 ) -> TaskPair:
-    """A working pair ``pair_id`` of ``provider`` and ``consumer``, owned by the workspace
-    ``owner``, or the provider's if none is given, with the contract ``c-<pair_id>``."""
     return TaskPair(
         id=pair_id,
         owner_workspace_id=provider.workspace_id if owner is None else owner,
@@ -44,13 +39,10 @@ def make_pair(
 
 
 async def find_pairs(store: SqliteStore, workspace_id: str) -> list[TaskPair]:
-    """The pairs of the workspace ``workspace_id`` in ``store``, in any state, in the order
-    first saved."""
     return [each.pair for each in await store.find_versioned_pairs_of_workspace(workspace_id)]
 
 
 def make_contract(pair_id: str, version: int) -> Contract:
-    """The ``version`` of the pair ``pair_id``'s contract, with every part set."""
     return Contract(
         id=f"c-{pair_id}",
         pair_id=pair_id,
@@ -65,8 +57,6 @@ def make_contract(pair_id: str, version: int) -> Contract:
 
 
 def make_message(message_id: str, pair_id: str, to_task: TaskRef) -> PeerMessage:
-    """The mail ``message_id`` of the pair ``pair_id`` to ``to_task`` from the other side, sent
-    at :data:`SENT_AT`."""
     from_task = PROVIDER if to_task == CONSUMER else CONSUMER
     text = f"Message {message_id}"
     return PeerMessage(message_id, pair_id, from_task, to_task, "mail", text, SENT_AT)
@@ -270,17 +260,14 @@ async def test_purging_a_workspace_deletes_the_pairs_it_owns_or_provides_for_ano
 
 
 def read_pair(store: SqliteStore) -> Awaitable[object]:
-    """Read the pair ``p1`` from ``store``."""
     return store.load_pair("p1")
 
 
 def read_contract(store: SqliteStore) -> Awaitable[object]:
-    """Read the first version of the contract ``c-p1`` from ``store``."""
     return store.load_contract("c-p1", 1)
 
 
 def read_messages(store: SqliteStore) -> Awaitable[object]:
-    """Read the messages to ``CONSUMER`` from ``store``."""
     return store.list_unread_messages(CONSUMER)
 
 

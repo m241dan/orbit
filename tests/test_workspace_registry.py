@@ -1,6 +1,3 @@
-"""The workspace registry: finding or registering workspaces by path, taking over those whose
-repositories moved, and which are served."""
-
 import shutil
 import sqlite3
 import subprocess
@@ -20,9 +17,7 @@ from orbit.agent.external.workspace_registry import Registered, WorkspaceRegistr
 from tests.store_views import database
 
 ROOT = "a" * 40
-"""A root commit's hash."""
 REPO = f"{ROOT} git@github.com:o/r.git"
-"""The fingerprint of a repository, wherever it is."""
 
 
 def directory(tmp_path: Path, name: str) -> Path:
@@ -145,7 +140,6 @@ async def test_a_workspace_marked_managed_stays_so_when_found_again(
 
 
 async def managed(store: SqliteStore) -> list[tuple[str, int]]:
-    """The path of each workspace registered in ``store``, by path, and whether it's managed."""
 
     def listed(connection: sqlite3.Connection) -> list[tuple[str, int]]:
         rows = connection.execute("SELECT path, managed FROM workspaces ORDER BY path")
@@ -225,7 +219,6 @@ async def test_register_is_given_the_fingerprint_and_no_git_runs_on_the_database
 
 
 def fingerprinted(monkeypatch: pytest.MonkeyPatch, fingerprint: str | None) -> None:
-    """Have every repository's fingerprint be ``fingerprint``."""
     monkeypatch.setattr(workspace_registry, "workspace_fingerprint", lambda path: fingerprint)
 
 

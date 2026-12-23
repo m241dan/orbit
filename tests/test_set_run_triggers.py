@@ -1,9 +1,3 @@
-"""Named sets run from triggers in a session: a ``commits`` trigger's set after every second
-landing, in a snapshot of the base, shown under its name; a failing reporting set's notice and
-nothing else; none when it isn't configured or without a tree; cancelling a set's agent; the
-snapshot showing its panel and agent until a task takes the panel over; and a firing while halted
-run once resumed."""
-
 import asyncio
 from collections.abc import Callable
 from typing import Any
@@ -60,20 +54,16 @@ from tests.waiting import eventually
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "slow")
 SLOW = CheckSet("slow", (MUTATION,))
 SNAPSHOT = f"{CHECKOUTS}/{WORKSPACE}/set-slow"
-"""Where a set's run runs: in a checkout of the base made from the mirror, not a snapshot of the
-repository, as habitats are on (docs/verification/steps.md#in-the-habitat)."""
+"""Where a set's run runs: in a checkout of the base made from the mirror, as habitats are on
+(docs/verification/steps.md#in-the-habitat)."""
 CHECKER = RunningAgent(agent_id="set-slow", role="checker", task_id="startup")
 
 
 def with_slow(steps: Any) -> dict[str, Any]:
-    """The session options verifying with the task check Lint, with the set slow, their steps
-    played by ``steps``."""
     return {"verification": checking((LINT,), steps), "sets": (SLOW,)}
 
 
 def slow_trigger(**fields: object) -> dict[str, Trigger]:
-    """The shipped triggers, the review off, and ``slow``, running the set slow on each landed
-    coder commit, with ``fields`` over that."""
     slow = Trigger.model_validate(
         {"on": "task_landed", "checks": "slow", "when": {"role": "coder"}, **fields}
     )
@@ -82,7 +72,6 @@ def slow_trigger(**fields: object) -> dict[str, Trigger]:
 
 
 def panels(events: list[Event]) -> list[tuple[str, ...]]:
-    """The statuses of the steps of each panel shown under slow's name, in order."""
     return [
         tuple(step.status for step in event.steps)
         for event in events
@@ -91,7 +80,6 @@ def panels(events: list[Event]) -> list[tuple[str, ...]]:
 
 
 def checked(tasks: int) -> Callable[[list[Event]], bool]:
-    """What says the session settled once ``tasks`` tasks completed and slow's run ended."""
     exited = agent_exited("set-slow")
 
     def done(events: list[Event]) -> bool:
@@ -101,7 +89,6 @@ def checked(tasks: int) -> Callable[[list[Event]], bool]:
 
 
 def completed(events: list[Event], tasks: int) -> bool:
-    """Whether the last task list among ``events`` has ``tasks`` tasks, each completed."""
     boards = [event.tasks for event in events if isinstance(event, TasksChanged)]
     return bool(boards) and [state.status for state in boards[-1]] == ["completed"] * tasks
 
@@ -141,8 +128,6 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
 
 
 async def landed_with_slow(steps: Steps) -> tuple[list[Event], WorkspaceHost]:
-    """The events of a session whose one task lands, firing slow, played by ``steps``, until
-    slow's run ends, and the session."""
     session, _, _ = session_for(
         claims_done, **with_slow(steps), tree=FakeTree(), triggers=slow_trigger()
     )
@@ -211,8 +196,6 @@ def gated_snapshot() -> tuple[asyncio.Event, Any]:
 
 
 async def running_sets(session: WorkspaceHost) -> SetRuns:
-    """The session's runs of the named sets, once slow's is running, run once the session has
-    opened, its habitat detected, as a set's steps run from its slice (docs/habitats/runs.md)."""
     await counted_on(session)
     sets = sets_of(session)
     assert sets is not None

@@ -1,8 +1,3 @@
-"""Triggers firing in a session: the review trigger queues today's reviews as work lands, a
-project's triggers queue their own tasks as tasks land or finish, never on their own tasks'
-ends, each triggered task's agent starts in its trigger's tab, and each triggered task's span
-names its trigger."""
-
 import asyncio
 from typing import Any
 
@@ -33,21 +28,15 @@ from tests.agent_fakes import (
 from tests.telemetry_helpers import Traced
 
 LOOK = Trigger(on="task_landed", role=REVIEWER, prompt="Look at {commit}", when={"role": CODER})
-"""A project's trigger queuing a reviewer's look at each landed coder commit."""
 
 TIDY = Trigger(on="task_finished", role=CODER, prompt="Tidy up")
-"""A project's trigger queuing a coder's tidying up after each task that finishes."""
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
-    """Each of ``tasks``: its role, origin and title."""
     return [(t.task.role, t.origin, t.task.prompt.split("\n", 1)[0]) for t in tasks]
 
 
 async def ran(*prompts: str, reviewers: int = 0, **options: Any) -> list[TaskState]:
-    """The tasks a session, landing work in a tree and reviewing it unless ``options`` say
-    otherwise, ends with once ``prompts`` have run and everything they triggered has, with
-    ``reviewers`` reviewer agents claiming done; ``options`` go to :func:`session_for`."""
     reviewing: dict[str, Any] = {"tree": FakeTree(), "review": True}
     session, _, _ = session_for(
         *[claims_done] * 4, reviewers=[claims_done] * reviewers, **(reviewing | options)
@@ -127,14 +116,12 @@ async def test_triggered_tasks_spans_name_their_triggers() -> None:
 
 
 def named(span: ReadableSpan, attribute: str) -> str:
-    """The value of ``span``'s ``attribute``, a string."""
     value = (span.attributes or {})[attribute]
     assert isinstance(value, str)
     return value
 
 
-async def quiet(event: Event) -> None:
-    """Publishes nothing."""
+async def quiet(event: Event) -> None: ...
 
 
 async def test_a_review_lane_firing_its_agents_triggers_leaves_other_lanes_tasks_waiting() -> None:

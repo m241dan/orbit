@@ -1,6 +1,3 @@
-"""The changes to a board's task rows: taken after any change, they turn the rows saved before
-it into the board as it is, and changes still to be written merge into one."""
-
 import random
 from collections.abc import Callable
 
@@ -18,7 +15,6 @@ Operation = Callable[[TaskBoard], object]
 
 
 def three_tasks() -> TaskBoard:
-    """A board of three tasks, its changes so far taken."""
     board = TaskBoard()
     for _ in range(3):
         board.add(ONE)
@@ -27,18 +23,15 @@ def three_tasks() -> TaskBoard:
 
 
 def accept_a_draft(board: TaskBoard) -> None:
-    """Add a draft to ``board``, and accept it."""
     board.accept(board.add_draft(ONE, "planner"))
 
 
 def move_a_draft_first(board: TaskBoard) -> None:
-    """Add two drafts to ``board`` and move the second before the first."""
     first, second = (board.add_draft(ONE, "planner") for _ in range(2))
     board.move_draft(second, first, "planner")
 
 
 def remove_a_fixed_task(board: TaskBoard) -> None:
-    """Add a fix of ``board``'s first task, and remove that task."""
     board.add(ONE, fixes="1")
     board.remove("1")
 
@@ -143,7 +136,6 @@ def test_a_restored_board_removes_the_tasks_it_no_longer_has() -> None:
 
 
 Change = Callable[[TaskBoard, str], object]
-"""A change to a board, given the id of one of its tasks."""
 
 ADDING: tuple[Change, ...] = (
     lambda board, _: board.add(ONE),
@@ -156,7 +148,6 @@ CHANGING: tuple[Change, ...] = (
     lambda board, task_id: board.add_usage(task_id, Usage(turns=1)),
     lambda board, task_id: board.remove(task_id),
 )
-"""Changes to a task already on a board."""
 
 
 def change_at_random(board: TaskBoard, choose: random.Random) -> None:

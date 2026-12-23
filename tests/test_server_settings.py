@@ -1,5 +1,3 @@
-"""``[server]`` in the user's config file: where ``orbit serve`` listens."""
-
 import re
 from pathlib import Path
 

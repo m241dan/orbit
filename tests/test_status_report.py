@@ -1,5 +1,3 @@
-"""What ``orbit status`` reports of a running control plane, as text and as one JSON object."""
-
 import json
 from datetime import UTC, datetime
 

@@ -1,5 +1,3 @@
-"""The user config's ``[telemetry]``, its headers file and the environment over them."""
-
 from pathlib import Path
 
 import pytest
@@ -145,7 +143,6 @@ ENVIRON = {
     "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://logs:4318/records",
     "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "x-key=logs",
 }
-"""An environment setting every variable for each signal."""
 
 
 @pytest.mark.parametrize(
@@ -235,7 +232,6 @@ def test_a_line_that_isnt_a_header_is_refused_naming_it(line: str) -> None:
 
 
 def _headers_file(tmp_path: Path, text: str, mode: int = 0o600) -> Path:
-    """A headers file holding ``text`` with ``mode``."""
     path = tmp_path / "otel-headers"
     path.write_text(text)
     path.chmod(mode)

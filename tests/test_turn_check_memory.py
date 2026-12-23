@@ -1,8 +1,3 @@
-"""A contained turn's own check runs within its memory limit, end to end: with habitats on and the
-runner able to give containers only one container's limit, a coder's ``run_check`` and the
-verification its ``complete_task`` starts each borrow the limit its turn's container holds at
-the control plane's gate, rather than waiting forever behind it."""
-
 import asyncio
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
@@ -35,14 +30,10 @@ BOOTSTRAP_IMAGE = "localhost/orbit-bootstrap:latest"
 
 
 async def no_uploads() -> str | None:
-    """No uploads folder."""
     return None
 
 
 class CheckingCoder:
-    """A coder that fetches its task, runs Lint on its own, then claims the task done, keeping
-    in :attr:`replies` what orbit answered each call."""
-
     def __init__(self) -> None:
         self.replies: list[str] = []
 
@@ -57,10 +48,6 @@ class CheckingCoder:
 
 
 def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCoder) -> WorkspaceHost:
-    """The workspace ``w1`` with habitats on, building with ``runtime`` and running its turns,
-    played by ``coder``, and its checks, played by ``steps``, in containers of the same
-    ``runtime``, served by a control plane whose gate on containers' limits finds the runner's
-    capacity from ``runtime``."""
     slices = BootstrapSlices(runtime, ON.tools_image, {WORKSPACE_LABEL: WORKSPACE})
     session, _, _ = session_for(
         coder.play,
@@ -80,7 +67,6 @@ def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCode
 
 
 def turn_containers(runtime: FakeBuildRuntime) -> list[str]:
-    """The containers ``runtime`` started for a task's turn, in order."""
     return [container for container, spec in runtime.started if TASK_LABEL in spec.labels]
 
 

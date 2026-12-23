@@ -1,10 +1,3 @@
-"""Skills delivered in agents' instructions: an agent, a task's or a planner turn's, on any
-runtime, is launched with its role's instructions and then the skills it was given, its role's,
-its task's and the project's mapped ones, and its process's span records those skills and the
-files of them it read. An agent that proposes tasks is also told the skills it can give them, and
-the tasks it proposes carry those it names. The delivery is also tested on its own, without a
-desk."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -51,8 +44,6 @@ from tests.telemetry_helpers import Traced
 
 
 def skill(name: str) -> Skill:
-    """The skill ``name``, whose body names it, with its SKILL.md and a ``testing.md``, each
-    holding its skill's name and its path."""
     files = {
         path: SkillFile(text=f"{name}'s {path}", layer=PACKAGE, location=f"/s/{name}/{path}")
         for path in ("SKILL.md", "testing.md")
@@ -65,16 +56,13 @@ LIBRARY = SkillLibrary(
         name: skill(name) for name in ("application", "code-style", "layers", "python", "security")
     }
 )
-"""The skills a session's agents can be given."""
 
 CODE = (SkillMapping(paths=("src", "tests"), use=("python", "code-style")),)
-"""A project mapping its ``src`` and ``tests`` to ``python`` and ``code-style``."""
 
 READING = (
     'A line such as "Read `code-style`\'s `testing.md`." means: call read_skill with skill'
     " `code-style` and file `testing.md`."
 )
-"""The line telling an agent how to read the files its skills point it to."""
 
 CODER_SKILLS = (
     f"## Skills\n\n{READING}\n\n"
@@ -83,14 +71,11 @@ CODER_SKILLS = (
     "### python\n\nBe python.\n\n"
     "`python`, `code-style` apply under `src`, `tests`."
 )
-"""What a coder, with its built-in skills, is given under :data:`CODE`."""
 
 
 async def coder_launch(
     *scripts: Script, task: TaskSpec | None = None, **options: Any
 ) -> AgentLaunch:
-    """How a coder playing ``scripts``, or :func:`claims_done`, is launched for ``task``, or a
-    task naming no skills, in a session given ``options``, such as ``skill_library``."""
     session, _, launcher = session_for(*(scripts or (claims_done,)), **options)
     await asyncio.wait_for(run(session, *(() if task is None else (task,))), 5)
     await session.close()
@@ -99,10 +84,8 @@ async def coder_launch(
 
 
 CHOSEN = TaskSpec(prompt="Add a flag.", skills=("python", "application"))
-"""A coder's task naming the skills ``python`` and ``application``."""
 
 MAPPED = (SkillMapping(paths=("src", "tests"), use=("python", "layers", "code-style")),)
-"""A project mapping its ``src`` and ``tests`` to ``python``, ``layers`` and ``code-style``."""
 
 CATALOGUE = (
     "## Skills you can give tasks\n\n"
@@ -112,7 +95,6 @@ CATALOGUE = (
     "python: python.\n"
     "security: security."
 )
-"""What an agent that proposes tasks is told of the skills in :data:`LIBRARY` it can give them."""
 
 
 async def test_a_coder_is_launched_with_its_instructions_then_its_skills() -> None:
@@ -212,8 +194,6 @@ async def test_a_planner_turn_after_a_reset_carries_the_skills_its_role_has_then
 
 
 async def planner_launch(**options: Any) -> AgentLaunch:
-    """How the planner is launched for a turn in a session given ``options``, such as
-    ``skill_library``."""
     session, _, launcher = session_for(**options)
     launcher.planner_turns = [chats]
     await plan(session, "Plan.")
@@ -240,8 +220,6 @@ async def test_a_planner_in_a_session_without_skills_is_told_its_instructions_al
 
 
 async def proposing(*lists: list[str] | None) -> tuple[list[Reply], list[tuple[str, ...]]]:
-    """The planner's replies to proposing a task naming each of ``lists`` of skills, in a session
-    given :data:`LIBRARY`, and the skills of the drafts it added, in list order."""
     replies: list[Reply] = []
 
     async def proposes(call: Call) -> TurnEndReason:
@@ -291,8 +269,6 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 
 
 async def reads(call: Call) -> TurnEndReason:
-    """Reads code-style's ``testing.md`` twice, security's SKILL.md, then a file code-style
-    lacks and a skill it wasn't given, which are refused."""
     await call("get_task")
     for name, path in (
         ("code-style", "testing.md"),
@@ -379,7 +355,6 @@ async def ignored(event: Event) -> None:
 
 
 SECURITY = {"skill": "security", "file": "SKILL.md"}
-"""The arguments of a call reading security's SKILL.md."""
 
 
 async def test_a_read_from_an_agent_whose_process_isnt_traced_is_still_answered() -> None:
@@ -400,13 +375,10 @@ async def test_a_read_for_an_agent_not_yet_opened_is_still_answered() -> None:
 
 
 def delivering(process: AgentProcess | None = None) -> SkillDelivery:
-    """Delivery of :data:`LIBRARY`'s skills under :data:`MAPPED`, noting agent ``agent-1``'s reads
-    on ``process``, if there's one, and no other agent's."""
     return SkillDelivery(LIBRARY, MAPPED, {"agent-1": process}.get)
 
 
 MAPPED_TO_CODER = ("code-style", "security", "python", "layers")
-"""The skills a coder is delivered under :data:`MAPPED` for a task naming none."""
 
 
 def test_delivery_tells_an_agent_its_roles_instructions_then_its_roles_and_tasks_skills() -> None:
@@ -476,12 +448,9 @@ async def test_read_skill_refuses_a_skill_not_given_listing_those_given() -> Non
 
 
 ORBITS = (SkillMapping(paths=("src", "tests"), use=("application", "python", "layers", "orbit")),)
-"""A project mapping its ``src`` and ``tests`` as orbit's own does."""
 
 
 def orbits_delivery() -> SkillDelivery:
-    """Delivery under :data:`ORBITS` of :data:`LIBRARY`'s skills and ``orbit``, with agent
-    ``agent-1`` opened for a task naming ``python``."""
     library = SkillLibrary(skills={**LIBRARY.skills, "orbit": skill("orbit")})
     skills = SkillDelivery(library, ORBITS, lambda agent_id: None)
     skills.open("agent-1", ("python",))

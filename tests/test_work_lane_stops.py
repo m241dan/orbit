@@ -1,8 +1,3 @@
-"""The work lane's agent runs: the user's stop cancels the agent's run, even before it begins,
-ending its task as stopped by them while the lane runs again once asked, and an agent's run that
-ends by itself or at its usage limit forgets its runtime's outage, while one whose API didn't
-answer or that the user stopped leaves it."""
-
 import asyncio
 
 import pytest
@@ -22,8 +17,7 @@ OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
 
-async def quiet(event: Event) -> None:
-    """Publishes nothing."""
+async def quiet(event: Event) -> None: ...
 
 
 async def errs(call: Call) -> TurnEndReason:
@@ -45,10 +39,8 @@ class Works:
 
 
 class Lane:
-    """A work lane on a board of :attr:`tasks`, publishing to :attr:`events` through
-    :attr:`gate`, if given, noting each runtime's outage in :attr:`outages`, with Claude's API
-    not answering at first; its agents play the scripts given, each launch's turn ending with
-    the error ``errors`` gives it, if any, in a tree that merges."""
+    """Claude's API doesn't answer at first, and each launch's turn ends with the error ``errors``
+    gives it, if any."""
 
     def __init__(
         self, *scripts: Script, errors: tuple[str, ...] = (), gate: Gate | None = None
@@ -82,12 +74,10 @@ class Lane:
 
     @property
     def agents_started(self) -> list[str]:
-        """The tasks whose agents the lane started, in order."""
         return [e.task_id for e in self.events if isinstance(e, AgentStarted)]
 
     @property
     def outage_cleared(self) -> bool:
-        """Whether Claude's outage is forgotten."""
         return self.outages.of(CLAUDE) is None
 
 

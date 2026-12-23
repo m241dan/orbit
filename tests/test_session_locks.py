@@ -1,5 +1,3 @@
-"""Session locks: a lock file per session while an orbit has it open."""
-
 import asyncio
 import errno
 import fcntl
@@ -23,7 +21,6 @@ from orbit.agent.external.session_locks import SessionLocks, locked_dir
 
 
 def locks_in(directory: Path) -> SessionLocks:
-    """Another orbit's locks on the sessions in ``directory``."""
     return SessionLocks(sessions(directory))
 
 
@@ -32,7 +29,6 @@ def sessions(directory: Path) -> Path:
 
 
 def hold_and_exit(lock: Path) -> None:
-    """Run a process that takes ``lock`` as an orbit does, then ends without letting go."""
     code = (
         "import fcntl, os, sys; fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT); "
         "fcntl.flock(fd, fcntl.LOCK_EX); os.write(fd, str(os.getpid()).encode())"
@@ -42,7 +38,6 @@ def hold_and_exit(lock: Path) -> None:
 
 @contextmanager
 def directory_held(directory: Path) -> Iterator[None]:
-    """Hold the lock on ``directory`` that orbits take before touching its locks."""
     guard = os.open(directory, os.O_RDONLY)
     try:
         fcntl.flock(guard, fcntl.LOCK_EX)
@@ -52,7 +47,6 @@ def directory_held(directory: Path) -> Iterator[None]:
 
 
 def acquires_held_mid_flight(directory: Path) -> AbstractContextManager[None]:
-    """Hold the lock on the sessions in ``directory``, so an acquire there waits mid-flight."""
     return directory_held(sessions(directory))
 
 
@@ -130,10 +124,8 @@ async def test_a_lock_that_fails_after_opening_is_let_go(
 
 
 FAILURES = [(errno.ENOSPC, StorageErrorKind.DISK_FULL), (errno.EROFS, StorageErrorKind.READ_ONLY)]
-"""Operating system errors, and what orbit makes of them."""
 
 VERBS = {"release": "unlock", "remove": "delete"}
-"""What failing to let go of a lock says it couldn't do, by how it was let go of."""
 
 
 @pytest.mark.parametrize(("number", "kind"), FAILURES)
@@ -327,9 +319,9 @@ async def test_a_lock_being_taken_when_closed_is_free_once_both_finish(
 
 
 class CloseRecorder:
-    """Stands in for ``os.close``, recording the inode of each descriptor it closes (``None``
-    for one that's not open) and holding the first close in a thread whose name starts with
-    ``pause_in``, if given, until told to go on."""
+    """Stands in for ``os.close``, recording the inode of each descriptor it closes (``None`` for
+    one that's not open), and holds the first close in a thread whose name starts with ``pause_in``,
+    if given, until told to go on."""
 
     def __init__(self, pause_in: str = "") -> None:
         self.closed: list[int | None] = []
@@ -351,9 +343,8 @@ class CloseRecorder:
 
 
 def release_in_thread(locks: SessionLocks) -> threading.Thread:
-    """A started thread releasing ``abc`` from ``locks`` in a loop of its own, whose worker
-    threads, where the release lets go of the lock, are named ``releaser_N``; the loop's own
-    thread, which closes descriptors of its own as it starts, isn't."""
+    """A started thread releasing ``abc`` from ``locks``, whose worker threads, where the release
+    lets go of the lock, are named ``releaser_N``; the loop's own thread isn't."""
 
     async def release() -> None:
         pool = ThreadPoolExecutor(thread_name_prefix="releaser")
@@ -366,7 +357,6 @@ def release_in_thread(locks: SessionLocks) -> threading.Thread:
 
 
 def close_in_thread(locks: SessionLocks, errors: list[BaseException]) -> threading.Thread:
-    """A started thread named ``closer`` closing ``locks``, adding what it raises to ``errors``."""
 
     def run() -> None:
         try:

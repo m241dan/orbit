@@ -1,5 +1,3 @@
-"""The user's own config file."""
-
 import re
 from pathlib import Path
 
@@ -116,7 +114,6 @@ workspace = "snapshot"
 merge = false
 verify = false
 """
-"""A personal role whose instructions are in a file under the config directory."""
 
 
 def test_a_personal_roles_instructions_file_is_read_from_the_config_directory(

@@ -1,7 +1,3 @@
-"""Running jobs side by side: up to a number at once, picking again as one ends or on being woken,
-a failure that escapes one raised once the others have stopped, and every one stopped when the run
-is."""
-
 import asyncio
 
 import pytest

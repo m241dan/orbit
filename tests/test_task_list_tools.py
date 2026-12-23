@@ -1,5 +1,3 @@
-"""The task-list tools: what agents whose role grants them read of their session's task list."""
-
 from collections.abc import Callable
 from typing import Any
 
@@ -32,13 +30,10 @@ from tests.task_clocks import NOW
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
-    """Stops at agent ``agent_id``'s first TurnFinished."""
     return lambda event: isinstance(event, TurnFinished) and event.agent_id == agent_id
 
 
 def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
-    """A turn making each call in ``made``, noting what it hears in ``heard``."""
-
     async def turn(call: Call) -> TurnEndReason:
         for tool, arguments in made:
             heard.append(await call(tool, **arguments))
@@ -48,7 +43,6 @@ def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
 
 
 def board_with_three() -> TaskBoard:
-    """A board holding a draft, a running task and a completed one, ids 1 to 3."""
     board = TaskBoard()
     board.add_draft(TaskSpec(prompt="Draft it\n\nThe draft's body."), PLANNER)
     running = board.add(TaskSpec(prompt="Run it\n\nThe running body."))

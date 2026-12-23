@@ -1,5 +1,3 @@
-"""The flush wait reaching the OpenTelemetry SDK's providers and readers in milliseconds."""
-
 import importlib
 from collections.abc import Callable
 from datetime import timedelta
@@ -19,7 +17,6 @@ from orbit.telemetry.exporters import started
 from orbit.telemetry.otel import convert_to_millis
 
 Timeouts = list[tuple[str, float | None]]
-"""Each SDK call given a timeout, by what it was, and the milliseconds it was given."""
 
 
 @pytest.fixture
@@ -101,13 +98,11 @@ def test_a_duration_is_given_in_whole_milliseconds(duration: timedelta, millisec
 
 
 def _http_timeout(exporter: Any) -> float:
-    """The seconds an OTLP/HTTP ``exporter`` waits on a request, kept on its client."""
     timeout: float = exporter._client._timeout
     return timeout
 
 
 def _grpc_timeout(exporter: Any) -> float:
-    """The seconds an OTLP/gRPC ``exporter`` waits on a request, kept on itself."""
     timeout: float = exporter._timeout
     return timeout
 

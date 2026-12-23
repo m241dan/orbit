@@ -1,5 +1,3 @@
-"""A task's title: its prompt's first line that isn't blank, stripped."""
-
 import pytest
 
 from orbit.protocol import extract_title

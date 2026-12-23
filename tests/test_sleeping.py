@@ -1,5 +1,3 @@
-"""Sleeping: the event loop's sleep waits out a length of time given as a timedelta."""
-
 import asyncio
 from datetime import timedelta
 

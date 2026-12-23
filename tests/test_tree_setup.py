@@ -1,7 +1,3 @@
-"""Setups of the coder's checkout and of copies: each run as the step ``setup`` in a container from
-the habitat's slice with the tree mounted writable, the checkout's holding a check run's slot and
-run again when it's killed, and a workspace's host having its agents' tree run them so."""
-
 import asyncio
 from dataclasses import dataclass, field
 
@@ -34,10 +30,6 @@ TREE = "/state/checkouts/w1/coder"
 
 @dataclass
 class Trees:
-    """Where trees are set up: in containers ``runtime`` starts from the habitat ``record``
-    holds, if any, their steps played by ``steps``, holding a slot of the one in ``slots``, the
-    ``events`` published recorded."""
-
     steps: PlacedSteps = field(default_factory=PlacedSteps)
     record: HabitatRecord | None = field(
         default_factory=lambda: prove_habitat("w1", None, ("Dockerfile",))

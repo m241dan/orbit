@@ -1,7 +1,3 @@
-"""Stray processes: each launch carries the tag its desk makes, and an agent's turn takes a
-baseline of its container's processes at its first call to orbit, against which a later scan
-finds strays."""
-
 import asyncio
 import sys
 from pathlib import Path
@@ -32,22 +28,17 @@ RUNTIME = frozenset({ProcessIdentity(pid=10, start_ticks=1)})
 """The runtime and its MCP servers, up by the agent's first ``get_task``."""
 
 BUILD = ProcessIdentity(pid=11, start_ticks=2)
-"""A process the agent started and left running."""
 
 
-async def ignore(event: Event) -> None:
-    """Publish ``event`` nowhere."""
+async def ignore(event: Event) -> None: ...
 
 
 class Unanswered:
-    """A run that answers no call."""
-
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         raise AssertionError(f"{tool} wasn't expected")
 
 
 async def asks_twice(call: Call) -> TurnEndReason:
-    """Fetches the task twice, then claims it done."""
     await call("get_task")
     await call("get_task")
     await call("complete_task", summary="done")
@@ -55,8 +46,6 @@ async def asks_twice(call: Call) -> TurnEndReason:
 
 
 async def finished_run(**options: Any) -> AgentRun:
-    """A coder's run, finished, whose one turn ran in the container ``local-1`` and whose agent
-    fetches its task twice; ``options`` go to :class:`Agents`."""
     desk, _ = build_desk(ignore, asks_twice, **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
@@ -66,7 +55,6 @@ async def finished_run(**options: Any) -> AgentRun:
 
 
 async def check_after_run(*scans: ProcessScan) -> ProcessCheck:
-    """What a finished run makes of its turn's processes, scanned as ``scans`` say."""
     agent_run = await finished_run(container_scanner=FakeContainerScanner(*scans))
     return await agent_run._run_window.check_processes()
 
@@ -142,7 +130,6 @@ async def test_without_a_scanner_the_processes_are_unknown() -> None:
 
 
 async def never_asks(call: Call) -> TurnEndReason:
-    """Exits without fetching its task."""
     return "completed"
 
 
@@ -156,7 +143,6 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
 
 
 async def reports_then_finishes(call: Call) -> TurnEndReason:
-    """Reports progress, fetches its task, then claims it done."""
     await call("report_progress", note="reading")
     await call("get_task")
     await call("complete_task", summary="done")
@@ -164,8 +150,6 @@ async def reports_then_finishes(call: Call) -> TurnEndReason:
 
 
 async def contained_run(**options: Any) -> AgentRun:
-    """A coder's run, finished, whose one turn ran in the container ``local-1`` and whose agent
-    reports progress before fetching its task; ``options`` go to :class:`Agents`."""
     desk, _ = build_desk(ignore, reports_then_finishes, new_process_tag=lambda: "tag-1", **options)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))

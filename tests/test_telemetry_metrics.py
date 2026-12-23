@@ -1,5 +1,3 @@
-"""The metrics recorded as spans end, read through an in-memory metric reader."""
-
 from typing import Any
 
 import pytest
@@ -25,14 +23,11 @@ from orbit.tracing import AttributeKey, CommandOutcomeValue, SpanName
 from tests.telemetry_helpers import Traced
 
 START = 1_000_000_000_000
-"""When each span starts, in nanoseconds."""
 
 Point = tuple[dict[str, Any], float]
-"""A metric's point: its attributes and its value, a histogram's the sum of its one record."""
 
 
 def _value(point: DataPointT) -> float:
-    """``point``'s value: a number's own, or the sum of a histogram's one record."""
     if isinstance(point, NumberDataPoint):
         return point.value
     assert isinstance(point, HistogramDataPoint) and point.count == 1
@@ -40,13 +35,10 @@ def _value(point: DataPointT) -> float:
 
 
 def _point(point: DataPointT) -> Point:
-    """``point``'s attributes and value."""
     return dict(point.attributes or {}), _value(point)
 
 
 class Recorded:
-    """Spans ended through a tracer that records metrics from them, read in memory."""
-
     def __init__(self) -> None:
         self.reader = InMemoryMetricReader()
         meters = MeterProvider(metric_readers=[self.reader])
@@ -56,13 +48,11 @@ class Recorded:
         self._tracer = provider.get_tracer("tests")
 
     def end(self, name: str, attributes: Attributes = None, seconds: float = 1.0) -> Span:
-        """The span called ``name`` with ``attributes``, ended ``seconds`` after it started."""
         span = self._tracer.start_span(name, attributes=attributes, start_time=START)
         span.end(end_time=START + int(seconds * 1e9))
         return span
 
     def metrics(self) -> list[Metric]:
-        """Every metric recorded."""
         data = self.reader.get_metrics_data()
         if data is None:
             return []
@@ -70,12 +60,10 @@ class Recorded:
         return [metric for scope in scopes for metric in scope.metrics]
 
     def metric(self, name: str) -> Metric:
-        """The metric called ``name``."""
         [metric] = [metric for metric in self.metrics() if metric.name == name]
         return metric
 
     def points(self, name: str) -> list[Point]:
-        """The points of the metric called ``name``, none if it has none."""
         metrics = [metric for metric in self.metrics() if metric.name == name]
         return [_point(point) for metric in metrics for point in metric.data.data_points]
 
@@ -351,7 +339,6 @@ def test_a_tool_call_span_without_its_times_counts_the_call_but_no_duration(
 
 
 def _every_metric(recorded: Recorded) -> dict[str, Span]:
-    """The span ended for each metric's name, ending spans that record each metric once."""
     usage = {"gen_ai.usage.input_tokens": 10, "orbit.cost.usd": 0.1, "orbit.cost.credits": 0.2}
     task = recorded.end("orbit.task", usage)
     step = recorded.end("orbit.verify.step")
@@ -387,7 +374,6 @@ METRIC_NAMES = [
     "orbit.tool.call.duration",
     "orbit.decisions",
 ]
-"""The name of each metric recorded from spans."""
 
 
 @pytest.mark.parametrize(
@@ -513,13 +499,11 @@ def test_telemetry_records_metrics_from_its_spans_describing_its_resource() -> N
 
 
 def _exemplar_ids(traced: Traced, name: str) -> list[tuple[int | None, int | None]]:
-    """The trace and span id of each exemplar on the points of the metric called ``name``."""
     points = [point for metric in _metrics(traced, name) for point in metric.data.data_points]
     return [(exemplar.trace_id, exemplar.span_id) for p in points for exemplar in p.exemplars]
 
 
 def _metrics(traced: Traced, name: str) -> list[Metric]:
-    """The metrics called ``name`` that ``traced`` collects now."""
     data = traced.metrics.get_metrics_data()
     assert data is not None
     scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
@@ -527,7 +511,6 @@ def _metrics(traced: Traced, name: str) -> list[Metric]:
 
 
 def _ids(span: ReadableSpan) -> tuple[int | None, int | None]:
-    """``span``'s trace and span id."""
     assert span.context is not None
     return span.context.trace_id, span.context.span_id
 

@@ -1,6 +1,3 @@
-"""The transport's ``Authorization: Bearer`` header, written and read, and the loopback rules
-both sides share."""
-
 import pytest
 
 from orbit.protocol import bearer_header, bearer_token

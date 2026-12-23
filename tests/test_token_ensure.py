@@ -1,6 +1,3 @@
-"""``orbit token ensure``: the token file made when there's none, an existing one kept, the token
-never shown."""
-
 import stat
 from pathlib import Path
 

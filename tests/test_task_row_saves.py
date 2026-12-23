@@ -1,7 +1,3 @@
-"""Saving a session's tasks in the SQLite store, each in a row of its own: a change to one task
-writes that task's row alone, a task taken off loses its row, a failed save's changes are written
-by the retry, and a session saved before tasks had rows reopens with every task."""
-
 from pathlib import Path
 
 from orbit.agent.application.keeper import Contents, NewSessions, SessionKeeper
@@ -31,13 +27,11 @@ def contents_of(board: TaskBoard) -> Contents:
 
 
 def keeper_of(store: OwnView, halt: FakeHalt | None = None, new_id: str = "s1") -> SessionKeeper:
-    """A keeper saving a new session ``new_id`` in ``store``, its failures told to ``halt``."""
     new_sessions = NewSessions(Ticks(), lambda: new_id)
     return SessionKeeper(store, Published(), halt or FakeHalt(), new_sessions)
 
 
 async def saved_board(store: OwnView, count: int) -> tuple[SessionKeeper, TaskBoard]:
-    """A keeper, and the board of ``count`` tasks it saved in ``store``."""
     keeper, board = keeper_of(store), TaskBoard()
     for _ in range(count):
         board.add(SPEC)
@@ -64,7 +58,6 @@ def written(state: Path) -> list[str]:
 
 
 def task_ids(state: Path) -> list[str]:
-    """The ids of the session ``s1``'s task rows, in run order."""
     with database(state) as connection:
         rows = connection.execute(
             "SELECT task_id FROM session_tasks WHERE session_id = 's1' ORDER BY position"
@@ -217,7 +210,6 @@ async def test_a_failed_save_leaves_the_session_as_last_saved(
 
 
 def with_tasks(count: int) -> SessionRecord:
-    """The session ``s1`` holding ``count`` tasks."""
     board = TaskBoard()
     for _ in range(count):
         board.add(SPEC)

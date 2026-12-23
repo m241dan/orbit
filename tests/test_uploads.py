@@ -1,6 +1,3 @@
-"""Tests for the rules of the files messages carry: their stored names, the note naming them and
-the refusals only the control plane gives."""
-
 import base64
 from datetime import date
 
@@ -26,7 +23,6 @@ DAY = date(2026, 12, 10)
 
 
 def attach(name: str, data: bytes) -> Attachment:
-    """An attachment of ``name`` carrying ``data`` in base64."""
     return Attachment(name=name, media_type="text/plain", content=base64.b64encode(data).decode())
 
 

@@ -1,5 +1,3 @@
-"""Commented-out TOML lines, as orbit's reference configs write each setting."""
-
 from pathlib import Path
 
 import pytest

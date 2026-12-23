@@ -1,6 +1,3 @@
-"""The SQLite store as the usage ledger: each finished turn's row, and the totals per workspace
-and in all."""
-
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,8 +14,6 @@ TODAY = datetime(2026, 10, 22, tzinfo=timezone(timedelta(hours=2)))
 
 
 def row(view: OwnView, usage: Usage, at: datetime, session: str = "abc") -> UsageRow:
-    """A coder's turn in the session ``session`` of ``view``'s workspace that cost ``usage``,
-    finishing ``at``."""
     return UsageRow(view.workspace_id, session, "coder", "opus", usage, at)
 
 

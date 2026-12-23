@@ -1,7 +1,3 @@
-"""Triggers in the configuration: the package's, a project's overrides and its own, their checks
-at load, the user config's refusal of them, and super_review_every as an alias for the super
-review's every."""
-
 from typing import Any
 
 import pytest
@@ -29,13 +25,10 @@ PATH = "/src/app/.orbit/config.toml"
 PROJECT = Layer("project", PATH)
 NIGHTLY = {"on": "task_finished", "role": "coder", "prompt": "Tidy up"}
 ROLE_NAMES = ", ".join(BUILT_IN_ROLE_NAMES)
-"""The built-in roles' names, as a refusal lists them."""
 LENS_TRIGGERS = tuple(
     f"{lens}-review" for lens in ("fit", "bugs", "tests", "logic", "security", "performance")
 )
-"""The shipped lens review triggers, in order."""
 LENSES_OFF = {name: {"enabled": False} for name in LENS_TRIGGERS}
-"""A project's triggers table disabling the shipped lens reviews."""
 REVIEWS = {
     "on": "task_landed",
     "role": "reviewer",
@@ -45,19 +38,14 @@ REVIEWS = {
 
 
 def layered(data: dict[str, Any]) -> LayeredConfig:
-    """The configuration a project file at :data:`PATH` holding ``data`` makes over the
-    package's roles and triggers, with the layers its fields came from."""
     return load_layered(data, Package(ROLES, SHIPPED), path=PATH)
 
 
 def loaded(data: dict[str, Any]) -> OrbitConfig:
-    """The configuration a project file holding ``data`` makes over the package's roles and
-    triggers."""
     return layered(data).config
 
 
 def refusal(triggers: dict[str, Any], **data: Any) -> str:
-    """Why a project file setting ``triggers`` and ``data`` is refused."""
     with pytest.raises(ConfigError) as raised:
         loaded({"triggers": triggers, **data})
     return str(raised.value)

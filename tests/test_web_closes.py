@@ -1,5 +1,3 @@
-"""The web app's close codes, in ``web/src/link/closes.ts``, are ``orbit.web.closes``' own."""
-
 import re
 from pathlib import Path
 
@@ -11,12 +9,10 @@ _EXPORTED_CODE = re.compile(r"^export const (\w+) = (\d+);$", re.MULTILINE)
 
 
 def parse_codes(text: str) -> dict[str, int]:
-    """The codes ``text``, a ``closes.ts``, exports, by name."""
     return {name: int(value) for name, value in _EXPORTED_CODE.findall(text)}
 
 
 def python_codes() -> dict[str, int]:
-    """The close codes ``orbit.web.closes`` defines, by name."""
     return {
         name: value
         for name, value in vars(closes).items()

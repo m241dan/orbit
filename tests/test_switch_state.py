@@ -1,6 +1,3 @@
-"""Switching sessions is refused exactly while the open session's published state is running,
-whatever runs in it."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -41,7 +38,6 @@ from tests.agent_fakes import (
 from tests.server_fakes import TASK
 
 OPEN = "session-1"
-"""The id of the session :func:`session_for` opens."""
 
 
 RUNNING = Stop("running", lambda e: isinstance(e, SessionStateChanged) and e.state == "running")
@@ -53,16 +49,13 @@ the event at which that activity is the one in progress."""
 
 
 class Watch:
-    """The events reaching ``session``'s frontend, those ``seen`` so far, and the open
-    session's state as last published among them."""
-
     def __init__(self, session: WorkspaceHost) -> None:
         self._stream = frontend(session).events()
         self.seen: list[Event] = []
         self.state: SessionState | None = None
 
     async def until(self, done: Callable[[Event], bool]) -> Event:
-        """The first event from here on that's ``done``."""
+        """The first event from here on that's ``done``, waiting at most ten seconds for each."""
         while True:
             event = (await asyncio.wait_for(anext(self._stream), 10)).payload
             self.seen.append(event)
@@ -108,7 +101,6 @@ async def planning(store: FakeStore, gate: asyncio.Event) -> tuple[WorkspaceHost
 
 
 def saved_earlier() -> FakeStore:
-    """A store holding the saved session ``earlier``."""
     store = FakeStore()
     when = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
     store.saved.append(SessionRecord(id="earlier", name="Earlier", created=when, last_active=when))
@@ -116,7 +108,6 @@ def saved_earlier() -> FakeStore:
 
 
 async def activating(session: WorkspaceHost, watch: Watch, command_id: str) -> Event:
-    """The answer to activating the saved session ``earlier`` as ``command_id``."""
     command = ActivateSession(session="earlier")
     await frontend(session).send(CommandEnvelope(command_id=command_id, payload=command))
     return await watch.until(

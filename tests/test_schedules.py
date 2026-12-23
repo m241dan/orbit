@@ -1,8 +1,3 @@
-"""Schedules: an open workspace's ``schedule`` triggers fire once on opening for the times they
-came due while it was closed, a trigger first seen not at all, then each as its time comes, on a
-clock the test moves; the time each last fired is kept in the store, a failing read reported and
-a failing save halting the session until retried; closing stops them."""
-
 import asyncio
 from datetime import UTC, datetime, timedelta
 
@@ -19,14 +14,12 @@ NIGHTLY = {"nightly": "0 3 * * *"}
 
 
 def day(hour: int, days: int = 0) -> datetime:
-    """``hour`` o'clock, ``days`` after Tuesday morning's day."""
     return datetime(2026, 3, 3, hour, tzinfo=UTC) + timedelta(days=days)
 
 
 class Scheduled:
-    """Schedules over ``store``, a new :class:`FakeStore` unless given, on a clock standing at
-    ``now``, recording each firing, as the triggers fired with the time they fired at, and what
-    they published."""
+    """Schedules on a clock standing at ``now``, recording each firing with the time it fired at,
+    and what they published."""
 
     def __init__(self, now: datetime = TUESDAY_MORNING, store: FakeStore | None = None) -> None:
         self.store = FakeStore() if store is None else store
@@ -51,7 +44,6 @@ class Scheduled:
 
 
 def kept(fired: dict[str, datetime]) -> FakeStore:
-    """A store keeping ``fired`` as the times the triggers last fired."""
     store = FakeStore()
     store.fired = dict(fired)
     return store

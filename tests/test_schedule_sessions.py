@@ -1,9 +1,3 @@
-"""``schedule`` triggers in a session: opening fires once, after the ``session_started``
-triggers, each that came due since it last fired, however often, a trigger first seen not at
-all; then each fires at its time, queuing its role's task or running its set; each workspace
-open runs its own schedules, and closing one stops them. A read-only orbit fires none until it
-takes the repository over, then opens them as an owner would."""
-
 import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -41,29 +35,21 @@ A_WEEK_AGO = TUESDAY_MORNING - timedelta(days=7)
 HELLO = Trigger(
     on="session_started", role=CODER, prompt="Say hello", when={"verification": "missing"}
 )
-"""A project's trigger queuing a coder's hello as a workspace opens without task checks."""
 
 TIDY = Trigger(on="schedule", cron="0 3 * * *", role=CODER, prompt="Tidy up after {trigger}")
-"""A project's trigger queuing a coder's tidying at 3 every night."""
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "mutation")
 NIGHTLY_MUTATION = Trigger(on="schedule", cron="0 3 * * *", checks="mutation")
-"""A project's trigger running the set mutation at 3 every night."""
 
 
 def opened(
     clock: FakeScheduleClock, store: FakeStore, **triggers: Trigger
 ) -> tuple[WorkspaceHost, FakeStore]:
-    """A session opening a workspace in a tree without task checks, keeping its sessions and
-    schedules in ``store``, its schedules on ``clock``, with the shipped triggers and
-    ``triggers``."""
     session = scheduled(clock, store, triggers={**TRIGGERS, **triggers})
     return session, store
 
 
 def scheduled(clock: FakeScheduleClock, store: FakeStore, **options: Any) -> WorkspaceHost:
-    """A session opening a workspace in a tree, keeping its sessions and schedules in
-    ``store``, its schedules on ``clock``; ``options`` go to :func:`session_for`."""
     session, _, _ = session_for(
         tree=FakeTree(),
         opens_session=True,
@@ -75,10 +61,6 @@ def scheduled(clock: FakeScheduleClock, store: FakeStore, **options: Any) -> Wor
 
 
 async def read_only(clock: FakeScheduleClock, store: FakeStore, **options: Any) -> WorkspaceHost:
-    """A session opening a workspace in a tree read-only, as another orbit owns the repository,
-    with the shipped triggers and :data:`TIDY`, keeping its sessions and schedules in ``store``,
-    its schedules on ``clock``, once it's offered the repository; ``options`` go to
-    :func:`session_for`."""
     session = scheduled(
         clock,
         store,
@@ -111,19 +93,16 @@ class BlockedRecovery:
 
 
 def kept(fired: dict[str, datetime]) -> FakeStore:
-    """A store keeping ``fired`` as the times the triggers last fired."""
     store = FakeStore()
     store.fired = dict(fired)
     return store
 
 
 def shown(session: WorkspaceHost) -> list[tuple[str, str]]:
-    """Each task on ``session``'s board: its origin and prompt."""
     return [(state.origin, state.task.prompt) for state in board_of(session).tasks]
 
 
 def tasks_counted(count: int) -> Any:
-    """Stops once the board holds ``count`` tasks."""
     return lambda event: isinstance(event, TasksChanged) and len(event.tasks) == count
 
 

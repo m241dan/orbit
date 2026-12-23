@@ -1,6 +1,3 @@
-"""Each turn an agent finishes with usage is recorded with its workspace, session, role and
-model, in the background."""
-
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
 from orbit.agent.domain.usage_totals import UsageRow
 from orbit.protocol import (
@@ -32,12 +29,10 @@ PLANNER_USAGE = Usage(input_tokens=400, cache_creation_input_tokens=9, cost_usd=
 
 
 def recorded(row: UsageRow) -> tuple[str, str, str, str | None, Usage]:
-    """What ``row`` says but its time."""
     return row.workspace_id, row.session_id, row.role, row.model, row.usage
 
 
 async def coder_and_planner_turns(session: WorkspaceHost) -> None:
-    """Run a task on ``sonnet`` and a planner turn in ``session``."""
     task = TaskSpec(prompt="Look.", settings=Settings(model="sonnet", tool_access="off"))
     await send(session, AddTask(task=task))
     await send(session, RunTasks())

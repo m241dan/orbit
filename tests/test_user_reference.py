@@ -1,7 +1,3 @@
-"""The user reference config: every setting the user's own ``config.toml`` can change, commented
-out at its default with what it does, and examples of the tables it may add, generated from
-orbit's models and committed to the package."""
-
 import re
 import runpy
 import sys
@@ -54,40 +50,32 @@ HELPER_INSTRUCTIONS = "Help with whatever is asked."
 
 
 def lines() -> list[str]:
-    """The reference's lines."""
     return REFERENCE.splitlines()
 
 
 def table(header: str) -> list[str]:
-    """The lines of the block holding the commented-out ``header``."""
     return next(
         block.splitlines() for block in REFERENCE.split("\n\n") if header in block.splitlines()
     )
 
 
 def uncommented(text: str) -> str:
-    """``text`` with one leading ``# `` stripped from each key line: each table header, and
-    each key with its value."""
     return "\n".join(
         line.removeprefix("# ") if KEY_LINE.match(line) else line for line in text.splitlines()
     )
 
 
 def named(line: str) -> str | None:
-    """The key ``line`` gives a value or says is unset, if it's one that does."""
     match = NAMED_KEY.match(line)
     return match[1] if match else None
 
 
 def description(model: type[BaseModel], key: str) -> str:
-    """``model``'s description of its field ``key``."""
     return model.model_fields[key].description or ""
 
 
 @pytest.fixture
 def config_dir(tmp_path: Path) -> Path:
-    """A config directory whose ``config.toml`` is the reference with every key line
-    uncommented, beside the instructions file its personal role names."""
     (tmp_path / "roles").mkdir()
     (tmp_path / "roles" / "helper.md").write_text(HELPER_INSTRUCTIONS, encoding="utf-8")
     (tmp_path / USER_CONFIG_FILE).write_text(uncommented(REFERENCE), encoding="utf-8")

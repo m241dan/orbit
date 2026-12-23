@@ -1,5 +1,3 @@
-"""Counting what telemetry produced and exported, and warning of what it dropped on closing."""
-
 import logging
 import threading
 from collections.abc import Sequence
@@ -26,33 +24,25 @@ RESOURCE = Resource.create({"service.name": "orbit-tests"})
 
 
 def _log_record() -> ReadableLogRecord:
-    """A log record with nothing in it."""
     return ReadableLogRecord(LogRecord(), RESOURCE)
 
 
 class FailingSpans(SpanExporter):
-    """A span exporter that can't export."""
-
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         return SpanExportResult.FAILURE
 
 
 class FailingLogs(LogRecordExporter):
-    """A log exporter that can't export."""
-
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
         return LogRecordExportResult.FAILURE
 
-    def shutdown(self) -> None:
-        """Nothing to shut down."""
+    def shutdown(self) -> None: ...
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         return True
 
 
 class SucceedingLogs(FailingLogs):
-    """A log exporter whose every export succeeds."""
-
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
         return LogRecordExportResult.SUCCESS
 

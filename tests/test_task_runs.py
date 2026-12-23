@@ -1,5 +1,3 @@
-"""How a session runs its task list, now that every task runs through an agent."""
-
 import asyncio
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -108,7 +106,6 @@ GATEWAY_AND_TASK_STARTS = 2
 
 
 async def idle(session: WorkspaceHost) -> list[Event]:
-    """The session's events until it next goes idle."""
     events: list[Event] = []
     async for event in payloads(session):
         events.append(event)
@@ -118,7 +115,6 @@ async def idle(session: WorkspaceHost) -> list[Event]:
 
 
 def untimed(state: TaskState) -> TaskState:
-    """``state`` without the times it started and ended at, and its verification did."""
     return state.model_copy(
         update={
             "started_at": None,
@@ -130,14 +126,12 @@ def untimed(state: TaskState) -> TaskState:
 
 
 def untimed_change(events: list[Event], state: TaskState) -> TaskChanged:
-    """The first of ``events`` that changes a task to ``state``, whatever its times."""
     return next(
         event for event in events if isinstance(event, TaskChanged) and untimed(event.task) == state
     )
 
 
 def timed_changes(events: list[Event]) -> list[TaskState]:
-    """The tasks ``events`` change one at a time, in order."""
     return [event.task for event in events if isinstance(event, TaskChanged)]
 
 
@@ -160,8 +154,6 @@ async def test_each_task_gets_its_own_agent_with_its_settings() -> None:
 
 
 async def launched_effort(own: Effort | None, role: Effort | None) -> Effort | None:
-    """The effort a coder's task setting ``own`` launches with, its role's effort being
-    ``role``."""
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"effort": role})}
     session, _, launcher = session_for(claims_done, roles=roles)
     await asyncio.wait_for(run(session, TaskSpec(prompt="a", settings=Settings(effort=own))), 5)
@@ -190,8 +182,6 @@ async def test_running_again_runs_only_tasks_that_did_not_finish() -> None:
 
 
 async def skip_the_snapshot_and_the_note_of_no_steps(stream: AsyncIterator[Event]) -> None:
-    """Read past the first two events of ``stream``: the snapshot, and the note that there are
-    no steps."""
     await anext(stream)
     await anext(stream)
 
@@ -332,7 +322,6 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
 
 
 def untimed_event(event: Event) -> Event:
-    """``event``, with the tasks it changes untimed."""
     match event:
         case TaskChanged(task=task):
             return TaskChanged(task=untimed(task))
@@ -406,7 +395,6 @@ async def test_a_fallback_fix_is_shown_before_the_failed_task_ends() -> None:
 
 
 def first_board(events: list[Event], shows: Callable[[tuple[TaskState, ...]], bool]) -> int:
-    """How many boards were published before the first that ``shows`` what's wanted."""
     boards = [e.tasks for e in events if isinstance(e, TasksChanged)]
     return next(i for i, tasks in enumerate(boards) if shows(tasks))
 
@@ -466,7 +454,6 @@ def file_step(path: Path, name: str) -> VerificationStep:
 
 
 def tree_at(path: Path) -> FakeTree:
-    """A coder tree at ``path``, a directory that exists, where real steps can run."""
     tree = FakeTree()
     tree.path = str(path)
     return tree

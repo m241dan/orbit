@@ -1,6 +1,3 @@
-"""Usage limits and API outages: telling that an agent hit one, and when a run it stopped
-starts again."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -33,11 +30,9 @@ from orbit.protocol import UsageChanged, UsageLimit
 NOW = datetime(2026, 10, 21, 15, 30, tzinfo=UTC)
 WAITS = LimitWaits(retry=timedelta(minutes=15), grace=timedelta(minutes=1))
 FAKE = "fake"
-"""A runtime other than Claude."""
 
 
 def used(*limits: tuple[float, datetime | None]) -> UsageChanged:
-    """Usage with a limit per ``(percent, resets_at)`` given."""
     return UsageChanged(
         limits=tuple(
             UsageLimit(label=f"Limit {n}", percent=percent, resets_at=resets_at)
@@ -92,8 +87,6 @@ def test_the_waits_default_to_fifteen_minutes_and_one_of_grace() -> None:
 def stop(
     kind: FailureKind, runtime: str = CLAUDE, resets_at: datetime | None = None
 ) -> RuntimeStop:
-    """A run stopped by a failure of ``kind`` on ``runtime``, resetting at ``resets_at`` if
-    given."""
     return RuntimeStop(runtime, Failure(kind, resets_at), runtime)
 
 

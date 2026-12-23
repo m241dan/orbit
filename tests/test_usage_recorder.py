@@ -1,5 +1,3 @@
-"""Recording each finished turn's usage in the background, halting the session when it can't."""
-
 from datetime import timedelta
 
 from orbit.agent.application.ports import LaunchPlan
@@ -30,14 +28,11 @@ async def unpublished(event: Event) -> None:
 
 
 def recorder_for(ledger: FakeLedger) -> tuple[UsageRecorder, FakeHalt, Ticks]:
-    """A recorder over ``ledger``, telling a halt of its failures, timed by a :class:`Ticks`."""
     halt, clock = FakeHalt(), Ticks()
     return UsageRecorder(ledger, halt, unpublished, clock), halt, clock
 
 
 def row_at(minutes: int) -> UsageRow:
-    """The row of a turn of :data:`LAUNCH`'s agent that cost :data:`USAGE`, ``minutes`` after
-    :data:`START`."""
     return UsageRow(
         "w",
         "s",

@@ -1,5 +1,3 @@
-"""The JSON wire encoding: every message round-trips, decoding tolerates what it doesn't know."""
-
 import json
 from typing import Any, get_args
 
@@ -28,7 +26,6 @@ from tests.protocol_examples import EXAMPLES
 
 
 def members(union: Any) -> set[type]:
-    """The message types of the discriminated ``union``."""
     return set(get_args(get_args(union)[0]))
 
 
@@ -199,7 +196,6 @@ NESTED_FIELDS = {"snapshot": "transcript", "history_page": "events"}
 
 
 def example_of(kind: str) -> EventEnvelope:
-    """The example event envelope whose payload is of type ``kind``."""
     return next(
         example
         for example in EXAMPLES
@@ -208,7 +204,6 @@ def example_of(kind: str) -> EventEnvelope:
 
 
 def with_nested(kind: str, nested: dict[str, Any]) -> tuple[EventEnvelope, dict[str, Any]]:
-    """The ``kind`` example and its JSON data with ``nested`` added to the envelopes it holds."""
     example = example_of(kind)
     data = example.model_dump(mode="json")
     data["payload"][NESTED_FIELDS[kind]].insert(0, nested)
@@ -260,7 +255,6 @@ def test_decode_event_refuses_nested_envelopes_that_arent_a_list(kind: str) -> N
 
 
 def decoded_payload(kind: str, envelopes: list[dict[str, Any]]) -> Snapshot | HistoryPage:
-    """The ``kind`` example's payload, decoded with ``envelopes`` as the ones it holds."""
     data = example_of(kind).model_dump(mode="json")
     data["payload"][NESTED_FIELDS[kind]] = envelopes
     decoded = decode_event(json.dumps(data))

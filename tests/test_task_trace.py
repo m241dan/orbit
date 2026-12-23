@@ -1,6 +1,3 @@
-"""Each task's ``orbit.task`` span: its identity, what its run cost and how it ended, with its
-wait for a coder and its run as children, exported through the OpenTelemetry SDK."""
-
 import asyncio
 import logging
 from collections.abc import Mapping
@@ -77,7 +74,6 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
 
 
 def step_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
-    """The attributes of ``span``'s verification step events, in order."""
     return [dict(e.attributes or {}) for e in span.events if e.name == "orbit.verify.step"]
 
 
@@ -90,7 +86,6 @@ gives_up_contradicting = partial(gives_up, reason="The task contradicts the code
 
 
 async def claims_twice(call: Call) -> TurnEndReason:
-    """Claims the task done, then again once told it failed."""
     await call("get_task")
     await call("complete_task", summary="done")
     await call("complete_task", summary="fixed")
@@ -517,8 +512,7 @@ def test_a_task_removed_as_it_ends_has_no_ending() -> None:
 
 
 def started_task(runtime: str | None, model: str | None, *, fix: bool) -> Mapping[str, Any]:
-    """The attributes a task's span starts with, on ``runtime`` and ``model`` if known, of a
-    task that fixes another if ``fix``, as the task leaves the board before it ends."""
+    """The attributes a task's span starts with, as the task leaves the board before it ends."""
     traced = Traced()
     board = TaskBoard()
     first = board.add(TaskSpec(prompt="Add a flag\n\nIn detail."))

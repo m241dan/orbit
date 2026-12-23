@@ -1,5 +1,3 @@
-"""The task list as the list_tasks and read_task tools give it: pages of lines, and one task."""
-
 import pytest
 
 from orbit.agent.domain.board import (
@@ -16,8 +14,6 @@ from orbit.protocol import PLANNER_ORIGIN, REVIEWER, TaskSpec, TaskState, TaskSt
 def task(
     task_id: int, status: TaskStatus = "pending", reason: str = "", reason_detail: str = ""
 ) -> TaskState:
-    """Task ``task_id``, titled ``Task <id>``, in ``status``, ended for ``reason``, in full
-    ``reason_detail``."""
     return TaskState(
         id=str(task_id),
         task=TaskSpec(prompt=f"Task {task_id}\n\nDo it."),
@@ -28,7 +24,6 @@ def task(
 
 
 def finished(first: int, count: int) -> list[TaskState]:
-    """``count`` finished tasks from id ``first`` on, every third unverified."""
     return [
         task(task_id, "unverified" if task_id % 3 == 0 else "completed")
         for task_id in range(first, first + count)
@@ -36,7 +31,6 @@ def finished(first: int, count: int) -> list[TaskState]:
 
 
 def ids(page: str) -> list[str]:
-    """The ids of the tasks ``page`` lists, in its order."""
     return [line.split(" · ")[0] for line in page.splitlines() if " · " in line]
 
 
@@ -80,7 +74,6 @@ def test_with_none_finished_page_one_lists_every_task_in_run_order_without_a_foo
 
 
 def board_of_47() -> list[TaskState]:
-    """45 finished tasks, ids 1 to 45 in run order, with two unfinished among them."""
     return [*finished(1, 20), task(100), *finished(21, 25), task(101, "draft")]
 
 

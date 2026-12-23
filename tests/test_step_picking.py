@@ -1,6 +1,3 @@
-"""The Domain rules for which steps verify a task: whether its changed paths are needed, when
-they can be told, and the steps a task's changes and fix state pick, with how that classifies."""
-
 from collections.abc import Sequence
 
 import pytest

@@ -1,5 +1,3 @@
-"""``orbit token rotate``: a new token in the token file, never shown."""
-
 import logging
 import stat
 from pathlib import Path

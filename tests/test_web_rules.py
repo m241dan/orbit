@@ -1,7 +1,3 @@
-"""The web relay's rules: the ``Host`` and ``Origin`` it answers, the files request paths name and
-how they're sent, what each request gets, and closing the browser after
-the upstream closed or when none could be opened."""
-
 import re
 
 import pytest

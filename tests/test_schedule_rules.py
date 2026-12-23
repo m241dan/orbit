@@ -1,7 +1,3 @@
-"""The rules of ``schedule`` triggers: ``cron`` checked with the event, when a cron expression
-comes due, read in a time zone daylight saving moves, which triggers fire as a workspace opens
-and as their times come, and how long to wait for the next."""
-
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -32,27 +28,22 @@ NEW_YORK = ZoneInfo("America/New_York")
 
 MONDAY_EVENING = datetime(2026, 3, 2, 22, tzinfo=UTC)
 TUESDAY_MORNING = datetime(2026, 3, 3, 8, tzinfo=UTC)
-"""Monday 22:00 and Tuesday 08:00, a night apart."""
 
 NIGHTLY = "0 3 * * *"
 NOON = "0 12 * * *"
 
 
 def at(hour: int, minute: int = 0, day: int = 3) -> datetime:
-    """``hour``:``minute`` on ``day`` March 2026, in UTC."""
     return datetime(2026, 3, day, hour, minute, tzinfo=UTC)
 
 
 def nightly(**fields: object) -> Trigger:
-    """A trigger running the mutation set at 3 every night, with ``fields`` over that."""
     return Trigger.model_validate(
         {"on": "schedule", "checks": "mutation", "cron": NIGHTLY, **fields}
     )
 
 
 def problems(trigger: Trigger) -> str:
-    """Why ``trigger``, named ``nightly``, is refused, with the coder its only role and the
-    mutation set its only set."""
     with pytest.raises(ConfigError) as raised:
         check_triggers({"nightly": trigger}, ("coder",), ("mutation",))
     return str(raised.value)

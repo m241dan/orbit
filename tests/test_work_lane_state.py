@@ -1,6 +1,3 @@
-"""The work lane's state for each task: landed work reaches review however the run ends, and
-nothing a task leaves behind outlives it or its session."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 
@@ -45,12 +42,10 @@ OTHERS_SLOT = ("other", "s")
 
 
 def completed(event: Event) -> bool:
-    """Whether ``event`` publishes a board with a task completed."""
     return isinstance(event, TasksChanged) and any(t.status == "completed" for t in event.tasks)
 
 
-async def quiet(event: Event) -> None:
-    """Publishes nothing."""
+async def quiet(event: Event) -> None: ...
 
 
 def lane_for(
@@ -59,8 +54,6 @@ def lane_for(
     *scripts: Script,
     tree: FakeTree | None = None,
 ) -> tuple[WorkLane, Hearing]:
-    """A work lane on ``tasks`` in ``tree``, or one that merges, whose agents play ``scripts``,
-    publishing with ``publish``, beside a review lane that hears."""
     desk = desk_for(publish, *scripts, tree=tree or FakeTree())
     review = Hearing(desk, tasks)
     return WorkLane(desk, tasks, stepless(tasks), beside_for(desk, tasks, review=review)), review
@@ -69,9 +62,6 @@ def lane_for(
 def queueing_lane_for(
     tasks: Tasks, *scripts: Script, tree: FakeTree | None = None
 ) -> tuple[WorkLane, ReviewLane]:
-    """A work lane on ``tasks`` in ``tree``, or one that merges, whose agents play ``scripts``,
-    publishing nothing, beside a review lane that queues the reviews due but, read-only, runs
-    none."""
     desk = desk_for(quiet, *scripts, tree=tree or FakeTree())
     hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     review = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
@@ -79,9 +69,8 @@ def queueing_lane_for(
 
 
 def removing_once_finished(board: TaskBoard, task_id: str) -> Changed:
-    """A save, as the host's, during which task ``task_id`` is taken off ``board`` once it has
-    finished, as a RemoveTask that arrives while the save is awaited is: the task is published
-    as finished before the save, and a finished task isn't active."""
+    """A save during which task ``task_id`` is taken off ``board`` once it has finished, as a
+    RemoveTask that arrives while the save is awaited is."""
 
     async def save() -> None:
         state = board.find(task_id)
@@ -201,8 +190,6 @@ async def test_a_task_removed_once_it_ended_without_landing_does_not_stop_the_la
 
 
 class Recording:
-    """Publishing that keeps every event."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 
@@ -380,8 +367,8 @@ class NotingStart:
 async def waiting_lane_for(
     publish: Callable[[Event], Awaitable[None]], tasks: Tasks, *scripts: Script
 ) -> tuple[WorkLane, CoderSlots]:
-    """A work lane on ``tasks``, whose agents play ``scripts``, publishing with ``publish``,
-    seated at a single coder's slot that another workspace holds: its runs wait in line."""
+    """A work lane seated at a single coder's slot that another workspace holds: its runs wait in
+    line."""
     slots = CoderSlots(1)
     await slots.acquire(*OTHERS_SLOT)
     coders = CoderSeat(lambda: slots, "ws", lambda: "s1")

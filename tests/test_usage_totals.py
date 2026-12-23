@@ -1,6 +1,3 @@
-"""Adding up what turns cost: today's and lifetime totals, with the spend recorded only in
-sessions' records."""
-
 from orbit.agent.domain.usage_totals import SpendTotals, counted, earlier_spend, usage_totals
 from orbit.protocol import Usage
 

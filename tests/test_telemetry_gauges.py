@@ -1,5 +1,3 @@
-"""Live gauges over OpenTelemetry's observable gauges, read as an in-memory reader collects."""
-
 import logging
 from collections.abc import Iterable
 
@@ -11,19 +9,15 @@ from orbit.telemetry.gauges import OtelGauges
 from orbit.tracing import Attributes, Gauges, Reading
 
 Point = tuple[dict[str, object], float]
-"""A gauge's point: its attributes and its value."""
 
 
 class Collected:
-    """Gauges registered with a meter whose metrics an in-memory reader collects."""
-
     def __init__(self) -> None:
         self.reader = InMemoryMetricReader()
         meters = MeterProvider(metric_readers=[self.reader])
         self.gauges: Gauges = OtelGauges(meters.get_meter("orbit"))
 
     def collect(self) -> dict[str, Metric]:
-        """Every gauge as collected now, by name; none when no gauge reported a value."""
         data = self.reader.get_metrics_data()
         resources = data.resource_metrics if data is not None else []
         scopes = [scope for resource in resources for scope in resource.scope_metrics]
@@ -31,7 +25,6 @@ class Collected:
 
 
 def points(metric: Metric) -> list[Point]:
-    """The points of the gauge ``metric``."""
     assert isinstance(metric.data, Gauge)
     return [_point(point) for point in metric.data.data_points]
 
@@ -60,7 +53,6 @@ def collected() -> Collected:
 
 
 def warnings_of(caplog: pytest.LogCaptureFixture) -> list[str]:
-    """The warnings the gauges logged."""
     return [r.getMessage() for r in caplog.records if r.name == "orbit.telemetry.gauges"]
 
 

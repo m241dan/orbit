@@ -1,6 +1,3 @@
-"""When the work lane runs: the user's runs, a review's wake and a hold; and without verification
-steps, every task runs as it would with them."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
@@ -105,21 +102,15 @@ HALTED_MESSAGE = "The session is halted."
 
 @dataclass
 class Halt:
-    """Whether the session is halted, as a test sets it."""
-
     on: bool = False
 
     def check(self) -> None:
-        """Refuse, as the halt does, while on."""
         if self.on:
             raise Refused(STORAGE_FAILED, HALTED_MESSAGE)
 
 
 @dataclass
 class Lane:
-    """Work turns over a ``work`` lane and a board, with the events they posted, what their
-    pause was each time they told it changed."""
-
     turns: WorkTurns
     work: StopsCounted
     tasks: Tasks
@@ -136,7 +127,6 @@ VERIFICATIONS: dict[VerificationState, Checking] = {
     "configured": verified(Steps()),
     "missing": checking((), Steps()),
 }
-"""A session's verification, as ``session_started`` says it is."""
 
 
 def lane_parts(
@@ -146,9 +136,7 @@ def lane_parts(
     halt: Halt | None = None,
     pause: LimitPause | None = None,
 ) -> WorkParts:
-    """The parts of work turns whose agents all hang, verified as ``verification`` says, in a
-    session halted as ``halt`` says, timing a run the usage limit stopped with ``pause``, firing
-    the shipped triggers."""
+    """The parts of work turns whose agents all hang."""
 
     async def publish(event: Event) -> None:
         posted.append(event)
@@ -185,7 +173,6 @@ async def lane() -> AsyncIterator[Lane]:
 
 @pytest.fixture
 async def unset() -> AsyncIterator[Lane]:
-    """Work turns whose verification has no steps."""
     async for missing in lane_verified("missing"):
         yield missing
 
@@ -203,13 +190,11 @@ async def turn_ended(lane: Lane) -> None:
 
 
 async def held(lane: Lane) -> None:
-    """Run a task, then hold the lane and wait for the run to end, leaving a task waiting."""
     await stopped(lane)
     await add(lane)
 
 
 async def stopped(lane: Lane) -> None:
-    """Run a task, then hold the lane and wait for the run to end."""
     await add(lane)
     await lane.turns.run_tasks()
     lane.turns.hold()
@@ -485,7 +470,6 @@ async def test_a_run_for_the_user_limited_again_starts_again_at_the_new_reset(
 
 
 LIMIT_PAUSE = Paused(START + timedelta(minutes=15), PAUSED_FOR_USAGE_LIMIT, CLAUDE)
-"""The pause of a run the usage limit stopped at :data:`START`, with no reset known."""
 
 
 async def test_a_run_the_usage_limit_stopped_is_paused_for_it_until_it_starts_again(

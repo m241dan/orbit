@@ -1,6 +1,3 @@
-"""The open session's states telling when it's idle: whenever it's checked with nothing running
-and no work waiting on a merge hold, so the auto depth can wake the planner."""
-
 from orbit.agent.application.connection import Connections
 from orbit.agent.application.session_state import SessionStates, StateParts
 from orbit.agent.domain.activity import Activity
@@ -10,8 +7,6 @@ from orbit.agent.domain.role_spend import RoleSpend
 def states(
     activity: list[Activity], waiting: list[tuple[str, ...]], idles: list[str]
 ) -> SessionStates:
-    """The states of session ``s1``, its activity and work waiting the last of ``activity`` and
-    ``waiting``, noting each idle told in ``idles``."""
     parts = StateParts(
         lambda: "s1",
         lambda: activity[-1],

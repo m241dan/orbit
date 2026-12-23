@@ -1,5 +1,3 @@
-"""When a task and its verification started and ended, as its status changes."""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -11,7 +9,6 @@ T0, T1, T2, T3, T4, T5, T6 = (datetime(2026, 12, 1, hour, tzinfo=UTC) for hour i
 
 
 def task(status: TaskStatus, **times: datetime) -> TaskState:
-    """A task at ``status`` with ``times``."""
     return TaskState(id="1", task=TaskSpec(prompt="one"), status=status).model_copy(update=times)
 
 

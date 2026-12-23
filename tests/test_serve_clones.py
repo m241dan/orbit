@@ -1,6 +1,3 @@
-"""A server cloning the repositories frontends add by URL, with git itself, into its clone
-directory, then serving each clone, flagged served and managed."""
-
 import asyncio
 import shutil
 import sqlite3
@@ -30,7 +27,6 @@ from tests.waiting import eventually
 
 
 async def served(connection: SessionConnection) -> list[Event]:
-    """What's queued for ``connection`` up to a clone's last news, once it's served."""
     events: list[Event] = []
 
     def arrived() -> bool:
@@ -42,7 +38,6 @@ async def served(connection: SessionConnection) -> list[Event]:
 
 
 def last_catalog(events: list[Event]) -> Catalog:
-    """The last of ``events`` that's a ``Catalog``."""
     return [event for event in events if isinstance(event, Catalog)][-1]
 
 

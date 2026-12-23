@@ -1,5 +1,3 @@
-"""Log records made through the port, exported by the OpenTelemetry SDK."""
-
 import json
 import logging
 from collections.abc import Sequence
@@ -24,13 +22,11 @@ KB = 1024
 
 
 def _record(traced: Traced, name: str = "orbit.event") -> ReadableLogRecord:
-    """The one record called ``name`` ``traced`` exported."""
     [record] = traced.records(name)
     return record
 
 
 def _body(record: ReadableLogRecord) -> object:
-    """``record``'s body, parsed from its JSON."""
     body = record.log_record.body
     assert isinstance(body, str)
     return json.loads(body)
@@ -223,13 +219,10 @@ def test_a_record_of_exactly_a_megabyte_is_sent_whole() -> None:
 
 
 class FailingLogs(LogRecordExporter):
-    """A log exporter that can't export."""
-
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
         return LogRecordExportResult.FAILURE
 
-    def shutdown(self) -> None:
-        """Nothing to shut down."""
+    def shutdown(self) -> None: ...
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         return True

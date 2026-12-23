@@ -1,5 +1,3 @@
-"""What orbit makes of the errors SQLite and the operating system raise."""
-
 import errno
 import sqlite3
 

@@ -1,5 +1,3 @@
-"""Opening a workspace's store at startup: importing old session files, then fallback files."""
-
 import asyncio
 from pathlib import Path
 
@@ -41,20 +39,15 @@ def root(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def state(tmp_path: Path) -> Path:
-    """A state directory outside the workspace."""
     return tmp_path / "state"
 
 
 async def park_in_repository(state: Path, root: Path, *seqs: int, session: str = "s1") -> Path:
-    """The session ``session``'s fallback file in ``root``'s orbit directory, holding notices
-    numbered ``seqs``."""
     workspace_id = await workspace_id_of(state, root)
     return park(root / ".orbit" / "fallback" / f"{workspace_id}-{session}.jsonl", *seqs)
 
 
 async def opened_notes(state: Path, root: Path) -> list[str]:
-    """The notes on what opening ``root``'s view of a store of its own in ``state`` imported;
-    the store is closed after."""
     store = await SqliteStore.open(state)
     try:
         return (await open_workspace_store(store, root, owned=True)).notes
@@ -212,8 +205,6 @@ async def test_a_failed_recovery_keeps_the_fallback_file(state: Path, root: Path
 
 
 async def opened_unowned(state: Path, root: Path) -> list[str]:
-    """The notes on what opening ``root``'s view of a store of its own in ``state`` imported,
-    another orbit owning the workspace; the store is closed after."""
     store = await SqliteStore.open(state)
     try:
         return (await open_workspace_store(store, root, owned=False)).notes
@@ -257,7 +248,6 @@ async def test_recovering_later_imports_and_deletes_the_fallback_files_with_note
 
 
 async def save_session(state: Path, root: Path, session_id: str) -> None:
-    """Save a session ``session_id`` in the workspace at ``root`` in the store in ``state``."""
     store = await open_view(state, root)
     try:
         await store.save(SessionRecord(id=session_id, name="", created=WHEN, last_active=WHEN))

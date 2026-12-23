@@ -1,9 +1,3 @@
-"""Each task runs in its role's workspace, made from checkouts of the workspace's mirror
-(docs/habitats/mounts.md): a role working in none in an empty workroom dropped once its task
-ends, however it does; one in the checkout in a read-only checkout of the base of its own; one on
-a snapshot in a fresh one, dropped after; the coder in its own checkout, kept. The planner keeps
-one such place for its whole conversation, dropped once it ends."""
-
 import asyncio
 from typing import Any
 
@@ -90,25 +84,20 @@ from tests.waiting import eventually
 
 
 def sketcher(workspace: Workspace, lane: str = "sketch") -> dict[str, Role]:
-    """The built-in roles, with ``sketch`` working in ``workspace`` in ``lane``."""
     sketch = Role(instructions="Sketch it.", verify=False, lane=lane, workspace=workspace)
     return {**ROLES, "sketch": sketch}
 
 
 def sketch(prompt: str = "Sketch it.") -> TaskSpec:
-    """A task for the ``sketch`` role."""
     return TaskSpec(prompt=prompt, role="sketch")
 
 
 def checking_out(**failures: str) -> tuple[FakeCheckouts, HabitatCheckouts]:
-    """Checkouts that are only names, failing as ``failures`` say, and the habitat checkouts a
-    session or desk makes its runs' places from."""
     checkouts = FakeCheckouts(**failures)
     return checkouts, HabitatCheckouts(checkouts, LOCAL_MIRROR)
 
 
 def placed(name: str) -> str:
-    """Where the checkouts put the checkout or workroom ``name`` of the tests' workspace."""
     return f"{CHECKOUTS}/{WORKSPACE}/{name}"
 
 
@@ -149,7 +138,6 @@ async def test_a_role_working_in_none_leaves_no_workroom_when_cancelled() -> Non
 
 
 async def no_uploads() -> str | None:
-    """No uploads folder."""
     return None
 
 
@@ -252,12 +240,10 @@ async def test_coder_tasks_run_in_the_coders_tree_and_the_planner_in_a_checkout_
 
 
 def planning_in(workspace: Workspace) -> dict[str, Role]:
-    """The built-in roles, with the planner working in ``workspace``."""
     return {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"workspace": workspace})}
 
 
 def cwds(launcher: ScriptedLauncher) -> list[str]:
-    """Where ``launcher``'s agents ran, a launch at a time."""
     return [launch.cwd for launch in launcher.launches]
 
 
@@ -275,23 +261,18 @@ async def resume_lost(call: Call) -> TurnEndReason:
     raise ResumeFailed("No conversation found with session ID: saved-1")
 
 
-async def unheard(event: Event) -> None:
-    """Publish nothing."""
+async def unheard(event: Event) -> None: ...
 
 
 def chat_in_none(
     made: HabitatCheckouts, *turns: Script, publish: Publish = unheard
 ) -> tuple[PlannerChat, ScriptedLauncher]:
-    """A chat with a planner working in none, and so in a workroom among ``made``'s checkouts,
-    playing ``turns`` and publishing with ``publish``, and the launcher that plays them."""
     desk, launcher = build_desk(publish, roles=planning_in("none"), habitat_checkouts=made)
     launcher.planner_turns = list(turns)
     return PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ()), launcher
 
 
 def planning_in_none(*turns: Script) -> tuple[WorkspaceHost, ScriptedLauncher, FakeCheckouts]:
-    """A session whose planner works in none, playing ``turns``, the launcher that plays them
-    and the checkouts its workrooms are made among."""
     checkouts, made = checking_out()
     session, _, launcher = session_for(roles=planning_in("none"), habitat_checkouts=made)
     launcher.planner_turns = list(turns)
@@ -422,9 +403,6 @@ async def test_closing_the_planner_drops_its_workroom_even_if_its_exit_cant_be_t
 async def reviewed(
     task: TaskSpec, *scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 ) -> tuple[list[str], FakeCheckouts]:
-    """Where a reviewing session's agents, playing ``scripts`` or, as reviewers, ``reviewers``,
-    ran ``task``, which the user added, with ``options`` for :func:`session_for`, and the
-    checkouts their places were made among."""
     checkouts, made = checking_out()
     session, _, launcher = session_for(
         *scripts, reviewers=reviewers, review=True, habitat_checkouts=made, **options
@@ -454,9 +432,6 @@ REBUILT_SLICE = "sha256:slice-2"
 
 
 def contained_with_habitats(runtime: FakeBuildRuntime) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """The workspace ``w1`` with habitats on, building with ``runtime`` and running its turns
-    in containers of the same ``runtime``, its bootstrap slices labelled as the workspace's,
-    and the launcher playing its agents."""
     slices = BootstrapSlices(runtime, ON.tools_image, {WORKSPACE_LABEL: "w1"})
     session, _, launcher = session_for(
         tree=tree_tracking(*TRACKED),

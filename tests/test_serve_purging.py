@@ -1,7 +1,3 @@
-"""A server purging the workspaces frontends remove with ``purge``, over the store and git
-itself: their records go, other workspaces' stay, and a clone's directory goes only when it
-holds nothing its remote doesn't."""
-
 import asyncio
 import os
 from contextlib import ExitStack
@@ -47,36 +43,30 @@ from tests.store_views import database, record
 
 
 def served_entries(events: list[Event]) -> tuple[WorkspaceEntry, ...]:
-    """The workspaces the last catalog in ``events`` lists."""
     catalog = [event for event in events if isinstance(event, Catalog)][-1]
     return catalog.workspaces
 
 
 def served(events: list[Event]) -> dict[str, str]:
-    """The id of each workspace the last catalog in ``events`` lists, by its path."""
     return {str(entry.path): entry.id for entry in served_entries(events)}
 
 
 async def added(connection: SessionConnection, path: Path) -> dict[str, str]:
-    """Add the workspace at ``path`` from ``connection``; the workspaces served then."""
     await say(connection, f"add {path.name}", AddWorkspace(path=str(path)))
     return served(payloads(taken(connection)))
 
 
 async def saved(store: SqliteStore, workspace_id: str, seq: int) -> None:
-    """Save a session, ``abc``, of the workspace ``workspace_id`` with an event, ``seq``."""
     await store.save(workspace_id, record())
     await store.append(workspace_id, "abc", [notice(seq, "abc", "hi")])
 
 
 def entry_of(events: list[Event], path: Path) -> WorkspaceEntry:
-    """The entry of the workspace at ``path`` in the last catalog in ``events``."""
     [entry] = [entry for entry in served_entries(events) if entry.path == str(path)]
     return entry
 
 
 def counts(state: Path, workspace_id: str) -> tuple[int, int, int]:
-    """How many sessions, events and registry rows the workspace ``workspace_id`` has."""
     with database(state) as connection:
         return tuple(
             connection.execute(query, (workspace_id,)).fetchone()[0]
@@ -118,8 +108,6 @@ async def test_purging_a_workspace_deletes_its_records_and_keeps_its_directory(
 
 
 def uploaded(root: Path) -> Path:
-    """The uploads directory of the workspace at ``root``, holding two uploads, beside its
-    ``.orbit/config.toml``."""
     uploads = root / ".orbit" / "uploads"
     uploads.mkdir(parents=True)
     (uploads / "2026-12-10-spec.md").write_text("spec")
@@ -169,13 +157,11 @@ async def test_purging_a_workspace_deletes_its_uploads_keeping_its_orbit_config(
 
 
 NO_BUILDER = f"[roles.{HABITAT_BUILDER}]\nenabled = false\n"
-"""A project config disabling the habitat builder, whose task a repository without a proven
-habitat would otherwise start as it's added, keeping the workspace busy."""
+"""A project config disabling the habitat builder, whose task would otherwise keep a workspace
+without a proven habitat busy as it's added."""
 
 
 def bare_without_a_builder(tmp_path: Path) -> Path:
-    """A bare repository ``proj.git`` in ``tmp_path`` with one commit, of ``a.txt`` and a project
-    config of :data:`NO_BUILDER`."""
     source = init_repo(tmp_path / "source")
     (source / ".orbit").mkdir()
     (source / ".orbit" / "config.toml").write_text(NO_BUILDER)
@@ -320,7 +306,6 @@ async def test_a_workspace_served_while_a_local_orbit_holds_its_lock_isnt_purged
 
 
 def source(stack: ExitStack, store: SqliteStore, tmp_path: Path) -> ServedWorkspaces:
-    """The workspaces a server serves from ``store``, cloning into ``clones`` in ``tmp_path``."""
     runtime = build_habitat_runtime(NO_USER_CONFIG.habitats)
     return _workspaces(stack, FLAGS, store, NO_USER_CONFIG, runtime, tmp_path / "clones")
 
@@ -349,16 +334,12 @@ async def test_a_store_that_fails_leaves_losses_and_purging_unavailable_as_inter
 
 
 def habitat_runtime(monkeypatch: pytest.MonkeyPatch) -> FakeBuildRuntime:
-    """The habitat runtime a server built next is given, as if the user config enabled
-    habitats."""
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
     return runtime
 
 
 def imaged(runtime: FakeBuildRuntime, workspace_id: str) -> None:
-    """Have ``runtime`` hold two images of the workspace ``workspace_id``: ``slice``, and
-    ``busy``, which a container uses."""
     labels = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
     runtime.images["slice"] = FakeImage(labels)
     runtime.images["busy"] = FakeImage(labels, in_use=True)

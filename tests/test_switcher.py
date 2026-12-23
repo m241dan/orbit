@@ -1,5 +1,3 @@
-"""Tests for the session switcher on its own, in a session without agents."""
-
 import asyncio
 from datetime import UTC, datetime
 from itertools import count
@@ -55,10 +53,6 @@ REVIEWS = LaneSnapshot(planner=PlannerSnapshot(paused=True))
 
 
 class Held:
-    """A session's settings and what's in progress there, as the switcher sees them, and when
-    the sessions it was asked to snapshot were last active, and the sessions each catalog it
-    was asked for holds."""
-
     def __init__(self, settings: Settings) -> None:
         self.owned = SessionSettings(settings)
         self.activity = Activity()
@@ -92,7 +86,6 @@ class Held:
 
 
 def in_catalog(entry: WorkspaceEntry) -> Catalog:
-    """The catalog listing ``entry`` alone."""
     return Catalog(workspaces=(entry,), agents=(), triggers=(), lanes=())
 
 
@@ -107,8 +100,7 @@ def switcher_for(
     picking: bool = False,
     pinned: tuple[str, ...] = (),
 ) -> tuple[SessionSwitcher, asyncio.Queue[Event], Tasks]:
-    """A switcher of a session saved in ``store``, its settings ``held``, with a work lane that
-    runs nothing."""
+    """A switcher of a session saved in ``store``, with a work lane that runs nothing."""
     events: asyncio.Queue[Event] = asyncio.Queue()
     ids = (f"session-{n}" for n in count(1))
     keeper = SessionKeeper(store, events.put, FakeHalt(), NewSessions(Ticks(), lambda: next(ids)))
@@ -312,7 +304,6 @@ PARKED = SavedParked(
     subjects=("Add A",),
     ref="refs/orbit/set-aside/a2",
 )
-"""Task 1's work, parked for the pair p1 as a session saves it."""
 
 
 async def test_the_opened_paired_work_parked_is_saved_back() -> None:

@@ -1,6 +1,3 @@
-"""The web relay: its HTTP answers, its Host and Origin checks, and each browser WebSocket carried
-to a stand-in control plane on loopback."""
-
 import asyncio
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -36,22 +33,17 @@ Behaviour = Callable[[ServerConnection], Awaitable[None]]
 
 @dataclass
 class Plane:
-    """A stand-in control plane: its URL, the ``Authorization`` each upgrade showed, and the
-    close code each connection ended with."""
-
     url: str
     shown: list[str | None] = field(default_factory=list)
     closed: list[int | None] = field(default_factory=list)
 
 
 async def echo(connection: ServerConnection) -> None:
-    """Send back every frame, until the connection closes."""
     async for message in connection:
         await connection.send(message)
 
 
 def closing_with(code: int, reason: str) -> Behaviour:
-    """Close each connection at once with ``code`` and ``reason``."""
 
     async def close(connection: ServerConnection) -> None:
         await connection.close(code, reason)
@@ -72,8 +64,6 @@ async def dropping(connection: ServerConnection) -> None:
 
 @asynccontextmanager
 async def plane(behaviour: Behaviour = echo, status: int | None = None) -> AsyncIterator[Plane]:
-    """A stand-in control plane treating each connection with ``behaviour``, or turning each
-    upgrade away with ``status`` when it's given."""
     stand_in = Plane("")
 
     def check(connection: ServerConnection, request: Request) -> Response | None:
@@ -94,7 +84,6 @@ async def plane(behaviour: Behaviour = echo, status: int | None = None) -> Async
 
 
 def write_assets(root: Path) -> Path:
-    """An assets directory under ``root`` holding the built app, and a secret beside it."""
     assets = root / "assets-root"
     (assets / "assets").mkdir(parents=True)
     (assets / "index.html").write_bytes(INDEX)
@@ -111,8 +100,7 @@ async def relay(
     allowed: frozenset[str] = frozenset(),
     host: str = "127.0.0.1",
 ) -> AsyncIterator[str]:
-    """The URL of a relay on ``host``, serving ``assets`` and opening upstreams with
-    ``opener``, stopped on leaving."""
+    """The URL of a relay on ``host``, stopped on leaving."""
     urls: asyncio.Queue[str] = asyncio.Queue()
     config = WebConfig(host, 0, assets, "wss://orbit:7433/", allowed, "1.2.3")
     task = asyncio.create_task(serve_web(config, opener, urls.put_nowait))
@@ -123,21 +111,17 @@ async def relay(
 
 
 def port_of(url: str) -> int:
-    """The port in the relay's ``url``."""
     return int(url.rstrip("/").rsplit(":", 1)[1])
 
 
 @dataclass(frozen=True)
 class Answer:
-    """An HTTP answer: its status, headers, lower-cased, and body."""
-
     status: int
     headers: dict[str, str]
     body: bytes
 
 
 async def ask(url: str, lines: list[str]) -> Answer:
-    """The relay at ``url``'s answer to a request made of the header ``lines``."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port_of(url))
     writer.write(("\r\n".join(lines) + "\r\n\r\n").encode())
     await writer.drain()
@@ -156,13 +140,11 @@ async def ask(url: str, lines: list[str]) -> Answer:
 async def get(
     url: str, path: str, host: str | None = "localhost:8433", method: str = "GET"
 ) -> Answer:
-    """The relay at ``url``'s answer to ``method`` ``path``, showing ``host``."""
     host_lines = [] if host is None else [f"Host: {host}"]
     return await ask(url, [f"{method} {path} HTTP/1.1", *host_lines])
 
 
 async def upgrade(url: str, origin: str | None, host: str = "localhost:8433") -> Answer:
-    """The relay at ``url``'s answer to a WebSocket upgrade of ``/ws`` from ``origin``."""
     origin_lines = [] if origin is None else [f"Origin: {origin}"]
     return await ask(
         url,
@@ -179,25 +161,21 @@ async def upgrade(url: str, origin: str | None, host: str = "localhost:8433") ->
 
 
 def opening(stand_in: Plane, token_file: Path) -> UpstreamOpener:
-    """The opener of upstreams to ``stand_in``, showing the token in ``token_file``."""
     return open_upstream_for(stand_in.url, token_file, None)
 
 
 def token_file_in(root: Path, token: str = TOKEN) -> Path:
-    """A token file under ``root`` holding ``token``."""
     path = root / "token"
     path.write_text(token)
     return path
 
 
 async def unreachable(linked: bool) -> ClientConnection | None:
-    """Finds no control plane."""
     return None
 
 
 @asynccontextmanager
 async def browser(url: str, path: str = "/ws") -> AsyncIterator[ClientConnection]:
-    """A browser's WebSocket to the relay at ``url``, from the relay's own origin."""
     port = port_of(url)
     async with connect(
         f"ws://127.0.0.1:{port}{path}", origin=Origin(f"http://127.0.0.1:{port}"), max_size=None
@@ -206,7 +184,6 @@ async def browser(url: str, path: str = "/ws") -> AsyncIterator[ClientConnection
 
 
 async def closing_of(websocket: ClientConnection) -> tuple[int | None, str | None]:
-    """The code and reason ``websocket`` was closed with, once it's closed."""
     await asyncio.wait_for(websocket.wait_closed(), 5)
     return websocket.close_code, websocket.close_reason
 
@@ -309,7 +286,6 @@ FRAMING_HEADERS = {
 
 
 def framing_headers_of(answer: Answer) -> dict[str, str]:
-    """The headers of ``answer`` that keep other pages from framing it."""
     return {name: answer.headers[name] for name in FRAMING_HEADERS if name in answer.headers}
 
 
@@ -512,7 +488,6 @@ async def test_an_unreadable_token_file_closes_the_browser_as_refused(tmp_path: 
 
 
 def refusing(message: str) -> UpstreamOpener:
-    """An opener refusing every handshake with ``message``."""
 
     async def refuse(linked: bool) -> ClientConnection | None:
         raise HandshakeRefused(message)

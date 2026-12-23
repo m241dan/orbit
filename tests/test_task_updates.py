@@ -1,7 +1,3 @@
-"""A change to one task, such as a turn's usage, published, logged and saved as that task alone:
-what it logs and saves, and that a frontend catching up from the log ends with the board a live
-one shows."""
-
 import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -40,21 +36,17 @@ from tests.agent_fakes import (
 from tests.session_builders import OPEN
 
 USAGE = Usage(input_tokens=10, output_tokens=5)
-"""What each agent's one turn costs."""
 
 
 @dataclass(frozen=True)
 class Ran:
-    """What a session showed as it ran its tasks: the board a frontend following its events
-    ``live`` ended with, and the one a ``snapshot`` of it carried then."""
-
     live: tuple[TaskState, ...]
     snapshot: tuple[TaskState, ...]
 
 
 async def ran(store: FakeStore, *prompts: str) -> Ran:
-    """What a session over ``store`` showed as it ran a task for each of ``prompts``, each
-    agent's one turn costing :data:`USAGE`, closed once they ran, its events all logged."""
+    """What a session over ``store`` showed as it ran a task for each of ``prompts``, closed once
+    they ran, its events all logged."""
     session, _, launcher = session_for(
         *(claims_done for _ in prompts), store=store, new_id=lambda: OPEN
     )
@@ -66,7 +58,6 @@ async def ran(store: FakeStore, *prompts: str) -> Ran:
 
 
 def logged_after_usage(store: FakeStore) -> list[Event]:
-    """The payloads logged after the first turn that reported usage."""
     payloads = [envelope.payload for envelope in store.logged]
     turn = next(
         i for i, p in enumerate(payloads) if isinstance(p, TurnFinished) and p.usage is not None
@@ -75,12 +66,10 @@ def logged_after_usage(store: FakeStore) -> list[Event]:
 
 
 def board_events(payloads: Iterable[Event]) -> list[TasksChanged | TaskChanged]:
-    """The ``TasksChanged`` and ``TaskChanged`` among ``payloads``, in order."""
     return [p for p in payloads if isinstance(p, TasksChanged | TaskChanged)]
 
 
 def running_with_usage(event: TasksChanged | TaskChanged) -> bool:
-    """Whether ``event`` publishes a running task that spent :data:`USAGE`."""
     tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
     return any(t.status == "running" and t.usage == USAGE for t in tasks)
 
@@ -106,8 +95,6 @@ async def test_a_turns_usage_is_saved_with_its_tasks_end_not_at_once() -> None:
 
 
 async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
-    """The envelopes a session reopened over ``store`` resends a frontend that saw its open
-    session's events up to ``since``, as it catches up on what it missed."""
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, since=since)
     await frontend(session).send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
@@ -118,7 +105,6 @@ async def caught_up(store: FakeStore, since: int) -> list[EventEnvelope]:
 
 
 def first_board(store: FakeStore) -> tuple[int, tuple[TaskState, ...]]:
-    """The ``seq`` of the first ``TasksChanged`` ``store`` logged, and the board it published."""
     first = next(e for e in store.logged if isinstance(e.payload, TasksChanged))
     assert isinstance(first.payload, TasksChanged)
     return first.seq, first.payload.tasks

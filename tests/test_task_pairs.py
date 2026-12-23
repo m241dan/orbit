@@ -1,8 +1,3 @@
-"""Paired tasks across two workspaces one control plane serves: the planner of ``api`` proposes a
-pair with ``client``, a draft on each board, kept with its contract and told to both; accepting
-or removing either draft does the same to both; the refusals of a proposal; and ``EditContract``
-on a draft pair, and refused once it works."""
-
 from typing import Any
 
 from orbit.agent.application.connection import SessionConnection
@@ -189,9 +184,6 @@ async def test_removing_the_proposers_draft_removes_both_and_gives_the_pair_up()
 
 
 def removes_its_draft(host_side: Side, replies: list[Reply]) -> Script:
-    """A planner's turn removing its one draft on ``host_side``'s board, its reply going to
-    ``replies``."""
-
     async def turn(call: Call) -> Any:
         [mine] = board_of(host_side.host).tasks
         replies.append(await call("remove_draft", task_id=mine.id))
@@ -219,8 +211,6 @@ async def test_the_planner_removing_its_paired_draft_removes_both_and_gives_the_
 
 
 async def a_new_session_with_a_draft(host_side: Side, connection: SessionConnection) -> str:
-    """The id of a draft of orbit's own added to a new session ``connection`` opens in
-    ``host_side``'s workspace."""
     assert isinstance(await outcome_of(connection, NewSession()), CommandAccepted)
     side = host_side.host.make_pair_side()
     assert isinstance(side, PairSide)
@@ -230,7 +220,6 @@ async def a_new_session_with_a_draft(host_side: Side, connection: SessionConnect
 
 
 def coders_launched(host_side: Side) -> int:
-    """How many coders ``host_side``'s workspace has launched."""
     return sum(launch.agent.role == CODER for launch in host_side.launcher.launches)
 
 
@@ -277,7 +266,6 @@ async def test_a_task_of_the_owners_new_session_with_the_drafts_id_isnt_the_pair
 
 
 def disable_coder(host_side: Side) -> None:
-    """Disable the coder of ``host_side``'s workspace from now on."""
     desk = host_side.host._desk
     assert desk is not None
     desk.use_role(CODER, ROLES[CODER].model_copy(update={"enabled": False}))
@@ -602,7 +590,6 @@ async def test_editing_into_an_invalid_contract_is_refused_saying_where() -> Non
 
 
 async def snapshot_of(plane: ControlPlane, host_side: Side) -> Snapshot:
-    """The snapshot a connection newly attaching to ``host_side``'s open session gets."""
     connection = await joined(plane, "late", host=host_side.host)
     [*_, snapshot] = await until(connection, of_type(Snapshot))
     assert isinstance(snapshot, Snapshot)
@@ -720,7 +707,6 @@ UNREAD_PAIRS = ErrorOccurred(
 
 
 def after_snapshot(events: list[Event]) -> list[Event]:
-    """The events after the first snapshot in ``events``, and that snapshot first."""
     at = next(i for i, event in enumerate(events) if isinstance(event, Snapshot))
     return events[at:]
 
@@ -763,7 +749,6 @@ UNREAD_EVENTS = ErrorOccurred(
 
 
 async def unreadable(session_id: str) -> None:
-    """Fail to read the recent events of the session ``session_id``."""
     raise ReadFailed("database is locked")
 
 
@@ -825,7 +810,6 @@ INTEGRATING = TaskPair(
     0,
     0,
 )
-"""A pair a restart left integrating, its sides in sessions no longer open."""
 
 
 async def test_a_pair_a_restart_left_integrating_works_again_once_the_plane_starts() -> None:

@@ -1,6 +1,3 @@
-"""Resuming the session once storage works again: the writes retried in order, the log resumed,
-and the turn and the reviews started only once the halt lifts."""
-
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -22,8 +19,6 @@ CONTENTS = Contents({PLANNER: Settings()}, {}, (), None, Usage())
 
 @dataclass
 class Retried:
-    """A write that, retried, fails with ``error`` if there is one, noting it ran in ``ran``."""
-
     write: FailedWrite
     ran: list[str]
     error: StoreFailed | None = None
@@ -35,8 +30,6 @@ class Retried:
 
 @dataclass
 class FakeKeeper:
-    """A keeper whose record's write is ``record``, noting the contents it was asked to hold."""
-
     record: Retried
     held: list[Contents] = field(default_factory=list)
 
@@ -47,8 +40,6 @@ class FakeKeeper:
 
 @dataclass
 class FakeLog:
-    """A log writer whose resume returns ``resumed``, noting it in ``ran`` and the events put."""
-
     ran: list[str]
     resumed: list[SeqSpan] | StoreFailed = field(default_factory=list)
     put_events: list[Event] = field(default_factory=list)
@@ -63,8 +54,6 @@ class FakeLog:
 
 @dataclass
 class FakeTurns:
-    """Work turns noting in ``ran`` when the halt lifted."""
-
     ran: list[str]
 
     async def lifted(self) -> None:
@@ -73,8 +62,6 @@ class FakeTurns:
 
 @dataclass
 class Resuming:
-    """A resume over fakes, all noting what ran in ``ran``."""
-
     resume: StorageResume
     halt: StorageHalt
     keeper: FakeKeeper
@@ -87,8 +74,6 @@ def resuming(
     record_error: StoreFailed | None = None,
     closing: bool = False,
 ) -> Resuming:
-    """A resume retrying the record, failing with ``record_error`` if any, then ``saves``,
-    while the session is ``closing`` if so."""
     ran: list[str] = []
     keeper = FakeKeeper(Retried(FailedWrite.SESSION_RECORD, ran, record_error))
     log = FakeLog(ran)
@@ -108,7 +93,6 @@ def resuming(
 
 
 async def halted(subject: Resuming) -> None:
-    """Halt ``subject``'s session, its halting done."""
     subject.halt.fail(FailedWrite.EVENT_LOG, StoreFailed("full"))
     await quiet_within(0.01)
 

@@ -1,6 +1,3 @@
-"""The auto depth's state saved with a session: none without a goal, and what's saved read back
-as it was, its wake-up held until the session runs again."""
-
 import json
 from datetime import UTC, datetime
 
@@ -25,12 +22,10 @@ WHEN = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
 
 
 def record_with(autopilot: SavedAutopilot | None) -> SessionRecord:
-    """A record saving ``autopilot`` as the auto depth's state."""
     return SessionRecord(id="s", name="s", created=WHEN, last_active=WHEN, autopilot=autopilot)
 
 
 def reread(record: SessionRecord) -> SessionRecord:
-    """``record`` written and read back, as a restart does."""
     read = parse_record(record_json(record))
     assert isinstance(read, SessionRecord)
     return read

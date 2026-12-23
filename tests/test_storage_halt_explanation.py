@@ -1,5 +1,3 @@
-"""The explanation of a session halted because a write to the store failed."""
-
 import pytest
 
 from orbit.agent.domain.storage_halt import (

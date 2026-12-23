@@ -1,6 +1,3 @@
-"""How the arguments of agents' calls to orbit's tools are read: each named value as text,
-empty when it's missing."""
-
 from collections.abc import Callable, Mapping
 from typing import Any
 

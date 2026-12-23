@@ -1,6 +1,3 @@
-"""Triggers: the events and guards orbit knows, a trigger's fields, the package's triggers merged
-with a project's and checked against its roles, and the rendering of a prompt template."""
-
 from typing import Any
 
 import pytest
@@ -49,13 +46,10 @@ PACKAGE_TRIGGERS = {"review": REVIEW, "check": CHECK}
 
 
 def loaded(fields: dict[str, Any]) -> Trigger:
-    """The trigger ``x`` of a ``triggers.toml`` giving it ``fields``."""
     return load_built_in_triggers({"triggers": {"x": fields}})["x"]
 
 
 def problems(**fields: Any) -> str:
-    """Why the trigger ``x`` with ``fields`` is refused against :data:`ROLES` and
-    :data:`SETS`."""
     with pytest.raises(ConfigError) as raised:
         check_triggers({"x": Trigger(**fields)}, ROLES, SETS)
     return str(raised.value)
@@ -549,8 +543,6 @@ def test_each_unknown_variable_is_refused_once() -> None:
 
 
 def built_in_problems(name: str, **fields: Any) -> list[str]:
-    """Why the trigger ``name``, with ``fields``, is refused against :data:`ROLES`, line by
-    line."""
     with pytest.raises(ConfigError) as raised:
         check_triggers({name: Trigger(**fields)}, ROLES)
     return str(raised.value).splitlines()
@@ -665,7 +657,6 @@ def test_paths_name_at_least_one_glob() -> None:
 
 
 def unmatchable(glob: str) -> str:
-    """The problem a ``paths`` glob that can never match a git path makes on the trigger ``x``."""
     return (
         f'triggers.x.paths: "{glob}" can never match a git path, which neither starts nor ends'
         ' with "/" and has no empty, "." or ".." part; write a directory as "dir/**".'

@@ -1,5 +1,3 @@
-"""What every session store does, run against the SQLite adapter."""
-
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path

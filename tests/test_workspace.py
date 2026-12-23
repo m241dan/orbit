@@ -1,5 +1,3 @@
-"""The working tree's content as a git tree, which tells whether a task changed any files."""
-
 import os
 import shutil
 import tempfile
@@ -22,7 +20,6 @@ from tests.git_repo import commit_file, git, init_repo
 
 @pytest.fixture
 def staged(tmp_path: Path) -> Path:
-    """A repository with nothing committed, its ``.gitignore`` and ``tracked.py`` staged."""
     root = init_repo(tmp_path / "staged")
     (root / ".gitignore").write_text("ignored/\n")
     (root / "tracked.py").write_text("x = 1\n")
@@ -32,7 +29,6 @@ def staged(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def scratch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """An empty directory that temporary files are made in for the test."""
     directory = tmp_path / "scratch"
     directory.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(directory))
@@ -40,7 +36,6 @@ def scratch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def index_of(root: Path) -> Path:
-    """The path of the index of the repository at ``root``."""
     return root / git(root, "rev-parse", "--git-path", "index")
 
 

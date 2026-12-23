@@ -1,6 +1,3 @@
-"""The rules every session store keeps, checked on the fake the other tests use and on the real
-SQLite store alike, so that tests built on the fake hold for the real one."""
-
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +61,6 @@ async def sqlite_subject(open_store: Opener, state: Path, workspace: Path) -> Su
 async def subject(
     request: pytest.FixtureRequest, open_store: Opener, state: Path, workspace: Path
 ) -> Subject:
-    """Each store in turn: the fake, and a real one over a database in ``state``."""
     if request.param == "fake":
         return fake_subject()
     return await sqlite_subject(open_store, state, workspace)
@@ -173,12 +169,10 @@ async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subjec
 
 
 async def read_role(store: SessionStore, role: str) -> PagedRole:
-    """The role ``role`` of the session ``a``, as ``store`` logged it."""
     return await store.read_role("a", role)
 
 
 PLANNERS = [started(1, PLANNER_AGENT, "planner"), said(2, PLANNER_AGENT), thought(3, PLANNER_AGENT)]
-"""The planner's start, a message and its reasoning, hidden, at the start of the session ``a``."""
 
 
 async def logged_with_a_busy_coder(store: SessionStore) -> int:
@@ -245,8 +239,6 @@ async def logged_far_behind_a_busy_coder(store: SessionStore) -> int:
 
 
 async def follow_pages(store: SessionStore, page: LogPage, role: PagedRole) -> list[LogPage]:
-    """The pages of the ``role``'s events in the session ``a`` that follow ``page``, each read
-    from where the one before it resumes, until one has no more."""
     if page.resume_seq is None:
         return []
     following = await store.before("a", page.resume_seq, 200, role)
@@ -322,7 +314,6 @@ async def test_a_roles_first_event_is_its_oldest_naming_it_in_the_session(
 
 
 def _mixed(seq: int) -> EventEnvelope:
-    """A notice at an odd ``seq`` and a reasoning message, hidden, at an even one."""
     return notice(seq) if seq % 2 else reasoning(seq)
 
 

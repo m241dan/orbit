@@ -1,7 +1,3 @@
-"""A session on its own thread: the inner session built and driven on a thread and event loop
-of its own, its events streamed and its failure raised to the caller, and the thread ended on
-close."""
-
 import asyncio
 import threading
 import time
@@ -27,13 +23,10 @@ type Threaded = ThreadedSession[CommandEnvelope, EventEnvelope]
 
 
 def command(text: str) -> CommandEnvelope:
-    """A message to the planner saying ``text``, in an envelope."""
     return CommandEnvelope(command_id=text, payload=SendMessage(agent=PLANNER, text=text))
 
 
 class FakeSession:
-    """An inner session that records the thread each call ran on."""
-
     def __init__(
         self,
         events: list[EventEnvelope] | None = None,
@@ -118,8 +111,6 @@ class EchoSession:
 
 
 def threaded(inner: FakeSession | None = None) -> tuple[Threaded, list[FakeSession]]:
-    """A threaded session over ``inner`` (a fresh one by default), and the sessions it built,
-    each recording that it was built."""
     built: list[FakeSession] = []
 
     def make() -> SharedSession:

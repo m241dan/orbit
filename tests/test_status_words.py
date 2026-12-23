@@ -1,5 +1,3 @@
-"""Tests of how a session's status is worded."""
-
 from datetime import UTC, datetime
 
 import pytest

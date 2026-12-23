@@ -1,7 +1,3 @@
-"""The web app's attachment kinds and limits, in ``web/src/link/attachments.ts``, are
-``orbit.protocol.attachments``' own, and its rules pass the cases in
-``web/src/link/attachments.cases.json`` that the web app's tests check too."""
-
 import json
 import re
 from pathlib import Path
@@ -30,14 +26,12 @@ type Constant = int | tuple[str, ...]
 
 
 def parse_constants(text: str) -> dict[str, Constant]:
-    """The numbers and lists of strings ``text``, an ``attachments.ts``, exports, by name."""
     numbers = {name: int(value) for name, value in _EXPORTED_NUMBER.findall(text)}
     lists = {name: tuple(_QUOTED.findall(items)) for name, items in _EXPORTED_LIST.findall(text)}
     return {**numbers, **lists}
 
 
 def python_constants() -> dict[str, Constant]:
-    """The limits and extension lists ``orbit.protocol.attachments`` defines, by name."""
     return {
         name: value
         for name, value in vars(attachments).items()
@@ -70,7 +64,6 @@ def test_a_list_missing_from_the_web_app_no_longer_matches() -> None:
 
 
 def word_refusal(check: AttachmentCheck) -> str | None:
-    """The reason ``check`` refuses with, or none when it accepts."""
     return check.reason if isinstance(check, AttachmentsRefused) else None
 
 

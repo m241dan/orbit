@@ -1,5 +1,3 @@
-"""Tests for the settings of the session open, by conversational role."""
-
 import pytest
 
 from orbit.agent.application.settings import SessionSettings
@@ -20,15 +18,11 @@ ARCHITECTS = Settings(model="haiku", tool_access="off", effort="max")
 PLANNERS_MODELS = ModelAliases(
     CLAUDE, {"opus": "opus", "fast": "claude-haiku-5-5"}, starting_with("claude-")
 )
-"""The models the planner's runtime takes."""
 
 ARCHITECTS_MODELS = ModelAliases("kiro", {"auto": "kiro-auto"}, starting_with("kiro-"))
-"""The models the architect's runtime takes, another runtime's."""
 
 
 def models_of(role: str) -> ModelAliases | None:
-    """The models ``role``'s runtime takes: the planner's and the architect's differ, and no
-    other role's are known."""
     return {PLANNER: PLANNERS_MODELS, "architect": ARCHITECTS_MODELS}.get(role)
 
 
@@ -140,7 +134,6 @@ def test_changed_for_a_role_carries_its_settings_and_its_runtimes_choices() -> N
 
 
 def technical_planner() -> Role | None:
-    """A planner's role whose config sets the technical depth."""
     return Role(instructions="Plan.", depth="technical")
 
 

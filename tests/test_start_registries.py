@@ -1,6 +1,3 @@
-"""The registries a control plane makes the runtime's as it starts: after the leftovers are
-pruned, a refusal or failure on an ``orbit.habitat.registries`` span, start-up going on."""
-
 import asyncio
 import functools
 from collections.abc import Mapping
@@ -27,9 +24,6 @@ REFUSAL = "The runner refused: This runner reaches a remote Podman and can't cha
 
 
 class OrderedRuntime(FakeBuildRuntime):
-    """A build runtime noting in :attr:`asked` each prune and registries asked of it, in
-    order."""
-
     def __init__(self) -> None:
         super().__init__()
         self.asked: list[str] = []

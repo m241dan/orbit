@@ -1,9 +1,3 @@
-"""The super review fired from its trigger in a session: due every so many landings of the
-user's and the planner's tasks, as the trigger's ``every`` says (or ``super_review_every``, its
-alias), not counting review-suggested work, fired by hand with ctrl+g, its count starting again
-either way, and queued from the trigger's template with the trigger's name as its origin, one
-task for each of the super review's lenses."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -47,27 +41,21 @@ from tests.agent_fakes import (
 
 
 def unreviewed(triggers: Mapping[str, Trigger]) -> dict[str, Trigger]:
-    """``triggers`` with the review trigger disabled, so only super reviews are queued."""
     off = triggers["review"].model_copy(update={"enabled": False})
     return {**triggers, "review": off}
 
 
 def configured(data: dict[str, Any]) -> tuple[dict[str, Trigger], tuple[str, ...]]:
-    """The triggers a project file holding ``data`` makes over the package's, and the notices
-    loading it gives."""
     config = load_layered(data, Package(ROLES, TRIGGERS), path="/repo/.orbit/config.toml").config
     return dict(config.triggers), config.notices
 
 
 ARCH = "arch-reviewer"
-"""A project's own reviewer, which a project may give the super review instead of its lenses."""
 
 ARCH_SUPER = {**TRIGGERS, SUPER_REVIEW: TRIGGERS[SUPER_REVIEW].model_copy(update={"role": ARCH})}
-""":data:`TRIGGERS` with the super review overridden to queue a task for :data:`ARCH` alone."""
 
 
 def arch_roles(*disabled: str) -> dict[str, Role]:
-    """The built-in roles and :data:`ARCH`, with those ``disabled``."""
     roles = {**ROLES, ARCH: ROLES[DRIFT_REVIEWER]}
     return {
         name: role.model_copy(update={"enabled": name not in disabled})
@@ -76,13 +64,9 @@ def arch_roles(*disabled: str) -> dict[str, Role]:
 
 
 LENSES = (claims_done,) * len(SUPER_LENS_REVIEWERS)
-"""The scripts of one super review's lenses, each finding nothing."""
 
 
 def reviewing(*scripts: Any, **options: Any) -> WorkspaceHost:
-    """A session landing work in a tree and reviewing it, its tasks played by ``scripts``, then
-    the lenses of a super review by :data:`LENSES`, and its reviews by reviewers claiming done;
-    ``options`` go to :func:`session_for`."""
     reviewers = options.pop("reviewers", (suggests(),) * 3)
     session, _, _ = session_for(
         *scripts, *LENSES, reviewers=reviewers, tree=FakeTree(), review=True, **options
@@ -101,18 +85,15 @@ async def landed(count: int, triggers: Mapping[str, Trigger]) -> list[TaskState]
 
 
 def supers(tasks: list[TaskState]) -> list[TaskState]:
-    """The super review's lens tasks among ``tasks``."""
     return [state for state in tasks if state.task.role in SUPER_LENS_REVIEWERS]
 
 
 def lens_prompt(commit: str) -> str:
-    """The super review's task of the codebase at ``commit``, with nothing queued, landed since
-    or sampled: its title alone, without a cap on suggestions, as a lens files none."""
+    """The super review's title alone, without a cap on suggestions, as a lens files none."""
     return f"Super review of the codebase at {commit}"
 
 
 def described(tasks: list[TaskState]) -> list[tuple[str, str, str, str | None, str]]:
-    """Each of ``tasks``' role, origin, what it was queued as, model and prompt."""
     return [
         (t.task.role, t.origin, t.queued_as, t.task.settings.model, t.task.prompt) for t in tasks
     ]

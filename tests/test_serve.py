@@ -1,5 +1,3 @@
-"""``orbit serve``: the control plane on its own, served on loopback until stopped."""
-
 import asyncio
 import json
 import os
@@ -97,8 +95,8 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
 
 
 class TlsOnOneThreadClient:
-    """A websocket connection to ``orbit serve``, used from one thread: websockets' asyncio
-    client on an event loop of its own, closed on leaving it as a context manager."""
+    """A websocket connection used from one thread, on an event loop of its own, closed on leaving
+    it as a context manager."""
 
     def __init__(self, loop: asyncio.AbstractEventLoop, connection: ClientConnection) -> None:
         self._loop = loop
@@ -138,8 +136,7 @@ class TlsOnOneThreadClient:
 def connect(
     url: str, additional_headers: dict[str, str] | None = None, ssl: ssl.SSLContext | None = None
 ) -> TlsOnOneThreadClient:
-    """A connection to ``url``, sending ``additional_headers`` and trusting what ``ssl`` does;
-    raises as websockets does if the server refuses it."""
+    """A connection to ``url``; raises as websockets does if the server refuses it."""
     loop = asyncio.new_event_loop()
     try:
         opening = open_websocket(url, additional_headers=additional_headers, ssl=ssl)
@@ -151,11 +148,9 @@ def connect(
 
 @dataclass
 class Frontend:
-    """A frontend run on a thread of its own against the ``orbit serve`` whose run file is in
-    ``state``, showing the token in ``config_dir`` if there is one: it says Hello and attaches
-    as ``greet`` does, does ``work`` and stops the server with SIGTERM, noting what it saw. It
-    stops the server however its work ends, so a failure on its thread fails the test rather
-    than leaving the server running."""
+    """A frontend on a thread of its own that greets, does ``work`` and stops the server with
+    SIGTERM, noting what it saw. It stops the server however its work ends, so a failure on its
+    thread fails the test rather than leaving the server running."""
 
     state: Path
     config_dir: Path
@@ -197,8 +192,6 @@ class Frontend:
 
 
 def reach_by_certificate_name(url: str) -> str:
-    """``url``, with a server listening on every address reached on the name its certificate
-    names."""
     return url.replace("//0.0.0.0:", "//localhost:")
 
 
@@ -210,7 +203,6 @@ def _run_file(state: Path) -> dict[str, object]:
 
 
 def _run_files(state: Path) -> list[Path]:
-    """The run files in ``state``."""
     return list((state / "run").glob("*.json")) if (state / "run").exists() else []
 
 
@@ -228,14 +220,11 @@ def until(websocket: TlsOnOneThreadClient, kind: type[Event]) -> list[Event]:
 
 
 def welcomed(websocket: TlsOnOneThreadClient) -> list[Event]:
-    """Say Hello on ``websocket``; what it received, up to the Catalog."""
     say(websocket, "hello", Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION))
     return until(websocket, Catalog)
 
 
 def attached(websocket: TlsOnOneThreadClient) -> list[Event]:
-    """Say Hello on ``websocket``, then attach to the active session of the first workspace its
-    catalog lists; what it received, up to the Attach's acceptance."""
     greeting = welcomed(websocket)
     catalog = greeting[-1]
     assert isinstance(catalog, Catalog)
@@ -254,9 +243,8 @@ def closed(websocket: TlsOnOneThreadClient) -> tuple[int | None, str | None]:
 
 @pytest.fixture
 def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have every host serve accepts work before its repository has a proven habitat, as the
-    tests that add a task there, where orbit refuses it, do to have something saved, and run
-    none."""
+    """Have every host accept work before its repository has a proven habitat, so a test can add a
+    task to have something saved."""
     monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
 
 
@@ -268,8 +256,7 @@ def adds_a_task(websocket: TlsOnOneThreadClient) -> list[Event]:
 
 
 def served(frontend: Frontend, *args: str, added: tuple[str, ...] = (".",)) -> str:
-    """What ``orbit serve`` with ``args`` printed, adding the workspaces at the paths ``added``
-    (the current directory, by default), serving ``frontend`` until it stops it."""
+    """What ``orbit serve`` with ``args`` printed, serving ``frontend`` until it stops it."""
     thread = frontend.start()
     adding = [flag for path in added for flag in ("--add", path)]
     result = runner.invoke(app, ["serve", *QUIET, *adding, *args])
@@ -279,8 +266,6 @@ def served(frontend: Frontend, *args: str, added: tuple[str, ...] = (".",)) -> s
 
 
 def wrote_default(config_dir: Path) -> str:
-    """The line ``orbit serve`` prints once it's written the default user config in
-    ``config_dir``."""
     return (
         f"Wrote a default user config to {config_dir / USER_CONFIG_FILE}; every setting is"
         " commented out at its default, uncomment what you change."
@@ -288,8 +273,6 @@ def wrote_default(config_dir: Path) -> str:
 
 
 def after_default(output: str) -> list[str]:
-    """The lines of ``output`` after the first, which says ``orbit serve`` wrote the default
-    user config."""
     first, *rest = output.splitlines()
     assert first.startswith("Wrote a default user config to ")
     return rest
@@ -368,12 +351,10 @@ def test_serve_stops_if_it_cant_write_its_run_file_naming_it(state: Path) -> Non
 
 
 def take_lock_without_making_a_file(state: Path) -> None:
-    """Make the serve lock's file in ``state``, so serve takes the lock without making one."""
     ServeLock(state).path.touch()
 
 
 def forbid_writing_or_removing(directory: Path) -> None:
-    """Make ``directory`` one where nothing can be written, or removed."""
     directory.chmod(0o500)
 
 
@@ -461,7 +442,6 @@ def test_serve_on_a_repository_another_orbit_owns_is_read_only_naming_it(
 
 @pytest.fixture
 def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have a read-only serve try the repository's lock every 50ms rather than every 5s."""
     defaults = HostParts.__init__.__kwdefaults__
     assert defaults is not None
     monkeypatch.setitem(defaults, "lock_retry", timedelta(milliseconds=50))
@@ -523,12 +503,10 @@ def test_a_read_only_workspace_recovers_the_parked_events_only_once_taken_over(
 
 
 def _workspace_dirs(tmp_path: Path, *names: str) -> list[Path]:
-    """New git repositories in ``tmp_path`` named ``names``, to serve as workspaces."""
     return [init_repo(tmp_path / name) for name in names]
 
 
 def _ready(url: object) -> dict[str, object]:
-    """What ``/readyz`` answers on the server at the WebSocket ``url``."""
     health = str(url).replace("ws://", "http://") + "readyz"
     with urllib.request.urlopen(health, timeout=10) as response:
         answer: dict[str, object] = json.loads(response.read())
@@ -538,8 +516,6 @@ def _ready(url: object) -> dict[str, object]:
 def _checking_readiness(
     frontend: Frontend, readiness: list[dict[str, object]]
 ) -> Callable[[TlsOnOneThreadClient], list[Event]]:
-    """What notes in ``readiness`` what ``/readyz`` answers on the server ``frontend`` is
-    connected to."""
 
     def checks(websocket: TlsOnOneThreadClient) -> list[Event]:
         readiness.append(_ready(frontend.run_file["url"]))
@@ -758,7 +734,6 @@ def test_a_workspace_whose_directory_is_gone_is_not_served(
 
 
 def _break_config(root: Path) -> None:
-    """Make the project file of the workspace at ``root`` invalid."""
     (root / ".orbit").mkdir(exist_ok=True)
     (root / ".orbit" / "config.toml").write_text("not = [toml\n")
 
@@ -859,7 +834,6 @@ def test_serve_adding_a_workspace_leaves_it_the_one_added_last(
 
 
 def _store_gone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have listing the workspaces flagged served fail, as a broken store does."""
 
     async def gone(self: WorkspaceRegistry) -> list[tuple[str, str]]:
         raise StoreError("The store is gone.")
@@ -1005,7 +979,6 @@ def test_adding_a_path_that_cant_be_served_leaves_it_in_place(project: Path) -> 
 
 
 def _changes(websocket: TlsOnOneThreadClient, command_id: str, command: Command) -> list[Event]:
-    """Send ``command`` on ``websocket``; what it received, up to the command's outcome."""
     say(websocket, command_id, command)
     events: list[Event] = []
     while not events or not isinstance(events[-1], CommandAccepted | CommandRefused):
@@ -1014,7 +987,6 @@ def _changes(websocket: TlsOnOneThreadClient, command_id: str, command: Command)
 
 
 def _lock_free(root: Path) -> bool:
-    """Whether no orbit holds the workspace lock on the repository at ``root``."""
     lock = WorkspaceLock(root / ".git" / "orbit")
     owner = lock.take()
     lock.close()
@@ -1075,7 +1047,6 @@ def test_a_frontend_adding_a_relative_path_is_refused(state: Path, config_dir: P
 
 
 def _second_connection(frontend: Frontend) -> TlsOnOneThreadClient:
-    """Another connection to the server ``frontend`` talks to, with its token."""
     token = frontend.config_dir / "token"
     headers = {"Authorization": f"Bearer {token.read_text().strip()}"}
     return connect(str(frontend.run_file["url"]), additional_headers=headers)
@@ -1184,8 +1155,6 @@ def test_serve_over_tls_welcomes_a_frontend_trusting_its_ca_beyond_loopback(
 def _discovering(
     state: Path, config_dir: Path, found: list[joining.Discovered | None]
 ) -> Callable[[TlsOnOneThreadClient], list[Event]]:
-    """What has a chat discover the control plane running, noting what it found in
-    ``found``."""
 
     def discovers(websocket: TlsOnOneThreadClient) -> list[Event]:
         found.append(joining.discover_control_plane(state, joining.ClientFiles(), config_dir))
@@ -1231,8 +1200,6 @@ def test_a_tls_serve_without_a_ca_says_local_discovery_wont_work(
 
 
 def _mtls_config(config_dir: Path, ca: Ca, files: ServerFiles, revoked: str = "") -> None:
-    """Have the config file in ``config_dir`` serve mutual TLS with ``files`` and the client CA
-    ``ca``, revoking ``revoked`` if given."""
     config_dir.mkdir(exist_ok=True)
     (config_dir / "config.toml").write_text(
         f'[server]\nport = 0\ntls = "mtls"\ncert = "{files.cert}"\nkey = "{files.key}"\n'
@@ -1274,7 +1241,6 @@ def test_serve_over_mtls_names_the_client_certificate_and_revokes_it_without_res
 
 
 def refuse_a_token_file_in(config_dir: Path) -> None:
-    """Open ``config_dir`` to others, so a token file there would be refused."""
     config_dir.chmod(0o777)
 
 
@@ -1294,7 +1260,6 @@ def test_serve_over_mtls_neither_needs_nor_makes_a_token_file(
 
 
 def _issuer(certs: CertsDir) -> tuple[x509.Certificate, PrivateKey]:
-    """The CA in ``certs`` and its key."""
     key = load_pem_private_key(certs.ca_key.read_bytes(), password=None)
     assert isinstance(key, ed25519.Ed25519PrivateKey)
     return x509.load_pem_x509_certificate(certs.ca.read_bytes()), key
@@ -1514,7 +1479,6 @@ def test_serve_refuses_a_port_in_use_naming_it(config_dir: Path) -> None:
 
 @pytest.fixture
 def no_identity(no_git_identity: None, project: Path) -> Path:
-    """The project, with git configured with a name but no email, so no identity."""
     subprocess.run(["git", "config", "--unset", "user.email"], cwd=project, check=True)
     return project
 
@@ -1561,14 +1525,12 @@ def test_serve_takes_the_identity_from_the_repositorys_config(
 
 @pytest.fixture
 def plain(tmp_path: Path) -> Path:
-    """A directory outside git, which orbit serves no workspace in."""
     path = tmp_path / "plain"
     path.mkdir()
     return path
 
 
 def word_plain(path: Path) -> str:
-    """Why orbit doesn't serve the directory at ``path``, outside git."""
     return (
         f"{path} isn't a git repository, and Orbit runs agents only in git repositories; run git"
         " init there."
@@ -1748,7 +1710,6 @@ class StoreGone(WorkspaceHost):
 
 
 def serve_parts(plane: ControlPlane, state: Path) -> serve._ServeParts:
-    """What serves ``plane`` on a port the system picks, writing its run file in ``state``."""
     return serve._ServeParts(
         build=lambda: plane,
         settings=ServerSettings(port=0),
@@ -1798,9 +1759,6 @@ async def test_a_store_failing_as_serve_opens_a_latest_session_exits_with_status
 
 
 class Capped(ControlPlane):
-    """A control plane noting each cap on its coders, and on its check runs, and each gate on
-    free memory."""
-
     def __init__(self, hosts: list[WorkspaceHost]) -> None:
         super().__init__(hosts)
         self.caps: list[int] = []

@@ -1,6 +1,3 @@
-"""The protocol's JSON Schema: the committed file matches the models and accepts what the
-encoder writes, with room for a peer's additions."""
-
 import json
 import runpy
 from pathlib import Path
@@ -17,18 +14,15 @@ SCHEMA_FILE = Path(__file__).parent.parent / "schema" / "protocol.schema.json"
 
 
 def committed() -> dict[str, Any]:
-    """The schema as committed to the repository."""
     schema: dict[str, Any] = json.loads(SCHEMA_FILE.read_text())
     return schema
 
 
 def validate(instance: dict[str, Any]) -> None:
-    """Raises ``ValidationError`` unless ``instance`` is valid against the committed schema."""
     Draft202012Validator(committed()).validate(instance)
 
 
 def encoded(index: int) -> dict[str, Any]:
-    """The ``index``th example, encoded and parsed back as plain JSON."""
     data: dict[str, Any] = json.loads(encode(EXAMPLES[index]))
     return data
 
@@ -108,7 +102,6 @@ def test_module_writes_the_schema_under_the_current_directory_by_default(
 
 
 def payload_refs(envelope: str) -> list[str]:
-    """The ``$defs`` names the ``envelope`` definition's payload may be."""
     payload = committed()["$defs"][envelope]["properties"]["payload"]
     return [option["$ref"].removeprefix("#/$defs/") for option in payload["oneOf"]]
 
@@ -146,7 +139,6 @@ def test_payload_without_its_type_fails_validation() -> None:
 def run_schema_module(
     monkeypatch: pytest.MonkeyPatch, folder: Path, *arguments: str
 ) -> int | str | None:
-    """The code the schema's module exits with, run in ``folder`` with ``arguments``."""
     monkeypatch.chdir(folder)
     monkeypatch.setattr("sys.argv", ["schema", *arguments])
     with pytest.raises(SystemExit) as exited:

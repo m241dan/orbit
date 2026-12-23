@@ -1,7 +1,3 @@
-"""The saved formats, pinned by golden files: a session record of the oldest format read and a
-review count as an older orbit wrote them still read the same, and this orbit still writes them
-so."""
-
 import json
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -94,10 +90,8 @@ AUTO_NOTE = (
     "The user changed your depth from behaviour to auto: from now on, ask as the Depth "
     "section of your instructions says. Decisions already made stand."
 )
-"""The note of a change of the planner's depth as the fixture saves it pending."""
 
 ASKED_AT = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
-"""When the habitat was last proven as the fixture's task last asked for it."""
 
 ZONE = timezone(timedelta(hours=2))
 
@@ -114,13 +108,9 @@ WRITTEN = TaskState(
     max_attempts=3,
     usage=USAGE,
 )
-"""The fixture's first task as its work waiting and parked keeps it."""
 
 
 def landed() -> TaskState:
-    """The fixture's first task: completed at a low effort with its skills, its work merged
-    as a commit, reviewing two others with a filed blocking finding and a dismissed one, and
-    timed."""
     findings = (
         FindingState(
             id="f1", title="Fix the crash", lens="bugs-reviewer", blocking=True, outcome="filed"
@@ -148,8 +138,6 @@ def landed() -> TaskState:
 
 
 def tasks() -> tuple[TaskState, ...]:
-    """The fixture's tasks: one landed, one that gave up, a review booked in the review lane
-    and a draft the planner proposed and edited."""
     return (
         landed(),
         TaskState(
@@ -185,8 +173,6 @@ def tasks() -> tuple[TaskState, ...]:
 
 
 def group() -> ReviewGroup:
-    """The fixture's review under way of two lenses, one ended having reported two findings in
-    its task 3, its merge pass, task 8, having filed the first as task 9."""
     findings = (
         Finding(
             id="F1",
@@ -221,8 +207,6 @@ def group() -> ReviewGroup:
 
 
 def reviews() -> LaneSnapshot:
-    """The fixture's review lane: a batch open, a review booked with what it's rendered from,
-    and a review under way."""
     batch = BatchSnapshot(
         round=2,
         cap=4,
@@ -253,8 +237,6 @@ def reviews() -> LaneSnapshot:
 
 
 def parked() -> SavedParked:
-    """The fixture's work parked: task 6's, for the pair p1, its two commits kept on their
-    set-aside ref."""
     return SavedParked(
         task_id="6",
         pair_id="p1",
@@ -268,9 +250,6 @@ def parked() -> SavedParked:
 
 
 def conversing() -> dict[str, Any]:
-    """The fixture's conversational roles: the planner's and the architect's settings and
-    conversations, the copy the architect works in, their consultations, one pending and one
-    left, and what the planner is still to hear, a change to the auto depth pending."""
     asked = SavedConsultation(number=1, asker="planner", consultant="architect", title="Check X")
     left = asked.model_copy(update={"number": 2, "why": "the session was switched"})
     return {
@@ -297,7 +276,6 @@ def conversing() -> dict[str, Any]:
 
 
 def golden() -> SessionRecord:
-    """The record the version 44 fixture holds."""
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
@@ -324,13 +302,11 @@ def golden() -> SessionRecord:
 
 
 def golden_rows() -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The version 44 fixture: the record, and its tasks' rows."""
     fixture = json.loads(SESSION_V44.read_text(encoding="utf-8"))
     return fixture["record"], fixture["tasks"]
 
 
 def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
-    """``record`` in place of the one the fixture holds, read with the fixture's tasks' rows."""
     _, rows = golden_rows()
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 

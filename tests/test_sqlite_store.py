@@ -1,5 +1,3 @@
-"""The SQLite store: its database, workspaces, failures, backups and its thread."""
-
 import asyncio
 import logging
 import sqlite3
@@ -130,8 +128,6 @@ async def test_schedules_last_fired_times_survive_closing_beside_the_review_coun
 
 
 def save_the_count_as_that_version_did(state: Path) -> None:
-    """Save a review count in ``state``'s database as the version before last fired times
-    did."""
     with database(state) as connection:
         connection.execute(
             """UPDATE reviews SET since_super = 2, last_super_commit = 'abc', super_reviews = 3,
@@ -413,8 +409,6 @@ async def test_a_view_made_after_the_store_closed_takes_no_lock(state: Path) -> 
 
 
 async def register_ids(store: SqliteStore, *workspace_ids: str) -> None:
-    """Register workspaces with ``workspace_ids`` in ``store``'s database, at made-up paths."""
-
     def insert(connection: sqlite3.Connection) -> None:
         for workspace_id in workspace_ids:
             connection.execute(
@@ -606,7 +600,6 @@ def hold_saves_mid_flight(connection: sqlite3.Connection) -> None:
 
 
 async def settle_all_but_the_held_save() -> None:
-    """Let every task settle, so only the held save keeps the store from closing."""
     await settled()
 
 
@@ -668,7 +661,6 @@ async def test_a_cancelled_call_leaves_the_store_usable(
 
 
 async def backed_up(state: Path, target: Path) -> None:
-    """Back up the database in ``state`` to ``target``, opened for a backup alone."""
     store = await SqliteStore.open_for_backup(state)
     try:
         await store.backup(target)
@@ -801,16 +793,12 @@ async def test_a_backup_onto_a_hard_link_to_the_database_is_refused(
 
 
 class FailingBackup(sqlite3.Connection):
-    """A connection whose backups copy everything and then fail, as an I/O error would."""
-
     def backup(self, target: sqlite3.Connection, **kwargs: object) -> None:
         super().backup(target)
         raise sqlite3.OperationalError("disk I/O error")
 
 
 def failing_backups(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have stores opened for a backup fail their backups."""
-
     def open_existing(database: Path) -> sqlite3.Connection:
         return sqlite3.connect(database, factory=FailingBackup, check_same_thread=False)
 

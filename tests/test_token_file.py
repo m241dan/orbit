@@ -1,5 +1,3 @@
-"""The token frontends show ``orbit serve``: made on first use, owner-only, and reused."""
-
 import stat
 from pathlib import Path
 

@@ -1,5 +1,3 @@
-"""The script that sets a worktree of orbit up for its checks."""
-
 from pathlib import Path
 
 SETUP = (Path(__file__).parent.parent / "tools" / "setup-worktree.sh").read_text()

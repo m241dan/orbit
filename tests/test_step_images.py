@@ -1,6 +1,3 @@
-"""Where verification steps run with habitats on, the environment check reuse records for each,
-and the container a step runs in."""
-
 from dataclasses import replace
 
 from orbit.agent.domain.containers import (
@@ -24,7 +21,6 @@ from orbit.agent.domain.step_images import (
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
 FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""A habitat never built."""
 
 
 def test_steps_are_refused_without_a_habitat_record() -> None:

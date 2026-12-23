@@ -1,6 +1,3 @@
-"""Renaming and deleting saved sessions from the list of sessions, which a catalog lists again
-after."""
-
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.protocol import (
@@ -36,25 +33,21 @@ Managing = RenameSession | DeleteSession
 
 
 async def listed_after(session: WorkspaceHost, command: Managing) -> tuple[SessionSummary, ...]:
-    """The sessions listed after sending ``command``."""
     await send(session, command)
     await until_marked(session)
     return await listed(session)
 
 
 async def errors_of(session: WorkspaceHost, command: Managing) -> list[str]:
-    """The errors sending ``command`` reports."""
     await send(session, command)
     return messages(ErrorOccurred, await until_marked(session))
 
 
 def halted(event: Event) -> bool:
-    """Whether ``event`` is the error the session halted with."""
     return isinstance(event, ErrorOccurred) and event.code == STORAGE_FAILED
 
 
 async def refusal_of(session: WorkspaceHost, command: Managing) -> tuple[str, str]:
-    """The code and message ``command`` is refused with, with no error reported."""
     await send(session, command)
     events = await events_until(session, of_type(CommandRefused))
     refused = events[-1]
@@ -165,8 +158,6 @@ async def test_a_rename_that_cannot_be_saved_halts_the_session_and_lets_go_of_th
 
 
 async def halted_by_a_rename(store: FakeStore) -> WorkspaceHost:
-    """A session over ``store``, halted as renaming its saved session ``old`` to "new" failed
-    to save with "Disk full."."""
     store.failure = "Disk full."
     session, _ = switching(store)
     await send(session, RenameSession(session_id="old", name="new"))

@@ -1,5 +1,3 @@
-"""The SQLite schema: creating, migrating and opening the database, and its transactions."""
-
 import asyncio
 import sqlite3
 import time
@@ -136,8 +134,6 @@ async def test_a_failed_migration_is_rolled_back_and_refused(
 
 
 def locked_new_database(state: Path) -> sqlite3.Connection:
-    """Another connection to a new, empty database in ``state``, not yet in WAL mode, holding
-    its write lock."""
     state.mkdir(parents=True)
     connection = sqlite3.connect(state / "orbit.db", isolation_level=None)
     connection.execute("CREATE TABLE held (x)")
@@ -402,7 +398,6 @@ async def test_a_version_12_database_upgrades_its_review_counts_with_no_last_sup
 
 @contextmanager
 def scratch() -> Iterator[sqlite3.Connection]:
-    """An in-memory database in autocommit mode, with an empty table ``t``."""
     with closing(sqlite3.connect(":memory:", isolation_level=None)) as connection:
         connection.execute("CREATE TABLE t (x)")
         yield connection
@@ -520,8 +515,6 @@ async def test_a_version_21_database_upgrades_to_keep_pairs_contracts_and_peer_m
 
 
 def query_plan(state: Path, query: str, parameters: tuple[object, ...]) -> list[str]:
-    """The details of SQLite's plan for ``query`` with ``parameters`` over the store's
-    database in ``state``."""
     with database(state) as connection:
         rows = connection.execute(f"EXPLAIN QUERY PLAN {query}", parameters).fetchall()
     return [str(detail) for (*_, detail) in rows]
@@ -654,8 +647,6 @@ PAIR_OF_TASK_PLAN = [
 
 
 def index_names(state: Path) -> set[str]:
-    """The names of the indexes created in the store's database in ``state``, leaving out
-    SQLite's own."""
     with database(state) as connection:
         rows = connection.execute(
             "SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"

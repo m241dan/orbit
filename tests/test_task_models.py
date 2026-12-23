@@ -1,7 +1,3 @@
-"""The models of tasks and conversations, held to those their role's runtime takes: refused when
-added, edited or set if their runtime doesn't take them, and resolved to the id the agent is
-launched with."""
-
 import asyncio
 from dataclasses import replace
 
@@ -47,31 +43,25 @@ from tests.agent_fakes import (
 )
 
 FAST = replace(CLAUDE_MODELS, aliases={**CLAUDE_MODELS.aliases, "fast": "claude-haiku-5-5"})
-"""Claude Code's models, with the alias ``fast`` a user config adds."""
 
 ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku, fast or a full id starting"
     ' with "claude-"'
 )
-"""What says which models :data:`FAST` takes."""
 
 BOGUS = Settings(model="bogus")
-"""Settings with a model no runtime takes."""
 
 
 def bogus(role: str) -> str:
-    """Why the model ``bogus`` is refused in ``role``."""
     return f"{role}'s model \"bogus\" doesn't resolve: {ALIASES}."
 
 
 async def answer_to(session: WorkspaceHost, command: Command) -> list[Event]:
-    """The events until ``command``, sent to ``session``, is accepted or refused."""
     await send(session, command)
     return await events_until(session, answered)
 
 
 def answered(event: Event) -> bool:
-    """Whether ``event`` says a command was accepted or refused."""
     return isinstance(event, CommandAccepted | CommandRefused)
 
 

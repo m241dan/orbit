@@ -1,7 +1,3 @@
-"""The catalog's trigger entries: a workspace's enabled triggers with their tabs and roles, the
-built-in ones the user fires, as their configured triggers would fire by hand, and each trigger
-listed once across the workspaces served."""
-
 import pytest
 
 from orbit.agent.domain.catalog import (
@@ -29,22 +25,17 @@ from orbit.protocol import (
 from tests.agent_fakes import ROLES, SHIPPED_TRIGGERS
 
 TIDY = Trigger(on="task_finished", role="coder", prompt="Tidy up", tab="tidying")
-"""A project's trigger whose agents share the ``tidying`` tab."""
 
 BROWSER = Trigger(
     on="manual", role="coder", prompt="Run the browser tests", manual=True, label="Browser tests"
 )
-"""A project's trigger the user fires by hand, as ``Browser tests``."""
 
 ARCH = "arch-reviewer"
-"""A project's own reviewer, which a project may give the super review instead of its lenses."""
 
 ARCH_SUPER = SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"role": ARCH})
-"""The shipped super review overridden to queue a task for :data:`ARCH` alone."""
 
 
 def roles_with(*disabled: str, arch: bool = True) -> dict[str, Role]:
-    """The built-in roles and :data:`ARCH`, enabled if ``arch``, with those ``disabled``."""
     roles = {**ROLES, ARCH: ROLES[DRIFT_REVIEWER].model_copy(update={"enabled": arch})}
     return {
         name: role.model_copy(update={"enabled": role.enabled and name not in disabled})

@@ -1,6 +1,3 @@
-"""The tracing port: the current span, the no-op telemetry that still nests spans, and the no-op
-gauges."""
-
 import asyncio
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -131,8 +128,6 @@ def test_no_gauges_never_read_what_is_registered() -> None:
 
 @dataclass
 class RecordedSpan:
-    """A span that remembers its failures and whether it ended."""
-
     errors: list[tuple[str, BaseException | None]] = field(default_factory=list)
     ended: bool = False
 

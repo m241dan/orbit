@@ -1,6 +1,3 @@
-"""Halting the session when a write to the store fails: the explanation, the refusals, the work
-cancelled and the unsaved events parked in a fallback file."""
-
 import asyncio
 import re
 import stat
@@ -130,7 +127,6 @@ async def envelopes_until(
 
 
 async def halt_error(session: WorkspaceHost) -> ErrorOccurred:
-    """The error the session halted with, once it's published."""
     sent = await envelopes_until(session, lambda sent: halted(sent[-1]))
     error = sent[-1].payload
     assert isinstance(error, ErrorOccurred)
@@ -138,7 +134,6 @@ async def halt_error(session: WorkspaceHost) -> ErrorOccurred:
 
 
 def work_stopped_after_halt(sent: list[EventEnvelope]) -> bool:
-    """Whether the session halted and then its work lane went idle."""
     halts = [n for n, envelope in enumerate(sent) if halted(envelope)]
     idle = BusyChanged(busy=False, lane="work")
     return bool(halts) and idle in [envelope.payload for envelope in sent[halts[0] :]]
@@ -168,7 +163,6 @@ def waiting_agent(started: asyncio.Event) -> Script:
 
 @pytest.fixture
 def unwritable(tmp_path: Path) -> Iterator[Path]:
-    """A state directory that can't be written."""
     state = tmp_path / "state"
     state.mkdir()
     state.chmod(0o500)
@@ -298,8 +292,6 @@ async def test_a_failed_session_record_save_halts_the_session_the_same_way() -> 
 
 
 class FullStore(FakeStore):
-    """A store holding the session ``other``, whose session saves fail as a full disk's do."""
-
     def __init__(self) -> None:
         super().__init__()
         self.saved = [SessionRecord(id="other", name="other", created=START, last_active=START)]
@@ -614,8 +606,6 @@ async def test_an_outbox_without_a_log_diverts_and_loses_nothing() -> None:
 async def halted_session(
     store: FakeStore, fallback: FakeFallback, *scripts: Script
 ) -> WorkspaceHost:
-    """A session over ``store`` whose agents play ``scripts``, halted by its failing appends,
-    with three notices published first."""
     store.append_failure = "disk full"
     session, _, _ = session_for(*scripts, store=store, fallback=fallback)
     for n in range(3):
@@ -643,7 +633,6 @@ async def test_resuming_once_writing_works_logs_the_parked_events_and_lifts_the_
 
 
 async def resumed_session(*scripts: Script) -> WorkspaceHost:
-    """A session whose agents play ``scripts``, halted and then resumed, with a task waiting."""
     store, fallback = FakeStore(), FakeFallback()
     session = await halted_session(store, fallback, *scripts)
     store.append_failure = None
@@ -956,7 +945,6 @@ class BlockedRetry:
 async def halted_on_retry(
     record: Callable[[Event], Awaitable[None]],
 ) -> tuple[StorageHalt, BlockedRetry]:
-    """A halt, its halting done, whose retry blocks until released."""
     retry = BlockedRetry(asyncio.Event(), asyncio.Event())
     halt = halt_for(record, retry=retry)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("first"))

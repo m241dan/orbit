@@ -1,7 +1,3 @@
-"""Purging a workspace as it's removed, from a frontend: under the same refusals as removing,
-its records are deleted once it's no longer flagged served and its host is closed, before its
-lock is let go, unless that would lose a clone's work."""
-
 import asyncio
 
 from orbit.agent.application.control_plane import ControlPlane

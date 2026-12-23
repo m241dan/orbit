@@ -1,7 +1,3 @@
-"""The stray-process rule: an agent's tagged processes beyond its baseline are strays, and a
-scan that couldn't be made leaves them unknown; and what each call does to a baseline not yet
-taken, on the host and in a turn's container, and what each reported start does to it."""
-
 import pytest
 
 from orbit.agent.domain.stray_processes import (

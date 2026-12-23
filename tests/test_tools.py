@@ -12,7 +12,6 @@ from orbit.agent.domain.tools import (
 from orbit.protocol import AgentContainer, Event, ToolCallFinished, ToolCallStarted, TurnStarted
 
 CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
-"""Orbit's own name for each of its tools, by Claude's name for it."""
 
 
 def test_orbit_tools_are_the_twenty_eight_in_order() -> None:
@@ -109,7 +108,6 @@ def test_name_orbit_tools_names_each_of_orbits_tools_as_the_runtime_does() -> No
 
 
 def _started(name: str) -> ToolCallStarted:
-    """A start of the call ``c1`` to the tool ``name``, with no arguments."""
     return ToolCallStarted(turn_id="t", call_id="c1", name=name, arguments={})
 
 
@@ -130,7 +128,6 @@ def test_mark_orbit_tool_leaves_an_event_other_than_a_start_as_it_is() -> None:
 
 
 CONTAINER = AgentContainer(container_id="container-1", digest="sha256:5a1ce")
-"""A container a turn runs in."""
 
 
 @pytest.mark.parametrize(

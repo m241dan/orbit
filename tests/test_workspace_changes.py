@@ -1,7 +1,3 @@
-"""Adding and removing the workspaces a control plane serves, from a frontend: each starts or
-stops a workspace's host, leaves the others alone and sends the Catalog, and a failure cleaning up
-after one is logged rather than replacing it; a local orbit refuses both."""
-
 import asyncio
 import logging
 from collections.abc import Sequence

@@ -1,7 +1,3 @@
-"""A workspace's pairs as its host and desk reach them: each command passed to the pairs the
-control plane keeps, as a task of the workspace's open session, a fix's as the task its fixes
-started from; and each refused or answered empty while there are none."""
-
 from collections.abc import Mapping
 from typing import Any
 
@@ -27,7 +23,6 @@ DESCRIBED = PairsRead(error=ErrorOccurred(code=INTERNAL, message="Unreadable."))
 
 
 def no_side(workspace: str) -> PairSide | None:
-    """No workspace served."""
     return None
 
 
@@ -95,8 +90,6 @@ class FakeTaskPairs(TaskPairs):
 
 
 def given(pairs: TaskPairs | None, fixes: Mapping[str, str] | None = None) -> WorkspacePairs:
-    """The pairs of the workspace ``api``, in its open session ``api-1``, as ``pairs`` keeps
-    them, its tasks fixing those ``fixes`` says, its contracts changed at most 3 times."""
     found = dict(fixes or {})
     return WorkspacePairs("api", lambda: "api-1", lambda: pairs, found.get, lambda: 3)
 

@@ -1,7 +1,3 @@
-"""The batches the SQLite store keeps: across reopening, a newer orbit's fields dropped, a
-corrupt record skipped in the list, so a connection is still greeted with the others, but refused
-when loaded, and an unreadable store or a failed write refused naming the database."""
-
 import json
 import logging
 from pathlib import Path

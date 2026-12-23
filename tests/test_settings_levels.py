@@ -1,6 +1,3 @@
-"""Workspace levels and web access in settings and agent entries: mapped from the tool access an
-older peer sends, and sent with the tool access it reads."""
-
 import json
 from typing import Any
 
@@ -20,7 +17,6 @@ OLD_VALUES: list[tuple[ToolAccess, WorkspaceLevel, bool]] = [
     ("restricted", "read", True),
     ("full", "shell", True),
 ]
-"""Each tool access an older peer knows, with the workspace level and web access it means."""
 
 LEVELS: list[tuple[WorkspaceLevel, ToolAccess]] = [
     ("none", "off"),
@@ -28,7 +24,6 @@ LEVELS: list[tuple[WorkspaceLevel, ToolAccess]] = [
     ("write", "full"),
     ("shell", "full"),
 ]
-"""Each workspace level, with the tool access an older peer knows it by."""
 
 
 def test_restricted_tool_access_means_reading_with_web() -> None:

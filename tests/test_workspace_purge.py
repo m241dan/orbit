@@ -1,8 +1,3 @@
-"""Purging a workspace from the store: its records, session locks, fallback files and uploads,
-and a managed clone's directory, unless that would lose work, deleting the files before the
-records; other workspaces untouched. Forgetting one, as ``orbit db forget`` does, holds its
-workspace lock, and refuses one a running server serves or another orbit holds."""
-
 import os
 import shutil
 import sqlite3
@@ -40,9 +35,8 @@ from tests.store_views import WHEN, database, record
 
 
 async def used(store: SqliteStore, path: Path, *, managed: bool = False) -> str:
-    """The id of the workspace at ``path``, registered with a session, ``abc``, holding its
-    lock, an event, a review count, a record move, a report and a fallback file in the state
-    directory and the repository; marked managed if ``managed``."""
+    """The id of the workspace at ``path``, registered with a session, ``abc``, and a record of
+    every kind in the state directory and the repository; marked managed if ``managed``."""
     path.mkdir(parents=True, exist_ok=True)
     registry = WorkspaceRegistry(store)
     workspace_id = (await registry.find_or_register(str(path))).workspace_id
@@ -62,7 +56,6 @@ async def used(store: SqliteStore, path: Path, *, managed: bool = False) -> str:
 
 
 def rows(state: Path, workspace_id: str) -> dict[str, int]:
-    """How many rows each table keyed by workspace has for ``workspace_id``."""
     tables = {"events": "workspace_id", "logs": "workspace_id", "sessions": "workspace_id"}
     tables |= {"reviews": "workspace_id", "record_moves": "workspace_id", "workspaces": "id"}
     tables |= {"reports": "workspace_id", "report_counters": "workspace_id"}
@@ -76,15 +69,12 @@ def rows(state: Path, workspace_id: str) -> dict[str, int]:
 
 
 def leftovers(state: Path, path: Path, workspace_id: str) -> list[Path]:
-    """The session lock directory and fallback files the workspace ``workspace_id`` at
-    ``path`` has left."""
     places = [state / "locks" / workspace_id]
     places += FallbackFiles(state, workspace_id, orbit_dir(str(path))).places("abc")
     return [place for place in places if place.exists()]
 
 
 def cloned(tmp_path: Path) -> Path:
-    """A clone, with its own git identity, of a bare repository with one commit."""
     clone = tmp_path / "clones" / "proj"
     git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
     git(clone, "config", "user.name", "Test")
@@ -130,20 +120,16 @@ KEYED = {
     "report_counters",
     "usage",
 }
-"""The tables keyed by workspace in the latest schema."""
 
 FILLER: dict[str, str | int | float] = {"TEXT": "x", "INTEGER": 1, "REAL": 1.5}
-"""A value of each column type the schema declares."""
 
 
 def columns(connection: sqlite3.Connection, table: str) -> dict[str, str]:
-    """The declared type of each of ``table``'s columns in ``connection``'s database."""
     info = connection.execute(f"PRAGMA table_info({table})").fetchall()
     return {str(name): str(kind) for _, name, kind, *_ in info}
 
 
 def keyed_tables(connection: sqlite3.Connection) -> list[str]:
-    """The tables in ``connection``'s database with a ``workspace_id`` column, by name."""
     found = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     return [name for (name,) in found.fetchall() if "workspace_id" in columns(connection, name)]
 
@@ -158,7 +144,6 @@ def fill(connection: sqlite3.Connection, table: str, workspace_id: str) -> None:
 
 
 def counts(connection: sqlite3.Connection, workspace_id: str) -> dict[str, int]:
-    """How many rows of the workspace ``workspace_id`` each table keyed by workspace has."""
     return {
         table: connection.execute(
             f"SELECT count(*) FROM {table} WHERE workspace_id = ?", (workspace_id,)
@@ -168,7 +153,6 @@ def counts(connection: sqlite3.Connection, workspace_id: str) -> dict[str, int]:
 
 
 async def used_bare(registry: WorkspaceRegistry, path: Path) -> str:
-    """The id of the workspace at ``path``, registered in ``registry`` with no records."""
     path.mkdir()
     return (await registry.find_or_register(str(path))).workspace_id
 
@@ -389,8 +373,6 @@ async def test_fallback_files_that_cant_be_deleted_leave_it_registered_for_a_ret
 
 
 def uploaded(root: Path) -> Path:
-    """The uploads directory of the workspace at ``root``, holding two uploads, beside its
-    ``.orbit/config.toml``."""
     uploads = root / ".orbit" / "uploads"
     uploads.mkdir(parents=True)
     (uploads / "2026-12-10-spec.md").write_text("spec")
@@ -435,8 +417,6 @@ async def test_forgetting_a_workspace_deletes_its_uploads(
 
 
 def outside_uploads(outside: Path) -> Path:
-    """``outside``, made a directory outside any workspace holding an uploads directory with
-    a file in it."""
     (outside / "uploads").mkdir(parents=True)
     (outside / "uploads" / "theirs.md").write_text("theirs")
     return outside

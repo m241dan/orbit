@@ -1,6 +1,3 @@
-"""The served set on its own: a change it refuses once the control plane is closing leaves the
-change lock free and starts nothing."""
-
 import asyncio
 
 import pytest
@@ -18,28 +15,22 @@ from orbit.protocol import INVALID, AddWorkspace, Event, RemoveWorkspace
 from tests.plane_fakes import FakeSource
 
 
-def _untold(event: Event) -> None:
-    """Tell no one of ``event``."""
+def _untold(event: Event) -> None: ...
 
 
-def _unserved(host: WorkspaceHost) -> None:
-    """Wire ``host`` into nothing."""
+def _unserved(host: WorkspaceHost) -> None: ...
 
 
-async def _unbegun(host: WorkspaceHost) -> None:
-    """Begin nothing for ``host``."""
+async def _unbegun(host: WorkspaceHost) -> None: ...
 
 
-def _undetached(connection: SessionConnection) -> None:
-    """Detach ``connection`` from nothing."""
+def _undetached(connection: SessionConnection) -> None: ...
 
 
-async def _unchanged(connection: SessionConnection | None) -> None:
-    """Send no catalog."""
+async def _unchanged(connection: SessionConnection | None) -> None: ...
 
 
 def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
-    """The parts of a served set over ``source`` whose control plane is closing."""
     return ServedParts(
         hosts={},
         workspaces=source,

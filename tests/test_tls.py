@@ -1,5 +1,3 @@
-"""Whether ``orbit serve`` can serve as its TLS settings say, checked before it starts."""
-
 import re
 import tomllib
 from datetime import UTC, datetime

@@ -1,6 +1,3 @@
-"""Verification steps start through the spawner, each in a container of its own: a task's checks
-and a named set's, each with its command, place, root and environment."""
-
 import asyncio
 from functools import partial
 
@@ -29,12 +26,9 @@ CHECKOUT = "/state/checkouts/unregistered/set-slow"
 """Where a run of the set slow checks: in a checkout of the mirror of its own."""
 
 STREAMS = (asyncio.subprocess.DEVNULL, asyncio.subprocess.PIPE, asyncio.subprocess.STDOUT)
-"""A step's streams: no input, and stderr sent into piped stdout."""
 
 
 def assert_started(spawns: list[Spawn], commands: list[tuple[str, ...]], root: str) -> None:
-    """Assert ``spawns`` started ``commands`` in order, each in a container of its own, in
-    ``root``, with only colour turned off, no input, and stderr sent into piped stdout."""
     assert [spawn.command for spawn in spawns] == commands
     assert [spawn.place.cwd for spawn in spawns] == [root] * len(spawns)
     assert len({spawn.place.container_id for spawn in spawns}) == len(spawns)
@@ -42,8 +36,6 @@ def assert_started(spawns: list[Spawn], commands: list[tuple[str, ...]], root: s
 
 
 def assert_options(spawns: list[Spawn], root: str) -> None:
-    """Assert ``spawns`` each ran in ``root`` with only colour turned off, no input, and stderr
-    sent into piped stdout."""
     assert all(spawn.options.cwd == root for spawn in spawns)
     assert [spawn.options.env for spawn in spawns] == [{"NO_COLOR": "1"}] * len(spawns)
     assert [

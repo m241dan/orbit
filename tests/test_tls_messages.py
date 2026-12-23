@@ -1,6 +1,3 @@
-"""The server's and the client's TLS and connection messages: each says what's wrong in its
-first sentence, which the table in docs/serving/connection-errors.md lists."""
-
 from pathlib import Path
 from types import ModuleType
 
@@ -13,7 +10,6 @@ ERRORS_DOC = Path(__file__).parent.parent / "docs" / "serving" / "connection-err
 
 
 def _first_sentence(message: str) -> str:
-    """What ``message`` says is wrong: its first sentence."""
     return message.split(". ", 1)[0] + "."
 
 

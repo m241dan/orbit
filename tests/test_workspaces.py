@@ -1,5 +1,3 @@
-"""Which served workspace a command goes to, and the refusals of those it can't."""
-
 import pytest
 
 from orbit.agent.domain.activity import Activity, switch_refusal

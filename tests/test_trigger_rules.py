@@ -1,8 +1,3 @@
-"""Which triggers fire on an event: those enabled, on it, for an enabled role, running a named
-set, or running the task checks on ``session_started``, whose ``when`` takes it and that didn't
-queue the task causing it, the guards that hold one back, the landings counted toward the
-``commits`` triggers, which fire by hand, and what ``session_started`` says of verification."""
-
 from collections.abc import Mapping
 
 import pytest
@@ -37,12 +32,10 @@ ROLES = ("coder", "reviewer")
 LANDED = TriggerEvent("task_landed", {"role": "coder", "origin": "manual", "review": "commit"})
 REVIEW = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
 BATCH_LANDED = TriggerEvent("task_landed", {"role": "coder", "origin": "review", "review": "batch"})
-"""A batch that's done, whose review fires the triggers ``review-rounds`` guards."""
 BATCH_REVIEW = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("5", "6"))
 
 
 def trigger(**fields: object) -> Trigger:
-    """A trigger on ``task_landed`` queuing a reviewer's task, with ``fields`` over that."""
     return Trigger.model_validate(
         {"on": "task_landed", "role": "reviewer", "prompt": "Look at {commit}", **fields}
     )
@@ -51,7 +44,6 @@ def trigger(**fields: object) -> Trigger:
 def task(
     prompt: str, role: str = "reviewer", status: TaskStatus = "pending", origin: str = "manual"
 ) -> TaskState:
-    """A task on the board: ``role``'s, with ``prompt``, as ``status``, queued by ``origin``."""
     return TaskState(id="9", task=TaskSpec(prompt=prompt, role=role), status=status, origin=origin)
 
 
@@ -60,7 +52,6 @@ def names(found: list[tuple[str, Trigger]]) -> list[str]:
 
 
 GUARDED = trigger(guards=["review-rounds"])
-"""A trigger ``review-rounds`` guards, queuing a reviewer's task."""
 
 
 def test_reviews_can_be_queued_while_an_enabled_trigger_review_rounds_guards_queues_a_task() -> (
@@ -130,7 +121,6 @@ RAISING = {
     "fit": trigger(role="fit-reviewer", guards=("review-rounds", "raised-finding")),
     "bugs": trigger(role="bugs-reviewer", guards=("review-rounds",)),
 }
-"""A lens ``raised-finding`` guards, and one it doesn't, each reviewing what's due."""
 LENS_ROLES = ("fit-reviewer", "bugs-reviewer")
 
 
@@ -201,7 +191,6 @@ def test_a_trigger_with_paths_keeps_listening_only_if_a_changed_path_matches_one
 
 
 CODE_GUARDED = trigger(role="bugs-reviewer", guards=("code-changed",))
-"""A lens ``code-changed`` guards, without ``paths`` of its own."""
 
 
 def test_changed_paths_are_needed_while_a_trigger_listening_has_code_changed() -> None:
@@ -237,7 +226,6 @@ def test_code_changed_holds_nothing_the_paths_held_already() -> None:
 
 
 BUNDLED = Trigger(on="commits", role="reviewer", prompt="Go", guards=("bundle-present",), every=3)
-"""A ``commits`` trigger ``bundle-present`` guards."""
 
 
 def test_only_a_trigger_bundle_present_guards_needs_the_tracked_files() -> None:
@@ -289,7 +277,6 @@ def test_a_trigger_running_checks_reads_no_concepts() -> None:
 
 
 LENSES = ("bugs-reviewer", "tests-reviewer", "logic-reviewer", "style-reviewer", "license-check")
-"""The enabled roles the note of skipped reviews is taken against, unless a case says."""
 
 
 @pytest.mark.parametrize(
@@ -323,7 +310,6 @@ def test_the_note_of_skipped_reviews_names_the_lenses_and_the_first_task(
 
 
 BATCH_GUARDS = ("review-rounds", "raised-finding", "code-changed")
-"""The guards of a batch's review whose lenses review only the fixes of their own findings."""
 
 
 @pytest.mark.parametrize(
@@ -387,15 +373,12 @@ def test_without_guards_held_on_the_board_nothing_holds_a_trigger_back() -> None
 
 
 def suggested(status: TaskStatus = "pending", origin: str = "review") -> TaskState:
-    """A coder's task a review queued by ``origin`` suggested, in its batch, as ``status``."""
     return task("Tidy", "coder", status, origin).model_copy(update={"batch": "batch-1", "round": 1})
 
 
 def booked(
     role: str = "reviewer", status: TaskStatus = "pending", origin: str = "review"
 ) -> TaskState:
-    """``role``'s task the trigger ``origin`` queued as a review, booked into the review lane, as
-    ``status``."""
     return task("Review", role, status, origin).model_copy(update={"queued_as": "review"})
 
 
@@ -447,8 +430,6 @@ def test_dedupe_holds_nothing_back_before_there_is_a_prompt() -> None:
 
 
 def every(count: int | None, **fields: object) -> Trigger:
-    """A trigger on ``commits`` queuing a super reviewer's task every ``count`` landings of the
-    user's and the planner's tasks, with ``fields`` over that."""
     return Trigger.model_validate(
         {
             "on": "commits",
@@ -462,7 +443,6 @@ def every(count: int | None, **fields: object) -> Trigger:
 
 
 def landing(origin: str = "manual", role: str = "coder") -> TriggerEvent:
-    """A landing of ``role``'s task from ``origin``, raised on ``commits``."""
     return TriggerEvent(
         "commits", {"role": role, "origin": origin}, task("Add", role, origin=origin)
     )
@@ -474,8 +454,6 @@ def counted_over(
     tasks: tuple[TaskState, ...] = (),
     counts: Mapping[str, int] | None = None,
 ) -> tuple[list[list[str]], Mapping[str, int]]:
-    """The names of the triggers that fire on each of ``events``, landings counted in turn from
-    ``counts`` with ``tasks`` on the board, and the counts after the last."""
     fired: list[list[str]] = []
     now: Mapping[str, int] = counts or {}
     for event in events:

@@ -1,7 +1,3 @@
-"""Proxying external MCP servers to the agents whose roles allow them, against a fake connector:
-listing and calls, connections shared, unshared and idle, failures and their notices, shutdown
-and the spans of calls."""
-
 import asyncio
 from collections.abc import Mapping
 from datetime import timedelta
@@ -45,7 +41,6 @@ CRASH_NOTICE = (
 
 
 def role(*mcp: object) -> Role:
-    """A task role whose agents may use the MCP servers ``mcp``, as a file gives them."""
     return Role(instructions="Work.", tools=RoleTools.model_validate({"mcp": mcp}))
 
 
@@ -75,7 +70,6 @@ class Timers:
         await pending
 
     def elapse(self) -> None:
-        """End every sleep waiting."""
         for pending in self._pending:
             if not pending.done():
                 pending.set_result(None)
@@ -83,9 +77,6 @@ class Timers:
 
 
 class Proxied:
-    """A proxy of :data:`SERVERS` to :data:`ROLES`, through a fake connector, with credentials
-    from ``credentials``, noting what it publishes and tracing to ``traced``."""
-
     def __init__(self, credentials: Mapping[str, str] | None = None) -> None:
         self.connector = FakeConnector()
         self.credentials = FakeCredentials(
@@ -111,12 +102,10 @@ class Proxied:
 
 
 def caller(agent_id: str, role_name: str, span: Span | None = None) -> Caller:
-    """Agent ``agent_id`` in role ``role_name``, working in a directory of its own."""
     return Caller(agent_id, role_name, ROLES[role_name], f"/work/{agent_id}", span or NoSpan("a"))
 
 
 def coder(span: Span | None = None) -> Caller:
-    """A coder, agent ``a1``."""
     return caller("a1", "coder", span)
 
 

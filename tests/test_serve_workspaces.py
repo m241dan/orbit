@@ -1,6 +1,3 @@
-"""The workspaces ``orbit serve`` serves as frontends add and remove them: each found or
-registered in the store, flagged served and locked while it's served."""
-
 import asyncio
 import re
 import shutil
@@ -49,9 +46,7 @@ from tests.waiting import eventually
 
 FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 CLONES = Path("/nonexistent/clones")
-"""A clone directory for serving that clones nothing."""
 NO_USER_CONFIG = Path("/nonexistent/config")
-"""A config directory for serving without a user config."""
 
 
 def workspaces(
@@ -66,19 +61,16 @@ def workspaces(
 
 
 def directory(tmp_path: Path, name: str = "plain") -> Path:
-    """A new directory ``name`` in ``tmp_path``, outside git."""
     path = tmp_path / name
     path.mkdir()
     return path
 
 
 def repository(tmp_path: Path, name: str = "repo") -> Path:
-    """A new git repository ``name`` in ``tmp_path``, as every workspace served is."""
     return init_repo(tmp_path / name)
 
 
 def free(root: Path) -> bool:
-    """Whether no orbit holds the workspace lock on the repository at ``root``."""
     lock = WorkspaceLock(orbit_dir(str(root)))
     owner = lock.take()
     lock.close()
@@ -221,8 +213,6 @@ async def test_the_locks_still_held_are_let_go_as_the_stack_closes(
 
 
 class CountedLock(WorkspaceLock):
-    """A workspace lock that counts how often it's let go."""
-
     closes = 0
 
     def close(self) -> None:
@@ -248,14 +238,12 @@ async def test_a_lock_closed_with_its_workspace_isnt_let_go_again_as_the_stack_c
 
 
 def user_config(tmp_path: Path, text: str) -> Path:
-    """A config directory in ``tmp_path`` whose user config reads ``text``."""
     config_dir = directory(tmp_path, "config")
     (config_dir / "config.toml").write_text(text)
     return config_dir
 
 
 async def roles_of(source: ServedWorkspaces, root: Path) -> Mapping[str, Role]:
-    """The roles of the host ``source`` opens for the workspace at ``root``."""
     host = await source.open(str(root))
     await host.close()
     assert host.agents is not None
@@ -552,8 +540,6 @@ async def test_a_workspace_whose_unflagging_fails_is_unavailable_and_stays_serve
 async def unflagging_failed(
     source: ServedWorkspaces, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> str:
-    """The id of the workspace at ``root``, opened with ``source``, its host closed, whose
-    unflagging then failed, so its lock is still held, with the store working again."""
     host = await source.open(str(root))
     await host.close()
     set_served = WorkspaceRegistry.set_served
@@ -608,7 +594,6 @@ def test_a_workspace_whose_unflagging_failed_is_served_again_owned_and_freed_onc
 
 
 def linked_worktree(tmp_path: Path) -> tuple[Path, Path]:
-    """A repository with a commit, and a linked worktree of it, which shares its lock."""
     root = repository(tmp_path)
     commit = ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q"]
     subprocess.run([*commit, "--allow-empty", "-m", "Start"], cwd=root, check=True)
@@ -684,7 +669,6 @@ async def test_closing_a_workspace_lets_its_lock_go_leaving_its_flag(
 
 
 def flagged(state: Path) -> list[str]:
-    """The directories of the workspaces flagged served in the store in ``state``."""
 
     async def read() -> list[str]:
         store = await SqliteStore.open(state)
@@ -757,7 +741,6 @@ def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
 
 
 async def start_and_close(plane: ControlPlane) -> None:
-    """Start ``plane``, then close it."""
     await plane.start()
     await plane.close()
 
@@ -765,13 +748,11 @@ async def start_and_close(plane: ControlPlane) -> None:
 HABITATS_CONFIG = (
     '[habitats]\nnetwork = "mirrors-only"\n[images]\nmirrors = { "docker.io" = ["mirror.lan"] }\n'
 )
-"""A user config whose habitats are in ``mirrors-only`` with a mirror."""
 
 
 REGISTRIES = build_registry_plan(
     ImageSettings(mirrors={"docker.io": ("mirror.lan",)}), "mirrors-only"
 )
-"""The registries :data:`HABITATS_CONFIG`'s ``[images]`` makes the runtime's."""
 
 
 def test_serving_removes_its_previous_runs_containers_and_sets_registries(
@@ -792,17 +773,14 @@ def test_serving_removes_its_previous_runs_containers_and_sets_registries(
 
 
 def build_run(orbit_id: str) -> ContainerSpec:
-    """A run container the orbit ``orbit_id`` started."""
     return ContainerSpec("localhost/run", "1000:1000", (), {}, "none", None, label_run(orbit_id))
 
 
 def name_chat_at(state: Path, root: Path) -> str:
-    """The id of the chat keeping its state in ``state`` over the workspace at ``root``."""
     return name_chat(state, WorkspaceLock(orbit_dir(str(root))))
 
 
 def start_chat(tmp_path: Path, root: Path) -> None:
-    """Open a chat over the workspace at ``root`` and start and close its control plane."""
     chat = open_backend(FLAGS, chat_directories(tmp_path, root), pick_session=False)
     try:
         asyncio.run(start_and_close(chat.build()))
@@ -899,8 +877,6 @@ def test_serving_stops_if_the_workspaces_added_cant_be_flagged(
 def flagging_the_second_fails(
     monkeypatch: pytest.MonkeyPatch, *, unflagging: bool
 ) -> list[tuple[str, bool]]:
-    """The flags set as flagging the second workspace added fails, and unflagging fails too
-    if ``unflagging``."""
     set_served = WorkspaceRegistry.set_served
     calls: list[tuple[str, bool]] = []
 
@@ -1034,8 +1010,6 @@ def gated(monkeypatch: pytest.MonkeyPatch, gate: Gate, fails: bool = False) -> N
 
 
 async def cancelled_while_preparing(source: ServedWorkspaces, root: Path, gate: Gate) -> None:
-    """Open the workspace at ``root`` with ``source``, cancel it while it's being prepared, then
-    let the preparation finish and the cancellation end."""
     opening = asyncio.create_task(source.open(str(root)))
     assert await asyncio.to_thread(gate.reached.wait, 5)
     opening.cancel()
@@ -1184,8 +1158,6 @@ async def test_an_add_cancelled_as_it_reads_the_registry_leaves_the_workspace_un
 async def opened_as_the_server_starts(
     source: ServedWorkspaces, root: Path, gate: Gate, url: str
 ) -> WorkspaceHost:
-    """The host of the workspace at ``root``, opened with ``source`` before the server's
-    ``url`` is known and prepared once it is."""
     opening = asyncio.create_task(source.open(str(root)))
     assert await asyncio.to_thread(gate.reached.wait, 5)
     source.url = url
@@ -1294,8 +1266,6 @@ def test_a_lock_served_from_the_start_that_cant_name_the_url_leaves_the_flag_alo
 
 
 async def flagged_and_closed(source: ServedWorkspaces, root: Path) -> str:
-    """The id of the workspace at ``root``, opened with ``source``, so flagged served, then
-    closed, leaving its flag."""
     host = await source.open(str(root))
     await host.close()
     await source.close(host.workspace_id)
@@ -1303,13 +1273,11 @@ async def flagged_and_closed(source: ServedWorkspaces, root: Path) -> str:
 
 
 def refused_served(source: ServedWorkspaces, root: Path) -> None:
-    """Serve the workspace at ``root`` from the start with ``source``, refused as unavailable."""
     with pytest.raises(WorkspaceUnavailable, match=r"^Couldn't write the workspace lock "):
         source.served(root)
 
 
 def failing_with(failure: Exception) -> Refusal:
-    """What has opening the workspace's view of the store fail with ``failure``."""
 
     def failing(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
         async def fails(store: SqliteStore, root: Path, *, owned: bool) -> None:

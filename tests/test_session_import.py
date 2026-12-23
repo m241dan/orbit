@@ -1,5 +1,3 @@
-"""Importing an older orbit's session files into the SQLite store."""
-
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AbstractContextManager, closing, contextmanager
@@ -23,8 +21,6 @@ from tests.store_views import OwnView, held, open_view, record
 
 @pytest.fixture
 def legacy(tmp_path: Path) -> Path:
-    """An older orbit's state directory, holding two sessions, an unreadable one and a review
-    count of 3."""
     path = tmp_path / "legacy"
     sessions = path / "sessions"
     sessions.mkdir(parents=True)
@@ -54,7 +50,6 @@ def read_only(directory: Path) -> Iterator[None]:
 
 
 def failing_rename(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    """Make renaming a path called ``name`` fail, as a file the user can't move would."""
     rename = Path.rename
 
     def renaming(self: Path, target: Path) -> Path:
@@ -66,7 +61,6 @@ def failing_rename(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
 
 
 def failing_commit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the import's commit fail once the old files are renamed, as a full disk would."""
     retired = session_import._retired
 
     def failing(legacy_dir: Path, folders: list[str]) -> AbstractContextManager[None]:
@@ -77,7 +71,6 @@ def failing_commit(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def first(count: int) -> Imported:
-    """A first import of ``count`` sessions, whose folder is now ``sessions.imported``."""
     return Imported(count, "sessions.imported")
 
 

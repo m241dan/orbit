@@ -1,5 +1,3 @@
-"""The test helper that waits for a condition to hold, for a while at most."""
-
 import asyncio
 import time
 
@@ -16,8 +14,6 @@ from tests.waiting import (
 
 
 class Countdown:
-    """A condition that holds once it has been asked ``times`` times."""
-
     def __init__(self, times: int) -> None:
         self.asked = 0
         self._times = times

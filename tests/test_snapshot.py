@@ -1,5 +1,3 @@
-"""The snapshot of the open session, sent after Welcome and after every switch."""
-
 import asyncio
 from dataclasses import replace
 from typing import Any
@@ -61,7 +59,6 @@ TASKS = (TaskSpec(prompt="Add a flag."), TaskSpec(prompt="Document it."))
 
 
 async def opening(session: WorkspaceHost, count: int) -> list[Event]:
-    """The first ``count`` events once ``session`` is greeted, its Welcome first."""
     await greet(session)
     return await published(session, count)
 
@@ -177,8 +174,6 @@ async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
 
 
 class Seen:
-    """What ``desk`` lists as running each time it publishes, by the kind of event."""
-
     def __init__(self) -> None:
         self.desk: AgentDesk | None = None
         self.running: list[tuple[str, tuple[RunningAgent, ...]]] = []
@@ -188,13 +183,10 @@ class Seen:
         self.running.append((type(event).__name__, self.desk.running))
 
     def at(self, kind: str) -> tuple[RunningAgent, ...]:
-        """What was running as the last event of ``kind`` was published."""
         return [running for name, running in self.running if name == kind][-1]
 
 
 class Answers:
-    """A run that answers every call, noting what its desk lists as running meanwhile."""
-
     def __init__(self, desk: AgentDesk) -> None:
         self.desk = desk
         self.running: tuple[RunningAgent, ...] = ()

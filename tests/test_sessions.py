@@ -1,5 +1,3 @@
-"""Saved session records: their default names, JSON form, unreadable files and summaries."""
-
 import json
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -397,7 +395,6 @@ def test_resuming_says_how_many_tasks_were_interrupted() -> None:
 
 
 def removed_roles(task_id: str, status: TaskStatus) -> TaskState:
-    """Task ``task_id``, ``status`` so, for the role orbit no longer ships."""
     return task(task_id, status).model_copy(
         update={"task": TaskSpec(prompt="x", role=REMOVED_ROLE)}
     )
@@ -442,15 +439,11 @@ def test_dropping_removed_roles_tasks_is_noted_once_however_many(
 
 
 def cancelled_at_upgrade(task_id: str) -> TaskState:
-    """Task ``task_id``, a review the upgrade to lens reviewers cancelled."""
     update = {"status": "cancelled", "reason": QUEUED_BEFORE_LENSES, "queued_as": "review"}
     return task(task_id).model_copy(update=update)
 
 
 def upgraded(*open_batches: str) -> SessionRecord:
-    """A record whose reviews 2 and 3, of batches b2 and b3, the upgrade cancelled, and whose
-    review 4, of b4, was interrupted, those batches in ``open_batches`` still open; the reviews
-    of 2 and 3 each review two commits, the second the same."""
     jobs = {
         "2": ReviewJob(commits=("aaaaaaa111", "ccccccc333"), round=1, batch="b1"),
         "3": ReviewJob(commits=("bbbbbbb222", "ccccccc333"), round=1, batch="b1"),
@@ -489,7 +482,6 @@ def test_with_no_review_cancelled_at_upgrade_there_is_no_note() -> None:
 
 
 def in_role(task_id: str, role: str, status: TaskStatus) -> TaskState:
-    """Task ``task_id``, ``role``'s, at ``status``."""
     return TaskState(id=task_id, task=TaskSpec(prompt="x", role=role), status=status)
 
 

@@ -1,6 +1,3 @@
-"""Files written whole or not at all: the old file survives a failed write, with no temporary
-file left behind, and modes are kept, given or made private."""
-
 import os
 import stat
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Tests for the work commands on their own, in a session without agents."""
-
 import asyncio
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
@@ -69,16 +67,14 @@ from tests.agent_fakes import (
 from tests.waiting import eventually
 
 COMMAND_ID = "c1"
-"""The id every command is handled under."""
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
 
 
 @dataclass
 class Recorded:
-    """What the commands published, and when they saved, in order. ``meanwhile``, if set, runs
-    once, as the board is next published, as a command that arrives while a change is awaited
-    does."""
+    """``meanwhile``, if set, runs once, as the board is next published, as a command that arrives
+    while a change is awaited does."""
 
     effects: list[Event | str] = field(default_factory=list)
     meanwhile: Callable[[], None] | None = None
@@ -108,35 +104,24 @@ async def nothing() -> None:
     return None
 
 
-async def quiet(event: Event) -> None:
-    """Publishes nothing."""
+async def quiet(event: Event) -> None: ...
 
 
 class NoPlannerWait:
-    """A planner that never waits to carry on."""
+    def hear_message(self, role: str) -> None: ...
 
-    def hear_message(self, role: str) -> None:
-        """Do nothing."""
+    def reset(self, role: str) -> None: ...
 
-    def reset(self, role: str) -> None:
-        """Do nothing."""
+    async def hold(self) -> None: ...
 
-    async def hold(self) -> None:
-        """Do nothing."""
+    async def note_cancelled(self, roles: Collection[str]) -> None: ...
 
-    async def note_cancelled(self, roles: Collection[str]) -> None:
-        """Do nothing."""
+    def depth_changed(self) -> None: ...
 
-    def depth_changed(self) -> None:
-        """Do nothing."""
-
-    def note_run(self) -> None:
-        """Do nothing."""
+    def note_run(self) -> None: ...
 
 
 def review_lane_for(tasks: Tasks) -> ReviewLane:
-    """A review lane on ``tasks``, in a tree, that publishes nothing and, read-only, runs no
-    review."""
     desk = desk_for(quiet, tree=FakeTree())
     hooks = review_hooks_for(desk, tasks, gate=SessionGate(read_only=lambda: True))
     return ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
@@ -170,10 +155,8 @@ def parts_for(
     review: bool = False,
     desk: AgentDesk | None = None,
 ) -> CommandParts:
-    """The parts of a session's work commands with agents on ``desk``, one whose agents play
-    nothing unless given, its effects ``recorded``, with a review lane if ``review``; given
-    ``outcomes``, it's read-only, unless ``read_only`` says otherwise, and its runs are scripted
-    by them."""
+    """Given ``outcomes``, the session is read-only, unless ``read_only`` says otherwise, and its
+    runs are scripted by them."""
     events: EventSink = recorded
     tasks = Tasks(TaskBoard(), recorded.put)
     hooks = seat_hooks_for(recorded.save)
@@ -212,14 +195,11 @@ def commands_for(
     review: bool = False,
     desk: AgentDesk | None = None,
 ) -> tuple[WorkCommands, Tasks]:
-    """The work commands of the session ``parts_for`` builds from the same arguments, and its
-    tasks."""
     parts = parts_for(recorded, outcomes, read_only, review, desk)
     return WorkCommands(parts), parts.tasks
 
 
 async def refusal(commands: WorkCommands, command: WorkCommand) -> tuple[str, str]:
-    """The code and message ``commands`` refuse ``command`` with."""
     with pytest.raises(Refused) as refused:
         await commands.handle(command, COMMAND_ID)
     return refused.value.code, str(refused.value)
@@ -318,8 +298,6 @@ async def test_editing_a_task_removed_as_the_edit_is_awaited_still_saves_the_rev
 
 
 def with_agents(recorded: Recorded) -> WorkCommands:
-    """The work commands of a session with agents and the shipped triggers, without a review
-    lane, its effects ``recorded``."""
     commands, _ = commands_for(recorded, desk=desk_for(recorded.put))
     return commands
 
@@ -394,7 +372,6 @@ async def test_a_command_that_starts_no_work_while_read_only_is_answered_as_hand
 
 
 async def queued_runs(recorded: Recorded, outcomes: list[BaseException | None]) -> WorkCommands:
-    """Commands that queued one run per outcome while read-only."""
     commands, _ = commands_for(recorded, outcomes)
     for _ in outcomes:
         await commands.handle(RunTasks(), COMMAND_ID)
@@ -402,7 +379,6 @@ async def queued_runs(recorded: Recorded, outcomes: list[BaseException | None]) 
 
 
 async def own_queued(recorded: Recorded, outcomes: list[BaseException | None]) -> WorkCommands:
-    """Commands that queued one run per outcome while read-only, then owned the repository."""
     commands = await queued_runs(recorded, outcomes)
     await commands.own(COMMAND_ID)
     return commands

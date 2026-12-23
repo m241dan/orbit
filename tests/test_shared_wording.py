@@ -1,12 +1,3 @@
-"""The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
-what releasing merge holds leaves undone, what is said when no verification steps are
-configured, text from outside cleaned of control characters, a noun made plural unless its
-count is one, alone or after the count, a wait for free memory in GB, a commit's short form,
-text cut to a number of characters from its start or end or of UTF-8 bytes from its start,
-the marker ending text cut before an agent reads it,
-and text cut to a number of UTF-8
-bytes from both ends around a marker naming the size cut."""
-
 import pytest
 
 from orbit.wording import (

@@ -1,6 +1,3 @@
-"""The skills in effect in a workspace: those shipped with orbit, read from the folders in the
-package's skills/, with the project's own in .orbit/skills/ over them."""
-
 import errno
 import os
 import re
@@ -15,41 +12,34 @@ from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 
 
 def skill_md(name: str) -> str:
-    """A SKILL.md naming and describing the skill ``name``."""
     return f"---\nname: {name}\ndescription: The {name} skill.\n---\n\n# {name}\n"
 
 
 def write(path: Path, text: str) -> Path:
-    """``path``, made with its folders, holding ``text``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def skill_folder(directory: Path, name: str) -> Path:
-    """``directory``'s folder for the skill ``name``, holding its SKILL.md."""
     write(directory / name / "SKILL.md", skill_md(name))
     return directory / name
 
 
 def project_skills(root: Path) -> Path:
-    """The folder of the project's own skills in the workspace at ``root``."""
     return root / ".orbit" / "skills"
 
 
 def project_file(path: Path, text: str) -> SkillFile:
-    """The project's skill file at ``path``, holding ``text``."""
     return SkillFile(text=text, layer=Layer("project", str(path)), location=str(path))
 
 
 def shipped(name: str) -> dict[str, str]:
-    """The text of each file of the skill ``name`` orbit ships, by its path in the folder."""
     folder = SKILL_DIRECTORY / name
     return {entry.name: entry.read_text(encoding="utf-8") for entry in folder.iterdir()}
 
 
 def read(directory: Path) -> dict[str, dict[str, SkillFile]]:
-    """The files of each skill read from ``directory``, by skill and path."""
     library = read_skill_library(str(directory), directory)
     return {name: dict(skill.files) for name, skill in library.skills.items()}
 

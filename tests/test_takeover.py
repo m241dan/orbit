@@ -1,5 +1,3 @@
-"""Taking over a freed repository: a read-only orbit offers to own it once its owner goes."""
-
 import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
@@ -94,7 +92,6 @@ def store_gone(event: Event) -> bool:
 
 
 async def snapshot_on_joining(session: WorkspaceHost) -> Snapshot:
-    """The Snapshot a new connection to ``session`` gets for its Hello and its Attach."""
     snapshot = (await views_on_joining(session))[-1]
     assert isinstance(snapshot, Snapshot)
     return snapshot
@@ -292,7 +289,6 @@ async def test_queued_work_refused_once_owning_is_reported_as_an_error() -> None
 
 
 async def declined(session: WorkspaceHost) -> list[Event]:
-    """The events up to accepting a decline of the offer ``session`` makes."""
     await greeted(session)
     await events_until(session, offered)
     await send(session, TakeOwnership(take=False))
@@ -397,8 +393,7 @@ async def publish_nothing(event: Event) -> None:
 async def offered_takeover(
     events: list[Event], lock: FakeLock, naps: Naps | None = None
 ) -> Takeover:
-    """A read-only Takeover of ``lock``, publishing into ``events`` and sleeping with ``naps``,
-    once it has offered it."""
+    """A read-only Takeover of ``lock``, returned once it has offered it."""
 
     async def publish(event: Event) -> None:
         events.append(event)
@@ -754,7 +749,6 @@ async def test_work_sent_after_a_takeover_that_failed_runs_at_once() -> None:
 
 
 async def recovery_failing() -> Sequence[str]:
-    """Fails to recover, unexpectedly."""
     raise RuntimeError("store gone")
 
 
@@ -799,7 +793,6 @@ async def test_work_sent_after_a_takeover_that_failed_with_work_queued_runs_at_o
 
 
 def dropped_notes(events: Sequence[Event]) -> list[Event]:
-    """The notices in ``events`` saying queued work was dropped by a switch."""
     return [e for e in events if isinstance(e, Notice) and e.message.startswith("Switched")]
 
 

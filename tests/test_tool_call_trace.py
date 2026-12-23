@@ -1,6 +1,3 @@
-"""Each agent tool call's ``orbit.tool.call`` span, a child of its turn's, current while the
-call's events are published."""
-
 import asyncio
 import json
 from collections.abc import Mapping
@@ -66,8 +63,6 @@ TURN_FINISHED = TurnFinished(turn_id="t1", agent_id=AGENT.id, reason="completed"
 
 
 def publish(traced: Traced, process: AgentProcess, events: list[Event]) -> dict[str, str | None]:
-    """Publish ``events`` through ``process``, returning each tool event's traceparent by its
-    type and call id."""
     carried: dict[str, str | None] = {}
     for event in events:
         with process.trace_publishing(event):
@@ -252,7 +247,6 @@ def test_a_tool_call_keeps_its_arguments_and_output_off_the_span() -> None:
 
 
 def traced_call(event: ToolCallStarted) -> ReadableSpan:
-    """The span of the tool call ``event`` starts, traced through a turn of an agent's process."""
     traced = Traced()
     tracing = AgentTracing(traced.telemetry)
     with tracing.process(AGENT, "claude", (), current_span()) as process:
@@ -269,7 +263,6 @@ def test_a_shell_tool_call_names_the_program_its_command_runs(name: str) -> None
 
 
 def kiro_shell_call() -> dict[str, Any]:
-    """The ``session/update`` in Kiro's recorded shell fixture that announces its shell call."""
     messages = [json.loads(line)["message"] for line in KIRO_SHELL.read_text().splitlines()]
     return next(
         message

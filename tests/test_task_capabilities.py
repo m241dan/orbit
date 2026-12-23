@@ -1,6 +1,3 @@
-"""The levels of tool access and effort of tasks and conversations, held to those their role's
-runtime accepts: refused when added, edited or set if it doesn't accept them."""
-
 import pytest
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -24,14 +21,11 @@ from tests.agent_fakes import session_for as fake_session
 NO_EFFORT = (
     "Role coder's runtime claude accepts no effort setting, so it can't take effort \"high\"."
 )
-"""Why a coder task asking for high effort is refused on a runtime taking none."""
 
 NOT_WRITE = (
     "Role coder's runtime claude accepts only workspace_level \"read\", so it can't take"
     ' workspace_level "write".'
 )
-"""Why a coder task at the workspace level ``write`` is refused on a runtime taking only
-``read``, naming the levels it takes."""
 
 BEYOND = [
     pytest.param(Settings(effort="high"), NO_EFFORT, id="effort"),
@@ -40,14 +34,12 @@ BEYOND = [
 
 
 def session_for() -> WorkspaceHost:
-    """A session whose runtime can do only what :data:`LIMITED` says."""
     session, _, launcher = fake_session()
     launcher.capabilities = LIMITED
     return session
 
 
 async def answer_to(session: WorkspaceHost, command: Command) -> list[Event]:
-    """The events until ``command``, sent to ``session``, is accepted or refused."""
     await send(session, command)
     return await events_until(session, lambda e: isinstance(e, CommandAccepted | CommandRefused))
 

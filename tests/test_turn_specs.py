@@ -1,7 +1,3 @@
-"""The container an agent's turn runs in: from its image, as the mapped user with the
-container's home and its variables, with its binds and home files, on its workspace's run network
-alone, labelled with its workspace, task, role and turn."""
-
 from dataclasses import replace
 
 from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, BindMount, RunNetwork

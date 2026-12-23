@@ -1,9 +1,3 @@
-"""The super review's lens reviewers orbit ships: one firing of ``super-review`` queues the
-Style, Drift and Scaling lens tasks, whose findings one merge pass files under the super review's
-cap; a disabled lens is left out; a batch filed from a lens's finding is reviewed by that lens,
-through ``super-fix-review``, with Bugs and Tests; and a task a session saved waiting for the
-``super-reviewer`` is cancelled as it opens."""
-
 import asyncio
 from dataclasses import replace
 from typing import Any
@@ -55,21 +49,15 @@ from tests.session_builders import last_of, messages, opened, saved, store_with,
 from tests.task_rows_helpers import reread
 
 SUPER_TASKS = [(role, SUPER_REVIEW, None, "completed") for role in SUPER_LENS_REVIEWERS]
-"""The three lens tasks a super review queues, as they end."""
 
 ONE_AT_A_TIME = ReviewLimits(slots=1)
-"""Review limits running one review at a time, so the lenses play their scripts in the order
-they're queued, rather than as their runs happen to start."""
+"""One review at a time, so the lenses play their scripts in the order they're queued."""
 
 ONE_ROUND = replace(ONE_AT_A_TIME, rounds=1)
-"""Review limits pausing review after round 1, so a super review's batch isn't reviewed, running
-one review at a time."""
+"""Review paused after round 1, so a super review's batch isn't reviewed."""
 
 
 def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any) -> WorkspaceHost:
-    """A session with the shipped roles and triggers, reviewing what lands in a tree, its tasks
-    and lenses played by ``scripts`` and its merge passes by ``reviewers``; ``options`` go to
-    :func:`session_for`."""
     session, _, _ = session_for(
         *scripts,
         reviewers=reviewers,
@@ -82,7 +70,6 @@ def shipped(*scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, TaskStatus]]:
-    """Each of ``tasks``' role, origin, batch and status."""
     return [(t.task.role, t.origin, t.batch, t.status) for t in tasks]
 
 
@@ -172,9 +159,6 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
 
 
 def saved_with_a_super_reviewer_waiting() -> SessionRecord:
-    """A session as an orbit with the ``super-reviewer`` saved it: one of the user's tasks and a
-    super review queued for the ``super-reviewer`` and still to start, booked into a batch still
-    filling."""
     reviews = LaneSnapshot(
         planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=1, cap=10)}),
         jobs={"2": ReviewJob(commits=("5555555abc",), round=0, batch=None, whole=True)},

@@ -1,8 +1,3 @@
-"""``set_finished`` in a session: a named set's run ending, passed or failed, fires the triggers
-on it; a failing reporting set's notice given unless they queued a task; the tasks of finding
-roles it queues reviewed as one report of the set, fanning in to a merge pass with
-``review = "set"``; and any other role's an ordinary task, with reviews on or off."""
-
 import asyncio
 from typing import Any
 
@@ -45,7 +40,6 @@ MUTATION_SET = CheckSet("mutation", (MUTATION,))
 RUN_MUTATION = Trigger.model_validate(
     {"on": "task_landed", "checks": "mutation", "when": {"role": CODER, "origin": "manual"}}
 )
-"""A project's trigger running the set mutation as each of the user's tasks lands."""
 
 MUTATION_REPORT = Trigger(
     on="set_finished",
@@ -53,7 +47,6 @@ MUTATION_REPORT = Trigger(
     prompt="Look into {set}, {status} at {commit}.\n\n{output}",
     when={"set": "mutation", "status": "failed"},
 )
-"""A project's trigger routing a failing mutation run to the tests lens."""
 
 SET_MERGE = Trigger(
     on="reviews_finished",
@@ -61,32 +54,22 @@ SET_MERGE = Trigger(
     prompt="{title}\n\n{findings}\n\nAt most {cap}.",
     when={"findings": "some", "review": "set"},
 )
-"""A project's merge pass, only on the review of a set's report that found something."""
 
 OFF = ("review", "merge-pass")
-"""The triggers the tests disable: the single reviewer's and the shipped merge pass."""
 
 
 def mutation_triggers(**more: Trigger) -> dict[str, Trigger]:
-    """The triggers of :data:`~tests.agent_fakes.TRIGGERS` with :data:`OFF` disabled, the set
-    mutation run as the user's tasks land, and ``more``."""
     off = {name: TRIGGERS[name].model_copy(update={"enabled": False}) for name in OFF}
     return {**TRIGGERS, **off, "run-mutation": RUN_MUTATION} | more
 
 
 def with_mutation(steps: Steps) -> dict[str, Any]:
-    """The session options verifying with the task check Lint, with the set mutation, played by
-    ``steps``."""
     return {"verification": checking((LINT,), steps), "sets": (MUTATION_SET,)}
 
 
 def reporting(
     steps: Steps, *scripts: Script, reviewers: tuple[Script, ...] = (), **options: Any
 ) -> WorkspaceHost:
-    """A session landing work in a tree, running mutation as it lands, played by ``steps``,
-    its tasks by ``scripts`` and its merge passes by ``reviewers``; ``options`` go to
-    :func:`session_for`, the triggers of :func:`mutation_triggers` and the verification of
-    :func:`with_mutation` unless they give others."""
     defaults: dict[str, Any] = {
         "triggers": mutation_triggers(),
         "review": True,
@@ -99,8 +82,8 @@ def reporting(
 
 
 async def run_until(session: WorkspaceHost, *statuses: TaskStatus) -> list[Event]:
-    """The events of ``session`` once the user's task ran and mutation's run ended, and the
-    board's tasks then stand at ``statuses``; the session is closed after."""
+    """The events of ``session`` once the user's task ran, mutation's run ended and the board's
+    tasks stand at ``statuses``; the session is closed after."""
     exited = agent_exited("set-mutation")
 
     def done(events: list[Event]) -> bool:
@@ -114,14 +97,12 @@ async def run_until(session: WorkspaceHost, *statuses: TaskStatus) -> list[Event
 
 
 def _standing(events: list[Event], statuses: tuple[TaskStatus, ...]) -> bool:
-    """Whether the last board among ``events`` has its tasks at ``statuses``."""
     if not any(isinstance(event, TasksChanged) for event in events):
         return False
     return tuple(t.status for t in board(events)) == statuses
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, int, TaskStatus]]:
-    """Each of ``tasks``' role, origin, batch, round and status."""
     return [(t.task.role, t.origin, t.batch, t.round, t.status) for t in tasks]
 
 
@@ -184,7 +165,6 @@ async def test_a_trigger_naming_a_set_there_is_none_of_never_listens() -> None:
 
 
 MUTATION_NOTICE = "mutation reported: Mutation tests failed. Its output ended:\n\n1 test failed"
-"""The notice of mutation failing, as :class:`~tests.agent_fakes.Steps` fails it."""
 
 
 def gated(gate: asyncio.Event) -> Script:
@@ -285,7 +265,6 @@ PASSED = Trigger(
     prompt="{set} {status} at {commit}.\n\n{output}\n\nFrom {trigger}.",
     when={"status": "passed"},
 )
-"""A project's trigger queuing a coder's task as a set passes."""
 
 
 async def test_a_passing_run_raises_passed_with_no_output_queuing_an_ordinary_task() -> None:

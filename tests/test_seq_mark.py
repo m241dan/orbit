@@ -1,7 +1,3 @@
-"""The store's mark of the ``seq`` handed out, as a control plane given it reserves them there:
-past the mark when it serves no workspace, once per block however many it serves, and
-whenever a block is crossed, even as a workspace is being added."""
-
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
@@ -25,29 +21,24 @@ from tests.waiting import eventually
 
 
 async def greeted(plane: ControlPlane) -> list[int]:
-    """The ``seq`` of what a new connection to ``plane`` gets for its Hello."""
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     return [envelope.seq for envelope in taken(connection)]
 
 
 async def marked(state: Path, seq: int) -> None:
-    """Have the store in ``state`` reserve every ``seq`` up to ``seq``."""
     store = await SqliteStore.open(state)
     await store.reserve(seq)
     await store.close()
 
 
 async def mark_of(state: Path) -> int:
-    """The highest ``seq`` the store in ``state`` counts, opened again."""
     store = await SqliteStore.open(state)
     await store.close()
     return store.max_seq()
 
 
 async def served_empty(state: Path, connections: int) -> list[int]:
-    """The ``seq`` an orbit serving no workspace over the store in ``state`` stamped for the
-    Hello of each of ``connections``, after which it closed."""
     store = await SqliteStore.open(state)
     plane = ControlPlane(parts=PlaneParts(mark=store))
     seqs = [seq for _ in range(connections) for seq in await greeted(plane)]
@@ -76,8 +67,8 @@ async def test_an_empty_server_restarted_stamps_past_every_seq_it_handed_out(
 
 
 class GatedSource:
-    """Workspaces for a control plane to serve, each path a directory standing for itself, whose
-    hosts wait for ``gate`` before opening their latest session, set ``opening`` once they do."""
+    """Workspaces whose hosts set ``opening``, then wait for ``gate`` before opening their latest
+    session."""
 
     def __init__(self) -> None:
         self.gate = asyncio.Event()
@@ -129,8 +120,7 @@ class GatedSource:
 
 
 async def let_reserving_begin() -> None:
-    """Give a reservation asked for a turn of the loop to begin reserving, which takes a
-    while."""
+    """Give a reservation asked for a turn of the loop to begin reserving."""
     await asyncio.sleep(0)
 
 

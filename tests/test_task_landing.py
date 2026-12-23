@@ -1,6 +1,3 @@
-"""When a task has settled: where a completed task's work stands as it
-merges, waits for a merge hold or is written in place, and what says it ended undone."""
-
 import pytest
 
 from orbit.headless.task_landing import (

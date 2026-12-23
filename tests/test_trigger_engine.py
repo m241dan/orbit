@@ -1,12 +1,3 @@
-"""The trigger engine: triggers listening for a task's landing or end queue their roles' tasks,
-rendered from their templates, with their names as origins, unless a guard holds them back, and
-the review-rounds guard reviews the review the review lane finds due; landings count toward the
-commits triggers, and those that fire, or one fired by hand, review the whole codebase; opening a
-workspace fires the session_started triggers, those naming the task checks asking for them; a
-trigger naming a set runs it, on any event, counted or by hand; a schedule come due fires its
-trigger alone; and a task queued without verification steps is queued as any other, with no
-notice."""
-
 from typing import Any
 
 import pytest
@@ -70,11 +61,6 @@ COMMIT = "c1abcdef99"
 
 
 class Engine:
-    """A trigger engine firing ``triggers`` over a board of its own, in ``tree``, with
-    ``roles`` (:data:`ROLES` unless given), its ``agent_options`` going to the agents of its
-    ``desk``, such as ``skill_mappings``, ``machine`` or ``task_checks``, recording what it
-    publishes and the roles whose lanes it kicks."""
-
     def __init__(
         self,
         triggers: dict[str, Trigger],
@@ -106,7 +92,6 @@ class Engine:
         self.checks_run.append(checks)
 
     def shown(self) -> list[tuple[str, str, str, str]]:
-        """Each task on the board: its role, origin, status and prompt."""
         return [(t.task.role, t.origin, t.status, t.task.prompt) for t in self.board.tasks]
 
     def errors(self) -> list[ErrorOccurred]:
@@ -117,8 +102,6 @@ class Engine:
 
 
 def look(**fields: object) -> Trigger:
-    """A trigger queuing a reviewer's look at each landed coder commit, with ``fields`` over
-    that."""
     return Trigger.model_validate(
         {
             "on": "task_landed",
@@ -137,22 +120,18 @@ def ended(
     status: TaskStatus = "completed",
     skills: tuple[str, ...] = (),
 ) -> TaskState:
-    """A task as it ended: ``role``'s, queued by ``origin``, as ``status``, naming ``skills``."""
     task = TaskSpec(prompt=f"Task {task_id}", role=role, skills=skills)
     return TaskState(id=task_id, task=task, status=status, origin=origin)
 
 
-def unbooked(task_id: str, template: ReviewTemplate) -> None:
-    """Books no review task."""
+def unbooked(task_id: str, template: ReviewTemplate) -> None: ...
 
 
 async def _no_values() -> dict[str, str]:
-    """No values beyond the trigger's name."""
     return {}
 
 
 def disabled(*names: str) -> dict[str, Role]:
-    """The built-in roles, ``names`` disabled."""
     return {**ROLES, **{name: ROLES[name].model_copy(update={"enabled": False}) for name in names}}
 
 
@@ -222,8 +201,6 @@ async def test_a_diff_git_cannot_show_at_landing_is_quoted_as_unshown_and_the_ta
 
 
 def fixes(role: str) -> Trigger:
-    """A trigger ``review-rounds`` guards queuing ``role``'s fix of each landed coder commit,
-    quoting its diff."""
     return look(role=role, guards=["review-rounds"], prompt="Fix {commit}\n\n{diff}")
 
 
@@ -295,8 +272,6 @@ async def test_a_trigger_reviewing_nothing_queues_its_reviewers_task_as_a_task()
 
 
 def looks(**fields: object) -> Trigger:
-    """A trigger queuing a look by each of the super review's lenses at each landed coder
-    commit, with ``fields`` over that."""
     return look(role=list(SUPER_LENS_REVIEWERS), **fields)
 
 
@@ -448,7 +423,6 @@ async def test_a_review_due_whose_diff_git_cannot_show_at_landing_is_queued_all_
 
 
 def tidy() -> Trigger:
-    """A trigger queuing a coder's tidying up after each task that finishes."""
     return Trigger(on="task_finished", role=CODER, prompt="Tidy up after {trigger}")
 
 
@@ -471,12 +445,9 @@ async def test_a_trigger_takes_a_finished_task_by_its_status() -> None:
 
 
 SECURITY_PATHS = ("src/**/external/**", "pyproject.toml")
-"""The paths a project narrows the security review to."""
 
 
 def security(**fields: object) -> Trigger:
-    """A security-reviewer's look at each landed coder commit changing one of
-    :data:`SECURITY_PATHS`, with ``fields`` over that."""
     return look(role=SECURITY_REVIEWER, paths=SECURITY_PATHS, **fields)
 
 
@@ -549,13 +520,10 @@ async def test_changed_paths_git_cannot_list_fire_the_trigger_and_go_on_its_span
 
 
 def lens(role: str = BUGS_REVIEWER, **fields: object) -> Trigger:
-    """``role``'s look at each landed coder commit, ``code-changed`` guarding it, with
-    ``fields`` over that."""
     return look(**({"role": role, "guards": ("code-changed",)} | fields))
 
 
 NO_CODE = 'Skipped the bugs reviews of "Task 1": it changed no code.'
-"""The note of the bugs review held back on the landing of :func:`ended`'s task."""
 
 
 async def test_a_landing_changing_no_code_holds_back_a_guarded_trigger_with_a_note() -> None:
@@ -624,7 +592,6 @@ async def test_changed_paths_git_cannot_list_fire_a_guarded_trigger_and_go_on_it
 
 
 def three_tasks(engine: Engine) -> ReviewJob:
-    """A batch of three tasks added to ``engine``'s board, whose commits change only docs."""
     reviewed = tuple(
         engine.board.add(TaskSpec(prompt=prompt))
         for prompt in ("Fix the parser\n\nIt breaks.", "Two", "Three")
@@ -670,8 +637,6 @@ async def test_a_batchs_review_raised_quietly_notes_nothing_it_holds_back() -> N
 
 
 async def shipped_landing(changed: list[str], triggers: dict[str, Trigger]) -> Engine:
-    """An engine firing ``triggers`` after its task's commit, changing ``changed``, landed and
-    came due for review."""
     engine = Engine(triggers)
     engine.tree.changed[f"{COMMIT}^"] = changed
     await engine.engine.landed(ended(), COMMIT, ReviewRound(commit_review("1", COMMIT), unbooked))
@@ -776,12 +741,10 @@ WHOLE = ReviewJob(commits=(COMMIT,), round=0, batch=None, whole=True)
 
 
 def super_every(every: int) -> dict[str, Trigger]:
-    """The shipped super-review trigger, due every ``every`` landings."""
     return {SUPER_REVIEW: SUPER.model_copy(update={"every": every})}
 
 
 KNOWLEDGE = TRIGGERS["knowledge-review"]
-"""The shipped knowledge-review trigger, which ``bundle-present`` guards."""
 
 
 async def test_no_tracked_files_are_asked_for_while_bundle_present_guards_none_due() -> None:
@@ -999,8 +962,6 @@ CHECKS_AT_OPEN = Trigger(on="session_started", checks="slow", when={"verificatio
 
 
 def hello(**fields: object) -> Trigger:
-    """A trigger queuing a coder's hello as a workspace opens with steps, with ``fields`` over
-    that."""
     return Trigger.model_validate(
         {
             "on": "session_started",
@@ -1140,8 +1101,6 @@ async def test_opening_gives_the_sets() -> None:
 
 
 def slow(**fields: object) -> Trigger:
-    """A trigger running the set ``slow`` on each landed coder commit, with ``fields`` over
-    that."""
     return Trigger.model_validate(
         {"on": "task_landed", "checks": "slow", "when": {"role": CODER}, **fields}
     )
@@ -1208,7 +1167,6 @@ async def test_a_task_queued_without_steps_is_published_with_no_waiting_notice()
 
 
 def nightly(**fields: object) -> Trigger:
-    """A trigger running the set ``slow`` at 3 every night, with ``fields`` over that."""
     return Trigger.model_validate(
         {"on": "schedule", "cron": "0 3 * * *", "checks": "slow", **fields}
     )
