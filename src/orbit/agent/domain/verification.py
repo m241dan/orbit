@@ -7,8 +7,9 @@ from typing import Annotated, Literal, assert_never
 from pydantic import AfterValidator, Field
 from pydantic_core import PydanticCustomError
 
-from orbit.agent.domain.path_globs import is_any_matched, sort_paths
+from orbit.agent.domain.path_globs import SortedPaths, is_any_matched, sort_paths
 from orbit.agent.domain.roles import check_plain
+from orbit.agent.domain.trees import ChangedFiles, GitFailed, NotTaken, Tree
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
 
 
@@ -163,17 +164,20 @@ _UNPICKED_REASONS: dict[StepsPicked, SkipReason] = {
 
 def skip_reason(
     task: TaskSpec,
-    before: object,
-    after: object,
+    before: Tree,
+    after: Tree,
     *,
     verified_as: VerifiedAs = "task",
     picked: StepsPicked = "some",
 ) -> SkipReason | None:
-    """Why ``task`` needs no verification; ``None`` if it does. A ``before`` of ``None``, an unknown
-    tree, counts as having changed files."""
+    """Why ``task`` needs no verification; ``None`` if it does."""
     if not may_change_files(task):
         return "tools_off"
-    if before is not None and before == after and verified_as == "task":
+    if (
+        find_comparable_trees(before, after) is not None
+        and before == after
+        and verified_as == "task"
+    ):
         return "no_changes"
     return _UNPICKED_REASONS.get(picked)
 
@@ -203,11 +207,18 @@ class PickedSteps:
 
 
 def pick_steps_for_changes(
-    steps: Iterable[VerificationStep], changed: Sequence[str] | None, fixing: str | None
+    steps: Iterable[VerificationStep], changed: ChangedFiles, fixing: str | None
 ) -> tuple[VerificationStep, ...]:
-    if changed is None:
-        return tuple(steps)
-    sorted_paths = sort_paths(changed)
+    match changed:
+        case GitFailed() | NotTaken():
+            return tuple(steps)
+        case _:
+            return _pick_matching(steps, sort_paths(changed), fixing)
+
+
+def _pick_matching(
+    steps: Iterable[VerificationStep], sorted_paths: SortedPaths, fixing: str | None
+) -> tuple[VerificationStep, ...]:
     return tuple(
         step
         for step in steps
@@ -216,14 +227,14 @@ def pick_steps_for_changes(
 
 
 def pick_steps(
-    steps: tuple[VerificationStep, ...], changed: Sequence[str] | None, fix: FixState
+    steps: tuple[VerificationStep, ...], changed: ChangedFiles, fix: FixState
 ) -> PickedSteps:
     picked = _pick_for_fix(steps, changed, fix)
     return PickedSteps(picked, _classify_picked(steps, picked))
 
 
 def _pick_for_fix(
-    steps: tuple[VerificationStep, ...], changed: Sequence[str] | None, fix: FixState
+    steps: tuple[VerificationStep, ...], changed: ChangedFiles, fix: FixState
 ) -> tuple[VerificationStep, ...]:
     match fix:
         case FixOfUnknownStep():
@@ -248,19 +259,20 @@ def is_picking_by_changes(steps: Iterable[VerificationStep]) -> bool:
     return any(step.paths for step in steps)
 
 
-def find_comparable_trees(before: object, after: object) -> tuple[str, str] | None:
-    if isinstance(before, str) and isinstance(after, str):
-        return before, after
-    return None
+def find_comparable_trees(before: Tree, after: Tree) -> tuple[str, str] | None:
+    match before, after:
+        case str(), str():
+            return before, after
+        case _:
+            return None
 
 
 @dataclass(frozen=True)
 class FixTarget:
-    """``start`` is the tree the first task in the fix's chain, the user's own, started from;
-    ``None`` when that couldn't be told."""
+    """``start`` is the tree the first task in the fix's chain, the user's own, started from."""
 
     step: str
-    start: object
+    start: Tree
 
 
 class FallbackFixes:
@@ -274,18 +286,16 @@ class FallbackFixes:
     def exhausted(self, task_id: str, step: str, limit: int) -> bool:
         return self._made.get(task_id, {}).get(step, 0) >= limit
 
-    def record(
-        self, fix_id: str, task_id: str, step: str, before: object, fixes: str | None
-    ) -> None:
+    def record(self, fix_id: str, task_id: str, step: str, before: Tree, fixes: str | None) -> None:
         made = self._made.get(task_id, {})
         self._made[fix_id] = {**made, step: made.get(step, 0) + 1}
         self._targets[fix_id] = FixTarget(step, self._find_start(task_id, before, fixes))
 
-    def _find_start(self, task_id: str, before: object, fixes: str | None) -> object:
+    def _find_start(self, task_id: str, before: Tree, fixes: str | None) -> Tree:
         fixed = self._targets.get(task_id)
         if fixed is not None:
             return fixed.start
-        return before if fixes is None else None
+        return before if fixes is None else NotTaken()
 
     def find_target(self, task_id: str) -> FixTarget | None:
         return self._targets.get(task_id)

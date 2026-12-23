@@ -9,6 +9,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     RUN_CHECK,
 )
+from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import VerificationStep
 
 
@@ -44,8 +45,8 @@ class CheckRun:
     step: str
     command: tuple[str, ...]
     result: CheckResult
-    tree_before: object
-    tree_after: object
+    tree_before: Tree
+    tree_after: Tree
     environment: str
 
 
@@ -206,12 +207,12 @@ def retire_check_call(window: CheckWindow, ticket: CheckTicket) -> CheckWindow:
 
 @dataclass(frozen=True)
 class _Conditions:
-    tree_now: object
+    tree_now: Tree
     environment: str
 
 
 def count_reusable_steps(
-    window: CheckWindow, picked: Sequence[VerificationStep], tree_now: object, environment: str
+    window: CheckWindow, picked: Sequence[VerificationStep], tree_now: Tree, environment: str
 ) -> int:
     """The number of leading steps of ``picked``, which must be in the order verification runs
     them, that may count as passed without running; none while a foreign call is in flight."""
@@ -266,9 +267,14 @@ def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) ->
     )
 
 
-def _is_same_tree(run: CheckRun, tree_now: object) -> bool:
-    trees = (run.tree_before, run.tree_after, tree_now)
-    return None not in trees and run.tree_before == run.tree_after == tree_now
+def _is_same_tree(run: CheckRun, tree_now: Tree) -> bool:
+    match tree_now:
+        case str():
+            return run.tree_before == run.tree_after == tree_now
+        case GitFailed() | NotTaken():
+            return False
+        case _:
+            assert_never(tree_now)
 
 
 def _is_in_order(entry: CheckEntry, after: int | None) -> bool:

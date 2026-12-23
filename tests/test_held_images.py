@@ -23,6 +23,7 @@ from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import CheckSet, StepOutcome, VerificationStep
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
@@ -217,7 +218,7 @@ def unclaimed_check(steps: PlacedSteps, site: ContainerSite) -> asyncio.Future[o
         Verification(steps, edits_nothing), lambda: CHECKS, Tasks(board, ignore), ignore
     )
     verifier.images = StepImages(site)
-    return asyncio.ensure_future(verifier.check(task_id, None, CHECKOUT))
+    return asyncio.ensure_future(verifier.check(task_id, NotTaken(), CHECKOUT))
 
 
 async def test_a_check_with_no_claimed_image_holds_the_slice_it_chose_until_it_ends() -> None:

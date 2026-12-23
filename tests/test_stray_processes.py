@@ -17,6 +17,7 @@ from orbit.agent.domain.stray_processes import (
     ProcessIdentity,
     ProcessScan,
 )
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.processes import TAGS_VARIABLE
 from orbit.protocol import Event, Settings, TaskSpec, TurnEndReason
@@ -50,7 +51,7 @@ async def finished_run(**options: Any) -> AgentRun:
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 
 
@@ -68,7 +69,7 @@ async def test_each_launch_carries_the_tag_its_desk_makes() -> None:
     for prompt in ("a", "b"):
         task_id = tasks.board.add(TaskSpec(prompt=prompt))
         await asyncio.wait_for(
-            AgentRun(task_id, tasks, None, desk).run(None, ".", place=RUN_PLACE), 5
+            AgentRun(task_id, tasks, None, desk).run(NotTaken(), ".", place=RUN_PLACE), 5
         )
 
     assert [launch.process_tag for launch in launcher.launches] == ["tag-1", "tag-2"]
@@ -138,7 +139,7 @@ async def test_without_a_get_task_the_processes_are_unknown() -> None:
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     assert await agent_run._run_window.check_processes() == "unknown"
 
 
@@ -154,7 +155,7 @@ async def contained_run(**options: Any) -> AgentRun:
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 
 

@@ -13,6 +13,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.stray_processes import UNSCANNED
+from orbit.agent.domain.trees import NotTaken
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,
@@ -70,7 +71,7 @@ async def reuses_of(
     verifier = ClaimsVerifier(Verification(Steps(*results)), lambda: (STEP,), tasks, ignore, None)
     verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, desk)
-    await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 10)
+    await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 10)
     return verifier.reuses
 
 
@@ -304,7 +305,7 @@ async def test_a_run_cancelled_while_waiting_answers_the_claim_as_cancelled() ->
     verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore, None)
     verifier.images = local_step_images()
     run = watch.run = AgentRun(task_id, tasks, verifier, desk)
-    running = asyncio.create_task(run.run(None, ".", place=RUN_PLACE))
+    running = asyncio.create_task(run.run(NotTaken(), ".", place=RUN_PLACE))
     await eventually(watch.waiting, poll=0)
 
     running.cancel()

@@ -93,6 +93,7 @@ from orbit.agent.domain.tools import (
     mark_container,
     mark_orbit_tool,
 )
+from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
     FixTarget,
@@ -141,8 +142,8 @@ class _Proposed:
 @dataclass(frozen=True)
 class _Checked:
     outcome: StepOutcome
-    tree_before: object
-    tree_after: object
+    tree_before: Tree
+    tree_after: Tree
 
 
 @dataclass(frozen=True)
@@ -221,8 +222,8 @@ class AgentRun:
         self._checks_in_flight: set[asyncio.Task[_Checked | _NotCalledFor]] = set()
         self._failure: Failure | None = None
         self._always_killed: Killed | None = None
-        self._tree_at_start: object = None
-        self._tree_at_last_failure: object = None
+        self._tree_at_start: Tree = NotTaken()
+        self._tree_at_last_failure: Tree = NotTaken()
         self._agent: Agent | None = None
         self._root = desk.agents.root
         self._place = RunPlace(self._root, self._root, ())
@@ -260,7 +261,7 @@ class AgentRun:
 
     async def run(
         self,
-        before: object,
+        before: Tree,
         root: str,
         within: Span | None = None,
         *,
@@ -313,7 +314,7 @@ class AgentRun:
             self._first_error = event.message
         await self._desk.publish(event)
 
-    async def _see_through(self, before: object) -> None:
+    async def _see_through(self, before: Tree) -> None:
         stream = self._stream_task = await self._launch()
         try:
             await self._serve_in_time(before)
@@ -330,7 +331,7 @@ class AgentRun:
         await self._publish(started)
         return asyncio.create_task(self._stream())
 
-    async def _serve_in_time(self, before: object) -> None:
+    async def _serve_in_time(self, before: Tree) -> None:
         minutes = self.role.timeout_minutes
         try:
             async with asyncio.timeout(self.role.timeout_seconds) as deadline:
@@ -401,7 +402,7 @@ class AgentRun:
         with suppress(TimeoutError):
             await asyncio.wait_for(asyncio.shield(stream), self._desk.agents.exit_grace)
 
-    async def _serve(self, before: object) -> None:
+    async def _serve(self, before: Tree) -> None:
         while self._work.phase not in FINISHED:
             item = await self._inbox.get()
             if isinstance(item, _Exit):
@@ -424,7 +425,7 @@ class AgentRun:
                 self._work.drop_proposal()
                 self._proposal = None
 
-    async def _exited(self, before: object, reason: AgentExitReason) -> None:
+    async def _exited(self, before: Tree, reason: AgentExitReason) -> None:
         match self._work.exited(reason):
             case "verify":
                 await self._verify_exit(before)
@@ -438,7 +439,7 @@ class AgentRun:
             case unexpected:
                 assert_never(unexpected)
 
-    async def _verify_exit(self, before: object) -> None:
+    async def _verify_exit(self, before: Tree) -> None:
         if await self._unchanged_since_failure():
             assert self._verifier is not None and self._failure is not None
             await self._verifier.skip_unchanged(self._task_id)
@@ -447,12 +448,16 @@ class AgentRun:
             await self._verify(before, None)
 
     async def _unchanged_since_failure(self) -> bool:
-        if self._tree_at_last_failure is None:
-            return False
-        assert self._verifier is not None
-        return await self._verifier.fingerprint(self._root) == self._tree_at_last_failure
+        match self._tree_at_last_failure:
+            case str() as tree:
+                assert self._verifier is not None
+                return await self._verifier.fingerprint(self._root) == tree
+            case GitFailed() | NotTaken():
+                return False
+            case _:
+                assert_never(self._tree_at_last_failure)
 
-    async def _verify(self, before: object, claim: _Claim | None) -> None:
+    async def _verify(self, before: Tree, claim: _Claim | None) -> None:
         answer = None if claim is None else claim.answer
         try:
             reuse = await self._find_reuse(claim)
@@ -465,7 +470,7 @@ class AgentRun:
         _answer(answer, Reply(reply))
 
     async def _check(
-        self, before: object, request: Span | None, reuse: Reuse | None
+        self, before: Tree, request: Span | None, reuse: Reuse | None
     ) -> Failure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None

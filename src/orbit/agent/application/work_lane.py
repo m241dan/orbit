@@ -57,6 +57,7 @@ from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
+from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -548,7 +549,7 @@ class WorkLane:
     def _failure(self, role: str, outcome: Outcome) -> RuntimeStop | None:
         return runtime_stop(self._desk.agents, role, outcome)
 
-    async def _settle(self, task_id: str, outcome: Outcome, root: str, before: object) -> Outcome:
+    async def _settle(self, task_id: str, outcome: Outcome, root: str, before: Tree) -> Outcome:
         verifier = self._verifier
         if outcome.status == "completed":
             outcome = await self._land(task_id, outcome, root)
@@ -934,7 +935,7 @@ class WorkLane:
         return fix_id
 
     async def _queue_fix(
-        self, verifier: Verifier, task_id: str, failure: Failure, before: object
+        self, verifier: Verifier, task_id: str, failure: Failure, before: Tree
     ) -> None:
         escalated = await self._desk.pairs.find_escalated(task_id)
         if escalated is not None:

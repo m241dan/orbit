@@ -12,6 +12,7 @@ from orbit.agent.domain.habitats import (
     read_configured_dockerfile,
 )
 from orbit.agent.domain.merge_holds import stacked_commits
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import MergeResult, TaskMerged
@@ -242,7 +243,7 @@ class Lander:
     async def _recheck(self, task_id: str, root: str) -> Failure | Killed | None:
         if self._verifier is None:
             return None
-        return convert_missing(await self._verifier.check(task_id, None, root))
+        return convert_missing(await self._verifier.check(task_id, NotTaken(), root))
 
 
 def _record_merge(merge: Merge) -> None:

@@ -25,6 +25,7 @@ from orbit.agent.domain.check_reuse import (
     record_check_run,
     retire_check_call,
 )
+from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import VerificationStep
 
 LINT_0 = CheckTicket("Lint", 0)
@@ -305,7 +306,7 @@ COMMANDS = {step.name: step.command for step in STEPS}
 def _step_run(
     step: str,
     result: CheckResult = "passed",
-    trees: tuple[object, object] = ("t1", "t1"),
+    trees: tuple[Tree, Tree] = ("t1", "t1"),
     command: tuple[str, ...] | None = None,
     environment: str = LOCAL_ENVIRONMENT,
 ) -> CheckRun:
@@ -333,7 +334,7 @@ def _ran(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
     return _ran(_checked(window, runs[0]), *runs[1:]) if runs else window
 
 
-def _reusable(window: CheckWindow, tree_now: object = "t1") -> int:
+def _reusable(window: CheckWindow, tree_now: Tree = "t1") -> int:
     return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT)
 
 
@@ -387,10 +388,19 @@ def test_runs_on_another_tree_than_now_are_not_reused() -> None:
 
 @pytest.mark.parametrize(
     ("trees", "tree_now"),
-    [((None, "t1"), "t1"), (("t1", None), "t1"), ((None, None), None), (("t1", "t1"), None)],
+    [
+        ((GitFailed(), "t1"), "t1"),
+        (("t1", GitFailed()), "t1"),
+        ((GitFailed(), GitFailed()), GitFailed()),
+        (("t1", "t1"), GitFailed()),
+        ((NotTaken(), "t1"), "t1"),
+        (("t1", NotTaken()), "t1"),
+        ((NotTaken(), NotTaken()), NotTaken()),
+        (("t1", "t1"), NotTaken()),
+    ],
 )
 def test_a_tree_that_could_not_be_fingerprinted_is_not_reused(
-    trees: tuple[object, object], tree_now: object
+    trees: tuple[Tree, Tree], tree_now: Tree
 ) -> None:
     window = _window(_step_run("A", trees=trees), _step_run("B", trees=trees))
 

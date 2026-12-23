@@ -11,6 +11,7 @@ from orbit.agent.application.role_workspace import place_for
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.usage_limits import RuntimeStop, clears_outage
 from orbit.execution import ignore_change
 from orbit.execution.side_by_side import SideBySide
@@ -43,7 +44,7 @@ async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> 
     where: Workspace = "checkout" if role is None else role.workspace
     run = AgentRun(task_id, tasks, None, desk).run
     async with place_for(where, desk) as place:
-        return await run(None, place.root, place=place)
+        return await run(NotTaken(), place.root, place=place)
 
 
 @dataclass(frozen=True)

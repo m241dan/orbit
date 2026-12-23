@@ -17,6 +17,7 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     count_reusable_steps,
 )
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import (
@@ -81,7 +82,7 @@ async def window_after(
     verifier = Verifier(verification, lambda: (STEP,), tasks, ignore, tree)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run._run_window.window
 
 
@@ -165,7 +166,7 @@ async def test_a_killed_step_retried_into_a_pass_records_one_passing_run() -> No
 async def test_without_workspace_fingerprinting_the_run_records_no_trees() -> None:
     run = recorded(await window_after(Verification(Steps(True, True)), WorkTree(), CHECK_STARTED))
 
-    assert (run.result, run.tree_before, run.tree_after) == ("passed", None, None)
+    assert (run.result, run.tree_before, run.tree_after) == ("passed", NotTaken(), NotTaken())
 
 
 async def test_a_check_whose_start_the_stream_never_reported_leaves_the_window_without_a_run() -> (
@@ -277,7 +278,7 @@ async def test_a_refused_build_check_takes_no_later_build_run() -> None:
         return "completed"
 
     agent_run = build_test_run(refused_first, Steps(True, True, True, True), tree)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert builds_before_tests(agent_run._run_window.window) == []
     assert await reusable(agent_run._run_window.window, tree) <= 1
@@ -297,7 +298,7 @@ async def test_a_build_check_the_agent_cancels_takes_no_later_build_run() -> Non
         return "completed"
 
     agent_run = build_test_run(cancels_first, runner, tree)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert builds_before_tests(agent_run._run_window.window) == []
     assert await reusable(agent_run._run_window.window, tree) <= 1
@@ -315,7 +316,7 @@ async def test_a_build_check_the_runs_end_interrupts_leaves_no_pending_build() -
         raise AssertionError("unreachable")
 
     agent_run = build_test_run(builds_aside, runner, tree)
-    running = asyncio.create_task(agent_run.run(None, ".", place=RUN_PLACE))
+    running = asyncio.create_task(agent_run.run(NotTaken(), ".", place=RUN_PLACE))
     await asyncio.wait_for(runner.began.wait(), 5)
     running.cancel()
     await asyncio.gather(running, return_exceptions=True)
@@ -347,7 +348,7 @@ async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_bui
             publish=refuses_build_before_its_start,
         )
     )
-    await asyncio.wait_for(runs[0].run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(runs[0].run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert [reply.is_error for reply in replies] == [True]
     assert builds_before_tests(runs[0]._run_window.window) == []
@@ -378,7 +379,7 @@ async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> 
         started_check("test-b", TEST),
     )
     agent_run = build_test_run(cancels_second_test, runner, tree, stream)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     window = agent_run._run_window.window
     assert [(entry.call_id, entry.position, entry.run is not None) for entry in window.entries] == [
@@ -410,7 +411,7 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
             publish=builds_before_its_start,
         )
     )
-    await asyncio.wait_for(runs[0].run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(runs[0].run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     window = runs[0]._run_window.window
     assert [reply.is_error for reply in replies] == [False]
@@ -441,7 +442,7 @@ async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retire
     verifier = Verifier(Verification(Steps(True)), lambda: (NUMBERED,), tasks, ignore)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     window = agent_run._run_window.window
     assert replies == [Reply(unknown_step((NUMBERED.name,)), is_error=True)]
@@ -462,7 +463,7 @@ async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_tickete
     verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, tasks, verifier, desk)
-    outcome = await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    outcome = await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert outcome.summaries == ("",)
     assert agent_run._run_window.window.claims == {None: 1}

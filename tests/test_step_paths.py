@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.agent_run import AgentRun
-from orbit.agent.application.ports import Changes, Fingerprint, GitFailed
+from orbit.agent.application.ports import Changes, Fingerprint
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -13,6 +13,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.trees import ChangedFiles, GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import (
     FixTarget,
     VerificationStep,
@@ -67,8 +68,9 @@ def test_a_change_no_glob_matches_picks_only_the_steps_without_paths() -> None:
     assert names(pick_steps_for_changes((A, B, C), ["README.md"], None)) == ["A"]
 
 
-def test_changes_that_cannot_be_told_pick_every_step() -> None:
-    assert names(pick_steps_for_changes((A, B, C), None, None)) == ["A", "B", "C"]
+@pytest.mark.parametrize("changed", [GitFailed(), NotTaken()])
+def test_changes_that_cannot_be_told_pick_every_step(changed: ChangedFiles) -> None:
+    assert names(pick_steps_for_changes((A, B, C), changed, None)) == ["A", "B", "C"]
 
 
 def test_a_fix_picks_the_step_it_fixes_whatever_its_paths() -> None:
@@ -199,7 +201,7 @@ async def test_a_fix_whose_chain_start_is_unknown_runs_every_step() -> None:
     lane = Lane((B, C), steps, changed, "t1")
     fix = lane.add(fixes=lane.add())
 
-    assert await lane.verifier.check(fix, "t0", ROOT, fixing=FixTarget("C", None)) is None
+    assert await lane.verifier.check(fix, "t0", ROOT, fixing=FixTarget("C", NotTaken())) is None
     assert steps.runs == ["B", "C"]
     assert changed.asked == []
 
@@ -374,7 +376,7 @@ def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
 
 
 async def ask_for_checks(
-    changed: FakeChangedPaths, tree: Fingerprint, before: object = "before"
+    changed: FakeChangedPaths, tree: Fingerprint, before: Tree = "before"
 ) -> list[str]:
     replies: list[str] = []
     lane = Lane((B, C), Steps(*[True] * 9), changed, *[tree] * 9)
@@ -399,8 +401,11 @@ async def test_an_agent_that_changed_nothing_yet_runs_any_check_it_asks_for() ->
     assert replies == ["B: passed (all good)", "C: passed (all good)"]
 
 
-async def test_an_agent_runs_every_check_it_asks_for_when_its_changes_cannot_be_told() -> None:
-    replies = await ask_for_checks(FakeChangedPaths(["docs/x.md"]), "after", before=None)
+@pytest.mark.parametrize("before", [GitFailed(), NotTaken()])
+async def test_an_agent_runs_every_check_it_asks_for_when_its_changes_cannot_be_told(
+    before: Tree,
+) -> None:
+    replies = await ask_for_checks(FakeChangedPaths(["docs/x.md"]), "after", before=before)
     assert replies == ["B: passed (all good)", "C: passed (all good)"]
 
 

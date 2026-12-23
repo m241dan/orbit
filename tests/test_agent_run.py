@@ -30,6 +30,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepOutcome, VerificationStep, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
@@ -702,7 +703,7 @@ async def started(
     verifier = Verifier(checks.verification, lambda: desk.agents.checks.task_checks, board, publish)
     verifier.images = local_step_images()
     agent_run = AgentRun(task_id, board, verifier, desk)
-    running = asyncio.create_task(agent_run.run(None, ".", place=RUN_PLACE))
+    running = asyncio.create_task(agent_run.run(NotTaken(), ".", place=RUN_PLACE))
     await asyncio.wait_for(fetched.wait(), 5)
     return agent_run, running
 
@@ -1047,7 +1048,7 @@ def run_on(host: FakeHost, events: list[Event]) -> tuple[AgentDesk, asyncio.Task
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     return desk, asyncio.create_task(
-        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, ".", place=RUN_PLACE)
+        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(NotTaken(), ".", place=RUN_PLACE)
     )
 
 
@@ -1293,7 +1294,7 @@ async def run_streaming(
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a"))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore), None, desk)
-    await asyncio.wait_for(agent_run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     return agent_run
 
 
@@ -1387,10 +1388,10 @@ async def test_a_second_run_of_the_same_task_starts_with_an_empty_window() -> No
     tasks = Tasks(TaskBoard(), ignore)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     first = AgentRun(task_id, tasks, None, desk)
-    await asyncio.wait_for(first.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(first.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     second = AgentRun(task_id, tasks, None, desk)
-    await asyncio.wait_for(second.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(second.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert first._run_window.window.entries == UNIT_TESTS_PENDING
     assert second._run_window.window == EMPTY_WINDOW

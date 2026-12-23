@@ -21,6 +21,7 @@ from orbit.agent.domain.checks import (
     word_unreadable,
 )
 from orbit.agent.domain.merge_holds import BlockingTask
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import StepProgress, VerificationStep
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -407,7 +408,7 @@ async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_w
     steps.gate = asyncio.Event()
     verifier = Verifier(Verification(steps), lambda: desk.agents.checks.task_checks, tasks, seen)
     verifier.images = local_step_images()
-    running = asyncio.create_task(verifier.check(first, None, "."))
+    running = asyncio.create_task(verifier.check(first, NotTaken(), "."))
     await eventually(lambda: steps.runs == [STEP.name])
 
     desk.use_checks(configured(LINT, TESTS))
@@ -417,6 +418,6 @@ async def test_checks_reloaded_mid_verification_leave_it_with_the_old_the_next_w
     assert await asyncio.wait_for(running, 5) is None
     assert steps.runs == [STEP.name]
     assert verifier.progress == StepProgress((StepState(name=STEP.name, status="passed"),))
-    assert await verifier.check(second, None, ".") is None
+    assert await verifier.check(second, NotTaken(), ".") is None
     assert steps.runs == [STEP.name, LINT.name, TESTS.name]
     assert verifier.progress.names == (LINT.name, TESTS.name)

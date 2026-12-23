@@ -14,6 +14,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalLanded,
     ProposalVerdict,
 )
+from orbit.agent.domain.trees import NotTaken
 from orbit.protocol import (
     CODER,
     HABITAT_BUILDER,
@@ -43,7 +44,7 @@ async def run_task(role: str, *scripts: Script) -> tuple[AgentRun, Outcome]:
     desk, _ = build_desk(publish, *scripts)
 
     run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
-    return run, await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
+    return run, await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
 
 async def test_a_proposal_ends_the_builders_turn_held_on_the_run() -> None:
@@ -131,7 +132,7 @@ async def test_a_proposal_orbit_fails_to_take_ends_the_run_raising_why() -> None
     run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
 
     with pytest.raises(StoreFailed, match="disk full"):
-        await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
+        await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
 
 CANCELLED = Reply("The task was cancelled.", is_error=True)
@@ -176,7 +177,7 @@ async def started(
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="Write the habitat.", role=HABITAT_BUILDER))
     run = AgentRun(task_id, Tasks(tasks, publish), None, desk)
-    running = asyncio.create_task(run.run(None, ".", place=RUN_PLACE))
+    running = asyncio.create_task(run.run(NotTaken(), ".", place=RUN_PLACE))
     await asyncio.wait_for(fetched.wait(), 5)
     return run, running
 
@@ -234,7 +235,7 @@ async def test_a_proposal_whose_call_is_cancelled_is_still_taken_and_lands() -> 
     desk, _ = build_desk(publish_nothing, proposes_then_disconnects)
     desk.take_proposal = take
     run = AgentRun(task_id, Tasks(tasks, publish_nothing), None, desk)
-    outcome = await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
+    outcome = await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
 
     assert [taken.proposal for taken in take.taken] == [run.proposal]
     assert outcome.status == "completed"

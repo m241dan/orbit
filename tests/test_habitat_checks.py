@@ -24,6 +24,7 @@ from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habi
 from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
+from orbit.agent.domain.trees import NotTaken, Tree
 from orbit.agent.domain.verification import (
     CheckSet,
     FixTarget,
@@ -83,7 +84,7 @@ class FromDigest(Verifier):
     async def check(
         self,
         task_id: str,
-        before: object,
+        before: Tree,
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
@@ -183,7 +184,7 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
         run_site = RunSite(runtime, memory=memory)
         site = ContainerSite(run_site, "w1", MIRROR, lambda: record, FakeCheckouts())
         verifier.images = StepImages(site)
-        assert await verifier.check(task_id, None, CHECKOUT) is None
+        assert await verifier.check(task_id, NotTaken(), CHECKOUT) is None
 
     assert [spec.memory for _, spec in runtime.started] == [
         convert_megabytes(4096),
@@ -245,7 +246,7 @@ async def test_a_verification_no_run_asked_for_runs_from_the_habitats_digest_now
     )
     habitat.record = proven_on("sha256:b")
 
-    assert await verifier.check(task_id, None, CHECKOUT) is None
+    assert await verifier.check(task_id, NotTaken(), CHECKOUT) is None
     assert [described(spec) for _, spec in runtime.started] == [overlay_from("sha256:b")] * 2
 
 
@@ -416,7 +417,7 @@ async def test_a_verification_step_waits_for_its_containers_memory_and_runs_once
     other = memory.hold("w2", "s", "t9", limit)
     await other.__aenter__()
 
-    checking = asyncio.create_task(verifier.check(task_id, None, CHECKOUT))
+    checking = asyncio.create_task(verifier.check(task_id, NotTaken(), CHECKOUT))
     await eventually(lambda: memory.find_waits("w1", "s") != ())
 
     assert memory.find_waits("w1", "s") == (MemoryWait(task_id, NO_MEMORY, limit),)

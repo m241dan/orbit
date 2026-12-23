@@ -100,6 +100,7 @@ from orbit.agent.domain.reviews import (
 from orbit.agent.domain.role_lanes import review_lane, task_lanes
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal
 from orbit.agent.domain.tools import REPORT_FINDING
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.triggers import (
     REVIEWS_FINISHED,
     SetOutcome,
@@ -940,7 +941,7 @@ class ReviewLane:
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
         async with enter_snapshot_place(self._desk, job.commits[-1]) as place:
-            return await agent_run.run(None, place.root, place=place)
+            return await agent_run.run(NotTaken(), place.root, place=place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:
         if batch is None or not self.planner.filling(batch):

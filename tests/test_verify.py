@@ -13,6 +13,7 @@ from orbit.agent.application.verifier import (
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.habitat_waits import MissingTool
+from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.verification import (
     CUT,
     HEAD_LIMIT,
@@ -61,7 +62,7 @@ def test_tasks_at_no_level_cant_change_files() -> None:
 
 
 def test_tasks_at_no_level_skip_verification() -> None:
-    assert skip_reason(task("none"), None, None) == "tools_off"
+    assert skip_reason(task("none"), NotTaken(), NotTaken()) == "tools_off"
 
 
 def test_a_write_task_is_verified() -> None:
@@ -70,7 +71,7 @@ def test_a_write_task_is_verified() -> None:
 
 def test_a_task_with_tool_access_off_from_an_older_peer_skips_verification() -> None:
     older = TaskSpec(prompt="go", settings=Settings(tool_access="off"))
-    assert skip_reason(older, None, None) == "tools_off"
+    assert skip_reason(older, NotTaken(), NotTaken()) == "tools_off"
 
 
 def test_tasks_that_leave_the_tree_alone_skip_verification() -> None:
@@ -81,8 +82,18 @@ def test_tasks_that_change_the_tree_are_verified() -> None:
     assert skip_reason(task(), "before", "after") is None
 
 
-def test_tasks_are_verified_when_the_tree_cannot_be_read() -> None:
-    assert skip_reason(task(), None, None) is None
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (GitFailed(), GitFailed()),
+        (GitFailed(), NotTaken()),
+        ("tree", GitFailed()),
+        (NotTaken(), NotTaken()),
+        ("tree", NotTaken()),
+    ],
+)
+def test_tasks_are_verified_when_the_tree_cannot_be_read(before: Tree, after: Tree) -> None:
+    assert skip_reason(task(), before, after) is None
 
 
 def test_a_fix_that_leaves_the_tree_alone_is_still_verified() -> None:
@@ -90,7 +101,7 @@ def test_a_fix_that_leaves_the_tree_alone_is_still_verified() -> None:
 
 
 def test_a_fix_with_tools_off_skips_verification() -> None:
-    assert skip_reason(task("none"), None, None, verified_as="fix") == "tools_off"
+    assert skip_reason(task("none"), NotTaken(), NotTaken(), verified_as="fix") == "tools_off"
 
 
 def test_tasks_without_steps_skip_verification() -> None:
@@ -115,7 +126,9 @@ def test_a_fix_no_step_matches_skips_verification() -> None:
 
 
 def test_other_skip_reasons_win_over_having_no_steps() -> None:
-    assert skip_reason(task("none"), None, None, picked="none_configured") == "tools_off"
+    assert (
+        skip_reason(task("none"), NotTaken(), NotTaken(), picked="none_configured") == "tools_off"
+    )
     assert skip_reason(task(), "tree", "tree", picked="none_configured") == "no_changes"
 
 
@@ -136,12 +149,13 @@ def test_fallback_fixes_follow_the_chain_per_step() -> None:
     ("before", "fixes", "start"),
     [
         ("t0", None, "t0"),
-        (None, None, None),
-        ("t1", "0", None),
+        (GitFailed(), None, GitFailed()),
+        (NotTaken(), None, NotTaken()),
+        ("t1", "0", NotTaken()),
     ],
 )
 def test_a_fix_of_an_unrecorded_task_starts_from_its_before_only_if_the_user_queued_it(
-    before: object, fixes: str | None, start: object
+    before: Tree, fixes: str | None, start: Tree
 ) -> None:
     fallbacks = FallbackFixes()
     fallbacks.record("2", "1", "lint", before, fixes)
@@ -150,8 +164,8 @@ def test_a_fix_of_an_unrecorded_task_starts_from_its_before_only_if_the_user_que
     assert fallbacks.find_target("1") is None
 
 
-@pytest.mark.parametrize("before", ["t1", None])
-def test_a_fix_of_a_recorded_fix_keeps_the_start_of_its_chain(before: object) -> None:
+@pytest.mark.parametrize("before", ["t1", GitFailed(), NotTaken()])
+def test_a_fix_of_a_recorded_fix_keeps_the_start_of_its_chain(before: Tree) -> None:
     fallbacks = FallbackFixes()
     fallbacks.record("2", "1", "lint", "t0", None)
     fallbacks.record("3", "2", "types", before, "1")

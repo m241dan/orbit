@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import GitFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.trees import GitFailed
 from orbit.agent.external import workspace
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as run_git

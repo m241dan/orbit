@@ -36,6 +36,7 @@ from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import OrbitToolNames
+from orbit.agent.domain.trees import GitFailed
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
@@ -91,11 +92,6 @@ runtime doesn't answer."""
 PlannerRoleReader = Callable[[], Role | ConfigError]
 
 UsageSource = Callable[[], Awaitable[UsageFetch]]
-
-
-@dataclass(frozen=True)
-class GitFailed:
-    pass
 
 
 Fingerprint = str | GitFailed

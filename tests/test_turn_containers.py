@@ -45,6 +45,7 @@ from orbit.agent.domain.mounts import (
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
@@ -457,7 +458,7 @@ async def test_two_runs_of_a_task_run_in_two_containers_on_the_same_coder_checko
 async def run_again(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:
     run = AgentRun(task_id, tasks, None, desk).run
     async with place_for("worktree", desk, keep=True) as place:
-        return await run(None, place.root, place=place)
+        return await run(NotTaken(), place.root, place=place)
 
 
 async def test_a_coders_second_turn_runs_in_a_new_container_on_the_checkout_its_first_left() -> (

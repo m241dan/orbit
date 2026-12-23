@@ -3,7 +3,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from orbit.agent.application.ports import Changes, Fingerprint, GitFailed
+from orbit.agent.application.ports import Changes, Fingerprint
+from orbit.agent.domain.trees import GitFailed
 from orbit.agent.external.git import GitUnavailable, git
 
 

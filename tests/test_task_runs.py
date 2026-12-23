@@ -8,7 +8,6 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import (
     ContainerPlace,
-    GitFailed,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
@@ -18,6 +17,7 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
+from orbit.agent.domain.trees import GitFailed, NotTaken
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.agent.external.checks import build_step_runner
@@ -714,7 +714,8 @@ async def test_usage_arriving_after_the_task_was_removed_is_skipped() -> None:
     launcher.usages = [(Usage(input_tokens=10),)]
 
     outcome = await asyncio.wait_for(
-        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(None, ".", place=RUN_PLACE), 5
+        AgentRun(task_id, Tasks(tasks, publish), None, desk).run(NotTaken(), ".", place=RUN_PLACE),
+        5,
     )
     assert outcome.status == "completed"
     assert AgentExited(agent_id="agent-1", reason="finished") in events
@@ -740,7 +741,7 @@ async def test_usage_arriving_after_the_task_was_removed_is_saved_in_what_the_se
     desk = desk_of(session)
     assert desk is not None
     await asyncio.wait_for(
-        AgentRun("1", tasks_of(session), None, desk).run(None, ".", place=RUN_PLACE), 5
+        AgentRun("1", tasks_of(session), None, desk).run(NotTaken(), ".", place=RUN_PLACE), 5
     )
     assert store.last.spent == Usage(input_tokens=10)
     await session.close()
@@ -763,7 +764,7 @@ async def test_a_turns_usage_publishes_its_task_alone_and_saves_nothing() -> Non
         saves.append(tasks.get(task_id).usage)
 
     run = AgentRun(task_id, Tasks(tasks, publish, changed), None, desk)
-    await asyncio.wait_for(run.run(None, ".", place=RUN_PLACE), 5)
+    await asyncio.wait_for(run.run(NotTaken(), ".", place=RUN_PLACE), 5)
     assert tasks.get(task_id).usage == Usage(input_tokens=10)
     assert TaskChanged(task=tasks.get(task_id)) in events
     assert not any(isinstance(event, TasksChanged) for event in events)

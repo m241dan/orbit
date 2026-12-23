@@ -10,7 +10,6 @@ from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
-    GitFailed,
     Publish,
     RunStep,
     StepRunner,
@@ -20,6 +19,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.check_reuse import Reuse, count_reusable_steps
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
 from orbit.agent.domain.step_images import StepImage
+from orbit.agent.domain.trees import ChangedFiles, NotTaken, Tree
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     MAX_FALLBACK_FIXES,
@@ -231,15 +231,15 @@ class Verifier:
         self._progress = _pending(self._checks())
         await self.publish_steps()
 
-    async def state_before(self, task: TaskSpec, root: str) -> object:
+    async def state_before(self, task: TaskSpec, root: str) -> Tree:
         if not may_change_files(task):
-            return None
+            return NotTaken()
         return await self.fingerprint(root)
 
     async def check(
         self,
         task_id: str,
-        before: object,
+        before: Tree,
         root: str,
         claim: Claim = NO_CLAIM,
         fixing: FixTarget | None = None,
@@ -249,7 +249,7 @@ class Verifier:
         held for the whole check so no removal of superseded images takes it between two steps."""
         state = self._board.get(task_id)
         configured = self._checks()
-        after = None if before is None else await self.fingerprint(root)
+        after = await self.fingerprint(root) if isinstance(before, str) else NotTaken()
         picked = await self._pick(state.fixes, configured, root, (before, after), fixing)
         reason = skip_reason(
             state.task,
@@ -282,7 +282,7 @@ class Verifier:
         step: VerificationStep,
         task_id: str,
         root: str,
-        trees: tuple[object, object],
+        trees: tuple[Tree, Tree],
         fixing: FixTarget | None = None,
     ) -> bool:
         before, now = trees
@@ -296,7 +296,7 @@ class Verifier:
         fixes: str | None,
         steps: tuple[VerificationStep, ...],
         root: str,
-        trees: tuple[object, object],
+        trees: tuple[Tree, Tree],
         fixing: FixTarget | None,
     ) -> PickedSteps:
         target = None if fixes is None else fixing
@@ -308,22 +308,21 @@ class Verifier:
         reuse: Reuse | None,
         steps: tuple[VerificationStep, ...],
         root: str,
-        after: object,
+        after: Tree,
     ) -> int:
         if reuse is None:
             return 0
-        tree_now = after if after is not None else await self.fingerprint(root)
+        tree_now = after if isinstance(after, str) else await self.fingerprint(root)
         return count_reusable_steps(reuse.window, steps, tree_now, reuse.environment)
 
     async def _changed(
-        self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[object, object]
-    ) -> list[str] | None:
+        self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[Tree, Tree]
+    ) -> ChangedFiles:
         changed_paths = self.verification.changed_paths
         comparable = find_comparable_trees(*trees)
         if changed_paths is None or comparable is None or not is_picking_by_changes(configured):
-            return None
-        changed = await changed_paths(root, *comparable)
-        return None if isinstance(changed, GitFailed) else changed
+            return NotTaken()
+        return await changed_paths(root, *comparable)
 
     async def run_one(
         self,
@@ -358,12 +357,11 @@ class Verifier:
             await self._publish(Notice(message=message))
         return result
 
-    async def fingerprint(self, root: str) -> str | None:
+    async def fingerprint(self, root: str) -> Tree:
         workspace = self.verification.workspace
         if workspace is None:
-            return None
-        tree = await workspace(root)
-        return None if isinstance(tree, GitFailed) else tree
+            return NotTaken()
+        return await workspace(root)
 
     async def skip_unchanged(self, task_id: str) -> None:
         self._progress = self._progress.skip()
@@ -423,12 +421,12 @@ def _choose_result(status: StepReport) -> VerificationResult:
 
 
 def _choose_trees(
-    fixes: str | None, fixing: FixTarget | None, trees: tuple[object, object]
-) -> tuple[object, object]:
+    fixes: str | None, fixing: FixTarget | None, trees: tuple[Tree, Tree]
+) -> tuple[Tree, Tree]:
     if fixes is None:
         return trees
     _, after = trees
-    return (None if fixing is None else fixing.start), after
+    return (NotTaken() if fixing is None else fixing.start), after
 
 
 def _find_fix_state(fixes: str | None, fixing: FixTarget | None) -> FixState:

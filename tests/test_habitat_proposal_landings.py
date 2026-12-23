@@ -27,6 +27,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_proposals import HabitatProposal
 from orbit.agent.domain.habitat_settings import HabitatConfig
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.git_checkouts import GitCheckouts
@@ -122,7 +123,7 @@ async def run_builder(rig: Rig, turns: Turn) -> Outcome:
     place = RunPlace(str(copy), str(copy), ())
     try:
         return await asyncio.wait_for(
-            AgentRun(task_id, rig.tasks, None, desk).run(None, str(copy), place=place), 30
+            AgentRun(task_id, rig.tasks, None, desk).run(NotTaken(), str(copy), place=place), 30
         )
     finally:
         await rig.checkouts.drop(str(copy))
