@@ -129,6 +129,16 @@ async def test_schedules_last_fired_times_survive_closing_beside_the_review_coun
     assert await reopened.review_count() == SuperReviewCount(2)
 
 
+def save_the_count_as_that_version_did(state: Path) -> None:
+    """Save a review count in ``state``'s database as the version before last fired times
+    did."""
+    with database(state) as connection:
+        connection.execute(
+            """UPDATE reviews SET since_super = 2, last_super_commit = 'abc', super_reviews = 3,
+            sampled = '{"a.py": 1}'"""
+        )
+
+
 async def test_the_migration_keeping_last_fired_times_keeps_the_review_count_and_holds(
     monkeypatch: pytest.MonkeyPatch, open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -137,11 +147,7 @@ async def test_the_migration_keeping_last_fired_times_keeps_the_review_count_and
         older = await open_store(workspace)
         await older.save_merge_holds((HOLD,))
         await older.close()
-    with database(state) as connection:
-        connection.execute(
-            """UPDATE reviews SET since_super = 2, last_super_commit = 'abc', super_reviews = 3,
-            sampled = '{"a.py": 1}'"""
-        )
+    save_the_count_as_that_version_did(state)
     store = await open_store(workspace)
     assert await store.review_count() == SuperReviewCount(2, "abc", 3, {"a.py": 1})
     assert await store.merge_holds() == (HOLD,)
@@ -593,17 +599,28 @@ async def test_acquiring_after_closing_raises_and_takes_no_lock(
     assert await other.acquire("abc")
 
 
+def hold_saves_mid_flight(connection: sqlite3.Connection) -> None:
+    """Take the database's write lock on ``connection``, so a save waits mid-flight until it's
+    rolled back."""
+    connection.execute("BEGIN IMMEDIATE")
+
+
+async def settle_all_but_the_held_save() -> None:
+    """Let every task settle, so only the held save keeps the store from closing."""
+    await settled()
+
+
 async def test_closing_while_a_call_is_in_flight_finishes_it_and_leaves_no_thread(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     store = await open_store(workspace)
     started = await statement_started(store)
     with database(state) as connection:
-        connection.execute("BEGIN IMMEDIATE")
+        hold_saves_mid_flight(connection)
         saving = asyncio.create_task(store.save(record()))
         assert await asyncio.to_thread(started.wait, 5)
         closing_store = asyncio.create_task(store.close())
-        await settled()
+        await settle_all_but_the_held_save()
         assert not closing_store.done()
         connection.execute("ROLLBACK")
         await closing_store
@@ -618,13 +635,13 @@ async def test_a_cancelled_close_waits_for_the_thread_to_end_before_it_is_cancel
     store = await open_store(workspace)
     started = await statement_started(store)
     with database(state) as connection:
-        connection.execute("BEGIN IMMEDIATE")
+        hold_saves_mid_flight(connection)
         saving = asyncio.create_task(store.save(record()))
         assert await asyncio.to_thread(started.wait, 5)
         closing_store = asyncio.create_task(store.close())
         await settled()
         closing_store.cancel()
-        await settled()
+        await settle_all_but_the_held_save()
         assert not closing_store.done()
         connection.execute("ROLLBACK")
         with pytest.raises(asyncio.CancelledError):

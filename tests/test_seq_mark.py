@@ -132,6 +132,12 @@ class GatedSource:
         raise AssertionError("Nothing is purged.")
 
 
+async def let_reserving_begin() -> None:
+    """Give a reservation asked for a turn of the loop to begin reserving, which takes a
+    while."""
+    await asyncio.sleep(0)
+
+
 async def adding(plane: ControlPlane, source: GatedSource) -> int:
     """The highest ``seq`` stamped for other connections to ``plane`` while one adds a workspace
     from ``source``, once it's added."""
@@ -199,7 +205,7 @@ async def test_a_seq_asked_for_while_reserving_is_reserved_next() -> None:
     reservations = MarkReservations(mark)
 
     reservations.reserve(100)
-    await asyncio.sleep(0)
+    await let_reserving_begin()
     reservations.reserve(200)
     await reservations.close()
 

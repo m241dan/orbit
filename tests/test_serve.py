@@ -89,6 +89,8 @@ from tests.waiting import eventually, eventually_sync
 runner = CliRunner()
 QUIET = ["--no-usage"]
 ATTACHED = [Welcome, Catalog, Snapshot, Notice, Notice, CommandAccepted]
+NEVER_CLOSED: tuple[int | None, str | None] = (None, None)
+UNREACHED_WORKSPACES = cast(ServedWorkspaces, None)
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +101,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     yield path
 
 
-class Client:
+class TlsOnOneThreadClient:
     """A websocket connection to ``orbit serve``, used from one thread: websockets' asyncio
     client on an event loop of its own, closed on leaving it as a context manager."""
 
@@ -123,7 +125,7 @@ class Client:
     def close_reason(self) -> str | None:
         return self._connection.close_reason
 
-    def __enter__(self) -> Client:
+    def __enter__(self) -> TlsOnOneThreadClient:
         return self
 
     def __exit__(
@@ -140,13 +142,13 @@ class Client:
 
 def connect(
     url: str, additional_headers: dict[str, str] | None = None, ssl: ssl.SSLContext | None = None
-) -> Client:
+) -> TlsOnOneThreadClient:
     """A connection to ``url``, sending ``additional_headers`` and trusting what ``ssl`` does;
     raises as websockets does if the server refuses it."""
     loop = asyncio.new_event_loop()
     try:
         opening = open_websocket(url, additional_headers=additional_headers, ssl=ssl)
-        return Client(loop, loop.run_until_complete(opening))
+        return TlsOnOneThreadClient(loop, loop.run_until_complete(opening))
     except BaseException:
         loop.close()
         raise
@@ -162,14 +164,14 @@ class Frontend:
 
     state: Path
     config_dir: Path
-    work: Callable[[Client], list[Event]] = lambda websocket: []
-    greet: Callable[[Client], list[Event]] = lambda websocket: attached(websocket)
+    work: Callable[[TlsOnOneThreadClient], list[Event]] = lambda websocket: []
+    greet: Callable[[TlsOnOneThreadClient], list[Event]] = lambda websocket: attached(websocket)
     listening: Callable[[Path], dict[str, object]] = lambda state: _run_file(state)
     run_file: dict[str, object] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
     close: tuple[int | None, str | None] = (None, None)
     trust: ssl.SSLContext | None = None
-    stopped: bool = False
+    sent_sigterm: bool = False
 
     def start(self) -> threading.Thread:
         thread = threading.Thread(target=self._run, daemon=True)
@@ -184,19 +186,25 @@ class Frontend:
 
     def _stop(self) -> None:
         """Stop the server, once."""
-        if not self.stopped:
-            self.stopped = True
+        if not self.sent_sigterm:
+            self.sent_sigterm = True
             os.kill(os.getpid(), signal.SIGTERM)
 
     def _talk(self) -> None:
         self.run_file = self.listening(self.state)
         token = self.config_dir / "token"
-        url = str(self.run_file["url"]).replace("//0.0.0.0:", "//localhost:")
+        url = reach_by_certificate_name(str(self.run_file["url"]))
         headers = {"Authorization": f"Bearer {token.read_text().strip()}"} if token.exists() else {}
         with connect(url, additional_headers=headers, ssl=self.trust) as ws:
             self.events = self.greet(ws) + self.work(ws)
             self._stop()
             self.close = closed(ws)
+
+
+def reach_by_certificate_name(url: str) -> str:
+    """``url``, with a server listening on every address reached on the name its certificate
+    names."""
+    return url.replace("//0.0.0.0:", "//localhost:")
 
 
 def _run_file(state: Path) -> dict[str, object]:
@@ -211,11 +219,11 @@ def _run_files(state: Path) -> list[Path]:
     return list((state / "run").glob("*.json")) if (state / "run").exists() else []
 
 
-def say(websocket: Client, command_id: str, command: Command) -> None:
+def say(websocket: TlsOnOneThreadClient, command_id: str, command: Command) -> None:
     websocket.send(encode(CommandEnvelope(command_id=command_id, payload=command)))
 
 
-def until(websocket: Client, kind: type[Event]) -> list[Event]:
+def until(websocket: TlsOnOneThreadClient, kind: type[Event]) -> list[Event]:
     events: list[Event] = []
     while not events or not isinstance(events[-1], kind):
         envelope = decode_event(str(websocket.recv(timeout=10)))
@@ -224,13 +232,13 @@ def until(websocket: Client, kind: type[Event]) -> list[Event]:
     return events
 
 
-def welcomed(websocket: Client) -> list[Event]:
+def welcomed(websocket: TlsOnOneThreadClient) -> list[Event]:
     """Say Hello on ``websocket``; what it received, up to the Catalog."""
     say(websocket, "hello", Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION))
     return until(websocket, Catalog)
 
 
-def attached(websocket: Client) -> list[Event]:
+def attached(websocket: TlsOnOneThreadClient) -> list[Event]:
     """Say Hello on ``websocket``, then attach to the active session of the first workspace its
     catalog lists; what it received, up to the Attach's acceptance."""
     greeting = welcomed(websocket)
@@ -242,7 +250,7 @@ def attached(websocket: Client) -> list[Event]:
     return greeting + until(websocket, CommandAccepted)
 
 
-def closed(websocket: Client) -> tuple[int | None, str | None]:
+def closed(websocket: TlsOnOneThreadClient) -> tuple[int | None, str | None]:
     with pytest.raises(ConnectionClosed):
         while True:
             websocket.recv(timeout=10)
@@ -257,7 +265,7 @@ def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
 
 
-def adds_a_task(websocket: Client) -> list[Event]:
+def adds_a_task(websocket: TlsOnOneThreadClient) -> list[Event]:
     """Add :data:`TASK`, as a test asking for :func:`accepting_work` can; the events up to its
     acceptance."""
     say(websocket, "add", AddTask(task=TASK))
@@ -294,14 +302,14 @@ def after_default(output: str) -> list[str]:
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_a_frontend_failing_on_its_thread_still_stops_serve(state: Path, config_dir: Path) -> None:
-    def breaks(websocket: Client) -> list[Event]:
+    def breaks(websocket: TlsOnOneThreadClient) -> list[Event]:
         raise RuntimeError("the frontend broke")
 
     frontend = Frontend(state, config_dir, breaks)
     served(frontend, "--port", "0")
 
-    assert frontend.stopped
-    assert frontend.close == (None, None)
+    assert frontend.sent_sigterm
+    assert frontend.close == NEVER_CLOSED
 
 
 def test_serve_welcomes_a_frontend_with_the_token_until_stopped(
@@ -364,14 +372,24 @@ def test_serve_stops_if_it_cant_write_its_run_file_naming_it(state: Path) -> Non
     assert not [t for t in threading.enumerate() if t.name.startswith("orbit-sqlite")]
 
 
+def take_lock_without_making_a_file(state: Path) -> None:
+    """Make the serve lock's file in ``state``, so serve takes the lock without making one."""
+    ServeLock(state).path.touch()
+
+
+def forbid_writing_or_removing(directory: Path) -> None:
+    """Make ``directory`` one where nothing can be written, or removed."""
+    directory.chmod(0o500)
+
+
 def test_serve_that_cant_replace_a_run_file_naming_its_process_leaves_that_alone(
     state: Path,
 ) -> None:
     stale = RunFile(state)
     stale.write("ws://127.0.0.1:1/", os.getpid())
-    ServeLock(state).path.touch()
+    take_lock_without_making_a_file(state)
     run = stale.path.parent
-    run.chmod(0o500)
+    forbid_writing_or_removing(run)
     try:
         result = runner.invoke(app, ["serve", *QUIET, "--port", "0"])
     finally:
@@ -414,7 +432,7 @@ def test_serve_names_its_url_in_the_workspace_lock_while_it_owns_the_repository(
 ) -> None:
     owners: list[WorkspaceOwner] = []
 
-    def reads_the_lock(websocket: Client) -> list[Event]:
+    def reads_the_lock(websocket: TlsOnOneThreadClient) -> list[Event]:
         owners.append(WorkspaceLock(project / ".git" / "orbit").owner())
         return []
 
@@ -463,7 +481,7 @@ def test_a_read_only_workspace_taken_over_names_the_servers_url_in_its_lock(
     owner.take()
     owners: list[WorkspaceOwner] = []
 
-    def takes_over(websocket: Client) -> list[Event]:
+    def takes_over(websocket: TlsOnOneThreadClient) -> list[Event]:
         owner.close()
         events = until(websocket, OwnershipOffered)
         say(websocket, "take", TakeOwnership(take=True))
@@ -491,7 +509,7 @@ def test_a_read_only_workspace_recovers_the_parked_events_only_once_taken_over(
     owner.take()
     left: list[bool] = []
 
-    def takes_over(websocket: Client) -> list[Event]:
+    def takes_over(websocket: TlsOnOneThreadClient) -> list[Event]:
         left.append(parked.exists())
         owner.close()
         events = until(websocket, OwnershipOffered)
@@ -524,11 +542,11 @@ def _ready(url: object) -> dict[str, object]:
 
 def _checking_readiness(
     frontend: Frontend, readiness: list[dict[str, object]]
-) -> Callable[[Client], list[Event]]:
+) -> Callable[[TlsOnOneThreadClient], list[Event]]:
     """What notes in ``readiness`` what ``/readyz`` answers on the server ``frontend`` is
     connected to."""
 
-    def checks(websocket: Client) -> list[Event]:
+    def checks(websocket: TlsOnOneThreadClient) -> list[Event]:
         readiness.append(_ready(frontend.run_file["url"]))
         return []
 
@@ -991,7 +1009,7 @@ def test_adding_a_path_that_cant_be_served_leaves_it_in_place(project: Path) -> 
     assert (project / ".orbit" / "config.toml").read_text() == "not = [toml\n"
 
 
-def _changes(websocket: Client, command_id: str, command: Command) -> list[Event]:
+def _changes(websocket: TlsOnOneThreadClient, command_id: str, command: Command) -> list[Event]:
     """Send ``command`` on ``websocket``; what it received, up to the command's outcome."""
     say(websocket, command_id, command)
     events: list[Event] = []
@@ -1019,7 +1037,7 @@ def test_a_frontend_adds_and_removes_a_workspace_which_keeps_its_sessions(
     [other] = _workspace_dirs(tmp_path, "other")
     seen: dict[str, object] = {}
 
-    def adds_and_removes(websocket: Client) -> list[Event]:
+    def adds_and_removes(websocket: TlsOnOneThreadClient) -> list[Event]:
         [added] = _catalogs(_changes(websocket, "add", AddWorkspace(path=str(other))))
         seen["held"] = WorkspaceLock(other / ".git" / "orbit").owner()
         seen["again"] = _changes(websocket, "again", AddWorkspace(path=str(other)))
@@ -1051,7 +1069,7 @@ def test_a_frontend_adds_and_removes_a_workspace_which_keeps_its_sessions(
 
 
 def test_a_frontend_adding_a_relative_path_is_refused(state: Path, config_dir: Path) -> None:
-    def adds(websocket: Client) -> list[Event]:
+    def adds(websocket: TlsOnOneThreadClient) -> list[Event]:
         return _changes(websocket, "add", AddWorkspace(path="relative"))
 
     frontend = Frontend(state, config_dir, adds)
@@ -1061,7 +1079,7 @@ def test_a_frontend_adding_a_relative_path_is_refused(state: Path, config_dir: P
     assert refusal.code == "invalid"
 
 
-def _second_connection(frontend: Frontend) -> Client:
+def _second_connection(frontend: Frontend) -> TlsOnOneThreadClient:
     """Another connection to the server ``frontend`` talks to, with its token."""
     token = frontend.config_dir / "token"
     headers = {"Authorization": f"Bearer {token.read_text().strip()}"}
@@ -1083,7 +1101,7 @@ def test_a_frontend_is_served_while_another_adds_a_workspace_whose_git_is_slow(
 
     monkeypatch.setattr(backend, "in_git_work_tree", slow)
 
-    def adds_while_another_says_hello(websocket: Client) -> list[Event]:
+    def adds_while_another_says_hello(websocket: TlsOnOneThreadClient) -> list[Event]:
         say(websocket, "add", AddWorkspace(path=str(other)))
         assert entered.wait(10)
         with _second_connection(frontend) as second:
@@ -1128,7 +1146,7 @@ def test_a_chat_discovers_the_orbit_serve_running(
 ) -> None:
     found: list[joining.Discovered | None] = []
 
-    def discovers(websocket: Client) -> list[Event]:
+    def discovers(websocket: TlsOnOneThreadClient) -> list[Event]:
         found.append(joining.discover_control_plane(state, joining.ClientFiles(), config_dir))
         return []
 
@@ -1170,11 +1188,11 @@ def test_serve_over_tls_welcomes_a_frontend_trusting_its_ca_beyond_loopback(
 
 def _discovering(
     state: Path, config_dir: Path, found: list[joining.Discovered | None]
-) -> Callable[[Client], list[Event]]:
+) -> Callable[[TlsOnOneThreadClient], list[Event]]:
     """What has a chat discover the control plane running, noting what it found in
     ``found``."""
 
-    def discovers(websocket: Client) -> list[Event]:
+    def discovers(websocket: TlsOnOneThreadClient) -> list[Event]:
         found.append(joining.discover_control_plane(state, joining.ClientFiles(), config_dir))
         return []
 
@@ -1245,7 +1263,7 @@ def test_serve_over_mtls_names_the_client_certificate_and_revokes_it_without_res
     statuses: list[int] = []
     frontend = Frontend(state, config_dir, trust=_trusting(ca, client))
 
-    def revokes(websocket: Client) -> list[Event]:
+    def revokes(websocket: TlsOnOneThreadClient) -> list[Event]:
         _mtls_config(config_dir, ca, files, revoked=fingerprint)
         with pytest.raises(InvalidStatus) as refused:
             connect(str(frontend.run_file["url"]), ssl=frontend.trust)
@@ -1260,6 +1278,11 @@ def test_serve_over_mtls_names_the_client_certificate_and_revokes_it_without_res
     assert f"Frontends show a client certificate {ca.path} signed." in output
 
 
+def refuse_a_token_file_in(config_dir: Path) -> None:
+    """Open ``config_dir`` to others, so a token file there would be refused."""
+    config_dir.chmod(0o777)
+
+
 def test_serve_over_mtls_neither_needs_nor_makes_a_token_file(
     state: Path, config_dir: Path, tmp_path: Path
 ) -> None:
@@ -1267,7 +1290,7 @@ def test_serve_over_mtls_neither_needs_nor_makes_a_token_file(
     files = make_server(ca, tmp_path)
     client = make_client(ca, tmp_path)
     _mtls_config(config_dir, ca, files)
-    config_dir.chmod(0o777)
+    refuse_a_token_file_in(config_dir)
     frontend = Frontend(state, config_dir, trust=_trusting(ca, client))
     served(frontend)
 
@@ -1571,7 +1594,7 @@ def test_serve_refuses_a_directory_outside_git_leaving_nothing_in_it(
 def test_a_frontend_adding_a_directory_outside_git_is_refused_and_serves_nothing_there(
     plain: Path, state: Path, config_dir: Path
 ) -> None:
-    def adds(websocket: Client) -> list[Event]:
+    def adds(websocket: TlsOnOneThreadClient) -> list[Event]:
         return _changes(websocket, "add", AddWorkspace(path=str(plain)))
 
     frontend = Frontend(state, config_dir, adds)
@@ -1638,7 +1661,7 @@ def test_a_rotated_token_admits_new_frontends_at_once_and_keeps_open_ones(
     statuses: list[int] = []
     frontend = Frontend(state, config_dir)
 
-    def rotates(websocket: Client) -> list[Event]:
+    def rotates(websocket: TlsOnOneThreadClient) -> list[Event]:
         old = (config_dir / "token").read_text().strip()
         TokenFile(config_dir).rotate()
         new = (config_dir / "token").read_text().strip()
@@ -1739,7 +1762,7 @@ def serve_parts(plane: ControlPlane, state: Path) -> serve._ServeParts:
         run_file=RunFile(state),
         local=None,
         banner=lambda url: url,
-        served=cast(ServedWorkspaces, None),
+        served=UNREACHED_WORKSPACES,
     )
 
 

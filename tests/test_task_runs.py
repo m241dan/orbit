@@ -2,7 +2,7 @@
 
 import asyncio
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -107,6 +107,8 @@ from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
 
+GATEWAY_AND_TASK_STARTS = 2
+
 
 async def idle(session: WorkspaceHost) -> list[Event]:
     """The session's events until it next goes idle."""
@@ -190,11 +192,17 @@ async def test_running_again_runs_only_tasks_that_did_not_finish() -> None:
     assert [launch.agent.task_id for launch in launcher.launches] == ["1", "2", "2"]
 
 
+async def skip_the_snapshot_and_the_note_of_no_steps(stream: AsyncIterator[Event]) -> None:
+    """Read past the first two events of ``stream``: the snapshot, and the note that there are
+    no steps."""
+    await anext(stream)
+    await anext(stream)
+
+
 async def test_running_does_nothing_when_nothing_is_runnable() -> None:
     session, _, launcher = session_for()
     stream = payloads(session)
-    await anext(stream)
-    await anext(stream)
+    await skip_the_snapshot_and_the_note_of_no_steps(stream)
     await send(session, RunTasks())
     await quiet_within(0.01)
     counted = SessionStateChanged(
@@ -216,8 +224,8 @@ async def test_each_task_adds_up_the_usage_of_its_agents_turns() -> None:
     launcher.usages = [(one, two), (three,)]
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
     assert [t.usage for t in board(events)] == [one + two, three]
-    turns = [e.usage for e in events if isinstance(e, TurnFinished)]
-    assert turns == [one, two, three]
+    turns_the_frontend_adds_up = [e.usage for e in events if isinstance(e, TurnFinished)]
+    assert turns_the_frontend_adds_up == [one, two, three]
 
 
 async def test_running_is_refused_while_a_run_runs() -> None:
@@ -519,11 +527,11 @@ async def test_verification_stops_at_the_first_failing_step(tmp_path: Path) -> N
 
 
 async def test_the_fix_cap_survives_a_cancelled_and_restarted_run() -> None:
-    fetched = asyncio.Event()
+    fix_running = asyncio.Event()
 
     async def waits_forever(call: Call) -> TurnEndReason:
         await call("get_task")
-        fetched.set()
+        fix_running.set()
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
@@ -536,7 +544,7 @@ async def test_the_fix_cap_survives_a_cancelled_and_restarted_run() -> None:
     )
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
-    await asyncio.wait_for(fetched.wait(), 5)
+    await asyncio.wait_for(fix_running.wait(), 5)
     await send(session, CancelTurn())
     first = await asyncio.wait_for(idle(session), 5)
     assert statuses(first) == ["unverified", "cancelled"]
@@ -777,6 +785,11 @@ async def test_a_turns_usage_publishes_its_task_alone_and_saves_nothing() -> Non
     assert saves == []
 
 
+def let_closing_save_the_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undo ``monkeypatch``'s breakage, since closing a session saves it too."""
+    monkeypatch.undo()
+
+
 async def test_a_failure_saving_a_change_the_board_made_is_refused_as_internal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -790,21 +803,24 @@ async def test_a_failure_saving_a_change_the_board_made_is_refused_as_internal(
     queued(session)
     await send(session, RemoveTask(task_id="1"))
     events = queued(session)
-    assert board_of(session).tasks == ()
+    tasks_standing_though_refused_partway = board_of(session).tasks
+    assert tasks_standing_though_refused_partway == ()
     assert not [e for e in events if isinstance(e, ErrorOccurred | CommandAccepted)]
     refused = [e for e in events if isinstance(e, CommandRefused)]
     assert [(e.code, e.message) for e in refused] == [
         (INTERNAL, "Orbit failed to handle RemoveTask: saving tripped")
     ]
-    monkeypatch.undo()
+    let_closing_save_the_session(monkeypatch)
     await session.close()
 
 
 async def test_an_unexpected_error_in_the_work_lane_is_reported() -> None:
     tree = FakeTree()
     tree.failures["show"] = ValueError("the lane tripped")
-    notes = Trigger(on="task_landed", role=CODER, prompt="Note {diff}", when={"role": CODER})
-    triggers = {**TRIGGERS, "notes": notes}
+    asks_git_for_the_diff_on_landing = Trigger(
+        on="task_landed", role=CODER, prompt="Note {diff}", when={"role": CODER}
+    )
+    triggers = {**TRIGGERS, "notes": asks_git_for_the_diff_on_landing}
     session, _, launcher = session_for(
         claims_done, claims_done, tree=tree, review=True, triggers=triggers
     )
@@ -864,7 +880,9 @@ async def test_a_task_whose_tree_cant_be_readied_ends_in_error_saying_why() -> N
 
 
 async def test_a_task_whose_host_wont_start_ends_in_error_as_its_agent_failing() -> None:
-    session, _, launcher = session_for(claims_done, host=FailingHost(failures=2))
+    session, _, launcher = session_for(
+        claims_done, host=FailingHost(failures=GATEWAY_AND_TASK_STARTS)
+    )
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
     message = "Orbit's MCP server failed to start."
     assert launcher.launches == []

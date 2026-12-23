@@ -101,7 +101,8 @@ from tests.server_fakes import TASK
 from tests.store_views import fill_up, open_view
 from tests.waiting import eventually
 
-BIG = Notice(message="x" * 100_000)
+TOO_BIG_FOR_A_FULL_DATABASE = Notice(message="x" * 100_000)
+APPENDS_FOR_THE_PARKED_EVENTS = 1
 
 
 def halted(event: Event | EventEnvelope) -> bool:
@@ -201,11 +202,11 @@ async def full_disk(tmp_path: Path) -> AsyncIterator[FullDisk]:
     await send(session, RunTasks())
     await asyncio.wait_for(started.wait(), 5)
     await fill_up(store)
-    await publish(session, BIG)
+    await publish(session, TOO_BIG_FOR_A_FULL_DATABASE)
     sent = await envelopes_until(session, work_stopped_after_halt)
     [error] = [envelope.payload for envelope in sent if halted(envelope)]
     assert isinstance(error, ErrorOccurred)
-    [seq] = [envelope.seq for envelope in sent if envelope.payload == BIG]
+    [seq] = [envelope.seq for envelope in sent if envelope.payload == TOO_BIG_FOR_A_FULL_DATABASE]
     file = state / "fallback" / f"{store.workspace_id}-session-1.jsonl"
     yield FullDisk(session, sent, error, seq, state / "orbit.db", file)
     await session.close()
@@ -454,16 +455,16 @@ async def test_a_review_ending_while_halted_starts_no_work_on_its_fixes() -> Non
     await halt_error(session)
     await session.close()
 
-    coders = [la for la in launcher.launches if la.agent.role == "coder"]
-    assert len(coders) == 1
+    coders_of_the_task_not_its_fix = [la for la in launcher.launches if la.agent.role == "coder"]
+    assert len(coders_of_the_task_not_its_fix) == 1
 
 
 async def test_a_fix_cancelled_by_the_halt_leaves_its_batch_waiting_for_it() -> None:
-    started = asyncio.Event()
+    last_fix_started = asyncio.Event()
     session, _, launcher = session_for(
         claims_done,
         claims_done,
-        waiting_agent(started),
+        waiting_agent(last_fix_started),
         reviewers=(suggests("Add tests", "Add docs"),),
         tree=FakeTree(),
         review=True,
@@ -472,24 +473,24 @@ async def test_a_fix_cancelled_by_the_halt_leaves_its_batch_waiting_for_it() -> 
     )
     await send(session, AddTask(task=TASK))
     await send(session, RunTasks())
-    await asyncio.wait_for(started.wait(), 5)
-    planned = lane_of(session).planner.snapshot()
+    await asyncio.wait_for(last_fix_started.wait(), 5)
+    planned_with_the_fix_waiting = lane_of(session).planner.snapshot()
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await envelopes_until(session, work_stopped_after_halt)
     await quiet_within(0.05)
-    reviewers = [la for la in launcher.launches if la.agent.role == "reviewer"]
+    reviewers_before_the_fixes = [la for la in launcher.launches if la.agent.role == "reviewer"]
     board = tasks_of(session).board
     after = lane_of(session).planner.snapshot()
     await session.close()
 
-    assert len(reviewers) == 1
+    assert len(reviewers_before_the_fixes) == 1
     assert [(t.task.role, t.status) for t in board.tasks] == [
         ("coder", "completed"),
         ("reviewer", "completed"),
         ("coder", "completed"),
         ("coder", "cancelled"),
     ]
-    assert after == planned
+    assert after == planned_with_the_fix_waiting
     assert board.next_runnable() == board.tasks[-1].id
 
 
@@ -899,7 +900,7 @@ class OnceWorkingStore(FakeStore):
 async def test_a_failure_while_the_halt_is_lifted_halts_the_session_again() -> None:
     store, fallback = OnceWorkingStore(), FakeFallback()
     session = await halted_session(store, fallback)
-    store.appends_left = 1
+    store.appends_left = APPENDS_FOR_THE_PARKED_EVENTS
 
     await send(session, ResumeStorage())
     error = await halt_error(session)

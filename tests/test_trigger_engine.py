@@ -162,7 +162,8 @@ async def test_a_landing_queues_the_task_of_a_trigger_listening_from_its_templat
     assert engine.shown() == [(REVIEWER, "look", "pending", "Look at c1abcde")]
     assert queued == (engine.board.tasks[0].id,)
     assert isinstance(engine.events[-1], TasksChanged)
-    assert engine.kicked == []
+    runs_left_to_what_raised_the_event = engine.kicked
+    assert runs_left_to_what_raised_the_event == []
 
 
 async def test_a_triggers_task_has_its_roles_settings_and_no_skills_of_its_own() -> None:
@@ -245,7 +246,8 @@ async def test_a_review_roles_task_booked_into_a_review_holds_its_diff_unread() 
     [task_id] = await engine.engine.landed(ended(), COMMIT, review)
     assert engine.board.get(task_id).task.prompt == f"Fix c1abcde\n\n{DIFF_HELD}"
     assert "diff" not in booked[task_id].values
-    assert engine.tree.asked_shown == []
+    diffs_left_for_the_review_lane_to_read = engine.tree.asked_shown
+    assert diffs_left_for_the_review_lane_to_read == []
 
 
 async def test_a_coder_and_a_reviewer_booked_by_one_trigger_keep_and_hold_the_diff() -> None:
@@ -281,7 +283,8 @@ async def test_a_draft_trigger_adds_its_task_as_a_draft_from_it() -> None:
     await engine.engine.landed(ended(), COMMIT)
     [state] = engine.board.tasks
     assert (state.status, state.origin, state.proposed_by) == ("draft", "look", None)
-    assert state.queued_as == "task"
+    queued_as_no_review_though_a_reviewers = state.queued_as
+    assert queued_as_no_review_though_a_reviewers == "task"
 
 
 async def test_a_trigger_reviewing_nothing_queues_its_reviewers_task_as_a_task() -> None:
@@ -399,7 +402,8 @@ async def test_review_rounds_reviews_the_review_due_and_books_its_task() -> None
         "Review commit c1abcde\n\nYou may make at most 5 suggestions.\n\n"
         f"Tasks already queued (don't suggest these):\n- Make it faster.\n\n{DIFF_HELD}"
     )
-    assert review.task.skills == ("python",)
+    skills_of_the_task_it_reviews = review.task.skills
+    assert skills_of_the_task_it_reviews == ("python",)
     assert list(booked) == [task_id]
     assert "diff" not in booked[task_id].values
 
@@ -832,7 +836,8 @@ async def test_a_landing_counts_toward_the_commits_triggers_taking_it() -> None:
         {SUPER_REVIEW: 0},
         [(SUPER_REVIEW, SUPER.model_copy(update={"every": 2}))],
     )
-    assert engine.board.tasks == ()
+    queued_before_fire_counted = engine.board.tasks
+    assert queued_before_fire_counted == ()
 
 
 async def test_a_due_super_review_waits_while_a_review_on_the_board_waits() -> None:
@@ -932,10 +937,11 @@ async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_boo
         "Super review of the codebase at c1abcde\n\n"
         "Tasks already queued (don't suggest these):\n- Make it faster."
     }
-    assert {review.task.skills for review in reviews} == {()}
+    skills_of_no_particular_task = {review.task.skills for review in reviews}
+    assert skills_of_no_particular_task == {()}
     assert list(booked) == list(queued)
-    first, *others = booked.values()
-    assert others == [first, first]
+    one_rendering, *booked_with_the_others = booked.values()
+    assert booked_with_the_others == [one_rendering, one_rendering]
     assert isinstance(engine.events[-1], TasksChanged)
     assert engine.kicked == []
 

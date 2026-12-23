@@ -466,12 +466,12 @@ async def test_an_agents_run_ending_stops_its_call_in_flight() -> None:
     proxied = Proxied()
     slow = asyncio.ensure_future(proxied.call("github__slow"))
     await eventually(lambda: proxied.connector.sessions)
-    [session] = proxied.connector.sessions
-    await asyncio.wait_for(session.waiting.wait(), 5)
+    [shared_session] = proxied.connector.sessions
+    await asyncio.wait_for(shared_session.waiting.wait(), 5)
     proxied.proxy.release("a1")
     assert await asyncio.wait_for(slow, 5) == STOPPED
-    assert session.cancelled == 1
-    assert not session.closed
+    assert shared_session.cancelled == 1
+    assert not shared_session.closed
 
 
 async def test_a_caller_cancelled_cancels_its_call_upstream() -> None:

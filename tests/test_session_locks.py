@@ -11,7 +11,7 @@ import threading
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
@@ -49,6 +49,11 @@ def directory_held(directory: Path) -> Iterator[None]:
         yield
     finally:
         os.close(guard)
+
+
+def acquires_held_mid_flight(directory: Path) -> AbstractContextManager[None]:
+    """Hold the lock on the sessions in ``directory``, so an acquire there waits mid-flight."""
+    return directory_held(sessions(directory))
 
 
 @pytest.fixture
@@ -206,7 +211,7 @@ async def test_a_cancelled_acquire_leaves_no_lock_behind(
     tmp_path: Path, lock_contended: threading.Event
 ) -> None:
     sessions(tmp_path).mkdir(parents=True)
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks_in(tmp_path).acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         acquiring.cancel()
@@ -232,7 +237,7 @@ async def test_an_acquire_cancelled_twice_still_leaves_no_lock_behind(
     monkeypatch.setattr(SessionLocks, "_acquire", taking)
     sessions(tmp_path).mkdir(parents=True)
     locks = locks_in(tmp_path)
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks.acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         for _ in range(2):
@@ -254,7 +259,7 @@ async def test_a_cancelled_acquire_whose_lock_fails_stays_cancelled(
     sessions(tmp_path).mkdir(parents=True)
     (sessions(tmp_path) / "abc.lock").write_text("3000")
     monkeypatch.setattr(os, "ftruncate", fail)
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks_in(tmp_path).acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         acquiring.cancel()
@@ -272,7 +277,7 @@ async def test_a_cancelled_acquire_whose_lock_cant_be_released_stays_cancelled(
 
     sessions(tmp_path).mkdir(parents=True)
     monkeypatch.setattr(Path, "unlink", refused)
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks_in(tmp_path).acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         acquiring.cancel()
@@ -286,7 +291,7 @@ async def test_a_cancelled_acquire_of_a_lock_we_hold_keeps_it(
 ) -> None:
     locks = locks_in(tmp_path)
     assert await locks.acquire("abc")
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks.acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         acquiring.cancel()
@@ -312,7 +317,7 @@ async def test_a_lock_being_taken_when_closed_is_free_once_both_finish(
 ) -> None:
     locks = locks_in(tmp_path)
     sessions(tmp_path).mkdir(parents=True)
-    with directory_held(sessions(tmp_path)):
+    with acquires_held_mid_flight(tmp_path):
         acquiring = asyncio.create_task(locks.acquire("abc"))
         assert await asyncio.to_thread(lock_contended.wait, 5)
         locks.close()
@@ -392,6 +397,16 @@ class DirectoryHook:
             yield
 
 
+async def let_the_release_wait_on_close(hook: DirectoryHook) -> None:
+    """Wait until a release has reached the directory's lock, where it waits on ``close()``."""
+    await asyncio.to_thread(hook.entered.wait, 5)
+
+
+async def let_the_release_hold_the_directory(hook: DirectoryHook) -> None:
+    """Wait until a release holds the directory's lock, which ``hook`` keeps it holding."""
+    await asyncio.to_thread(hook.entered.wait, 5)
+
+
 async def test_closing_while_a_lock_is_let_go_closes_each_lock_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -407,9 +422,10 @@ async def test_closing_while_a_lock_is_let_go_closes_each_lock_once(
         patch.setattr(os, "close", recorder)
         patch.setattr(session_locks, "locked_dir", hook)
         closer = close_in_thread(locks, errors)
-        assert await asyncio.to_thread(recorder.paused.wait, 5)
+        close_is_midway_through_its_locks = await asyncio.to_thread(recorder.paused.wait, 5)
+        assert close_is_midway_through_its_locks
         releasing = asyncio.create_task(locks.release("abc"))
-        await asyncio.to_thread(hook.entered.wait, 5)
+        await let_the_release_wait_on_close(hook)
         recorder.go.set()
         await asyncio.to_thread(closer.join)
         with pytest.raises(StoreFailed, match=r"Couldn't unlock the session .*abc\.lock: .*closed"):
@@ -433,7 +449,7 @@ async def test_closing_before_a_release_reaches_its_lock_leaves_it_open_to_take(
         patch.setattr(os, "close", recorder)
         patch.setattr(session_locks, "locked_dir", hook)
         releasing = asyncio.create_task(locks.release("abc"))
-        await asyncio.to_thread(hook.entered.wait, 5)
+        await let_the_release_hold_the_directory(hook)
         locks.close()
         hook.go.set()
         with pytest.raises(StoreFailed, match="closed"):
@@ -454,7 +470,8 @@ async def test_closing_while_a_release_lets_go_of_its_lock_waits_for_it(
     with monkeypatch.context() as patch:
         patch.setattr(os, "close", recorder)
         releaser = release_in_thread(locks)
-        assert await asyncio.to_thread(recorder.paused.wait, 5)
+        release_is_closing_its_lock = await asyncio.to_thread(recorder.paused.wait, 5)
+        assert release_is_closing_its_lock
         closer = close_in_thread(locks, errors)
         recorder.go.set()
         await asyncio.to_thread(closer.join)
