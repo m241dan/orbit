@@ -85,9 +85,9 @@ def test_imports_from_test_modules_are_found_however_they_are_written() -> None:
     ]
 
 
-FIXED_WAIT_REASON = "# fixed wait:"
-"""What a line that sleeps for a set while must carry, followed by why it can't wait on a
-condition instead."""
+FIXED_WAITS = ("pause_for", "block_for")
+"""The helpers of ``tests/waiting.py`` a test sleeps through for a set while, saying why in
+their ``why``."""
 
 
 def _sleep_seconds(call: ast.Call) -> object:
@@ -107,28 +107,50 @@ def _is_positive_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
 
 
-def _unexplained_fixed_sleeps(source: str) -> list[int]:
-    """The lines of the Python ``source`` that sleep for a positive number of seconds written
-    out as a literal, without saying why."""
-    lines = source.splitlines()
-    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
-    return sorted(
-        call.lineno
-        for call in calls
-        if _is_positive_number(_sleep_seconds(call))
-        and FIXED_WAIT_REASON not in lines[call.lineno - 1]
+def _called_name(call: ast.Call) -> str | None:
+    """The bare name ``call`` calls, if it calls one."""
+    match call.func:
+        case ast.Name(id=name):
+            return name
+    return None
+
+
+def _has_reason(call: ast.Call) -> bool:
+    """Whether ``call`` passes its ``why`` a non-empty string literal."""
+    return any(
+        keyword.arg == "why"
+        and isinstance(keyword.value, ast.Constant)
+        and isinstance(keyword.value.value, str)
+        and keyword.value.value != ""
+        for keyword in call.keywords
     )
 
 
-def test_no_test_module_sleeps_for_a_fixed_while_without_saying_why() -> None:
+def _is_unexplained_fixed_sleep(call: ast.Call) -> bool:
+    """Whether ``call`` sleeps for a literal positive while without a helper that says why, or
+    calls such a helper without a reason."""
+    if _called_name(call) in FIXED_WAITS:
+        return not _has_reason(call)
+    return _is_positive_number(_sleep_seconds(call))
+
+
+def _unexplained_fixed_sleeps(source: str) -> list[int]:
+    """The lines of the Python ``source`` that sleep for a positive number of seconds written
+    out as a literal, or through ``pause_for`` or ``block_for`` without a literal reason."""
+    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    return sorted(call.lineno for call in calls if _is_unexplained_fixed_sleep(call))
+
+
+def test_no_test_module_sleeps_for_a_fixed_while_without_a_reason() -> None:
     sleeping = [
         f"{path.name}:{line}"
         for path in sorted(TESTS.glob("test_*.py"))
         for line in _unexplained_fixed_sleeps(path.read_text())
     ]
     assert not sleeping, (
-        f"{', '.join(sleeping)} sleep for a fixed while; wait on a condition with "
-        f"tests/waiting.py or tests/loop_quiet.py, or say why with {FIXED_WAIT_REASON!r}"
+        f"{', '.join(sleeping)} sleep for a fixed while without a reason; wait on a condition "
+        "with tests/waiting.py or tests/loop_quiet.py, or use pause_for or block_for from "
+        "tests/waiting.py with the reason as why"
     )
 
 
@@ -140,14 +162,19 @@ def test_fixed_sleeps_are_found_however_they_are_written() -> None:
         "    time.sleep(0.02)\n"
         "    time.sleep(1)\n"
         "    time.sleep(True)\n"
-        "    await asyncio.sleep(0.05)  # fixed wait: a sampling interval\n"
+        "    await pause_for(0.05, why='a sampling interval')\n"
+        "    block_for(1, why='the thread must be held')\n"
+        "    self.pause_for(stop, error)\n"
+        "    await pause_for(0.05, why='')\n"
+        "    await pause_for(0.05, why=reason)\n"
+        "    block_for(1)\n"
         "    await asyncio.sleep(0)\n"
         "    await asyncio.sleep(poll)\n"
         "    await clock.sleep(5)\n"
         "    sleep(5)\n"
         "    print('time.sleep(60)')\n"
     )
-    assert _unexplained_fixed_sleeps(source) == [3, 4, 5]
+    assert _unexplained_fixed_sleeps(source) == [3, 4, 5, 10, 11, 12]
 
 
 WEB = TESTS.parent / "web"

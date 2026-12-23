@@ -52,6 +52,7 @@ from tests.agent_fakes import (
 from tests.batch_fakes import FakeBatchStore
 from tests.connection_helpers import say, taken
 from tests.plane_fakes import FakeSource, payloads, welcomed
+from tests.waiting import pause_for
 
 TURNS = 10
 """How many planner turns each workspace's planner answers."""
@@ -503,10 +504,10 @@ async def runs_work(host: WorkspaceHost) -> bool:
 async def launched(launcher: ScriptedLauncher, count: int = 1) -> None:
     """Wait until ``launcher`` launched ``count`` agents."""
     while len(launcher.launches) < count:
-        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+        await pause_for(0.01, why="polls the launcher, which tells no one")
 
 
 async def logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
     """Wait until ``message`` is logged."""
     while message not in caplog.messages:
-        await asyncio.sleep(0.01)  # fixed wait: polls the log, which tells no one.
+        await pause_for(0.01, why="polls the log, which tells no one")

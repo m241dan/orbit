@@ -20,7 +20,7 @@ from orbit.protocol import (
     SharedSession,
 )
 from tests.agent_fakes import notice, settled
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 type Threaded = ThreadedSession[CommandEnvelope, EventEnvelope]
 """A threaded session driving the protocol's session."""
@@ -274,7 +274,7 @@ async def test_a_blocked_backend_does_not_stop_the_callers_loop() -> None:
     async def tick() -> None:
         nonlocal ticks
         while True:
-            await asyncio.sleep(0.01)  # fixed wait: ticks of the caller's loop, counted
+            await pause_for(0.01, why="ticks of the caller's loop, counted")
             ticks += 1
 
     ticker = asyncio.create_task(tick())

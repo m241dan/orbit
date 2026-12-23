@@ -42,7 +42,7 @@ from orbit.agent.external.egress_proxy import (
     serve_proxy,
 )
 from orbit.agent.external.gateway_wire import encode_allowances
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 PUBLIC = "93.184.216.34"
 """An address the proxy takes for public, which the stand-in connects to the echo server."""
@@ -400,7 +400,7 @@ async def test_a_pipe_carrying_bytes_stays_open_past_the_idle_time(tmp_path: Pat
         status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
         echoed = []
         for index in range(6):
-            await asyncio.sleep(0.1)  # fixed wait: paces the sends within the idle time
+            await pause_for(0.1, why="paces the sends within the idle time")
             writer.write(b"%d" % index)
             await writer.drain()
             async with asyncio.timeout(5):

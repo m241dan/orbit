@@ -28,7 +28,7 @@ from orbit.agent.external.processes import process_alive
 from tests.mcp_fakes import STAND_IN_TOOLS, FakeConnector
 from tests.mcp_http_stand_in import HttpStandIn, served
 from tests.process_checks import drop_shell_variables
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
 ENVIRON = {"PATH": "/usr/bin:/bin", "HOME": "/home/me", "SECRET": "leaked", "USER": "me"}
@@ -179,7 +179,7 @@ async def test_a_closed_session_fails_its_calls(connect: Connect, tmp_path: Path
 async def test_a_call_cancelled_is_cancelled(connect: Connect, tmp_path: Path) -> None:
     session = await connect(tmp_path, {})
     calling = asyncio.ensure_future(session.call_tool("slow", {}))
-    await asyncio.sleep(0.2)  # fixed wait: the call reaches the server, which doesn't say so
+    await pause_for(0.2, why="the call reaches the server, which doesn't say so")
     calling.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(calling, 5)

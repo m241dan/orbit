@@ -20,7 +20,7 @@ from orbit.agent.external.egress_proxy import (
     open_listener,
     serve_egress,
 )
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 TOKEN = "Bearer tok-1"
 SESSION = "session-7"
@@ -47,7 +47,7 @@ class StandInUpstream:
             case "stream":
                 return StreamingResponse(self.stream(), media_type="text/event-stream")
             case "hold":
-                await asyncio.sleep(3)  # fixed wait: the call is held past a few seconds.
+                await pause_for(3, why="the call is held past a few seconds")
                 return JSONResponse({"held": True})
             case "forever":
                 return StreamingResponse(self.stream_forever(), media_type="text/event-stream")

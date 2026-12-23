@@ -19,7 +19,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.stray_processes import UNSCANNED, ProcessIdentity, ProcessScan
 from orbit.protocol import AssistantMessage, ToolCallFinished, ToolCallStarted
 from tests.claim_fakes import BUILD, RUNTIME, FakeLiveProcesses
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 LOCAL_ENVIRONMENT = "digest:local"
 """The environment check reuse records for a step run from the slice ``local``."""
@@ -251,7 +251,7 @@ async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     ticket = run_window.admit_completion("done")
     finding = asyncio.create_task(run_window.find_reuse(ticket, LOCAL_ENVIRONMENT))
     run_window.see(started("read", "Read"))
-    await asyncio.sleep(0)  # fixed wait: one turn of the loop, for the finding to start waiting
+    await pause_for(0, why="one turn of the loop, for the finding to start waiting")
     assert not finding.done()
 
     run_window.see(DONE)

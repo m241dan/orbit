@@ -53,3 +53,15 @@ def eventually_sync(
         if time.monotonic() >= deadline:
             raise TimeoutError(f"Still not so after {timeout} s")
         time.sleep(poll)
+
+
+async def pause_for(seconds: float, *, why: str) -> None:
+    """Sleep ``seconds`` on the event loop, for a test that can't wait on a condition; ``why``
+    says why, for the reader and the contract that asks for it."""
+    await asyncio.sleep(seconds)
+
+
+def block_for(seconds: float, *, why: str) -> None:
+    """Block the thread for ``seconds``, for a test that can't wait on a condition; ``why`` says
+    why, for the reader and the contract that asks for it."""
+    time.sleep(seconds)

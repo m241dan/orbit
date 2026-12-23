@@ -9,6 +9,7 @@ from orbit.protocol import AddWorkspace, CommandAccepted, StartBatch
 from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, StageSpec
 from tests.batch_fakes import STAGES
 from tests.batch_runner_fakes import AgentSource, Running
+from tests.waiting import pause_for
 
 
 def spec(*repos: str, parallel: int = 4, stages: tuple[StageSpec, ...] = STAGES) -> BatchSpec:
@@ -49,7 +50,7 @@ class HeldFactsSource(AgentSource):
 async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
     """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
     while len(source.launchers[workspace_id].launches) < count:
-        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+        await pause_for(0.01, why="polls the launcher, which tells no one")
 
 
 async def test_a_running_repository_finishes_its_stage_text_and_takes_the_new_next_one() -> None:

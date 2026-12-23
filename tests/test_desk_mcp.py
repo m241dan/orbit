@@ -41,7 +41,7 @@ from orbit.tracing import NoSpan, SpanName
 from tests.agent_fakes import FakeHost, agents_for
 from tests.mcp_fakes import FakeConnector
 from tests.telemetry_helpers import Traced
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
 
@@ -192,7 +192,7 @@ async def test_closing_the_workspace_answers_a_call_in_flight_and_stops_the_serv
     coder = desk.open(Answering(), "coder", "1")
     pid = json.loads((await desk.handle(coder.token, "github__whoami", {})).text)["pid"]
     slow = asyncio.ensure_future(desk.handle(coder.token, "github__slow", {}))
-    await asyncio.sleep(0.2)  # fixed wait: the call reaches the server, which doesn't say so
+    await pause_for(0.2, why="the call reaches the server, which doesn't say so")
     await desk.stop()
     assert await asyncio.wait_for(slow, 5) == STOPPED
     assert not process_alive(pid)

@@ -1,10 +1,18 @@
 """The test helper that waits for a condition to hold, for a while at most."""
 
 import asyncio
+import time
 
 import pytest
 
-from tests.waiting import eventually, eventually_awaited, eventually_sync, never_awaited
+from tests.waiting import (
+    block_for,
+    eventually,
+    eventually_awaited,
+    eventually_sync,
+    never_awaited,
+    pause_for,
+)
 
 
 class Countdown:
@@ -108,3 +116,19 @@ def test_waiting_in_the_thread_returns_once_the_condition_holds() -> None:
     condition = Countdown(3)
     eventually_sync(condition)
     assert condition.asked == 3
+
+
+async def test_pausing_sleeps_on_the_loop_for_about_the_given_time() -> None:
+    loop = asyncio.get_running_loop()
+    others: list[str] = []
+    started = loop.time()
+    loop.call_soon(others.append, "ran")
+    await pause_for(0.05, why="the time a pause takes is what is measured")
+    assert loop.time() - started >= 0.05
+    assert others == ["ran"]
+
+
+def test_blocking_holds_the_thread_for_about_the_given_time() -> None:
+    started = time.monotonic()
+    block_for(0.05, why="the time a block takes is what is measured")
+    assert time.monotonic() - started >= 0.05

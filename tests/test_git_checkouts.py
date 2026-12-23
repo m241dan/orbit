@@ -20,7 +20,7 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import read_git
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
-from tests.waiting import eventually
+from tests.waiting import eventually, pause_for
 
 
 @pytest.fixture(autouse=True)
@@ -660,7 +660,7 @@ async def test_collect_waits_for_the_mirrors_lock_to_fetch(repo: Path, tmp_path:
     async with mirror.lock:
         collecting = asyncio.create_task(checkouts.collect(str(path), "the work"))
         await eventually(lambda: git(path, "rev-parse", "HEAD") != start)
-        await asyncio.sleep(0.2)  # fixed wait: time for an unlocked fetch to land
+        await pause_for(0.2, why="time for an unlocked fetch to land")
         assert mirror_refs(state) == {"refs/orbit/checkouts/run-1"}
     commit = await collecting
 

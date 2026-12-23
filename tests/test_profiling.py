@@ -2,15 +2,14 @@ import asyncio
 import io
 import pstats
 import threading
-import time
 from pathlib import Path
 
 from orbit.profiling import LoopWatchdog, profiled
-from tests.waiting import eventually
+from tests.waiting import block_for, eventually, pause_for
 
 
 def hogs_the_loop() -> None:
-    time.sleep(0.4)  # fixed wait: blocks the loop well past the watchdog's 0.1 s threshold
+    block_for(0.4, why="blocks the loop well past the watchdog's 0.1 s threshold")
 
 
 def watchdog(log: io.StringIO) -> LoopWatchdog:
@@ -22,7 +21,7 @@ async def test_a_blocked_loop_logs_one_record_with_what_was_running() -> None:
     log = io.StringIO()
     dog = watchdog(log)
     dog.start()
-    await asyncio.sleep(0.05)  # fixed wait: the watchdog's first checks, a sampling interval
+    await pause_for(0.05, why="the watchdog's first checks, a sampling interval")
     hogs_the_loop()
     await eventually(lambda: "unblocked after" in log.getvalue())
     dog.stop()
@@ -38,7 +37,7 @@ async def test_a_loop_that_keeps_running_logs_nothing() -> None:
     log = io.StringIO()
     dog = watchdog(log)
     dog.start()
-    await asyncio.sleep(0.3)  # fixed wait: several of the watchdog's checks, finding nothing
+    await pause_for(0.3, why="several of the watchdog's checks, finding nothing")
     dog.stop()
 
     assert log.getvalue() == ""
@@ -55,7 +54,7 @@ def test_stopping_a_watchdog_that_never_started_does_nothing() -> None:
 async def test_profiled_writes_a_profile_and_a_blocked_log(tmp_path: Path) -> None:
     directory = tmp_path / "profile" / "run"
     with profiled(directory, "backend"):
-        await asyncio.sleep(0.02)  # fixed wait: the loop running a while under the profile
+        await pause_for(0.02, why="the loop running a while under the profile")
 
     stats = pstats.Stats(str(directory / "backend.prof"))
     assert stats.total_calls > 0  # type: ignore[attr-defined]
@@ -93,7 +92,7 @@ async def test_stopping_from_the_loops_thread_mid_block_returns() -> None:
     log = io.StringIO()
     dog = watchdog(log)
     dog.start()
-    await asyncio.sleep(0.05)  # fixed wait: the watchdog's first checks, a sampling interval
+    await pause_for(0.05, why="the watchdog's first checks, a sampling interval")
     rescued = threading.Event()
 
     def rescue() -> None:

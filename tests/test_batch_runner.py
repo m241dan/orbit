@@ -60,7 +60,7 @@ from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, payloads, welcomed
 from tests.telemetry_helpers import Traced
-from tests.waiting import eventually_awaited
+from tests.waiting import eventually_awaited, pause_for
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
@@ -139,7 +139,7 @@ async def test_the_batch_session_is_named_set_to_auto_and_its_planner_given_the_
 async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
     """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
     while len(source.launchers[workspace_id].launches) < count:
-        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+        await pause_for(0.01, why="polls the launcher, which tells no one")
 
 
 async def test_a_workspace_with_the_batch_session_saved_reopens_it() -> None:
@@ -1129,7 +1129,7 @@ async def test_a_failure_waiting_to_try_again_is_logged(
 async def _logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
     """Wait until ``message`` is logged."""
     while message not in caplog.messages:
-        await asyncio.sleep(0.01)  # fixed wait: polls the log, which tells no one.
+        await pause_for(0.01, why="polls the log, which tells no one")
 
 
 async def test_each_stage_run_is_recorded_in_a_span_with_its_outcome() -> None:
