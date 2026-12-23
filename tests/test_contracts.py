@@ -1,5 +1,6 @@
 import ast
 import io
+import os
 import pkgutil
 import re
 import tokenize
@@ -8,6 +9,8 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeIs
+
+import pytest
 
 import orbit
 
@@ -680,6 +683,42 @@ def test_web_scanned_sources_skip_output_directories_at_any_depth(tmp_path: Path
     assert _web_scanned_sources(tmp_path) == [
         tmp_path / "src" / "a.ts",
         tmp_path / "vite.config.ts",
+    ]
+
+
+def test_web_scanned_sources_never_list_an_output_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("node_modules/pkg/x.ts", "src/dist/y.js", "src/a.ts"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    listed: list[Path] = []
+    scandir, listdir = os.scandir, os.listdir
+
+    def record_scandir(path: str) -> Any:
+        listed.append(Path(path))
+        return scandir(path)
+
+    def record_listdir(path: str) -> list[str]:
+        listed.append(Path(path))
+        return listdir(path)
+
+    monkeypatch.setattr(os, "scandir", record_scandir)
+    monkeypatch.setattr(os, "listdir", record_listdir)
+    assert _web_scanned_sources(tmp_path) == [tmp_path / "src" / "a.ts"]
+    assert sorted(listed) == [tmp_path, tmp_path / "src"]
+
+
+def test_web_scanned_sources_do_not_follow_a_symlinked_directory(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.ts").write_text("")
+    (tmp_path / "src" / "loop").symlink_to(tmp_path, target_is_directory=True)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "b.ts").write_text("")
+    (tmp_path / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    assert _web_scanned_sources(tmp_path) == [
+        tmp_path / "elsewhere" / "b.ts",
+        tmp_path / "src" / "a.ts",
     ]
 
 
