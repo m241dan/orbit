@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import os
 import sys
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -32,6 +32,14 @@ END = "end"
 """What the CLIs below print to finish the turn."""
 READY = "import time; print('ready', flush=True); time.sleep(60)"
 """A CLI that says it's ready, then runs until stopped."""
+LEAVES_STDERR_OPEN = (
+    "import subprocess, sys; "
+    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)'], "
+    "stdout=subprocess.DEVNULL); "
+    f"print({END!r})"
+)
+"""A CLI that finishes the turn and exits, leaving a child holding its stderr, and its stderr
+alone: holding its stdout too, the turn's events would end only once the child had."""
 
 
 class HereSpawner:
@@ -246,18 +254,40 @@ async def test_cancelling_a_turn_stops_its_cli_and_its_stderr_reader(tmp_path: P
 
 
 async def test_a_finished_turn_stops_reading_a_stderr_its_cli_left_open(tmp_path: Path) -> None:
-    # The CLI's child keeps its stderr open after the CLI exits, and its stderr alone: holding
-    # its stdout too, the turn's events would end only once the child had.
-    code = (
-        "import subprocess, sys; "
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)'], "
-        "stdout=subprocess.DEVNULL); "
-        f"print({END!r})"
-    )
     before = asyncio.all_tasks()
-    events = await turn(python(tmp_path, code))
+    events = await turn(python(tmp_path, LEAVES_STDERR_OPEN))
     assert events == [TurnFinished(turn_id="t", reason="completed")]
     assert asyncio.all_tasks() == before
+
+
+async def test_a_finished_turn_has_stopped_its_stderr_reader_by_the_time_it_ends(
+    tmp_path: Path,
+) -> None:
+    async with contextlib.AsyncExitStack() as stack:
+        process = await started(
+            stack, HereSpawner(), python(tmp_path, LEAVES_STDERR_OPEN), asyncio.subprocess.DEVNULL
+        )
+        before = asyncio.all_tasks()
+        events = [event async for event in followed(process, said, crash)]
+        # Before the stack stops the CLI, whose closing would let a reader only cancelled end.
+        assert asyncio.all_tasks() == before
+    assert events == [TurnFinished(turn_id="t", reason="completed")]
+
+
+async def test_a_turn_closed_mid_way_has_stopped_its_stderr_reader_by_the_time_it_ends(
+    tmp_path: Path,
+) -> None:
+    async with contextlib.AsyncExitStack() as stack:
+        process = await started(
+            stack, HereSpawner(), python(tmp_path, READY), asyncio.subprocess.DEVNULL
+        )
+        before = asyncio.all_tasks()
+        following = followed(process, said, crash)
+        assert isinstance(following, AsyncGenerator)
+        first = await asyncio.wait_for(anext(following), timeout=5)
+        await following.aclose()
+        assert asyncio.all_tasks() == before
+    assert first == AssistantMessage(turn_id="t", text="ready")
 
 
 async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path: Path) -> None:
