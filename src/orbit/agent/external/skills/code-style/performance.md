@@ -3,7 +3,7 @@
 ## Know the sizes
 
 - For each collection on a hot path, know how large it gets and how often it is touched. Write it
-  down where it matters, in the plan's record or a docstring.
+  down where it matters, in the plan's record or your report, rather than in the code.
 - Choose the approach for those sizes: what is fine for ten items may not be for ten thousand.
 
 ## Keep work in proportion to the change

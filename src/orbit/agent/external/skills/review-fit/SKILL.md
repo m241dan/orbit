@@ -13,6 +13,13 @@ description: Review lens for one commit — does the change do what its task and
 - Done items met on one path but not on every ending path and call site.
 - Decisions in the plan named by `Plan:` that the change ignores or contradicts.
 - Work the task didn't ask for: changes in files it didn't need, features beyond its scope.
+- Comments the change adds to code, other than directives a tool reads: the reason belongs in a
+  name, a type, a named constant, a small function or a test.
+- Docstrings the change adds that are neither program output (a command's help, a schema
+  description, a tool's description) nor a contract the code leaves unclear: they go.
+- A shortcut left with a TODO, FIXME or "for now" note in place of the correct solution: the
+  change builds the correct solution, and reports any part outside the task as a task of its
+  own.
 - A change that leaves the concepts it affects untrue, or a new behaviour in an area with no
   concept for it, without the concept written and listed in the area's `index.md`, or without
   its line in `docs/log.md`.

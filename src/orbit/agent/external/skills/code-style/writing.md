@@ -2,9 +2,17 @@
 
 ## In code
 
-- Each function's doc says in short plain English what it returns or does: "The tasks that …",
-  "Whether …", "Starts …". The language skill gives the format.
-- Comments are rare and explain why: a constraint, a trade-off, a surprise. The code says what.
+- Express the reason in the code itself: a constraint becomes a named constant or a type, a
+  trade-off a small function named for it, a surprise a test named for the behaviour. Write code
+  without comments; directives a tool reads stay.
+- Leave a function, class, constant or module without a docstring by default. Write one when it
+  is program output (a CLI command's help, a protocol type's description in the schema, a tool's
+  description), or when it states a contract the name, types and body leave unclear: what happens
+  on cancellation, who cleans up, which errors a caller must handle, what a port's implementations
+  must do. Keep it to a sentence or two; the language skill gives the format. The same holds for
+  `/** */` blocks in a web app.
+- Build the correct solution now. When part of it is outside the task, say so in your report, so
+  it can become a task of its own, in place of a shortcut with a TODO, FIXME or "for now" comment.
 - Names follow `naming.md`, in the words the project already uses for each idea.
 - Order a module top-down: the public function first, then the helpers it calls.
 

@@ -17,8 +17,15 @@ names, docs, comments and function shape follow the conventions, beyond what the
   fields and properties not named as nouns.
 - A unit in a name where a unit type exists; a bool where an enumeration would name the state.
 - A local assigned twice, or a value built step by step where one expression would do.
-- Docs that don't say what the function returns or does, comments that say what instead of why,
-  and docs left stale.
+- Comments in code: carry their reason into a precise name, a type, a named constant, a small
+  function or a test named for the behaviour, and delete the comment. Directives a tool reads
+  stay.
+- Docstrings that restate the name, the types or the body: delete them. A docstring stays for
+  program output (a command's help, a schema description, a tool's description) or a contract
+  the code leaves unclear, kept to a sentence or two in the language skill's form, and is kept
+  true.
+- Shortcuts left with a TODO, FIXME or "for now" note: build the correct solution, or report
+  the rest as a task of its own.
 - Functions doing several jobs, even within the complexity limit.
 - Duplication.
 - The same thing done several ways across files.

@@ -4,8 +4,8 @@
   (`test_<name>.py`) or for a behaviour. Helpers live in helper modules (`*_fakes.py`,
   `stand_ins.py`, `waiting.py`), and test modules never import each other.
 - **Names**: a test is a plain function named by a sentence saying what happens under what
-  condition: `test_deleting_a_session_open_in_another_orbit_is_refused`. Tests have no classes and
-  no docstrings; the module's one-line docstring names its subject.
+  condition: `test_deleting_a_session_open_in_another_orbit_is_refused`. Tests have no classes, and
+  test functions and test modules have no docstrings: the test's name says what it pins.
 - **Scenarios**: behaviour tests read as scenarios through their names and helpers (`start`,
   `settle`), rather than through Given/When/Then syntax.
 - **Fakes** are hand-written and record what happened. Monkeypatch has two jobs: replacing what

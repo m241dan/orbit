@@ -34,7 +34,9 @@ A library's public API is its contract with every user. Keep it explicit, stable
 
 - The errors a caller handles are part of the API: the library's own types, documented and
   versioned like the rest.
-- Every public name is documented, and the examples in the docs run as tests.
+- Every public name is documented, since a library's reference docs are output its users read;
+  private code follows `code-style`'s default of no docstring. The examples in the docs run as
+  tests.
 
 ## Benchmarks
 

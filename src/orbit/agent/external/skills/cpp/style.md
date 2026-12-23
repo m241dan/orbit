@@ -27,7 +27,13 @@
   generator passed in. Domain receives the time and the random numbers it needs.
 - **Parameter objects**: past five parameters, a struct of named fields, filled with designated
   initialisers at the call site.
-- **Docs**: a `///` comment on each declaration in a header says in short plain English what it
-  returns or does ("The tasks that …"), naming parameters in backticks.
+- **Docs**: leave a declaration without a `///` doc by default. Write one when it is program
+  output or states a contract the name, types and body leave unclear: what happens on
+  cancellation, who cleans up, which errors a caller must handle, what a port's implementations
+  must do. Keep it to a sentence or two that says what it returns or does ("The tasks that …"),
+  naming parameters in backticks.
+- **Comments**: express the reason in the code itself, with a precise name, a type, a named
+  constant, a small function, or a test named for the behaviour. Write code without comments;
+  directives a tool reads, such as `// NOLINT(check)`, stay.
 - **Includes**: the file's own header first, then the project's, third-party and standard
   headers, as clang-format sorts them. Headers use `#pragma once`.

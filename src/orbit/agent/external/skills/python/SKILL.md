@@ -54,10 +54,15 @@ Read `python`'s `functional.md`.
 
 - Functions are verbs (`parse_config`, `find_task`) and variables, fields and properties nouns,
   as `code-style`'s `naming.md` says. Classes and type aliases are CapWords.
-- A docstring opens "The …" for a value, "Whether …" for a bool, and with an imperative for an
-  action, with parameters in ``double backticks``. The class docstring documents the
-  constructor's parameters.
-- Every module opens with a one-line docstring, tests included.
+- Carry the reason in names, types, named constants, small functions and tests, and write code
+  without `#` comments; directives a tool reads stay.
+- Leave functions, classes, constants and modules without docstrings by default. Write one for
+  program output (a CLI command's help, a protocol model's schema description, a tool's
+  description) or for a contract the code leaves unclear, such as cancellation, cleanup or the
+  errors a caller handles, in a sentence or two.
+- A docstring that is written opens "The …" for a value, "Whether …" for a bool, and with an
+  imperative for an action, with parameters in ``double backticks``. The class docstring
+  documents the constructor's parameters.
 
 Read `python`'s `naming.md` and `docs.md`.
 

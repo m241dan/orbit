@@ -123,10 +123,20 @@ every path with the same pattern. When a feature grows from one case to many, fi
 that still assumes one. Pin each fix with the test that would have caught it, in the fix's own
 commit.
 
-## Docs, comments and telemetry
+## Self-explaining code, docs and telemetry
 
-Each function's doc says in short plain English what it returns or does ("The tasks that …").
-Comments are rare and explain why. A change users can see updates the project's docs bundle (its
-concepts) in the same change. Record one wide span per unit of work, with errors on it.
+- Express the reason in the code itself: a precise name, a type, a named constant, a small
+  function, or a test named for the behaviour. Write code without comments; directives a tool
+  reads, such as `noqa` or `type: ignore`, stay.
+- Leave a function, class, constant or module without a docstring by default. Write one when it
+  is program output (a CLI command's help, a protocol type's description in the schema, a tool's
+  description), or when it states a contract the name, types and body leave unclear: what happens
+  on cancellation, who cleans up, which errors a caller must handle, what a port's implementations
+  must do. Keep it to a sentence or two.
+- Build the correct solution now. When part of it is outside the task, say so in your report, so
+  it can become a task of its own, in place of a shortcut with a TODO, FIXME or "for now" comment.
+
+A change users can see updates the project's docs bundle (its concepts) in the same change.
+Record one wide span per unit of work, with errors on it.
 
 Read `code-style`'s `writing.md` and `telemetry.md`.

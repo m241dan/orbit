@@ -70,6 +70,17 @@ Where the project sets no precedent, these are the defaults:
   what the project types, as precisely as fits.
 - Keep functions small, with one job each. Prefer plain data, explicit errors and early
   returns. Raise specific errors, and catch only the ones you expect and can handle.
+- Express the reason in the code itself: a precise name, a type, a named constant, a small
+  function, or a test named for the behaviour. Write code without comments; directives a tool
+  reads, such as `noqa` or `type: ignore`, stay.
+- Leave a function, class, constant or module without a docstring by default. Write one when it
+  is program output (a CLI command's help, a protocol type's description in the schema, a tool's
+  description), or when it states a contract the name, types and body leave unclear: what
+  happens on cancellation, who cleans up, which errors a caller must handle, what a port's
+  implementations must do. Keep it to a sentence or two.
+- Build the correct solution now. When part of it is outside the task, say so in the message you
+  finish with, so it can become a task of its own, in place of a shortcut with a TODO, FIXME or
+  "for now" comment.
 - Test with the project's framework: behaviour through the public interface, one idea per
   test, named for what should happen. Cover the error paths and edge cases the task names as
   well as the happy path, and keep tests independent of the machine and of each other, as
