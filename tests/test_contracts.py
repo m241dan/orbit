@@ -7,6 +7,7 @@ import tokenize
 import tomllib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 from pathlib import Path
 from typing import Any, Literal, TypeIs
 
@@ -422,9 +423,17 @@ JSX_TEXT = re.compile(r"[^<{]*")
 """A JSX element's text up to its next tag or ``{``."""
 JSX_TAG_START = re.compile(r"[A-Za-z_$>]")
 """What follows the ``<`` of a JSX tag: its name, or the ``>`` of a fragment."""
-GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*(?:,|extends\b|>\s*\()")
+GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*(?:,|extends\b)")
 """What follows the ``<`` of a generic's type parameters rather than a JSX tag: a name and
-then a ``,``, an ``extends``, or a ``>`` before the arrow's ``(``."""
+then a ``,`` or an ``extends``."""
+ARROW_GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*>\s*(?=\()")
+"""What follows the ``<`` of a generic's type parameters or of a JSX tag whose text opens with
+a ``(``: a name and a ``>``, up to the ``(``."""
+ARROW_PARAMETERS_END = re.compile(r"\s*(?:=>|:)")
+"""What follows the ``)`` of an arrow function's parameters: its ``=>`` or its return type's
+``:``."""
+PAREN_STEPS = {"(": 1, ")": -1}
+"""How each parenthesis changes the depth of the parentheses open."""
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
 WORDS_BEFORE_EXPRESSION = frozenset(
     {
@@ -532,12 +541,31 @@ def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
     return ScriptCursor(end)
 
 
-def _opens_jsx_tag(source: str, position: int) -> bool:
-    """Whether what follows a ``<`` at ``position`` is a JSX tag's name or a fragment's ``>``,
-    not a generic's type parameters."""
+def _ends_arrow_parameters(source: str, position: int) -> bool:
+    """Whether the parentheses opening at ``position`` close before an arrow's ``=>`` or a
+    return type's ``:``."""
+    depths = accumulate(PAREN_STEPS.get(char, 0) for char in source[position:])
+    closing = next((index for index, depth in enumerate(depths) if depth == 0), None)
     return (
-        JSX_TAG_START.match(source, position) is not None
-        and GENERIC_START.match(source, position) is None
+        closing is not None
+        and ARROW_PARAMETERS_END.match(source, position + closing + 1) is not None
+    )
+
+
+def _opens_generic(source: str, position: int) -> bool:
+    """Whether what follows a ``<`` at ``position`` is a generic's type parameters."""
+    arrow = ARROW_GENERIC_START.match(source, position)
+    return GENERIC_START.match(source, position) is not None or (
+        arrow is not None and _ends_arrow_parameters(source, arrow.end())
+    )
+
+
+def _opens_jsx_tag(source: str, cursor: ScriptCursor, position: int) -> bool:
+    """Whether what follows a ``<`` at ``position`` is a JSX tag's name or a fragment's ``>``,
+    not a generic's type parameters, which never stand in an element's text."""
+    in_text = bool(cursor.frames) and cursor.frames[-1].kind == "element"
+    return JSX_TAG_START.match(source, position) is not None and (
+        in_text or not _opens_generic(source, position)
     )
 
 
@@ -547,7 +575,7 @@ def _open_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
     match cursor.frames:
         case (*outer, ScriptFrame("element")) if source.startswith("/", end):
             return ScriptCursor(end + 1, (*outer, ScriptFrame("closing")), slash_opens_regex=False)
-    if cursor.slash_opens_regex and _opens_jsx_tag(source, end):
+    if cursor.slash_opens_regex and _opens_jsx_tag(source, cursor, end):
         return ScriptCursor(end, (*cursor.frames, ScriptFrame("opening")), slash_opens_regex=False)
     return ScriptCursor(end, cursor.frames)
 
@@ -789,6 +817,23 @@ def test_tsx_generics_are_not_read_as_jsx_tags() -> None:
         "// why\n"
     )
     assert _web_comments(source, ".tsx") == [1, 2, 3, 5, 7]
+
+
+def test_tsx_text_opening_with_a_parenthesis_is_not_read_as_a_generic() -> None:
+    assert _web_comments("const a = <span>(beta)</span>; // why\n", ".tsx") == [1]
+    assert _web_comments("const a = <p>(don't)</p>; // why\n", ".tsx") == [1]
+    assert _web_comments("const a = <p>(</p>; // why\n", ".tsx") == [1]
+    assert _web_comments("const a = <a href={u}>(see https://example.com)</a>;\n", ".tsx") == []
+
+
+def test_tsx_nested_text_opening_with_a_parenthesis_keeps_its_parent_element() -> None:
+    source = "const a = <div><p>(x)</p> text // here</div>;\nconst b = 1; // why\n"
+    assert _web_comments(source, ".tsx") == [2]
+
+
+def test_tsx_text_opening_with_a_parenthesis_on_the_next_line_is_text() -> None:
+    source = "const a = (\n  <p>\n    (beta) see https://example.com\n  </p>\n);\n// why\n"
+    assert _web_comments(source, ".tsx") == [6]
 
 
 def test_css_comments_are_found_but_not_inside_strings() -> None:
