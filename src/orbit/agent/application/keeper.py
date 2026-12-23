@@ -239,12 +239,12 @@ class SessionKeeper:
         self.created = self._clock()
         self.name = default_name(self.created)
         self.used = False
-        self._saved: tuple[str, Contents] | None = None  # The name and contents last saved.
-        self._unsaved = NO_ROWS  # The changes to the task rows taken, and not saved since.
-        self._locked: bool | None = None  # Whether the lock was taken; None until tried.
+        self._saved: tuple[str, Contents] | None = None
+        self._unsaved_rows = NO_ROWS
+        self._locked: bool | None = None
         self._closed = False
-        self._renaming: _Renaming | None = None  # The rename whose save failed, to retry.
-        self._saving = asyncio.Lock()  # Saves one at a time, so the newest is written last.
+        self._failed_rename: _Renaming | None = None
+        self._saving = asyncio.Lock()
 
     def rename(self, name: str | None) -> None:
         """Name the session ``name``, unless it's none or blank; once used, it's saved again
@@ -275,16 +275,16 @@ class SessionKeeper:
         fails, or when a store problem keeps the rename from being redone, keeping it to retry.
         A rename whose session can't be claimed any more is dropped, reported."""
         error = await self._resave(contents)
-        if error is not None or self._renaming is None:
+        if error is not None or self._failed_rename is None:
             return error
-        renaming, self._renaming = self._renaming, None
+        renaming, self._failed_rename = self._failed_rename, None
         try:
             renamed = await self._rename(renaming, resuming=True)
         except Refused as refusal:
             await self._publish(ErrorOccurred(code=refusal.code, message=reason(refusal)))
             return None
         if renamed is False:
-            self._renaming = renaming
+            self._failed_rename = renaming
             return StoreFailed(
                 f"Couldn't claim the saved session {renaming.session_id} to rename it."
             )
@@ -301,7 +301,7 @@ class SessionKeeper:
         keeping the changes to its tasks' rows it took until they're saved."""
         held = contents()
         self.used = self.used or bool(held.tasks)
-        self._unsaved = merge_rows(self._unsaved, held.changed)
+        self._unsaved_rows = merge_rows(self._unsaved_rows, held.changed)
         return held
 
     async def _save(self, store: SessionStore, contents: Contents) -> StoreFailed | None:
@@ -319,7 +319,7 @@ class SessionKeeper:
         """Whether ``contents`` are to be saved: the session is open, used (as it is once it has
         a task) and holds something it didn't when it was last saved, its name included, or
         changes to its tasks not saved since."""
-        changed = bool(self._unsaved) or (self.name, contents) != self._saved
+        changed = bool(self._unsaved_rows) or (self.name, contents) != self._saved
         return not self._closed and self.used and changed
 
     async def _lock(self, store: SessionStore) -> StoreFailed | bool:
@@ -369,11 +369,11 @@ class SessionKeeper:
             role_spent=contents.spend.by_role,
             caused_spent=contents.spend.caused,
         )
-        changed = None if self._saved is None else self._unsaved
+        changed = None if self._saved is None else self._unsaved_rows
         error = await outcome(store.save(record, changed))
         if isinstance(error, StoreFailed):
             return error
-        self._saved, self._unsaved = (record.name, contents), NO_ROWS
+        self._saved, self._unsaved_rows = (record.name, contents), NO_ROWS
         return None
 
     async def summaries(self) -> tuple[SessionSummary, ...]:
@@ -419,10 +419,8 @@ class SessionKeeper:
         keeping it to :meth:`retry`. Refused if it's the session open here by then, or if it's
         halted by then, unless ``resuming``."""
         async with self._saving:
-            # A save may have halted the session while this one waited.
             if not resuming:
                 self._halt.check()
-            # A switch may have opened it while this one waited.
             if renaming.session_id == self.id:
                 raise Refused(INVALID, OPEN_UNRENAMABLE)
             found = await self._claimed(renaming.session_id, _RENAME)
@@ -436,7 +434,7 @@ class SessionKeeper:
                 await self._release(self._store, renaming.session_id)
         if not isinstance(error, StoreFailed):
             return True
-        self._renaming = renaming
+        self._failed_rename = renaming
         return error
 
     async def delete_saved(self, session_id: str) -> bool:
@@ -444,9 +442,7 @@ class SessionKeeper:
         or another orbit has it open: then raises :class:`Refused`; returns whether it was
         deleted, refused too while the session is halted. Store problems are reported."""
         async with self._saving:
-            # A save may have halted the session while this one waited.
             self._halt.check()
-            # A switch may have opened it while this one waited.
             if session_id == self.id:
                 raise Refused(INVALID, OPEN_UNDELETABLE)
             if await self._claimed(session_id, _DELETE) is None:
@@ -477,14 +473,11 @@ class SessionKeeper:
         taken, once closed or while halted."""
         async with self._saving:
             self._check_open()
-            # Another switch may have opened it while this one waited.
             if session_id == self.id:
                 return ALREADY_OPEN
             record = await self._claimed(session_id, _OPEN)
             if record is None:
                 return None
-            # Another orbit may have logged the session since this one opened: its events go
-            # on from there, counted on before it's the session open and its events are logged.
             try:
                 await self._catch_up()
                 load(record)
@@ -594,7 +587,7 @@ class SessionKeeper:
             self._forget(self.id)
         self.id, self.name, self.created = session_id, name, created
         self.used, self._saved, self._locked = False, None, None
-        self._unsaved = NO_ROWS
+        self._unsaved_rows = NO_ROWS
         return left
 
     def retried(self, contents: Callable[[], Contents]) -> RecordRetry:

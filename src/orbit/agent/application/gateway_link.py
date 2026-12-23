@@ -71,7 +71,7 @@ class GatewayLink:
         or fails it.
         """
         port = urlsplit(host_url).port
-        assert port is not None  # The MCP host's URL always names its port.
+        assert port is not None
         policy = self._policy
         target = GatewayTarget(
             self._upstream_host,

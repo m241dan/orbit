@@ -58,11 +58,8 @@ class HabitatDetection:
         self._parts = parts
         self._record: HabitatRecord | None = None
         self._phase = DetectionPhase.NOT_STARTED
-        # Set as the phase becomes detected, waking the waits for the first detection.
         self._detected = asyncio.Event()
-        # How the proposal awaiting the owner, if any, is shown beside a record.
         self.awaiting: Callable[[HabitatRecord], HabitatAwaiting | None] = _show_none
-        # What acts on each record published, such as the work lane's wait for the habitat.
         self.watch: Callable[[HabitatRecord], Awaitable[None]] = _watch_nothing
 
     @property

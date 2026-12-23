@@ -123,13 +123,10 @@ from orbit.tracing import (
 )
 from orbit.wording import keep_head
 
-# The refusal of a call from an agent that isn't running.
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 
-# The reply published for a call whose handling was cancelled, so it doesn't look unanswered.
 STOPPED_HANDLING = Reply("Orbit stopped handling this call.", is_error=True)
 
-# The kind log records name in place of an agent's token, redacted while the agent is open.
 NO_GATEWAY = "Habitats are off, so contained runs have no gateway to reach orbit through."
 """Why there's no gateway URL while habitats are off."""
 
@@ -147,7 +144,6 @@ def _find_no_record() -> HabitatRecord | None:
     return None
 
 
-# Longest progress note shown; agents can be chatty.
 NOTE_LIMIT = 200
 
 
@@ -346,63 +342,34 @@ class AgentDesk:
     ) -> None:
         self.agents = agents
         self._workspace_id = workspace_id
-        self.session: Callable[[], str] = lambda: ""  # The id of the session open.
-        # The depth the planner asks at now, as the settings of the session open say.
+        self.session: Callable[[], str] = lambda: ""
         self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH
         self.registry = AgentRegistry(agents.new_token)
         self._publish = publish
         self._tracing = AgentTracing(telemetry)
-        self._processes: dict[str, AgentProcess] = {}  # The agents' traced processes, by id.
-        # Takes a review task's suggestions: its id, then the suggestion.
+        self._processes: dict[str, AgentProcess] = {}
         self.suggest: Callable[[str, ReviewSuggestion], Awaitable[Reply]] | None = None
-        # Takes a reviewing task's findings: its id, then the finding.
         self.report_finding: Callable[[str, FindingReport], Awaitable[Reply]] | None = None
-        # Takes a merge pass's dismissals: its id, then the dismissal.
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
-        # Why a task, by id, can't complete yet, such as a merge pass with findings undecided;
-        # none if it can.
         self.completion_refusal: Callable[[str], str | None] = _completes
-        # Builds, proves and lands a habitat the builder proposed; none while habitats can't
-        # be built, when a proposal only ends the builder's task.
         self.take_proposal: TakeProposal | None = None
-        # The record of the workspace's habitat as it stands now, which picks the image each
-        # contained turn starts from; none until the host's detection is given.
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
-        # Where contained turns start their containers, shared with the workspace's step runs
-        # and builds; none, and every turn on the host, until the host's is given.
         self.run_site: RunSite | None = None
-        # The gate on containers' memory limits each contained turn holds its limit at; none
-        # counts them until the host's is given.
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
-        # The workspace's pairs of tasks, which its planner proposes and revises, its drafts'
-        # removals reach and its paired tasks' mail goes through; every command refused or
-        # answered empty until the host's are given.
         self.pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
-        # The place in a working pair of each running agent's task, by agent id, as found when
-        # it was last launched; an agent whose task is in none isn't here.
         self._pairings: dict[str, Pairing] = {}
-        # The report tools as an agent in the role named calls them; none until given.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
-        # The tools that read the session's task list; none until given.
         self.task_list_tools: Mapping[str, Tool] = {}
         self._runs: dict[str, CallTarget] = {}
-        # The agents whose start was published and whose exit wasn't, so a snapshot shows what
-        # the events have told the frontend.
         self._announced: set[str] = set()
-        # The calls not yet answered, by request id, with the agent that made each.
-        self._requests: dict[str, tuple[str, OpenRequest]] = {}
-        # What each running agent's finished turns cost, by agent id.
-        self._spent: dict[str, Usage] = {}
-        self._starting: asyncio.Task[str] | None = None  # The host's start, shared by callers.
-        # How each agent running was last launched, by its id.
+        self._unanswered_calls: dict[str, tuple[str, OpenRequest]] = {}
+        self._turn_costs: dict[str, Usage] = {}
+        self._host_start: asyncio.Task[str] | None = None
         self._launches: dict[str, LaunchPlan] = {}
-        # The container each agent's turn runs in, while one does, by its id.
         self._containers: dict[str, AgentContainer] = {}
-        # What gives each agent its skills, its role's and its task's, and answers read_skill.
         self._delivery = SkillDelivery(
             agents.skill_library, agents.skill_mappings, self._processes.get
         )
-        # What proxies MCP servers' tools to the agents.
         self._proxy = self._proxying(agents.mcp, telemetry, tool_calls)
 
     def _proxying(
@@ -419,22 +386,23 @@ class AgentDesk:
         if isinstance(event, AgentExited):
             self._announced.discard(event.agent_id)
         if isinstance(event, TurnFinished) and event.agent_id and event.usage is not None:
-            self._spent[event.agent_id] = self._spent.get(event.agent_id, Usage()) + event.usage
+            self._turn_costs[event.agent_id] = (
+                self._turn_costs.get(event.agent_id, Usage()) + event.usage
+            )
         await self._publish(event)
         if isinstance(event, AgentStarted):
             self._announced.add(event.agent_id)
 
     async def url(self) -> str:
-        """Where agents reach orbit; starts the host the first time, or after a failed start."""
-        if self._starting is None:
-            # Detached: the host serves every later agent, not the task whose launch started it.
+        """Where agents reach orbit; starts the host the first time, or after a failed start. A
+        caller cancelled leaves the start running for the others."""
+        if self._host_start is None:
             with no_span():
-                self._starting = asyncio.ensure_future(
+                self._host_start = asyncio.ensure_future(
                     self.agents.host.start(self.handle, self.list_tools, self.registry.is_issued)
                 )
-            self._starting.add_done_callback(self._started)
-        # Shielded: one caller giving up doesn't cancel the start the others wait on.
-        return await asyncio.shield(self._starting)
+            self._host_start.add_done_callback(self._started)
+        return await asyncio.shield(self._host_start)
 
     async def find_gateway_route(self) -> GatewayRoute:
         """How contained runs reach orbit, through the runner's gateway, relaying to the host,
@@ -479,21 +447,20 @@ class AgentDesk:
     def _started(self, starting: asyncio.Task[str]) -> None:
         """Forget ``starting`` if it failed, so the next call starts the host again."""
         failed = starting.cancelled() or starting.exception() is not None
-        if failed and self._starting is starting:
-            self._starting = None
+        if failed and self._host_start is starting:
+            self._host_start = None
 
     async def stop(self) -> None:
         """Stop proxying MCP servers, answering the calls to them in flight, then the host, if it
         was started, cancelling a start that's under way; a host whose start failed is left
         alone."""
         await self._proxy.close()
-        starting, self._starting = self._starting, None
+        starting, self._host_start = self._host_start, None
         if starting is None:
             return
         await cancel_and_wait(starting)
-        # A start that failed left nothing to stop, though the desk may not have forgotten it yet.
         if starting.cancelled() or starting.exception() is None:
-            await self.agents.host.stop()  # Also cleans up after a start cut short.
+            await self.agents.host.stop()
 
     async def launch(self, agent: Agent, prompt: str, settings: Settings, cwd: str) -> LaunchPlan:
         """How ``agent`` is to start in its role, before a container houses it: told ``prompt``,
@@ -564,8 +531,6 @@ class AgentDesk:
         Raises as :func:`enter_turn_container` does.
         """
         containers, run_site = self.agents.containers, self.run_site
-        # A place is made only from a repository's mounts, which Entry gives the agents with
-        # their containers, at a host that has a runtime, and so a run site.
         assert containers is not None and run_site is not None
         agent = launch.agent
         runtime = self.agents.roles[agent.role].runtime
@@ -717,7 +682,7 @@ class AgentDesk:
                 role=agent.role,
                 task_id=agent.task_id,
                 open_requests=self._open_requests(agent.id),
-                spent=self._spent.get(agent.id, Usage()),
+                spent=self._turn_costs.get(agent.id, Usage()),
                 tab=agent.tab,
                 container=self._containers.get(agent.id),
             )
@@ -727,7 +692,7 @@ class AgentDesk:
 
     def _open_requests(self, agent_id: str) -> tuple[OpenRequest, ...]:
         """Agent ``agent_id``'s calls not yet answered, oldest first."""
-        return tuple(request for of, request in self._requests.values() if of == agent_id)
+        return tuple(request for of, request in self._unanswered_calls.values() if of == agent_id)
 
     def close(self, agent: Agent) -> None:
         self.registry.revoke(agent.id)
@@ -737,7 +702,7 @@ class AgentDesk:
         self._launches.pop(agent.id, None)
         self._delivery.close(agent.id)
         self._announced.discard(agent.id)
-        self._spent.pop(agent.id, None)
+        self._turn_costs.pop(agent.id, None)
         self._pairings.pop(agent.id, None)
 
     @contextmanager
@@ -819,23 +784,25 @@ class AgentDesk:
         tool's reply to an agent whose task is a side of a working pair ends saying how many
         peer messages wait for it, if any do, but ``check_peer``'s, and then, the first time
         after its pair's contract changed, the new version's number and diff; the call is
-        answered knowing that version, so ``get_task`` briefs on it."""
+        answered knowing that version, so ``get_task`` briefs on it. A call whose handling is
+        cancelled is still replied to, with :data:`STOPPED_HANDLING`, before the cancel goes on."""
         request_id = self.agents.new_id()
         await self.publish(
             AgentRequest(agent_id=agent.id, request_id=request_id, tool=tool, arguments=arguments)
         )
-        # Open only once its request is published, so a snapshot can't show it twice.
-        self._requests[request_id] = (agent.id, OpenRequest(request_id=request_id, tool=tool))
-        reply = STOPPED_HANDLING  # Unless it's answered: a cancelled call is still replied to.
+        self._unanswered_calls[request_id] = (
+            agent.id,
+            OpenRequest(request_id=request_id, tool=tool),
+        )
+        reply = STOPPED_HANDLING
         try:
             change = await self._renew_pairing(agent, tool)
             reply = await self._request(agent, tool, arguments)
             reply = await self._add_mail_waiting(agent, tool, reply)
             reply = replace(reply, text=add_contract_change(reply.text, change))
         finally:
-            del self._requests[request_id]
+            del self._unanswered_calls[request_id]
             request.set_attributes({AttributeKey.REQUEST_ERROR: reply.is_error})
-            # Publishing never suspends, so a cancelled call's reply doesn't swallow the cancel.
             await self.publish(
                 AgentReply(
                     agent_id=agent.id,
@@ -878,7 +845,7 @@ class AgentDesk:
 
     async def _request(self, agent: Agent, tool: str, arguments: dict[str, Any]) -> Reply:
         """The answer to ``agent``'s call, once published."""
-        run = self._runs.get(agent.id)  # Its run may have closed it during the publish.
+        run = self._runs.get(agent.id)
         return UNKNOWN_AGENT if run is None else await self._answer(agent, run, tool, arguments)
 
     async def _answer(

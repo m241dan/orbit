@@ -83,12 +83,12 @@ class Handshake:
         self._greet = greet
         self._resend = resend
         self._listening = False
-        self._held: list[EventEnvelope] | None = None  # None while live events aren't held.
+        self._held: list[EventEnvelope] | None = None
         self._welcomed = False
-        self._client: str | None = None  # The frontend's name, as its Hello said.
-        self._since: int | None = None  # The last seq the frontend saw, as its Hello said.
+        self._client_name: str | None = None
+        self._since: int | None = None
         self._greeted = False
-        self._incompatible = False  # A Hello was refused: nothing more is published.
+        self._incompatible = False
 
     @property
     def welcomed(self) -> bool:
@@ -98,7 +98,7 @@ class Handshake:
     @property
     def client(self) -> str | None:
         """The name of the frontend whose ``Hello`` was welcomed, once one was."""
-        return self._client
+        return self._client_name
 
     @property
     def greeted(self) -> bool:
@@ -156,11 +156,10 @@ class Handshake:
                 f"this orbit speaks version {PROTOCOL_VERSION}."
             )
             raise Refused(INCOMPATIBLE, message)
-        catalog = await self._parts.catalog()  # Before Welcome, so its failure refuses Hello.
+        catalog = await self._parts.catalog()
         self._welcomed = True
-        self._client = hello.client
+        self._client_name = hello.client
         since = hello.since
-        # Checked now, as the greeting's own seqs would put it behind.
         self._since = since if since is not None and since <= self._parts.last_seq() else None
         await self._greet(Welcome(command_id=command_id, server_version=__version__))
         await self._greet(catalog)
@@ -182,7 +181,7 @@ class Handshake:
                 await self._attempt(lambda: self._catch_up(missed, lambda: view(session)))
             for step in self._steps(greeting):
                 await self._attempt(step)
-        finally:  # A sender cancelled meanwhile mustn't keep the background from starting.
+        finally:
             self._joined(greeting)
 
     def _joined(self, greeting: HostGreeting) -> None:
@@ -244,7 +243,7 @@ class Handshake:
         """Run ``step``, publishing its failure as an ``internal`` error."""
         try:
             await step()
-        except Exception as exc:  # Attach has its outcome; this mustn't be a second.
+        except Exception as exc:
             message = unexpected(failed_to("finish greeting the frontend", exc), exc)
             await self._greet(ErrorOccurred(code=INTERNAL, message=message))
 

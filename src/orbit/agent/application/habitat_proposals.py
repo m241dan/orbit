@@ -175,7 +175,7 @@ class HabitatProposals:
         refusal = check_confirmation(awaiting, verify, allowed_hosts)
         if refusal is not None:
             raise refuse_confirmation(refusal)
-        assert held is not None and record is not None  # check_confirmation refuses without.
+        assert held is not None and record is not None
         self._held = None
         await self._change_or_show(confirm_record(record, held.proposal))
         self._confirmed.start(self._build_confirmed(held))
@@ -190,7 +190,7 @@ class HabitatProposals:
         as the builder's last attempt, since none waits to try again: a refusal, a failure or
         a blocked landing breaks the habitat."""
         record = self._parts.detection.record
-        assert record is not None  # Only a habitat detected holds a proposal.
+        assert record is not None
         try:
             rebased = await self._rebase(held)
             if isinstance(rebased, ProposalRefused):
@@ -200,7 +200,7 @@ class HabitatProposals:
         except TreeFailed as exc:
             await self._fail(True, f"Git failed with your proposal: {exc}")
             return
-        if isinstance(verdict, ProposalEnded):  # Its landing was blocked.
+        if isinstance(verdict, ProposalEnded):
             await self._fail(True, verdict.reason)
 
     async def _rebase(self, held: _Held) -> _Held | ProposalRefused:
@@ -383,7 +383,7 @@ class HabitatProposals:
             return
         self._held = None
         record = self._parts.detection.record
-        assert record is not None  # The proposal that just landed proved it.
+        assert record is not None
         await self._parts.detection.show(record)
 
     async def _build(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:

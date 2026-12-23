@@ -134,13 +134,13 @@ class Consultations:
         self._tracing = hooks.tracing
         self._save = hooks.save
         self._count = 0
-        self._pending: dict[int, Consultation] = {}  # Those asked and not yet answered.
-        self._owed: list[SavedConsultation] = []  # Those the session opened was saved with.
-        self._answering: dict[str, str] = {}  # The asker of each consultant's turn running.
+        self._pending: dict[int, Consultation] = {}
+        self._owed: list[SavedConsultation] = []
+        self._asker_by_consultant: dict[str, str] = {}
         self._held = False
-        self._leaving = False  # Those held are settled as deny until the switch ends.
+        self._leaving = False
         self._clock = hooks.timer.clock
-        self._counts: dict[str, ConsultCount] = {}  # Each asking role's, by role.
+        self._counts_by_role: dict[str, ConsultCount] = {}
         self.approvals = Approvals[ApprovalRequested, PlannerSeat](
             post, self._expired, hooks.timer, consultation_of
         )
@@ -159,7 +159,7 @@ class Consultations:
     def asker(self, consultant: str) -> str | None:
         """The role whose consultation the role ``consultant``'s turn running answers; none
         while it answers none."""
-        return self._answering.get(consultant)
+        return self._asker_by_consultant.get(consultant)
 
     def hold(self) -> None:
         """Leave the consultations whose turns end pending, as turns stop, until
@@ -235,7 +235,7 @@ class Consultations:
         now = self._clock()
         asked = Consultation(self._count, asker, consultant, message, cause, now)
         self._pending[asked.number] = asked
-        count = self._counts.get(asker, ConsultCount())
+        count = self._counts_by_role.get(asker, ConsultCount())
         if count.needs_approval(self._roles()[asker].consult_limit_per_hour, now):
             self.approvals.hold(_request(asked, count.recent(now)), seat)
             await self._save()
@@ -246,8 +246,8 @@ class Consultations:
 
     def _start(self, asked: Consultation, seat: PlannerSeat) -> None:
         """Count ``asked`` against its asker's limit and have it wait in ``seat``'s line."""
-        count = self._counts.get(asked.asker, ConsultCount())
-        self._counts[asked.asker] = count.counted(self._clock())
+        count = self._counts_by_role.get(asked.asker, ConsultCount())
+        self._counts_by_role[asked.asker] = count.counted(self._clock())
         seat.wait(self._turn(asked, seat))
 
     async def decide(self, command: DecideApproval) -> None:
@@ -260,8 +260,8 @@ class Consultations:
             raise Refused(UNKNOWN, message)
         asked = self._pending[command.consultation]
         if command.decision == "allow_hour":
-            count = self._counts.get(asked.asker, ConsultCount())
-            self._counts[asked.asker] = count.freed(self._clock())
+            count = self._counts_by_role.get(asked.asker, ConsultCount())
+            self._counts_by_role[asked.asker] = count.freed(self._clock())
         self._post(_decided(asked.number, command.decision))
         if command.decision == "deny":
             self._drop(asked, DECLINED)
@@ -324,11 +324,11 @@ class Consultations:
         cause, asker, consultant = asked.cause, asked.asker, asked.consultant
         with self._tracing.consultation(cause, asker, consultant, round(waited * 1000)) as span:
             asked.span = span
-            self._answering[consultant] = asker
+            self._asker_by_consultant[consultant] = asker
             try:
                 yield span
             finally:
-                del self._answering[consultant]
+                del self._asker_by_consultant[consultant]
 
     def _place(self, asked: Consultation, position: int) -> None:
         """Publish ``asked``'s ``position`` in line, unless it was published already."""

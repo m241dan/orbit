@@ -408,7 +408,7 @@ class ControlPlane:
         self._changing = asyncio.Lock()
         self._reservations = None if parts.mark is None else MarkReservations(parts.mark)
         self._seqs = Seqs(_last_seq(self._hosts.values(), parts.mark), self._reserve)
-        self._lobby = Connections(lambda: None, lambda: "")  # Those attached to no workspace.
+        self._lobby = Connections(lambda: None, lambda: "")
         self._events = _ControlEvents(self._seqs, self._everywhere, parts.telemetry)
         self._place = Place(self._events, self._events.stamp, self._lobby)
         self._usage = UsageMonitor(usage, self._events.put) if usage else None
@@ -584,7 +584,7 @@ class ControlPlane:
         roles, those any workspace converses with marked so, and each personal as the first
         workspace with a role of its name has it, the triggers and the lanes, each listed if any
         workspace has it, and the batches kept, if any, as :meth:`_list_batches` says."""
-        hosts = tuple(self._hosts.values())  # Workspaces may be added or removed meanwhile.
+        hosts = tuple(self._hosts.values())
         entries = [await self._entry(host, changed) for host in hosts]
         roles = _across(hosts, _listed_roles)
         triggers = _across(hosts, lambda host: host.triggers)
@@ -684,7 +684,7 @@ class ControlPlane:
         command = envelope.payload
         try:
             taken = await self._take(envelope, connection)
-        except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
+        except Exception as exc:
             code, message = command_failure(command, exc)
             refused = RefusedOutcome(code, message, exc)
             record_outcome(span, refused)
@@ -720,7 +720,7 @@ class ControlPlane:
         what came of it: the control plane's own here, handled, the others in the workspace
         they're for."""
         command = envelope.payload
-        assert not isinstance(command, Hello)  # The handshake answers it.
+        assert not isinstance(command, Hello)
         if isinstance(command, StartBatch | StopBatch | ResumeBatch | DeleteBatch):
             return await self._batch_command(command)
         if isinstance(command, _OwnCommand):
@@ -890,7 +890,7 @@ class ControlPlane:
         left = connection.workspace
         if left is not None and left != workspace:
             self._detach(connection)
-            self._hosts[left].check_state()  # Its sessions' viewers count one fewer.
+            self._hosts[left].check_state()
         if connection.workspace is None:
             await self._join(self._hosts[workspace], attach.session, connection)
         else:
@@ -958,8 +958,6 @@ class ControlPlane:
         each is closed even if stopping one before it fails or the close is cancelled, as
         :func:`close_all` does."""
         self._closing = True
-        # The batch runner drives the hosts, so it stops before them; a clone being served waits
-        # for the lock the rest take, so the clones stop first.
         await close_all([self._close_runner, self._clones.close, self._close_served])
 
     async def _close_runner(self) -> None:
@@ -970,7 +968,7 @@ class ControlPlane:
     async def _close_served(self) -> None:
         """Close each of :meth:`_stops`, as :meth:`close` says, once no workspace is being
         added or removed."""
-        async with self._changing:  # A workspace being added is closed with the rest.
+        async with self._changing:
             await close_all(self._stops())
 
     def _stops(self) -> list[Callable[[], Awaitable[None]]]:
@@ -979,7 +977,7 @@ class ControlPlane:
             [] if self._usage is None else [self._usage.close]
         )
         stops.append(self._stream.close)
-        if self._pairs is not None:  # Their checks and landings use the hosts' lanes.
+        if self._pairs is not None:
             stops.append(self._pairs.close)
         stops += [host.close for host in self._hosts.values()]
         stops.append(self._end_lobby)

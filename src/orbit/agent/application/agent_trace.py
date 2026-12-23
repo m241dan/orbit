@@ -116,10 +116,10 @@ class AgentProcess:
         self._telemetry = telemetry
         self._identity = identity
         self._turn: _Turn | None = None
-        self._calls: dict[str, _Call] = {}  # The open tool calls, by call id.
+        self._open_calls_by_id: dict[str, _Call] = {}
         self._turns = 0
         self._tools: Counter[str] = Counter()
-        self._skill_files: set[str] = set()  # Each as skill/path.
+        self._skill_files: set[str] = set()
 
     def saw(self, event: Event) -> None:
         """Tally ``event``, which the process reported: a turn started, a tool called, or a turn
@@ -156,7 +156,7 @@ class AgentProcess:
         """The innermost open span ``event`` belongs to: its tool call's, if open, else the open
         turn's, else the process's."""
         call = (
-            self._calls.get(event.call_id)
+            self._open_calls_by_id.get(event.call_id)
             if isinstance(event, ToolCallStarted | ToolCallFinished)
             else None
         )
@@ -175,7 +175,7 @@ class AgentProcess:
     def _start_call(self, started: ToolCallStarted) -> None:
         """Open the tool call ``started`` starts in a child of its turn's span, if that turn is
         open, else of the process's, ending a call open with the same id as unfinished."""
-        repeated = self._calls.pop(started.call_id, None)
+        repeated = self._open_calls_by_id.pop(started.call_id, None)
         if repeated is not None:
             _end_call(repeated, "unfinished")
         turn = self._turn
@@ -189,19 +189,21 @@ class AgentProcess:
         }
         with use_span(parent):
             span = self._telemetry.start(SpanName.TOOL_CALL, attributes)
-        self._calls[started.call_id] = _Call(started.turn_id, span)
+        self._open_calls_by_id[started.call_id] = _Call(started.turn_id, span)
 
     def _finish_call(self, finished: ToolCallFinished) -> None:
         """End the open tool call ``finished`` finishes, if any, as it came out."""
-        call = self._calls.pop(finished.call_id, None)
+        call = self._open_calls_by_id.pop(finished.call_id, None)
         if call is not None:
             _end_call(call, "error" if finished.is_error else "ok")
 
     def _end_calls(self, turn_id: str | None = None) -> None:
         """End the tool calls open in turn ``turn_id``, or all of them, as unfinished."""
-        ending = [k for k, call in self._calls.items() if turn_id in (None, call.turn_id)]
+        ending = [
+            k for k, call in self._open_calls_by_id.items() if turn_id in (None, call.turn_id)
+        ]
         for call_id in ending:
-            _end_call(self._calls.pop(call_id), "unfinished")
+            _end_call(self._open_calls_by_id.pop(call_id), "unfinished")
 
     def start_turn(self, turn_id: str) -> None:
         """Open turn ``turn_id`` without publishing its TurnStarted, as when a turn begun in

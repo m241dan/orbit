@@ -12,5 +12,5 @@ async def show_diff(tree: CoderTree, commits: Sequence[str]) -> str:
     commits."""
     try:
         return await tree.show(commits)
-    except TreeFailed as exc:  # The task goes ahead; its agent can read the commits.
+    except TreeFailed as exc:
         return word_unshown_diff(str(exc))

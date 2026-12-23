@@ -38,7 +38,7 @@ class Browsing:
             try:
                 return await self._listed(str(PurePath(latest).parent), served)
             except Refused:
-                pass  # Gone or outside the root, so start where there's no workspace.
+                pass
         return await self._listed(self.root or self.home, served)
 
     async def _listed(self, path: str, served: Mapping[str, str]) -> DirectoryListing:

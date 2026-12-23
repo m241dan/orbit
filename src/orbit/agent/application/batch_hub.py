@@ -117,13 +117,13 @@ class Hub:
         self._workspaces = workspaces
         self._wake = wake
         self._retry = retry
-        self._places: dict[str, SessionPlace] = {}  # Each batch's hub session, once opened.
-        self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
+        self._hub_places: dict[str, SessionPlace] = {}
+        self._waiting: dict[str, str] = {}
         self._jobs: KeyedJobs[str, _Reached] = KeyedJobs(self._end_job)
-        self._freed: set[str] = set()  # Freed while their job was in flight, maybe left waiting.
-        self._unmerged: set[HubTask] = set()  # Hub tasks whose work isn't on the base.
-        self._held: dict[SessionPlace, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
-        self._unread: set[str] = set()  # Batches whose hub transcript couldn't be read.
+        self._freed_in_flight: set[str] = set()
+        self._unmerged: set[HubTask] = set()
+        self._awaiting_merge: dict[SessionPlace, frozenset[str]] = {}
+        self._unreadable_transcripts: set[str] = set()
 
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
         """The meaning ``envelope``, just published in the workspace ``workspace_id``, has for
@@ -133,7 +133,8 @@ class Hub:
         session = event.session if isinstance(event, SessionStateChanged) else envelope.session
         if (
             session is None
-            or SessionPlace(workspace_id=workspace_id, session=session) not in self._places.values()
+            or SessionPlace(workspace_id=workspace_id, session=session)
+            not in self._hub_places.values()
         ):
             return None
         if isinstance(event, TaskChanged | TasksChanged | TaskMerged) or _is_open(event):
@@ -158,14 +159,14 @@ class Hub:
 
     def _list_at(self, place: SessionPlace) -> list[str]:
         """The names of the batches whose hub session is at ``place``."""
-        return [name for name, each in self._places.items() if each == place]
+        return [name for name, each in self._hub_places.items() if each == place]
 
     async def _release(self, place: SessionPlace, waiting: frozenset[str]) -> None:
         """Note that the hub session at ``place`` holds the work of the tasks ``waiting`` for
         merges to resume, and count each task handed off whose work no longer waits as
         :func:`settle_released` does, then forget the merges noted of them."""
-        released = self._held.get(place, frozenset()) - waiting
-        self._held[place] = waiting
+        released = self._awaiting_merge.get(place, frozenset()) - waiting
+        self._awaiting_merge[place] = waiting
         if not released:
             return
         workspace_id = place.workspace_id
@@ -195,7 +196,7 @@ class Hub:
         that ends."""
         for name in [name for name, each in self._waiting.items() if each == workspace_id]:
             del self._waiting[name]
-        self._freed |= self._jobs.running_keys
+        self._freed_in_flight |= self._jobs.running_keys
 
     def fill(self, batches: Sequence[BatchSummary]) -> None:
         """Start driving the hub of each of ``batches`` that :func:`is_hub_needed` says needs it,
@@ -209,7 +210,7 @@ class Hub:
         """Whether ``batch``'s hub is to be driven now: none drives it, it doesn't wait for its
         hub, and it needs it, as :func:`is_hub_needed` says."""
         name = batch.name
-        opened = name in self._places and name not in self._unread
+        opened = name in self._hub_places and name not in self._unreadable_transcripts
         opening: HubOpening = "opened" if opened else "unopened"
         idle = not self._jobs.is_running(name) and name not in self._waiting
         return idle and is_hub_needed(batch, opening)
@@ -217,7 +218,7 @@ class Hub:
     async def cancel(self, name: str) -> None:
         """Cancel the run of the batch ``name``'s hub session, if it was opened, as
         ``CancelTurn`` does; a refusal, as when nothing runs there, is passed over."""
-        place = self._places.get(name)
+        place = self._hub_places.get(name)
         if place is None:
             return
         async with open_driver(self._connect) as driver:
@@ -228,10 +229,10 @@ class Hub:
         """Forget what's noted of the batch ``name``'s hub, as it's deleted, and stop the task
         driving it, if one does, so it notes nothing more of it, and a new batch of that name may
         drive its own."""
-        self._places.pop(name, None)
+        self._hub_places.pop(name, None)
         self._waiting.pop(name, None)
-        self._freed.discard(name)
-        self._unread.discard(name)
+        self._freed_in_flight.discard(name)
+        self._unreadable_transcripts.discard(name)
         self._jobs.cancel(name)
 
     async def close(self) -> None:
@@ -252,9 +253,9 @@ class Hub:
     def _release_freed(self, name: str) -> bool:
         """Let the batch ``name`` try again if its hub was freed while its task was in flight,
         as :meth:`free` notes, and that left it waiting: whether it did."""
-        if name not in self._freed:
+        if name not in self._freed_in_flight:
             return False
-        self._freed.discard(name)
+        self._freed_in_flight.discard(name)
         return self._waiting.pop(name, None) is not None
 
     async def _guarded(self, name: str, hub: str) -> _Reached:
@@ -278,11 +279,11 @@ class Hub:
             place = await self._open(driver, name, hub)
             if place is None:
                 return "held"
-            self._held[place] = frozenset(driver.waiting)
+            self._awaiting_merge[place] = frozenset(driver.waiting)
             self._note_heard(name, place.workspace_id, driver.merges)
             await self._settle_batch(name, place, driver.tasks)
             if await self._add_queued(driver, name):
-                await driver.ask(RunTasks())  # Refused while a run goes; added tasks join it.
+                await driver.ask(RunTasks())
             return "opened"
 
     def _note_heard(
@@ -292,10 +293,10 @@ class Hub:
         ``workspace_id``, logged, oldest first; none given, its transcript unread, the batch is
         noted so, and its session opened again once :attr:`_retry` says to try."""
         if merges is None:
-            self._unread.add(name)
+            self._unreadable_transcripts.add(name)
             self._retry()
             return
-        self._unread.discard(name)
+        self._unreadable_transcripts.discard(name)
         for merge in merges:
             self._note_merge(workspace_id, merge)
 
@@ -320,7 +321,7 @@ class Hub:
             return None
         assert driver.viewed is not None, "Attaching answers with the session's Snapshot."
         place = SessionPlace(workspace_id=workspace_id, session=driver.viewed)
-        self._places[name] = place
+        self._hub_places[name] = place
         return place
 
     async def _add_queued(self, driver: Driver, name: str) -> bool:
@@ -364,10 +365,10 @@ class Hub:
         workspace_id = place.workspace_id
         unlanded = (
             None
-            if name in self._unread
+            if name in self._unreadable_transcripts
             else {each.task_id for each in self._unmerged if each.workspace_id == workspace_id}
         )
-        waiting = self._held.get(place, frozenset())
+        waiting = self._awaiting_merge.get(place, frozenset())
         change = partial(settle_handoffs, tasks=tasks, unlanded=unlanded, waiting=waiting)
         await self._batches.update(name, change)
         self._forget_merges(

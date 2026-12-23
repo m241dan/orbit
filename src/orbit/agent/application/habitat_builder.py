@@ -253,10 +253,9 @@ class HabitatBuilder:
         self._parts = parts
         self._site = parts.site
         self._lines = _ProgressLines(parts)
-        self._queued: str | None = None  # Why the build queued behind the running one is run.
+        self._queued_reason: str | None = None
         self._running = Background("habitat build", self._publish)
-        self._turn = asyncio.Lock()  # Held by the build running, the background's or a proposal's.
-        # Told of each build started in the background that ends broken.
+        self._turn = asyncio.Lock()
         self.on_broken: Callable[[HabitatRecord], Awaitable[None]] = _ignore_break
 
     @property
@@ -270,7 +269,7 @@ class HabitatBuilder:
         once that one ends, in place of any queued already, so the newest is built. Nothing
         once closed."""
         if self.activity == "building":
-            self._queued = reason
+            self._queued_reason = reason
             return
         self._running.start(self._run(reason))
 
@@ -297,13 +296,13 @@ class HabitatBuilder:
         span and the record broken by it published unsaved."""
         async with self._turn:
             record = self._parts.detection.record
-            assert record is not None  # Only a habitat detected is built.
+            assert record is not None
             ended = await self._build_once(record, reason)
         if ended.state == "broken":
             await self.on_broken(ended)
-        queued = self._queued
+        queued = self._queued_reason
         if queued is not None:
-            self._queued = None
+            self._queued_reason = None
             await self._run(queued)
 
     async def _build_once(self, record: HabitatRecord, reason: str) -> HabitatRecord:
@@ -328,9 +327,9 @@ class HabitatBuilder:
 
     def _start_queued(self) -> None:
         """Start the build queued, if any, unless one runs in the background, which runs it."""
-        queued = self._queued
+        queued = self._queued_reason
         if queued is not None and not self._running.running:
-            self._queued = None
+            self._queued_reason = None
             self._running.start(self._run(queued))
 
     async def _build_proposal_traced(self, proposed: ProposedBuild) -> ProvenBuild | BuildFailed:
@@ -462,7 +461,7 @@ class HabitatBuilder:
     async def _build_image(self, record: HabitatRecord, base: str) -> str:
         """The id of the image built from ``record``'s Dockerfile in a checkout at ``base``,
         dropped once the build ends."""
-        assert record.dockerfile_path is not None  # Only a habitat with one is built.
+        assert record.dockerfile_path is not None
         async with self._site.checkouts.enter(base, "build") as checkout:
             return await self._build_in(checkout, record)
 
@@ -470,7 +469,7 @@ class HabitatBuilder:
         """The id of the image built from ``record``'s Dockerfile in ``checkout``, on the
         workspace's run network, with the site's variables as build arguments, found first,
         which readies the gateway and what its proxy allows."""
-        assert record.dockerfile_path is not None  # Only a habitat with one is built.
+        assert record.dockerfile_path is not None
         site = self._site
         spec = BuildSpec(
             checkout,

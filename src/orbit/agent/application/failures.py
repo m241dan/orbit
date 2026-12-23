@@ -23,8 +23,6 @@ def log_unexpected(message: str, exc: BaseException) -> None:
     """Log ``message``, telling of ``exc``, which nothing expected, with its traceback, for a
     caller that publishes no event saying so; the record isn't marked ``reported``, so a frontend
     running the backend in its own process, such as orbit-tui, shows it as a warning."""
-    # The message is the record's template, so such a frontend tells each failure apart as its
-    # own kind.
     logger.error(message, exc_info=exc)
 
 
@@ -52,7 +50,7 @@ class ReportedOnce:
     def __init__(self, publish: Publish, code: str) -> None:
         self._publish = publish
         self._code = code
-        self._failing = False  # A call failed, and was reported, since the last that worked.
+        self._failing = False
 
     async def attempt(self, call: Awaitable[None]) -> bool:
         """Await ``call``; returns whether it worked. A failure is reported unless one was since

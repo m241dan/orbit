@@ -94,12 +94,10 @@ class Handover:
         if not command.take:
             await self._parts.events.put(OwnershipDeclined())
             return
-        # Work sent from here on joins the queue, so it runs after the work queued before.
         self._parts.queue.taking()
         try:
             await self._announce_reporting()
         finally:
-            # Owned even if announcing it failed, and no offer comes again to run the queue.
             try:
                 await self._run_queued(command, command_id)
             finally:
@@ -111,10 +109,9 @@ class Handover:
         background work, even if detecting the habitat or running the queued work fails."""
         try:
             await self._parts.detect()
-            # Closing or a halt may have begun during the wait.
             self._parts.check_modes(command)
             await self._parts.queue.own(command_id)
-        finally:  # After the queued work, so its tasks get agents first, even if it fails.
+        finally:
             self._parts.kick()
             self._parts.start_schedules()
             self._parts.start_owned()
@@ -138,7 +135,7 @@ class Handover:
         self._parts.owned()
         await self._parts.events.put(OwnershipTaken())
         await self._parts.events.put(Notice(message=OWNED_NOTE))
-        await self._parts.publish_catalog()  # Other workspaces' connections learn it here.
+        await self._parts.publish_catalog()
         await self._recover_parked()
         await self._parts.recount()
 

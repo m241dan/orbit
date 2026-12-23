@@ -45,18 +45,16 @@ class Clones:
         to clone again once it's done."""
         try:
             workspace = await _served(await cloner.clone(url, self._tell), cloner, serve)
-        except CloneFailed as exc:  # Its message names the URL already.
+        except CloneFailed as exc:
             self._failed(url, GIT_FAILED, str(exc))
         except Refused as refusal:
             self._failed(url, refusal.code, clone_failure_message(url, reason(refusal)))
-        except Exception as exc:  # A bug mustn't go unreported, as no command waits on it.
+        except Exception as exc:
             why = failed_to("serve the clone", exc)
             self._failed(url, INTERNAL, unexpected(clone_failure_message(url, why), exc))
         else:
             self._tell(clone_served(url, workspace))
         finally:
-            # Freed here, not as the task ends a step later, so a frontend shown the clone's
-            # catalog can clone the URL again at once.
             del self._tasks[url]
 
     def _failed(self, url: str, code: str, message: str) -> None:

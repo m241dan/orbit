@@ -294,10 +294,8 @@ class SessionSnapshots:
         """The session open, last active at ``last_active``, as it stands now, with its latest
         events, and why it shows no events or no pairs if they can't be read."""
         parts = self._parts
-        # Read before the transcript, which holds any change to them made meanwhile.
         pairs = await parts.views.read_pairs()
         transcript = await parts.transcript(parts.session())
-        # Read after the transcript, so the state is as it stands once that's read.
         panel = self._panel_shown()
         state = parts.states.of(parts.session())
         snapshot = parts.views.snapshot(

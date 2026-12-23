@@ -22,9 +22,9 @@ async def _stopped(stop: Callable[[], Awaitable[None]]) -> BaseException | None:
     """What awaiting ``stop`` raised, if it was cancelled or failed."""
     try:
         await stop()
-    except asyncio.CancelledError as exc:  # Re-raised once the rest are stopped.
+    except asyncio.CancelledError as exc:
         return exc
-    except Exception as exc:  # A bug; the rest must still stop.
+    except Exception as exc:
         return exc
     return None
 

@@ -74,7 +74,7 @@ class CheckRun:
         self._site = site
         self._show = show
         self.progress = StepProgress.of(step.name for step in steps)
-        self._announced = False  # Whether its start is published and its exit isn't.
+        self._announced = False
 
     @property
     def agent(self) -> RunningAgent | None:
@@ -116,7 +116,7 @@ class CheckRun:
             await self._cancel_running()
             await publish(Notice(message=wording.cancelled))
             raise
-        except TreeFailed as exc:  # Git couldn't make the checkout.
+        except TreeFailed as exc:
             message = f"{wording.name} couldn't run: {exc}"
             current_span().error(message, exc)
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))

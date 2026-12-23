@@ -52,7 +52,7 @@ class HabitatWaits:
     def __init__(self, parts: WaitParts) -> None:
         self._parts = parts
         self._wait: HabitatWait | None = None
-        self._noted: str | None = None  # The habitat's failure last noted, while paused.
+        self._noted_failure: str | None = None
         self.resume: Callable[[], Awaitable[None]] = _do_nothing
 
     @property
@@ -71,7 +71,7 @@ class HabitatWaits:
         """Take on ``wait``, the one the session opened saved, if any, in place of the one of
         the session left."""
         self._wait = wait
-        self._noted = None
+        self._noted_failure = None
 
     def has_wait(self, task_id: str) -> bool:
         """Whether task ``task_id`` waited for the habitat, so its rerun keeps its tree."""
@@ -94,7 +94,7 @@ class HabitatWaits:
             (None, None) if record is None else (record.slice_digest, record.proven_at)
         )
         wait = ask_habitat(self._wait, task_id, need.needs, digest, proven_at)
-        self._wait, self._noted = wait, None
+        self._wait, self._noted_failure = wait, None
         await self._parts.changed()
         if wait.asks == 1:
             await self._parts.ask_builder(word_builder_need(task_id, need))
@@ -145,7 +145,7 @@ class HabitatWaits:
         """Note the habitat's failure, as ``record`` has it, while ``wait`` is paused, unless
         it's noted already."""
         failure = find_failure(wait, record)
-        if failure is None or failure == self._noted:
+        if failure is None or failure == self._noted_failure:
             return
-        self._noted = failure
+        self._noted_failure = failure
         self._parts.post(Notice(message=word_broken_wait(failure)))

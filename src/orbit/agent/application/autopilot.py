@@ -165,10 +165,10 @@ class Autopilot:
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
-        self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
-        self._carried = CarriedTurns()  # The cut-off turns carried on, and if their wait runs.
-        self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
-        self._saving = Background(PLANNER, parts.post)  # Saves the goal an idle decision changed.
+        self._carry_on_wait = Background(PLANNER, parts.post)
+        self._carried = CarriedTurns()
+        self._goal = Goal()
+        self._goal_saving = Background(PLANNER, parts.post)
 
     async def turn_ended(self, turn: EndedTurn) -> None:
         """Act on ``turn``, which just ended, as the auto depth says; another role's turn
@@ -279,7 +279,7 @@ class Autopilot:
     def drop(self) -> None:
         """Drop the wait, the drafts and summary remembered and the goal, as the session is
         left."""
-        self._wait.cancel()
+        self._carry_on_wait.cancel()
         self._carried = drop_carried(self._carried)
         self._goal = Goal()
 
@@ -289,8 +289,8 @@ class Autopilot:
         starting neither from then on: the session's final save holds the goal."""
         self._carried = cancel_carried(self._carried)
         self._goal = hold_goal(self._goal)
-        await self._wait.close()
-        await self._saving.close()
+        await self._carry_on_wait.close()
+        await self._goal_saving.close()
 
     @property
     def state(self) -> AutoState:
@@ -316,7 +316,7 @@ class Autopilot:
         decision = decide_idle(self._goal, self._parts.board.tasks, self._carried, carrying_on)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
-            self._saving.start(self._save())
+            self._goal_saving.start(self._save())
 
     async def _save(self) -> None:
         """Save the session, with the goal as it is when the save runs."""
@@ -343,16 +343,16 @@ class Autopilot:
         """Cancel the wait; returns whether it hadn't ended."""
         stage = self._carried.stage
         self._carried = cancel_carried(self._carried)
-        self._wait.cancel()
+        self._carry_on_wait.cancel()
         return stage == "waiting"
 
     async def _wait_out(self, stop: RuntimeStop, error: str) -> None:
         """Say when the planner carries on the turn ``stop``, with ``error``, cut off, and have
         it carry on then, in place of any wait before."""
-        await self._wait.stop()
+        await self._carry_on_wait.stop()
         at = self._resume_time(stop, error)
         await self._parts.post(Notice(message=word_waiting(stop, at)))
-        started = self._wait.start(self._carry_on_at(at, carry_on_note(stop)))
+        started = self._carry_on_wait.start(self._carry_on_at(at, carry_on_note(stop)))
         self._carried = (wait_carried if started else cancel_carried)(self._carried)
 
     def _resume_time(self, stop: RuntimeStop, error: str) -> datetime:

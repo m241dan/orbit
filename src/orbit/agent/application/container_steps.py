@@ -154,7 +154,7 @@ class StepImages:
         refused."""
         if not isinstance(image, DigestSteps):
             return nullcontext()
-        assert self._site is not None  # Only a site's images have digests.
+        assert self._site is not None
         return self._site.run.held.hold(image.digest)
 
     def make_run_env(self) -> RunEnv:
@@ -178,7 +178,7 @@ class StepImages:
             case StepsRefused(message=message):
                 return _refuse_steps(message)
             case DigestSteps():
-                assert self._site is not None  # Only a site's images have digests.
+                assert self._site is not None
                 run_env = self.make_run_env() if env is None else env
                 return _run_from_digest(self._site, image, mode, run_env, run_step)
             case unexpected:
@@ -193,7 +193,7 @@ class StepImages:
         :data:`NO_CHECKOUT`."""
         if not isinstance(image, DigestSteps):
             return nullcontext(NO_CHECKOUT)
-        assert self._site is not None  # Only a site's images have digests.
+        assert self._site is not None
         site = self._site
         return enter_fresh_checkout(site.checkouts, site.workspace_id, commit, name)
 

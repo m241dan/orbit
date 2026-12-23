@@ -50,8 +50,7 @@ class ConversationSeats:
         lanes = SeatLanes(events.put_nowait, self._advance)
         parts = SeatParts(desk, tasks, events, hooks, lanes, consultations.ask)
         self._seats = {name: PlannerSeat(parts, name) for name in names}
-        # The conversations opened of roles without a seat.
-        self._kept: dict[str, SavedConversation] = {}
+        self._seatless_conversations: dict[str, SavedConversation] = {}
 
     def _roles(self) -> Mapping[str, Role]:
         """The session's roles, as they are now."""
@@ -84,7 +83,7 @@ class ConversationSeats:
         if seat is not None:
             return seat
         found = self._desk.agents.roles.get(role)
-        if found is not None and found.conversation:  # Only a disabled one has no seat.
+        if found is not None and found.conversation:
             raise Refused(NOT_CONFIGURED, disabled_note(role))
         raise unknown(problem, listing, self.names)
 
@@ -122,7 +121,7 @@ class ConversationSeats:
         """Each role's conversation, by role, with the runtime it ran on, to save: those of the
         roles with a seat that have one, then those kept of roles without a seat."""
         held = {name: seat.conversation for name, seat in self._seats.items()}
-        return {name: c for name, c in held.items() if c is not None} | self._kept
+        return {name: c for name, c in held.items() if c is not None} | self._seatless_conversations
 
     @property
     def consultations(self) -> tuple[SavedConsultation, ...]:
@@ -198,7 +197,9 @@ class ConversationSeats:
         for name, seat in self._seats.items():
             seat.drop_waiting()
             seat.replace(conversations.get(name), notes if name == PLANNER else NO_PLANNER_NOTES)
-        self._kept = {name: c for name, c in conversations.items() if name not in self._seats}
+        self._seatless_conversations = {
+            name: c for name, c in conversations.items() if name not in self._seats
+        }
 
     async def close_retired(self) -> None:
         """Close each role's retired conversations, every role's even if one fails, as

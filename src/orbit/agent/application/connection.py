@@ -109,7 +109,6 @@ class Connections:
     @property
     def welcomed(self) -> int:
         """How many connections here had a ``Hello`` welcomed."""
-        # Copied first, as the gauges read this from another thread while the set may change.
         return sum(c.handshake.welcomed for c in tuple(self._open))
 
     def watching(self, stream: str) -> list[SessionConnection]:
@@ -277,9 +276,9 @@ class SessionConnection:
         self._queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(QUEUE_LIMIT)
         self._dropped: ConnectionDropped | None = None
         self._ended = False
-        self.attached: SessionRef | None = None  # None while it views the open session.
-        self.workspace: str | None = None  # The id of the workspace attached to, once it is.
-        self.streams: frozenset[str] = frozenset()  # The optional streams it watches.
+        self.attached: SessionRef | None = None
+        self.workspace: str | None = None
+        self.streams: frozenset[str] = frozenset()
         self.trace: Span = NoSpan("connection")
         self._place.connections.add(self)
 

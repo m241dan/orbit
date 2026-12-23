@@ -23,13 +23,13 @@ class BootstrapSlices:
         self._runtime = runtime
         self._tools_image = tools_image
         self._labels = labels
-        self._slices: dict[str, str] = {}  # Bootstrap image -> its slice's id.
+        self._slice_by_image: dict[str, str] = {}
         self._building = asyncio.Lock()
 
     @property
     def known(self) -> frozenset[str]:
         """The ids of the slices built so far, each remembered for the process's life."""
-        return frozenset(self._slices.values())
+        return frozenset(self._slice_by_image.values())
 
     async def find_slice(self, image: str) -> str:
         """The id of the slice added onto the bootstrap ``image``, built unless it was before.
@@ -38,11 +38,11 @@ class BootstrapSlices:
         or fails, remembering nothing, so the next ask builds it again.
         """
         async with self._building:
-            known = self._slices.get(image)
+            known = self._slice_by_image.get(image)
             if known is not None:
                 return known
             built = await self._runtime.add_slice(
                 image, self._tools_image, self._labels, _drop_line
             )
-            self._slices[image] = built
+            self._slice_by_image[image] = built
             return built

@@ -54,9 +54,9 @@ class ControlStream:
         self._everywhere = everywhere
         self._ledger = ledger
         self._clock = clock
-        self._agents: dict[tuple[str, str], AgentRef] = {}  # By workspace id and agent id.
-        self._changes = 0  # How often the totals changed, so a read can tell it missed one.
-        self._stale = False  # Whether the totals changed since they were last read.
+        self._agents: dict[tuple[str, str], AgentRef] = {}
+        self._change_count = 0
+        self._stale = False
         self._reader = Background("usage totals", events.put)
 
     async def watch(self, connection: SessionConnection, streams: Sequence[str]) -> None:
@@ -67,12 +67,12 @@ class ControlStream:
         if CONTROL_PLANE_STREAM not in streams or CONTROL_PLANE_STREAM in connection.streams:
             connection.streams = frozenset(streams)
             return
-        changes = self._changes
+        changes = self._change_count
         totals = await self._totals()
         connection.streams = frozenset(streams)
         connection.tell(self._stamp(self._agents_changed()))
         connection.tell(self._stamp(totals))
-        if self._changes != changes:  # A change during the read may be missing from it.
+        if self._change_count != changes:
             self._refresh()
 
     @property
@@ -104,7 +104,7 @@ class ControlStream:
     def totals_changed(self) -> None:
         """Note that the usage totals changed, as when a turn's row is written or a workspace's
         are deleted, telling the watchers, if any, the totals read afresh."""
-        self._changes += 1
+        self._change_count += 1
         if self._watchers():
             self._refresh()
 
@@ -116,7 +116,6 @@ class ControlStream:
         """Read the usage totals afresh in the background and tell the watchers, once the read
         under way, if any, is told."""
         self._stale = True
-        # A read under way reads again once it's told.
         self._reader.start(self._send_totals())
 
     async def _send_totals(self) -> None:

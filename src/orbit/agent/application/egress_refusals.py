@@ -30,7 +30,7 @@ class RunAddresses:
 
     def __init__(self) -> None:
         self._labels: dict[str, Mapping[str, str]] = {}
-        self._addresses: dict[str, str] = {}  # Each container's address, by its id.
+        self._address_by_container: dict[str, str] = {}
 
     def note(self, started: StartedContainer, labels: Mapping[str, str]) -> None:
         """Note the container ``started``, labelled ``labels``, at its address, if it has one,
@@ -38,11 +38,11 @@ class RunAddresses:
         if started.address is None:
             return
         self._labels[started.address] = dict(labels)
-        self._addresses[started.container_id] = started.address
+        self._address_by_container[started.container_id] = started.address
 
     def forget(self, container_id: str) -> None:
         """Forget the container ``container_id``, if it was noted."""
-        address = self._addresses.pop(container_id, None)
+        address = self._address_by_container.pop(container_id, None)
         if address is not None:
             self._labels.pop(address, None)
 
@@ -50,7 +50,7 @@ class RunAddresses:
         """Forget every container noted carrying every one of ``labels``."""
         gone = [
             container_id
-            for container_id, address in self._addresses.items()
+            for container_id, address in self._address_by_container.items()
             if labels.items() <= self._labels[address].items()
         ]
         for container_id in gone:
@@ -67,12 +67,12 @@ class AddressingRuntime:
 
     def __init__(self, runtime: HabitatRuntime, addresses: RunAddresses) -> None:
         self._runtime = runtime
-        self._addresses = addresses
+        self._address_by_container = addresses
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec``, as the runtime does, noting its address."""
         started = await self._runtime.start(spec)
-        self._addresses.note(started, spec.labels)
+        self._address_by_container.note(started, spec.labels)
         return started
 
     async def start_pod(
@@ -99,7 +99,7 @@ class AddressingRuntime:
 
     async def stop(self, container_id: str) -> None:
         """Remove ``container_id``, as the runtime does, forgetting its address."""
-        self._addresses.forget(container_id)
+        self._address_by_container.forget(container_id)
         await self._runtime.stop(container_id)
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
@@ -109,7 +109,7 @@ class AddressingRuntime:
     async def prune(self, labels: Mapping[str, str]) -> None:
         """Remove the containers carrying every one of ``labels``, as the runtime does,
         forgetting their addresses."""
-        self._addresses.forget_labelled(labels)
+        self._address_by_container.forget_labelled(labels)
         await self._runtime.prune(labels)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
