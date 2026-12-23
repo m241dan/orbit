@@ -23,11 +23,11 @@ from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.mounts import AGENT_HOME, AGENT_IDENTITY, choose_state_binds
-from orbit.agent.domain.run_images import BootstrapRun, HabitatNotReady, choose_run_start
+from orbit.agent.domain.run_images import BootstrapRun, RefusedRun, choose_run_start
 from orbit.agent.domain.run_proxy import build_turn_env
 from orbit.agent.domain.turn_specs import TurnFacts, TurnSpecParts, build_turn_spec
 from orbit.protocol import AgentContainer
-from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from orbit.protocol.habitats import word_work_refusal
 
 
 class TurnRefused(Exception):
@@ -128,8 +128,8 @@ async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:
     """The image ``turn`` starts from, as :func:`choose_run_start` says, the bootstrap slice
     built if it's that. Raises :class:`TurnRefused` when the run is refused."""
     start = choose_run_start(turn.launch.agent.role, turn.record)
-    if isinstance(start, HabitatNotReady):
-        raise TurnRefused(word_work_refusal(HABITAT_NOT_READY))
+    if isinstance(start, RefusedRun):
+        raise TurnRefused(word_work_refusal(start.reason))
     if isinstance(start, BootstrapRun):
         return await containers.slices.find_slice(containers.bootstrap_image)
     return start

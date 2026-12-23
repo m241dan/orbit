@@ -22,7 +22,6 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.step_images import NOT_A_REPOSITORY_MESSAGE
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -45,6 +44,7 @@ from orbit.protocol import (
     StepStatus,
     VerificationChanged,
 )
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import SpanName
 from tests.agent_fakes import FakeTree, Steps, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts
@@ -393,8 +393,10 @@ async def test_a_refused_run_makes_no_tree_or_checkout_and_fails_its_first_step(
     await runs.ended()
 
     assert (tree.copied, runs.checkouts.made, steps.runs) == ([], [], [])
-    assert runs.finished == [SetOutcome("slow", "base", (MUTATION.name, NOT_A_REPOSITORY_MESSAGE))]
-    assert runs.runs.panel == shown("failed", "pending", output=NOT_A_REPOSITORY_MESSAGE)
+    assert runs.finished == [
+        SetOutcome("slow", "base", (MUTATION.name, word_work_refusal(NOT_A_REPOSITORY)))
+    ]
+    assert runs.runs.panel == shown("failed", "pending", output=word_work_refusal(NOT_A_REPOSITORY))
 
 
 async def test_a_set_there_is_no_run_of_runs_nothing() -> None:

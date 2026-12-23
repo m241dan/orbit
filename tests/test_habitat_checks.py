@@ -30,9 +30,10 @@ from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
 from orbit.agent.domain.runtimes import CLAUDE
-from orbit.agent.domain.step_images import NOT_READY_MESSAGE, DigestSteps
+from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
@@ -252,8 +253,8 @@ async def test_checks_are_refused_while_the_habitat_was_never_proven() -> None:
     checked = await check(runs_lint, FRESH)
 
     run_check, claim = checked.replies
-    assert NOT_READY_MESSAGE in run_check.text
-    assert NOT_READY_MESSAGE in claim.text
+    assert word_work_refusal(HABITAT_NOT_READY) in run_check.text
+    assert word_work_refusal(HABITAT_NOT_READY) in claim.text
     assert (checked.steps.runs, checked.runtime.started) == ([], [])
 
 

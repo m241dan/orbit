@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals, and habitat-not-ready, the refusal of work before a habitat is proven.
+description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals, and habitat_not_ready, the refusal of work before a habitat is proven.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
@@ -114,8 +114,8 @@ refused while the repository's habitat has no proven slice (see
 | `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks that is neither a review's nor one that runs checks (`is_exempt_trigger`), or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
 | `not_configured` | `Orbit runs agents only in git repositories; run git init here.` | The same commands, the planner's and the habitat builder's work included, in a workspace that isn't a git repository, which habitats can't work from a mirror of. Orbit refuses to serve such a workspace as it's added (see [Adding a workspace by its path](workspaces.md#adding-a-workspace-by-its-path)), so only a host built without a tree, as tests build one, answers so. |
 
-The reasons are `HABITAT_NOT_READY` (`habitat-not-ready`) and `NOT_A_REPOSITORY`
-(`not-a-repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
+The reasons are `HABITAT_NOT_READY` (`habitat_not_ready`) and `NOT_A_REPOSITORY`
+(`not_a_repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
 and coded by `find_work_refusal_code` there; the backend's `find_work_refusal` and `refuse_work`,
 in `orbit.agent.domain.run_images`, use them, and a verification step that can't run for want of
 a proven habitat, or in a host without a tree, fails with the same words. `find_work_refusal` is the

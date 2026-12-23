@@ -13,7 +13,6 @@ from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.step_images import NOT_READY_MESSAGE
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     StepFailed,
@@ -23,6 +22,7 @@ from orbit.agent.domain.verification import (
     describe_retry,
 )
 from orbit.protocol import Event, Notice
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.habitat_fakes import SLICE_ID, FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_hosts import MIRROR, built, opening, proven_store, tree_tracking
 from tests.habitat_path import prove_habitat
@@ -86,7 +86,7 @@ async def test_a_failed_setup_says_what_it_printed_trimmed() -> None:
 
 async def test_a_setup_is_refused_while_the_habitat_was_never_proven() -> None:
     trees = Trees(record=None)
-    assert await trees.runners.tree(SETUP, TREE) == NOT_READY_MESSAGE
+    assert await trees.runners.tree(SETUP, TREE) == word_work_refusal(HABITAT_NOT_READY)
     assert trees.runtime.started == []
 
 

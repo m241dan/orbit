@@ -13,7 +13,6 @@ from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
-    NOT_READY_MESSAGE,
     REFUSED_ENVIRONMENT,
     DigestSteps,
     StepsRefused,
@@ -22,17 +21,20 @@ from orbit.agent.domain.step_images import (
     choose_step_image,
     find_environment,
 )
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
 FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 """A habitat never built."""
 
 
 def test_steps_are_refused_without_a_habitat_record() -> None:
-    assert choose_step_image(None) == StepsRefused(NOT_READY_MESSAGE)
+    assert choose_step_image(None) == StepsRefused(word_work_refusal(HABITAT_NOT_READY))
 
 
 def test_steps_are_refused_while_the_habitat_was_never_proven() -> None:
-    assert choose_step_image(replace(FRESH, state="building")) == StepsRefused(NOT_READY_MESSAGE)
+    assert choose_step_image(replace(FRESH, state="building")) == StepsRefused(
+        word_work_refusal(HABITAT_NOT_READY)
+    )
 
 
 def test_steps_run_from_the_proven_slice_digest() -> None:
@@ -50,7 +52,7 @@ def test_steps_run_from_the_last_proven_digest_while_the_habitat_is_rebuilt() ->
 def test_each_image_has_its_own_environment() -> None:
     assert [
         find_environment(DigestSteps("sha256:a")),
-        find_environment(StepsRefused(NOT_READY_MESSAGE)),
+        find_environment(StepsRefused(word_work_refusal(HABITAT_NOT_READY))),
     ] == ["digest:sha256:a", REFUSED_ENVIRONMENT]
 
 
@@ -84,7 +86,7 @@ def test_steps_from_a_digest_gain_the_binds_added_after_their_own() -> None:
 
 
 def test_steps_refused_or_given_no_binds_are_left_as_they_are() -> None:
-    refused = StepsRefused(NOT_READY_MESSAGE)
+    refused = StepsRefused(word_work_refusal(HABITAT_NOT_READY))
     assert add_step_binds(refused, (CONTRACT_BIND,)) == refused
     assert add_step_binds(DigestSteps("sha256:a"), ()) == DigestSteps("sha256:a")
 

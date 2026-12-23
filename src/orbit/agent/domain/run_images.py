@@ -25,18 +25,14 @@ EXEMPT_ROLES = frozenset({PLANNER, HABITAT_BUILDER})
 """The roles whose work starts before their repository's habitat is proven."""
 
 
-@dataclass(frozen=True)
-class HabitatNotReady:
-    """A role's run that can't start, as its repository has no proven habitat yet."""
-
-
-def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> HabitatNotReady | None:
+def check_habitat_ready(role: str | None, record: HabitatRecord | None) -> WorkRefusal | None:
     """Why work of ``role``, or of any role but the :data:`EXEMPT_ROLES` when none is named,
-    can't start with the habitat ``record`` keeps, ``None`` if none is detected yet: it has no
-    slice proven, while rebuilt or stale even; none if it can."""
+    can't start with the habitat ``record`` keeps, ``None`` if none is detected yet:
+    :data:`~orbit.protocol.habitats.HABITAT_NOT_READY` when it has no slice proven, while rebuilt
+    or stale even; none if it can."""
     if role in EXEMPT_ROLES or find_proven_slice(record) is not None:
         return None
-    return HabitatNotReady()
+    return HABITAT_NOT_READY
 
 
 WorkspaceKind = Literal["repository", "directory"]
@@ -75,9 +71,9 @@ def _find_repository_refusal(
     """Why work of ``role`` is refused in a repository whose first habitat detection is at
     ``phase`` and whose habitat ``record`` keeps: never until the detection starts; else as
     :func:`check_habitat_ready` says."""
-    if phase is DetectionPhase.NOT_STARTED or check_habitat_ready(role, record) is None:
+    if phase is DetectionPhase.NOT_STARTED:
         return None
-    return HABITAT_NOT_READY
+    return check_habitat_ready(role, record)
 
 
 def is_exempt_trigger(name: str, trigger: Trigger | None) -> bool:
@@ -94,9 +90,14 @@ class BootstrapRun:
     """A role's run that starts from the bootstrap slice."""
 
 
-def choose_run_start(
-    role: str, record: HabitatRecord | None
-) -> str | BootstrapRun | HabitatNotReady:
+@dataclass(frozen=True)
+class RefusedRun:
+    """A role's run that can't start, for ``reason``."""
+
+    reason: WorkRefusal
+
+
+def choose_run_start(role: str, record: HabitatRecord | None) -> str | BootstrapRun | RefusedRun:
     """What a run of ``role`` starts from with the habitat ``record`` keeps, ``None`` if none is
     detected yet: the bootstrap slice for the habitat builder; else the slice the habitat was last
     proven on, while rebuilt or stale even; else the bootstrap slice for the planner, and for any
@@ -106,7 +107,8 @@ def choose_run_start(
     proven_slice = find_proven_slice(record)
     if proven_slice is not None:
         return proven_slice
-    return check_habitat_ready(role, record) or BootstrapRun()
+    reason = check_habitat_ready(role, record)
+    return BootstrapRun() if reason is None else RefusedRun(reason)
 
 
 def choose_kept_images(

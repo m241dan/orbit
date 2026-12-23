@@ -10,7 +10,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.run_images import (
     BootstrapRun,
     DetectionPhase,
-    HabitatNotReady,
+    RefusedRun,
     WorkspaceKind,
     check_habitat_ready,
     check_role_work,
@@ -51,7 +51,7 @@ def test_the_exempt_roles_are_ready_without_a_proven_habitat(role: str) -> None:
 
 
 def test_any_role_but_the_exempt_ones_waits_for_a_proven_habitat() -> None:
-    assert check_habitat_ready(None, NONE) == HabitatNotReady()
+    assert check_habitat_ready(None, NONE) == HABITAT_NOT_READY
 
 
 def test_any_role_is_ready_once_the_habitat_has_a_proven_slice() -> None:
@@ -183,18 +183,18 @@ def test_a_trigger_is_exempt_only_queuing_the_exempt_roles_without_checks_or_a_r
         (PLANNER, None, BootstrapRun()),
         (PLANNER, PROVEN, DIGEST),
         (PLANNER, BROKEN, DIGEST),
-        (CODER, NONE, HabitatNotReady()),
-        (CODER, None, HabitatNotReady()),
-        (CODER, replace(NONE, state="building"), HabitatNotReady()),
+        (CODER, NONE, RefusedRun(HABITAT_NOT_READY)),
+        (CODER, None, RefusedRun(HABITAT_NOT_READY)),
+        (CODER, replace(NONE, state="building"), RefusedRun(HABITAT_NOT_READY)),
         (CODER, PROVEN, DIGEST),
         (CODER, STALE, DIGEST),
         (CODER, BROKEN, DIGEST),
         (CODER, replace(PROVEN, state="building"), DIGEST),
-        (REVIEWER, NONE, HabitatNotReady()),
+        (REVIEWER, NONE, RefusedRun(HABITAT_NOT_READY)),
     ],
 )
 def test_each_role_starts_from_the_bootstrap_slice_or_the_slice_its_habitat_allows(
-    role: str, record: HabitatRecord | None, start: str | BootstrapRun | HabitatNotReady
+    role: str, record: HabitatRecord | None, start: str | BootstrapRun | RefusedRun
 ) -> None:
     assert choose_run_start(role, record) == start
 
@@ -257,6 +257,6 @@ def test_image_removal_keeps_the_digests_runs_hold(
 def test_a_roles_work_is_refused_exactly_when_its_steps_are(
     record: HabitatRecord | None,
 ) -> None:
-    assert isinstance(choose_run_start(CODER, record), HabitatNotReady) == isinstance(
+    assert isinstance(choose_run_start(CODER, record), RefusedRun) == isinstance(
         choose_step_image(record), StepsRefused
     )

@@ -24,7 +24,7 @@
   recorded, failures, progress, and how it does the job the startup check once did.
 - [The bootstrap image and work before a proven habitat](bootstrap.md): the `bootstrap` stage
   the planner and the habitat builder run in before a habitat is proven, `choose_run_start`, and
-  the `habitat-not-ready` refusal of other roles' work, whose queued tasks wait instead.
+  the `habitat_not_ready` refusal of other roles' work, whose queued tasks wait instead.
 - [How a turn runs in a container](runs.md): every agent turn in a fresh container of its own,
   from its role's run image, as the mapped user, with its checkout, its
   runtime's state and its home files, on the run network, reaching orbit through the gateway

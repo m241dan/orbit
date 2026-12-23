@@ -27,7 +27,6 @@ from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.step_images import (
-    NOT_A_REPOSITORY_MESSAGE,
     DigestSteps,
     StepImage,
     StepsRefused,
@@ -35,6 +34,7 @@ from orbit.agent.domain.step_images import (
     choose_step_image,
 )
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
+from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 
 NO_CHECKOUT = "/no-checkout"
 """The root a run whose steps are refused is given: no checkout is made for it, as a refused step
@@ -129,7 +129,7 @@ class StepImages:
     def choose_image(self) -> StepImage:
         """Where steps run now, as the habitat stands."""
         if self._site is None:
-            return StepsRefused(NOT_A_REPOSITORY_MESSAGE)
+            return StepsRefused(word_work_refusal(NOT_A_REPOSITORY))
         return choose_step_image(self._site.record())
 
     @property

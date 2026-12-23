@@ -68,13 +68,13 @@ def find_confirm_refusal_code(reason: ConfirmRefusal) -> str:
     return _CONFIRM_CODES[reason]
 
 
-WorkRefusal = Literal["habitat-not-ready", "not-a-repository"]
+WorkRefusal = Literal["habitat_not_ready", "not_a_repository"]
 """Why a command that would start a role's work is refused for the habitat: the repository has
 no proven habitat yet, or the workspace isn't a git repository, which habitats work from a mirror
 of."""
 
-HABITAT_NOT_READY: Final = "habitat-not-ready"
-NOT_A_REPOSITORY: Final = "not-a-repository"
+HABITAT_NOT_READY: Final = "habitat_not_ready"
+NOT_A_REPOSITORY: Final = "not_a_repository"
 """The reasons a command that would start a role's work is refused for the habitat."""
 
 _WORK_WORDS: dict[WorkRefusal, str] = {

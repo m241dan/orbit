@@ -43,7 +43,7 @@ Those form a batch at round 1 and carry on like any other review's (see
 [Batches and rounds](batches.md)). A disabled lens reviewer is left out, so with the
 `drift-reviewer` disabled a super review queues two tasks. `ctrl+g` fires the trigger by hand,
 queuing them straight away, and restarts the count; before the repository's habitat is proven,
-it's refused with `habitat-not-ready`, as a review's trigger is never exempt (see [Work refused before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)).
+it's refused with `habitat_not_ready`, as a review's trigger is never exempt (see [Work refused before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)).
 A project file that still overrides
 `roles.super-reviewer` is refused as it loads: `super-reviewer is now style-reviewer,
 drift-reviewer and scaling-reviewer.`

@@ -13,9 +13,9 @@ from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from orbit.agent.domain.step_images import NOT_READY_MESSAGE
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import TaskState
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.agent_fakes import agent_exited, checking, claims_done, events_until, run, sets_of
 from tests.habitat_fakes import CHECKOUTS, SLICE_ID, FakeBuildRuntime, PlacedSteps, StepRun
 from tests.habitat_hosts import LINT, MIRROR, ON, TESTS, built, opening
@@ -76,7 +76,7 @@ async def test_before_the_proof_a_sets_steps_fail_as_the_habitat_isnt_ready() ->
     steps.gate.set()
     await session.close()
 
-    assert any(NOT_READY_MESSAGE in str(event) for event in events)
+    assert any(word_work_refusal(HABITAT_NOT_READY) in str(event) for event in events)
     assert checked_runs(steps) == []
 
 

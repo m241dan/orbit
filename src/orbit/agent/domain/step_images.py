@@ -10,13 +10,6 @@ from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.protocol import habitats
 
-NOT_READY_MESSAGE = habitats.word_work_refusal(habitats.HABITAT_NOT_READY)
-"""What a step says when it can't run, as the repository has no proven habitat."""
-
-NOT_A_REPOSITORY_MESSAGE = habitats.word_work_refusal(habitats.NOT_A_REPOSITORY)
-"""What a step says when it can't run, as the workspace isn't a git repository, which habitats
-work from a mirror of."""
-
 REFUSED_ENVIRONMENT = "refused"
 """The environment of a refused step, in which nothing passes."""
 
@@ -47,7 +40,7 @@ def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefuse
     proven."""
     proven_slice = find_proven_slice(record)
     if proven_slice is None:
-        return StepsRefused(NOT_READY_MESSAGE)
+        return StepsRefused(habitats.word_work_refusal(habitats.HABITAT_NOT_READY))
     return DigestSteps(proven_slice)
 
 

@@ -139,7 +139,7 @@ image the test builds, whose `claude` is a stand-in (`tests/contained_claude.py`
 in a repository with a Dockerfile (from `docker.io/library/python:3.14-slim`, which it pulls) runs,
 is verified in a second container and lands, its file the test's user's; the stand-ins report what
 they see from inside their containers, the reviewer's read-only checkout included; and a repository
-without one answers its planner and refuses a coder's task with `habitat-not-ready`. Besides the
+without one answers its planner and refuses a coder's task with `habitat_not_ready`. Besides the
 variables above, it needs `ORBIT_TEST_UPSTREAM_HOST`, the name the test Podman's containers reach
 the test's process by, and skips without it. Orbit's check containers don't set it, as nothing
 reaches into them, so Orbit's own checks skip it; its

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The bootstrap image and work before a proven habitat
-description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_start, which picks what each role's run starts from; and the habitat-not-ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
+description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_start, which picks what each role's run starts from; and the habitat_not_ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
 covers:
   - deploy/Containerfile
   - src/orbit/agent/domain/run_images.py
@@ -44,24 +44,24 @@ starts from, given the habitat's record:
 | `planner` | a proven slice | that slice |
 | `planner` | none proven | `BootstrapRun`, the bootstrap slice |
 | any other | a proven slice, even `stale`, `broken` or `building` with one proven before | that slice |
-| any other | none proven | `HabitatNotReady` |
+| any other | none proven | `RefusedRun(HABITAT_NOT_READY)` |
 
 The bootstrap slice is the agent slice added onto `[habitats] bootstrap_image` from
 `tools_image`, with `HabitatRuntime.add_slice`. `BootstrapSlices`, in
 `orbit.agent.application.bootstrap_slices`, builds it the first time it's asked for and remembers
 it by image, one build at a time; a failed build is remembered as nothing, so the next ask builds
 it again. `choose_run_start` says what a run starts from without the slice's id: a digest,
-`BootstrapRun` or `HabitatNotReady`. `orbit.agent.application.turn_containers` asks
+`BootstrapRun` or a `RefusedRun` carrying its `WorkRefusal`. `orbit.agent.application.turn_containers` asks
 `BootstrapSlices` for the slice only when the rule says `BootstrapRun`, so it's built only when a
-run needs it, and refuses the turn with `habitat-not-ready`'s wording on `HabitatNotReady` (see
+run needs it, and refuses the turn with `word_work_refusal`'s wording of the reason on a `RefusedRun` (see
 [How a turn runs in a container](runs.md)).
 
 ## Work refused before a proven habitat
 
-While `check_habitat_ready` says the habitat has no proven slice (`none`, never
+While `check_habitat_ready` gives `HABITAT_NOT_READY`, as the habitat has no proven slice (`none`, never
 built, or no record detected yet), the work commands refuse what would start a role's work but
 the planner's and the habitat builder's (`EXEMPT_ROLES`), with `not_configured` and "This
-repository has no proven habitat yet; build one first." (reason `habitat-not-ready`, see
+repository has no proven habitat yet; build one first." (reason `habitat_not_ready`, see
 [Habitats on the wire](../protocol/habitats.md#work-before-a-proven-habitat)): `AddTask`,
 `AcceptTask` and `EditTask` for another role's task, `RunTasks`, `FireTrigger` for any trigger
 but one `is_exempt_trigger` allows (not a review's, running no checks and queuing only the exempt

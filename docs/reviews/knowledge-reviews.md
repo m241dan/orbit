@@ -96,7 +96,7 @@ disabled trigger, or one whose `knowledge-reviewer` is disabled, isn't offered, 
 refused as an unknown trigger; without reviews it's refused as not configured; and when git can't
 read the base commit the review is skipped, saying why (`Knowledge review skipped: …`). Firing it
 before the repository's habitat is proven is refused with
-`habitat-not-ready`, as a review's trigger is never exempt (see
+`habitat_not_ready`, as a review's trigger is never exempt (see
 [Work refused before a proven habitat](../habitats/bootstrap.md#work-refused-before-a-proven-habitat)). The key
 is labelled in the footer from the Catalog, and hidden while the trigger can't be fired (see
 [Commit-count triggers](../triggers/commits.md)).

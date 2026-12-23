@@ -24,7 +24,7 @@ one turn, from its agent's launch until its process exits; a conversation has on
    proven on, or, for the habitat builder always and for the planner before a habitat is proven,
    the bootstrap slice, which `BootstrapSlices` builds the first time it's asked for (see
    [The bootstrap image](bootstrap.md)). Any other role before a proven habitat is refused, and
-   the turn fails with `habitat-not-ready`'s wording, "This repository has no proven habitat yet;
+   the turn fails with `habitat_not_ready`'s wording, "This repository has no proven habitat yet;
    build one first.", starting nothing.
 2. **Mounts and state.** The turn's place, made from its role's workspace as
    [A run's mounts](mounts.md) says, gives its checkout's bind, the mirror read-only beside it,

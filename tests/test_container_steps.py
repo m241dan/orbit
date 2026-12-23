@@ -16,12 +16,11 @@ from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwor
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
-    NOT_A_REPOSITORY_MESSAGE,
-    NOT_READY_MESSAGE,
     DigestSteps,
     StepsRefused,
 )
 from orbit.agent.domain.verification import StepFailed, StepPassed, VerificationStep
+from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import Attributes, AttributeValue, NoSpan, SpanEventName, use_span
 from tests.habitat_fakes import (
     FakeBuildRuntime,
@@ -61,7 +60,7 @@ def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) 
 
 
 def test_steps_are_refused_without_a_site_as_outside_a_git_repository() -> None:
-    assert StepImages().choose_image() == StepsRefused(NOT_A_REPOSITORY_MESSAGE)
+    assert StepImages().choose_image() == StepsRefused(word_work_refusal(NOT_A_REPOSITORY))
 
 
 def test_steps_containers_are_limited_as_their_site_says_and_none_without_one() -> None:
@@ -73,7 +72,9 @@ def test_the_image_follows_the_habitat_record() -> None:
     runtime = FakeBuildRuntime()
 
     assert images_of(runtime).choose_image() == DigestSteps("sha256:a")
-    assert images_of(runtime, None).choose_image() == StepsRefused(NOT_READY_MESSAGE)
+    assert images_of(runtime, None).choose_image() == StepsRefused(
+        word_work_refusal(HABITAT_NOT_READY)
+    )
 
 
 async def test_each_step_runs_in_a_fresh_container_from_the_digest_stopped_once_it_ends() -> None:
@@ -179,9 +180,11 @@ async def test_a_step_cancelled_as_its_container_starts_stops_the_container_star
 
 async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
-    run = images_of(runtime, None).make_runner(steps, StepsRefused(NOT_READY_MESSAGE))
+    run = images_of(runtime, None).make_runner(
+        steps, StepsRefused(word_work_refusal(HABITAT_NOT_READY))
+    )
 
-    assert await run(LINT, CHECKOUT) == StepFailed(NOT_READY_MESSAGE)
+    assert await run(LINT, CHECKOUT) == StepFailed(word_work_refusal(HABITAT_NOT_READY))
     assert (steps.runs, runtime.started) == ([], [])
 
 

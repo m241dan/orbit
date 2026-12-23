@@ -1,8 +1,8 @@
 """Work refused, or left waiting, before a repository's habitat is proven: the commands that
 would start a role's work but the planner's and the habitat builder's are refused with
-``habitat-not-ready`` until the habitat has a proven slice, and the tasks orbit queues itself
+``habitat_not_ready`` until the habitat has a proven slice, and the tasks orbit queues itself
 wait; in a plain directory, which has no habitat checkouts, every role's work and every step is
-refused with ``not-a-repository``."""
+refused with ``not_a_repository``."""
 
 from dataclasses import replace
 from typing import Any
