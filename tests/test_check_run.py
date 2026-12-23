@@ -174,7 +174,7 @@ async def test_a_run_holds_one_check_slot_from_its_setup_to_its_last_step() -> N
     taken: list[tuple[int, bool]] = []
 
     async def watch(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
-        if not waiting:  # Another run asks for the slot as the setup runs.
+        if not waiting:
             waiting.append(asyncio.create_task(slots.acquire("other", "s")))
             await eventually(lambda: slots.waiting == 1)
         taken.append((slots.taken, waiting[0].done()))
@@ -183,7 +183,6 @@ async def test_a_run_holds_one_check_slot_from_its_setup_to_its_last_step() -> N
     run = Run(watch, slots)
     await run.verify(SETUP)
 
-    # The other run never got in between the setup and the steps.
     assert steps.runs == ["setup", "Lint", "Tests"]
     assert taken == [(1, False)] * 3
     assert await waiting[0]

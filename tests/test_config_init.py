@@ -179,9 +179,6 @@ def test_update_adds_a_roles_other_fields_after_its_line_and_the_other_tables_at
 ) -> None:
     path = write(tmp_path, CODER_OPUS)
     update(tmp_path)
-    # The reference's blocks: its header, the limits, the example step, setup and habitat, the line
-    # introducing the roles, a block per role, the line introducing the triggers, a block per
-    # trigger, then the example of skills and a block per later-version setting.
     _, limits, *rest = render_reference().removesuffix("\n").split("\n\n")
     roles_line = block_starting(rest, "# The roles agents work in")
     triggers_line = block_starting(rest, "# The triggers that turn events")
@@ -214,9 +211,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
             keys={
                 "": LIMIT_KEYS,
                 "[roles.coder]": tuple(
-                    key
-                    for key in Role.model_fields
-                    if key not in {"model", "depth", *ROLE_TABLES}  # depth is the planner's.
+                    key for key in Role.model_fields if key not in {"model", "depth", *ROLE_TABLES}
                 ),
             },
             tables=(
@@ -485,8 +480,6 @@ def test_roles_raise_when_they_cant_read_the_file(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         add(tmp_path)
 
-
-# Copying orbit's skills
 
 SKILLS = ".orbit/skills"
 

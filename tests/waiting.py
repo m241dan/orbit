@@ -65,3 +65,8 @@ def block_for(seconds: float, *, why: str) -> None:
     """Block the thread for ``seconds``, for a test that can't wait on a condition; ``why`` says
     why, for the reader and the contract that asks for it."""
     time.sleep(seconds)
+
+
+async def take_a_while() -> None:
+    """Let other tasks run once, as a fake's real counterpart does while it waits on I/O."""
+    await asyncio.sleep(0)

@@ -85,11 +85,17 @@ async def serving(
         yield url
 
 
+UNREAD_EVENTS_UNBOUNDED_SO_CLOSE_IS_READ = None
+
+
 def frontend(url: str, token: str | None = TOKEN) -> connect:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    # With no limit on the events it holds unread: at its limit it stops reading, the server's
-    # close with them, and its own close then waits ten seconds for nothing.
-    return connect(url, additional_headers=headers, max_size=None, max_queue=None)
+    return connect(
+        url,
+        additional_headers=headers,
+        max_size=None,
+        max_queue=UNREAD_EVENTS_UNBOUNDED_SO_CLOSE_IS_READ,
+    )
 
 
 async def say(websocket: ClientConnection, command_id: str, command: Command) -> None:
@@ -135,7 +141,6 @@ async def test_a_frontend_with_the_token_is_welcomed_with_the_catalog_and_snapsh
     async with serving() as url, frontend(url) as websocket:
         assert url.startswith("ws://127.0.0.1:") and not url.endswith(":0/")
         events = await hello(websocket)
-        # The notice says there are no verification steps.
         assert [type(e) for e in events] == [Welcome, Catalog, Snapshot, Notice, CommandAccepted]
 
 
@@ -189,7 +194,7 @@ async def test_every_frontend_sees_a_change_one_of_them_makes() -> None:
         await say(first, "add", AddTask(task=TASK))
         for websocket in (first, second):
             events = await until(websocket, CommandAccepted)
-            shown = (SessionStateChanged, HabitatChanged)  # Either may come along.
+            shown = (SessionStateChanged, HabitatChanged)
             changes = [type(e) for e in events if not isinstance(e, shown)]
             assert changes == [TasksChanged, CommandAccepted]
 
@@ -483,7 +488,6 @@ async def test_a_frontend_gone_as_an_event_is_sent_ends_its_connection_unclosed(
     assert not connection.listening and vanished.closes == 0
     await session.close()
     span.end()
-    # Gone without a close frame; the disconnect read after it is no second close.
     [ended] = traced.spans(SpanName.CONNECTION)
     assert [(event.name, dict(event.attributes or {})) for event in ended.events][1:] == [
         ("close", {"code": 1006, "reason": ""})
@@ -594,7 +598,6 @@ async def test_a_websocket_accepted_as_the_server_stops_is_closed_unconnected() 
     assert accepting.closed == [(GOING_AWAY, close_reason(SHUTTING_DOWN))]
     assert counted.connections == 0
     await counted.session.close()
-    # Its WebSocket, from an address it can't tell, was accepted, so it's traced till closed.
     [span] = traced.spans(SpanName.CONNECTION)
     assert not span.attributes
     close = {"code": GOING_AWAY, "reason": close_reason(SHUTTING_DOWN)}

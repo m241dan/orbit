@@ -409,7 +409,7 @@ async def test_a_batch_finishing_running_again_and_finishing_again_is_told_finis
     await running.until(lambda batch: batch.repos[0].state == "running")
     await running.end_auto("one", "phase_cap")
     await running.until(lambda batch: batch.state == "finished")
-    await eventually_awaited(lambda: _idle(running.host("one")))  # The first stage's turn over.
+    await eventually_awaited(lambda: _idle(running.host("one")))
     await running.end_auto("one")
     await running.until(lambda batch: batch.repos[0].state == "running")
     await running.end_auto("one")
@@ -967,7 +967,6 @@ async def test_a_repository_freed_as_its_failed_start_ends_is_started_by_that_en
     await running.until(lambda batch: batch.repos[0].state == "waiting")
 
     def release() -> None:
-        # Woken before the start's job ends, the runner looks at its unsaved free in flight.
         store.save_fails = None
         running.runner.wake()
 
@@ -1096,7 +1095,7 @@ async def test_a_batch_deleted_while_its_kept_endings_are_saved_leaves_the_runne
     await quiet_within(0.5)
     store.gate.set()
     deleted = await asyncio.wait_for(deleting, 5)
-    taken(running.watcher)  # The batches as they were, then none left.
+    taken(running.watcher)
     await running.start(spec("/src/two").model_copy(update={"name": "other"}))
     other = await running.until(lambda batch: states(batch) == ["running"], "other")
     await running.close()

@@ -92,7 +92,7 @@ def messages(kind: type[Notice] | type[ErrorOccurred], events: list[Event]) -> l
 async def opened(session: WorkspaceHost, command: ActivateSession | NewSession) -> list[Event]:
     """The events from sending ``command`` until its session is opened, and its notes."""
     await send(session, command)
-    return await until_marked(session)  # Marks the end of the notes that follow.
+    return await until_marked(session)
 
 
 START_DRAFT = "start-draft"

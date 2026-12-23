@@ -182,7 +182,7 @@ async def test_replies_wait_for_the_askers_turn_and_a_users_message_then_come_to
     launcher.planner_replies = ["Asking.", "X is 3", "Y is 4", "Sure.", "Thanks."]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     events = await events_until(session, answered(2))
-    assert len(launcher.launches) == 3  # The planner's turn still runs.
+    assert len(launcher.launches) == 3
     await send(session, SendMessage(agent=PLANNER, text="Also Z."))
     gate.set()
     events += await events_until(session, finished("agent-1", 3))
@@ -207,7 +207,7 @@ async def test_a_consultation_waits_second_in_line_while_its_consultant_answers_
     events = await events_until(session, lambda event: isinstance(event, ConsultationAsked))
     assert events[-1] == asked(2)
     gate.set()
-    events = await events_until(session, finished("agent-2", 2))  # The planner's.
+    events = await events_until(session, finished("agent-2", 2))
     await session.close()
 
     assert asked(1) in events
@@ -428,7 +428,7 @@ async def test_a_users_message_joins_the_line_behind_a_waiting_consultation() ->
     events = await events_until(session, lambda event: isinstance(event, ConsultationAsked))
     await send(session, SendMessage(agent=EXPERIMENTER, text="And this."))
     gate.set()
-    events += await events_until(session, finished("agent-1", 3))  # The experimenter's.
+    events += await events_until(session, finished("agent-1", 3))
     await session.close()
 
     assert [e for e in events if isinstance(e, ConsultationAsked)] == [asked(2), asked(1)]
@@ -526,7 +526,7 @@ async def halted_while_asking(
     launcher.planner_turns = [consults(*messages, heard=[]), gated(asyncio.Event()), chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await eventually(lambda: len(launcher.launches) == 2, poll=0)
-    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))  # Stops the turns.
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     events = await events_until(session, answered(len(messages)))
     await resume_storage(session)
     events += await events_until(session, finished("agent-1", 1))
@@ -564,7 +564,7 @@ async def test_a_consultation_a_storage_halt_cancels_is_heard_only_once_the_halt
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await eventually(lambda: len(launcher.launches) == 2, poll=0)
     asking_turn = planner_turn(session)
-    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))  # Stops the turns.
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await events_until(session, answered(1))
     assert (planner_turn(session) is asking_turn, halt_of(session).halted) == (True, True)
     await resume_storage(session)
@@ -585,7 +585,7 @@ async def traced_halt(*messages: str) -> tuple[ReadableSpan, list[ReadableSpan],
     launcher.planner_turns = [consults(*messages, heard=[]), gated(asyncio.Event()), chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await eventually(lambda: len(launcher.launches) == 2, poll=0)
-    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))  # Stops the turns.
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await events_until(session, answered(len(messages)))
     await resume_storage(session)
     await events_until(session, finished("agent-1", 1))
@@ -604,7 +604,7 @@ async def test_a_consultation_cancelled_mid_turn_links_its_reply_turn_to_its_spa
 async def test_a_consultation_cancelled_in_line_links_its_reply_turn_to_the_asking_turn() -> None:
     reply, consultations, asking_turn = await traced_halt("Check X", "Check Y")
     assert reply.parent is None
-    assert len(consultations) == 1  # Only "Check X" ran; both are heard in one turn.
+    assert len(consultations) == 1
     assert links_to_all(reply, [*consultations, asking_turn])
 
 
@@ -619,7 +619,7 @@ async def test_a_switch_saves_the_consultations_left_pending_as_switched_away_fr
     session, launcher = build_host(roles=roles, parts=parts)
     launcher.planner_turns = [consults("Check W", "Check X", heard=[]), chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
-    await events_until(session, finished("agent-1", 2))  # The reply to "Check W" heard.
+    await events_until(session, finished("agent-1", 2))
     await until_idle(session, PLANNER)
     await opened(session, NewSession())
     await session.close()
@@ -734,7 +734,7 @@ async def test_a_reopened_session_numbers_its_next_consultation_after_its_last()
 async def test_a_new_session_numbers_from_1_and_switching_back_carries_on() -> None:
     session, launcher = consulting_host(FakeStore())
     first = await consult(session, launcher, "Check X")
-    await settled(session, launcher, 3)  # Asking, consulted and reply turns.
+    await settled(session, launcher, 3)
     await opened(session, NewSession())
     second = await consult(session, launcher, "Check Y")
     await settled(session, launcher, 6)
@@ -757,7 +757,6 @@ async def consulted_spend(*errors: str, store: FakeStore | None = None) -> Snaps
     gate = asyncio.Event()
     session, _, launcher = session_for(roles=CONSULTING, store=store)
     launcher.planner_turns = [consults("Check X", heard=heard, gate=gate), chats, chats]
-    # The experimenter's turn ends while the planner's waits for the gate.
     launcher.planner_usages = [EXPERIMENTER_SPENT, PLANNER_SPENT]
     launcher.planner_errors = list(errors)
     await send(session, SendMessage(agent=PLANNER, text="Plan."))

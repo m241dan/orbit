@@ -120,7 +120,7 @@ async def test_a_saved_sessions_view_carries_the_same_fields_as_ever() -> None:
         active=False,
         open_session=SessionRef(id=OPEN, name="today"),
         viewers=1,
-        habitat=snapshot.habitat,  # The workspace's, as every view shows it.
+        habitat=snapshot.habitat,
     )
 
 

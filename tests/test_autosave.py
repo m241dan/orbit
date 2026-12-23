@@ -170,7 +170,6 @@ async def test_the_review_state_and_the_repositorys_super_count_are_saved() -> N
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
 
-    # Counting on from the saved 1, the first landing made a super review due, of its commit.
     assert set(SUPER_LENS_REVIEWERS) <= {t.task.role for t in board(events)}
     assert store.counts == [SuperReviewCount(0, "c1", 1)]
     assert store.last.reviews == lane_of(session).snapshot()
@@ -181,7 +180,6 @@ async def test_the_review_state_and_the_repositorys_super_count_are_saved() -> N
 async def test_the_files_a_super_review_samples_are_saved_with_the_count() -> None:
     store = FakeStore(count=1)
     tree = FakeTree()
-    # With the habitat's Dockerfile, which the base tracks too (docs/habitats/records.md).
     tree.tracked["c1"] = ["a.py", "README.md", "Dockerfile"]
     session, _, _ = session_for(
         claims_done,

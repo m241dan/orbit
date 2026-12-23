@@ -593,14 +593,13 @@ async def stops_after_a_fix_request(call: Call) -> TurnEndReason:
 
 async def test_an_agent_that_stops_without_changing_anything_falls_back_unverified() -> None:
     steps = Steps(False, True)
-    # Before the task, after it, after the failed check, and when the agent exits.
     workspace = FakeWorkspace("before", "edited", "edited", "edited", "fix-before", "fixed")
     session, _, launcher = session_for(
         stops_after_a_fix_request, passes, verification=verified(steps, workspace)
     )
     events = await asyncio.wait_for(run(session), 5)
 
-    assert steps.runs == ["Unit tests", "Unit tests"]  # Once for each agent's claim.
+    assert steps.runs == ["Unit tests", "Unit tests"]
     assert VerificationSkipped(task_id="1", reason="unchanged") in events
     assert [launch.agent.id for launch in launcher.launches] == ["agent-1", "agent-2"]
     assert [t.status for t in board(events)] == ["completed", "completed"]
@@ -647,7 +646,7 @@ async def test_closing_stops_the_running_agent_and_the_host() -> None:
     await send(session, RunTasks())
     await asyncio.wait_for(fetched.wait(), 5)
     await asyncio.wait_for(session.close(), 5)
-    await session.close()  # Closing twice is harmless.
+    await session.close()
 
     assert host.stops == 1
     events = queued(session)
@@ -720,7 +719,7 @@ async def cancelled_while_queued(role: str, tool: str, **arguments: Any) -> Repl
     which is cancelled before the loop takes it."""
     agent_run, running = await started(role)
     call = asyncio.ensure_future(agent_run.handle(tool, arguments))
-    await asyncio.sleep(0)  # The call is queued; the run loop hasn't woken to take it.
+    await asyncio.sleep(0)
     running.cancel()
     return await asyncio.wait_for(call, 5)
 
@@ -736,7 +735,7 @@ async def test_a_claim_left_queued_when_the_run_times_out_is_answered() -> None:
     async def claims_at_the_timeout(event: Event) -> None:
         if isinstance(event, ErrorOccurred) and "ran out of time" in event.message:
             calls.append(asyncio.ensure_future(runs[0].handle("complete_task", {"summary": "x"})))
-            await asyncio.sleep(0)  # The claim is queued, with the run loop stopped.
+            await asyncio.sleep(0)
 
     agent_run, running = await started("coder", claims_at_the_timeout, timeout_minutes=0.005)
     runs.append(agent_run)
@@ -882,7 +881,7 @@ async def test_a_call_whose_run_closes_while_it_is_published_is_refused() -> Non
     async def publish(event: Event) -> None:
         events.append(event)
         if isinstance(event, AgentRequest):
-            desk.close(agent)  # The run ends while the request is published.
+            desk.close(agent)
 
     desk = desk_for(publish)
     agent = desk.open(Target(), "coder", "1")
@@ -1001,7 +1000,7 @@ async def test_a_host_that_failed_to_start_is_started_again_next_time() -> None:
     desk = desk_for(ignore, host=host)
     with pytest.raises(HostFailed, match="failed to start"):
         await desk.url()
-    await asyncio.sleep(0)  # The failed start is forgotten.
+    await asyncio.sleep(0)
     assert await desk.url() == URL
     assert host.starts == 1
 
@@ -1252,7 +1251,7 @@ async def test_a_timeout_that_is_not_the_runs_own_ends_it_in_error(minutes: floa
     async def times_out_while_verifying(event: Event) -> None:
         events.append(event)
         if verifying.is_set():
-            verifying.clear()  # Only once, so the run can still end.
+            verifying.clear()
             raise TimeoutError("pipe timed out")
 
     agent_run, running = await started("coder", times_out_while_verifying, minutes)

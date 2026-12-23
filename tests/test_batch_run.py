@@ -147,7 +147,7 @@ async def test_an_event_that_cant_be_read_ends_the_reading() -> None:
     class Garbled(FakeConnection):
         async def events(self) -> AsyncIterator[EventEnvelope]:
             raise ProtocolError("not JSON")
-            yield  # Unreached: it makes this a generator.
+            yield
 
     assert await read_batches(Garbled(), None, CLIENT) == Failed(CLOSED)
 

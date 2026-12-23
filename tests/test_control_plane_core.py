@@ -56,7 +56,7 @@ async def test_the_hosts_events_reach_every_connection() -> None:
     host = host_for()
     plane = ControlPlane([host])
     first, second = await joined(plane, "first"), await joined(plane, "second")
-    await until(first, of_type(Notice))  # The greeting's, saying there are no steps.
+    await until(first, of_type(Notice))
     await until(second, of_type(Notice))
 
     await host.outbox.put(NOTE)
@@ -69,7 +69,7 @@ async def test_the_hosts_events_reach_every_connection() -> None:
 async def test_a_command_is_routed_to_the_host_and_answered() -> None:
     plane = ControlPlane([host_for()])
     connection = await joined(plane, "first")
-    await until(connection, of_type(CommandAccepted))  # The Attach's.
+    await until(connection, of_type(CommandAccepted))
 
     add = AddTask(task=TaskSpec(prompt="Add a flag."))
     await connection.send(CommandEnvelope(command_id="add", payload=add))
@@ -146,7 +146,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
     add = AddTask(task=TaskSpec(prompt="Add a flag."))
     await connection.send(CommandEnvelope(command_id="add", payload=add))
     await until(connection, of_type(CommandAccepted))
-    await until(connection, of_type(CommandAccepted))  # The AddTask's, saving the session, locked.
+    await until(connection, of_type(CommandAccepted))
     [session] = store.locked
     stopping = asyncio.Event()
 
@@ -162,7 +162,7 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
     with pytest.raises(asyncio.CancelledError):
         await closing
     assert store.released == [session]
-    await asyncio.wait_for(drained(connection), 5)  # Its stream ended.
+    await asyncio.wait_for(drained(connection), 5)
 
 
 def two_hosts() -> list[WorkspaceHost]:

@@ -162,7 +162,7 @@ async def test_a_third_workspace_waits_first_in_line_behind_two_coders() -> None
         await eventually(running(host))
 
     await eventually(lambda: hosts[2].activity.waiting_for_coder == 1)
-    await gates.until_started("a", "b")  # Their agents start a moment after their slots.
+    await gates.until_started("a", "b")
     gates.let("b")
     await gates.until_started("a", "b", "c")
     gates.let("a", "c")

@@ -107,7 +107,6 @@ async def test_a_cloned_repository_hands_off_its_served_path_and_its_url_as_the_
     snapshot = await running.snapshot("hub")
     await running.close()
 
-    # The clone is served as the workspace ``three.git``, which the fake hosts at /src/three.git.
     prompt = "Add https://example.com/three.git at /src/three.git: Fixed a bug."
     assert [task.task.prompt for task in snapshot.tasks] == [prompt]
 
@@ -326,7 +325,6 @@ async def test_a_hub_task_whose_merge_did_not_land_counts_failed_until_one_lands
         await hub.outbox.put(TaskMerged(task_id=task_id, result="conflict"))
         return await claims_done(call)
 
-    # The first task's merge conflicts; the second's is told conflicting, then lands.
     hub_launcher.scripts = [claims_done, conflicts_first]
     await running.begin()
     await running.start(hub_spec("/src/one", handoffs=(HANDOFF, HANDOFF)))

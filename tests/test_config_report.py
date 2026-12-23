@@ -122,9 +122,6 @@ def with_skills(project: Data | None = None, library: SkillLibrary = LIBRARY) ->
     return config_report(replace(given, config=config), {})
 
 
-# The limits
-
-
 def test_the_limits_come_first_in_the_project_files_order() -> None:
     assert tuple(report())[: len(LIMIT_KEYS)] == LIMIT_KEYS
     assert LIMIT_KEYS == (
@@ -150,9 +147,6 @@ def test_a_limit_the_project_file_leaves_out_is_the_default() -> None:
 
 def test_a_limit_the_project_file_sets_is_the_projects() -> None:
     assert report({"max_checks": 7})["max_checks"] == Setting(7, PROJECT)
-
-
-# The roles
 
 
 def test_each_role_is_listed_field_by_field_in_order() -> None:
@@ -214,9 +208,6 @@ def test_a_personal_role_is_listed_with_its_fields_and_instructions_file_from_th
 @pytest.mark.parametrize(("text", "lines"), [("One.", 1), ("One.\nTwo.\n\nFour.", 4)])
 def test_instructions_count_their_lines(text: str, lines: int) -> None:
     assert Instructions(text, None).lines == lines
-
-
-# The triggers
 
 
 def test_each_trigger_is_listed_field_by_field_in_order() -> None:
@@ -285,9 +276,6 @@ def test_a_triggers_key_lists_only_its_fields() -> None:
     assert list(subtree(report(), "triggers.bugs-review")) == [
         f"triggers.bugs-review.{field}" for field in Trigger.model_fields
     ]
-
-
-# The verification steps and setup
 
 
 def test_without_steps_there_are_none_by_default() -> None:
@@ -375,9 +363,6 @@ def test_the_project_files_sections_come_in_order() -> None:
     ]
 
 
-# The MCP servers
-
-
 def test_without_servers_there_are_none_by_default() -> None:
     assert report()["mcp"] == Setting({}, DEFAULT)
 
@@ -402,9 +387,6 @@ def test_a_roles_mcp_servers_are_reported_as_a_file_gives_them() -> None:
     project = {"mcp": servers, "roles": {"coder": {"tools": {"mcp": mcp}}}}
     assert report(project)["roles.coder.tools.mcp"] == Setting(mcp, PROJECT)
     assert report()["roles.coder.tools.mcp"] == Setting([], DEFAULT)
-
-
-# The skills
 
 
 def test_without_skill_mappings_there_are_none_by_default() -> None:
@@ -445,9 +427,6 @@ def test_a_skill_files_text_counts_its_lines(text: str, lines: int) -> None:
     assert SkillFileText(text).lines == lines
 
 
-# The user config's tables
-
-
 def test_each_table_of_the_user_config_is_listed_field_by_field_after_the_rest() -> None:
     tables = {"storage": StorageSettings(), "server": ServerSettings(port=9000)}
     settings = config_report(sources(user={"server": {"port": 9000}}), tables)
@@ -464,9 +443,6 @@ def test_each_table_of_the_user_config_is_listed_field_by_field_after_the_rest()
 def test_a_table_the_user_config_gives_as_something_else_sets_nothing() -> None:
     settings = config_report(sources(user={"storage": 3}), {"storage": StorageSettings()})
     assert settings["storage.tool_output_kb"] == Setting(64, DEFAULT)
-
-
-# A key's settings
 
 
 def test_a_key_gives_the_settings_under_it() -> None:
@@ -539,8 +515,6 @@ def test_a_key_with_no_settings_under_it_is_unknown_naming_it(key: str) -> None:
     with pytest.raises(UnknownKey, match=f"^No setting {re.escape(key)} "):
         subtree(report(), key)
 
-
-# The skill map
 
 MAP_LIBRARY = SkillLibrary(
     skills={

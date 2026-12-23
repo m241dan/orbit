@@ -477,7 +477,7 @@ async def test_roles_sharing_a_lane_take_turns_in_it_each_keeping_its_own_turn_a
         {"planner": False, "experimenter": False, DESIGN: True},
         (ARCHITECT,),
     )
-    await critiquing.reset()  # Its conversation isn't the one answering, so it isn't busy.
+    await critiquing.reset()
     critiquing.cancel()
     assert designing.turn is not None and not designing.turn.cancelling()
     seats.cancel(DESIGN)
@@ -509,7 +509,7 @@ async def test_a_message_delivered_while_halted_starts_its_turn_once_the_halt_li
     seats = ConversationSeats(desk, tasks, events, hooks)
     launcher.planner_turns = [chats]
     seats.planner.deliver("Heard.", None)
-    seats.start_waiting()  # Still halted.
+    seats.start_waiting()
     assert (seats.planner.turn, seats.answering) == (None, ())
     lifted.set()
     seats.start_waiting()

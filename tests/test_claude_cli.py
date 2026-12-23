@@ -56,7 +56,6 @@ from tests.waiting import eventually
 FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
 SESSION_ID = "49782958-d074-475d-9aaa-54d462f567dc"
 
-# Shapes captured from a real `claude -p --output-format stream-json --verbose` run.
 INIT = {
     "type": "system",
     "subtype": "init",
@@ -99,9 +98,6 @@ RESULT = {
     "session_id": SESSION_ID,
 }
 TRANSCRIPT: list[dict[str, Any]] = [INIT, TOOL_USE, RATE_LIMIT, TOOL_RESULT, TEXT, RESULT]
-
-
-# translate(): one stream-json message -> protocol events
 
 
 def test_translate_assistant_text_and_tool_use() -> None:
@@ -210,8 +206,6 @@ def test_translate_result(result: dict[str, Any], expected: list[Event]) -> None
     assert translate("t", result) == expected
 
 
-# What Claude Code 2.1 prints before exiting with status 1 when it can't start a turn at all, such
-# as one resuming a conversation it can't find: no turns, no reason, and the id it was asked for.
 NEVER_STARTED = {
     "type": "result",
     "subtype": "error_during_execution",
@@ -300,9 +294,6 @@ def test_translate_rejects_messages_missing_what_they_should_hold(
     assert json.dumps(message)[:40] in str(raised.value)
 
 
-# ClaudeCliRunner: drives a real subprocess (the fake CLI above)
-
-
 class HereSpawner:
     """Starts each command here, in the directory its options name, as the runner would in the
     container its place names."""
@@ -336,7 +327,6 @@ def lines(*messages: dict[str, Any]) -> list[str]:
     return [json.dumps(m) for m in messages]
 
 
-# The agent the runner's turns below are a conversation with.
 AGENT = Agent(id="agent-3", role="coder", task_id="7", token="s3cret")
 URL = "http://127.0.0.1:5555/mcp"
 WORKSPACE_ID = "workspace-1"
@@ -456,7 +446,7 @@ async def test_a_conversation_set_for_an_agent_is_resumed_on_its_first_turn(
     await run(runner, "Carry on.")
     [call] = calls(scenario)
     assert own_args(call)[-2:] == ["--resume", "saved-7"]
-    assert runner.conversation("agent-3") == SESSION_ID  # What the CLI reported.
+    assert runner.conversation("agent-3") == SESSION_ID
 
 
 async def test_the_conversation_is_known_after_a_turn_and_can_be_dropped(tmp_path: Path) -> None:
@@ -465,7 +455,7 @@ async def test_the_conversation_is_known_after_a_turn_and_can_be_dropped(tmp_pat
     await run(runner, "first")
     assert runner.conversation("agent-3") == SESSION_ID
     runner.set_conversation("agent-3", None)
-    runner.set_conversation("agent-3", None)  # Dropping none is fine too.
+    runner.set_conversation("agent-3", None)
     await run(runner, "second")
     assert all("--resume" not in call["argv"] for call in calls(scenario))
 
@@ -498,7 +488,7 @@ async def test_a_new_turn_the_cli_reports_it_never_started_fails_with_its_stderr
     with pytest.raises(RuntimeError, match=r"^Broken$") as raised:
         await run(runner, "hi")
     assert not isinstance(raised.value, ResumeFailed)
-    assert runner.conversation("agent-3") is None  # Not the session it never started.
+    assert runner.conversation("agent-3") is None
 
 
 async def test_a_resumed_turn_failing_after_the_cli_reports_its_session_just_fails(
@@ -539,8 +529,7 @@ async def test_a_resumed_turn_with_unexpected_output_is_not_a_failure_to_resume(
     assert not isinstance(raised.value, ResumeFailed)
 
 
-# Larger than a pipe's buffer, so sending it to a CLI that has exited breaks the pipe.
-LARGE_PROMPT = "x" * (4 * 1024 * 1024)
+PROMPT_OVER_A_PIPES_BUFFER = "x" * (4 * 1024 * 1024)
 
 
 async def test_an_agent_whose_cli_exits_before_reading_its_prompt_crashes_with_its_stderr(
@@ -550,7 +539,7 @@ async def test_an_agent_whose_cli_exits_before_reading_its_prompt_crashes_with_i
     launch = AgentLaunch(
         AGENT,
         URL,
-        LARGE_PROMPT,
+        PROMPT_OVER_A_PIPES_BUFFER,
         Settings(),
         ".",
         "Write code.",
@@ -570,7 +559,7 @@ async def test_a_resumed_turn_whose_cli_exits_before_reading_its_prompt_fails_to
     runner, _ = make_runner(tmp_path, exit_at_once=True, stderr=stderr, exit=1)
     runner.set_conversation("agent-3", "saved-7")
     with pytest.raises(ResumeFailed, match=r"^No conversation found with session ID: saved-7$"):
-        await run(runner, LARGE_PROMPT)
+        await run(runner, PROMPT_OVER_A_PIPES_BUFFER)
 
 
 async def test_runner_skips_blank_lines(tmp_path: Path) -> None:
@@ -591,7 +580,6 @@ async def test_runner_reports_crash_without_stderr(tmp_path: Path) -> None:
         await run(runner, "hi")
 
 
-# Lone surrogates the fake CLI writes as the bytes 0xff and 0xfe: invalid UTF-8.
 INVALID_UTF8 = "\udcff\udcfe"
 
 
@@ -750,7 +738,6 @@ async def test_cancel_kills_the_cli_process(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(INIT), hang=True)
     turn = asyncio.create_task(run(runner, "hi"))
     recorded = Path(f"{scenario}.calls")
-    # The file opens before its line is written, so wait for the whole line.
     await eventually(lambda: recorded.exists() and recorded.read_text().endswith("\n"))
     turn.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -773,7 +760,6 @@ async def test_cancel_stops_what_the_cli_started(tmp_path: Path) -> None:
 
 
 async def test_cancel_stops_what_the_cli_left_holding_its_output(tmp_path: Path) -> None:
-    # The CLI exits at once, but its child keeps stdout open, so the turn never sees its end.
     runner, scenario = make_runner(tmp_path, stdout=lines(INIT), spawn=True)
     turn = asyncio.create_task(run(runner, "hi"))
     recorded = Path(f"{scenario}.calls")
@@ -785,8 +771,6 @@ async def test_cancel_stops_what_the_cli_left_holding_its_output(tmp_path: Path)
         await asyncio.wait_for(turn, timeout=5)
     assert await gone(call["child"])
 
-
-# Agents: a CLI connected to orbit's MCP server
 
 TOOLS = ("get_task", "complete_task")
 
@@ -874,7 +858,6 @@ async def test_restricted_agents_can_read_and_search_but_not_run_or_write(tmp_pa
     assert "--restricted" in argv
     assert argv[argv.index("--allowedTools") + 1].endswith(",Read,Glob,Grep,WebSearch")
     assert argv[argv.index("--disallowedTools") + 1].endswith(",Edit,Write,NotebookEdit")
-    # --restricted skips CLAUDE.md discovery; naming the tree brings its CLAUDE.md back.
     assert argv[argv.index("--add-dir") + 1] == str(tmp_path / "tree")
     assert call["env"]["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"] == "1"
 
@@ -1107,7 +1090,7 @@ async def test_each_agent_run_is_a_fresh_session(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
     await run_agent(runner)
     await run_agent(runner)
-    await run(runner, "hi")  # Nor does it resume an agent run's session.
+    await run(runner, "hi")
     assert all("--resume" not in call["argv"] for call in calls(scenario))
 
 
@@ -1163,14 +1146,12 @@ async def test_a_conversation_resumes_its_own_session_turn_after_turn(tmp_path: 
     one, two, three = calls(scenario)
     assert "--resume" not in one["argv"]
     assert two["argv"][two["argv"].index("--resume") + 1] == SESSION_ID
-    assert "--resume" not in three["argv"]  # Another agent's conversation.
+    assert "--resume" not in three["argv"]
     assert two["stdin"] == "Smaller steps, please."
-    allowed = "mcp__orbit__propose_task,Read,Glob,Grep,WebSearch"  # The planner is restricted.
+    allowed = "mcp__orbit__propose_task,Read,Glob,Grep,WebSearch"
     assert two["argv"][two["argv"].index("--allowedTools") + 1] == allowed
     assert two["env"]["ORBIT_AGENT_TOKEN"] == "s3cret"
 
-
-# Agents' own telemetry, sent to the collector orbit's goes to
 
 RESOURCE = {
     "orbit.task.id": "t1",
@@ -1418,7 +1399,7 @@ def test_an_agent_in_a_container_has_only_its_own_variables_none_of_orbits(
 
     assert "ORBIT_SECRET_TEST" not in env
     assert (env["HOME"], env["ORBIT_AGENT_TOKEN"]) == (AGENT_HOME, "s3cret")
-    assert "PATH" not in env  # The image's own, with the agent slice's tools on it.
+    assert "PATH" not in env
 
 
 async def test_a_restricted_agent_in_a_container_names_its_containers_directory() -> None:

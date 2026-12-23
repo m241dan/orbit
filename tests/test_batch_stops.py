@@ -1057,14 +1057,14 @@ async def test_a_batch_started_again_after_a_delete_isnt_moved_by_the_old_batch_
     await eventually_awaited(lambda: idle(host))
     await running.ask(StopBatch(name="bug-sweep"))
     await running.ask(DeleteBatch(name="bug-sweep"))
-    taken(running.watcher)  # The batches as they were, then none left.
+    taken(running.watcher)
     user = running.plane.connect()
     await say(user, "hello", HELLO)
     await say(user, "attach", attach_to(host))
     await say(user, "today", NewSession(name="today"))
     store = store_of(host)
     assert isinstance(store, FakeStore)
-    store.elsewhere.add("saved")  # So the new batch can't open it, and is stuck unattached.
+    store.elsewhere.add("saved")
     await running.start(spec("/src/one"))
     started = await running.until(lambda batch: states(batch) == ["stuck"])
 

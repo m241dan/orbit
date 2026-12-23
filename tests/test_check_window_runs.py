@@ -292,7 +292,7 @@ async def test_a_refused_build_check_takes_no_later_build_run() -> None:
     tree = WorkTree()
 
     async def refused_first(call: Call) -> TurnEndReason:
-        await call("run_check", step=BUILD.name)  # Refused: the task isn't fetched yet.
+        await call("run_check", step=BUILD.name)
         await call("get_task")
         await runs_tests_then_build(call)
         return "completed"
@@ -352,7 +352,6 @@ async def test_a_build_check_refused_before_its_start_arrives_takes_no_later_bui
     replies: list[Reply] = []
 
     async def refuses_build_before_its_start(event: Event) -> None:
-        # Published before the stream reports the build's start: the call is answered first.
         if isinstance(event, AssistantMessage):
             replies.append(await runs[0].handle("run_check", {"step": BUILD.name}))
 
@@ -386,7 +385,7 @@ async def test_cancelling_a_later_test_check_keeps_the_running_tests_start() -> 
         await asyncio.wait_for(runner.began.wait(), 5)
         building = asyncio.ensure_future(call("run_check", step=BUILD.name))
         retesting = asyncio.ensure_future(call("run_check", step=TEST.name))
-        await quiet_within(1)  # Both queued behind the running test.
+        await quiet_within(1)
         retesting.cancel()
         await asyncio.gather(retesting, return_exceptions=True)
         runner.released.set()
@@ -416,7 +415,6 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
     replies: list[Reply] = []
 
     async def builds_before_its_start(event: Event) -> None:
-        # Published before the stream reports the build's start: the call is answered first.
         if isinstance(event, AssistantMessage) and not replies:
             await runs[0].handle("get_task", {})
             replies.append(await runs[0].handle("run_check", {"step": BUILD.name}))

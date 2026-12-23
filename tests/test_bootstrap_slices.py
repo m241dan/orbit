@@ -38,7 +38,7 @@ async def test_an_image_asked_for_twice_at_once_is_built_once() -> None:
     first = asyncio.create_task(slices.find_slice(BOOTSTRAP))
     second = asyncio.create_task(slices.find_slice(BOOTSTRAP))
     await eventually(lambda: runtime.slices, poll=0)
-    await quiet_within(0.1)  # The second ask reaches the lock while the first is building.
+    await quiet_within(0.1)
     gate.set()
     async with asyncio.timeout(5):
         found = await asyncio.gather(first, second)

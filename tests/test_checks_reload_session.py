@@ -71,7 +71,7 @@ async def test_the_hold_of_a_set_a_landing_removes_is_released() -> None:
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
-    await counted_on(session)  # The habitat is detected, so the set's steps run.
+    await counted_on(session)
     sets.run("stress", "nightly")
     await eventually(lambda: holds.held)
 
@@ -96,7 +96,7 @@ async def test_a_landing_changing_only_the_sets_runs_and_holds_the_new_ones_with
     )
     seen = Seen(session)
     sets, holds = parts_of(session)
-    await counted_on(session)  # The habitat is detected, so the set's steps run.
+    await counted_on(session)
     sets.run("stress", "nightly")
     await eventually(lambda: holds.held)
 

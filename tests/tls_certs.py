@@ -14,7 +14,6 @@ from cryptography.x509.oid import NameOID
 
 DAY = timedelta(days=1)
 
-# Python's strict verification wants a CA that says it signs certificates.
 _CA_USAGE = x509.KeyUsage(
     digital_signature=False,
     content_commitment=False,
@@ -26,6 +25,7 @@ _CA_USAGE = x509.KeyUsage(
     encipher_only=False,
     decipher_only=False,
 )
+"""The key usage of a CA, saying it signs certificates, as Python's strict verification wants."""
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,7 @@ def make_server(
             x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.key.public_key()), critical=False
         )
     )
-    if hosts:  # Without hosts, a certificate with no subject alternative names at all.
+    if hosts:
         names = [_alternative_name(host) for host in hosts]
         builder = builder.add_extension(x509.SubjectAlternativeName(names), critical=False)
     certificate = builder.sign(ca.key, hashes.SHA256())

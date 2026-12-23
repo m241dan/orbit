@@ -87,7 +87,7 @@ async def final_state(
     try:
         state = await asyncio.wait_for(states.get(), 5)
         assert session._running is not None
-        await asyncio.wait_for(session._running, 5)  # Not retried.
+        await asyncio.wait_for(session._running, 5)
         return state
     finally:
         await session.close()
@@ -212,7 +212,7 @@ async def test_plaintext_to_a_tls_control_plane_is_reported(
 
 def test_other_tls_errors_may_pass() -> None:
     error = ssl.SSLEOFError(8, "EOF occurred in violation of protocol")
-    error.reason = "UNEXPECTED_EOF_WHILE_READING"  # As OpenSSL sets it.
+    error.reason = "UNEXPECTED_EOF_WHILE_READING"
     assert handshake_failure("wss://localhost/", error) is None
 
 
@@ -245,7 +245,7 @@ async def test_a_tls_connection_closed_unanswered_after_linking_is_retried(
     hung_up = asyncio.Queue[None]()
 
     async def hang_up(_: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        writer.close()  # After the TLS handshake, before any HTTP answer.
+        writer.close()
         hung_up.put_nowait(None)
 
     states: list[LinkState] = []
@@ -259,7 +259,7 @@ async def test_a_tls_connection_closed_unanswered_after_linking_is_retried(
         await eventually(lambda: Connected(url) in states)
     context = _server_context(files)
     async with await asyncio.start_server(hang_up, "127.0.0.1", port, ssl=context):
-        for _ in range(3):  # Each an attempt closed before any HTTP answer.
+        for _ in range(3):
             await asyncio.wait_for(hung_up.get(), 5)
     assert isinstance(session.state, Reconnecting)
     try:

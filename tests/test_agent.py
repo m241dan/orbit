@@ -97,7 +97,7 @@ async def test_a_prompt_starts_a_turn_of_the_planner() -> None:
     await send(session, SendMessage(agent=PLANNER, text="hello"))
     events = await collect_run(session)
 
-    [launch] = launcher.launches  # The planner's launcher was asked to converse.
+    [launch] = launcher.launches
     assert launch.agent.role == "planner" and launch.prompt.endswith("\n\nhello")
     assert [e.type for e in turns(events)] == [
         "busy_changed",
@@ -135,7 +135,7 @@ async def test_session_reports_the_planners_errors() -> None:
     started = events[1]
     assert isinstance(started, TurnStarted)
     turn_id = started.turn_id
-    assert started.agent_id == "agent-1"  # The planner's, from its AgentStarted.
+    assert started.agent_id == "agent-1"
     assert events[2:] == [
         ErrorOccurred(turn_id=turn_id, agent_id="agent-1", code=AGENT_FAILED, message="boom"),
         TurnFinished(turn_id=turn_id, agent_id="agent-1", reason="error"),
@@ -179,14 +179,12 @@ async def test_the_planner_takes_the_model_from_updated_settings() -> None:
     await collect_run(session)
 
     assert [launch.settings.model for launch in launcher.launches] == [None, "opus"]
-    # Tool access sets new tasks' default; the planner keeps its role's.
     assert len({launch.settings.tool_access for launch in launcher.launches}) == 1
     assert session.settings == new
 
 
 async def test_adding_a_task_publishes_the_board_and_editing_it_publishes_the_task() -> None:
     session = host_for()
-    # Every workspace's habitat is detected as it opens, apart from what's asked here.
     stream = (e async for e in payloads(session) if not isinstance(e, HabitatChanged))
     assert isinstance(await anext(stream), Snapshot)
     assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
@@ -209,12 +207,9 @@ async def test_a_turn_started_as_the_last_ends_is_not_reported_idle() -> None:
     session, _, launcher = session_for()
     launcher.planner_turns = [chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="one"))
-    # The race sits between the task ending and its done-callback reporting idle, which no
-    # event marks: TurnFinished comes before the end, BusyChanged after the callback.
     turn = planner_turn(session)
     assert turn is not None
     await eventually(turn.done, poll=0)
-    # The first turn is done but hasn't reported idle yet when the second starts.
     await send(session, SendMessage(agent=PLANNER, text="two"))
     events = await collect_run(session)
     assert [e for e in events if isinstance(e, BusyChanged)] == [

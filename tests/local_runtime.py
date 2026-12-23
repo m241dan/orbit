@@ -73,7 +73,7 @@ class LocalRuntime:
         self.gateways: list[GatewayTarget] = []
         self.registries: list[RegistryPlan] = []
         self._numbers = itertools.count(1)
-        self._ran: set[str] = set()  # The containers commands were started in.
+        self._ran_in: set[str] = set()
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Record a container started from ``spec``."""
@@ -118,7 +118,7 @@ class LocalRuntime:
         Raises :class:`RuntimeFailed` for a container it doesn't hold, and for a command that
         can't start."""
         container = self._find(container_id)
-        self._ran.add(container_id)
+        self._ran_in.add(container_id)
         merged = {**container.spec.env, **env, "PATH": os.environ.get("PATH", os.defpath)}
         started = spawned(
             command,
@@ -144,7 +144,7 @@ class LocalRuntime:
         Raises :class:`RuntimeFailed` for a container it doesn't hold."""
         container = self._find(container_id)
         del self.containers[container_id]
-        if container_id in self._ran:  # Looking through every process takes a while.
+        if container_id in self._ran_in:
             await to_thread(kill_tagged, container.tag)
 
     def _find(self, container_id: str) -> LocalContainer:
@@ -226,9 +226,8 @@ def _read_identity(process: Path) -> ProcessIdentity | None:
         stat = (process / "stat").read_text()
     except OSError:
         return None
-    # The name, in parentheses, may hold spaces and parentheses itself.
-    fields = stat.rpartition(")")[2].split()
+    fields_after_name = stat.rpartition(")")[2].split()
     try:
-        return ProcessIdentity(int(process.name), int(fields[START_TICKS_FIELD]))
+        return ProcessIdentity(int(process.name), int(fields_after_name[START_TICKS_FIELD]))
     except IndexError, ValueError:
         return None

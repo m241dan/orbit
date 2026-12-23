@@ -308,7 +308,7 @@ class SlowToStopSession(ScriptedSession):
         self._work = work
 
     async def events(self) -> AsyncIterator[EventEnvelope]:
-        await self._work()  # Runs until cancelled.
+        await self._work()
         async for envelope in super().events():
             yield envelope
 

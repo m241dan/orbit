@@ -223,8 +223,6 @@ def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overvie
     [host] = started.hosts
     assert host.agents is not None and host.agents.tree is not None
     assert result.exit_code == 1, result.output
-    # Before the repository has a proven habitat, the overview's trigger is refused, as every
-    # agent's work is.
     assert result.output.splitlines()[0] == word_work_refusal(HABITAT_NOT_READY)
 
 

@@ -147,7 +147,6 @@ async def test_a_connection_is_one_root_span_with_its_hello_attach_and_close_in_
         ("attach", {"orbit.workspace.id": "w", "orbit.session.id": session}),
         closing(NORMAL),
     ]
-    # The commands sent over it start traces of their own.
     assert trace_id(traced.command("hello")) != trace_id(span)
 
 
@@ -159,7 +158,7 @@ async def test_a_reconnect_records_the_seq_it_gives_and_how_many_were_stamped_si
         frontend(url, server) as second,
     ):
         await say(first, "hello", Hello(client="first", protocol_version=PROTOCOL_VERSION))
-        last = (await until(first, Catalog)).seq  # Nothing else is stamped until one attaches.
+        last = (await until(first, Catalog)).seq
         await hello(second, "second", since=last - 1)
 
     [reconnected] = [

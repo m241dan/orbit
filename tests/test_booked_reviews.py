@@ -142,9 +142,6 @@ async def super_review_queued(
     return await asyncio.wait_for(collecting, 10)
 
 
-# In a session as it runs
-
-
 async def test_a_commits_triggers_task_of_another_role_holds_back_suggestions_pending() -> None:
     session, _, _ = session_for(
         *[claims_done] * 4, tree=FakeTree(), review=True, triggers=triggers_with(2, audit=AUDITS)
@@ -153,7 +150,6 @@ async def test_a_commits_triggers_task_of_another_role_holds_back_suggestions_pe
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    # The second commit makes the super review due, but the audit queued on the first waits.
     assert shown(board(events)) == [
         (CODER, "manual", "task"),
         (CODER, "manual", "task"),
@@ -227,9 +223,6 @@ async def test_a_reviewer_task_from_a_trigger_booking_no_review_can_be_edited(
     assert refusals(events) == []
     [_, look] = board(events)
     assert (look.origin, look.queued_as, look.task.prompt) == (LOOK, "task", "Look closer.")
-
-
-# A booked task of another role ending
 
 
 AUDITOR = "auditor"
@@ -316,7 +309,6 @@ async def test_a_booked_task_of_another_role_has_its_suggestions_reviewed_once_i
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    # The user's commit is reviewed on its own (batch-1), and audited (batch-2).
     assert titled(board(events)) == [
         (CODER, "manual", None, "Make it faster."),
         (REVIEWER, "review", None, "Review commit c1"),
@@ -462,9 +454,6 @@ async def test_a_reviewers_review_still_ends_its_batch_once() -> None:
     assert open_batches(events)[-1] == 0
 
 
-# In a session read back from a save
-
-
 AUDITED = (
     TaskState(id="1", task=TaskSpec(prompt="One.")),
     TaskState(id="2", task=TaskSpec(prompt="Audit at c0."), origin=AUDIT, queued_as="review"),
@@ -520,7 +509,6 @@ async def test_a_saved_review_of_another_role_still_holds_back_suggestions_pendi
     events = await asyncio.wait_for(settle(session, events), 10)
     await session.close()
 
-    # The user's commit makes the super review due, but the audit saved still to run waits.
     assert shown(board(events)) == [(CODER, "manual", "task"), (CODER, AUDIT, "review")]
 
 
@@ -558,7 +546,7 @@ def looks_closer(events: list[Event]) -> bool:
 
 @pytest.mark.parametrize("task_id", ["2", "3"])
 async def test_a_saved_reviewer_task_booking_no_review_can_still_be_edited(task_id: str) -> None:
-    looking = (claims_done, claims_done)  # The look, and the look edited, may start at once.
+    looking = (claims_done, claims_done)
     session, events = await opening(read_back(*LOOKING), reviewers=looking)
     await send(session, EditTask(task_id=task_id, task=CLOSER))
     events = await asyncio.wait_for(settle(session, events, until=looks_closer), 10)

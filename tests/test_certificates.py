@@ -42,9 +42,9 @@ from tests.agent_fakes import host_for
 from tests.server_fakes import Lines, serving_plane
 
 NAMES = ("orbit.example.com", "10.0.0.5")
-LONG_NAME = f"{'x' * 60}.{'y' * 30}.example.com"  # 103 characters, more than a common name's 64.
-LONGEST_LABEL = "x" * 63  # DNS holds a label to 63 characters.
-LONGEST_NAME = f"{LONGEST_LABEL}.{LONGEST_LABEL}.{LONGEST_LABEL}.{'x' * 61}"  # And a name to 253.
+LONG_NAME = f"{'x' * 60}.{'y' * 30}.example.com"
+LONGEST_LABEL = "x" * 63
+LONGEST_NAME = f"{LONGEST_LABEL}.{LONGEST_LABEL}.{LONGEST_LABEL}.{'x' * 61}"
 NOW = datetime(2026, 10, 25, 9, 30, tzinfo=UTC)
 
 

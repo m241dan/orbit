@@ -29,7 +29,7 @@ class HistoryTree(FakeTree):
         self.messages_of: dict[str, str] = {}
         self.kept: dict[str, str] = {}
         self.replay: Replay = "replayed"
-        self.lasting: dict[str, str] = {}  # Path -> its text at every commit.
+        self.lasting: dict[str, str] = {}
         self._made = 0
 
     async def commit(self, message: str) -> bool:
@@ -91,7 +91,7 @@ class HistoryTree(FakeTree):
     async def integrate(self) -> Merge:
         merge = self.merges.pop(0) if self.merges else Merge("merged")
         if merge.result == "merged":
-            assert self.base in (ROOT, *self.ancestry(self.tip))  # Fast-forward only.
+            assert self.base in (ROOT, *self.ancestry(self.tip))
             self.base = self.tip
         return merge
 

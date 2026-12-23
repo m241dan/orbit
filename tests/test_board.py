@@ -243,7 +243,6 @@ def test_next_runnable_skips_done_running_and_already_tried_tasks() -> None:
     ]
     for task_id, status in zip(ids, statuses, strict=True):
         board.set_status(task_id, status, NOW)  # type: ignore[arg-type]
-    # Tasks that ended badly are worth another run; finished or running ones aren't.
     assert board.next_runnable() == ids[4]
     assert board.next_runnable(skip={ids[4]}) == ids[5]
     assert board.next_runnable(skip=set(ids[4:])) is None
@@ -305,7 +304,6 @@ def test_a_passing_fix_completes_the_tasks_it_fixed() -> None:
     other = board.add(TWO)
     board.set_status(first, "unverified", NOW)
     board.set_status(other, "unverified", NOW)
-    # The first fix failed too, so a second one fixes it.
     fix = board.add(FIX, fixes=first)
     board.set_status(fix, "unverified", NOW)
     fix_of_fix = board.add(FIX, fixes=fix)
@@ -320,14 +318,13 @@ def test_marking_fixed_leaves_tasks_that_changed_since_alone() -> None:
     first = board.add(ONE)
     board.set_status(first, "unverified", NOW)
     fix = board.add(FIX, fixes=first)
-    board.edit(first, TWO)  # pending again, to be run as edited
-    board.edit(fix, FIX)  # still the fix for that task
+    board.edit(first, TWO)
+    board.edit(fix, FIX)
     assert board.get(fix).fixes == first
 
     board.set_status(fix, "completed", NOW)
     board.mark_fixed(fix)
     assert [t.status for t in board.tasks] == ["pending", "completed"]
-    # A task nobody queued a fix for has nothing to mark.
     board.mark_fixed(first)
     assert board.get(first).status == "pending"
 
@@ -598,7 +595,6 @@ def test_a_suggestion_added_next_goes_ahead_of_the_first_task_with_a_fix_behind_
     board.set_status(running, "running", NOW)
     board.add(TaskSpec(prompt="plan two"))
     board.add(TaskSpec(prompt="plan three"))
-    # F1 sits behind the plan's tasks, as when the user moved it to the end.
     board.add_suggestion(TaskSpec(prompt="F1"), "batch-1", 1, "merge-pass")
     suggest_next(board, "F2")
     assert prompts(board) == ["one", "F2", "plan two", "plan three", "F1"]
@@ -697,7 +693,6 @@ def test_each_task_adds_up_the_usage_of_its_own_turns() -> None:
         input_tokens=100, output_tokens=20, cost_usd=0.75, turns=3
     )
     assert board.get(second).usage == Usage(input_tokens=7, cost_usd=0.01)
-    # Editing a task makes it pending again, but what it spent stays spent.
     board.edit(first, TWO)
     assert board.get(first).usage.tokens == 120
 

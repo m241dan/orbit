@@ -54,9 +54,6 @@ def directory(tmp_path: Path, triggers: str, **templates: str) -> Path:
     return tmp_path
 
 
-# The shipped triggers
-
-
 LENSES = ("fit", "bugs", "tests", "logic", "security", "performance")
 """The per-commit lenses, in the order their triggers and reviewers are shipped."""
 
@@ -210,9 +207,6 @@ def test_the_package_directory_is_the_one_read_by_default() -> None:
     assert read_built_in_triggers(TRIGGER_DIRECTORY) == SHIPPED
 
 
-# Reading a directory of triggers
-
-
 def test_an_inline_prompt_is_the_text_itself(tmp_path: Path) -> None:
     folder = directory(tmp_path, '[triggers.x]\non = "manual"\nrole = "coder"\nprompt = "Go"\n')
     assert read_built_in_triggers(folder)["x"].prompt == "Go"
@@ -263,9 +257,6 @@ def test_a_trigger_for_a_role_orbit_doesnt_ship_is_refused(tmp_path: Path) -> No
     folder = directory(tmp_path, '[triggers.x]\non = "manual"\nrole = "tidier"\nprompt = "Go"\n')
     with pytest.raises(ConfigError, match=r"triggers\.x\.role: tidier isn't a role; the roles are"):
         read_built_in_triggers(folder)
-
-
-# Rendering the shipped templates from today's inputs
 
 
 COMMIT = "0123456789abcdef"

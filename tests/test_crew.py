@@ -166,7 +166,6 @@ async def test_a_member_tracked_during_close_is_stopped_and_awaited() -> None:
         try:
             await asyncio.Event().wait()
         finally:
-            # A client that connects as the first one stops.
             lates.append(asyncio.create_task(late()))
             await settle()
 

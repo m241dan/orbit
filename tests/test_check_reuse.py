@@ -490,7 +490,7 @@ def test_a_retired_check_call_takes_no_later_run_of_its_step() -> None:
     window = _ran(retire_check_call(started, CheckTicket("A", 0)), _step_run("B"), _step_run("A"))
 
     assert [(entry.step, entry.position) for entry in window.entries] == [("B", 1), ("A", 2)]
-    assert count_reusable_steps(window, STEPS[:2], "t1", LOCAL_ENVIRONMENT) == 1  # A, not B
+    assert count_reusable_steps(window, STEPS[:2], "t1", LOCAL_ENVIRONMENT) == 1
 
 
 def test_admitting_check_calls_numbers_them_by_step() -> None:

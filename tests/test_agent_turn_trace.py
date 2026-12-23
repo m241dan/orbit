@@ -302,7 +302,7 @@ async def resume_lost(call: Call) -> TurnEndReason:
 
 async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_turn_span() -> None:
     traced = Traced()
-    finishing: list[str | None] = []  # The traceparent each TurnFinished is published with.
+    finishing: list[str | None] = []
 
     async def publish(event: Event) -> None:
         if isinstance(event, TurnFinished):

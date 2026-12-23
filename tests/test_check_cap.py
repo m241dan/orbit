@@ -260,7 +260,6 @@ async def test_switching_sessions_drops_the_place_in_line_of_the_session_left() 
     plane = capped(1, a, b)
     in_a = await verifying_in_a(plane, a)
     in_b = await joined(plane, host=b)
-    # A switch is refused while a task runs, so the session's place is taken straight away.
     left = asyncio.create_task(b.check_slots.acquire("b", b.saved_session.id, "t1"))
     await eventually(lambda: b.check_slots.waiting == 1)
     await say(in_b, "new", NewSession())

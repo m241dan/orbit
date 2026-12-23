@@ -128,7 +128,7 @@ def test_only_client_certificates_are_marked_revoked() -> None:
 
 
 def test_days_left_are_counted_in_calendar_days_in_utc() -> None:
-    late = datetime(2026, 10, 26, 1, 0, tzinfo=timezone(timedelta(hours=2)))  # 23:00 UTC.
+    late = datetime(2026, 10, 26, 1, 0, tzinfo=timezone(timedelta(hours=2)))
     certificate = replace(LAPTOP, not_after=datetime(2026, 10, 27, 1, 0, tzinfo=UTC))
 
     assert certificate_lines([certificate], (), late) == (

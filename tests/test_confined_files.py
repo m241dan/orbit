@@ -100,7 +100,7 @@ def test_a_fifo_where_the_file_should_be_is_refused_without_waiting(tmp_path: Pa
 
 def test_a_name_that_cant_be_opened_raises_its_os_error(tmp_path: Path) -> None:
     with open_dir(tmp_path, ()) as directory, pytest.raises(OSError, match="too long"):
-        read_text_at(directory, "x" * 5000)  # Past any path's length, whatever the filesystem.
+        read_text_at(directory, "x" * 5000)
 
 
 def test_a_directory_swapped_for_a_symlink_once_open_is_never_followed(tmp_path: Path) -> None:

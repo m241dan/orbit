@@ -60,7 +60,7 @@ class TotalingLedger(FakeLedger):
         super().__init__()
         self.asked: list[datetime] = []
         self.gate: asyncio.Event | None = None
-        self.reading = asyncio.Event()  # Set while adding up waits for the gate.
+        self.reading = asyncio.Event()
         self.unreadable: str | None = None
 
     async def totals(self, today_start: datetime) -> UsageTotalsData:

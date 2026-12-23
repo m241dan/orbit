@@ -33,7 +33,7 @@ from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
-from tests.waiting import eventually
+from tests.waiting import eventually, take_a_while
 
 HABITAT_ID = "sha256:habitat"
 """The id of the image :class:`FakeBuildRuntime` builds."""
@@ -261,7 +261,7 @@ class FakeBuildRuntime:
             process.send_signal(9)
 
     async def stop(self, container_id: str) -> None:
-        await asyncio.sleep(0)  # Stopping takes a while, as asking Podman does.
+        await take_a_while()
         if self.stop_failure is not None:
             raise RuntimeFailed(self.stop_failure)
         self.stopped.append(container_id)
@@ -311,7 +311,7 @@ class FakeBuildRuntime:
         return self.slice_id
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:
-        await asyncio.sleep(0)  # Readying it takes a while, as asking Podman does.
+        await take_a_while()
         self.gateways.append(target)
         if self.gateway_failure is not None:
             raise RuntimeFailed(self.gateway_failure)
@@ -326,7 +326,7 @@ class FakeBuildRuntime:
         self.registries.append(plan)
 
     async def remove_network(self, workspace_id: str) -> None:
-        await asyncio.sleep(0)  # Removing it takes a while, as asking Podman does.
+        await take_a_while()
         if self.network_failure is not None:
             raise RuntimeFailed(self.network_failure)
         self.removed_networks.append(workspace_id)
@@ -465,7 +465,7 @@ class FakeCheckouts:
         self.written.append((path, dict(files)))
 
     async def drop(self, path: str) -> None:
-        await asyncio.sleep(0)  # Dropping takes a while, as deleting a tree does.
+        await take_a_while()
         self.calls.append(("drop", path))
         self.dropped.append(path)
         if self.drop_failure is not None:

@@ -328,7 +328,6 @@ async def test_a_catalog_whose_own_read_fails_is_owed_again_to_the_next_change()
     plane = serving(store)
     connection = await welcomed(plane)
 
-    # No change reaches the plane while the store can't list, as each reads the batches first.
     await plane._tell_batches(BatchChanged(batch=QUEUED))
     unread = payloads(taken(connection))
     store.list_fails = False

@@ -95,7 +95,7 @@ def test_a_file_overrides_settings_and_role_fields() -> None:
     assert config.contract_revisions == 1
     coder = config.roles["coder"]
     assert (coder.model, coder.timeout_minutes) == ("sonnet", 30)
-    assert coder.instructions == BUILT_IN_ROLES["coder"].instructions  # Untouched fields kept.
+    assert coder.instructions == BUILT_IN_ROLES["coder"].instructions
     assert config.roles["reviewer"] == BUILT_IN_ROLES["reviewer"]
 
 
@@ -348,7 +348,7 @@ def test_a_file_overrides_a_built_in_roles_lane_and_enabling() -> None:
     roles = {"reviewer": {"lane": "audit", "enabled": False}}
     reviewer = load_config({"roles": roles}, BUILT_IN_ROLES).roles["reviewer"]
     assert (reviewer.lane, reviewer.enabled) == ("audit", False)
-    assert reviewer.workspace == BUILT_IN_ROLES["reviewer"].workspace  # Untouched fields kept.
+    assert reviewer.workspace == BUILT_IN_ROLES["reviewer"].workspace
 
 
 def test_a_built_in_role_turned_unverified_without_setting_merge_stops_merging() -> None:
@@ -765,8 +765,6 @@ def test_a_depth_on_a_projects_own_role_is_refused() -> None:
         load_config(reader, BUILT_IN_ROLES)
 
 
-# Personal roles
-
 USER = Layer("user", "/home/me/.config/orbit/config.toml")
 HELPER = {
     "instructions": "You help.",
@@ -881,9 +879,6 @@ def test_a_project_file_cant_mark_roles_personal_or_add_notices(key: str) -> Non
         load_config({key: ["coder"]}, BUILT_IN_ROLES)
 
 
-# Where each role's fields came from
-
-
 def test_a_layered_config_is_the_config_with_the_layer_each_role_field_came_from() -> None:
     user = personal(planner={"model": "opus"})
     data = {"fix_attempts": 2, "roles": {"coder": {"model": "sonnet"}}}
@@ -894,8 +889,6 @@ def test_a_layered_config_is_the_config_with_the_layer_each_role_field_came_from
     assert layered.role_layers["planner"]["model"] == USER
     assert layered.role_layers["coder"]["tools.orbit"] == PACKAGE
 
-
-# A role's runtime
 
 UNKNOWN_RUNTIME = (
     'roles.coder.runtime = "nope": this version of orbit knows the runtimes claude, kiro.'
@@ -936,9 +929,6 @@ def test_a_layered_config_records_where_each_roles_runtime_came_from() -> None:
         "project", "/src/app/.orbit/config.toml"
     )
     assert layered.role_layers["reviewer"]["runtime"] == USER
-
-
-# What a role asks of its runtime
 
 
 def on_lite(name: str, **fields: object) -> dict[str, object]:
@@ -1028,8 +1018,6 @@ def test_on_claude_every_valid_configuration_loads_as_it_did() -> None:
     assert load_config({}, BUILT_IN_ROLES, rules=claude).roles == BUILT_IN_ROLES
 
 
-# The models a role's runtime takes
-
 CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
@@ -1060,8 +1048,6 @@ def test_a_config_has_the_models_each_runtime_takes() -> None:
     assert load_config({}, BUILT_IN_ROLES).models == {}
 
 
-# Settings of a later version of orbit
-
 LATER_VERSION = (
     "isn't supported by this version of orbit yet; it's in the reference config for a later"
     " version. Leave it commented out."
@@ -1091,8 +1077,6 @@ def test_a_layered_config_refuses_a_later_versions_setting_too() -> None:
     with pytest.raises(ConfigError, match=r"^\[models\.local\] isn't supported"):
         load_layered({"models": {"local": {"context_window": 1}}}, Package(BUILT_IN_ROLES))
 
-
-# MCP servers
 
 GITHUB_PROJECT = """\
 [mcp.github]

@@ -44,8 +44,6 @@ COPIED = (
 """The parts of the ``orbit`` package the relay and proxy import, beside empty ``__init__``
 modules of the packages holding them, so none imports the rest of orbit."""
 
-# The ``orbit`` the gateway runs: ``orbit egress --listen HOST:PORT --upstream URL
-# --proxy-listen HOST:PORT --allow-file PATH``, served by the relay and proxy modules alone.
 SHIM = """\
 #!/usr/local/bin/python
 import asyncio, sys
@@ -56,6 +54,8 @@ _, _, _, listen, _, upstream, _, proxy, _, allow_file = sys.argv
 relay, proxied = (open_listener(parse_listen(each)) for each in (listen, proxy))
 asyncio.run(serve_gateway(relay, parse_upstream(upstream), proxied, Path(allow_file)))
 """
+"""The ``orbit`` the gateway runs: ``orbit egress --listen HOST:PORT --upstream URL
+--proxy-listen HOST:PORT --allow-file PATH``, served by the relay and proxy modules alone."""
 
 CONTAINERFILE = f"""\
 FROM {PYTHON}

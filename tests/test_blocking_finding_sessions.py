@@ -238,7 +238,6 @@ async def test_a_blocking_task_holds_merges_runs_first_and_its_clean_review_lift
     assert seen.merged() == [("1", "c1"), (fix.id, "c2")]
 
     reviewed.set()
-    # The stacked landing tells of its merge before it takes the work off the waiting list.
     await eventually(lambda: len(seen.merged()) == 3 and waiting(session) == ())
     shown = await snapshot_of(session)
     seen.close()
@@ -301,7 +300,7 @@ async def test_a_blocking_task_filed_again_is_the_next_fix_then_past_the_limit_a
     await session.close()
 
     assert seen.notices() == [HELD, step_in]
-    assert order[:2] == [again.id, first.id]  # Each fix went first; the last filed, last.
+    assert order[:2] == [again.id, first.id]
     assert order[-1] == normal.id
     assert [(t.batch, t.round) for t in (first, again, normal)] == [
         ("batch-2", 1),

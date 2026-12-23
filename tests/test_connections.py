@@ -71,7 +71,7 @@ from tests.loop_quiet import quiet_within
 from tests.session_builders import OPEN, store_logging
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
-SMALL_LIMIT = 50  # A queue limit a test fills in a few publishes.
+SMALL_LIMIT = 50
 
 
 async def everything(connection: SessionConnection) -> list[Event]:
@@ -444,7 +444,7 @@ async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behi
 
     connection = await rejoined(store, 15, live, check)
 
-    assert while_held == [(False, SMALL_LIMIT - 2)]  # Closed, the Welcome and Catalog unread.
+    assert while_held == [(False, SMALL_LIMIT - 2)]
     with pytest.raises(ConnectionDropped, match=TOO_FAR_BEHIND):
         await everything(connection)
 

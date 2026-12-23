@@ -270,7 +270,6 @@ async def test_one_expired_links_its_reply_turn_to_the_asking_turn() -> None:
     turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
     asking = turns[0]
     assert asking.context is not None
-    # The turn told of the expiry, whichever of the replies starts first.
     [expired] = [
         turn
         for turn in turns
@@ -286,7 +285,7 @@ async def test_one_held_as_storage_halts_expires_only_once_the_halt_lifts() -> N
     hooks = seat_hooks_for(timer=Timer(clock, clock.sleep))
     seats = ConversationSeats(desk, Tasks(TaskBoard(), events.put), events, hooks)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
-    seats.note_viewers(1)  # Kept from expiring until the frontend leaves, as the session halts.
+    seats.note_viewers(1)
     await seats.planner.submit("Plan.", Settings())
     await eventually(lambda: seats.approvals != ())
     await seats.stop_turns(final=False)
@@ -439,7 +438,7 @@ async def test_one_held_as_storage_halts_stays_held_to_decide_once_resumed() -> 
     session, _ = await holding_in(store)
     halt = halt_of(session)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
-    await eventually(lambda: not halt._halting)  # The turns stopped.
+    await eventually(lambda: not halt._halting)
     await resume_storage(session)
     snapshot = await snapshot_of(session)
     pending = [c.number for c in store.last.consultations]
@@ -463,8 +462,8 @@ async def halted_holding(store: FakeStore) -> WorkspaceHost:
     session, _ = await holding_in(store)
     halt = halt_of(session)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
-    await eventually(lambda: not halt._halting)  # The turns stopped.
-    session._seats.note_viewers(0)  # The frontend left as the session halted.
+    await eventually(lambda: not halt._halting)
+    session._seats.note_viewers(0)
     return session
 
 

@@ -234,7 +234,7 @@ from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR, LOCAL_UPSTREAM, pro
 from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.mcp_fakes import FakeConnector, FakeCredentials
-from tests.waiting import eventually
+from tests.waiting import eventually, take_a_while
 
 Backend = WorkspaceHost | ControlPlane
 """A workspace host, driven through the control plane around it, or a control plane."""
@@ -469,7 +469,18 @@ class ScriptedLauncher:
     ``reviewers`` for the reviewer's agents, else of ``scripts``, the lens reviewers' included,
     per-commit and the super review's. It can do what ``capabilities`` say, everything at first,
     reports Orbit's tools by the ``orbit_tools`` names, Claude's at first, and tells the failure
-    each error message in ``failures`` is, and any other as Claude Code's."""
+    each error message in ``failures`` is, and any other as Claude Code's.
+
+    Each list below is used up a turn or a launch at a time, from the front. ``converse()`` plays
+    ``planner_turns``; each planner turn says the next of ``planner_replies``, then reports the
+    next of ``planner_streams`` (none once out), costs the next of ``planner_usages`` (unmetered
+    once out), ends in the next of ``planner_errors`` as the CLI reports it (none once out), and
+    after its TurnFinished runs the next of ``planner_afters``. Each launch's turns use the next
+    of ``usages`` (one unmetered turn if none), its agent calls the tools named by the next of
+    ``tool_calls``, its stream then reports the next of ``streams``, and its turn reports the
+    next of ``turn_errors`` before it finishes, as the CLI does for a turn that ends in error;
+    each is none once out. ``conversations`` maps an agent id to its conversation's id, and
+    ``resumed`` holds the conversation each ``converse()`` carried on."""
 
     def __init__(self, host: FakeHost, *scripts: Script, reviewers: Sequence[Script] = ()) -> None:
         self.host = host
@@ -479,29 +490,18 @@ class ScriptedLauncher:
         self.scripts = list(scripts)
         self.reviewers = list(reviewers)
         self.launches: list[AgentLaunch] = []
-        self.planner_turns: list[Script] = []  # Played by converse(), one per turn.
-        self.planner_replies: list[str] = []  # What the planner says, a turn at a time.
-        # The events each planner turn reports after what it says, a turn at a time; none once
-        # out.
+        self.planner_turns: list[Script] = []
+        self.planner_replies: list[str] = []
         self.planner_streams: list[tuple[Event, ...]] = []
-        self.planner_usages: list[Usage] = []  # What planner turns cost; unmetered once out.
-        # The error each planner turn ends in, one turn at a time, as the CLI reports it; none
-        # once out.
+        self.planner_usages: list[Usage] = []
         self.planner_errors: list[str] = []
-        # What each planner turn does after its TurnFinished, a turn at a time.
         self.planner_afters: list[Callable[[], Awaitable[None]]] = []
-        # The usage of each launch's turns, one launch at a time; one unmetered turn if none.
         self.usages: list[tuple[Usage, ...]] = []
-        # The tools each launch's agent calls, by name, one launch at a time; none once out.
         self.tool_calls: list[tuple[str, ...]] = []
-        # The events each launch's stream reports after its tool calls, one launch at a time;
-        # none once out.
         self.streams: list[tuple[Event, ...]] = []
-        # The error each launch's turn reports before it finishes, one launch at a time; none
-        # once out, as the CLI reports one for a turn that ends in error.
         self.turn_errors: list[str] = []
-        self.conversations: dict[str, str] = {}  # Agent id -> its conversation's id.
-        self.resumed: list[str | None] = []  # The conversation each converse() carried on.
+        self.conversations: dict[str, str] = {}
+        self.resumed: list[str | None] = []
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         self.launches.append(launch)
@@ -694,7 +694,7 @@ class FakeFallback:
     async def write(self, session_id: str, envelopes: Sequence[EventEnvelope]) -> str | None:
         if self.broken:
             return None
-        await asyncio.sleep(0)  # Writing takes a while.
+        await take_a_while()
         self.files.setdefault(session_id, []).extend(envelopes)
         return self.path(session_id)
 
@@ -771,15 +771,18 @@ class FakeStore:
     are ``fired``, each save in ``fired_saved``; ``fired_failure``, while set, is the error
     saving them raises, and ``fired_load_failure`` the error reading them raises, as
     :class:`ReadFailed`.
+
+    The fake stands for the workspace ``workspace_id``. Each count saved is in ``counts``, and
+    each save's changed task rows in ``changes``, none for a save of every task.
     """
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
-        self.workspace_id = workspace_id  # The workspace this fake stands for.
+        self.workspace_id = workspace_id
         self.saved: list[SessionRecord] = []
         self.locked: set[str] = set()
         self.released: list[str] = []
         self.count = SuperReviewCount(count)
-        self.counts: list[SuperReviewCount] = []  # Each count saved.
+        self.counts: list[SuperReviewCount] = []
         self.failure: str | None = None
         self.count_failure: str | None = None
         self.count_load_failure: str | None = None
@@ -789,7 +792,6 @@ class FakeStore:
         self.elsewhere: set[str] = set()
         self.broken: dict[str, str] = {}
         self.deleted: list[str] = []
-        # The task rows each save said had changed, none for a save of every task.
         self.changes: list[TaskRows | None] = []
         self.delete_failure: str | None = None
         self.lock_left: str | None = None
@@ -818,7 +820,7 @@ class FakeStore:
         self.moves_failure: str | None = None
         self.moves_load_failure: str | None = None
         self.holds: tuple[AnyHold, ...] = ()
-        self.holds_saved: list[tuple[AnyHold, ...]] = []  # Each save of the holds.
+        self.holds_saved: list[tuple[AnyHold, ...]] = []
         self.holds_failure: str | None = None
         self.holds_load_failure: str | None = None
         self.reports_kept: dict[int, NewReport] = {}
@@ -828,7 +830,7 @@ class FakeStore:
         self.proofs_kept: list[HabitatProof] = []
         self.last_proof_id = 0
         self.fired: dict[str, datetime] = {}
-        self.fired_saved: list[dict[str, datetime]] = []  # Each save of the last-fired times.
+        self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
         self.fired_load_failure: str | None = None
 
@@ -839,7 +841,7 @@ class FakeStore:
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         if self.failure is not None:
             raise StoreFailed(self.failure)
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         self.saved.append(record)
         self.changes.append(changed)
 
@@ -896,19 +898,19 @@ class FakeStore:
         return max([self.seq, *(envelope.seq for envelope in self.logged), *self.reservations])
 
     async def latest_seq(self) -> int:
-        await asyncio.sleep(0)  # Reading takes a while.
+        await take_a_while()
         return self.max_seq()
 
     async def reserve(self, seq: int) -> None:
         if self.reserve_failure is not None:
             raise StoreFailed(self.reserve_failure)
-        await asyncio.sleep(0)  # Writing takes a while.
+        await take_a_while()
         self.reservations.append(seq)
 
     async def append(self, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
         if self.append_failure is not None:
             raise StoreFailed(self.append_failure)
-        await asyncio.sleep(0)  # Writing takes a while.
+        await take_a_while()
         self.appends.append((session_id, list(envelopes)))
         stored = {envelope.seq for envelope in self.logged}
         added = [envelope for envelope in envelopes if envelope.seq not in stored]
@@ -1029,7 +1031,7 @@ class FakeStore:
         if self.count_failure is not None:
             raise StoreFailed(self.count_failure)
         for _ in range(self.count_yields.pop(0) if self.count_yields else 0):
-            await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+            await take_a_while()
         self.count = count
         self.counts.append(count)
 
@@ -1040,7 +1042,7 @@ class FakeStore:
     async def save_fired_times(self, fired: Mapping[str, datetime]) -> None:
         if self.fired_failure is not None:
             raise StoreFailed(self.fired_failure)
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         self.fired = dict(fired)
         self.fired_saved.append(self.fired)
 
@@ -1051,7 +1053,7 @@ class FakeStore:
     async def save_merge_holds(self, holds: Sequence[AnyHold]) -> None:
         if self.holds_failure is not None:
             raise StoreFailed(self.holds_failure)
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         self.holds = tuple(holds)
         self.holds_saved.append(self.holds)
 
@@ -1062,11 +1064,11 @@ class FakeStore:
     async def save_record_moves(self, moves: Mapping[str, str]) -> None:
         if self.moves_failure is not None:
             raise StoreFailed(self.moves_failure)
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         self.moves |= moves
 
     async def save_report(self, report: NewReport) -> int:
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         self.last_report_id += 1
         report_id = self.last_report_id
         self.reports_kept[report_id] = report
@@ -1089,7 +1091,7 @@ class FakeStore:
         )
 
     async def delete_report(self, report_id: int) -> bool:
-        await asyncio.sleep(0)  # Deleting takes a while, as writing a file does.
+        await take_a_while()
         return self.reports_kept.pop(report_id, None) is not None
 
     async def load_habitat(self) -> HabitatRecord | None:
@@ -1097,7 +1099,7 @@ class FakeStore:
         return self.habitat_kept
 
     async def save_habitat(self, record: HabitatRecord) -> None:
-        await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
+        await take_a_while()
         if self.habitat_failure is not None:
             raise StoreFailed(self.habitat_failure)
         if record.workspace_id != self.workspace_id:
@@ -1108,7 +1110,7 @@ class FakeStore:
         self.habitat_kept = record
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
-        await asyncio.sleep(0)  # Storing takes a while, as writing a file does.
+        await take_a_while()
         self.last_proof_id += 1
         self.proofs_kept = [*self.proofs_kept, proof][-PROOFS_KEPT:]
         return self.last_proof_id
@@ -1138,11 +1140,35 @@ def _commit_number(commit: str) -> int:
 
 
 class FakeTree:
-    """A coder tree that records what it's asked to do and merges as scripted."""
+    """A coder tree that records what it's asked to do and merges as scripted.
+
+    ``base`` is the base branch's commit, apart from the tree's own heads. When ``empty``, tasks
+    change nothing, so there's nothing to commit; ``agent_commits`` counts the commits agents
+    made themselves, and ``holding`` is whether the tree has changes. ``untracked()`` answers
+    from ``untracked_sets``; ``copies()`` says ``copies_left``, those it didn't make, and the
+    commits copies were made of are ``copied``. ``setups`` holds each setup it was told to use,
+    in order, and ``setup_runners`` how it was told to run them. ``failures`` maps a method's
+    name to what its next call raises.
+
+    ``since`` maps a commit to the subjects landed after it, and ``asked_since`` holds the
+    (start, end) pairs ``landed_since()`` was asked for, no end being the base's head.
+    ``changed`` maps a commit to the files changed after it, ``changes`` being those of a commit
+    it doesn't name, and ``asked_changed`` holds what ``changed_files()`` was asked for, as
+    ``asked_shown`` the commits ``show()`` was. ``tracked`` maps a commit to the files tracked
+    at it; a commit it doesn't name tracks what the base does, as a commit that adds or removes
+    no file would. ``files`` maps (commit, path) to its text there. ``asked_found`` and
+    ``asked_read`` hold the commit and paths of each call to ``find_tracked()`` and
+    ``read_files()``, in order.
+
+    ``landed`` holds the (checkout, commit) of each ``land()``; ``set_asides``,
+    ``replayed_aside`` and ``restored_aside`` the (start, end) of each ``set_aside()``,
+    ``replay_aside()`` and ``restore_aside()``, which answer from ``replays`` and ``restores``,
+    replayed if none.
+    """
 
     path = "/work/coder"
     branch = "orbit/coder"
-    base = "base"  # The base branch's commit, apart from the tree's own heads.
+    base = "base"
 
     def __init__(
         self,
@@ -1152,44 +1178,39 @@ class FakeTree:
         empty: bool = False,
         changes: tuple[str, ...] = (),
     ) -> None:
-        self.empty = empty  # Tasks change nothing, so there's nothing to commit.
-        self.agent_commits = 0  # Commits agents made themselves.
-        self.untracked_sets: list[frozenset[str]] = []  # Scripted answers to untracked().
+        self.empty = empty
+        self.agent_commits = 0
+        self.untracked_sets: list[frozenset[str]] = []
         self.ignored: list[set[str]] = []
         self.merges = list(merges)
         self.notes = list(leftovers)
         self.broken = broken
         self.prepared: list[bool] = []
-        self.holding = True  # Whether the tree has changes, as has_changes() says.
+        self.holding = True
         self.commits: list[str] = []
-        self.copied: list[str] = []  # The commits copies were made of.
+        self.copied: list[str] = []
         self.copies_dropped: list[str] = []
-        self.copies_left: list[str] = []  # What copies() says: those it didn't make.
-        self.setups: list[Setup | None] = []  # Each setup it was told to use, in order.
+        self.copies_left: list[str] = []
+        self.setups: list[Setup | None] = []
         self.setup: Setup | None = None
-        self.setup_runners: SetupRunners | None = None  # How it was told to run setups.
-        self.failures: dict[str, Exception] = {}  # Method name -> what its next call raises.
-        self.since: dict[str, list[str]] = {}  # Commit -> the subjects landed after it.
-        # The (start, end) pairs landed_since() was asked for; no end is the base's head.
+        self.setup_runners: SetupRunners | None = None
+        self.failures: dict[str, Exception] = {}
+        self.since: dict[str, list[str]] = {}
         self.asked_since: list[tuple[str, str | None]] = []
-        self.changed: dict[str, list[str]] = {}  # Commit -> the files changed after it.
-        self.changes = list(changes)  # The files changed after a commit changed doesn't name.
-        self.asked_changed: list[tuple[str, str]] = []  # Those changed_files() was asked for.
-        self.asked_shown: list[tuple[str, ...]] = []  # The commits show() was asked for.
-        # Commit -> the files tracked at it; a commit it doesn't name tracks what the base does,
-        # as a commit that adds or removes no file would.
+        self.changed: dict[str, list[str]] = {}
+        self.changes = list(changes)
+        self.asked_changed: list[tuple[str, str]] = []
+        self.asked_shown: list[tuple[str, ...]] = []
         self.tracked: dict[str, list[str]] = {}
-        # The commit and paths of each call to find_tracked(), in order.
         self.asked_found: list[tuple[str, frozenset[str]]] = []
-        self.files: dict[tuple[str, str], str] = {}  # (Commit, path) -> its text there.
-        # The commit and paths of each call to read_files(), in order.
+        self.files: dict[tuple[str, str], str] = {}
         self.asked_read: list[tuple[str, tuple[str, ...]]] = []
-        self.landed: list[tuple[str, str]] = []  # The (checkout, commit) of each land().
-        self.set_asides: list[tuple[str, str]] = []  # The (start, end) of each set_aside().
-        self.replayed_aside: list[tuple[str, str]] = []  # The (start, end) of each replay_aside().
-        self.replays: list[Replay] = []  # Scripted answers to replay_aside(); replayed if none.
-        self.restored_aside: list[tuple[str, str]] = []  # The (start, end) of each restore_aside().
-        self.restores: list[Restore] = []  # Scripted answers to restore_aside(); replayed if none.
+        self.landed: list[tuple[str, str]] = []
+        self.set_asides: list[tuple[str, str]] = []
+        self.replayed_aside: list[tuple[str, str]] = []
+        self.replays: list[Replay] = []
+        self.restored_aside: list[tuple[str, str]] = []
+        self.restores: list[Restore] = []
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -1215,7 +1236,7 @@ class FakeTree:
         return self.holding
 
     async def head(self) -> str:
-        if not self.prepared:  # Like git in a worktree that doesn't exist yet.
+        if not self.prepared:
             raise TreeFailed("git rev-parse failed: the coder's tree doesn't exist")
         return f"c{len(self.commits) + self.agent_commits}"
 
@@ -1282,7 +1303,6 @@ class FakeTree:
     async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
         self.asked_found.append((commit, frozenset(paths)))
         self._fail("find_tracked")
-        # Through tracked_files, so a fake tracking files its own way answers alike.
         return frozenset(paths) & frozenset(await self.tracked_files(commit))
 
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
@@ -1294,7 +1314,7 @@ class FakeTree:
         self.asked_read.append((commit, tuple(paths)))
         self._fail("read_files")
         missing = [path for path in paths if (commit, path) not in self.files]
-        if missing:  # As git can't read a file it doesn't track.
+        if missing:
             raise TreeFailed(f"git cat-file failed to read {commit}:{missing[0]}: missing")
         return {path: self.files[commit, path].strip() for path in paths}
 
@@ -2201,9 +2221,6 @@ def replies(events: list[Event]) -> list[str]:
     return [e.text for e in events if isinstance(e, AgentReply)]
 
 
-# The only helpers that reach into a session's private state, so its refactors touch only them.
-
-
 _PLANES: WeakKeyDictionary[WorkspaceHost, ControlPlane] = WeakKeyDictionary()
 
 
@@ -2417,7 +2434,7 @@ def start_owned_of(session: WorkspaceHost) -> Callable[[], None]:
 def releasing_of(session: WorkspaceHost) -> Background:
     """The background work landing the work waiting for the session's holds on merges."""
     work = session._work
-    assert work is not None  # Only a session that runs work has work waiting.
+    assert work is not None
     return work._releasing
 
 
@@ -2746,6 +2763,10 @@ async def settle(
         pumping.cancel()
 
 
+_QUIET_LOOK_AGAIN_AFTER = 0.05
+"""How long :func:`settle` waits to look again once nothing comes by itself."""
+
+
 async def _quiet(events: list[Event], done: Callable[[list[Event]], bool]) -> None:
     """Wait until ``done`` holds for ``events`` and none has come since the event loop went
     quiet, or for 0.15 s, for :data:`SETTLING` seconds at the most."""
@@ -2757,8 +2778,8 @@ async def _quiet(events: list[Event], done: Callable[[list[Event]], bool]) -> No
                 continue
             if done(events):
                 return
-            if went_quiet:  # Nothing comes by itself: look again a little later, as before.
-                await asyncio.sleep(0.05)
+            if went_quiet:
+                await asyncio.sleep(_QUIET_LOOK_AGAIN_AFTER)
 
 
 def _finished(events: list[Event]) -> bool:

@@ -53,7 +53,7 @@ from tests.server_fakes import TOKEN, serving_plane
 from tests.stopping import SlowToStop
 from tests.waiting import pause_for
 
-TOKEN_FILE = Path("token")  # In the directory each test runs in.
+TOKEN_FILE = Path("token")
 QUICK = Backoff(first=0.01, most=0.02)
 HELLO = CommandEnvelope(
     command_id="hello", payload=Hello(client="tests", protocol_version=PROTOCOL_VERSION)
@@ -306,7 +306,6 @@ async def test_a_connection_lost_at_once_each_time_is_retried_with_growing_waits
         fake.hang_up = True
         session, _ = client(url, backoff=Backoff(first=0.02, most=1, jitter=0))
         session.events()
-        # Waits of 0.02, 0.04, 0.08 and 0.16 s fit in it.
         await pause_for(0.3, why="the backoff's waits are what is measured")
         await session.close()
         assert 2 <= fake.connections.qsize() <= 6
@@ -344,7 +343,7 @@ async def test_a_connection_that_received_something_resets_the_backoff() -> None
         backoff = CountingBackoff(first=0.001, most=5, jitter=0)
         session, _ = client(url, backoff=backoff)
         events = session.events()
-        for _ in range(5):  # Each hung up at once, so the waits grow.
+        for _ in range(5):
             await fake.connection()
         fake.hang_up = False
         working = await fake.connection()
@@ -363,7 +362,7 @@ async def test_closing_while_waiting_the_backoff_stops_at_once() -> None:
         await (await fake.connection()).close(1011, "Oops")
         await states.until(Reconnecting)
         start = time.monotonic()
-        async with asyncio.timeout(5):  # Passed on to the wait, so it can't fail on its own.
+        async with asyncio.timeout(5):
             await session.close()
         assert time.monotonic() - start < 1
         assert fake.connections.empty()
@@ -581,7 +580,7 @@ async def test_a_watch_sent_while_disconnected_is_sent_on_connecting() -> None:
         session, states = client(url)
         await session.send(HELLO)
         await states.until(Reconnecting)
-        await session.send(WATCH)  # Kept for when it connects.
+        await session.send(WATCH)
         fake.status = None
         assert await fake.command() == HELLO
         assert await fake.command() == WATCH
@@ -600,7 +599,7 @@ async def test_a_watch_of_nothing_sent_while_disconnected_stops_watching_on_conn
         fake.status = 503
         await drop_after(first, events, event(1))
         await states.until(Reconnecting)
-        await session.send(UNWATCH)  # Kept for when it connects.
+        await session.send(UNWATCH)
         fake.status = None
         _, again = await reconnecting(fake, session)
         await session.close()
@@ -612,7 +611,7 @@ async def test_a_command_sent_while_disconnected_raises_not_connected() -> None:
     async with plane() as (fake, url):
         fake.status = 503
         session, states = client(url)
-        await session.send(HELLO)  # Kept for when it connects.
+        await session.send(HELLO)
         with pytest.raises(NotConnected, match=NOT_CONNECTED):
             await session.send(RUN)
         await states.until(Reconnecting)
@@ -631,7 +630,7 @@ async def test_a_command_on_a_connection_closed_unnoticed_raises_not_connected()
             session._greeted_websocket = closed
             with pytest.raises(NotConnected):
                 await session.send(RUN)
-            await session.send(HELLO)  # Kept for the next connection.
+            await session.send(HELLO)
         await session.close()
 
 
@@ -639,7 +638,7 @@ class Gate:
     """Holds each frame a client sends on its next connection until opened."""
 
     def __init__(self) -> None:
-        self.entered = asyncio.Event()  # Set once a frame is held.
+        self.entered = asyncio.Event()
         self.opened = asyncio.Event()
 
     def hold(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -723,7 +722,7 @@ async def test_closing_while_greeting_closes_the_connection_and_ends_the_events(
 
 async def test_failing_to_connect_is_retried_and_reported_once() -> None:
     async with plane() as (_, url):
-        pass  # Nothing listens there any more.
+        pass
     session, states = client(url)
     session.events()
     await states.until(Reconnecting)
@@ -745,7 +744,7 @@ async def test_a_connection_closed_unanswered_after_linking_is_retried() -> None
         await fake.command()
     port = int(url.rsplit(":", 1)[1].rstrip("/"))
     async with await asyncio.start_server(hang_up, "127.0.0.1", port):
-        for _ in range(3):  # Each an attempt closed before any HTTP answer.
+        for _ in range(3):
             await asyncio.wait_for(hung_up.get(), 5)
     assert isinstance(session.state, Reconnecting)
     async with plane(port) as (fake, _):
@@ -792,7 +791,7 @@ async def test_an_event_over_the_default_limit_is_taken() -> None:
         session, states = client(url)
         events = session.events()
         await (await fake.connection()).send(event(1, large))
-        envelope = await asyncio.wait_for(anext(events), 60)  # Slow to encode and decode.
+        envelope = await asyncio.wait_for(anext(events), 60)
         assert envelope.payload == Notice(message=large)
         assert [type(state) for state in states.seen] == [Connected]
         await session.close()

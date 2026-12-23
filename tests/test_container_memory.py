@@ -152,7 +152,7 @@ async def test_a_container_let_through_but_cancelled_before_it_starts_gives_its_
     fourth = await waiting(memory, "t4")
     assert third.task is not None
 
-    await first.__aexit__(None, None, None)  # Lets the third through, without a step between.
+    await first.__aexit__(None, None, None)
     third.task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await third.task

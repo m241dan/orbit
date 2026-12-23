@@ -30,30 +30,32 @@ from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
-# Prints a line that isn't JSON, then becomes the program its arguments name.
 NOT_JSON_FIRST = (
     "import os, sys; print('not json', flush=True); "
     "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
 )
-# Closes its stdin, says so in a notification, and waits with its stdout open.
+"""Prints a line that isn't JSON, then becomes the program its arguments name."""
 STDIN_CLOSED = (
     "import os, signal; os.close(0); "
     'print(\'{"jsonrpc": "2.0", "method": "closed", "params": {}}\', flush=True); '
     "signal.pause()"
 )
-# Closes its stdin, asks for permission without params, then sends a notification and waits.
+"""Closes its stdin, says so in a notification, and waits with its stdout open."""
 STDIN_CLOSED_THEN_ASKS = (
     "import os, signal; os.close(0); "
     'print(\'{"jsonrpc": "2.0", "id": 1, "method": "session/request_permission"}\', flush=True); '
     'print(\'{"jsonrpc": "2.0", "method": "after", "params": {}}\', flush=True); '
     "signal.pause()"
 )
+"""Closes its stdin, asks for permission without params, then sends a notification
+and waits."""
 
-# Writes a mebibyte to stderr, then becomes the program its arguments name.
 LOUD_FIRST = (
     "import os, sys; sys.stderr.write('x' * (1 << 20)); sys.stderr.flush(); "
     "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
 )
+"""Writes a mebibyte to stderr, past the 128 KiB a default stream limit reads of a pipe,
+then becomes the program its arguments name."""
 STDERR_TAIL = 64 * 1024
 
 
@@ -411,7 +413,6 @@ async def test_a_mebibyte_on_stderr_doesnt_stop_the_agent_answering(tmp_path: Pa
         sent({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
         answered({"jsonrpc": "2.0", "id": 1, "result": {"is": "up"}}),
     ]
-    # The default stream limit stops reading a pipe at 128 KiB, as the OS buffer would.
     process = await plain_process(tmp_path, ("-c", LOUD_FIRST), asyncio.subprocess.PIPE, messages)
     async with AcpConnection.open(process) as acp:
         async with asyncio.timeout(10):

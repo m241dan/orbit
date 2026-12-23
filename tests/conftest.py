@@ -18,15 +18,20 @@ from tests.local_runtime import LocalRuntime
 from tests.stand_ins import stand_in
 from tests.telemetry_helpers import close_every_traced
 
-# The tests depend on nothing the machine sets: git finds an identity below every other config, so
-# a repository's or a test's own still wins, and requests to the servers a test starts, on any
-# address, go straight there rather than to the proxy a habitat's container names.
-os.environ["GIT_CONFIG_SYSTEM"] = str(Path(__file__).parent / "fixtures" / "system.gitconfig")
-for proxy_variable in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
-    os.environ.pop(proxy_variable, None)
-    os.environ.pop(proxy_variable.lower(), None)
 
-# Fixtures more than one test module uses.
+def _ignore_what_the_machine_sets() -> None:
+    """Make the tests depend on nothing the machine sets: git finds an identity below every other
+    config, so a repository's or a test's own still wins, and requests to the servers a test
+    starts, on any address, go straight there rather than to the proxy a habitat's container
+    names."""
+    os.environ["GIT_CONFIG_SYSTEM"] = str(Path(__file__).parent / "fixtures" / "system.gitconfig")
+    for proxy_variable in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
+        os.environ.pop(proxy_variable, None)
+        os.environ.pop(proxy_variable.lower(), None)
+
+
+_ignore_what_the_machine_sets()
+
 pytest_plugins = [
     "tests.cli_fakes",
     "tests.git_repo",
@@ -36,17 +41,20 @@ pytest_plugins = [
 ]
 
 
+WORKERS_PER_CPU = 2
+"""How many workers ``-n auto`` starts per CPU: Textual's pilot sleeps at least 20 ms after every
+key and pause until the app goes idle, so a Textual test spends about half its time waiting, and a
+second worker per CPU computes meanwhile."""
+
+
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     """Twice as many workers as CPUs for ``-n auto``, unless
     ``PYTEST_XDIST_AUTO_NUM_WORKERS`` sets the count; ``-n logical`` keeps xdist's count."""
-    # Textual's pilot sleeps at least 20 ms after every key and pause until the app goes
-    # idle, so a Textual test spends about half its time waiting; a second worker per CPU
-    # computes meanwhile.
     if config.option.numprocesses == "logical":
         return None
     if os.environ.get("PYTEST_XDIST_AUTO_NUM_WORKERS"):
         return None
-    return 2 * (os.process_cpu_count() or 1)
+    return WORKERS_PER_CPU * (os.process_cpu_count() or 1)
 
 
 YOUNG_COLLECTION_THRESHOLD = 50_000
@@ -56,9 +64,8 @@ generation; Python's default of 2,000 collected every few keys a pilot pressed."
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Have the garbage collector skip what collection built and collect less often."""
-    # The modules and tests last the whole run, yet each full collection walked them all again:
-    # about a sixth of a worker's time went to the collector. Frozen, they're never collected.
+    """Have the garbage collector skip what collection built, which lasts the whole run, and
+    collect less often."""
     gc.collect()
     gc.freeze()
     gc.set_threshold(YOUNG_COLLECTION_THRESHOLD, *gc.get_threshold()[1:])

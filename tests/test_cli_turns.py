@@ -86,9 +86,6 @@ async def turn(command: CliCommand) -> list[Event]:
         return [event async for event in followed(process, said, crash)]
 
 
-# Following a turn
-
-
 async def test_a_cli_finishing_the_turn_gives_its_events_whatever_it_exits_with(
     tmp_path: Path,
 ) -> None:
@@ -145,10 +142,7 @@ async def test_a_crash_carries_only_the_tail_of_a_stderr_longer_than_the_bound(
         await turn(python(tmp_path, code))
     message = str(raised.value)
     assert message.endswith("the end")
-    assert len(message.encode()) == STDERR_TAIL - 1  # Less the newline stripped.
-
-
-# The stderr tail
+    assert len(message.encode()) == STDERR_TAIL - 1
 
 
 def fed(data: bytes) -> asyncio.StreamReader:
@@ -175,9 +169,6 @@ async def test_a_stderr_tail_of_no_reader_is_empty() -> None:
     tail = StderrTail()
     await tail.drain(None)
     assert tail.read() == ""
-
-
-# Starting a turn's CLI
 
 
 async def test_a_missing_cli_fails_to_start_with_the_runners_hint(tmp_path: Path) -> None:
@@ -211,9 +202,6 @@ async def test_a_cli_started_with_its_stdin_piped_reads_what_its_sent(tmp_path: 
         process.stdin.close()
         events = [event async for event in followed(process, said, crash)]
     assert events[0] == AssistantMessage(turn_id="t", text="hello")
-
-
-# Cancelling a turn
 
 
 class Running:
@@ -269,7 +257,6 @@ async def test_a_finished_turn_has_stopped_its_stderr_reader_by_the_time_it_ends
         )
         before = asyncio.all_tasks()
         events = [event async for event in followed(process, said, crash)]
-        # Before the stack stops the CLI, whose closing would let a reader only cancelled end.
         assert asyncio.all_tasks() == before
     assert events == [TurnFinished(turn_id="t", reason="completed")]
 
@@ -291,7 +278,6 @@ async def test_a_turn_closed_mid_way_has_stopped_its_stderr_reader_by_the_time_i
 
 
 async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path: Path) -> None:
-    # As when the OOM killer picks the CLI while its shell tool runs a command.
     code = f"{DETACHED}; import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
     events: list[Event] = []
     with pytest.raises(Crashed):
@@ -304,9 +290,6 @@ async def test_a_cli_killed_mid_turn_leaves_nothing_it_started_running(tmp_path:
     [sleeper] = events
     assert isinstance(sleeper, AssistantMessage)
     assert await gone(int(sleeper.text))
-
-
-# Conversations
 
 
 def test_each_agent_resumes_the_session_its_own_turns_reported() -> None:
@@ -337,5 +320,5 @@ def test_a_conversation_set_for_an_agent_is_resumed_and_can_be_dropped() -> None
     conversations.set_conversation("agent-1", "saved")
     assert conversations.conversation("agent-1") == "saved"
     conversations.set_conversation("agent-1", None)
-    conversations.set_conversation("agent-1", None)  # Dropping none is fine too.
+    conversations.set_conversation("agent-1", None)
     assert conversations.conversation("agent-1") is None

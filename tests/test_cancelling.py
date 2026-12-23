@@ -154,7 +154,7 @@ async def test_cancel_and_wait_cancelled_meanwhile_is_cancelled_without_waiting(
 
     with pytest.raises(asyncio.CancelledError):
         await waiting
-    assert not child.done()  # The caller's cancellation goes on as the task still ends.
+    assert not child.done()
     work.gate.set()
     with pytest.raises(asyncio.CancelledError):
         await child
@@ -173,7 +173,7 @@ async def test_cancelled_twice_it_waits_for_the_work_then_raises_cancelled() -> 
     for _ in range(2):
         task.cancel()
         await asyncio.sleep(0)
-    assert not task.done()  # Still waiting for the work, through both cancellations.
+    assert not task.done()
     work.set_result(3)
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -231,7 +231,7 @@ async def test_waited_out_cancelled_twice_waits_for_the_work_then_raises_cancell
     for _ in range(2):
         task.cancel()
         await asyncio.sleep(0)
-    assert not task.done()  # Still waiting for the work, through both cancellations.
+    assert not task.done()
     work.gate.set()
     with pytest.raises(asyncio.CancelledError):
         await task

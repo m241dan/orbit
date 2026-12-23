@@ -62,9 +62,6 @@ class Started:
         return reply.text
 
 
-# Precedence
-
-
 def test_a_variable_in_the_environment_wins_over_the_fallback() -> None:
     credentials = LayeredCredentials(
         FakeCredentials({"GITHUB_TOKEN": "env"}), FakeCredentials({"GITHUB_TOKEN": "file"})
@@ -98,9 +95,6 @@ def test_an_unreadable_fallback_fails_a_variable_the_environment_lacks_saying_bo
     with pytest.raises(CredentialsUnreadable) as raised:
         credentials("GITHUB_TOKEN")
     assert str(raised.value) == f"{UNSET} x must be private: chmod 600 it."
-
-
-# Servers started
 
 
 async def test_a_token_only_in_the_file_reaches_the_servers_environment(tmp_path: Path) -> None:
@@ -173,6 +167,6 @@ async def test_a_change_to_the_file_between_starts_is_picked_up(tmp_path: Path) 
     started = Started(tmp_path)
     await started.call()
     write_credentials(tmp_path, 'GITHUB_TOKEN = "second"\n')
-    await started.proxy.call(CODER, "github__fail", {})  # Crashes it, so the next call starts it.
+    await started.proxy.call(CODER, "github__fail", {})
     await started.call()
     assert started.tokens == ["first", "second"]

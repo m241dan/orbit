@@ -65,9 +65,9 @@ class FakeSession:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.closed = False
         self.crashed = False
-        self.waiting = asyncio.Event()  # A slow call is waiting.
+        self.waiting = asyncio.Event()
         self.release = asyncio.Event()
-        self.cancelled = 0  # The calls cancelled while waiting.
+        self.cancelled = 0
 
     async def list_tools(self) -> tuple[UpstreamTool, ...]:
         self._check()
@@ -138,8 +138,8 @@ class FakeConnector:
         self.refused: int | None = None
         self.list_failure: str | None = None
         self.crash: Exception | None = None
-        self.gate: asyncio.Event | None = None  # Connecting waits for it, if set.
-        self.list_gate: asyncio.Event | None = None  # Listing waits for it, if set.
+        self.gate: asyncio.Event | None = None
+        self.list_gate: asyncio.Event | None = None
 
     async def open(
         self, server: McpServer, cwd: str, env: Mapping[str, str], headers: Mapping[str, str]

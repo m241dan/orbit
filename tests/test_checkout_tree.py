@@ -59,9 +59,6 @@ async def committed(tree: CoderTree, name: str, text: str, message: str) -> Path
     return path
 
 
-# Landing
-
-
 async def test_integrate_fast_forwards_the_checked_out_base(repo: Path, state: Path) -> None:
     tree = checkout_tree(repo, state)
     await committed(tree, "b.txt", "two\n", "Add b")
@@ -183,9 +180,6 @@ async def test_no_leftovers_once_everything_is_merged(repo: Path, state: Path) -
     assert await tree.leftovers() == []
 
 
-# Setting commits aside, as a refused landing does
-
-
 async def test_setting_aside_the_tip_takes_its_commits_off_kept_under_a_ref(
     repo: Path, state: Path
 ) -> None:
@@ -253,9 +247,6 @@ async def test_commits_that_conflict_without_those_set_aside_are_taken_off_too(
     assert await tree.head() == base
     assert git(path, "status", "--porcelain") == ""
     assert git(repo, "rev-parse", aside.ref) == tip
-
-
-# Bringing commits set aside back, as a paired task's parked work lands or is fixed
 
 
 async def test_commits_set_aside_are_brought_back_onto_a_base_that_moved(
@@ -382,9 +373,6 @@ async def test_commits_git_cant_bring_back_for_a_fix_leave_the_tree_as_it_was(
     assert await tree.head() == before
     assert (path / "b.txt").read_text() == "unsaved\n"
     assert git(path, "status", "--porcelain") == "M b.txt"
-
-
-# The checkout itself
 
 
 async def test_prepare_makes_the_coder_checkout_on_its_branch_at_the_base(
@@ -616,7 +604,7 @@ async def test_setup_runs_in_the_checkout_once_and_after_a_swap(repo: Path, stat
 
 
 async def test_the_checkouts_setup_runs_with_the_runner_its_given(repo: Path, state: Path) -> None:
-    setup = Setup(command=("orbit-no-such-command",))  # It would fail beside orbit.
+    setup = Setup(command=("orbit-no-such-command",))
     ran: list[tuple[Setup, str]] = []
 
     async def run(setup: Setup, path: str) -> str | None:
@@ -752,8 +740,6 @@ async def test_history_reads_see_the_checkouts_work_once_prepare_rebased_it(
     assert [commit.subject for commit in commits] == ["Add b"]
 
 
-# Git in the checkout runs pinned
-
 HOOKS = ("pre-commit", "post-commit", "pre-rebase", "post-rewrite", "reference-transaction")
 """The checkout's hooks that committing, stashing and rebasing would run, were they on."""
 
@@ -803,7 +789,6 @@ def hook_the_checkout_globally(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, 
     install_marker_hooks(hooks, marker)
     included = tmp_path / "hooked.gitconfig"
     included.write_text(f"[core]\n\thooksPath = {hooks}\n\tfsmonitor = {hooks / HOOKS[0]}\n")
-    # Only for the checkout, so the main repository's and the mirror's git run as they would.
     config = tmp_path / "global.gitconfig"
     config.write_text(f'[includeIf "gitdir:{path}/"]\n\tpath = {included}\n')
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
@@ -922,7 +907,6 @@ async def test_a_checkout_whose_config_sets_untrusted_keys_is_refused(
     marker = tmp_path / "ran"
     hooks = tmp_path / "hooks"
     install_marker_hooks(hooks, marker)
-    # A hooks directory for core.hooksPath, and one of its scripts for core.fsmonitor.
     git(path, "config", key, str(hooks if key == "core.hooksPath" else hooks / HOOKS[0]))
     (path / "a.txt").write_text("changed\n")
 
@@ -930,9 +914,6 @@ async def test_a_checkout_whose_config_sets_untrusted_keys_is_refused(
         await call(tree)
 
     assert not marker.exists()
-
-
-# The checkout's origin and files under its .git are untrusted
 
 
 async def test_catching_up_fetches_from_the_mirror_whatever_the_checkouts_origin_names(
@@ -1046,7 +1027,6 @@ async def test_catching_up_fetches_nothing_into_submodules_the_checkouts_gitmodu
     git(module, "config", "core.bare", "false")
     git(module, "config", "core.worktree", "../../../lib")
     (path / "lib" / ".git").write_text("gitdir: ../.git/modules/lib\n")
-    # gitmodules(5): only the command line overrides a per-submodule setting.
     git(path, "config", "-f", ".gitmodules", "submodule.lib.fetchRecurseSubmodules", "true")
     git(path, "commit", "-q", "-am", "Recurse into lib")
     commit_file(repo, "c.txt", "three\n", "user's commit")

@@ -255,8 +255,6 @@ def side(
     defaults: dict[str, Any] = {
         "tree": tree_tracking("Dockerfile", "src/main.py"),
         "new_id": lambda: f"{workspace_id}-{next(numbers)}",
-        # A repository's, as its checkouts say, so its work isn't refused as a directory's, its
-        # steps run here, as in containers, from its habitat's slice.
         "habitat_checkouts": HabitatCheckouts(FakeCheckouts(), MIRROR),
         "habitat_runtime": LocalRuntime(),
     }

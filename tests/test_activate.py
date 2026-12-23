@@ -333,7 +333,6 @@ async def test_activating_the_session_being_opened_meanwhile_attaches_to_it_live
         assert (live.session.id, live.active) == (EARLIER, True)
         assert connection.viewing is None
     assert CommandAccepted(command_id="activate") in meanwhile.seen
-    # Only closing the workspace lets go of it.
     assert meanwhile.store.released == [OPEN, EARLIER]
     assert states(meanwhile.events) == [(OPEN, False, 0), (EARLIER, True, 2)]
     reloads = [e for e in meanwhile.events if isinstance(e, Snapshot) and e.active]

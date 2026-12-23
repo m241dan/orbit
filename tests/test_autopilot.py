@@ -118,7 +118,7 @@ class FakeCommands:
     refused: dict[str, Refused] = field(default_factory=dict)
     meanwhile: dict[str, Callable[[], None]] = field(default_factory=dict)
     runs: int = 0
-    ids: list[str] = field(default_factory=list)  # The id each command was handled under.
+    ids: list[str] = field(default_factory=list)
 
     async def handle(self, command: AcceptTask | RunTasks, command_id: str) -> Disposition:
         self.ids.append(command_id)
@@ -177,8 +177,8 @@ class Piloted:
     depth: list[PlannerDepth]
     halted: list[bool]
     clock: Clock
-    carried_on: list[str]  # The notes the planner was asked to carry on with.
-    outages: Outages  # The backoff the planner shares with the runs.
+    carried_on: list[str]
+    outages: Outages
     seat: FakeSeat
 
     def statuses(self) -> dict[str, str]:
@@ -296,7 +296,7 @@ async def test_drafts_gone_by_the_end_of_the_turn_are_skipped() -> None:
     pilot = piloted()
     pilot.board.accept("4")
     await pilot.end()
-    assert pilot.commands.ids == [AUTO_COMMAND_ID, AUTO_COMMAND_ID]  # Accepting 5, then the run.
+    assert pilot.commands.ids == [AUTO_COMMAND_ID, AUTO_COMMAND_ID]
     assert pilot.notices() == ["Accepted 1 task and started the run."]
 
 

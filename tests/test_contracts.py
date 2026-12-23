@@ -1240,25 +1240,26 @@ def test_a_widget_source_cut_short_is_still_scanned_to_its_end() -> None:
 TELEMETRY_VOCABULARY = "tracing/names.py"
 """The module that writes telemetry's span names, record and event names and attribute keys,
 which every other module takes from it."""
+SQLITE_DATABASE_FILE = ("agent/external/sqlite_store.py", "orbit.db")
+RUNNER_ID_LABEL = ("agent/domain/containers.py", "orbit.runner")
+WORKSPACE_ID_LABEL = ("agent/domain/containers.py", "orbit.workspace")
+PAIR_POD_LABEL = ("agent/domain/containers.py", "orbit.pair")
+NETWORK_KIND_LABEL = ("agent/domain/runner_networks.py", "orbit.network")
+GATEWAY_URL_LABEL = ("agent/domain/runner_networks.py", "orbit.gateway")
+TURN_CONTAINER_LABELS = (
+    ("agent/domain/turn_specs.py", "orbit.task"),
+    ("agent/domain/turn_specs.py", "orbit.role"),
+    ("agent/domain/turn_specs.py", "orbit.turn"),
+)
 NOT_TELEMETRY_NAMES = frozenset(
     {
-        # The file the SQLite store keeps its database in.
-        ("agent/external/sqlite_store.py", "orbit.db"),
-        # The Podman label carrying the id of the runner that started a container.
-        ("agent/domain/containers.py", "orbit.runner"),
-        # The Podman label carrying the id of the workspace a habitat's image or container is
-        # built for.
-        ("agent/domain/containers.py", "orbit.workspace"),
-        # The Podman label on a pair's integration check's pod, naming the pair.
-        ("agent/domain/containers.py", "orbit.pair"),
-        # The Podman label on each network a runner creates, saying which kind it is.
-        ("agent/domain/runner_networks.py", "orbit.network"),
-        # The Podman label on a runner's gateway container, naming the URL it relays to.
-        ("agent/domain/runner_networks.py", "orbit.gateway"),
-        # The Podman labels on an agent turn's container, naming its task, role and turn.
-        ("agent/domain/turn_specs.py", "orbit.task"),
-        ("agent/domain/turn_specs.py", "orbit.role"),
-        ("agent/domain/turn_specs.py", "orbit.turn"),
+        SQLITE_DATABASE_FILE,
+        RUNNER_ID_LABEL,
+        WORKSPACE_ID_LABEL,
+        PAIR_POD_LABEL,
+        NETWORK_KIND_LABEL,
+        GATEWAY_URL_LABEL,
+        *TURN_CONTAINER_LABELS,
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""

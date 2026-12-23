@@ -64,8 +64,8 @@ from typing import Any
 RECORDED_ENV = ("PODMAN_USERNS", "CONTAINER_HOST", "REGISTRY_AUTH_FILE")
 
 
-# Starts the command after ``$0`` seconds, as a server-side exec session may.
 DELAYED = 'sleep "$0"; exec "$@"'
+"""Starts the command after ``$0`` seconds, as a server-side exec session may."""
 
 EXEC_OPTIONS_WITH_VALUES = ("--workdir", "--env")
 

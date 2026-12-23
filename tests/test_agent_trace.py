@@ -440,8 +440,6 @@ async def test_a_step_the_runs_end_cuts_short_is_a_span_with_no_result() -> None
 
     async def checks_aside(call: Call) -> TurnEndReason:
         await call("get_task")
-        # Apart from the agent's work, as an MCP server handles it, so the run's end stops the
-        # step rather than the agent's being stopped.
         checking.append(asyncio.ensure_future(call("run_check", step=STEP.name)))
         await asyncio.Event().wait()
         raise AssertionError("unreachable")

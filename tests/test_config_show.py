@@ -790,9 +790,6 @@ def test_skills_with_an_invalid_configuration_exits_2_naming_its_file(project: P
     assert result.stdout == ""
 
 
-# How it prints
-
-
 def test_a_file_outside_the_workspace_and_home_shows_its_whole_path() -> None:
     report = {"server.port": Setting(9000, Layer("user", "/etc/orbit/config.toml"))}
     text = config_text(report, full=False, root=Path("/src/app"), home=Path("/home/me"))

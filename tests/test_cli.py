@@ -89,9 +89,6 @@ def restore_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(start)
 
 
-# Backups
-
-
 async def saved_sessions(state: Path, workspace: Path, *ids: str) -> None:
     """Save sessions with ``ids`` for ``workspace`` in the store in ``state``."""
     store = await open_view(state, workspace)

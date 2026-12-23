@@ -57,7 +57,7 @@ async def test_waiters_take_slots_in_the_order_they_asked() -> None:
     slots.release()
     assert await c
     assert slots.taken == 1
-    assert changes.count == 4  # Two joined the line, and each left it.
+    assert changes.count == 4
 
 
 async def test_one_asking_after_others_waits_behind_them_though_a_slot_is_free() -> None:
@@ -181,7 +181,7 @@ async def test_a_seat_takes_its_workspaces_open_session_slots() -> None:
     await asyncio.sleep(0)
 
     assert seat.position == 1
-    seat.drop()  # Of session s2, now open, so the place in line is kept.
+    seat.drop()
     assert shared.position("b", "s1") == 1
     shared.release()
     assert await task

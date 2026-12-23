@@ -48,9 +48,6 @@ def refusal(data: dict[str, Any]) -> str:
     return str(raised.value)
 
 
-# A step's set and the task checks
-
-
 def test_a_step_is_in_no_set_unless_it_names_one() -> None:
     assert VerificationStep("A", ("a",)).set is None
     assert with_steps(A, C).verification.steps[1] == VerificationStep("C", ("c",), set="slow")
@@ -89,9 +86,6 @@ def test_a_step_has_a_description_of_its_set() -> None:
     )
 
 
-# The sets' tables
-
-
 def test_a_sets_table_says_whether_it_holds_merges() -> None:
     config = with_steps(verification={"steps": [A, C], "sets": {"slow": {}}})
     assert config.verification.sets == {"slow": VerificationSet()}
@@ -104,9 +98,6 @@ def test_a_sets_table_says_whether_it_holds_merges() -> None:
 
 def test_without_sets_tables_there_are_none() -> None:
     assert with_steps(A, C).verification.sets == {}
-
-
-# The sets as triggers run them
 
 
 def test_each_set_has_its_steps_in_order_and_reports_without_a_table() -> None:
@@ -208,9 +199,6 @@ def test_each_set_no_step_is_in_is_refused_on_a_line_of_its_own() -> None:
     )
 
 
-# The triggers that run them
-
-
 def test_a_trigger_runs_a_set() -> None:
     config = with_steps(A, C, triggers={"slow": SLOW_CHECK})
     assert config.triggers["slow"].checks == "slow"
@@ -246,9 +234,6 @@ def test_a_trigger_naming_a_set_no_step_is_in_is_refused(
     triggers = {"slow": SLOW_CHECK, "nope": {"on": "commits", "checks": "nope"}}
     data = {"verification": {"steps": steps}, "triggers": triggers}
     assert problem in refusal(data).splitlines()
-
-
-# The notice of a set no trigger runs
 
 
 def test_a_set_no_trigger_runs_is_noted() -> None:

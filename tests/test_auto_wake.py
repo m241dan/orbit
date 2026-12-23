@@ -103,7 +103,7 @@ async def test_the_wake_up_waits_for_a_planner_turn_running() -> None:
     launcher.planner_turns = [proposes_two, gated_planner(pondering), chats]
     await send(session, SetPlannerDepth(depth="auto"))
     await send(session, SendMessage(agent=PLANNER, text="Add a fast flag."))
-    await eventually(lambda: len(launcher.launches) == 3)  # The planner, then both coders.
+    await eventually(lambda: len(launcher.launches) == 3)
     await send(session, SendMessage(agent=PLANNER, text="How is it going?"))
     coding.set()
     await events_until(session, idle())

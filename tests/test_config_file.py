@@ -801,8 +801,6 @@ def test_the_projects_own_clash_beside_a_personal_role_names_the_project_file(
     assert str(raised.value).startswith(f"{path}: roles: the enabled roles")
 
 
-# Skills by role
-
 UNKNOWN_FOR_CODER = (
     "roles.coder.skills names pyton, which isn't a skill; the skills are"
     f" {', '.join(sorted(SHIPPED_SKILLS))}."
@@ -891,9 +889,6 @@ def test_the_roles_skills_are_checked_before_the_skills_by_path(
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
     assert str(raised.value) == f"{path}: {UNKNOWN_FOR_CODER}"
-
-
-# What orbit config show reads
 
 
 def test_the_sources_hold_the_files_as_written_and_where_each_role_field_came_from(

@@ -20,8 +20,8 @@ class FakeScheduleClock:
         self.zone = zone
         self.sleeps: list[timedelta] = []
         self._limit = now
-        self._moved = asyncio.Event()  # The test let the time go further.
-        self._parked = asyncio.Event()  # A sleep waits at the time the test let it go to.
+        self._moved = asyncio.Event()
+        self._parked = asyncio.Event()
 
     @property
     def schedule_clock(self) -> ScheduleClock:
