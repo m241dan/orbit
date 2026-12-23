@@ -1180,32 +1180,28 @@ def test_resolving_a_directory_raises_config_error_naming_it(tmp_path: Path) -> 
 
 
 ORBITS_OWN_STEPS = [
-    ("Ruff lint", ("uv", "run", "ruff", "check")),
-    ("Ruff format", ("uv", "run", "ruff", "format", "--check")),
-    ("Web lint (Biome)", ("npm", "--prefix", "web", "run", "lint")),
-    ("Docs (okflint)", ("uv", "run", "okflint", "validate")),
-    ("Type check (mypy)", ("uv", "run", "mypy")),
-    ("Import contracts", ("uv", "run", "lint-imports")),
-    ("Web types (tsc)", ("npm", "--prefix", "web", "run", "typecheck")),
-    ("Web protocol types", ("npm", "--prefix", "web", "run", "protocol:check")),
     (
-        "Code quality (Lizard)",
+        "Quick checks",
         (
-            "uv",
-            "run",
-            "lizard",
-            "src",
-            "tests",
-            "web/src",
-            "web/e2e",
-            "web/e2e-stack",
-            "-x",
-            "*/generated.ts",
-            "-w",
-            "-C",
-            "6",
-            "-L",
-            "100",
+            "sh",
+            "tools/side-by-side.sh",
+            "uv run ruff check",
+            "uv run ruff format --check",
+            "uv run okflint validate",
+            "uv run mypy",
+            "uv run lint-imports",
+            "uv run lizard src tests web/src web/e2e web/e2e-stack"
+            " -x '*/generated.ts' -w -C 6 -L 100",
+        ),
+    ),
+    (
+        "Web quick checks",
+        (
+            "sh",
+            "tools/side-by-side.sh",
+            "npm --prefix web run lint",
+            "npm --prefix web run typecheck",
+            "npm --prefix web run protocol:check",
         ),
     ),
     (
@@ -1258,7 +1254,7 @@ PYTHON_PATHS = (
     "web/package-lock.json",
     "web/src/link/**",
 )
-"""The paths a task must change for mypy and orbit's unit tests to verify it: every path but the
+"""The paths a task must change for orbit's unit tests to verify it: every path but the
 web app's own, less what Python's tests read of it, the web app's docs and the log."""
 
 WEB_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
@@ -1266,7 +1262,7 @@ WEB_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
 every doc's links to verify it."""
 
 
-def test_orbit_verifies_itself_with_its_thirteen_steps_quick_ones_first(config_dir: Path) -> None:
+def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
@@ -1277,10 +1273,7 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     steps = read_config(str(root), config_dir).verification.steps
     narrowed = {s.name: s.paths for s in steps if s.paths}
     assert narrowed == {
-        "Web lint (Biome)": WEB_PATHS,
-        "Type check (mypy)": PYTHON_PATHS,
-        "Web types (tsc)": WEB_PATHS,
-        "Web protocol types": WEB_PATHS,
+        "Web quick checks": WEB_PATHS,
         "Web names and docs links": WEB_READ_PATHS,
         "Unit tests with 100% coverage": PYTHON_PATHS,
         "Web tests with 100% coverage": WEB_PATHS,

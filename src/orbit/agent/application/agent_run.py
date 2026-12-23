@@ -112,6 +112,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     check_reply,
     describe_kill,
+    word_uncalled,
 )
 from orbit.execution.cancelling import cancelling, stop, stop_all
 from orbit.protocol import (
@@ -244,9 +245,10 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
-        self._checks_in_flight: set[asyncio.Task[_Checked]] = set()
+        self._checks_in_flight: set[asyncio.Task[_Checked | None]] = set()
         self._failure: Failure | None = None
         self._always_killed: Killed | None = None
+        self._tree_at_start: object = None
         self._tree_at_last_failure: object = None
         self._agent: Agent | None = None
         self._root = desk.agents.root
@@ -299,6 +301,7 @@ class AgentRun:
         under. The agent runs in a container of its own, working in ``place``, as
         :meth:`AgentDesk.enter_container` says."""
         self._place = place
+        self._tree_at_start = before
         if within is not None:
             self._process_span = within
         task = self._work.task
@@ -657,6 +660,9 @@ class AgentRun:
                 self._run_window.retire(ticket)
                 raise
             return self._refuse_check(ticket, "The run ended before the check finished.")
+        if checked is None:
+            self._run_window.retire(ticket)
+            return Reply(word_uncalled(step))
         outcome = checked.outcome
         self._run_window.record(ticket, _check_run(step, checked, self._image))
         if isinstance(outcome, StepKilled):
@@ -669,10 +675,17 @@ class AgentRun:
         self._run_window.retire(ticket)
         return Reply(message, is_error=True)
 
-    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked:
+    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | None:
+        """How ``step`` came out, run in the call whose span is ``request``; none, without running
+        it, when the task's changes so far don't call for it."""
         assert self._verifier is not None
         async with self._step_lock:
             before = await self._verifier.fingerprint(self._root)
+            trees = (self._tree_at_start, before)
+            if not await self._verifier.is_called_for(
+                step, self._task_id, self._root, trees, self._fixing
+            ):
+                return None
             outcome = await self._verifier.run_one(
                 step, self._root, self._task_id, request, self._image
             )

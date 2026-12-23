@@ -30,6 +30,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     Killed,
     NotAFix,
+    PickedSteps,
     StepFailed,
     StepKilled,
     StepOutcome,
@@ -311,10 +312,7 @@ class Verifier:
         state = self._board.get(task_id)
         configured = self._checks()
         after = None if before is None else await self.fingerprint(root)
-        target = None if state.fixes is None else fixing
-        trees = _choose_trees(state.fixes, target, (before, after))
-        changed = await self._changed(configured, root, trees)
-        picked = pick_steps(configured, changed, _find_fix_state(state.fixes, target))
+        picked = await self._pick(state.fixes, configured, root, (before, after), fixing)
         reason = skip_reason(
             state.task,
             before,
@@ -340,6 +338,37 @@ class Verifier:
                 failure = await self._tidily(verifying)
         record_result(failure)
         return failure
+
+    async def is_called_for(
+        self,
+        step: VerificationStep,
+        task_id: str,
+        root: str,
+        trees: tuple[object, object],
+        fixing: FixTarget | None = None,
+    ) -> bool:
+        """Whether an agent on task ``task_id`` needs the ``step`` it asks for: when verification
+        would run it for a task whose trees at ``root`` were ``trees`` before and now, fixing
+        ``fixing``, and always while they're the same, as nothing is changed yet."""
+        before, now = trees
+        if before == now:
+            return True
+        fixes = self._board.get(task_id).fixes
+        return bool((await self._pick(fixes, (step,), root, trees, fixing)).steps)
+
+    async def _pick(
+        self,
+        fixes: str | None,
+        steps: tuple[VerificationStep, ...],
+        root: str,
+        trees: tuple[object, object],
+        fixing: FixTarget | None,
+    ) -> PickedSteps:
+        """Those of ``steps`` that verify a task whose trees at ``root`` were ``trees`` before and
+        after, and that fixes task ``fixes``, if any, its target ``fixing`` if known."""
+        target = None if fixes is None else fixing
+        changed = await self._changed(steps, root, _choose_trees(fixes, target, trees))
+        return pick_steps(steps, changed, _find_fix_state(fixes, target))
 
     async def _count_reused(
         self,

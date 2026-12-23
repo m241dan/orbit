@@ -18,6 +18,7 @@ covers:
   - src/orbit/agent/external/workspace.py
   - src/orbit/agent/domain/path_globs.py
   - .orbit/config.toml
+  - tools/side-by-side.sh
 ---
 
 # Verification steps
@@ -207,44 +208,49 @@ after a restart or without a way to tell the tree's state, every step runs. A fi
 chain orbit didn't record, as after a reset, doesn't take its own start for its chain's, which
 would skip steps the user's changes called for: its start counts as unknown. A glob no git path can
 match, such as `src/` or `./src/**`, is refused at load, naming the step (`step 2 (Unit tests)
-paths: "src/" can never match a git path, …`). `paths` only narrows a task's verification: a
-set's run, the habitat's proof and an agent's `run_check` run their steps whatever their `paths`.
+paths: "src/" can never match a git path, …`). An agent's
+`run_check` follows the same rule: once the tree differs from the one its task started with, a step
+verification wouldn't run for the changes so far isn't run, and the agent is told it's not needed.
+Before its first change it may run any step. A set's run and the habitat's proof run their steps
+whatever their `paths`.
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists fifteen. Twelve run as every
-task's checks, quick ones first so a failure shows up in seconds; the five `Web` steps carry
-`paths = ["web/**", "schema/**"]`, so only a task changing the web app or the schema runs them
-(see [The web app's code](../development/web-frontend.md)):
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists nine. Six run as every task's
+checks, quick ones first so a failure shows up in seconds; the three `Web` steps that run the web
+app's own tools carry `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the
+schema runs them (see [The web app's code](../development/web-frontend.md)). The two quick steps
+run their commands at the same time in one container through `tools/side-by-side.sh`, which takes
+each command as an argument, counts those that passed and shows every failure's output, so an agent
+sees all it has to fix at once:
 
-1. Ruff lint: `uv run ruff check`
-2. Ruff format: `uv run ruff format --check`
-3. Web lint (Biome): `npm --prefix web run lint`
-4. Docs (okflint): `uv run okflint validate`, which checks this docs bundle.
-5. Type check (mypy): `uv run mypy`, for the paths the unit tests run for.
-6. Import contracts: `uv run lint-imports`
-7. Web types (tsc): `npm --prefix web run typecheck`
-8. Web protocol types: `npm --prefix web run protocol:check`, failing when
+1. Quick checks:
+   - `uv run ruff check` and `uv run ruff format --check`, lint and format.
+   - `uv run okflint validate`, which checks this docs bundle.
+   - `uv run mypy`, strict types.
+   - `uv run lint-imports`, the import contracts.
+   - `uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100`.
+     Every function, tests and the web app's included, its browser journeys and full-stack test
+     too, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of 5
+     parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the
+     unit tests run, parses every function in `src` and `tests`, leaving out a method's `self` or
+     `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
+     `# #lizard forgives(parameter_count): <why>` on its signature.
+2. Web quick checks: `npm --prefix web run lint`, Biome's lint and format; `npm --prefix web run
+   typecheck`; and `npm --prefix web run protocol:check`, failing when
    `web/src/protocol/generated.ts` differs from what the schema generates.
-9. Code quality (Lizard):
-   `uv run lizard src tests web/src web/e2e web/e2e-stack -x */generated.ts -w -C 6 -L 100`. Every function, tests and the web app's included, its browser journeys and full-stack test too, must have a cyclomatic complexity of at
-   most 6 and at most 100 lines. The limit of 5 parameters is held by a test rather than Lizard:
-   `tests/test_parameter_limit.py`, which the unit tests run, parses every function in `src` and
-   `tests`, leaving out a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli`
-   or `orbit.__main__`, may pass it with `# #lizard forgives(parameter_count): <why>` on its
-   signature.
-10. Web names and docs links: `uv run pytest tests/test_contracts.py tests/test_docs_links.py`,
+3. Web names and docs links: `uv run pytest tests/test_contracts.py tests/test_docs_links.py`,
     for a change under `web/`, under `docs/web/` or to `docs/log.md`: the two test files that
     read the web app's sources and every doc's links, which the unit tests run too.
-11. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
+4. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`, for every path
     but the web app's own: its `paths` list each top-level directory but `web/`, the root's
     files, the docs but `docs/web/` and `docs/log.md`, and what Python's tests read of the web
     app, `web/package.json`, `web/package-lock.json` and `web/src/link/`. A task that changes
-    only the web app, its docs and the log skips it and mypy, about three minutes of five in the
-    habitat; `tests/test_config_file.py` holds every tracked file to these paths or step 10's,
+    only the web app, its docs and the log skips it, the longest check in the
+    habitat; `tests/test_config_file.py` holds every tracked file to these paths or step 3's,
     so a new top-level directory fails until it is listed.
-12. Web tests with 100% coverage: `npm --prefix web run test`
-13. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
+5. Web tests with 100% coverage: `npm --prefix web run test`
+6. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
     headless Chromium, which needs Chromium's system libraries on the checking machine (see
     [The web app's code](../development/web-frontend.md#browser-tests)).
 
