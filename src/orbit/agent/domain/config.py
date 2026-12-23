@@ -353,7 +353,7 @@ def load_layered(
     refuse_removed_values(data.get("triggers"))
     roles = data.get("roles", {})
     if not isinstance(roles, dict):
-        return LayeredConfig(_validated(data), {})  # Refused: the roles aren't a table.
+        return LayeredConfig(_validated(data), {})
     _refuse_retired_roles(roles)
     if outdated := [*old_tools_problems(roles), *list_removed_fields(roles)]:
         raise ConfigError("\n".join(outdated))
@@ -442,8 +442,6 @@ def _projects_part(
     """Role ``name``, ``role``, as the project answers for it: without the model if the user
     config answers for it, among ``users``, and disabled if the user config answers for any of
     what it asks of its runtime, among ``asks``."""
-    # Only the runtime check sees this copy, where being disabled skips what the role asks for;
-    # the project's part of what such a role asks is checked on its own.
     update: dict[str, Any] = {"model": None} if name in users else {}
     return role.model_copy(update={**update, "enabled": False} if name in asks else update)
 

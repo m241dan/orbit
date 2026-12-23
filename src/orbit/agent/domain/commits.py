@@ -7,8 +7,6 @@ from dataclasses import dataclass
 from orbit.protocol import TaskSpec, extract_title
 from orbit.wording import keep_head
 
-# Git's conventional limit for a subject line, its marker included, and how much of the task to
-# quote below it, before its marker.
 SUBJECT_LIMIT = 72
 PROMPT_LIMIT = 2000
 _MARKER = "…"

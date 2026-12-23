@@ -59,8 +59,6 @@ ALLOW_FILE = "/tmp/orbit-gateway-allow.json"
 """Where in the gateway's container the runner writes what its proxy allows each run network,
 and the token it reports refusals with, so neither is on its command line."""
 
-# Writes its stdin to the file ``$1`` names, whole: to a file beside it first, then moved over
-# it, so the gateway never reads half of it.
 WRITE_ALLOW_FILE = 'cat > "$1.new" && mv "$1.new" "$1"'
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")

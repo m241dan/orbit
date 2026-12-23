@@ -1093,7 +1093,6 @@ def parse_process_stats(output: str) -> frozenset[ProcessIdentity] | StatsUnread
 def _parse_stat(line: str) -> ProcessIdentity | None:
     """The process whose stat line ``line`` is, by its pid and start time; none when it isn't
     one, or either is out of bounds."""
-    # The name, in parentheses, may hold spaces and parentheses itself.
     head, closing, tail = line.rpartition(")")
     pid_text = head.partition(" (")[0]
     fields = tail.split()

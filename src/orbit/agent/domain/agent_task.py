@@ -213,8 +213,8 @@ class AgentTask:
         self.alive = True
         self.attempt = 0
         self.checks = 0
-        self.proposals = 0  # Habitats proposed and taken on by orbit.
-        self.summaries: list[str] = []  # One per claim orbit accepted, in order.
+        self.proposals = 0
+        self.summaries: list[str] = []
 
     def get_task(
         self, steps: Sequence[str] = (), can_check: bool = False, pairing: Pairing | None = None

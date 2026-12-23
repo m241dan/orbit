@@ -322,8 +322,6 @@ def _user_role_problems(error: ValidationError) -> str:
     for problem in error.errors():
         if problem["type"] == "default_factory_not_called":
             continue
-        # The first part is the table the roles were validated as: "roles", "every", "named",
-        # "planner" or "personal"; the rest is the key within [roles].
         table, *rest = problem["loc"]
         problems.append(f"{dotted(('roles', *rest))}: {_why(problem, table)}")
     return "\n".join(problems)

@@ -35,22 +35,12 @@ from orbit.protocol import (
 )
 from orbit.wording import keep_head, shorten_commit
 
-# Characters of diff quoted in a review task; a reviewer can read files for more.
 DIFF_LIMIT = 30000
-# Characters of the reviewed commits' messages quoted in a merge pass's task; each body is a
-# coder's prompt, and the plan it names holds the rest.
 MESSAGES_LIMIT = 30000
-# Roles of the tasks orbit queues for itself, which no reviewer would suggest.
 _ORBITS_ROLES = REVIEW_ROLES
-# Queued tasks named in a review task, so the reviewer doesn't suggest them; the rest are counted.
 PENDING_LIMIT = 40
-# Commits landed since the reviewed one named in a review task, so the reviewer can check its
-# findings against them; the rest are counted.
 LANDED_LIMIT = 40
-# Files the commits since the last super review changed named in a super review's task; the rest
-# are counted.
 FILES_LIMIT = 100
-# Headings of a review task's lists.
 _PENDING_HEADING = "Tasks already queued (don't suggest these):"
 _LANDED_HEADING = "Landed since (check your findings against these):"
 _SAMPLED_HEADING = "Sampled files (read these too):"
@@ -550,7 +540,7 @@ class _Batch:
     commits: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     landed: list[str] = field(default_factory=list)
-    filling: bool = True  # Its review is still running, and may suggest more.
+    filling: bool = True
 
     def reviewed(self) -> tuple[str, ...]:
         """The batch's tasks that landed commits, in task order."""
@@ -636,16 +626,14 @@ class ReviewPlanner:
         self.limits = limits
         self._reviewing = reviewing
         self.paused = False
-        # The landings counted toward each commits trigger since it last fired, by name.
         self.counts: Mapping[str, int] = {}
-        self.last_super_commit: str | None = None  # The commit it reviewed; none before one.
-        self.super_reviews = 0  # The super reviews the repository has had.
-        # The number of the super review that last sampled each file, by path.
+        self.last_super_commit: str | None = None
+        self.super_reviews = 0
         self.sampled: Mapping[str, int] = {}
-        self.knowledge = KnowledgeCount()  # The knowledge reviews', apart from the super's.
+        self.knowledge = KnowledgeCount()
         self._next_batch = 1
         self._open: dict[str, _Batch] = {}
-        self._suggested: set[str] = set()  # Normalised titles of the suggestions accepted.
+        self._accepted_titles: set[str] = set()
 
     def snapshot(self) -> PlannerSnapshot:
         """The planner's state for this session, to :meth:`restore` later."""
@@ -654,7 +642,7 @@ class ReviewPlanner:
             paused=self.paused,
             next_batch=self._next_batch,
             batches=batches,
-            suggested=frozenset(self._suggested),
+            suggested=frozenset(self._accepted_titles),
         )
 
     def restore(self, snapshot: PlannerSnapshot) -> None:
@@ -664,7 +652,7 @@ class ReviewPlanner:
         self._open = {
             batch_id: _Batch.thawed(batch) for batch_id, batch in snapshot.batches.items()
         }
-        self._suggested = set(snapshot.suggested)
+        self._accepted_titles = set(snapshot.suggested)
 
     @property
     def super_count(self) -> SuperReviewCount:
@@ -725,7 +713,7 @@ class ReviewPlanner:
         review of the session may suggest again, or (with no title) a fix of one."""
         self._open[batch].tasks.append(task_id)
         if title is not None:
-            self._suggested.add(_normalized(title))
+            self._accepted_titles.add(_normalized(title))
 
     def review_ended(self, batch_id: str) -> ReviewJob | None:
         """The review behind ``batch_id`` is over; returns the review of the batch, if that's
@@ -763,7 +751,7 @@ class ReviewPlanner:
         for state in tasks:
             if _normalized(state.task.prompt) == wanted:
                 return f"Task {state.id} already covers that."
-        if wanted in self._suggested:
+        if wanted in self._accepted_titles:
             return "An earlier review already suggested that."
         return None
 
@@ -845,7 +833,7 @@ class ReviewPlanner:
             return None
         batch = self._open[batch_id]
         batch.finished.add(state.id)
-        if state.status != "unverified":  # An unverified task's fix carries its work on.
+        if state.status != "unverified":
             batch.missing.append(state.id)
         return self._due(batch_id)
 

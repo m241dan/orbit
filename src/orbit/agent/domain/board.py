@@ -35,16 +35,13 @@ from orbit.protocol import (
     extract_title,
 )
 
-# Statuses a run leaves alone; any other task is worth (another) run.
 LEFT_BY_RUN_STATUSES: frozenset[TaskStatus] = (
     ACTIVE_STATUSES | frozenset[TaskStatus]({"draft"}) | ENDED_FOR_GOOD_STATUSES
 )
 
-# Statuses of a task waiting to run: still to run, or cut short, which a run runs again.
 WAITING_STATUSES: frozenset[TaskStatus] = STILL_TO_RUN_STATUSES - ACTIVE_STATUSES
 
-# What clears a task's reason for ending badly.
-_NO_REASON = {"reason": "", "reason_detail": ""}
+_CLEARED_REASON = {"reason": "", "reason_detail": ""}
 
 
 def interrupted(tasks: Sequence[TaskState], now: datetime) -> tuple[tuple[TaskState, ...], int]:
@@ -81,11 +78,8 @@ class TaskBoard:
 
     def __init__(self) -> None:
         self._tasks: list[TaskState] = []
-        self._index: dict[str, int] = {}  # Task id -> where it is in ``_tasks``.
+        self._position_by_id: dict[str, int] = {}
         self._last_id = 0
-        # The ids of the tasks added or changed, of those moved in run order, and of those taken
-        # off, since the changes were last taken; none taken off is touched or moved, and those
-        # touched or moved are all on the board. A task both touched and moved is written.
         self._touched: set[str] = set()
         self._moved: set[str] = set()
         self._removed: set[str] = set()
@@ -111,10 +105,14 @@ class TaskBoard:
         taken."""
         changes = TaskRows(
             written={
-                task_id: TaskRow(self._index[task_id], self._tasks[self._index[task_id]])
+                task_id: TaskRow(
+                    self._position_by_id[task_id], self._tasks[self._position_by_id[task_id]]
+                )
                 for task_id in self._touched
             },
-            moved={task_id: self._index[task_id] for task_id in self._moved - self._touched},
+            moved={
+                task_id: self._position_by_id[task_id] for task_id in self._moved - self._touched
+            },
             removed=frozenset(self._removed),
         )
         self._touched, self._moved, self._removed = set(), set(), set()
@@ -207,7 +205,7 @@ class TaskBoard:
             "max_attempts": 0,
             "edited": False,
         }
-        fresh |= {**_NO_REASON, **requeue_times(current)}
+        fresh |= {**_CLEARED_REASON, **requeue_times(current)}
         self._put(self.position(task_id), current.model_copy(update=fresh))
 
     def move_records(self, moves: Mapping[str, str]) -> None:
@@ -224,7 +222,7 @@ class TaskBoard:
 
     def position(self, task_id: str) -> int:
         """Where task ``task_id`` is in run order. Raises ``Refused`` if there's no such task."""
-        index = self._index.get(task_id)
+        index = self._position_by_id.get(task_id)
         if index is None:
             raise Refused(UNKNOWN, f"No task with id {task_id!r}.")
         return index
@@ -234,7 +232,7 @@ class TaskBoard:
         running again loses its last reason."""
         update: dict[str, object] = {"status": status, **retime(self.get(task_id), status, now)}
         if status == "running":
-            update |= _NO_REASON
+            update |= _CLEARED_REASON
         self._update(task_id, update)
 
     def set_prompt(self, task_id: str, prompt: str) -> None:
@@ -291,7 +289,7 @@ class TaskBoard:
         fixed = self.find(self.get(task_id).fixes)
         while fixed is not None:
             if fixed.status == "unverified":
-                self._update(fixed.id, {"status": "completed"} | _NO_REASON)
+                self._update(fixed.id, {"status": "completed"} | _CLEARED_REASON)
             fixed = self.find(fixed.fixes)
 
     def list_fixed(self, state: TaskState) -> tuple[str, ...]:
@@ -318,7 +316,7 @@ class TaskBoard:
 
     def find(self, task_id: str | None) -> TaskState | None:
         """Task ``task_id``, or None if there's no such task on the board."""
-        index = None if task_id is None else self._index.get(task_id)
+        index = None if task_id is None else self._position_by_id.get(task_id)
         return None if index is None else self._tasks[index]
 
     def next_runnable(
@@ -457,10 +455,10 @@ class TaskBoard:
         self._removed.discard(state.id)
         self._touched.add(state.id)
         if index == len(self._tasks) - 1:
-            self._index[state.id] = index
+            self._position_by_id[state.id] = index
             return
         self._reindex(index + 1)
-        self._index[state.id] = index
+        self._position_by_id[state.id] = index
 
     def _put(self, index: int, state: TaskState) -> None:
         """Make ``state``, a task's new state, the one at ``index``, noting it changed."""
@@ -471,7 +469,7 @@ class TaskBoard:
         """Take the task at ``index`` out of run order, keeping the id lookup and the changes in
         step."""
         task_id = self._tasks.pop(index).id
-        del self._index[task_id]
+        del self._position_by_id[task_id]
         self._touched.discard(task_id)
         self._moved.discard(task_id)
         self._removed.add(task_id)
@@ -481,16 +479,16 @@ class TaskBoard:
         """Make ``tasks`` the board's, in order, indexing them by id, noting the tasks it had
         that it doesn't any more as taken off and every task it has as written."""
         kept = {state.id for state in tasks}
-        self._removed = (self._removed | self._index.keys()) - kept
+        self._removed = (self._removed | self._position_by_id.keys()) - kept
         self._tasks = tasks
-        self._index = {}
+        self._position_by_id = {}
         self._reindex(0)
         self._touched, self._moved = kept, set()
 
     def _reindex(self, start: int) -> None:
         """Index by id the tasks from ``start`` on, whose places shifted, noting them moved."""
         shifted = [(state.id, index) for index, state in enumerate(self._tasks[start:], start)]
-        self._index.update(shifted)
+        self._position_by_id.update(shifted)
         self._moved.update(task_id for task_id, _ in shifted)
 
     def _update(self, task_id: str, update: Mapping[str, object]) -> None:

@@ -39,7 +39,4 @@ PODMAN_DROPPED_VARIABLES = frozenset({"PODMAN_USERNS", "CONTAINER_HOST"})
 server for it and every run then fails, and the server is always given by the command."""
 
 
-# Steps' output is quoted to agents, so colour codes are noise: NO_COLOR (no-color.org) asks
-# tools to leave them out. A step gets only this, beside its image's own environment, so none of
-# orbit's variables reach the image.
 STEP_ENV = {"NO_COLOR": "1"}

@@ -7,8 +7,11 @@ from orbit.protocol import FINAL_STATUSES, TaskState, TaskStatus
 TimeUpdate = dict[str, datetime | None]
 """Changes to a task's time fields, by field name; none clears a field."""
 
-# What a task run afresh loses: when it last ended, and its last verification.
-_AFRESH: TimeUpdate = {"ended_at": None, "verify_started_at": None, "verify_ended_at": None}
+_CLEARED_ON_RUN_AFRESH: TimeUpdate = {
+    "ended_at": None,
+    "verify_started_at": None,
+    "verify_ended_at": None,
+}
 
 
 def retime(state: TaskState, status: TaskStatus, now: datetime) -> TimeUpdate:
@@ -36,7 +39,7 @@ def _start(state: TaskState, now: datetime) -> TimeUpdate:
     after a failed verification, which only ends that verification."""
     if state.status == "verifying":
         return {"verify_ended_at": now}
-    return {"started_at": now} | _AFRESH
+    return {"started_at": now} | _CLEARED_ON_RUN_AFRESH
 
 
 def requeue_times(state: TaskState) -> TimeUpdate:

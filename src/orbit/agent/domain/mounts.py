@@ -277,8 +277,6 @@ STATE_LAYOUTS: Mapping[str, StateLayout] = {
         seeds=(StateSeed(".claude/.credentials.json", ".credentials.json", "file"),),
         login=".credentials.json",
     ),
-    # Kiro reads its database from KIRO_DATABASE_DIRECTORY alone, so each file is bound there.
-    # The database is copied whole from one moment, its log folded in, so it's the only seed.
     KIRO: StateLayout(
         directories=(KIRO_DATABASE, "sessions", "session-index"),
         placeholders=tuple(f"{KIRO_DATABASE}/{name}" for name in KIRO_DATABASE_FILES),

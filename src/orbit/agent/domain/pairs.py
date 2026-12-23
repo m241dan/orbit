@@ -334,9 +334,7 @@ class _Contract(BaseModel):
     @field_validator("files")
     @classmethod
     def _check_files(cls, files: dict[str, str]) -> dict[str, str]:
-        # Sized before the path check, so its refusal never quotes an over-long path.
         _check_bytes("".join(f"{path}{text}" for path, text in files.items()), CONTRACT_BYTES)
-        # Lexical only: whoever writes these files into a worktree resolves symlinks there.
         check_relative_paths(tuple(files))
         if len(files) > CONTRACT_FILES:
             raise ValueError(f"{len(files)} files are more than {CONTRACT_FILES}")

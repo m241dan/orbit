@@ -41,7 +41,7 @@ def build_proxy_env(gateway_url: str) -> dict[str, str]:
     :data:`LOOPBACK_HOSTS`, so it reaches the servers it starts itself; each with its lower-case
     twin, which many tools read instead."""
     host = urlsplit(gateway_url).hostname
-    assert host is not None  # The runtime's gateway URL always names its host.
+    assert host is not None
     proxy = build_http_url(host, PROXY_PORT, "")
     named = {
         "HTTPS_PROXY": proxy,

@@ -25,7 +25,7 @@ FOR_EXAMPLE = "For example:"
 _HEADER = re.compile(r"\s*(?:#\s*)?(\[\[?)\s*([\w\-.\"' ]+?)\s*\]\]?\s*(?:#.*)?")
 _COMMENTED_KEY = re.compile(r"\s*#\s*([\w-]+)\s*[=:]")
 _COMMENTED_VALUE = re.compile(r"\s*#\s*[\w-]+\s*=")
-_LATER = "#later"  # The region a later version's heading starts, no table's name.
+_LATER_VERSION_REGION = "#later"
 _QUOTES = ('"""', "'''")
 
 
@@ -80,20 +80,20 @@ class _Placement(Enum):
     """Where ``orbit init --roles`` gives a role the line pointing it at its copy of its
     instructions."""
 
-    ADDED = auto()  # In its table, under a set header.
-    COMMENTED = auto()  # In its table, under a commented-out header.
-    APPENDED = auto()  # With its table, appended commented out.
-    INLINE = auto()  # Nowhere, its table having no header of its own.
+    ADDED = auto()
+    COMMENTED = auto()
+    APPENDED = auto()
+    INLINE = auto()
 
 
 class _Kind(Enum):
     """What a line of a TOML file is, as an update reads it."""
 
     BLANK = auto()
-    HEADER = auto()  # A table's header, set or commented out.
-    KEY = auto()  # A key commented out, as "# key = value" or "# key: unset".
+    HEADER = auto()
+    COMMENTED_KEY = auto()
     COMMENT = auto()
-    SETTING = auto()  # A key set, or any line of a value.
+    SETTING = auto()
 
 
 @dataclass(frozen=True)
@@ -161,13 +161,17 @@ class _File:
         if key in (_set_keys(self.data, table) or set()):
             return True
         return any(
-            line.kind is _Kind.KEY and line.name == key and _COMMENTED_VALUE.match(line.text)
+            line.kind is _Kind.COMMENTED_KEY
+            and line.name == key
+            and _COMMENTED_VALUE.match(line.text)
             for line in self._lines_of(table)
         )
 
     def mentions(self, table: str) -> set[str]:
         """The keys of ``table`` the file sets or has commented out under its header."""
-        commented = {line.name for line in self._lines_of(table) if line.kind is _Kind.KEY}
+        commented = {
+            line.name for line in self._lines_of(table) if line.kind is _Kind.COMMENTED_KEY
+        }
         return commented | (_set_keys(self.data, table) or set())
 
     def mentions_anywhere(self, key: str) -> bool:
@@ -343,7 +347,7 @@ def _line(text: str) -> _Line:
     if header := _HEADER.fullmatch(text):
         return _Line(text, _Kind.HEADER, _header(header))
     if key := _COMMENTED_KEY.match(text):
-        return _Line(text, _Kind.KEY, key[1])
+        return _Line(text, _Kind.COMMENTED_KEY, key[1])
     return _Line(text, _Kind.COMMENT if text.lstrip().startswith("#") else _Kind.SETTING)
 
 
@@ -417,7 +421,7 @@ def _joined(first: _Part, second: _Part) -> _Part:
 
 def _regions(lines: Sequence[_Line], heading: str | None = None) -> list[_Region]:
     """The top level's region of ``lines``, then each table's, in order; with ``heading``, each
-    comment that's it starts a region of no table, under :data:`_LATER`."""
+    comment that's it starts a region of no table, under :data:`_LATER_VERSION_REGION`."""
     headers = [index for index, line in enumerate(lines) if _starts_region(line, heading)]
     starts = [0, *(_comments_above(lines, index) for index in headers)]
     bounds = zip(starts, [*starts[1:], len(lines)], strict=True)
@@ -429,8 +433,9 @@ def _regions(lines: Sequence[_Line], heading: str | None = None) -> list[_Region
 
 
 def _name(line: _Line) -> str:
-    """The name of the region ``line`` starts: its header's, or :data:`_LATER` for a heading."""
-    return line.name or _LATER
+    """The name of the region ``line`` starts: its header's, or :data:`_LATER_VERSION_REGION`
+    for a heading."""
+    return line.name or _LATER_VERSION_REGION
 
 
 def _starts_region(line: _Line, heading: str | None) -> bool:
@@ -498,7 +503,7 @@ def _described(lines: Sequence[_Line], region: _Region) -> dict[str, tuple[str, 
             line.text for line in lines[_comments_above(lines, index) : index + 1]
         )
         for index in range(region.start, region.end)
-        if lines[index].kind is _Kind.KEY
+        if lines[index].kind is _Kind.COMMENTED_KEY
     }
 
 

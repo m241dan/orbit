@@ -8,12 +8,9 @@ from orbit.protocol import UsageChanged, UsageLimit
 
 REFRESH_INTERVAL = timedelta(seconds=300)
 MIN_REFRESH_INTERVAL = timedelta(seconds=60)
-# The longest a rate limit can hold off the next fetch, an hour, so that a bogus Retry-After
-# can't stall the limits for good or overflow the time it's added to.
 MAX_RETRY_WAIT = timedelta(seconds=3600)
 
-# The usage endpoint's windows we show, by key, and the labels they're shown with.
-_WINDOWS = (("five_hour", "Session"), ("seven_day", "Week"))
+_SHOWN_WINDOWS = (("five_hour", "Session"), ("seven_day", "Week"))
 
 
 @dataclass(frozen=True)
@@ -45,7 +42,7 @@ def parse_usage(payload: object) -> tuple[UsageLimit, ...]:
     doesn't measure. Raises ``ValueError`` when the payload is malformed."""
     if not isinstance(payload, dict):
         raise ValueError(f"usage isn't an object: {payload!r}")
-    limits = (_parse_window(payload.get(key), label) for key, label in _WINDOWS)
+    limits = (_parse_window(payload.get(key), label) for key, label in _SHOWN_WINDOWS)
     return tuple(limit for limit in limits if limit is not None)
 
 

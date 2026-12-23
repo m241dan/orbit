@@ -178,10 +178,7 @@ class StepProgress:
         )
 
 
-# Fix tasks one task's chain of fixes may queue for each step before giving up on it.
 MAX_FALLBACK_FIXES = 3
-# Characters of step output quoted in a fix prompt, and how many of them come from its start:
-# the first failure is usually there, and the summary at the end.
 OUTPUT_LIMIT = 8000
 HEAD_LIMIT = 2000
 CUT = "\n\n[… output cut …]\n\n"

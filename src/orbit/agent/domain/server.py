@@ -136,7 +136,7 @@ class ServerSettings(TlsSettings):
     )
     revoked: tuple[str, ...] = Field(
         default=(),
-        strict=False,  # A TOML array is a list.
+        strict=False,
         description="The SHA-256 fingerprints of the client certificates refused under mtls.",
     )
     local_client_cert: str | None = Field(
@@ -338,7 +338,7 @@ class RunningServer(BaseModel):
         if self.tls is None:
             return self.url
         parts = urlsplit(self.url)
-        assert parts.port is not None  # The run file's URL is serve's, which has a port.
+        assert parts.port is not None
         return parts._replace(netloc=netloc(self.tls.hostname, parts.port)).geturl()
 
 

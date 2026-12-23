@@ -17,18 +17,13 @@ _API_UNAVAILABLE = re.compile(
     re.IGNORECASE,
 )
 
-# Kiro's words for its service not answering: a connection failure, as the AWS SDK it's built on
-# words one, a server error by its HTTP status, or an overload.
 _KIRO_UNAVAILABLE = re.compile(
     r"\bdispatch failure\b|\b(?:HTTP|status(?: code)?|code)[ :]{1,3}5\d\d\b|overload",
     re.IGNORECASE,
 )
 
-# The type Kiro's ACP errors give, in brackets after the message, when trying again later may work.
-_KIRO_SERVER_ERROR = "SERVER_ERROR"
+_KIRO_RETRYABLE_ERROR_TYPE = "SERVER_ERROR"
 
-# Kiro's words for a usage limit, which no captured run shows: any mention of one, as whole words
-# so "delimiter" or "unlimited" don't count. "Limited" and "rate-limited" do, being rate limits.
 _KIRO_LIMIT = re.compile(r"\b(?:limit(?:s|ed)?|quotas?|credits?)\b", re.IGNORECASE)
 
 KIRO_LIMIT_RETRY = timedelta(hours=1)
@@ -195,7 +190,7 @@ def kiro_failure(message: str) -> Failure | None:
     or names a connection failure (``dispatch failure``), an HTTP server error (``HTTP 503``,
     ``status code: 500``) or an overload; else a ``usage_limit``, retried hourly, when it
     mentions a limit, a quota or credits; none for any other error. It says no reset time."""
-    if _KIRO_SERVER_ERROR in message or _KIRO_UNAVAILABLE.search(message):
+    if _KIRO_RETRYABLE_ERROR_TYPE in message or _KIRO_UNAVAILABLE.search(message):
         return Failure("api_unavailable")
     if _KIRO_LIMIT.search(message):
         return Failure("usage_limit", retry=KIRO_LIMIT_RETRY)

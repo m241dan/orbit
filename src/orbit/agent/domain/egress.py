@@ -438,9 +438,7 @@ def is_reachable_address(address: str, reach: AddressReach) -> bool:
     return reach is AddressReach.PRIVATE and _is_private_unicast(address)
 
 
-# RFC 6598's shared address space, of carrier-grade NAT and every Tailscale node, which
-# ``ipaddress`` counts neither private nor global.
-_SHARED_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+_RFC6598_SHARED_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 
 def _is_private_unicast(address: str) -> bool:
@@ -455,4 +453,4 @@ def _is_private_unicast(address: str) -> bool:
         judged.is_multicast,
         judged.is_unspecified,
     )
-    return (judged.is_private or judged in _SHARED_NETWORK) and not any(excluded)
+    return (judged.is_private or judged in _RFC6598_SHARED_NETWORK) and not any(excluded)
