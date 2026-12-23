@@ -18,6 +18,7 @@ from orbit.protocol import (
 from orbit.wording import counted
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
+LaneStart = Literal["joined", "paused", "to_start"]
 
 
 @dataclass(frozen=True)
@@ -102,12 +103,10 @@ def word_unaccepted(reason: TurnEndReason, count: int) -> str:
     return f"The planner's turn ended ({reason}), so its {drafts} accepted."
 
 
-def decide_start(running: bool, paused: bool) -> AutoStart | None:
-    """What becomes of the run as drafts are accepted; ``None`` means the run is to be
-    started."""
+def decide_start(running: bool, paused: bool) -> LaneStart:
     if running:
         return "joined"
-    return "paused" if paused else None
+    return "paused" if paused else "to_start"
 
 
 def decide_started(disposition: Disposition) -> AutoStart:

@@ -19,7 +19,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     VerificationStep,
     pick_steps_for_changes,
-    word_uncalled,
+    word_not_called_for,
 )
 from orbit.protocol import (
     Event,
@@ -398,7 +398,10 @@ async def ask_for_checks(
 
 async def test_an_agent_asking_for_a_check_its_changes_do_not_call_for_is_told_so() -> None:
     changed = FakeChangedPaths(["docs/x.md"])
-    assert await ask_for_checks(changed, "after") == ["B: passed (all good)", word_uncalled(C)]
+    assert await ask_for_checks(changed, "after") == [
+        "B: passed (all good)",
+        word_not_called_for(C),
+    ]
     assert set(changed.asked) == {(ROOT, "before", "after")}
 
 
@@ -413,7 +416,7 @@ async def test_an_agent_runs_every_check_it_asks_for_when_its_changes_cannot_be_
 
 
 def test_a_check_not_called_for_says_verification_runs_it_once_a_change_does() -> None:
-    assert word_uncalled(C) == (
+    assert word_not_called_for(C) == (
         "C: not needed, as you've changed none of the files it checks. Verification runs it if"
         " you do."
     )

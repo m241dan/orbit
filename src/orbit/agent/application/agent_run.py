@@ -103,7 +103,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     check_reply,
     describe_kill,
-    word_uncalled,
+    word_not_called_for,
 )
 from orbit.execution.cancelling import cancelling, stop, stop_all
 from orbit.protocol import (
@@ -143,6 +143,11 @@ class _Checked:
     outcome: StepOutcome
     tree_before: object
     tree_after: object
+
+
+@dataclass(frozen=True)
+class _NotCalledFor:
+    pass
 
 
 def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
@@ -213,7 +218,7 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
-        self._checks_in_flight: set[asyncio.Task[_Checked | None]] = set()
+        self._checks_in_flight: set[asyncio.Task[_Checked | _NotCalledFor]] = set()
         self._failure: Failure | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: object = None
@@ -568,9 +573,9 @@ class AgentRun:
                 self._run_window.retire(ticket)
                 raise
             return self._refuse_check(ticket, "The run ended before the check finished.")
-        if checked is None:
+        if isinstance(checked, _NotCalledFor):
             self._run_window.retire(ticket)
-            return Reply(word_uncalled(step))
+            return Reply(word_not_called_for(step))
         outcome = checked.outcome
         self._run_window.record(ticket, _check_run(step, checked, self._image))
         if isinstance(outcome, StepKilled):
@@ -581,7 +586,7 @@ class AgentRun:
         self._run_window.retire(ticket)
         return Reply(message, is_error=True)
 
-    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | None:
+    async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | _NotCalledFor:
         assert self._verifier is not None
         async with self._step_lock:
             before = await self._verifier.fingerprint(self._root)
@@ -589,7 +594,7 @@ class AgentRun:
             if not await self._verifier.is_called_for(
                 step, self._task_id, self._root, trees, self._fixing
             ):
-                return None
+                return _NotCalledFor()
             outcome = await self._verifier.run_one(
                 step, self._root, self._task_id, request, self._image
             )

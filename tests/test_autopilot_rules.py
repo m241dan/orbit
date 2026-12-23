@@ -10,6 +10,7 @@ from orbit.agent.domain.autopilot import (
     AutoStart,
     CarryOn,
     EndedTurn,
+    LaneStart,
     LeaveDrafts,
     StartRefused,
     carry_on_note,
@@ -131,14 +132,14 @@ def test_a_refusal_partway_is_said_with_the_drafts_accepted_before_it(
 @pytest.mark.parametrize(
     ("running", "paused", "start"),
     [
-        (False, False, None),
+        (False, False, "to_start"),
         (True, False, "joined"),
         (False, True, "paused"),
         (True, True, "joined"),
     ],
 )
 def test_the_lane_decides_whether_the_run_is_started(
-    running: bool, paused: bool, start: AutoStart | None
+    running: bool, paused: bool, start: LaneStart
 ) -> None:
     assert decide_start(running, paused) == start
 

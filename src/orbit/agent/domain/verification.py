@@ -319,7 +319,7 @@ def check_reply(step: VerificationStep, passed: bool, output: str) -> str:
     return f"{step.name}: passed" + (f" ({last})" if last else "")
 
 
-def word_uncalled(step: VerificationStep) -> str:
+def word_not_called_for(step: VerificationStep) -> str:
     return (
         f"{step.name}: not needed, as you've changed none of the files it checks. Verification"
         " runs it if you do."

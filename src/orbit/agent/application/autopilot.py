@@ -300,9 +300,13 @@ class Autopilot:
 
     async def _start(self) -> AutoStart | StartRefused:
         lane = self._parts.lane
-        start = decide_start(lane.running, lane.paused is not None)
-        if start is not None:
-            return start
+        match decide_start(lane.running, lane.paused is not None):
+            case "joined" | "paused" as kept:
+                return kept
+            case "to_start":
+                pass
+            case unexpected:
+                assert_never(unexpected)
         try:
             disposition = await self._parts.handle(RunTasks(), AUTO_COMMAND_ID)
         except Refused as refusal:
