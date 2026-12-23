@@ -1,6 +1,3 @@
-"""The OpenTelemetry pipeline the telemetry settings ask for: its exporters, for spans, metrics
-and log records, and its resource."""
-
 import socket
 import sys
 import uuid
@@ -41,7 +38,6 @@ from orbit.telemetry.settings import (
 MEGABYTE = 1024 * 1024
 
 Exporters = tuple[SpanExporter, MetricExporter, LogRecordExporter | None]
-"""Where spans go, where metrics go, and where log records go, if anywhere."""
 
 
 def started(
@@ -50,8 +46,6 @@ def started(
     headers: Mapping[str, str],
     flush_wait: timedelta,
 ) -> OtelTelemetry:
-    """Telemetry exporting as ``settings`` say, over OTLP with the headers file's ``headers``,
-    for orbit running as ``run`` says, flushing for at most ``flush_wait`` on exit."""
     spans, metrics, logs = _exporters(settings, run, headers, flush_wait)
     reader = PeriodicExportingMetricReader(
         metrics,
@@ -71,8 +65,6 @@ def started(
 
 
 def resource(settings: TelemetrySettings, run: TelemetryRun) -> Resource:
-    """What the spans and metrics of orbit running as ``run`` says describe it as: its service
-    name, version and namespace, an instance id new each start, and the host's name."""
     return Resource.create(
         {
             "service.name": settings.service_name,
@@ -90,9 +82,6 @@ def _exporters(
     headers: Mapping[str, str],
     flush_wait: timedelta,
 ) -> Exporters:
-    """The exporters ``settings`` name: to stderr, to files in the state directory, or over OTLP
-    with ``headers``, giving up on a request after ``flush_wait``; log records go to files or over
-    OTLP, never to stderr, and only if ``settings`` turn them on."""
     if settings.exporter == "console":
         spans = ConsoleSpanExporter(service_name=settings.service_name, out=sys.stderr)
         return spans, ConsoleMetricExporter(out=sys.stderr), None
@@ -115,9 +104,6 @@ def _exporters(
 def _http(
     traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, flush_wait: timedelta
 ) -> Exporters:
-    """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
-    ``logs``, if given, over OTLP/HTTP with protobuf, giving up on a request after
-    ``flush_wait``."""
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -144,8 +130,6 @@ def _http(
 def _grpc(
     traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, flush_wait: timedelta
 ) -> Exporters:
-    """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
-    ``logs``, if given, over OTLP/gRPC, giving up on a request after ``flush_wait``."""
     from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
@@ -166,5 +150,4 @@ def _grpc(
 
 
 def _lower(target: OtlpTarget) -> dict[str, str]:
-    """``target``'s headers, named in lowercase, as gRPC takes them."""
     return {name.lower(): value for name, value in target.headers.items()}

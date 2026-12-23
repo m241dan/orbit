@@ -83,6 +83,10 @@ which doesn't time under xdist, so they run unspread:
 uv run pytest benchmarks -n 0 --benchmark-only
 ```
 
+`benchmarks/task_save.py` isn't a pytest benchmark: `uv run python benchmarks/task_save.py` times
+saving a board of a few hundred tasks after each of a run of changes, of one task, a task added at
+the front and one taken off near it, and prints each kind's median and slowest save.
+
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, failing when one's mean is more
 than 10% slower than the baseline this machine saved with `--benchmark-autosave`, and passing when
 it has none.

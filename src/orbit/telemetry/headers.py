@@ -1,20 +1,15 @@
-"""The file of headers sent to a collector, which may hold secrets, so others mustn't read it."""
-
 from pathlib import Path
 
 from orbit.protocol.privacy import is_too_open
 
 
 class HeadersFileError(Exception):
-    """The headers file can't be used; the message names it and says why."""
+    pass
 
 
 def parse_headers(text: str) -> dict[str, str]:
     """The headers in ``text``, one ``Name: value`` per line, ignoring blank lines and lines
-    starting with ``#``.
-
-    Raises :class:`ValueError` naming the first line that isn't a header.
-    """
+    starting with ``#``. Raises :class:`ValueError` naming the first line that isn't a header."""
     headers: dict[str, str] = {}
     for number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
@@ -28,10 +23,8 @@ def parse_headers(text: str) -> dict[str, str]:
 
 
 def read_headers(path: Path) -> dict[str, str]:
-    """The headers in the file at ``path``.
-
-    Raises :class:`HeadersFileError` if others can read it, or it can't be read or parsed.
-    """
+    """Raises :class:`HeadersFileError` when others can read the file at ``path``, or it can't be
+    read or parsed."""
     try:
         if is_too_open(path.stat().st_mode):
             raise HeadersFileError(

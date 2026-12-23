@@ -1,20 +1,7 @@
-"""Telemetry's vocabulary: the names of orbit's spans, log records and span events, the keys of
-their attributes, OpenTelemetry's ``gen_ai.`` keys and ``error.type`` among them, and the
-values a command's outcome takes, each written once.
-
-Every module that records telemetry, in the backend, ``orbit.telemetry`` and a frontend such as
-orbit-tui, writes them and the metrics read them back, so a rename here renames both sides;
-spelled as literals in each, a rename on one side would silently zero a metric. Dashboards and
-log queries name them too, so each stays as it is. Metric instruments' names, such as
-``orbit.tasks``, are not here: each is written once, where its instrument is created.
-"""
-
 from typing import Final
 
 
 class SpanName:
-    """The names of orbit's spans."""
-
     COMMAND: Final = "orbit.command"
     CONNECTION: Final = "orbit.connection"
     TASK: Final = "orbit.task"
@@ -43,8 +30,6 @@ class SpanName:
 
 
 class RecordName:
-    """The names of orbit's log records."""
-
     EVENT: Final = "orbit.event"
     COMMAND: Final = "orbit.command"
     AGENT_LAUNCH: Final = "orbit.agent.launch"
@@ -53,8 +38,6 @@ class RecordName:
 
 
 class SpanEventName:
-    """The names of the events orbit records on its spans."""
-
     VERIFY_STEP: Final = "orbit.verify.step"
     TASK_GAVE_UP: Final = "orbit.task.gave_up"
     HABITAT_NEEDED: Final = "orbit.task.habitat_needed"
@@ -70,8 +53,6 @@ class SpanEventName:
 
 
 class AttributeKey:
-    """The keys of the attributes orbit records on its spans, log records and metrics."""
-
     WORKSPACE_ID: Final = "orbit.workspace.id"
     SESSION_ID: Final = "orbit.session.id"
     TASK_ID: Final = "orbit.task.id"
@@ -203,7 +184,5 @@ class AttributeKey:
 
 
 class CommandOutcomeValue:
-    """The values of ``orbit.command.outcome``."""
-
     ACCEPTED: Final = "accepted"
     REFUSED: Final = "refused"

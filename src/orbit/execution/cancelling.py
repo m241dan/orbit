@@ -1,7 +1,3 @@
-"""Cancelling and shielding: telling a task being cancelled, stopping a task or several and
-waiting for them, cancelling a task to read its outcome after, and awaiting work that cancelling
-the awaiter doesn't cancel, and that is always waited out."""
-
 import asyncio
 import contextlib
 from collections.abc import Coroutine, Iterable
@@ -9,7 +5,6 @@ from typing import Any
 
 
 def cancelling() -> bool:
-    """Whether the task running now is being cancelled."""
     task = asyncio.current_task()
     return task is not None and task.cancelling() > 0
 
@@ -26,9 +21,8 @@ async def stop(task: asyncio.Task[Any]) -> None:
 
 
 async def stop_all(tasks: Iterable[asyncio.Task[Any]]) -> None:
-    """Cancel each of ``tasks`` and wait for all of them to end, raising none of their results,
-    errors or cancellations; cancelled meanwhile, this cancels them again and is cancelled once
-    they have ended."""
+    """Cancel ``tasks`` and wait for them all to end, raising none of their outcomes; cancelled
+    meanwhile, this cancels them again and is cancelled once they have ended."""
     stopping = list(tasks)
     for task in stopping:
         task.cancel()
@@ -36,18 +30,15 @@ async def stop_all(tasks: Iterable[asyncio.Task[Any]]) -> None:
 
 
 async def cancel_and_wait(task: asyncio.Future[Any]) -> None:
-    """Cancel ``task`` and wait until it's done, raising nothing of its own: its result, error
-    or cancellation stays on it for the caller to read. Cancelled meanwhile, this is cancelled
-    at once, leaving ``task`` to end."""
+    """Cancel ``task`` and wait until it's done, leaving its outcome on it for the caller to
+    read. Cancelled meanwhile, this is cancelled at once, leaving ``task`` to end."""
     task.cancel()
     await asyncio.wait({task})
 
 
 async def shielded[T](future: asyncio.Future[T]) -> T:
-    """``future``'s result, which cancelling this doesn't cancel. When cancelled, this waits
-    for ``future`` to finish, however often it's cancelled meanwhile, then raises
-    ``CancelledError``, leaving ``future``'s result or exception for the caller to clean up
-    after."""
+    """The result of ``future``, which cancelling this doesn't cancel. Cancelled, this waits for
+    ``future`` to finish, then raises ``CancelledError``, leaving its outcome to the caller."""
     try:
         return await asyncio.shield(future)
     except asyncio.CancelledError:
@@ -58,7 +49,6 @@ async def shielded[T](future: asyncio.Future[T]) -> T:
 
 
 async def waited_out[T](work: Coroutine[Any, Any, T]) -> T:
-    """``work``'s result, run as a task of its own that cancelling this doesn't cancel. When
-    cancelled, this waits for ``work`` to finish, however often it's cancelled meanwhile, then
-    is cancelled itself."""
+    """The result of ``work``, run as a task that cancelling this doesn't cancel. Cancelled, this
+    waits for ``work`` to finish, then is cancelled itself."""
     return await shielded(asyncio.ensure_future(work))

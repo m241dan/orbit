@@ -1,12 +1,3 @@
-"""How long saving one change to a board's tasks takes on a board of a few hundred tasks.
-
-Run with ``uv run python benchmarks/task_save.py``: for each kind of change, it saves a session
-holding ``TASKS`` tasks through the session keeper into a SQLite store in a temporary directory,
-then times saving it again after each of ``CHANGES`` such changes, and prints the median and the
-slowest. The changes are to one task, as a fix attempt starting makes; a task added at the front,
-which shifts every other; and a task near the front taken off, which shifts those after it.
-"""
-
 import asyncio
 import statistics
 import tempfile
@@ -26,21 +17,17 @@ CHANGES = 200
 PROMPT = "Add the parser\n\n" + "Where, change, keep and done. " * 20
 
 Change = Callable[[TaskBoard, Sequence[str], int], object]
-"""A change to a board, given the ids of the tasks it started with and the change's number."""
 
 
 def _set_attempt(board: TaskBoard, ids: Sequence[str], change: int) -> None:
-    """Start fix attempt ``change`` of one of ``board``'s tasks."""
     board.set_attempt(ids[change % len(ids)], change, CHANGES)
 
 
 def _add_first(board: TaskBoard, ids: Sequence[str], change: int) -> None:
-    """Add a task at the front of ``board``."""
     board.add_first(TaskSpec(prompt=PROMPT))
 
 
 def _remove_near_the_front(board: TaskBoard, ids: Sequence[str], change: int) -> None:
-    """Take the second of ``board``'s tasks off, then add one at the end so it keeps its size."""
     board.remove(board.tasks[1].id)
     board.add(TaskSpec(prompt=PROMPT))
 
@@ -52,13 +39,10 @@ CASES: dict[str, Change] = {
 }
 
 
-async def _ignored(event: Event) -> None:
-    """Drops ``event``: nothing here reads what the keeper publishes."""
+async def _ignored(event: Event) -> None: ...
 
 
 def _contents(board: TaskBoard) -> Contents:
-    """What a session holding ``board``'s tasks, and nothing else, saves, with the changes to
-    them since this was last asked."""
     return Contents(
         role_settings={},
         conversations={},
@@ -71,16 +55,13 @@ def _contents(board: TaskBoard) -> Contents:
 
 
 async def _divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
-    """Divert no event, as the saves timed here log none."""
     return (), None
 
 
-async def _stop_nothing() -> None:
-    """Stop no work and retry no write, as none runs here."""
+async def _stop_nothing() -> None: ...
 
 
 async def _timed_saves(state: Path, change: Change) -> list[float]:
-    """The seconds each save of a ``change`` took, in a store in ``state``."""
     store = await SqliteStore.open(state)
     try:
         registered = await WorkspaceRegistry(store).find_or_register(str(state / "repo"))
@@ -102,13 +83,11 @@ async def _timed_saves(state: Path, change: Change) -> list[float]:
 
 
 def _measured(change: Change) -> list[float]:
-    """The seconds each save of a ``change`` took, in a fresh store."""
     with tempfile.TemporaryDirectory() as state:
         return asyncio.run(_timed_saves(Path(state), change))
 
 
 def main() -> None:
-    """Print how long each kind of change took to save, the median and the slowest."""
     for name, change in CASES.items():
         durations = _measured(change)
         median = statistics.median(durations) * 1000

@@ -1,11 +1,3 @@
-"""How long preparing a log record's body takes when one of its text fields is megabytes long.
-
-Run with ``uv run pytest benchmarks -n 0 --benchmark-only``: it prepares a body holding one tool
-result of ``SMALL`` and of ``LARGE`` bytes, prose with a known secret and an ``sk-ant-`` key in
-its head and tail, under the default ``log_field_kb`` of 128 KB, so the two timings show whether
-the cost grows with the field's length.
-"""
-
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
@@ -20,8 +12,6 @@ SECRET_LINE = "token otlp-header-value-0123456789 and key sk-ant-api03-abcdefghi
 
 
 def _tool_result(size: int) -> str:
-    """A tool result of about ``size`` bytes: code lines, with a line holding secrets every
-    hundred lines."""
     block = LINE * 99 + SECRET_LINE
     return block * (size // len(block) + 1)
 

@@ -1,5 +1,3 @@
-"""Orbit's metrics, recorded from the spans they come from as those end."""
-
 from collections.abc import Callable, Mapping, Sequence
 
 from opentelemetry import trace
@@ -11,11 +9,8 @@ from opentelemetry.util.types import AttributeValue
 from orbit.tracing import AttributeKey, CommandOutcomeValue, SpanName
 
 Attributes = Mapping[str, AttributeValue]
-"""A span's or a measurement's attributes."""
 
 TOKEN_BUCKETS = [4.0**power for power in range(14)]
-"""The bucket boundaries OpenTelemetry's GenAI conventions give ``gen_ai.client.token.usage``:
-1, 4, 16 and so on to 4 to the 13th."""
 
 TOKENS = (
     ("input", AttributeKey.GEN_AI_INPUT_TOKENS),
@@ -23,11 +18,8 @@ TOKENS = (
     ("cache_creation", AttributeKey.GEN_AI_CACHE_CREATION_TOKENS),
     ("cache_read", AttributeKey.GEN_AI_CACHE_READ_TOKENS),
 )
-"""Each kind of token, as ``gen_ai.token.type`` names it, and the span attribute counting it."""
 
 TOOL_CALL_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0]
-"""The bucket boundaries of ``orbit.tool.call.duration``, in seconds: from a quick read to a
-ten-minute command."""
 
 TOOL_CALL_KEYS = (
     AttributeKey.GEN_AI_TOOL_NAME,
@@ -35,25 +27,16 @@ TOOL_CALL_KEYS = (
     AttributeKey.ROLE,
     AttributeKey.RUNTIME,
 )
-"""The attributes of a tool call's metrics, leaving out ``orbit.tool.program``, which is on
-spans only."""
 
 SUGGESTIONS = (
     ("made", AttributeKey.REVIEW_SUGGESTIONS),
     ("refused", AttributeKey.REVIEW_REFUSED),
 )
-"""Each ``orbit.review.outcome`` of a review's suggestions, and the span attribute counting
-them."""
 
 DECISION_KEYS = (AttributeKey.COMMAND_TYPE, AttributeKey.DECISION)
-"""The attributes of ``orbit.decisions``."""
 
 
 class MetricsFromSpans(SpanProcessor):
-    """Records orbit's metrics with ``meter`` as the spans they come from end: tasks, the
-    durations of verification steps, agent processes and tool calls, tool calls, tokens, cost
-    in dollars and credits, review suggestions and the decisions accepted commands make."""
-
     def __init__(self, meter: Meter) -> None:
         self._tasks = meter.create_counter(
             "orbit.tasks", unit="{task}", description="Task runs through the work lane."
@@ -106,7 +89,6 @@ class MetricsFromSpans(SpanProcessor):
         }
 
     def on_end(self, span: ReadableSpan) -> None:
-        """Record the metrics ``span`` is a source of, if any."""
         recorder = self._recorders.get(span.name)
         if recorder is not None:
             recorder(span, _build_span_context(span))
@@ -149,8 +131,6 @@ class MetricsFromSpans(SpanProcessor):
                 )
 
     def _record_usage(self, attributes: Attributes, context: Context) -> None:
-        """Record the tokens and cost ``attributes`` count, each kind of token apart, and
-        dollars apart from credits, in ``context``."""
         model = _pick(attributes, (AttributeKey.GEN_AI_REQUEST_MODEL, AttributeKey.ROLE))
         for kind, key in TOKENS:
             count = _amount(attributes, key)
@@ -166,8 +146,6 @@ class MetricsFromSpans(SpanProcessor):
 
 
 def _build_span_context(span: ReadableSpan) -> Context:
-    """The context whose current span is ``span``, for the exemplars recorded from it; an empty
-    one, naming no span, if ``span`` has no span context."""
     if span.context is None:
         return Context()
     return trace.set_span_in_context(trace.NonRecordingSpan(span.context), Context())
@@ -176,8 +154,6 @@ def _build_span_context(span: ReadableSpan) -> Context:
 def _record_duration(
     histogram: Histogram, span: ReadableSpan, keys: Sequence[str], context: Context
 ) -> None:
-    """Record how long ``span`` ran, in seconds, in ``histogram``, with its attributes at
-    ``keys``, in ``context``; nothing if it lacks a time."""
     if span.start_time is None or span.end_time is None:
         return
     seconds = (span.end_time - span.start_time) / 1e9
@@ -185,11 +161,9 @@ def _record_duration(
 
 
 def _pick(attributes: Attributes, keys: Sequence[str]) -> dict[str, AttributeValue]:
-    """Those of ``attributes`` at ``keys``, leaving out the ones it lacks."""
     return {key: attributes[key] for key in keys if key in attributes}
 
 
 def _amount(attributes: Attributes, key: str) -> float:
-    """The number ``attributes`` has at ``key``; 0 if it has none."""
     value = attributes.get(key)
     return value if isinstance(value, int | float) else 0

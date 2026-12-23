@@ -1,6 +1,3 @@
-"""The current span, kept in a context variable so it follows the code across awaits and into
-the tasks started under it."""
-
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
@@ -11,27 +8,19 @@ from orbit.tracing.port import Attributes, AttributeValue, Span, SpanHandle
 
 @dataclass(frozen=True, eq=False)
 class NoSpan:
-    """A span called ``name`` that records nothing, though it's still current while used."""
-
     name: str
 
-    def set(self, **attributes: AttributeValue) -> None:
-        """Ignore ``attributes``."""
+    def set(self, **attributes: AttributeValue) -> None: ...
 
-    def set_attributes(self, attributes: Attributes) -> None:
-        """Ignore ``attributes``."""
+    def set_attributes(self, attributes: Attributes) -> None: ...
 
-    def event(self, name: str, attributes: Attributes | None = None) -> None:
-        """Ignore the event."""
+    def event(self, name: str, attributes: Attributes | None = None) -> None: ...
 
-    def error(self, message: str, exception: BaseException | None = None) -> None:
-        """Ignore the failure."""
+    def error(self, message: str, exception: BaseException | None = None) -> None: ...
 
-    def end(self) -> None:
-        """Do nothing: there's nothing to end."""
+    def end(self) -> None: ...
 
     def use(self) -> AbstractContextManager[Span]:
-        """Make this span the current one for a block."""
         return use_span(self)
 
 
@@ -40,13 +29,11 @@ _current: ContextVar[Span] = ContextVar("orbit_current_span", default=_NONE)
 
 
 def current_span() -> Span:
-    """The span current here, or a no-op span when there's none."""
     return _current.get()
 
 
 @contextmanager
 def use_span[S: Span](span: S) -> Iterator[S]:
-    """Make ``span`` the current one for a block, restoring the one before after it."""
     token = _current.set(span)
     try:
         yield span
@@ -56,9 +43,8 @@ def use_span[S: Span](span: S) -> Iterator[S]:
 
 @contextmanager
 def no_span() -> Iterator[None]:
-    """Make no span current for a block, as outside any, restoring the one before after it:
-    for starting work that outlives the block, such as a background task, which must not
-    record on its starter's span."""
+    """Make no span current for a block, restoring the one before after it: for starting work that
+    outlives the block, such as a background task, which must not record on its starter's span."""
     with use_span(_NONE):
         yield
 

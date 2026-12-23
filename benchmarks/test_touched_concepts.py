@@ -1,10 +1,3 @@
-"""How long a knowledge review takes to find the concepts a long window of changes touched.
-
-Run with ``uv run pytest benchmarks -n 0 --benchmark-only``: it matches the ``covers`` of
-``CONCEPTS`` concepts, ``GLOBS_PER_CONCEPT`` globs each in the shapes a docs bundle uses (a file,
-a directory's files, a whole tree, a name anywhere), against ``CHANGED`` changed paths.
-"""
-
 from pytest_benchmark.fixture import BenchmarkFixture
 
 from orbit.agent.domain.knowledge import Concept, touched_concepts
@@ -16,8 +9,6 @@ PACKAGES = ("domain", "application", "external", "execution", "tui", "protocol",
 
 
 def _covers(number: int) -> tuple[str, ...]:
-    """The globs concept ``number`` covers: one module, a package's tests, and a tree or a name
-    anywhere, so about a third of them start with ``**`` or hold one in the middle."""
     package = PACKAGES[number % len(PACKAGES)]
     shapes = (
         f"src/orbit/{package}/module_{number}.py",
@@ -28,7 +19,6 @@ def _covers(number: int) -> tuple[str, ...]:
 
 
 def _concepts() -> tuple[Concept, ...]:
-    """``CONCEPTS`` concepts, each covering the globs :func:`_covers` gives it."""
     return tuple(
         Concept(f"docs/area/concept_{number}.md", "concept", "", None, _covers(number))
         for number in range(CONCEPTS)
@@ -36,7 +26,6 @@ def _concepts() -> tuple[Concept, ...]:
 
 
 def _changed() -> tuple[str, ...]:
-    """``CHANGED`` paths a long window of commits changed, spread over sources, tests and docs."""
     kinds = (
         "src/orbit/{package}/module_{number}.py",
         "src/orbit/agent/{package}/deep/{number}/file.py",

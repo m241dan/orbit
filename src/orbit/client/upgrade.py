@@ -1,6 +1,3 @@
-"""Opening a WebSocket to a control plane, showing a frontend's token on the upgrade, or under
-mutual TLS its client certificate in the TLS handshake, which the upgrade then checks."""
-
 import ssl
 from typing import Any
 
@@ -14,12 +11,11 @@ from orbit.protocol import CERTIFICATE_CHALLENGE, FORBIDDEN, UNAUTHORIZED, beare
 
 
 class TokenRejected(Exception):
-    """The control plane turned the token away."""
+    pass
 
 
 class HandshakeRefused(Exception):
-    """The connection can't be made safely as asked, and retrying would fail the same way; the
-    message says why and the fix."""
+    """The connection can't be made safely as asked, and retrying would fail the same way."""
 
 
 async def open_connection(
@@ -29,14 +25,10 @@ async def open_connection(
     linked: bool = False,
     **options: Any,
 ) -> ClientConnection | None:
-    """A connection to the control plane at ``url`` showing ``token``, or without one the
-    client certificate in ``ssl_context``, verified with ``ssl_context``, if given, for a
-    ``wss://`` URL, opened with the other ``options`` websockets' ``connect`` takes, or none if
-    it can't be made; ``linked`` if a connection to it was made before.
-
-    Raises :class:`TokenRejected` if the control plane turns the token away, and
-    :class:`HandshakeRefused` if the connection fails in a way that would recur.
-    """
+    """A connection to the control plane at ``url`` showing ``token``, or else the client
+    certificate in ``ssl_context``, or none if it can't be made. Raises :class:`TokenRejected` if
+    the control plane turns the token away, and :class:`HandshakeRefused` if the connection fails
+    in a way that would recur."""
     options.update(_tls(url, ssl_context))
     headers = {} if token is None else bearer_header(token)
     try:
@@ -52,13 +44,6 @@ async def open_connection(
 
 
 def _check_refusal(url: str, response: Response, token: str | None) -> None:
-    """Note that the control plane at ``url`` answered the upgrade with ``response``, the
-    client showing ``token``, or without one a client certificate.
-
-    Raises :class:`TokenRejected` if it turned the token away, and :class:`HandshakeRefused`
-    if it wants a token, not a certificate, or a certificate the client didn't show, or the
-    certificate is revoked.
-    """
     if response.status_code == FORBIDDEN:
         raise HandshakeRefused(messages.REVOKED.format(url=url))
     if response.status_code != UNAUTHORIZED:
@@ -71,9 +56,6 @@ def _check_refusal(url: str, response: Response, token: str | None) -> None:
 
 
 def _tls(url: str, ssl_context: ssl.SSLContext | None) -> dict[str, ssl.SSLContext]:
-    """The option verifying the control plane at ``url`` with ``ssl_context``: none for a
-    ``ws://`` URL, which has no TLS, or without a context, websockets' default verifying with
-    the system's trusted CAs."""
     if ssl_context is not None and url.startswith("wss://"):
         return {"ssl": ssl_context}
     return {}

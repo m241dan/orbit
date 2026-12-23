@@ -1,13 +1,3 @@
-"""The tracing port: spans orbit's packages record what they do on, and gauges they report live
-values through, whatever exports them.
-
-It imports only the standard library and, in ``redaction`` alone, ``orbit.wording``;
-``NoTelemetry`` records nothing, and ``NoGauges`` reports nothing; ``SpanName``, ``RecordName``,
-``SpanEventName``, ``AttributeKey`` and ``CommandOutcomeValue`` spell telemetry's vocabulary
-once; ``redact_text``, ``cut_text`` and ``prepare_body`` make text safe and small enough to send,
-and ``prepare_record`` a whole log record; ``drop_unknown`` keeps the attributes that are known.
-"""
-
 from orbit.tracing.context import NoSpan, current_span, no_span, span_block, use_span
 from orbit.tracing.names import (
     AttributeKey,

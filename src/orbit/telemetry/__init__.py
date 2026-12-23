@@ -1,9 +1,3 @@
-"""The tracing port over the OpenTelemetry SDK, wired in by the CLI alone.
-
-Importing it imports nothing of OpenTelemetry: :func:`start_telemetry` does, only when the
-settings turn telemetry on.
-"""
-
 from orbit.telemetry.headers import HeadersFileError, parse_headers, read_headers
 from orbit.telemetry.run import FLUSH_WAIT, TelemetryRun
 from orbit.telemetry.settings import (

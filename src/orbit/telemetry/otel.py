@@ -1,7 +1,3 @@
-"""The tracing port over the OpenTelemetry SDK: spans batched to an exporter, the current span
-following orbit's own, the trace context carried in envelopes, metrics recorded from the spans,
-live gauges, and log records batched to an exporter of their own."""
-
 import logging
 import threading
 import time
@@ -57,56 +53,41 @@ SEVERITIES: dict[Severity, SeverityNumber] = {
     "warn": SeverityNumber.WARN,
     "error": SeverityNumber.ERROR,
 }
-"""The severity number each of orbit's severities is written with; its ``name`` is the record's
-severity text."""
 
 
 def convert_to_millis(duration: timedelta) -> int:
-    """``duration`` in whole milliseconds, as the OpenTelemetry SDK takes its timeouts."""
     return int(duration.total_seconds() * 1000)
 
 
 class OtelSpan:
-    """A span of the port over the OpenTelemetry span ``otel``."""
-
     def __init__(self, otel: trace.Span) -> None:
         self.otel = otel
 
     def set(self, **attributes: AttributeValue) -> None:
-        """Set ``attributes`` on the span."""
         self.otel.set_attributes(attributes)
 
     def set_attributes(self, attributes: Attributes) -> None:
-        """Set ``attributes`` on the span."""
         self.otel.set_attributes(attributes)
 
     def event(self, name: str, attributes: Attributes | None = None) -> None:
-        """Record that ``name`` happened now, with ``attributes``."""
         self.otel.add_event(name, attributes)
 
     def error(self, message: str, exception: BaseException | None = None) -> None:
-        """Mark the span failed with ``message``, recording ``exception`` as an event."""
         self.otel.set_status(Status(StatusCode.ERROR, message))
         if exception is not None:
             self.otel.record_exception(exception)
 
     def end(self) -> None:
-        """End the span now."""
         self.otel.end()
 
     def use(self) -> AbstractContextManager[Span]:
-        """Make the span the current one for a block, without ending it."""
         return use_span(self)
 
 
 class OtelTelemetry:
-    """Telemetry over ``provider``, whose spans nest under orbit's current span, and ``meters``,
-    which exports the metrics recorded from them and the :attr:`gauges` registered; ``counts``
-    tells how many spans it couldn't export, and :meth:`close` waits at most ``flush_wait``
-    for the spans, metrics and log records not yet exported. Log records go to ``logs``; with
-    none, :meth:`record` records nothing; with them, orbit's own warning and error log lines
-    are recorded too, until :meth:`close`. The values :meth:`hide` names are redacted in log
-    records beside the pipeline's secrets, until :meth:`forget` names them."""
+    """Telemetry over ``provider`` and ``meters``; :meth:`close` waits at most ``flush_wait`` for
+    what's not yet exported. With ``logs``, orbit's own warning and error log lines are recorded
+    too, until :meth:`close`; without, :meth:`record` records nothing."""
 
     def __init__(
         self,
@@ -131,59 +112,45 @@ class OtelTelemetry:
 
     @property
     def hidden(self) -> dict[str, str]:
-        """The values log records redact beyond the pipeline's secrets, each mapped to its kind,
-        as they stand now."""
         with self._hiding:
             return dict(self._hidden)
 
     def hide(self, value: str, kind: str) -> None:
-        """Have log records show ``[redacted:<kind>]`` in place of ``value`` from now on."""
         with self._hiding:
             self._hidden[value] = kind
 
     def forget(self, value: str) -> None:
-        """Stop redacting ``value`` in log records; nothing if it wasn't hidden."""
         with self._hiding:
             self._hidden.pop(value, None)
 
     @property
     def gauges(self) -> OtelGauges:
-        """What the live gauges are registered with, exported with the metrics."""
         return self._gauges
 
     def span(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
     ) -> AbstractContextManager[OtelSpan]:
-        """A span called ``name``, linked to each of ``links``, current for the block and ended
-        on leaving it."""
         return span_block(self.start(name, attributes, links))
 
     def start(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
     ) -> OtelSpan:
-        """A span called ``name``, a child of the current span and linked to each of ``links``,
-        running until its ``end``."""
         otel = self._tracer.start_span(
             name, context=_context(current_span()), attributes=attributes, links=_links(links)
         )
         return OtelSpan(otel)
 
     def carry[E: Carrier](self, envelope: E) -> E:
-        """``envelope`` carrying the current span's trace context."""
         carrier: dict[str, str] = {}
         _PROPAGATOR.inject(carrier, context=_context(current_span()))
         return with_trace_carrier(envelope, carrier)
 
     def carried(self, envelope: Carrier) -> OtelSpan:
-        """The remote span whose trace context ``envelope`` carries, to make current so the
-        spans started under it are its children, or to link to; one recording nothing if it
-        carries none."""
         context = _PROPAGATOR.extract(trace_carrier(envelope))
         return OtelSpan(trace.get_current_span(context))
 
     @property
     def keeps_records(self) -> bool:
-        """Whether log records are kept: only with a log pipeline."""
         return self._logs is not None
 
     def record(
@@ -194,9 +161,6 @@ class OtelTelemetry:
         severity: Severity = "info",
         parent: Span | None = None,
     ) -> None:
-        """Emit one log record called ``name`` whose body is ``body`` as JSON, redacted, the
-        hidden values too, and cut, with ``attributes``, at ``severity``, carrying the trace
-        context of ``parent``, or of orbit's current span; nothing without a log pipeline."""
         if self._logs is None:
             return
         context = _context(current_span() if parent is None else parent)
@@ -204,9 +168,8 @@ class OtelTelemetry:
         self._logs.emit(record, severity, context)
 
     def close(self) -> None:
-        """Export the spans, metrics and log records not yet exported, side by side, waiting at
-        most the flush time for all, then shut down, warning of the spans and log records that
-        couldn't be exported."""
+        """Export what's not yet exported, side by side, waiting at most the flush time for all,
+        then shut down, warning of the spans and log records that couldn't be exported."""
         if self._lines is not None:
             self._lines.detach()
         deadline = time.monotonic() + self._flush_wait.total_seconds()
@@ -220,7 +183,6 @@ class OtelTelemetry:
         self._warn_of_drops()
 
     def _warn_of_drops(self) -> None:
-        """Warn of the spans and log records that couldn't be exported, if any."""
         signals = [
             ("spans", self._counts),
             *([("log records", self._logs.counts)] if self._logs is not None else []),
@@ -234,35 +196,28 @@ class OtelTelemetry:
         self._provider.shutdown()
 
     def _flush_metrics(self) -> None:
-        """Shut the meters down, which exports the metrics not yet exported first."""
         self._meters.shutdown(convert_to_millis(self._flush_wait))
 
 
 def _flushing(flush: Callable[[], None], what: str) -> threading.Thread:
-    """A thread started running ``flush``, which flushes ``what``; it won't keep orbit from
-    exiting."""
     thread = threading.Thread(target=flush, name=f"telemetry {what} flush", daemon=True)
     thread.start()
     return thread
 
 
 def _context(parent: Span) -> Context:
-    """The OpenTelemetry context whose span is ``parent``, if it's one of OpenTelemetry's; an
-    empty one otherwise, so a span started in it starts a trace."""
     if isinstance(parent, OtelSpan):
         return trace.set_span_in_context(parent.otel, Context())
     return Context()
 
 
 def _links(spans: Sequence[Span]) -> list[Link]:
-    """Links to those of ``spans`` that are OpenTelemetry's: the others record nothing to link
-    to."""
     return [Link(span.otel.get_span_context()) for span in spans if isinstance(span, OtelSpan)]
 
 
 class ExportCounts:
-    """How many spans or log records were produced, and how many of them were exported;
-    safe to count from several threads."""
+    """How many spans or log records were produced, and how many of them were exported; safe to
+    count from several threads."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -270,25 +225,20 @@ class ExportCounts:
         self._exported = 0
 
     def count_produced(self) -> None:
-        """Count one produced."""
         with self._lock:
             self._produced += 1
 
     def count_exported(self, count: int) -> None:
-        """Count ``count`` exported."""
         with self._lock:
             self._exported += count
 
     @property
     def dropped(self) -> int:
-        """How many were produced but weren't exported."""
         with self._lock:
             return self._produced - self._exported
 
 
 class _Ending(SpanProcessor):
-    """Counts the spans that end in ``counts``."""
-
     def __init__(self, counts: ExportCounts) -> None:
         self._counts = counts
 
@@ -297,8 +247,6 @@ class _Ending(SpanProcessor):
 
 
 class _Counted(SpanExporter):
-    """``exporter``, counting the spans it exports in ``counts``."""
-
     def __init__(self, exporter: SpanExporter, counts: ExportCounts) -> None:
         self._exporter = exporter
         self._counts = counts
@@ -315,9 +263,8 @@ class _Counted(SpanExporter):
 
 @dataclass(frozen=True)
 class LogPipeline:
-    """Where log records go: to ``exporter``, each text field in them cut past
-    ``field_limit_bytes`` (0 for no limit), and each of ``secrets`` in them, mapped to its kind,
-    redacted."""
+    """Where log records go: to ``exporter``, each text field cut past ``field_limit_bytes``, 0 for
+    no limit, and each of ``secrets``, mapped to its kind, redacted."""
 
     exporter: LogRecordExporter
     field_limit_bytes: int = 128 * KILOBYTE
@@ -325,9 +272,6 @@ class LogPipeline:
 
 
 class OtelLogs:
-    """Log records emitted through ``provider``, prepared as ``pipeline`` says, with ``counts``
-    telling how many weren't exported; :meth:`flush` waits at most ``flush_wait``."""
-
     def __init__(
         self,
         provider: LoggerProvider,
@@ -343,21 +287,16 @@ class OtelLogs:
 
     @property
     def counts(self) -> ExportCounts:
-        """How many records were emitted, and how many of them were exported."""
         return self._counts
 
     def prepare(
         self, name: str, body: object, attributes: Attributes, hidden: Mapping[str, str]
     ) -> PreparedRecord:
-        """The record called ``name`` with ``body`` as redacted and cut JSON, and ``attributes``,
-        redacting ``hidden``, mapped to their kinds, beside the pipeline's secrets; in its place,
-        an ``orbit.log.oversize`` record if it's too large to send."""
         pipeline = self._pipeline
         secrets = {**pipeline.secrets, **hidden}
         return prepare_record(name, body, attributes, pipeline.field_limit_bytes, secrets)
 
     def emit(self, record: PreparedRecord, severity: Severity, context: Context) -> None:
-        """Emit ``record``, as :meth:`prepare` made it, at ``severity`` in ``context``."""
         self._counts.count_produced()
         self._logger.emit(
             context=context,
@@ -369,14 +308,11 @@ class OtelLogs:
         )
 
     def flush(self) -> None:
-        """Export the records not yet exported, then shut down."""
         self._provider.force_flush(convert_to_millis(self._flush_wait))
         self._provider.shutdown()
 
 
 class _CountedLogs(LogRecordExporter):
-    """``exporter``, counting the records it exports in ``counts``."""
-
     def __init__(self, exporter: LogRecordExporter, counts: ExportCounts) -> None:
         self._exporter = exporter
         self._counts = counts
@@ -396,7 +332,6 @@ class _CountedLogs(LogRecordExporter):
 
 
 def _start_logs(pipeline: LogPipeline, resource: Resource, flush_wait: timedelta) -> OtelLogs:
-    """Log records describing ``resource``, batched to ``pipeline``'s exporter."""
     provider = LoggerProvider(resource=resource, shutdown_on_exit=False)
     counts = ExportCounts()
     provider.add_log_record_processor(
@@ -415,9 +350,6 @@ def otel_telemetry(
     flush_wait: timedelta = FLUSH_WAIT,
     logs: LogPipeline | None = None,
 ) -> OtelTelemetry:
-    """Telemetry describing ``resource``, every span batched to ``exporter``, with no sampling,
-    the metrics recorded from them read by ``reader``, with exemplars naming their spans, and
-    log records batched to ``logs``, if given."""
     meters = MeterProvider(
         metric_readers=[reader],
         resource=resource,

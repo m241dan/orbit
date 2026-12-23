@@ -1,6 +1,3 @@
-"""One turn at a time: a second turn refused while one runs, the slot shown busy while it does,
-and a turn's crash passed on rather than lost with the task that ran it."""
-
 import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any
@@ -9,36 +6,28 @@ from orbit.execution import ignore_change
 from orbit.execution.cancelling import stop
 
 type OnBusy = Callable[[bool], None]
-"""Hears whether the slot is busy: once a turn runs, and once the current turn has ended."""
 
 type OnCrash = Callable[[BaseException], None]
-"""Hears of a failure that escaped a turn."""
 
 type StartTask = Callable[[Coroutine[Any, Any, object]], asyncio.Task[object]]
-"""Makes a turn's task, in the context the caller chooses."""
 
 
 class SlotBusy(Exception):
-    """A turn refused as another still runs; ``refusal``, its text, says why."""
-
     def __init__(self, refusal: str) -> None:
         super().__init__(refusal)
         self.refusal = refusal
 
 
 def crash_of(task: asyncio.Task[object]) -> BaseException | None:
-    """The exception a done ``task`` ended with; none if it finished or was cancelled."""
     if task.cancelled():
         return None
     return task.exception()
 
 
 class TurnSlot:
-    """Runs one turn at a time. A second turn is refused with ``refusal``, unless the turn
-    running has a refusal of its own. ``on_busy`` hears the slot is busy once a turn runs, and
-    free once the current turn has ended; ``on_crash`` hears of a failure that escaped a turn;
-    ``start_task`` makes a turn's task, so the caller decides the context it starts in. Neither
-    callback may block: a turn's end is reported from its done-callback."""
+    """Runs one turn at a time; a second is refused with ``refusal``, unless the running turn has
+    one of its own. ``on_busy`` and ``on_crash`` are called from a turn's done-callback, so
+    neither may block; ``start_task`` makes a turn's task, in the context the caller chooses."""
 
     def __init__(
         self,
@@ -61,21 +50,18 @@ class TurnSlot:
 
     @property
     def turn(self) -> asyncio.Task[object] | None:
-        """The current or last turn; none before the first."""
         return self._turn
 
     async def start(
         self, work: Coroutine[Any, Any, object], refusal: str | None = None
     ) -> asyncio.Task[object]:
-        """Run ``work`` as the slot's turn and return it, as :meth:`begin` does."""
         return self.begin(work, refusal)
 
     def begin(
         self, work: Coroutine[Any, Any, object], refusal: str | None = None
     ) -> asyncio.Task[object]:
-        """Run ``work`` as the slot's turn and return it, unless a turn still runs: then close
-        ``work`` and raise :class:`SlotBusy`, with the running turn's refusal. While this turn
-        runs, another is refused with ``refusal``, if given, or else the slot's."""
+        """Run ``work`` as the slot's turn and return it. Raises :class:`SlotBusy`, with the running
+        turn's refusal, when a turn still runs, closing ``work``."""
         if self.running:
             work.close()
             raise SlotBusy(self._busy_refusal)
@@ -86,15 +72,14 @@ class TurnSlot:
         return turn
 
     def cancel(self) -> bool:
-        """Cancel the turn if it still runs; returns whether it did."""
         if self._turn is None or self._turn.done():
             return False
         self._turn.cancel()
         return True
 
     async def close(self) -> None:
-        """Cancel the turn, if it runs, and wait for it to end; cancelled meanwhile, this is
-        cancelled once it has."""
+        """Cancel the turn and wait for it to end; cancelled meanwhile, this is cancelled once it
+        has."""
         turn = self._turn
         if turn is not None and not turn.done():
             await stop(turn)

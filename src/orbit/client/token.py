@@ -1,19 +1,14 @@
-"""The token a frontend shows the control plane, read from the file ``orbit serve`` made."""
-
 from pathlib import Path
 
 from orbit.client import messages
 
 
 class TokenUnreadable(Exception):
-    """The token file can't be used; the message names it and says why."""
+    pass
 
 
 def read_token(path: Path) -> str:
-    """The token in the file at ``path``.
-
-    Raises :class:`TokenUnreadable` if it can't be read or holds none.
-    """
+    """Raises :class:`TokenUnreadable` when the file at ``path`` can't be read or holds no token."""
     try:
         token = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as exc:

@@ -1,17 +1,3 @@
-"""A session with a control plane in another process, over a WebSocket: one text frame per
-envelope, the token sent as ``Authorization: Bearer`` on the upgrade.
-
-A lost connection is retried with backoff until the session is closed, but for one closed as
-its stream ended (1000), for a message over the limit (1009) or for an event that can't be read,
-which reconnecting would only repeat; on reconnecting, the last ``Hello`` is sent again with
-``since`` the last ``seq`` received, then, once an ``Attach`` was sent, that one again until a
-``Snapshot`` answers it or it's refused, and after that one for the workspace and session the
-last ``Snapshot`` showed, so the connection views that session again and the control plane
-resends what was missed of it, and then the last ``Watch``, unless it watched nothing, as a new
-connection watches nothing already. How the link stands is reported to whoever watches
-it.
-"""
-
 import asyncio
 import random
 import ssl
@@ -57,15 +43,11 @@ from orbit.protocol import (
 )
 
 PING_INTERVAL = timedelta(seconds=20)
-"""How often the connection is pinged, and how long a ping may go unanswered before it's
-taken as lost."""
 
 
 _MOST_DOUBLINGS = 64
 
 _FINAL_CLOSES = frozenset({NORMAL, MESSAGE_TOO_BIG})
-"""The close codes that would recur on reconnecting: a stream that ended, as an incompatible
-``Hello``'s does, and an event over the limit, which the control plane would resend."""
 
 
 @dataclass(frozen=True)
@@ -78,8 +60,8 @@ class Backoff:
     jitter: float = 0.5
 
     def delay(self, failures: int, chance: float) -> float:
-        """The wait after ``failures`` attempts in a row failed, ``chance`` a random number from
-        0 up to 1."""
+        """The wait after ``failures`` attempts in a row failed, ``chance`` a random number from 0
+        up to 1."""
         doubled = self.first * 2.0 ** min(failures, _MOST_DOUBLINGS)
         return min(self.most, doubled) * (1 - self.jitter * chance)
 
@@ -88,32 +70,22 @@ BACKOFF = Backoff()
 
 
 class _TurnedAway(Exception):
-    """The control plane turned the token away, or it couldn't be read; the message says
-    which."""
+    pass
 
 
 class _Ended(Exception):
-    """The connection closed in a way reconnecting would only repeat, for the reason the
-    message gives."""
+    pass
 
 
 def _closing(websocket: ClientConnection) -> Close | None:
-    """The close frame ``websocket`` received, else the one it sent, as one it fails on its
-    own, such as for a frame breaking the protocol, isn't answered; none if neither was."""
     return websocket.protocol.close_rcvd or websocket.protocol.close_sent
 
 
 class WebSocketSession:
-    """The control plane at ``url``, shown the token in ``token_file``, read afresh for each
-    attempt to connect, so a rotated one is shown on reconnecting, or without one the client
-    certificate in ``ssl_context``; a lost connection is retried as ``backoff`` says. A
-    ``wss://`` URL is verified with ``ssl_context``, or the system's trusted CAs without one.
-
-    Raises :class:`PlaintextRefused` for a ``ws://`` URL to a host beyond loopback, before
-    connecting. It connects once it's first used. While the connection is down, or yet to be
-    greeted, :meth:`send` raises :class:`NotConnected`, but for a ``Hello`` or a ``Watch``, which
-    is kept to be sent on connecting.
-    """
+    """The control plane at ``url``, shown the token in ``token_file``, read afresh for each attempt
+    to connect, or else the client certificate in ``ssl_context``; a lost connection is retried
+    as ``backoff`` says, the last ``Hello``, ``Attach`` and ``Watch`` sent again. Raises
+    :class:`PlaintextRefused` for a ``ws://`` URL to a host beyond loopback."""
 
     def __init__(
         self,
@@ -144,12 +116,11 @@ class WebSocketSession:
         self._closed = False
 
     def watch(self, changed: Callable[[LinkState], None]) -> None:
-        """Have ``changed`` called with each state the link moves to."""
         self._watchers.append(changed)
 
     async def send(self, envelope: CommandEnvelope) -> None:
-        """Send ``envelope``; raises :class:`NotConnected` while the connection is down, unless
-        it holds a ``Hello`` or a ``Watch``, which is sent on connecting."""
+        """Send ``envelope``. Raises :class:`NotConnected` while the connection is down, unless it
+        holds a ``Hello`` or a ``Watch``, which is sent on connecting."""
         self._start()
         if isinstance(envelope.payload, Hello):
             self._last_hello = envelope
@@ -167,14 +138,13 @@ class WebSocketSession:
         await self._send_now(envelope)
 
     def events(self) -> AsyncIterator[EventEnvelope]:
-        """The events the control plane sends, across reconnections, until the session closes;
-        raises :class:`ProtocolError` if it sends one that can't be read, and any error keeping
-        connected didn't expect, such as a watcher's."""
+        """The events the control plane sends, across reconnections, until the session closes.
+        Raises :class:`ProtocolError` for one that can't be read, and any error keeping connected
+        didn't expect, such as a watcher's."""
         self._start()
         return self._received()
 
     async def close(self) -> None:
-        """Close the WebSocket and stop reconnecting; the events end."""
         self._closed = True
         if self._open_websocket is not None:
             await self._open_websocket.close()
@@ -185,19 +155,16 @@ class WebSocketSession:
             self._events.put_nowait(None)
 
     def _start(self) -> None:
-        """Start connecting, unless it's started or the session is closed."""
         if self._running is None and not self._closed:
             self._running = asyncio.create_task(self._run())
 
     async def _received(self) -> AsyncIterator[EventEnvelope]:
-        """The events received, until the session closes."""
         while (item := await self._events.get()) is not None:
             if isinstance(item, Exception):
                 raise item
             yield item
 
     async def _send_now(self, envelope: CommandEnvelope) -> None:
-        """Send ``envelope`` on the connection; raises :class:`NotConnected` if it's down."""
         websocket = self._greeted_websocket
         if websocket is None:
             raise NotConnected()
@@ -207,8 +174,6 @@ class WebSocketSession:
             raise NotConnected() from None
 
     async def _send_attach(self, attach: CommandEnvelope) -> None:
-        """Send ``attach``, noted as the last ``Attach`` first, so its answer is known as one
-        however soon it comes, unless it can't be sent."""
         previous = self._last_attach, self._attach_pending, self._attach_accepted
         self._last_attach, self._attach_pending, self._attach_accepted = attach, True, False
         try:
@@ -218,16 +183,12 @@ class WebSocketSession:
             raise
 
     def _greeting(self, hello: CommandEnvelope) -> CommandEnvelope:
-        """``hello`` asking for the events since the last ``seq`` received, if any was."""
         if self._last_seq is None:
             return hello
         payload = hello.payload.model_copy(update={"since": self._last_seq})
         return hello.model_copy(update={"payload": payload})
 
     async def _run(self) -> None:
-        """Keep connected as :meth:`_link` does, ending the events with any error it didn't
-        expect, such as a watcher's, so they don't wait for ones that won't come, and the link
-        with it, unless it had ended already."""
         try:
             await self._link()
         except Exception as error:
@@ -237,9 +198,6 @@ class WebSocketSession:
                     self._report(Ended(self.url, str(error)))
 
     async def _link(self) -> None:
-        """Keep connected until the session closes, the token is turned away or can't be read,
-        the connection can't be made safely, or it closes in a way that would recur, as it would
-        for an event that can't be read, which also ends the events with its error."""
         try:
             await self._keep_connected()
         except _TurnedAway as error:
@@ -253,12 +211,6 @@ class WebSocketSession:
             self._report(Ended(self.url, f"An event can't be read: {error}"))
 
     async def _keep_connected(self) -> None:
-        """Connect, and connect again each time the connection fails or is lost, until the
-        session closes, waiting the backoff before each attempt again; raises
-        :class:`_TurnedAway` if the token is, or can't be read, :class:`HandshakeRefused` if
-        the connection can't be made safely, and :class:`_Ended` if it closes in a way that
-        would recur. Only a connection that received
-        something resets the backoff, so one dropped as soon as it opens counts as a failure."""
         failures = 0
         while True:
             websocket = await self._connect()
@@ -271,10 +223,6 @@ class WebSocketSession:
             failures += 1
 
     async def _connect(self) -> ClientConnection | None:
-        """A new connection to the control plane, shown the token in the token file as it is
-        now, if there's one, or none if it can't be made; raises :class:`_TurnedAway` if the
-        token is, or can't be read, and :class:`HandshakeRefused` if it can't be made
-        safely, as judged knowing whether one was made before."""
         token = self._token()
         try:
             return await open_connection(
@@ -290,10 +238,6 @@ class WebSocketSession:
             raise _TurnedAway(messages.TOKEN_REFUSED.format(path=self._token_file)) from None
 
     def _token(self) -> str | None:
-        """The token in the token file as it is now; none without a token file.
-
-        Raises :class:`_TurnedAway` if it can't be read.
-        """
         if self._token_file is None:
             return None
         try:
@@ -302,12 +246,6 @@ class WebSocketSession:
             raise _TurnedAway(str(error)) from None
 
     async def _linked(self, websocket: ClientConnection) -> bool:
-        """Greet the control plane on ``websocket`` with the last ``Hello``, if any, and take
-        its events until the connection closes, noting if it said it was shutting down; whether
-        it received anything. Commands are sent on it, and it's reported connected, only once
-        it's greeted, so none goes before the ``Hello`` or the ``Attach`` sent again, and one
-        that closes while it's greeted never is. Raises :class:`_Ended` if it closed, from
-        either side, in a way that would recur, unless the session closed it."""
         async with websocket:
             self._open_websocket = websocket
             self._ever_linked = True
@@ -319,8 +257,6 @@ class WebSocketSession:
         return received
 
     async def _greeted(self, websocket: ClientConnection) -> bool:
-        """Greet the control plane on ``websocket`` as :meth:`_greet` does; whether it was
-        greeted before the connection closed."""
         try:
             await self._greet(websocket)
         except ConnectionClosed:
@@ -328,16 +264,11 @@ class WebSocketSession:
         return True
 
     async def _use(self, websocket: ClientConnection) -> bool:
-        """Send commands on ``websocket``, greeted, and report it connected, then take its
-        events until it closes; whether it brought any."""
         self._greeted_websocket = websocket
         self._report(Connected(self.url))
         return await self._read(websocket)
 
     def _closed_as(self, close: Close | None) -> None:
-        """Note how the connection closed, as ``close``, the frame that closed it, if any, says:
-        report that the control plane is shutting down if it said so, and raise
-        :class:`_Ended` if it closed in a way that would recur, unless the session closed it."""
         if close is None:
             return
         if close.code == GOING_AWAY:
@@ -346,9 +277,6 @@ class WebSocketSession:
             raise _Ended(close.reason)
 
     async def _greet(self, websocket: ClientConnection) -> None:
-        """Send the last ``Hello`` on ``websocket``, if any, then, if an ``Attach`` was sent,
-        the one attaching the connection again to what it viewed, then the last ``Watch``, unless
-        none was sent or it watched nothing, as a new connection watches nothing already."""
         if self._last_hello is None:
             return
         await websocket.send(encode(self._greeting(self._last_hello)))
@@ -359,23 +287,15 @@ class WebSocketSession:
 
     @staticmethod
     def _watching(watch: CommandEnvelope) -> bool:
-        """Whether ``watch``, a ``Watch``, names any stream."""
         assert isinstance(watch.payload, Watch)
         return bool(watch.payload.streams)
 
     def _reattach(self, attach: CommandEnvelope) -> CommandEnvelope:
-        """``attach``, the last ``Attach`` sent, as it was until a ``Snapshot`` answers it or it's
-        refused, else for the session the last ``Snapshot`` received showed, if any was, as
-        switches and deletions change what the connection views, and a refused one leaves it as
-        it was."""
         if self._attach_pending or self._last_viewed is None:
             return attach
         return attach.model_copy(update={"payload": self._last_viewed})
 
     async def _read(self, websocket: ClientConnection) -> bool:
-        """Queue the events ``websocket`` brings, skipping those of unknown types, until it
-        closes, and whether it brought any; raises :class:`ProtocolError` for one that can't be
-        read."""
         received = False
         with suppress(ConnectionClosed):
             while True:
@@ -388,8 +308,6 @@ class WebSocketSession:
         return received
 
     def _note(self, envelope: EventEnvelope) -> None:
-        """Note what ``envelope`` tells of the view: whether it answers the last ``Attach``
-        sent, and the session it shows, if it holds a ``Snapshot``."""
         answer = envelope.payload
         if self._last_attach is None or not isinstance(answer, CommandAccepted | CommandRefused):
             self._note_shown(envelope)
@@ -398,9 +316,6 @@ class WebSocketSession:
             self._attach_pending = self._attach_pending and self._attach_accepted
 
     def _note_shown(self, envelope: EventEnvelope) -> None:
-        """Note the session ``envelope`` shows, if it holds a ``Snapshot``, in the workspace it
-        names, or else that of the last ``Attach`` sent, as answering that ``Attach`` if it's
-        the one it named or it came after the ``Attach`` was accepted."""
         snapshot = envelope.payload
         if not isinstance(snapshot, Snapshot) or self._last_attach is None:
             return
@@ -413,12 +328,10 @@ class WebSocketSession:
         )
 
     def _lost(self) -> None:
-        """Report that the connection is down, from now unless it already was."""
         if not isinstance(self.state, Reconnecting):
             self._report(Reconnecting(self.url, time.monotonic()))
 
     def _report(self, state: LinkState) -> None:
-        """Move to ``state``, telling the watchers."""
         self.state = state
         for changed in self._watchers:
             changed(state)
