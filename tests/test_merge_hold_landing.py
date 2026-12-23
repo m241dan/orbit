@@ -10,6 +10,7 @@ from typing import Any
 
 from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge
+from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import Hold, title_fix
 from orbit.protocol import Event, SessionStateChanged, TaskMerged
@@ -42,6 +43,14 @@ from tests.merge_hold_helpers import (
 from tests.waiting import eventually
 
 KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
+
+KEPT_WITH_NO_FIX_TO_QUEUE = replace(KEPT, fixes=3)
+""":data:`KEPT`, past the fixes it may queue, so no fix is queued for the hold by itself."""
+
+
+def pass_by_hand_while_the_fix_runs(sets: SetRuns) -> None:
+    """Run the stress set by hand, as if the user fixed it; the fix still runs."""
+    sets.run("stress", "by-hand")
 
 
 class SquashingTree(LandingTree):
@@ -99,7 +108,7 @@ async def test_a_hold_lifting_as_a_fix_runs_lands_the_work_beneath_with_it() -> 
     await eventually(lambda: holds.held)
     a_done.set()
     await eventually(lambda: status(session, "2")() == "running")
-    sets.run("stress", "by-hand")
+    pass_by_hand_while_the_fix_runs(sets)
     await eventually(lambda: not holds.held)
     fix_done.set()
     await eventually(lambda: len(seen.merged()) == 2)
@@ -147,7 +156,7 @@ async def test_work_beneath_whose_commits_were_dropped_landed_nothing() -> None:
 async def test_work_waiting_around_a_fix_that_conflicted_lands_with_its_own_commits() -> None:
     conflict = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
     store = FakeStore()
-    store.holds = (replace(KEPT, fixes=3),)
+    store.holds = (KEPT_WITH_NO_FIX_TO_QUEUE,)
     session, _, _ = session_for(
         claims_done,
         claims_done,

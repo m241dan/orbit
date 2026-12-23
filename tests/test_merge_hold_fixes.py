@@ -42,6 +42,35 @@ Leaving = Literal["put_aside", "kept"]
 KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
 
 
+def put_work_aside(tree: LandingTree) -> None:
+    """Leave ``tree`` without changes, as if a task between a failed one and its fix put its
+    work aside."""
+    tree.holding = False
+
+
+def commit_work_as_it_lands(tree: LandingTree) -> None:
+    """Have ``tree`` hold only commits, every task's work committed as it lands, leaving the
+    tree clean."""
+    tree.holding = False
+
+
+def puts_work_aside(tree: LandingTree) -> Script:
+    """An agent that keeps claiming its task done, then puts its work in ``tree`` aside."""
+
+    async def script(call: Call) -> TurnEndReason:
+        reason = await keeps_claiming(call)
+        put_work_aside(tree)
+        return reason
+
+    return script
+
+
+def tasks_committed(tree: LandingTree) -> list[str]:
+    """What each of ``tree``'s commits was made for, in order: its task's prompt, or the task
+    it fixes."""
+    return [message.splitlines()[-1] for message in tree.commits]
+
+
 def held_session(tree: LandingTree, third: Leaving) -> WorkspaceHost:
     """A session restoring the hold :data:`KEPT` over ``tree``, whose first two tasks pass
     and wait, and whose third fails its checks once, leaving its work as ``third`` says, and
@@ -50,7 +79,7 @@ def held_session(tree: LandingTree, third: Leaving) -> WorkspaceHost:
     async def ends(call: Call) -> TurnEndReason:
         reason = await keeps_claiming(call)
         if third == "put_aside":
-            tree.holding = False
+            put_work_aside(tree)
         return reason
 
     store = FakeStore()
@@ -152,13 +181,13 @@ async def run_released(session: WorkspaceHost) -> None:
 async def test_a_fix_gives_up_when_only_unmerged_tasks_commits_are_left_in_the_tree() -> None:
     tree = LandingTree(CONFLICT)
 
-    async def puts_aside(call: Call) -> TurnEndReason:
-        reason = await keeps_claiming(call)
-        tree.holding = False
-        return reason
-
     session = released_session(
-        tree, claims_done, claims_done, puts_aside, claims_done, results=[True, True, False, False]
+        tree,
+        claims_done,
+        claims_done,
+        puts_work_aside(tree),
+        claims_done,
+        results=[True, True, False, False],
     )
     await run_released(session)
     fix = board_of(session).get("4")
@@ -169,14 +198,14 @@ async def test_a_fix_gives_up_when_only_unmerged_tasks_commits_are_left_in_the_t
 
 async def test_a_fix_runs_when_its_tasks_commit_failed_its_recheck_above_unmerged_ones() -> None:
     tree = LandingTree(CONFLICT, Merge("rebased"))
-    tree.holding = False
+    commit_work_as_it_lands(tree)
     session = released_session(
         tree, claims_done, claims_done, claims_done, claims_done, results=[True, True, True, False]
     )
     await run_released(session)
     fix = board_of(session).get("4")
     await session.close()
-    assert len(tree.commits) == 4
+    assert tasks_committed(tree) == ["Add A.", "Add B.", "Add C.", "Fixes task 3."]
     assert fix.status == "completed"
 
 
@@ -203,7 +232,7 @@ async def run_until_ended(session: WorkspaceHost, task_id: str, *prompts: str) -
 
 async def test_a_second_fix_runs_when_the_first_left_its_roots_commit_as_the_work() -> None:
     tree = LandingTree(Merge("rebased"))
-    tree.holding = False
+    commit_work_as_it_lands(tree)
     session = unheld_session(
         tree, claims_done, keeps_claiming, claims_done, results=[True, False, False, False]
     )
@@ -211,7 +240,7 @@ async def test_a_second_fix_runs_when_the_first_left_its_roots_commit_as_the_wor
     board = board_of(session)
     await session.close()
     assert (board.get("2").fixes, board.get("3").fixes) == ("1", "2")
-    assert len(tree.commits) == 2
+    assert tasks_committed(tree) == ["Add C.", "Fixes task 2."]
     assert board.get("3").status == "completed"
 
 
@@ -220,7 +249,7 @@ async def test_a_fix_of_a_fix_runs_when_the_fixed_fixs_commit_failed_its_recheck
 
     async def commits(call: Call) -> TurnEndReason:
         reason = await claims_done(call)
-        tree.holding = False
+        commit_work_as_it_lands(tree)
         return reason
 
     session = unheld_session(
@@ -229,7 +258,7 @@ async def test_a_fix_of_a_fix_runs_when_the_fixed_fixs_commit_failed_its_recheck
     await run_until_ended(session, "3", "Add C.")
     board = board_of(session)
     await session.close()
-    assert len(tree.commits) == 2
+    assert tasks_committed(tree) == ["Fixes task 1.", "Fixes task 2."]
     assert board.get("3").fixes == "2"
     assert board.get("3").status == "completed"
 
@@ -237,23 +266,18 @@ async def test_a_fix_of_a_fix_runs_when_the_fixed_fixs_commit_failed_its_recheck
 async def test_a_second_fix_gives_up_when_only_commits_outside_its_chain_are_left() -> None:
     tree = LandingTree(CONFLICT)
 
-    async def puts_aside(call: Call) -> TurnEndReason:
-        reason = await keeps_claiming(call)
-        tree.holding = False
-        return reason
-
     session = unheld_session(
         tree,
         claims_done,
         keeps_claiming,
-        puts_aside,
+        puts_work_aside(tree),
         claims_done,
         results=[True, False, False, False, False],
     )
     await run_until_ended(session, "4", "Add A.", "Add C.")
     fix = board_of(session).get("4")
     await session.close()
-    assert len(tree.commits) == 1
+    assert tasks_committed(tree) == ["Add A."]
     assert fix.fixes == "3"
     assert (fix.status, fix.reason) == ("gave_up", f"Gave up: {WORK_GONE}")
 
@@ -261,22 +285,17 @@ async def test_a_second_fix_gives_up_when_only_commits_outside_its_chain_are_lef
 async def test_a_second_fix_gives_up_when_another_tasks_fix_of_the_same_check_is_left() -> None:
     tree = LandingTree(CONFLICT)
 
-    async def puts_aside(call: Call) -> TurnEndReason:
-        reason = await keeps_claiming(call)
-        tree.holding = False
-        return reason
-
     session = unheld_session(
         tree,
         keeps_claiming,
         claims_done,
         keeps_claiming,
-        puts_aside,
+        puts_work_aside(tree),
         results=[False, False, True, False, False, False, False],
     )
     await run_until_ended(session, "5", "Add A.", "Add C.")
     board = board_of(session)
     await session.close()
-    assert len(tree.commits) == 1
+    assert tasks_committed(tree) == ["Fixes task 1."]
     assert [board.get(task_id).fixes for task_id in ("3", "4", "5")] == ["1", "2", "4"]
     assert (board.get("5").status, board.get("5").reason) == ("gave_up", f"Gave up: {WORK_GONE}")

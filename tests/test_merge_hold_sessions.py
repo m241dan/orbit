@@ -298,10 +298,15 @@ async def test_work_waiting_across_a_restart_lands_and_is_reviewed_once_the_hold
     assert shown.waiting_to_merge == () and store.saved[-1].waiting == ()
 
 
+def lift_holds_elsewhere(store: FakeStore) -> None:
+    """Leave ``store`` with no hold, as if another orbit lifted them meanwhile."""
+    store.holds = ()
+
+
 async def test_work_waiting_across_a_restart_lands_as_the_holds_read_show_none_left() -> None:
     store, tree = FakeStore(), LandingTree()
     await left_waiting(store, tree)
-    store.holds = ()
+    lift_holds_elsewhere(store)
 
     session = await reopened(store, tree)
     seen = Seen(session)
@@ -423,6 +428,11 @@ async def test_a_switch_keeps_the_work_waiting_with_the_session_left_until_it_op
     assert seen.merged() == [("1", "c1")]
 
 
+def lift_stress_and_hold_soak(store: FakeStore) -> None:
+    """Have the owner of ``store`` lift stress's hold and start soak's."""
+    store.holds = (Hold("soak", "c7", "Soak", "1 failed"),)
+
+
 async def test_taking_over_reads_the_holds_the_owner_left_again() -> None:
     store = FakeStore()
     store.holds = (Hold("stress", "c4", "Stress tests", FAILED, 1),)
@@ -438,7 +448,7 @@ async def test_taking_over_reads_the_holds_the_owner_left_again() -> None:
     _, holds = parts_of(session)
     await events_until(session, lambda event: isinstance(event, OwnershipOffered))
     await eventually(lambda: holds.held)
-    store.holds = (Hold("soak", "c7", "Soak", "1 failed"),)
+    lift_stress_and_hold_soak(store)
     await send(session, TakeOwnership(take=True))
     await events_until(session, lambda event: event == ACCEPTED)
     shown = await snapshot_of(session)

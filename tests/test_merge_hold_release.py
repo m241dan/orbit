@@ -187,6 +187,16 @@ async def test_release_hold_sent_read_only_with_a_hold_on_is_queued_until_taking
     assert holds.holds == (HOLD,) and store.holds == (HOLD,)
 
 
+def release_before_handing_over(store: FakeStore) -> None:
+    """Have the owner of ``store`` release its hold before handing over."""
+    store.holds = ()
+
+
+def hold_since_opening(store: FakeStore) -> None:
+    """Have the owner of ``store`` start :data:`HOLD` after this orbit opened."""
+    store.holds = (HOLD,)
+
+
 async def test_a_release_queued_read_only_is_refused_once_the_owner_lifted_the_hold() -> None:
     store = FakeStore()
     store.holds = (HOLD,)
@@ -194,7 +204,7 @@ async def test_a_release_queued_read_only_is_refused_once_the_owner_lifted_the_h
     _, holds = parts_of(session)
     await eventually(lambda: holds.held)
     await queue_release(session)
-    store.holds = ()
+    release_before_handing_over(store)
     events = await take_over(session)
     shown = await snapshot_of(session)
     await session.close()
@@ -209,7 +219,7 @@ async def test_a_release_queued_read_only_lifts_a_hold_the_owner_started_since()
     _, holds = parts_of(session)
     shown = views_shown(holds)
     await queue_release(session)
-    store.holds = (HOLD,)
+    hold_since_opening(store)
     events = await take_over(session)
     await session.close()
     assert (MergeHold(set="stress", commit="c4", reason="Stress tests failed"),) in shown
