@@ -20,8 +20,6 @@ from tests.batch_fakes import progress, summary
 from tests.store_views import Opener, database, open_view, store_threads
 from tests.waiting import eventually
 
-# Failures at open
-
 BATCH = summary("bug-sweep", progress("/code/one"))
 
 NEWER = rf"orbit\.db has schema version 99, newer than .* {len(MIGRATIONS)};"
@@ -190,7 +188,7 @@ async def test_a_migration_that_cant_start_is_refused(
     with database(state) as connection:
         connection.execute("PRAGMA journal_mode = WAL")
         connection.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
-        connection.execute("BEGIN IMMEDIATE")  # Another writer holds the database.
+        connection.execute("BEGIN IMMEDIATE")
         monkeypatch.setattr(sqlite_schema, "BUSY_TIMEOUT", 0.05)
         with pytest.raises(StoreError, match=r"to schema version 1: database is locked"):
             await open_store(workspace)
@@ -287,7 +285,6 @@ async def test_a_version_7_database_upgrades_to_8_stamping_the_served_workspaces
         )
         rows = dict(connection.execute("SELECT path, added_at FROM workspaces").fetchall())
     assert rows[str(other)] is None
-    # The migration's time is to the millisecond.
     assert (
         before.replace(microsecond=before.microsecond // 1000 * 1000)
         <= datetime.fromisoformat(rows[str(served)])
@@ -401,9 +398,6 @@ async def test_a_version_12_database_upgrades_its_review_counts_with_no_last_sup
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
             len(MIGRATIONS),
         )
-
-
-# Transactions
 
 
 @contextmanager

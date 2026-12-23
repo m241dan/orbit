@@ -211,9 +211,6 @@ async def test_a_planner_turn_after_a_reset_carries_the_skills_its_role_has_then
     )
 
 
-# The skills a proposing agent can give tasks
-
-
 async def planner_launch(**options: Any) -> AgentLaunch:
     """How the planner is launched for a turn in a session given ``options``, such as
     ``skill_library``."""
@@ -286,9 +283,6 @@ async def test_a_proposal_naming_an_unknown_skill_is_refused_and_adds_no_draft()
         )
     ]
     assert skills == []
-
-
-# The process's span
 
 
 def attributes(span: ReadableSpan) -> Mapping[str, Any]:
@@ -403,9 +397,6 @@ async def test_a_read_for_an_agent_not_yet_opened_is_still_answered() -> None:
     desk, _ = build_desk(ignored, skill_library=LIBRARY)
     read_skill = desk.tools(CODER, None)[READ_SKILL]
     assert await read_skill(SECURITY) == Reply("security's SKILL.md")
-
-
-# Delivery on its own, without a desk
 
 
 def delivering(process: AgentProcess | None = None) -> SkillDelivery:

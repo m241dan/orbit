@@ -199,7 +199,7 @@ async def test_a_seq_asked_for_while_reserving_is_reserved_next() -> None:
     reservations = MarkReservations(mark)
 
     reservations.reserve(100)
-    await asyncio.sleep(0)  # Reserving, which takes a while.
+    await asyncio.sleep(0)
     reservations.reserve(200)
     await reservations.close()
 

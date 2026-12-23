@@ -58,9 +58,6 @@ def names(steps: Sequence[VerificationStep]) -> list[str]:
     return [step.name for step in steps]
 
 
-# Which steps a task's changes pick
-
-
 def test_a_change_picks_the_steps_without_paths_and_those_it_matches() -> None:
     assert names(pick_steps_for_changes((A, B, C), ["docs/x.md"], None)) == ["A", "B"]
 
@@ -79,9 +76,6 @@ def test_a_fix_picks_the_step_it_fixes_whatever_its_paths() -> None:
 
 def test_no_change_picks_only_the_steps_without_paths() -> None:
     assert names(pick_steps_for_changes((A, B, C), [], None)) == ["A"]
-
-
-# The config
 
 
 def loaded_steps(*steps: dict[str, Any]) -> tuple[VerificationStep, ...]:
@@ -108,9 +102,6 @@ def test_a_glob_no_git_path_can_match_is_refused_naming_the_step(glob: str) -> N
         )
     assert "step 2 (Tests) paths" in str(raised.value)
     assert f'"{glob}" can never match a git path' in str(raised.value)
-
-
-# A task's verification
 
 
 class FakeChangedPaths:
@@ -273,8 +264,6 @@ async def test_without_a_way_to_tell_the_changes_every_step_runs() -> None:
     assert steps.runs == ["B", "C"]
 
 
-# A fix's steps, through a session
-
 LINT = VerificationStep("Lint", ("lint",), paths=("src/**",))
 DOCS = VerificationStep("Docs", ("docs",), paths=("docs/**",))
 OTHER = VerificationStep("Other", ("other",), paths=("other/**",))
@@ -332,7 +321,6 @@ async def test_a_fix_touching_only_code_runs_the_docs_step_its_task_never_ran() 
     session = path_session(steps, changed, keeps_claiming, claims_done)
     events = await asyncio.wait_for(run(session), 5)
 
-    # The task fails Lint twice, so Docs never runs, then its fix runs both, but not Other.
     assert steps.runs == ["Lint", "Lint", "Lint", "Docs"]
     assert {before for _, before, _ in changed.asked} == {"t0"}
     assert [t.status for t in board(events)] == ["completed", "completed"]
@@ -355,8 +343,6 @@ async def test_a_fix_of_a_fix_the_session_never_recorded_runs_every_step() -> No
     steps = Steps(False, False, True, True, True)
     changed = ChangesSinceStart()
     session = path_session(steps, changed, keeps_claiming, claims_done)
-    # The session opens with the user's task done and a fix of it pending, so it never
-    # recorded where that fix's chain started.
     first = board_of(session).add(TaskSpec(prompt="Add a flag."))
     board_of(session).set_status(first, "completed", NOW)
     fix = board_of(session).add(TaskSpec(prompt="Fix it."), fixes=first)
@@ -365,8 +351,6 @@ async def test_a_fix_of_a_fix_the_session_never_recorded_runs_every_step() -> No
         events_until(session, idle(), skip=(SettingsChanged, VerificationChanged)), 5
     )
 
-    # The fix fails Lint twice, then the fix of it runs every step, its chain's start unknown,
-    # rather than diffing from where the failed fix started.
     assert steps.runs == ["Lint", "Lint", "Lint", "Docs", "Other"]
     assert changed.asked == []
     _, _, fix_of_fix = board(events)

@@ -156,9 +156,6 @@ def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
     return steps, gate
 
 
-# A run
-
-
 async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_checkout_of_the_base() -> None:
     steps = Steps(True, True, True)
     tree = FakeTree()
@@ -168,7 +165,6 @@ async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_checkout_of_the_
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    # Never in the coder's tree: in a checkout of the base's latest commit, set up first.
     assert (runs.checkouts.made, runs.checkouts.dropped) == ([(CHECKOUT, "base")], [CHECKOUT])
     assert tree.prepared == []
     assert steps.runs == ["setup", "Mutation tests", "Soak"]
@@ -316,9 +312,6 @@ async def test_a_holding_set_fired_again_while_it_runs_is_heard_from_the_last_tr
     assert [result.trigger for result in runs.heard] == ["first", "third"]
 
 
-# set_finished
-
-
 async def test_a_passing_run_raises_set_finished_passed_on_its_commit() -> None:
     runs = Runs(Steps(True, True))
     runs.runs.run("slow", "slow")
@@ -411,9 +404,6 @@ async def test_a_set_there_is_no_run_of_runs_nothing() -> None:
     assert runs.events == []
 
 
-# Sets given anew
-
-
 async def test_a_set_given_anew_runs_when_its_trigger_fires() -> None:
     runs = Runs(Steps(True))
     runs.runs.use_sets((FAST,))
@@ -453,9 +443,6 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
     )
 
 
-# Firing again while it runs
-
-
 async def test_firings_while_a_set_runs_fold_into_one_more_run_on_the_latest_commit() -> None:
     steps, gate = gated(True, True, True, True)
     runs = Runs(steps)
@@ -482,21 +469,18 @@ async def test_a_set_fired_after_its_run_ended_runs_again() -> None:
     assert len(runs.starts()) == 2
 
 
-# Halts, cancelling and closing
-
-
 async def test_a_firing_while_halted_runs_once_the_halt_lifts() -> None:
     runs = Runs(Steps(True, True))
     runs.halted = True
     runs.runs.run("slow", "slow")
-    runs.runs.restart()  # Still halted.
+    runs.runs.restart()
     await settled()
     assert runs.events == []
 
     runs.halted = False
     runs.runs.restart()
     await runs.ended()
-    runs.runs.restart()  # Nothing more is due.
+    runs.runs.restart()
     await settled()
     assert len(runs.starts()) == 1
 
@@ -566,12 +550,12 @@ async def test_cancelling_its_agent_stops_the_run_and_the_run_due_after_it() -> 
     await eventually(lambda: steps.runs)
     runs.runs.run("slow", "slow")
 
-    assert not runs.runs.cancel("set-fast")  # Not going.
+    assert not runs.runs.cancel("set-fast")
     assert runs.runs.cancel("set-slow")
     await runs.ended()
     await settled()
     assert runs.exits() == [AgentExited(agent_id="set-slow", reason="killed")]
-    assert not runs.runs.cancel("set-slow")  # No longer going.
+    assert not runs.runs.cancel("set-slow")
 
 
 async def test_closed_runs_start_no_more() -> None:
@@ -580,9 +564,6 @@ async def test_closed_runs_start_no_more() -> None:
     runs.runs.run("slow", "slow")
     await settled()
     assert runs.events == []
-
-
-# The panel and the agents
 
 
 async def test_the_panel_shows_the_set_whose_run_showed_its_progress_last_until_released() -> None:
@@ -658,9 +639,6 @@ async def test_a_run_starting_after_a_release_takes_the_panel_again() -> None:
     ]
 
 
-# Spans
-
-
 def attributes(span: ReadableSpan) -> Mapping[str, Any]:
     return dict(span.attributes or {})
 
@@ -706,9 +684,6 @@ async def test_a_run_cancelled_is_traced_as_cancelled() -> None:
     [span] = traced.spans(SpanName.CHECK_SET)
     assert attributes(span)["orbit.verify.result"] == "cancelled"
     assert "orbit.verify.failed_step" not in attributes(span)
-
-
-# Check slots
 
 
 class SlotWatch:

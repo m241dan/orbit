@@ -134,7 +134,7 @@ async def test_a_failing_mutation_run_goes_to_the_tests_lens_and_one_merge_pass(
         Steps(True, False, True),
         claims_done,
         reports(("Mutants survive in the parser", "normal")),
-        claims_done,  # The task the merge pass files.
+        claims_done,
         reviewers=(files("Kill the parser's mutants", ["F1"], []),),
         triggers=mutation_triggers(**{"mutation-report": MUTATION_REPORT, "merge": SET_MERGE}),
     )

@@ -84,7 +84,7 @@ class Engine:
     ) -> None:
         self.events: list[Event] = []
         self.kicked: list[str] = []
-        self.checks_run: list[str] = []  # The checks run, by what each trigger's checks named.
+        self.checks_run: list[str] = []
         self.tree = tree or FakeTree()
         desk = desk_for(
             self.publish,
@@ -156,16 +156,13 @@ def disabled(*names: str) -> dict[str, Role]:
     return {**ROLES, **{name: ROLES[name].model_copy(update={"enabled": False}) for name in names}}
 
 
-# Firing on a landing
-
-
 async def test_a_landing_queues_the_task_of_a_trigger_listening_from_its_template() -> None:
     engine = Engine({"look": look()})
     queued = await engine.engine.landed(ended(), COMMIT)
     assert engine.shown() == [(REVIEWER, "look", "pending", "Look at c1abcde")]
     assert queued == (engine.board.tasks[0].id,)
     assert isinstance(engine.events[-1], TasksChanged)
-    assert engine.kicked == []  # Running is left to what raised the event.
+    assert engine.kicked == []
 
 
 async def test_a_triggers_task_has_its_roles_settings_and_no_skills_of_its_own() -> None:
@@ -248,7 +245,7 @@ async def test_a_review_roles_task_booked_into_a_review_holds_its_diff_unread() 
     [task_id] = await engine.engine.landed(ended(), COMMIT, review)
     assert engine.board.get(task_id).task.prompt == f"Fix c1abcde\n\n{DIFF_HELD}"
     assert "diff" not in booked[task_id].values
-    assert engine.tree.asked_shown == []  # The review lane reads it as the review starts.
+    assert engine.tree.asked_shown == []
 
 
 async def test_a_coder_and_a_reviewer_booked_by_one_trigger_keep_and_hold_the_diff() -> None:
@@ -284,7 +281,7 @@ async def test_a_draft_trigger_adds_its_task_as_a_draft_from_it() -> None:
     await engine.engine.landed(ended(), COMMIT)
     [state] = engine.board.tasks
     assert (state.status, state.origin, state.proposed_by) == ("draft", "look", None)
-    assert state.queued_as == "task"  # Booked as no review, a reviewer's though it is.
+    assert state.queued_as == "task"
 
 
 async def test_a_trigger_reviewing_nothing_queues_its_reviewers_task_as_a_task() -> None:
@@ -292,9 +289,6 @@ async def test_a_trigger_reviewing_nothing_queues_its_reviewers_task_as_a_task()
     await engine.engine.landed(ended(), COMMIT)
     [state] = engine.board.tasks
     assert (state.task.role, state.origin, state.queued_as) == (REVIEWER, "look", "task")
-
-
-# A list of roles
 
 
 def looks(**fields: object) -> Trigger:
@@ -368,9 +362,6 @@ async def test_a_list_guarded_by_raised_finding_queues_every_role_on_a_landing()
     assert len(await engine.engine.landed(ended(), COMMIT, review)) == 3
 
 
-# Guards
-
-
 async def test_dedupe_skips_a_task_whose_first_line_a_waiting_task_has() -> None:
     engine = Engine({"look": look(prompt="Look at the code", guards=["dedupe"])})
     await engine.engine.landed(ended("1"), COMMIT)
@@ -408,7 +399,7 @@ async def test_review_rounds_reviews_the_review_due_and_books_its_task() -> None
         "Review commit c1abcde\n\nYou may make at most 5 suggestions.\n\n"
         f"Tasks already queued (don't suggest these):\n- Make it faster.\n\n{DIFF_HELD}"
     )
-    assert review.task.skills == ("python",)  # Those of the task it reviews.
+    assert review.task.skills == ("python",)
     assert list(booked) == [task_id]
     assert "diff" not in booked[task_id].values
 
@@ -452,9 +443,6 @@ async def test_a_review_due_whose_diff_git_cannot_show_at_landing_is_queued_all_
     assert engine.errors() == []
 
 
-# Firing on a task's end
-
-
 def tidy() -> Trigger:
     """A trigger queuing a coder's tidying up after each task that finishes."""
     return Trigger(on="task_finished", role=CODER, prompt="Tidy up after {trigger}")
@@ -476,9 +464,6 @@ async def test_a_trigger_takes_a_finished_task_by_its_status() -> None:
     engine = Engine({"tidy": tidy().model_copy(update={"when": {"status": ("gave_up",)}})})
     assert await engine.engine.finished(ended(status="completed")) == ()
     assert len(await engine.engine.finished(ended(status="gave_up"))) == 1
-
-
-# Paths a landing changed
 
 
 SECURITY_PATHS = ("src/**/external/**", "pyproject.toml")
@@ -557,9 +542,6 @@ async def test_changed_paths_git_cannot_list_fire_the_trigger_and_go_on_its_span
             {"orbit.trigger": "security-review", "error": "git diff failed: bad revision"},
         )
     ]
-
-
-# Landings that change no code, which code-changed holds its triggers back on
 
 
 def lens(role: str = BUGS_REVIEWER, **fields: object) -> Trigger:
@@ -717,9 +699,6 @@ async def test_a_lens_whose_guards_drop_code_changed_reviews_a_docs_only_landing
     ]
 
 
-# A batch's review
-
-
 BATCH = ReviewJob(commits=("c2", "c3"), round=1, batch="batch-1", reviewed=("2", "3"))
 
 
@@ -788,9 +767,6 @@ async def test_a_batchs_review_queued_quietly_with_none_listening_adds_nothing()
     assert engine.board.tasks == ()
 
 
-# Landings counted toward the commits triggers, and firing by hand
-
-
 SUPER = TRIGGERS[SUPER_REVIEW]
 WHOLE = ReviewJob(commits=(COMMIT,), round=0, batch=None, whole=True)
 
@@ -856,7 +832,7 @@ async def test_a_landing_counts_toward_the_commits_triggers_taking_it() -> None:
         {SUPER_REVIEW: 0},
         [(SUPER_REVIEW, SUPER.model_copy(update={"every": 2}))],
     )
-    assert engine.board.tasks == ()  # Queuing is left to fire_counted.
+    assert engine.board.tasks == ()
 
 
 async def test_a_due_super_review_waits_while_a_review_on_the_board_waits() -> None:
@@ -956,10 +932,10 @@ async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_boo
         "Super review of the codebase at c1abcde\n\n"
         "Tasks already queued (don't suggest these):\n- Make it faster."
     }
-    assert {review.task.skills for review in reviews} == {()}  # They review no particular task.
+    assert {review.task.skills for review in reviews} == {()}
     assert list(booked) == list(queued)
     first, *others = booked.values()
-    assert others == [first, first]  # One rendering, booked with each.
+    assert others == [first, first]
     assert isinstance(engine.events[-1], TasksChanged)
     assert engine.kicked == []
 
@@ -1010,8 +986,6 @@ async def test_each_counted_trigger_renders_its_own_name_and_is_booked_apart() -
     ]
     assert list(booked) == list(queued)
 
-
-# Firing as a workspace opens
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 SETUP = Setup(command=("uv", "sync"))
@@ -1118,9 +1092,6 @@ async def test_a_disabled_trigger_running_the_checks_runs_nothing() -> None:
     assert engine.checks_run == []
 
 
-# Running
-
-
 async def test_running_kicks_the_lane_of_each_role_of_the_tasks_still_on_the_board() -> None:
     engine = Engine({})
     first = engine.board.add(TaskSpec(prompt="a", role=REVIEWER))
@@ -1160,9 +1131,6 @@ async def test_opening_gives_the_sets() -> None:
     engine = Engine({"hello": hello(prompt="{checks}", when={})}, sets=(slow,))
     await engine.engine.started()
     assert engine.shown()[0][3] == describe_configured_checks(ConfiguredChecks(sets=(slow,)))
-
-
-# Running named sets
 
 
 def slow(**fields: object) -> Trigger:
@@ -1222,9 +1190,6 @@ async def test_a_trigger_naming_a_set_fired_by_hand_on_manual_runs_it() -> None:
     assert engine.engine.fire_checks(engine.engine.by_hand("nightly")) == []
     assert engine.checks_run == ["slow"]
     assert engine.events == []
-
-
-# Without verification steps
 
 
 async def test_a_task_queued_without_steps_is_published_with_no_waiting_notice() -> None:

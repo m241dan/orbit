@@ -30,9 +30,6 @@ async def open_store(tmp_path: Path) -> AsyncIterator[Opener]:
         await store.close()
 
 
-# Saving and loading
-
-
 async def test_a_saved_record_loads_back_and_saving_again_replaces_it(open_store: Opener) -> None:
     store = await open_store()
     await store.save(record(name="first"))
@@ -59,9 +56,6 @@ async def test_an_id_that_isnt_a_plain_file_name_is_refused(
         await store.delete(session_id)
     with pytest.raises(ValueError, match="Not a session id"):
         await store.acquire(session_id)
-
-
-# Listing and deleting
 
 
 async def test_without_sessions_none_are_listed(open_store: Opener) -> None:
@@ -99,9 +93,6 @@ async def test_deleting_removes_the_session_and_lets_go_of_its_lock(open_store: 
     assert await (await open_store()).acquire("abc")
 
 
-# Locks
-
-
 async def test_acquiring_a_lock_we_hold_succeeds(open_store: Opener) -> None:
     store = await open_store()
     assert await store.acquire("abc")
@@ -130,9 +121,6 @@ async def test_two_orbits_acquiring_at_once_cant_both_win(open_store: Opener) ->
     stores = [await open_store() for _ in range(8)]
     won = await asyncio.gather(*(store.acquire("abc") for store in stores))
     assert won.count(True) == 1
-
-
-# The super review count
 
 
 async def test_the_review_count_is_zero_until_saved_then_loads_back(open_store: Opener) -> None:

@@ -21,9 +21,6 @@ def finished(output: str) -> ToolCallFinished:
     return ToolCallFinished(turn_id="t", call_id="c", output=output)
 
 
-# The settings
-
-
 def test_without_storage_the_defaults_apply() -> None:
     assert load_storage({}) == StorageSettings(tool_output_kb=64, session_log_mb=200)
 
@@ -64,9 +61,6 @@ def test_an_invalid_setting_raises_config_error_naming_the_key(
 ) -> None:
     with pytest.raises(ConfigError, match=f"^{key}: "):
         load_storage({"storage": storage})
-
-
-# Cutting fields
 
 
 def test_a_long_string_keeps_its_first_and_last_half_of_the_limit_around_a_marker() -> None:

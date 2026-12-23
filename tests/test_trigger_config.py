@@ -63,9 +63,6 @@ def refusal(triggers: dict[str, Any], **data: Any) -> str:
     return str(raised.value)
 
 
-# The package's triggers and a project's
-
-
 def test_without_a_projects_triggers_they_are_the_packages_from_the_package() -> None:
     result = layered({})
     assert result.config.triggers == SHIPPED
@@ -134,9 +131,6 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
     nightly = NIGHTLY | {"role": "tidier"}
     config = loaded({"roles": {"tidier": tidier}, "triggers": {"nightly": nightly}})
     assert config.triggers["nightly"].role == "tidier"
-
-
-# Checking them at load
 
 
 @pytest.mark.parametrize(
@@ -381,9 +375,6 @@ def test_the_user_config_cant_set_triggers() -> None:
         "triggers: belongs in the project's .orbit/config.toml; the user config sets only a"
         " role's model, effort and runtime, and the planner's depth"
     )
-
-
-# super_review_every, an alias for the super review's every
 
 
 def test_super_review_every_alone_is_the_super_reviews_every_with_a_notice() -> None:

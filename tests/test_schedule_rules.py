@@ -58,9 +58,6 @@ def problems(trigger: Trigger) -> str:
     return str(raised.value)
 
 
-# Checking cron
-
-
 def test_a_schedule_trigger_with_a_cron_expression_passes() -> None:
     check_triggers({"nightly": nightly()}, ("coder",), ("mutation",))
 
@@ -101,9 +98,6 @@ def test_a_five_field_cron_expression_has_no_problem(cron: str) -> None:
     assert cron_problem(cron) is None
 
 
-# When a cron expression comes due
-
-
 @pytest.mark.parametrize(
     ("cron", "after", "due"),
     [
@@ -121,7 +115,7 @@ def test_the_next_due_time_is_the_first_after_the_time_given(
 
 
 def test_a_cron_expression_is_read_in_the_zone_given() -> None:
-    assert next_due(NIGHTLY, at(2, 59), NEW_YORK) == at(8)  # 03:00 in New York, in winter.
+    assert next_due(NIGHTLY, at(2, 59), NEW_YORK) == at(8)
 
 
 @pytest.mark.parametrize(
@@ -138,7 +132,6 @@ def test_a_day_the_clocks_go_forward_is_an_hour_shorter() -> None:
     saturday = datetime(2026, 3, 7, 3, tzinfo=NEW_YORK)
     sunday = next_due(NIGHTLY, saturday, NEW_YORK)
     assert sunday == datetime(2026, 3, 8, 3, tzinfo=NEW_YORK)
-    # Within one zone, datetime arithmetic is the clocks'; the hours that passed are UTC's.
     assert sunday.astimezone(UTC) - saturday.astimezone(UTC) == timedelta(hours=23)
 
 
@@ -148,14 +141,10 @@ def test_a_time_the_clocks_skip_comes_due_as_they_go_forward() -> None:
 
 
 def test_a_time_the_clocks_repeat_comes_due_once() -> None:
-    # A repeated time never equals one in another zone, so each is compared in UTC.
     first = next_due("30 1 * * *", datetime(2026, 11, 1, tzinfo=NEW_YORK), NEW_YORK)
-    assert first.astimezone(UTC) == datetime(2026, 11, 1, 5, 30, tzinfo=UTC)  # Before they go back.
+    assert first.astimezone(UTC) == datetime(2026, 11, 1, 5, 30, tzinfo=UTC)
     later = next_due("30 1 * * *", first, NEW_YORK)
     assert later.astimezone(UTC) == datetime(2026, 11, 2, 6, 30, tzinfo=UTC)
-
-
-# The schedule triggers
 
 
 def test_the_enabled_schedule_triggers_give_their_cron_expressions_in_order() -> None:
@@ -171,9 +160,6 @@ def test_the_enabled_schedule_triggers_give_their_cron_expressions_in_order() ->
 def test_a_schedule_trigger_fires_on_schedule_in_words() -> None:
     assert describe_firing(nightly()) == "on schedule 0 3 * * *"
     assert describe_firing(nightly(enabled=False)) == "on schedule 0 3 * * * (off)"
-
-
-# Opening a workspace
 
 
 def test_a_trigger_that_came_due_while_closed_fires_once_on_opening() -> None:
@@ -210,9 +196,6 @@ def test_the_times_of_triggers_no_longer_scheduled_are_dropped() -> None:
 def test_times_that_cant_be_read_leave_the_triggers_first_seen_and_unread() -> None:
     opened = decide_opening_firing({"nightly": NIGHTLY}, None, TUESDAY_MORNING, UTC)
     assert opened == Firing((), TimesUnread({"nightly": TUESDAY_MORNING}, frozenset()))
-
-
-# As the times come
 
 
 def test_the_triggers_due_are_those_come_due_since_each_last_fired_in_order() -> None:

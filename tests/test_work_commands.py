@@ -82,8 +82,8 @@ class Recorded:
 
     effects: list[Event | str] = field(default_factory=list)
     meanwhile: Callable[[], None] | None = None
-    causes: list[Span] = field(default_factory=list)  # The span current as each run was asked.
-    tool_calls: ToolCallApprovals = field(init=False)  # The agents' calls held, publishing here.
+    causes: list[Span] = field(default_factory=list)
+    tool_calls: ToolCallApprovals = field(init=False)
 
     def __post_init__(self) -> None:
         self.tool_calls = ToolCallApprovals(self.put_nowait, self.save)

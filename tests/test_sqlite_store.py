@@ -46,9 +46,6 @@ async def test_the_sqlite_store_is_a_session_store(open_store: Opener, workspace
     assert store is not None
 
 
-# The database
-
-
 async def test_the_state_directory_and_database_are_the_owners_alone_in_wal_mode(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -140,7 +137,7 @@ async def test_the_migration_keeping_last_fired_times_keeps_the_review_count_and
         older = await open_store(workspace)
         await older.save_merge_holds((HOLD,))
         await older.close()
-    with database(state) as connection:  # As that version saved its count.
+    with database(state) as connection:
         connection.execute(
             """UPDATE reviews SET since_super = 2, last_super_commit = 'abc', super_reviews = 3,
             sampled = '{"a.py": 1}'"""
@@ -346,9 +343,6 @@ async def test_a_missing_session_isnt_saved(open_store: Opener, workspace: Path)
     assert await (await open_store(workspace)).load("abc") == Unreadable("it isn't saved")
 
 
-# Views of one store
-
-
 @pytest.fixture
 async def shared(state: Path) -> AsyncIterator[SqliteStore]:
     """One store in ``state``, shared by the views of a test, closed after it."""
@@ -425,9 +419,6 @@ async def register_ids(store: SqliteStore, *workspace_ids: str) -> None:
     await store.run("Couldn't register", insert)
 
 
-# Locks
-
-
 async def test_locks_live_in_the_workspaces_directory_under_the_state_directory(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
@@ -451,9 +442,6 @@ async def test_sessions_whose_locks_cant_be_checked_fail_to_list(
     (state / "locks").write_text("in the way")
     with pytest.raises(ReadFailed, match=r"Couldn't list the sessions in .*orbit\.db: their"):
         await store.sessions()
-
-
-# Failures in use
 
 
 async def test_a_broken_database_fails_each_call_as_the_port_says(
@@ -605,20 +593,17 @@ async def test_acquiring_after_closing_raises_and_takes_no_lock(
     assert await other.acquire("abc")
 
 
-# The database's thread
-
-
 async def test_closing_while_a_call_is_in_flight_finishes_it_and_leaves_no_thread(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     store = await open_store(workspace)
     started = await statement_started(store)
     with database(state) as connection:
-        connection.execute("BEGIN IMMEDIATE")  # Holds the save mid-flight.
+        connection.execute("BEGIN IMMEDIATE")
         saving = asyncio.create_task(store.save(record()))
         assert await asyncio.to_thread(started.wait, 5)
         closing_store = asyncio.create_task(store.close())
-        await settled()  # Only the held save keeps it from closing.
+        await settled()
         assert not closing_store.done()
         connection.execute("ROLLBACK")
         await closing_store
@@ -633,13 +618,13 @@ async def test_a_cancelled_close_waits_for_the_thread_to_end_before_it_is_cancel
     store = await open_store(workspace)
     started = await statement_started(store)
     with database(state) as connection:
-        connection.execute("BEGIN IMMEDIATE")  # Holds the save mid-flight.
+        connection.execute("BEGIN IMMEDIATE")
         saving = asyncio.create_task(store.save(record()))
         assert await asyncio.to_thread(started.wait, 5)
         closing_store = asyncio.create_task(store.close())
         await settled()
         closing_store.cancel()
-        await settled()  # Only the held save keeps it from closing.
+        await settled()
         assert not closing_store.done()
         connection.execute("ROLLBACK")
         with pytest.raises(asyncio.CancelledError):
@@ -663,9 +648,6 @@ async def test_a_cancelled_call_leaves_the_store_usable(
         connection.execute("ROLLBACK")
     await store.save(record("second"))
     assert [entry.id for entry in await store.sessions()] == ["first", "second"]
-
-
-# Backups
 
 
 async def backed_up(state: Path, target: Path) -> None:
@@ -850,9 +832,6 @@ async def test_a_failed_backup_leaves_no_file_behind(
     with pytest.raises(StoreError, match="Couldn't back up the database"):
         await backed_up(state, copies / "copy.db")
     assert list(copies.iterdir()) == []
-
-
-# Failed writes, described for the storage halt
 
 
 async def test_a_full_database_fails_its_writes_as_disk_full(

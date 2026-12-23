@@ -101,7 +101,7 @@ async def test_a_turns_usage_is_saved_with_its_tasks_end_not_at_once() -> None:
 
     saved = [(r.tasks[0].status, r.tasks[0].usage, r.tasks[0].merge) for r in store.saved]
     assert ("running", Usage(), None) in saved
-    assert ("running", USAGE, None) not in saved  # Saved first as its work landed.
+    assert ("running", USAGE, None) not in saved
     assert saved[-1] == ("completed", USAGE, "merged")
 
 

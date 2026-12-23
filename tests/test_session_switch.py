@@ -191,7 +191,7 @@ async def test_opening_a_session_restores_its_board_cancelling_what_was_running(
     board = last_of(Snapshot, events).tasks
     assert [t.status for t in board] == ["completed", "cancelled", "pending"]
     assert messages(Notice, events) == [
-        NO_STEPS_NOTE,  # The greeting's.
+        NO_STEPS_NOTE,
         'Resumed "auth rework" (last active Oct 16 18:02)',
         "1 task was interrupted and is cancelled.",
     ]
@@ -202,7 +202,7 @@ async def test_opening_a_session_restores_its_board_cancelling_what_was_running(
         counts={"completed": 1, "cancelled": 1, "pending": 1},
         current=True,
     )
-    assert launcher.launches == []  # Pending tasks wait to be run.
+    assert launcher.launches == []
     assert store.locked == {"auth"}
     assert store.last.id == "auth" and store.last.tasks == board
     await session.close()
@@ -222,7 +222,6 @@ async def test_opening_a_session_ends_what_was_running_when_it_was_last_active()
 
 async def test_opening_a_session_publishes_its_snapshot_then_the_resumed_notes() -> None:
     session, _ = switching(store_with(saved("auth", state("1", "running"))))
-    # The snapshot after the Welcome, and the greeting's note that there are no steps.
     await events_until(session, lambda event: event == Notice(message=NO_STEPS_NOTE))
     events = await opened(session, ActivateSession(session="auth"))
     assert [type(e) for e in events] == [
@@ -230,7 +229,7 @@ async def test_opening_a_session_publishes_its_snapshot_then_the_resumed_notes()
         Notice,
         Notice,
         CommandAccepted,
-        HistoryPage,  # The answer to History, which marks the end.
+        HistoryPage,
     ]
     await session.close()
 
@@ -462,7 +461,7 @@ async def test_a_session_saved_again_before_it_is_locked_opens_as_saved_last() -
     board = last_of(Snapshot, events).tasks
     assert [t.status for t in board] == ["completed", "cancelled"]
     assert messages(Notice, events) == [
-        NO_STEPS_NOTE,  # The greeting's.
+        NO_STEPS_NOTE,
         'Resumed "auth" (last active Oct 15 09:00)',
         "1 task was interrupted and is cancelled.",
     ]
@@ -494,7 +493,7 @@ async def test_a_store_that_cant_lock_the_session_leaves_the_open_one_as_it_was(
     events = await until_marked(session)
     assert errors(events) == [(SAVE_FAILED, "Couldn't lock the session: disk full")]
     assert session.saved_session.id == "session-1"
-    assert [t.task for t in board(events)] == [TASK]  # Its last board is the one it had.
+    assert [t.task for t in board(events)] == [TASK]
     await session.close()
 
 
@@ -561,7 +560,7 @@ async def test_a_new_session_starts_empty_with_its_name() -> None:
         id="session-2", name="auth rework", current=True
     )
     assert store.released == ["session-1"]
-    assert [r.id for r in store.saved] == ["session-1"]  # Not saved until it's used.
+    assert [r.id for r in store.saved] == ["session-1"]
     await send(session, AddTask(task=TASK))
     assert store.last.id == "session-2" and store.last.name == "auth rework"
     assert store.locked == {"session-2"}

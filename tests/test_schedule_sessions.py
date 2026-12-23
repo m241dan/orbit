@@ -218,7 +218,7 @@ async def test_a_read_only_session_fires_nothing_until_taking_over_then_at_the_n
     clock = FakeScheduleClock(TUESDAY_MORNING)
     store = FakeStore()
     session = await read_only(clock, store)
-    clock.now = WEDNESDAY_NIGHT  # The trigger's time comes while read-only.
+    clock.now = WEDNESDAY_NIGHT
     assert not schedules_of(session).running
     assert clock.sleeps == [] and store.fired == {}
 

@@ -157,9 +157,8 @@ class _Logging(LogRecordExporter):
 def test_the_warnings_a_failing_export_logs_are_not_exported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A short schedule delay lets the batch worker export while the handler is still attached,
-    # as it does in a long-running orbit serve.
-    monkeypatch.setenv("OTEL_BLRP_SCHEDULE_DELAY", "10")
+    export_while_the_handler_is_attached_ms = "10"
+    monkeypatch.setenv("OTEL_BLRP_SCHEDULE_DELAY", export_while_the_handler_is_attached_ms)
     exporter = _Logging()
     telemetry = otel_telemetry(
         InMemorySpanExporter(),

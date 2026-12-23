@@ -101,7 +101,7 @@ from tests.server_fakes import TASK
 from tests.store_views import fill_up, open_view
 from tests.waiting import eventually
 
-BIG = Notice(message="x" * 100_000)  # Too big for a database that can't grow.
+BIG = Notice(message="x" * 100_000)
 
 
 def halted(event: Event | EventEnvelope) -> bool:
@@ -175,9 +175,6 @@ def unwritable(tmp_path: Path) -> Iterator[Path]:
     state.chmod(0o700)
 
 
-# A full disk, end to end
-
-
 @dataclass(frozen=True)
 class FullDisk:
     """A session halted by a full disk while its agent worked: what it ``sent`` up to its work
@@ -247,9 +244,6 @@ async def test_a_full_disk_parks_the_unsaved_events_in_an_owner_only_file(
     assert stat.S_IMODE(full_disk.file.stat().st_mode) == 0o600
 
 
-# Where the unsaved events go
-
-
 async def test_with_the_state_directory_unwritable_events_go_to_the_repository(
     tmp_path: Path, unwritable: Path
 ) -> None:
@@ -257,7 +251,7 @@ async def test_with_the_state_directory_unwritable_events_go_to_the_repository(
     store.append_failure = "disk full"
     repository = tmp_path / "repo" / ".git" / "orbit"
     session, _, _ = session_for(store=store, fallback=FallbackFiles(unwritable, "w1", repository))
-    await send(session, AddTask(task=TASK))  # Saved, so closing it keeps its events.
+    await send(session, AddTask(task=TASK))
     await publish(session, Notice(message="lost?"))
     error = await halt_error(session)
     store.append_failure = None
@@ -283,9 +277,6 @@ async def test_when_neither_place_can_be_written_the_explanation_says_so(tmp_pat
     await session.close()
 
     assert f"weren't written anywhere: {NEITHER_PLACE}" in error.message
-
-
-# A failed session-record save
 
 
 async def test_a_failed_session_record_save_halts_the_session_the_same_way() -> None:
@@ -385,9 +376,6 @@ async def test_the_session_says_whether_storage_is_halted() -> None:
     await session.close()
 
 
-# The work cancelled
-
-
 async def test_halting_cancels_the_planners_turn() -> None:
     store = FakeStore()
     session, _, launcher = session_for(store=store, fallback=FakeFallback())
@@ -458,7 +446,6 @@ async def test_a_review_ending_while_halted_starts_no_work_on_its_fixes() -> Non
     await send(session, AddTask(task=TASK))
     await send(session, RunTasks())
     board = tasks_of(session).board
-    # The halt waits on the append in flight meanwhile.
     await eventually(
         lambda: any(t.task.role == "reviewer" and t.status == "completed" for t in board.tasks)
     )
@@ -468,7 +455,7 @@ async def test_a_review_ending_while_halted_starts_no_work_on_its_fixes() -> Non
     await session.close()
 
     coders = [la for la in launcher.launches if la.agent.role == "coder"]
-    assert len(coders) == 1  # The user's task, but none for the fix.
+    assert len(coders) == 1
 
 
 async def test_a_fix_cancelled_by_the_halt_leaves_its_batch_waiting_for_it() -> None:
@@ -485,7 +472,7 @@ async def test_a_fix_cancelled_by_the_halt_leaves_its_batch_waiting_for_it() -> 
     )
     await send(session, AddTask(task=TASK))
     await send(session, RunTasks())
-    await asyncio.wait_for(started.wait(), 5)  # The last fix runs; its end would make a review due.
+    await asyncio.wait_for(started.wait(), 5)
     planned = lane_of(session).planner.snapshot()
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await envelopes_until(session, work_stopped_after_halt)
@@ -495,18 +482,15 @@ async def test_a_fix_cancelled_by_the_halt_leaves_its_batch_waiting_for_it() -> 
     after = lane_of(session).planner.snapshot()
     await session.close()
 
-    assert len(reviewers) == 1  # The first review, but none of the fixes.
+    assert len(reviewers) == 1
     assert [(t.task.role, t.status) for t in board.tasks] == [
         ("coder", "completed"),
         ("reviewer", "completed"),
         ("coder", "completed"),
         ("coder", "cancelled"),
     ]
-    assert after == planned  # The batch still waits for its fix, which runs again next.
+    assert after == planned
     assert board.next_runnable() == board.tasks[-1].id
-
-
-# The halt itself
 
 
 def test_a_store_failure_is_described_as_the_store_reported_it() -> None:
@@ -624,9 +608,6 @@ async def test_an_outbox_without_a_log_diverts_and_loses_nothing() -> None:
 
     assert await outbox.stop_log("a") == ([], FakeFallback.path("a"))
     assert await outbox.resume_log() == []
-
-
-# Resuming
 
 
 async def halted_session(
@@ -852,7 +833,7 @@ async def test_resuming_while_the_turns_usage_still_fails_names_it() -> None:
     await send(session, SendMessage(agent=PLANNER, text="Plan it."))
     error = await halt_error(session)
     assert "saving the turns' usage" in error.message
-    await eventually(lambda: not session._halt._halting)  # The turn stopped.
+    await eventually(lambda: not session._halt._halting)
 
     refusal = (await outcome_of(session, ResumeStorage()))[-1].payload
     assert isinstance(refusal, CommandRefused) and "saving the turns' usage" in refusal.message
@@ -918,7 +899,7 @@ class OnceWorkingStore(FakeStore):
 async def test_a_failure_while_the_halt_is_lifted_halts_the_session_again() -> None:
     store, fallback = OnceWorkingStore(), FakeFallback()
     session = await halted_session(store, fallback)
-    store.appends_left = 1  # Enough for the parked events, not the next.
+    store.appends_left = 1
 
     await send(session, ResumeStorage())
     error = await halt_error(session)

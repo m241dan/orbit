@@ -56,9 +56,9 @@ async def held_session(
         triggers=NO_REVIEW,
     )
     seen = Seen(session)
-    await greeted(session)  # Reads the holds kept, without which none is saved.
+    await greeted(session)
     sets, _ = parts_of(session)
-    await counted_on(session)  # The habitat is detected, so the set's steps run.
+    await counted_on(session)
     sets.run("stress", "nightly")
     await eventually(lambda: len(board_of(session).tasks) == 1 and not turns_of(session).running)
     return session, store, seen
@@ -139,7 +139,7 @@ async def test_fixes_ending_unlanded_ask_the_user_to_step_in_once_they_run_out()
 
 async def test_a_fix_carrying_on_from_a_failed_verification_ends_the_chain_first() -> None:
     steps = SetSteps(stress=[False, True])
-    steps.task_results = [False, False]  # The first fix fails lint; a fix carries on from it.
+    steps.task_results = [False, False]
     session, store, seen = await held_session(steps, claims_done, gives_up, claims_done)
     await send(session, RunTasks())
     await eventually(lambda: RESUMED in seen.notices())

@@ -227,7 +227,7 @@ async def test_a_url_is_free_again_as_soon_as_its_clone_is_served() -> None:
     served = asyncio.Event()
 
     async def serve(_: str) -> str:
-        served.set()  # Whoever this wakes, as a catalog would, runs before the clone's task ends.
+        served.set()
         return "proj"
 
     clones.start(URL, FakeSource(), serve)
@@ -298,7 +298,6 @@ async def test_a_url_as_the_control_plane_closes_is_refused() -> None:
     adding = asyncio.create_task(say(first, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
 
-    # Started in this order, the close begins, then waits for the add to end.
     closing = asyncio.create_task(plane.close())
     asking = asyncio.create_task(say(second, "clone", AddWorkspace(url=URL)))
     await asking

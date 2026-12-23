@@ -167,7 +167,7 @@ async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
     session, _, _ = session_for()
     await send(session, AddTask(task=TASKS[0]))
     await send(session, NewSession(name="other"))
-    await events_until(session, of_type(Snapshot))  # The one after the Welcome.
+    await events_until(session, of_type(Snapshot))
     events = await events_until(session, of_type(Snapshot))
     await session.close()
 

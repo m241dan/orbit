@@ -464,7 +464,6 @@ async def test_a_change_waiting_its_turn_as_the_control_plane_closes_is_refused(
     adding = asyncio.create_task(say(first, "add", AddWorkspace(path="/src/c")))
     await eventually(lambda: source.opened)
 
-    # Started in this order, the change waits for the add to end, and the close after it.
     waiting = asyncio.create_task(say(second, "again", AddWorkspace(path="/src/d")))
     closing = asyncio.create_task(plane.close())
     source.gate.set()

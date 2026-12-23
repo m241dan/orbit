@@ -189,7 +189,7 @@ async def test_ctrl_g_queues_a_super_review_at_once_and_starts_the_count_again()
     ]
     assert lane_of(session).planner.super_count == SuperReviewCount(0, "base", 1)
 
-    await start(session, "Two")  # One landing since: not yet due again.
+    await start(session, "Two")
     events = await asyncio.wait_for(settle(session, events), 10)
     await session.close()
     assert len(supers(list(board(events)))) == 3

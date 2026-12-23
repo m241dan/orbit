@@ -120,9 +120,6 @@ def coder(span: Span | None = None) -> Caller:
     return caller("a1", "coder", span)
 
 
-# Listing
-
-
 async def test_a_role_lists_the_tools_it_allows_by_their_proxied_names() -> None:
     proxied = Proxied()
     tools = await proxied.proxy.list_tools(coder())
@@ -167,9 +164,6 @@ async def test_tools_a_role_lists_that_the_server_lacks_are_noticed_once() -> No
     await proxied.call("github__fail")
     await proxied.proxy.list_tools(coder())
     assert proxied.notices.count(CREATE_ISUE) == 1
-
-
-# Calls
 
 
 async def test_a_call_goes_upstream_by_the_servers_name_for_the_tool() -> None:
@@ -227,9 +221,6 @@ async def test_a_tools_own_error_is_passed_on() -> None:
     proxied = Proxied()
     assert await proxied.call("github__oops") == Reply("it went wrong", is_error=True)
     assert proxied.notices == [CREATE_ISUE]
-
-
-# Failures
 
 
 async def test_a_crash_fails_the_call_is_noticed_and_the_next_call_starts_afresh() -> None:
@@ -311,9 +302,6 @@ async def test_a_bug_connecting_is_raised_and_the_next_call_connects_again() -> 
     assert len(proxied.connector.opened) == 2
 
 
-# The environment
-
-
 async def test_the_servers_environment_is_filled_from_the_credentials() -> None:
     proxied = Proxied()
     await proxied.proxy.list_tools(coder())
@@ -369,9 +357,6 @@ async def test_credentials_that_cant_be_read_fail_the_start() -> None:
     )
 
 
-# Connections
-
-
 async def test_agents_share_a_servers_connection_in_its_neutral_directory() -> None:
     proxied = Proxied()
     await asyncio.gather(
@@ -413,7 +398,7 @@ async def test_a_call_keeps_its_connection_from_idling_out() -> None:
     slow = asyncio.ensure_future(proxied.call("github__slow"))
     [session] = proxied.connector.sessions
     await asyncio.wait_for(session.waiting.wait(), 5)
-    proxied.timers.elapse()  # No timer runs while a call is in flight.
+    proxied.timers.elapse()
     await asyncio.sleep(0)
     assert not session.closed
     session.release.set()
@@ -438,9 +423,6 @@ async def test_a_failure_waiting_for_a_connection_to_idle_is_reported() -> None:
     [error] = [event for event in proxied.published if isinstance(event, ErrorOccurred)]
     assert error.code == INTERNAL
     assert error.message == "Orbit failed to close an idle MCP connection: the clock broke"
-
-
-# Stopping
 
 
 async def test_closing_answers_calls_in_flight_and_closes_every_connection() -> None:
@@ -489,7 +471,7 @@ async def test_an_agents_run_ending_stops_its_call_in_flight() -> None:
     proxied.proxy.release("a1")
     assert await asyncio.wait_for(slow, 5) == STOPPED
     assert session.cancelled == 1
-    assert not session.closed  # Shared, it serves others still.
+    assert not session.closed
 
 
 async def test_a_caller_cancelled_cancels_its_call_upstream() -> None:
@@ -502,9 +484,6 @@ async def test_a_caller_cancelled_cancels_its_call_upstream() -> None:
     with pytest.raises(asyncio.CancelledError):
         await slow
     await eventually(lambda: session.cancelled == 1)
-
-
-# Spans
 
 
 async def test_a_call_is_traced_with_its_server_tool_and_outcome_and_no_arguments() -> None:

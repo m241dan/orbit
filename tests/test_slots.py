@@ -51,7 +51,7 @@ async def test_raising_the_cap_grants_those_waiting() -> None:
     slots.cap(0)
 
     assert await b
-    assert len(changes) == 2  # One joined the line and left it.
+    assert len(changes) == 2
 
 
 async def test_a_wait_dropped_ends_without_a_slot() -> None:
@@ -125,7 +125,7 @@ async def test_a_hold_cancelled_in_line_leaves_it() -> None:
 
     async def hold() -> None:
         async with seat.hold():
-            pass  # Never reached: cancelled in line.
+            pass
 
     held = asyncio.create_task(hold())
     await asyncio.sleep(0)

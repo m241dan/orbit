@@ -123,10 +123,8 @@ def test_fallback_fixes_follow_the_chain_per_step() -> None:
     attempts = FallbackFixes()
     assert not attempts.exhausted("1", "lint", 1)
     attempts.record("2", "1", "lint", "t0", None)
-    # The fix carries its chain's count; the task the user queued keeps none.
     assert attempts.exhausted("2", "lint", 1)
     assert not attempts.exhausted("1", "lint", 1)
-    # Other steps have their own counts.
     assert not attempts.exhausted("2", "types", 1)
     attempts.record("3", "2", "types", "t1", "1")
     assert attempts.exhausted("3", "lint", 1)
@@ -137,10 +135,8 @@ def test_fallback_fixes_follow_the_chain_per_step() -> None:
 @pytest.mark.parametrize(
     ("before", "fixes", "start"),
     [
-        # The user's own task: its chain starts where it did.
         ("t0", None, "t0"),
         (None, None, None),
-        # A fix not recorded here, as after a reset: its own start is mid-chain.
         ("t1", "0", None),
     ],
 )
@@ -270,7 +266,7 @@ def test_a_setup_runs_as_a_step_named_setup() -> None:
 def test_the_steps_note_lists_the_steps_each_task_must_pass() -> None:
     note = steps_note(("Ruff lint", "Unit tests, full coverage"))
     assert note.endswith("with these checks, in order: `Ruff lint`, `Unit tests, full coverage`.")
-    assert "must" not in note  # How to work is the planner's instructions, not the note.
+    assert "must" not in note
 
 
 def test_a_step_list_puts_each_name_in_backticks() -> None:

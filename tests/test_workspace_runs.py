@@ -225,7 +225,7 @@ async def test_a_role_working_in_none_in_the_work_lane_runs_there_and_lands_noth
         ("coder", "/work/coder"),
     ]
     assert checkouts.dropped == [placed("workroom-1")]
-    assert tree.prepared == [False]  # Only for the coder's task, whose work alone lands.
+    assert tree.prepared == [False]
     assert [task.status for task in board(events)] == ["completed", "completed"]
     assert len(tree.commits) == 1
     await session.close()
@@ -388,7 +388,7 @@ async def test_a_planner_turn_whose_workroom_cant_be_made_ends_in_error() -> Non
     ]
     assert sole(events, TurnFinished).reason == "error"
     checkouts.make_failure = None
-    await plan(session, "Again.")  # The next turn makes one.
+    await plan(session, "Again.")
     assert cwds(launcher) == [placed("workroom-2")]
     await session.close()
     assert checkouts.dropped == [placed("workroom-2")]
@@ -488,7 +488,7 @@ async def build_asked(session: WorkspaceHost, slice_digest: str) -> None:
 async def test_a_habitat_build_through_the_host_keeps_the_bootstrap_slice_its_turns_built() -> None:
     runtime = FakeBuildRuntime(build_failure="no network")
     session, launcher = contained_with_habitats(runtime)
-    await built(session)  # Its build as it opens breaks, so the planner starts from bootstrap.
+    await built(session)
     runtime.build_failure, runtime.slice_id = None, BOOTSTRAP_SLICE
     launcher.planner_turns = [chats]
     await plan(session, "Plan it.")
@@ -511,7 +511,7 @@ async def test_a_rebuild_through_the_host_keeps_the_slice_a_turn_holds_until_rel
     held = session._desk.run_site.held
     runtime.habitat_id, runtime.slice_id = REBUILT_HABITAT, REBUILT_SLICE
 
-    with held.hold(SLICE_ID):  # A turn holds its image from its choice, before it starts.
+    with held.hold(SLICE_ID):
         await build_asked(session, REBUILT_SLICE)
         assert SLICE_ID in runtime.images
     runtime.habitat_id, runtime.slice_id = "sha256:habitat-3", "sha256:slice-3"

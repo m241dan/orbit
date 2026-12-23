@@ -334,7 +334,6 @@ async def test_a_slow_identity_check_leaves_the_event_loop_running(
     monkeypatch.setattr(served_workspaces, "has_git_identity", waits)
     flags = Backend(None, None, None, False, False, new=False, name=None)
     opening = asyncio.create_task(workspaces(stack, store, flags).open(str(root)))
-    # Let the identity check finish once it's under way, running meanwhile.
     await eventually(checking.is_set)
     gate.set()
 

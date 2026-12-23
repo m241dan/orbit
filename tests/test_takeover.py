@@ -111,7 +111,7 @@ async def test_a_read_only_session_offers_the_repository_once_its_owner_goes() -
     await events_until(session, offered)
     assert lock.held
     await quiet_within(0.05)
-    assert not any(offered(event) for event in queued(session))  # Once, until answered.
+    assert not any(offered(event) for event in queued(session))
     await session.close()
 
 
@@ -703,7 +703,7 @@ class BlockedRecovery:
 async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -> None:
     lock, recovery = FakeLock(), BlockedRecovery()
     session, _, launcher = session_for(
-        *[claims_done] * 4,  # The coder's task, then the super review's three lenses.
+        *[claims_done] * 4,
         verification=verified(Steps(True)),
         owner=OWNER,
         lock=lock,

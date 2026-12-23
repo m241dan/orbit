@@ -131,9 +131,6 @@ def test_an_invalid_skill_md_is_refused_naming_it(tmp_path: Path) -> None:
         read_skill_library(str(tmp_path), tmp_path)
 
 
-# The project's skills
-
-
 def test_without_the_projects_skills_the_skills_are_the_packages(tmp_path: Path) -> None:
     (tmp_path / ".orbit").mkdir()
     skills = read_skill_library(str(tmp_path)).skills

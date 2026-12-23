@@ -54,7 +54,6 @@ async def test_with_no_delay_it_looks_again_on_every_turn_of_the_loop() -> None:
             await asyncio.sleep(0)
 
     counting = asyncio.ensure_future(count())
-    # Only true for one turn of the loop, so seen only by looking again on every turn.
     await eventually(lambda: turns == [0], poll=0, timeout=0.05)
     await counting
 

@@ -167,7 +167,7 @@ async def test_a_stale_turns_end_stays_quiet_and_leaves_the_slot_busy() -> None:
     assert first is not None
     await eventually(first.done, poll=0)
 
-    await turns.start(work("second"))  # Before the first's callback has run.
+    await turns.start(work("second"))
     await ended(turns.turn)
 
     assert heard.calls == ["busy", "busy", "idle", "freed"]

@@ -107,7 +107,6 @@ async def test_the_trees_setup_waits_for_a_check_slot_and_a_copys_doesnt() -> No
     trees = Trees()
     async with trees.seat.hold():
         setting_up = asyncio.ensure_future(trees.runners.tree(SETUP, TREE))
-        # Its maker holds the only slot, so waiting for another would never end.
         assert await trees.runners.copy(SETUP, "/copies/one") is None
         assert [run.root for run in trees.steps.runs] == ["/copies/one"]
     assert await setting_up is None

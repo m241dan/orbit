@@ -100,7 +100,7 @@ async def test_ctrl_g_queues_the_three_lenses_whose_findings_one_merge_pass_file
         reports(("Naming drifted", "normal")),
         reports(("Two copies of the parser", "normal")),
         claims_done,
-        claims_done,  # The task the merge pass files.
+        claims_done,
         reviewers=(files("Share the parser", ["F2"], ["F1"]),),
         review_limits=ONE_ROUND,
     )
@@ -112,7 +112,7 @@ async def test_ctrl_g_queues_the_three_lenses_whose_findings_one_merge_pass_file
         (CODER, "super-merge-pass", "batch-1", "completed"),
     ]
     assert {t.queued_as for t in tasks[:3]} == {"review"}
-    assert len({t.task.prompt for t in tasks[:3]}) == 1  # One rendering, one prompt.
+    assert len({t.task.prompt for t in tasks[:3]}) == 1
     merge = tasks[3].task.prompt
     assert merge.startswith("Merge the findings of the super review at base")
     assert "You may file at most 10 tasks." in merge
@@ -125,7 +125,7 @@ async def test_the_merge_pass_shows_under_super_review_but_the_coder_it_files_do
         reports(("Naming drifted", "normal")),
         claims_done,
         claims_done,
-        claims_done,  # The task the merge pass files.
+        claims_done,
         reviewers=(files("Rename it", ["F1"], []),),
         review_limits=ONE_ROUND,
     )
@@ -150,10 +150,10 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
         claims_done,
         reports(("Two copies of the parser", "normal")),
         claims_done,
-        claims_done,  # The task the merge pass files.
-        claims_done,  # Its batch's review: Bugs,
-        claims_done,  # Tests,
-        claims_done,  # and Drift.
+        claims_done,
+        claims_done,
+        claims_done,
+        claims_done,
         reviewers=(files("Share the parser", ["F1"], []),),
         review_limits=ONE_AT_A_TIME,
     )
@@ -169,9 +169,6 @@ async def test_a_batch_filed_from_a_drift_finding_is_reviewed_by_drift_bugs_and_
     ]
     fix_review = tasks[-1].task.prompt
     assert fix_review.startswith("Review the 1 commits made for review batch-1")
-
-
-# A session saved waiting for the super-reviewer
 
 
 def saved_with_a_super_reviewer_waiting() -> SessionRecord:

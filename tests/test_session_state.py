@@ -242,7 +242,7 @@ async def test_a_joining_connections_catalog_has_the_open_sessions_state_but_not
         OPEN,
         True,
         "running",
-        1,  # The first frontend's: the second's Hello attached it to nothing yet.
+        1,
         (Activity(kind="planner"),),
     )
 

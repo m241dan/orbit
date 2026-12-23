@@ -74,9 +74,6 @@ def refused(problem: str, location: str = SKILL_MD) -> str:
     return f"^{re.escape(f'{location}: {problem}')}$"
 
 
-# Front matter
-
-
 def test_front_matter_gives_the_name_description_and_body_and_ignores_other_keys() -> None:
     text = "---\nname: a\ndescription: b\nallowed-tools: x\n---\nBody"
     assert parse_front_matter(text) == FrontMatter(name="a", description="b", body="Body")
@@ -213,9 +210,6 @@ def test_front_matter_without_both_lines_or_without_a_name_or_description_is_ref
         parse_front_matter(text)
 
 
-# Skills
-
-
 def test_a_skill_has_its_front_matters_name_and_description_and_every_file() -> None:
     files = {"tests.md": skill_file("Tests.\n", "tests.md"), "SKILL.md": skill_file(skill_md())}
     skill = load_skill("python", FOLDER, files)
@@ -281,9 +275,6 @@ def test_a_name_of_64_characters_and_a_description_of_1024_are_taken() -> None:
     assert (len(skill.name), len(skill.description)) == (64, 1024)
 
 
-# The library
-
-
 def test_the_library_is_empty_by_default() -> None:
     assert SkillLibrary().skills == {}
 
@@ -291,9 +282,6 @@ def test_the_library_is_empty_by_default() -> None:
 def test_the_librarys_skills_are_in_name_order() -> None:
     skills = {name: load(skill_md(name=name), folder=name) for name in ("python", "cpp", "go")}
     assert list(SkillLibrary(skills=skills).skills) == ["cpp", "go", "python"]
-
-
-# The layers
 
 
 def test_without_the_projects_folders_the_library_is_the_packages() -> None:
@@ -356,8 +344,6 @@ def test_a_project_folder_of_a_new_name_without_a_skill_md_is_refused_naming_it(
     with pytest.raises(ConfigError, match=problem):
         load_skill_library(shipped(), projects("house-rules", {"notes.md": notes}))
 
-
-# Skills by path
 
 OUTSIDE = "skills.1.paths: paths are relative to the project root and stay inside it."
 
@@ -481,9 +467,6 @@ def test_an_entry_is_checked_whole_before_the_next() -> None:
         check(mapping("src", use=("python", "pyton")), mapping("/etc"))
 
 
-# Skills by role
-
-
 def test_a_roles_skills_in_the_library_pass() -> None:
     check_role_skills("coder", ("python", "cpp"), library("python", "cpp"))
 
@@ -496,9 +479,6 @@ def test_a_roles_first_unknown_skill_is_refused_naming_the_role_and_listing_the_
     problem = "roles.coder.skills names pyton, which isn't a skill; the skills are cpp, go, python."
     with pytest.raises(ConfigError, match=whole(problem)):
         check_role_skills("coder", ("python", "pyton", "rust"), library("python", "go", "cpp"))
-
-
-# Skills given to an agent
 
 
 def test_an_agent_is_given_its_roles_skills_then_the_mapped_ones_in_order() -> None:
@@ -545,9 +525,6 @@ def test_a_tasks_skill_also_mapped_is_given_once_in_the_tasks_place() -> None:
 
 def test_a_tasks_skills_without_mappings_follow_the_roles_alone() -> None:
     assert given_skills(("code-style",), ("python",), ()) == ("code-style", "python")
-
-
-# Reading a skill's files
 
 
 def skill_of(name: str, *paths: str) -> Skill:
@@ -608,8 +585,6 @@ def test_a_file_the_skill_lacks_is_refused_listing_its_files_sorted(path: str) -
         f"code-style has no file {path}; its files are SKILL.md, naming.md, testing.md."
     )
 
-
-# Skills delivered in an agent's instructions
 
 READING = (
     'A line such as "Read `code-style`\'s `testing.md`." means: call read_skill with skill'
@@ -721,9 +696,6 @@ def test_no_skills_are_delivered_to_a_role_without_any() -> None:
     assert delivered_skills((), (), (), DELIVERING) == ()
 
 
-# The skills a proposed task names
-
-
 def test_a_proposed_task_names_the_skills_its_proposal_gives_in_order() -> None:
     arguments = {"title": "T", "prompt": "P", "skills": ["python", "application"]}
     assert read_proposed_skills(arguments, DELIVERING) == ("python", "application")
@@ -747,9 +719,6 @@ def test_a_proposals_first_unknown_skill_is_refused_listing_the_skills_in_name_o
     )
 
 
-# The skills a task the user adds or edits names
-
-
 def test_a_task_naming_skills_in_the_library_or_none_isnt_refused() -> None:
     check_task_skills(("python", "application"), DELIVERING)
     check_task_skills((), DELIVERING)
@@ -763,9 +732,6 @@ def test_a_tasks_first_unknown_skill_is_refused_as_unknown_listing_the_skills() 
         "Task skills names pyton, which isn't a skill; the skills are application, code-style,"
         " cpp, python, security.",
     )
-
-
-# The catalogue of skills a proposing agent can give tasks
 
 
 def described(**descriptions: str) -> SkillLibrary:

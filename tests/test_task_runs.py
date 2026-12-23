@@ -193,8 +193,8 @@ async def test_running_again_runs_only_tasks_that_did_not_finish() -> None:
 async def test_running_does_nothing_when_nothing_is_runnable() -> None:
     session, _, launcher = session_for()
     stream = payloads(session)
-    await anext(stream)  # The snapshot.
-    await anext(stream)  # The note that there are no steps.
+    await anext(stream)
+    await anext(stream)
     await send(session, RunTasks())
     await quiet_within(0.01)
     counted = SessionStateChanged(
@@ -216,7 +216,6 @@ async def test_each_task_adds_up_the_usage_of_its_agents_turns() -> None:
     launcher.usages = [(one, two), (three,)]
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
     assert [t.usage for t in board(events)] == [one + two, three]
-    # The turns' own usage still reaches the frontend, which keeps the session's total.
     turns = [e.usage for e in events if isinstance(e, TurnFinished)]
     assert turns == [one, two, three]
 
@@ -382,7 +381,6 @@ async def test_a_fallback_fix_runs_next_with_the_failed_tasks_settings() -> None
     events = await asyncio.wait_for(
         run(session, TaskSpec(prompt="one", settings=settings), TaskSpec(prompt="two")), 5
     )
-    # keeps_claiming is asked for a fix it doesn't make, so its work falls back.
     one, fix, two = board(events)
     assert (fix.fixes, fix.task.settings) == (one.id, settings)
     assert [launch.agent.task_id for launch in launcher.launches] == [one.id, fix.id, two.id]
@@ -436,7 +434,7 @@ async def test_a_fix_whose_work_is_gone_from_the_tree_gives_up_before_an_agent_s
 
     async def loses_its_work(call: Call) -> TurnEndReason:
         reason = await keeps_claiming(call)
-        tree.holding = False  # As if a task between it and its fix put its work aside.
+        tree.holding = False
         return reason
 
     session, _, launcher = session_for(
@@ -538,7 +536,7 @@ async def test_the_fix_cap_survives_a_cancelled_and_restarted_run() -> None:
     )
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
-    await asyncio.wait_for(fetched.wait(), 5)  # The fix is running.
+    await asyncio.wait_for(fetched.wait(), 5)
     await send(session, CancelTurn())
     first = await asyncio.wait_for(idle(session), 5)
     assert statuses(first) == ["unverified", "cancelled"]
@@ -710,7 +708,6 @@ async def test_usage_arriving_after_the_task_was_removed_is_skipped() -> None:
 
     async def claims_done_then_removed(call: Call) -> TurnEndReason:
         reason = await claims_done(call)
-        # The task is completed now, so the user may remove it before the usage arrives.
         tasks.set_status(task_id, "completed", NOW)
         tasks.remove(task_id)
         return reason
@@ -793,20 +790,19 @@ async def test_a_failure_saving_a_change_the_board_made_is_refused_as_internal(
     queued(session)
     await send(session, RemoveTask(task_id="1"))
     events = queued(session)
-    assert board_of(session).tasks == ()  # Refused partway, so the change stands.
+    assert board_of(session).tasks == ()
     assert not [e for e in events if isinstance(e, ErrorOccurred | CommandAccepted)]
     refused = [e for e in events if isinstance(e, CommandRefused)]
     assert [(e.code, e.message) for e in refused] == [
         (INTERNAL, "Orbit failed to handle RemoveTask: saving tripped")
     ]
-    monkeypatch.undo()  # Closing saves the session too.
+    monkeypatch.undo()
     await session.close()
 
 
 async def test_an_unexpected_error_in_the_work_lane_is_reported() -> None:
     tree = FakeTree()
     tree.failures["show"] = ValueError("the lane tripped")
-    # A coder's task quoting the diff has the work lane ask git for it as the first task lands.
     notes = Trigger(on="task_landed", role=CODER, prompt="Note {diff}", when={"role": CODER})
     triggers = {**TRIGGERS, "notes": notes}
     session, _, launcher = session_for(
@@ -868,7 +864,6 @@ async def test_a_task_whose_tree_cant_be_readied_ends_in_error_saying_why() -> N
 
 
 async def test_a_task_whose_host_wont_start_ends_in_error_as_its_agent_failing() -> None:
-    # The first start is the gateway's, as the session opens its habitat; the second the task's.
     session, _, launcher = session_for(claims_done, host=FailingHost(failures=2))
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
     message = "Orbit's MCP server failed to start."
@@ -900,7 +895,7 @@ async def test_cancelling_a_run_before_it_starts_is_no_error() -> None:
     session, _, launcher = session_for(claims_done)
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
-    await send(session, CancelTurn())  # The run's task hasn't had a chance to start yet.
+    await send(session, CancelTurn())
     events = await asyncio.wait_for(idle(session), 5)
     assert not any(isinstance(e, ErrorOccurred) for e in events)
     assert statuses(events) == ["pending"] and launcher.launches == []

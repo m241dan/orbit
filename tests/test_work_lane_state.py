@@ -41,7 +41,7 @@ from tests.agent_fakes import (
 from tests.lane_fakes import Gate, Hearing, running
 from tests.waiting import eventually
 
-OTHERS_SLOT = ("other", "s")  # Another workspace's session, which holds the only coder's slot.
+OTHERS_SLOT = ("other", "s")
 
 
 def completed(event: Event) -> bool:
@@ -226,7 +226,7 @@ async def test_work_that_did_not_merge_ends_completed_without_landing(result: Me
     assert tasks.board.get(task_id).status == "completed"
     merged = TaskMerged(task_id=task_id, result=result, detail="why it didn't merge", commit="c1")
     assert merged in published.events
-    await run_reused(lane, tasks, task_id)  # Which lands nothing, so must not hear of "c1".
+    await run_reused(lane, tasks, task_id)
     assert review.heard == [("ended", task_id, "completed"), ("ended", task_id, "gave_up")]
 
 
@@ -329,7 +329,7 @@ async def test_a_lane_cancelled_between_the_merge_and_its_report_still_reports_t
 
     assert run.cancelled()
     assert TaskMerged(task_id=task_id, result="merged", commit="c1") in published.events
-    await run_reused(lane, tasks, task_id)  # Which lands nothing, so must not hear of "c1".
+    await run_reused(lane, tasks, task_id)
     assert review.heard == [("landed", task_id, "c1"), ("ended", task_id, "gave_up")]
 
 
@@ -339,7 +339,7 @@ async def test_a_stop_during_the_agents_run_cancels_the_task_and_lands_nothing()
     async def works_on(call: Call) -> TurnEndReason:
         await call("get_task")
         working.set()
-        await asyncio.Event().wait()  # Until the run is cancelled.
+        await asyncio.Event().wait()
         return "completed"
 
     tasks = Tasks(TaskBoard(), quiet)

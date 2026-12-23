@@ -88,8 +88,6 @@ from tests.waiting import eventually, eventually_sync
 
 runner = CliRunner()
 QUIET = ["--no-usage"]
-# What a frontend receives saying Hello and attaching, up to its Attach's acceptance: the notices
-# name the workspace and say it has no verification steps.
 ATTACHED = [Welcome, Catalog, Snapshot, Notice, Notice, CommandAccepted]
 
 
@@ -104,10 +102,6 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
 class Client:
     """A websocket connection to ``orbit serve``, used from one thread: websockets' asyncio
     client on an event loop of its own, closed on leaving it as a context manager."""
-
-    # websockets' sync client reads on a thread of its own while the caller writes, but OpenSSL
-    # can't share a connection between threads: now and then a TLS write was lost, and the test
-    # waited out its timeout.
 
     def __init__(self, loop: asyncio.AbstractEventLoop, connection: ClientConnection) -> None:
         self._loop = loop
@@ -175,7 +169,7 @@ class Frontend:
     events: list[Event] = field(default_factory=list)
     close: tuple[int | None, str | None] = (None, None)
     trust: ssl.SSLContext | None = None
-    stopped: bool = False  # Whether it sent the server SIGTERM.
+    stopped: bool = False
 
     def start(self) -> threading.Thread:
         thread = threading.Thread(target=self._run, daemon=True)
@@ -197,7 +191,6 @@ class Frontend:
     def _talk(self) -> None:
         self.run_file = self.listening(self.state)
         token = self.config_dir / "token"
-        # A server listening on every address is reached on the one its certificate names.
         url = str(self.run_file["url"]).replace("//0.0.0.0:", "//localhost:")
         headers = {"Authorization": f"Bearer {token.read_text().strip()}"} if token.exists() else {}
         with connect(url, additional_headers=headers, ssl=self.trust) as ws:
@@ -308,7 +301,7 @@ def test_a_frontend_failing_on_its_thread_still_stops_serve(state: Path, config_
     served(frontend, "--port", "0")
 
     assert frontend.stopped
-    assert frontend.close == (None, None)  # It never got as far as the close.
+    assert frontend.close == (None, None)
 
 
 def test_serve_welcomes_a_frontend_with_the_token_until_stopped(
@@ -376,9 +369,9 @@ def test_serve_that_cant_replace_a_run_file_naming_its_process_leaves_that_alone
 ) -> None:
     stale = RunFile(state)
     stale.write("ws://127.0.0.1:1/", os.getpid())
-    ServeLock(state).path.touch()  # So the lock is taken without making a file.
+    ServeLock(state).path.touch()
     run = stale.path.parent
-    run.chmod(0o500)  # Nothing can be written there, or removed.
+    run.chmod(0o500)
     try:
         result = runner.invoke(app, ["serve", *QUIET, "--port", "0"])
     finally:
@@ -1274,7 +1267,7 @@ def test_serve_over_mtls_neither_needs_nor_makes_a_token_file(
     files = make_server(ca, tmp_path)
     client = make_client(ca, tmp_path)
     _mtls_config(config_dir, ca, files)
-    config_dir.chmod(0o777)  # Where a token file would be refused.
+    config_dir.chmod(0o777)
     frontend = Frontend(state, config_dir, trust=_trusting(ca, client))
     served(frontend)
 
@@ -1746,7 +1739,7 @@ def serve_parts(plane: ControlPlane, state: Path) -> serve._ServeParts:
         run_file=RunFile(state),
         local=None,
         banner=lambda url: url,
-        served=cast(ServedWorkspaces, None),  # Never reached: serving stops before listening.
+        served=cast(ServedWorkspaces, None),
     )
 
 

@@ -61,8 +61,6 @@ async def test_a_tasks_checks_start_through_the_spawner_each_in_a_container_of_i
 
     await run(session)
 
-    # In the habitat, a step gets only NO_COLOR beside its image's variables
-    # (docs/verification/steps.md#in-the-habitat).
     assert [spawn.command for spawn in spawner.spawns] == [LINT.command, STEP.command]
     first, second = (spawn.place for spawn in spawner.spawns)
     assert isinstance(first, ContainerPlace) and isinstance(second, ContainerPlace)

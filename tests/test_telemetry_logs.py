@@ -215,7 +215,6 @@ def test_a_record_still_over_a_megabyte_arrives_as_an_oversize_record() -> None:
 
 def test_a_record_of_exactly_a_megabyte_is_sent_whole() -> None:
     traced = Traced(log_field_kb=0)
-    # The body's ``{"a": ""}`` and the attributes' ``{}`` take 11 bytes.
     body = {"a": "x" * (1024 * KB - 11)}
 
     traced.telemetry.record("orbit.event", body)

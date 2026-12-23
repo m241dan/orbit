@@ -116,7 +116,6 @@ async def test_without_a_review_lane_a_landing_still_fires_the_projects_triggers
 async def test_triggered_tasks_spans_name_their_triggers() -> None:
     traced = Traced()
     triggers = {**TRIGGERS, "look": LOOK, "tidy": TIDY}
-    # The flag's commit is reviewed and looked at, and the tidying's looked at.
     await ran("Add a flag.", reviewers=3, triggers=triggers, telemetry=traced.telemetry)
     tasks = {
         named(span, "orbit.task.title"): named(span, "orbit.trigger")
@@ -147,5 +146,5 @@ async def test_a_review_lane_firing_its_agents_triggers_leaves_other_lanes_tasks
     landed = TaskState(id="1", task=TaskSpec(prompt="Add a flag."), status="completed")
     await lane.landed(landed, "c1", NoSpan("none"))
     assert shown(tasks.board.tasks) == [(CODER, "document", "Document c1")]
-    assert not lane.running  # The coder's task waits for the work lane.
+    assert not lane.running
     await lane.close()

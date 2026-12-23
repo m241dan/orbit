@@ -325,7 +325,6 @@ async def test_a_clone_that_cant_be_deleted_stays_registered_with_its_records_fo
 
     purged = await purge(StorePurging(store), str(clone))
 
-    # The first attempt deleted the fallback files before it came to the clone.
     assert (purged.sessions, purged.fallback_files, purged.clone) == (1, 0, str(clone))
     assert not clone.exists()
     assert rows(state, workspace_id) == dict.fromkeys(rows(state, workspace_id), 0)
@@ -577,7 +576,6 @@ async def test_a_workspace_whose_directory_is_gone_is_forgotten_without_taking_a
 
     assert purged.workspace.id == workspace_id
     assert rows(state, workspace_id)["workspaces"] == 0
-    # Taking the lock would have made the orbit directory, and so the workspace's, again.
     assert not (tmp_path / "project").exists()
 
 

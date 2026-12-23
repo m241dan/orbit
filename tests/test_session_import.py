@@ -211,7 +211,6 @@ async def test_the_files_are_read_only_once_no_orbit_has_a_session_open(
     held_elsewhere = SessionLocks.held_elsewhere
 
     def saving_last(self: SessionLocks, session_id: str) -> bool:
-        # Another orbit saves its last change and lets go just before the check.
         (legacy / "sessions" / "one.json").write_text(record_json(record("one", name="Last")))
         return held_elsewhere(self, session_id)
 
@@ -307,7 +306,6 @@ async def test_a_folder_another_orbit_imports_before_the_rename_is_left_to_it(
     retired = session_import._retired
 
     def importing_first(legacy_dir: Path, folders: list[str]) -> AbstractContextManager[None]:
-        # Another orbit imports the folder and renames it just before this one does.
         (legacy_dir / "sessions").rename(legacy_dir / "elsewhere")
         return retired(legacy_dir, folders)
 
@@ -326,7 +324,6 @@ async def test_a_folder_another_orbit_imports_before_the_check_is_left_to_it(
     checked = session_import._checked
 
     def importing_first(legacy_dir: Path) -> AbstractContextManager[NewRows]:
-        # Another orbit imports the folder and renames it just after this one saw it.
         (legacy_dir / "sessions").rename(legacy_dir / "elsewhere")
         return checked(legacy_dir)
 
@@ -399,7 +396,7 @@ async def test_a_database_that_fails_blocks_the_import(
     store = await open_view(tmp_path / "state", workspace)
     try:
         with closing(sqlite3.connect(tmp_path / "state" / "orbit.db", isolation_level=None)) as db:
-            db.execute("BEGIN IMMEDIATE")  # Another writer holds the database.
+            db.execute("BEGIN IMMEDIATE")
             with pytest.raises(ImportBlocked, match=r"sessions in .*: database is locked"):
                 await import_session_files(store, legacy)
             db.execute("ROLLBACK")

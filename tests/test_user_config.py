@@ -21,8 +21,6 @@ from orbit.cli.backend import load_user_config
 
 BUILT_IN_ROLES = read_built_in_roles()
 
-# The storage settings
-
 
 def test_without_a_file_the_storage_defaults_apply(tmp_path: Path) -> None:
     assert read_storage(tmp_path / "missing") == StorageSettings()
@@ -45,9 +43,6 @@ def test_invalid_toml_names_the_file(tmp_path: Path) -> None:
     path.write_text("[storage\n")
     with pytest.raises(ConfigError, match=re.escape(str(path))):
         read_storage(tmp_path)
-
-
-# The role fields
 
 
 def test_without_a_file_no_role_fields_are_set(tmp_path: Path) -> None:
@@ -167,9 +162,6 @@ def test_skills_by_path_in_the_user_config_belong_in_the_project(tmp_path: Path)
         f"{path}: skills: belongs in the project's .orbit/config.toml; the user config sets only"
         " a role's model, effort and runtime, and the planner's depth"
     )
-
-
-# The habitat settings
 
 
 def test_without_a_file_habitats_are_the_defaults(tmp_path: Path) -> None:

@@ -121,7 +121,7 @@ async def test_a_wait_reaches_the_clock_as_exactly_the_time_until_the_trigger_is
 
 
 async def test_a_trigger_come_due_many_times_in_one_wait_fires_once() -> None:
-    clock_jump = timedelta(days=3)  # As a machine asleep through three nights wakes.
+    clock_jump = timedelta(days=3)
     scheduled = Scheduled()
     await scheduled.opened({"hourly": "0 * * * *"})
     scheduled.clock.now += clock_jump
@@ -160,7 +160,7 @@ async def test_times_that_cant_be_read_are_reported_once_and_never_saved_over() 
     await scheduled.schedules.close()
 
     assert scheduled.events == [ErrorOccurred(code=INTERNAL, message="database is locked")]
-    assert scheduled.fired == [(("nightly",), day(3, days=1))]  # As first seen, at its time.
+    assert scheduled.fired == [(("nightly",), day(3, days=1))]
     assert store.fired_saved == []
     assert store.fired == {"nightly": MONDAY_EVENING}
 
@@ -212,7 +212,7 @@ async def test_a_failing_save_halts_the_session_and_retrying_saves_the_times() -
     await scheduled.clock.go_to(day(3, days=1))
     await scheduled.schedules.close()
     assert scheduled.halt.failures == [(FailedWrite.FIRED_TIMES, "disk full")]
-    assert scheduled.fired == [(("nightly",), day(3, days=1))]  # Halted, nothing more is saved.
+    assert scheduled.fired == [(("nightly",), day(3, days=1))]
 
     store.fired_failure = None
     assert await scheduled.times.retry() is None

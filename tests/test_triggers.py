@@ -61,9 +61,6 @@ def problems(**fields: Any) -> str:
     return str(raised.value)
 
 
-# Events and guards
-
-
 def test_the_events_are_the_records_with_their_when_fields() -> None:
     assert EVENT_NAMES == (
         "session_started",
@@ -188,9 +185,6 @@ def test_the_guards_are_the_records() -> None:
     )
 
 
-# A trigger's fields
-
-
 def test_a_trigger_leaves_out_what_it_doesnt_need() -> None:
     trigger = Trigger(on="task_finished", role="coder", prompt="Tidy up")
     assert trigger.when == {}
@@ -307,9 +301,6 @@ def test_the_package_keeps_its_triggers_in_order() -> None:
         }
     }
     assert list(load_built_in_triggers(data)) == ["b", "a"]
-
-
-# Checking triggers against the roles
 
 
 def test_valid_triggers_pass() -> None:
@@ -723,9 +714,6 @@ def test_every_problem_of_every_trigger_is_named_on_a_line_of_its_own() -> None:
     ]
 
 
-# review-rounds, which any number of triggers on task_landed take, whatever their roles
-
-
 @pytest.mark.parametrize(
     "fields",
     [
@@ -785,8 +773,6 @@ def test_review_rounds_may_guard_several_enabled_triggers() -> None:
     check_triggers({"review": REVIEW, "check": CHECK, "again": REVIEW, "more": coder}, ROLES, SETS)
 
 
-# raised-finding, which narrows only a batch's review, by the roles a trigger queues for
-
 NEEDS_ROUNDS = 'triggers.x.guards: raised-finding needs review-rounds and on = "task_landed".'
 NEEDS_ROLE = "triggers.x.guards: raised-finding needs a role; a trigger running a set has none."
 
@@ -820,9 +806,6 @@ def test_raised_finding_with_review_rounds_on_a_landing_role_trigger_loads() -> 
     check_triggers({"x": narrowed}, ROLES)
 
 
-# Merging the package's triggers with the project's
-
-
 def test_without_a_projects_triggers_the_packages_are_merged_from_the_package() -> None:
     merged = merge_triggers(PACKAGE_TRIGGERS, PROJECT, {})
     assert {name: Trigger(**table) for name, table in merged.tables.items()} == PACKAGE_TRIGGERS
@@ -851,9 +834,6 @@ def test_a_project_adds_its_own_triggers_after_the_packages() -> None:
 def test_what_isnt_a_table_is_left_as_it_is_for_validation_to_refuse() -> None:
     assert merge_triggers(PACKAGE_TRIGGERS, PROJECT, 5).tables == 5
     assert merge_triggers(PACKAGE_TRIGGERS, PROJECT, {"review": 5}).tables["review"] == 5
-
-
-# Templates
 
 
 def test_a_templates_variables_are_its_names_in_braces_each_once() -> None:

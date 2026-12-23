@@ -211,9 +211,6 @@ async def closing_of(websocket: ClientConnection) -> tuple[int | None, str | Non
     return websocket.close_code, websocket.close_reason
 
 
-# The Host and Origin checks.
-
-
 @pytest.mark.parametrize("host", ["localhost:8433", "127.0.0.1:1", "[::1]:8433"])
 async def test_a_loopback_host_is_answered(tmp_path: Path, host: str) -> None:
     async with relay(unreachable, write_assets(tmp_path)) as url:
@@ -251,9 +248,6 @@ async def test_an_upgrade_from_the_hosts_own_origin_is_let_through() -> None:
 async def test_an_upgrade_from_another_origin_or_none_is_forbidden(origin: str | None) -> None:
     async with relay(unreachable) as url:
         assert (await upgrade(url, origin)).status == 403
-
-
-# Serving the app.
 
 
 async def test_the_root_serves_the_index_uncached(tmp_path: Path) -> None:
@@ -335,9 +329,6 @@ async def test_a_forbidden_host_is_answered_refusing_framing(tmp_path: Path) -> 
     assert framing_headers_of(answer) == FRAMING_HEADERS
 
 
-# Listening.
-
-
 async def test_ready_is_told_the_port_bound_when_any_was_asked() -> None:
     async with relay(unreachable) as url:
         assert url.startswith("http://127.0.0.1:")
@@ -358,9 +349,6 @@ async def test_a_port_in_use_raises_the_os_error() -> None:
         )
         with pytest.raises(OSError):
             await serve_web(config, unreachable, lambda url: None)
-
-
-# Relaying.
 
 
 async def test_frames_pass_unchanged_both_ways_however_large(tmp_path: Path) -> None:
@@ -475,9 +463,6 @@ async def test_cancelling_the_relay_while_opening_closes_the_browser() -> None:
         await asyncio.wait_for(opened.wait(), 5)
         await stop(task)
         assert (await closing_of(websocket))[0] == 1001
-
-
-# Opening the upstream.
 
 
 async def test_a_refused_token_closes_the_browser_naming_the_token_file(

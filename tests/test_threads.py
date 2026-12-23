@@ -48,7 +48,7 @@ class FakeSession:
         self.send_delay = 0.0
         self.send_error: Exception | None = None
         self.hang_on_close = False
-        self.hold: threading.Event | None = None  # Blocks the backend's loop mid-stream.
+        self.hold: threading.Event | None = None
         self.stream_finished = threading.Event()
         self.stream_closed = threading.Event()
         self.stream_closed_on = ""
@@ -61,7 +61,7 @@ class FakeSession:
 
     async def send(self, envelope: CommandEnvelope) -> None:
         self._record("send")
-        time.sleep(self.send_delay)  # Blocks the backend's loop, as heavy backend work would.
+        time.sleep(self.send_delay)
         if self.send_error is not None:
             raise self.send_error
         self.sent.append(envelope)
@@ -239,7 +239,7 @@ async def test_a_cancelled_close_still_stops_the_thread() -> None:
     session, _ = threaded(inner)
     session.start()
     closing = asyncio.create_task(session.close())
-    await eventually(lambda: inner.closes == 1)  # The inner close hangs.
+    await eventually(lambda: inner.closes == 1)
     closing.cancel()
 
     with pytest.raises(asyncio.CancelledError):
@@ -321,7 +321,6 @@ async def test_a_pump_whose_callers_loop_has_closed_ends_quietly() -> None:
     async def take_one() -> EventEnvelope:
         return await anext(session.events())
 
-    # The backend's loop is held after "one" until the caller's loop has closed.
     assert await asyncio.to_thread(asyncio.run, take_one()) == notice(1, None, "one")
     inner.hold.set()
     await session.close()
@@ -347,7 +346,7 @@ def gated(gate: threading.Event) -> tuple[Threaded, list[str], threading.Event]:
 async def test_the_callers_loop_runs_while_the_first_send_waits_for_the_build() -> None:
     gate = threading.Event()
     session, _, building = gated(gate)
-    release = threading.Timer(1, gate.set)  # Ends a build that blocks the loop, so it fails.
+    release = threading.Timer(1, gate.set)
     release.start()
     sending = asyncio.create_task(session.send(command("hi")))
     assert await asyncio.to_thread(building.wait, 5)
@@ -417,7 +416,7 @@ async def test_close_during_the_build_returns_once_it_completes_and_closes_it() 
     starting = asyncio.create_task(asyncio.to_thread(session.start))
     assert await asyncio.to_thread(building.wait, 5)
     closing = asyncio.create_task(session.close())
-    await settled()  # Only the build keeps it from closing.
+    await settled()
 
     assert not closing.done()
     gate.set()

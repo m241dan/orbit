@@ -112,7 +112,7 @@ async def test_a_missing_credentials_file_is_no_login(tmp_path: Path) -> None:
 
 
 async def test_an_unreadable_credentials_file_is_no_login(tmp_path: Path) -> None:
-    fetch = api(tmp_path, unreachable)  # A directory can't be read as a file.
+    fetch = api(tmp_path, unreachable)
     assert await fetch() == UsageUnavailable("no Claude login")
 
 

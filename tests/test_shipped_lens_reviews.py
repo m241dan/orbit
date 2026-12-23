@@ -175,7 +175,7 @@ async def test_a_lens_finding_queues_one_merge_pass_that_files_into_the_reviews_
     session = shipped(
         claims_done,
         *lenses,
-        claims_done,  # The task the merge pass files.
+        claims_done,
         reviewers=(files("Fix the crash", ["F1"], ["F2"]),),
     )
     await start(session)
@@ -243,9 +243,6 @@ async def test_the_bugs_reviewer_may_report_a_blocking_finding_and_the_fit_revie
     assert [(r.text, r.is_error) for r in bugs] == [("Recorded as F1.", False)]
 
 
-# A batch of fixes, reviewed narrowly
-
-
 def dismisses(*findings: str) -> Script:
     """A merge pass dismissing each of ``findings``."""
 
@@ -295,7 +292,7 @@ async def test_a_batch_fixing_fit_and_bugs_findings_is_reviewed_by_fit_bugs_and_
     session = shipped(
         claims_done,
         *lenses_finding(fit=("Missing the flag", "normal"), bugs=("Crash on empty", "blocking")),
-        claims_done,  # The task the merge pass files both findings in.
+        claims_done,
         watching(store, seen, reports(("Flag still unread", "normal"))),
         reports(),
         reports(),
@@ -317,7 +314,6 @@ async def test_a_batch_fixing_fit_and_bugs_findings_is_reviewed_by_fit_bugs_and_
     assert board(events)[12].task.prompt.startswith(
         "Merge the findings of the review of the 1 commits made for review batch-1"
     )
-    # The findings filed into batch-1 were forgotten once its review was queued.
     [during] = seen
     assert list(during.groups) == ["batch-2"]
     assert store.last.reviews is not None
@@ -348,8 +344,8 @@ async def test_a_fix_in_the_batch_carries_the_findings_of_the_task_it_fixes() ->
     session = shipped(
         claims_done,
         *lenses_finding(fit=("Missing the flag", "normal")),
-        keeps_claiming,  # The filed task, which fails verification and is fixed.
-        claims_done,  # Its fix, which joins the batch.
+        keeps_claiming,
+        claims_done,
         reports(),
         reports(),
         reports(),
@@ -385,9 +381,6 @@ async def test_a_batch_at_the_last_round_is_not_reviewed_but_pauses_review() -> 
     assert batch_lenses(events) == []
     assert pause_notice(1) in messages(Notice, events)
     assert [e for e in events if isinstance(e, ReviewStatus)][-1].paused
-
-
-# A session saved before the lens reviewers
 
 
 def job(commit: str) -> ReviewJob:

@@ -436,7 +436,6 @@ async def test_the_proposers_own_workspace_is_refused() -> None:
 
 
 async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
-    # Its build fails as the side opens, and its builder, asked to fix it, gives up.
     failing = FakeBuildRuntime("The base image couldn't be pulled.")
     unproven = side("client", habitat=habitat_of("client", proven=False), habitat_runtime=failing)
     unproven.launcher.scripts = [gives_up]
@@ -446,13 +445,11 @@ async def test_a_side_whose_habitat_isnt_proven_is_refused() -> None:
     assert paired.replies == [
         Reply(word_proposal_refusal(HABITAT_UNPROVEN, "client"), is_error=True)
     ]
-    # The builder's own task to fix the habitat, and no draft.
     assert [state.task.role for state in board_of(paired.client.host).tasks] == [HABITAT_BUILDER]
     await paired.close()
 
 
 async def test_a_proposer_whose_own_habitat_isnt_proven_is_refused() -> None:
-    # Its build fails as the side opens, and its builder, asked to fix it, gives up.
     failing = FakeBuildRuntime("The base image couldn't be pulled.")
     unproven = side("api", habitat=habitat_of("api", proven=False), habitat_runtime=failing)
     unproven.launcher.scripts = [gives_up]
@@ -460,7 +457,6 @@ async def test_a_proposer_whose_own_habitat_isnt_proven_is_refused() -> None:
     paired = await pairing(api=unproven)
 
     assert paired.replies == [Reply(word_proposal_refusal(HABITAT_UNPROVEN, "api"), is_error=True)]
-    # The builder's own task to fix the habitat, and no draft.
     assert [state.task.role for state in board_of(paired.api.host).tasks] == [HABITAT_BUILDER]
     assert board_of(paired.client.host).tasks == ()
     await paired.close()
@@ -548,7 +544,7 @@ async def test_editing_a_draft_pairs_contract_makes_version_two_and_tells_both()
     [changed] = [event for event in told if isinstance(event, ContractChanged)]
     assert (changed.pair_id, changed.version) == (pair.id, 2)
     assert "+GET /items returns a page." in changed.diff
-    assert "/dev/null" in changed.diff  # Its file was removed.
+    assert "/dev/null" in changed.diff
     assert pairs_changed(told)[-1].contract_version == 2
     await paired.close()
 

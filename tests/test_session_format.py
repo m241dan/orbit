@@ -55,10 +55,6 @@ BUMP = (
     "the new format with a fixture of its own and a test that the old fixture reads as it."
 )
 
-# Never edit this for a format change: it's what an orbit at version 44 wrote, the oldest this
-# one reads, and it still needs to read. A new version gets its own fixture (session-v45.json)
-# and a test that this one reads as it. A fixture holds the ``record`` and its ``tasks``' rows
-# apart, as they're saved.
 SESSION_V44 = FIXTURES / "session-v44.json"
 
 COUNT_CHANGED = (
@@ -66,8 +62,6 @@ COUNT_CHANGED = (
     "have saved would read as 0, so keep reading them and pin the new format separately."
 )
 
-# Never edit this for a format change: it's what orbits have saved as a repository's review
-# count, and they still need to read.
 REVIEW_COUNT_V1 = '{"since_super":7}'
 
 USAGE = Usage(
@@ -80,7 +74,6 @@ USAGE = Usage(
     duration_ms=7000,
 )
 
-# What the session spent, its planner and a task since removed included.
 SPENT = Usage(
     input_tokens=300,
     output_tokens=50,

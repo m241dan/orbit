@@ -59,8 +59,6 @@ def names(found: list[tuple[str, Trigger]]) -> list[str]:
     return [name for name, _ in found]
 
 
-# Whether reviews of commits can be queued
-
 GUARDED = trigger(guards=["review-rounds"])
 """A trigger ``review-rounds`` guards, queuing a reviewer's task."""
 
@@ -86,9 +84,6 @@ def test_reviews_cant_be_queued_while_the_guarded_triggers_role_is_disabled() ->
 def test_reviews_can_be_queued_by_a_guarded_trigger_running_a_named_set() -> None:
     sets = {"lens": Trigger(on="task_landed", checks="mutation", guards=("review-rounds",))}
     assert can_queue_reviews(sets, ())
-
-
-# Listening
 
 
 def test_the_triggers_on_an_event_listen_in_their_order() -> None:
@@ -189,9 +184,6 @@ def test_when_takes_an_event_whose_fields_each_match_its_value_or_one_of_its_val
     assert takes(trigger(when=when).when, LANDED.fields) is taken
 
 
-# Paths a landing changed
-
-
 SECURITY = trigger(paths=("src/**/external/**", "pyproject.toml"))
 
 
@@ -207,8 +199,6 @@ def test_a_trigger_with_paths_keeps_listening_only_if_a_changed_path_matches_one
     assert within_paths(found, ["README.md"]) == [("plain", trigger())]
     assert within_paths(found, []) == [("plain", trigger())]
 
-
-# code-changed, decided by the paths a landing changed
 
 CODE_GUARDED = trigger(role="bugs-reviewer", guards=("code-changed",))
 """A lens ``code-changed`` guards, without ``paths`` of its own."""
@@ -246,8 +236,6 @@ def test_code_changed_holds_nothing_the_paths_held_already() -> None:
     assert (names(sifted.fire), sifted.held) == (["plain"], [])
 
 
-# bundle-present, decided by the files a landing's commit tracks
-
 BUNDLED = Trigger(on="commits", role="reviewer", prompt="Go", guards=("bundle-present",), every=3)
 """A ``commits`` trigger ``bundle-present`` guards."""
 
@@ -270,9 +258,6 @@ def test_bundle_present_lets_its_trigger_fire_with_the_bundles_index() -> None:
 def test_a_trigger_held_back_stays_due() -> None:
     assert keep_due({"docs": 0, "other": 2}, [("docs", BUNDLED)]) == {"docs": 3, "other": 2}
     assert keep_due({"x": 0}, [("x", trigger(on="commits"))]) == {"x": 1}
-
-
-# Knowledge reviews, told of the bundle's concepts
 
 
 @pytest.mark.parametrize(
@@ -381,9 +366,6 @@ def test_the_note_of_skipped_reviews_names_only_the_lenses_that_would_have_run(
     assert note_skipped_reviews(held, ["Fix it"], enabled, event, raised) == note
 
 
-# Guards held on the board
-
-
 def test_not_queued_holds_back_while_a_task_of_its_role_waits() -> None:
     guarded = trigger(guards=("not-queued",))
     assert held_back(guarded, "Look at abc", [task("Other", status="running")])
@@ -462,9 +444,6 @@ def test_dedupe_holds_nothing_back_before_there_is_a_prompt() -> None:
     guarded = trigger(guards=("dedupe",))
     assert not held_back(guarded, None, [task("Look at abc")])
     assert held_back(trigger(guards=("dedupe", "not-queued")), None, [task("Look at abc")])
-
-
-# Counting landings toward commits triggers
 
 
 def every(count: int | None, **fields: object) -> Trigger:
@@ -577,9 +556,6 @@ def test_a_trigger_fires_by_hand_if_it_and_its_role_are_enabled_whatever_its_whe
 def test_a_set_fires_by_hand_if_its_trigger_is_enabled() -> None:
     assert fires_by_hand(Trigger(on="manual", checks="slow", when={}), ())
     assert not fires_by_hand(Trigger(on="manual", checks="slow", enabled=False), ())
-
-
-# What session_started says of verification
 
 
 @pytest.mark.parametrize(

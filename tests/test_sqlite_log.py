@@ -188,5 +188,5 @@ def test_a_page_of_a_role_that_never_spoke_reads_no_events(
     role = sqlite_log.read_role(connection, WORKSPACE, "a", "experimenter")
     page = sqlite_log.before(connection, WORKSPACE, "a", PageAsked(10_000, 200, role))
     assert page == LogPage(())
-    assert len(statements) == 2  # The role's agents and its first event, by the type index.
+    assert len(statements) == 2
     assert not any("ORDER BY seq" in statement for statement in statements)

@@ -173,7 +173,7 @@ async def test_a_task_that_spent_credits_records_them_on_its_span_and_as_a_metri
 async def test_a_task_that_waited_for_a_coder_has_its_wait_as_a_child() -> None:
     traced = Traced()
     session = traced_session(traced, claims_done)
-    await greeted(session)  # Served, it shares the control plane's slots.
+    await greeted(session)
     slots = session.coder_slots
     slots.cap(1)
     assert await slots.acquire("elsewhere", "session")
@@ -407,7 +407,7 @@ async def test_the_agents_check_runs_are_counted() -> None:
 
     task = traced.task()
     assert attributes(task)["orbit.task.check_runs"] == 2
-    assert len(step_events(task)) == 1  # The agent's own check runs aren't the task's verification.
+    assert len(step_events(task)) == 1
 
 
 async def test_a_merge_conflict_is_its_result_and_an_event() -> None:

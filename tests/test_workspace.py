@@ -123,8 +123,6 @@ def record_copies(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 async def test_a_racily_clean_rewrite_of_the_same_size_changes_the_id(staged: Path) -> None:
-    # Staged while older than the index, the entry isn't smudged; without ctime, a rewrite
-    # within the index's timestamp tick then matches on stat alone.
     git(staged, "config", "core.trustctime", "false")
     recorded = (staged / "tracked.py").stat().st_mtime_ns - 10_000_000_000
     os.utime(staged / "tracked.py", ns=(recorded, recorded))

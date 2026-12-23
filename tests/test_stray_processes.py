@@ -98,7 +98,6 @@ async def test_the_tag_a_desk_draws_reaches_the_spawner_and_the_process_environm
     with pytest.raises(RuntimeError, match=r"^Could not start 'claude-x'"):
         [e async for e in ClaudeCliRunner(("claude-x",), spawner=spawner).run_agent(launch)]
     [spawn] = spawner.spawns
-    # The spawn the runner asked for, run here with a command that shows its tags.
     code = f"import os; print(os.environ['{TAGS_VARIABLE}'])"
     shown = (sys.executable, "-c", code)
     async with spawn_here(shown, spawn.options) as process:

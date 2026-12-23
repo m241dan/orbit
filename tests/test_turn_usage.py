@@ -67,7 +67,7 @@ async def test_a_coder_turn_and_a_planner_turn_are_recorded_as_rows() -> None:
             UNREGISTERED_WORKSPACE,
             "session-1",
             "planner",
-            None,  # The backend's default, as the session and the planner's role set none.
+            None,
             Usage(input_tokens=400, cache_creation_input_tokens=9, cost_usd=0.4),
         ),
     ]
