@@ -1,5 +1,3 @@
-"""What orbit makes of the errors SQLite and the operating system raise."""
-
 import errno
 import sqlite3
 
@@ -13,10 +11,8 @@ _SQLITE_KINDS = {
     sqlite3.SQLITE_LOCKED: StorageErrorKind.LOCKED,
     sqlite3.SQLITE_CANTOPEN: StorageErrorKind.MISSING,
 }
-"""What orbit makes of SQLite's primary result codes."""
 
 _EXTENDED_KINDS = {sqlite3.SQLITE_READONLY_DBMOVED: StorageErrorKind.MISSING}
-"""What orbit makes of the extended result codes that mean more than their primary code."""
 
 _ERRNO_KINDS = {
     errno.ENOSPC: StorageErrorKind.DISK_FULL,
@@ -26,11 +22,9 @@ _ERRNO_KINDS = {
     errno.EPERM: StorageErrorKind.READ_ONLY,
     errno.ENOENT: StorageErrorKind.MISSING,
 }
-"""What orbit makes of the operating system's errors."""
 
 
 def error_kind(error: sqlite3.Error | OSError) -> StorageErrorKind:
-    """What orbit makes of ``error``, by its SQLite result code or its ``errno``."""
     if isinstance(error, OSError):
         return _ERRNO_KINDS.get(error.errno or 0, StorageErrorKind.UNKNOWN)
     code = getattr(error, "sqlite_errorcode", None)

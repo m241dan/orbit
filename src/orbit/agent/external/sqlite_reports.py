@@ -1,10 +1,3 @@
-"""The ``reports`` table in the SQLite database: each workspace's reports, saved, listed, read
-and deleted, as functions over a connection, run by :mod:`sqlite_store` on its thread.
-
-A report's ``id`` counts from 1 in each workspace, from a counter in ``report_counters`` that
-only goes up, so a deleted report's id isn't given again; its ``at`` is an ISO time in UTC.
-"""
-
 import sqlite3
 from datetime import datetime
 
@@ -15,8 +8,8 @@ from orbit.protocol import ReportShown, ReportSummary
 
 
 def save(connection: sqlite3.Connection, workspace: str, report: NewReport) -> int:
-    """Add ``report`` to the workspace ``workspace``'s reports in ``connection``, numbered after
-    the highest it ever gave; returns its id."""
+    """Add ``report`` to the workspace ``workspace``'s reports, numbered after the highest it ever
+    gave, so a deleted report's id isn't given again; returns its id."""
     with transaction(connection):
         connection.execute(
             """INSERT INTO report_counters (workspace_id, last_id) VALUES (?, 1)
@@ -44,7 +37,6 @@ def save(connection: sqlite3.Connection, workspace: str, report: NewReport) -> i
 
 
 def listed(connection: sqlite3.Connection, workspace: str) -> list[ReportSummary]:
-    """The workspace ``workspace``'s reports in ``connection``, newest first."""
     rows = connection.execute(
         "SELECT id, title, author, at FROM reports WHERE workspace_id = ? ORDER BY id DESC",
         (workspace,),
@@ -56,7 +48,6 @@ def listed(connection: sqlite3.Connection, workspace: str) -> list[ReportSummary
 
 
 def shown(connection: sqlite3.Connection, workspace: str, report_id: int) -> ReportShown | None:
-    """The workspace ``workspace``'s report ``report_id`` in ``connection``, if there is one."""
     row = connection.execute(
         "SELECT title, body, author, at FROM reports WHERE workspace_id = ? AND id = ?",
         (workspace, report_id),
@@ -69,8 +60,6 @@ def shown(connection: sqlite3.Connection, workspace: str, report_id: int) -> Rep
 
 
 def delete(connection: sqlite3.Connection, workspace: str, report_id: int) -> bool:
-    """Delete the workspace ``workspace``'s report ``report_id`` from ``connection``; returns
-    whether there was one."""
     cursor = connection.execute(
         "DELETE FROM reports WHERE workspace_id = ? AND id = ?", (workspace, report_id)
     )

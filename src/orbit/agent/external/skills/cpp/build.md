@@ -44,7 +44,9 @@
   nearest listed parent's rules, and a file under none fails. Standard headers are allowed unless
   a directory's rules list `std`, when only the headers its prefixes name are: `["std", "vector",
   "myproj/domain"]` allows `<vector>` and no other standard header. Hidden directories, symlinked
-  ones and CMake build trees are skipped. It lists every include that isn't allowed and exits 1,
-  or 2 when `include-rules.toml` is missing or invalid.
+  ones and CMake build trees are skipped. It runs as `python3 tools/check_includes.py [root]`, the
+  root defaulting to the current directory, with Python's standard library alone. It lists every
+  include that isn't allowed and exits 1, 2 when `include-rules.toml` is missing or invalid, and
+  0 when every include is allowed.
 - **ctest labels** sort tests into check sets (`small`, `medium`, `stress`, `fuzz`, `bench`), so a
   set runs as `ctest -L stress`. Benchmarks build only in the `release` preset.

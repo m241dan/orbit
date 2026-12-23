@@ -1,9 +1,3 @@
-"""The ``usage`` table in the SQLite database: each finished turn's row, recorded and added up,
-as functions over a connection, run by :mod:`sqlite_store` on its thread.
-
-A row's ``at`` is an ISO time in UTC to the microsecond, so rows sort by time as text.
-"""
-
 import sqlite3
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -18,12 +12,11 @@ _SUMS = """sum(input_tokens), sum(output_tokens), sum(cache_creation_input_token
 
 
 def stored_time(when: datetime) -> str:
-    """``when`` as a row's ``at``: in UTC, to the microsecond."""
+    """``when`` as a row's ``at``: in UTC, to the microsecond, so rows sort by time as text."""
     return when.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 def record(connection: sqlite3.Connection, row: UsageRow) -> None:
-    """Add ``row`` to ``connection``'s ``usage`` table."""
     usage = row.usage
     connection.execute(
         """INSERT INTO usage (workspace_id, session_id, role, model, input_tokens, output_tokens,
@@ -46,7 +39,6 @@ def record(connection: sqlite3.Connection, row: UsageRow) -> None:
 
 
 def _usage(sums: Sequence[Any]) -> Usage:
-    """The usage whose tokens of each kind, dollars and credits are ``sums``, in that order."""
     inputs, outputs, cache_creation, cache_read, cost, credits = sums
     return Usage(
         input_tokens=int(inputs),
@@ -59,7 +51,6 @@ def _usage(sums: Sequence[Any]) -> Usage:
 
 
 def _today(connection: sqlite3.Connection, today_start: datetime) -> dict[str, Usage]:
-    """Each workspace's rows at or after ``today_start``, added up."""
     rows = connection.execute(
         f"SELECT workspace_id, {_SUMS} FROM usage WHERE at >= ? GROUP BY workspace_id",
         (stored_time(today_start),),
@@ -68,7 +59,6 @@ def _today(connection: sqlite3.Connection, today_start: datetime) -> dict[str, U
 
 
 def _recorded(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
-    """Each session's rows, added up."""
     rows = connection.execute(
         f"SELECT workspace_id, session_id, {_SUMS} FROM usage GROUP BY workspace_id, session_id"
     )
@@ -76,7 +66,6 @@ def _recorded(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
 
 
 def _spent(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
-    """What each saved session's record says it spent, but for records that can't be read."""
     rows = connection.execute("SELECT workspace_id, id, record FROM sessions")
     spent: dict[SessionKey, Usage] = {}
     for workspace, session, text in rows:
@@ -87,6 +76,4 @@ def _spent(connection: sqlite3.Connection) -> dict[SessionKey, Usage]:
 
 
 def totals(connection: sqlite3.Connection, today_start: datetime) -> UsageTotalsData:
-    """The totals per workspace and in all in ``connection``, today's counting the rows at or
-    after ``today_start``, as :func:`usage_totals` adds them up."""
     return usage_totals(_today(connection, today_start), _recorded(connection), _spent(connection))

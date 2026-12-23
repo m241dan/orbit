@@ -1,9 +1,3 @@
-"""The SQLite database's schema, upgraded by forward-only migrations, and opening it.
-
-A database is opened in WAL mode and its schema brought up to date, a migration at a time, each in
-its own transaction.
-"""
-
 import os
 import sqlite3
 import time
@@ -229,8 +223,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
 
 
 class StoreError(Exception):
-    """The store can't be opened or backed up, for the reason in the message, which names the
-    file."""
+    pass
 
 
 @contextmanager
@@ -238,8 +231,8 @@ def transaction(
     connection: sqlite3.Connection,
     committing: Callable[[], AbstractContextManager[None]] = nullcontext,
 ) -> Iterator[None]:
-    """A transaction on ``connection`` around the block, committed inside ``committing()`` when
-    it ends and rolled back if anything fails, even a cancellation."""
+    """A transaction on ``connection`` around the block, committed inside ``committing()`` when it
+    ends and rolled back if anything fails, even a cancellation."""
     try:
         connection.execute("BEGIN IMMEDIATE")
         yield
@@ -252,12 +245,6 @@ def transaction(
 
 
 def workspace_tables(connection: sqlite3.Connection) -> list[str]:
-    """The tables in ``connection``'s database that hold each workspace's records, those with a
-    ``workspace_id`` column, by name.
-
-    Found from the schema itself, so a table a migration adds is among them without being listed
-    anywhere else.
-    """
     found = connection.execute(
         """SELECT master.name FROM sqlite_master AS master
         JOIN pragma_table_info(master.name) AS info ON info.name = 'workspace_id'
@@ -267,8 +254,6 @@ def workspace_tables(connection: sqlite3.Connection) -> list[str]:
 
 
 def _create_files(database: Path) -> None:
-    """Create ``database``'s directory (owner-only) and the empty file (owner read-write) if
-    they aren't there."""
     try:
         database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.close(os.open(database, os.O_WRONLY | os.O_CREAT, 0o600))
@@ -277,20 +262,16 @@ def _create_files(database: Path) -> None:
 
 
 def _schema_version(connection: sqlite3.Connection) -> int:
-    """The version of ``connection``'s schema, 0 for a new database."""
     connection.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
     return _recorded_version(connection)
 
 
 def _recorded_version(connection: sqlite3.Connection) -> int:
-    """The highest version in ``connection``'s ``schema_version`` table, 0 when it's empty."""
     (version,) = connection.execute("SELECT max(version) FROM schema_version").fetchone()
     return int(version or 0)
 
 
 def _check_supported(version: int, database: Path) -> None:
-    """Raises :class:`StoreError` naming ``database`` when its schema ``version`` is newer than
-    this orbit's."""
     latest = len(MIGRATIONS)
     if version > latest:
         raise StoreError(
@@ -300,14 +281,9 @@ def _check_supported(version: int, database: Path) -> None:
 
 
 def _apply(connection: sqlite3.Connection, version: int, database: Path) -> int:
-    """Bring ``connection``'s schema to ``version`` in one transaction, rolled back if it fails;
-    returns the schema's version once done.
-
-    Another orbit may have upgraded the schema since it was read, so the version is read again
-    under the write lock and the migration skipped if it's already applied.
-
-    Raises :class:`StoreError` naming ``database`` when it fails.
-    """
+    """Bring ``connection``'s schema to ``version`` in one transaction, reading the version again
+    under the write lock and skipping a migration another orbit already applied; returns the
+    schema's version once done."""
     try:
         with transaction(connection):
             current = _recorded_version(connection)
@@ -322,10 +298,6 @@ def _apply(connection: sqlite3.Connection, version: int, database: Path) -> int:
 
 
 def _migrate(connection: sqlite3.Connection, database: Path) -> None:
-    """Bring ``connection``'s schema up to date, a migration at a time.
-
-    Raises :class:`StoreError` when the database is newer than this orbit or a migration fails.
-    """
     version = _schema_version(connection)
     _check_supported(version, database)
     for pending in range(version + 1, len(MIGRATIONS) + 1):
@@ -333,12 +305,8 @@ def _migrate(connection: sqlite3.Connection, database: Path) -> None:
 
 
 def _use_wal(connection: sqlite3.Connection) -> None:
-    """Put ``connection``'s database in WAL mode, trying for up to :data:`BUSY_TIMEOUT` seconds.
-
-    While another connection holds a write lock on a database not yet in WAL mode, such as one
-    switching it at the same time, SQLite refuses the switch at once rather than waiting, so it's
-    tried again until it works or the time is up, when the error is raised.
-    """
+    """Put ``connection``'s database in WAL mode, trying again for up to :data:`BUSY_TIMEOUT`
+    seconds, as SQLite refuses the switch at once while another connection holds a write lock."""
     deadline = time.monotonic() + BUSY_TIMEOUT
     while True:
         try:
@@ -351,16 +319,13 @@ def _use_wal(connection: sqlite3.Connection) -> None:
 
 
 def _set_up(connection: sqlite3.Connection, database: Path) -> None:
-    """Put ``connection`` in WAL mode and bring its schema up to date."""
     _use_wal(connection)
     _migrate(connection, database)
 
 
 def open_database(database: Path) -> sqlite3.Connection:
-    """A connection to ``database``, in WAL mode with its schema up to date.
-
-    Raises :class:`StoreError` naming ``database`` when it can't be opened or set up.
-    """
+    """A connection to ``database``, in WAL mode with its schema up to date. Raises
+    :class:`StoreError` naming ``database`` when it can't be opened or set up."""
     _create_files(database)
     try:
         connection = sqlite3.connect(database, timeout=BUSY_TIMEOUT, isolation_level=None)
@@ -379,9 +344,7 @@ def open_database(database: Path) -> sqlite3.Connection:
 
 def open_existing(database: Path) -> sqlite3.Connection:
     """A connection to ``database`` as it stands, creating, upgrading and registering nothing.
-
-    Raises :class:`StoreError` naming ``database`` when it isn't there or can't be opened.
-    """
+    Raises :class:`StoreError` naming ``database`` when it isn't there or can't be opened."""
     if not database.exists():
         raise StoreError(f"There's no database {database}, so nothing to back up.")
     uri = f"{database.absolute().as_uri()}?mode=rw"

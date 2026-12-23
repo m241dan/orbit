@@ -88,8 +88,9 @@ it doesn't fail the run.
 ## Before completing
 
 Run the skill's checker, `scripts/check_overview.py`: read it with `read_skill`, copy it outside
-the project, and run it with `python check_overview.py docs/overview.html` from the project's root.
-It prints one line per problem: a missing page, one over 5 MB, one without a `<title>` (one inside
+the project, and run it with `python check_overview.py docs/overview.html` from the project's root
+(the path defaults to `docs/overview.html`; it needs only Python's standard library). It exits 0
+when the page passes, and otherwise 1, printing one `<path>: <problem>` line per problem: a missing page, one over 5 MB, one without a `<title>` (one inside
 an inline `<svg>`, or holding only whitespace, doesn't count), a missing required id, or anything
 loaded from the network. A network load is a remote URL in a `src`, `poster`, `data` or
 `background` attribute; in any candidate of a `srcset` or `imagesrcset`; in an `href` or

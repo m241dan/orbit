@@ -1,7 +1,3 @@
-"""The workspaces registered in the state directory's database: each found by its path, taken
-over from where its repository was before it moved, or registered with a new id, whether a
-server serves it, and when it was last flagged served."""
-
 import asyncio
 import sqlite3
 import uuid
@@ -19,18 +15,11 @@ from orbit.agent.external.sqlite_store import SqliteStore
 
 @dataclass(frozen=True)
 class Registered:
-    """The id of a workspace found or registered, and the ``note`` telling the user it was
-    re-attached to its moved repository, or which gone workspaces it looks like, if either."""
-
     workspace_id: str
     note: str | None = None
 
 
 def register(connection: sqlite3.Connection, path: Path, fingerprint: str | None) -> Registered:
-    """The workspace at the resolved ``path`` in ``connection``: found by its path; else the one
-    workspace whose repository, matching ``fingerprint``, has gone from its path, moved to
-    ``path``; else registered with a new id, noting the gone workspaces it looks like if there
-    are several. Its fingerprint is brought up to date to ``fingerprint``."""
     with transaction(connection):
         moved = [] if _known(connection, path) else _moved(connection, fingerprint)
         if len(moved) == 1:
@@ -40,14 +29,11 @@ def register(connection: sqlite3.Connection, path: Path, fingerprint: str | None
 
 
 def _known(connection: sqlite3.Connection, path: Path) -> bool:
-    """Whether a workspace is registered at ``path`` in ``connection``."""
     found = connection.execute("SELECT 1 FROM workspaces WHERE path = ?", (str(path),))
     return found.fetchone() is not None
 
 
 def _moved(connection: sqlite3.Connection, fingerprint: str | None) -> list[tuple[str, str]]:
-    """The id and path of each workspace in ``connection``, by path, whose repository matches
-    ``fingerprint`` and whose path has gone; none without a ``fingerprint``."""
     if fingerprint is None:
         return []
     rows = connection.execute(
@@ -63,9 +49,6 @@ def _moved(connection: sqlite3.Connection, fingerprint: str | None) -> list[tupl
 def _reattached(
     connection: sqlite3.Connection, path: Path, fingerprint: str | None, moved: tuple[str, str]
 ) -> Registered:
-    """The workspace ``moved``, by its id and old path, re-attached to its repository at
-    ``path``, with ``fingerprint``, and no longer managed: orbit didn't clone into ``path``,
-    unless the cloner marks it managed again."""
     workspace_id, old = moved
     connection.execute(
         "UPDATE workspaces SET path = ?, fingerprint = ?, name = ?, managed = 0 WHERE id = ?",
@@ -75,8 +58,6 @@ def _reattached(
 
 
 def _upserted(connection: sqlite3.Connection, path: Path, fingerprint: str | None) -> str:
-    """The id of the workspace at ``path`` in ``connection``, found by its path or registered
-    with a new one, its fingerprint brought up to date to ``fingerprint``."""
     (workspace_id,) = connection.execute(
         """INSERT INTO workspaces (id, path, fingerprint, name) VALUES (?, ?, ?, ?)
         ON CONFLICT (path) DO UPDATE SET fingerprint = excluded.fingerprint
@@ -87,14 +68,11 @@ def _upserted(connection: sqlite3.Connection, path: Path, fingerprint: str | Non
 
 
 def _served(connection: sqlite3.Connection) -> list[tuple[str, str]]:
-    """The id and path of each workspace served in ``connection``, by path."""
     rows = connection.execute("SELECT id, path FROM workspaces WHERE served ORDER BY path")
     return [(str(workspace_id), str(path)) for workspace_id, path in rows]
 
 
 def _latest_added(connection: sqlite3.Connection) -> str | None:
-    """The path of the workspace served in ``connection`` that was flagged served last, if
-    any."""
     found = connection.execute(
         """SELECT path FROM workspaces WHERE served AND added_at IS NOT NULL
         ORDER BY added_at DESC, rowid DESC LIMIT 1"""
@@ -103,8 +81,6 @@ def _latest_added(connection: sqlite3.Connection) -> str | None:
 
 
 def _set_served(connection: sqlite3.Connection, workspace_id: str, served: bool) -> None:
-    """Flag the workspace ``workspace_id`` in ``connection`` as ``served``, or not, stamping
-    when it was flagged served; unflagging keeps the stamp."""
     if not served:
         connection.execute("UPDATE workspaces SET served = 0 WHERE id = ?", (workspace_id,))
         return
@@ -127,8 +103,6 @@ _BY_PATH = "SELECT id, path, served, managed FROM workspaces WHERE path = ?"
 
 
 def _found(connection: sqlite3.Connection, query: str, key: str) -> RegisteredWorkspace | None:
-    """The workspace in ``connection`` that ``query``, either of :data:`_BY_ID` and
-    :data:`_BY_PATH`, finds for ``key``, if there is one."""
     found = connection.execute(query, (key,)).fetchone()
     if found is None:
         return None
@@ -137,10 +111,6 @@ def _found(connection: sqlite3.Connection, query: str, key: str) -> RegisteredWo
 
 
 def _purge(connection: sqlite3.Connection, workspace_id: str) -> int:
-    """Delete the records of the workspace ``workspace_id`` in ``connection``, from every table
-    keyed by workspace, the pairs of tasks with a side in it, which no column keys by
-    workspace, and then its row, with its ``forgotten_seq``, in one transaction; returns how
-    many sessions it had."""
     with transaction(connection):
         (sessions,) = connection.execute(
             "SELECT count(*) FROM sessions WHERE workspace_id = ?", (workspace_id,)
@@ -159,27 +129,17 @@ def _path(connection: sqlite3.Connection, workspace_id: str) -> str | None:
 
 
 def _workspace_path(key: str) -> str:
-    """The path of the workspace the path ``key`` stands for: its git work tree's top level, if
-    it's in one, else itself, resolved."""
     path = str(Path(key).resolve())
     return git_top_level(path) or path
 
 
 class WorkspaceRegistry:
-    """The workspaces registered in ``store``'s database.
-
-    Each call raises :class:`StoreError`, naming the database, when the database fails.
-    """
+    """Each call raises :class:`StoreError`, naming the database, when the database fails."""
 
     def __init__(self, store: SqliteStore) -> None:
         self._store = store
 
     async def find_or_register(self, workspace: str) -> Registered:
-        """The workspace at ``workspace``, found by its path, taken over from where its
-        repository was before it moved or registered with a new id, as :func:`register` says.
-
-        The path and fingerprint are worked out off the database's thread, so git doesn't hold
-        up other workspaces' calls."""
         path = await asyncio.to_thread(Path(workspace).resolve)
         fingerprint = await asyncio.to_thread(workspace_fingerprint, workspace)
         message = f"Couldn't register the workspace {workspace} in"
@@ -188,50 +148,36 @@ class WorkspaceRegistry:
         )
 
     async def served(self) -> list[tuple[str, str]]:
-        """The id and path of each workspace a server serves, by path."""
         return await self._store.run("Couldn't list the served workspaces in", _served)
 
     async def latest_added(self) -> str | None:
-        """The path of the workspace served that was flagged served last; ``None`` if none
-        is."""
         return await self._store.run("Couldn't find the latest added workspace in", _latest_added)
 
     async def set_served(self, workspace_id: str, served: bool) -> None:
-        """Have a server serve the workspace ``workspace_id`` if ``served``, stamping when, else
-        not."""
         message = f"Couldn't mark whether the workspace {workspace_id} is served in"
         await self._store.run(
             message, lambda connection: _set_served(connection, workspace_id, served)
         )
 
     async def restore_served(self, workspace_id: str) -> None:
-        """Have a server serve the workspace ``workspace_id`` again, keeping when it was
-        added."""
         message = f"Couldn't mark the workspace {workspace_id} served again in"
         await self._store.run(message, lambda connection: _restore_served(connection, workspace_id))
 
     async def set_managed(self, workspace_id: str) -> None:
-        """Mark the workspace ``workspace_id`` as managed: orbit cloned its repository into its
-        clone directory."""
         message = f"Couldn't mark the workspace {workspace_id} managed in"
         await self._store.run(message, lambda connection: _set_managed(connection, workspace_id))
 
     async def path(self, workspace_id: str) -> str | None:
-        """The path of the workspace ``workspace_id``; ``None`` if it isn't registered."""
         message = f"Couldn't look up the workspace {workspace_id} in"
         return await self._store.run(message, lambda connection: _path(connection, workspace_id))
 
     async def workspace(self, workspace_id: str) -> RegisteredWorkspace | None:
-        """The workspace ``workspace_id``; ``None`` if it isn't registered."""
         message = f"Couldn't look up the workspace {workspace_id} in"
         return await self._store.run(
             message, lambda connection: _found(connection, _BY_ID, workspace_id)
         )
 
     async def find(self, key: str) -> RegisteredWorkspace | None:
-        """The workspace whose id is ``key``, else the one at the path ``key`` stands for: its
-        git work tree's top level, if it's in one, else itself, resolved; ``None`` if there's
-        neither."""
         found = await self.workspace(key)
         if found is not None:
             return found
@@ -240,9 +186,7 @@ class WorkspaceRegistry:
         return await self._store.run(message, lambda connection: _found(connection, _BY_PATH, path))
 
     async def purge(self, workspace_id: str) -> int:
-        """Delete the records of the workspace ``workspace_id``, in every table keyed by
-        workspace, such as its sessions, their events and logs, the pairs of tasks with a side
-        in it, with their contracts and messages, and then its registration, in one transaction;
-        returns how many sessions it had."""
+        """Delete every record of the workspace ``workspace_id`` and then its registration, in
+        one transaction."""
         message = f"Couldn't delete the workspace {workspace_id} from"
         return await self._store.run(message, lambda connection: _purge(connection, workspace_id))

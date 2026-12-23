@@ -1,11 +1,3 @@
-"""The ``habitats`` table in the SQLite database: each workspace's habitat record, saved and
-read, as functions over a connection, run by :mod:`sqlite_store` on its thread.
-
-A record is one row, keyed by its workspace: its inputs, verify steps and allowed hosts as JSON
-and its ``proven_at`` an ISO time in UTC. The proofs of its habitats go in ``habitat_proofs``
-beside it, numbered in each workspace, their times ISO times in UTC, the newest
-:data:`PROOFS_KEPT` of each kept."""
-
 import json
 import sqlite3
 from typing import Any
@@ -40,9 +32,6 @@ _STEPS = TypeAdapter(tuple[VerificationStep, ...])
 
 
 class UndecodableHabitat(Exception):
-    """A saved habitat record that isn't valid, as a corrupt row isn't: the message names its
-    workspace and says why."""
-
     def __init__(self, workspace_id: str, error: ValueError) -> None:
         super().__init__(
             f"the habitat of the workspace {workspace_id} isn't a valid record: {error}"
@@ -50,8 +39,6 @@ class UndecodableHabitat(Exception):
 
 
 def save(connection: sqlite3.Connection, record: HabitatRecord) -> None:
-    """Save ``record`` in ``connection``, in place of its workspace's record, if there is
-    one."""
     with transaction(connection):
         connection.execute(
             f"INSERT OR REPLACE INTO habitats ({', '.join(_COLUMNS)})"
@@ -61,9 +48,6 @@ def save(connection: sqlite3.Connection, record: HabitatRecord) -> None:
 
 
 def save_proof(connection: sqlite3.Connection, workspace_id: str, proof: HabitatProof) -> int:
-    """Add ``proof`` to the workspace ``workspace_id``'s habitat proofs in ``connection``,
-    numbered after its highest, dropping all but its newest :data:`PROOFS_KEPT`; returns its
-    number."""
     with transaction(connection):
         (last,) = connection.execute(
             "SELECT coalesce(max(id), 0) FROM habitat_proofs WHERE workspace_id = ?",
@@ -93,8 +77,8 @@ def save_proof(connection: sqlite3.Connection, workspace_id: str, proof: Habitat
 
 
 def load(connection: sqlite3.Connection, workspace_id: str) -> HabitatRecord | None:
-    """The workspace ``workspace_id``'s habitat record in ``connection``, if there is one.
-    Raises :class:`UndecodableHabitat` if its row isn't a valid record."""
+    """The workspace ``workspace_id``'s habitat record, if there is one. Raises
+    :class:`UndecodableHabitat` if its row isn't a valid record."""
     row = connection.execute(
         f"SELECT {', '.join(_COLUMNS)} FROM habitats WHERE workspace_id = ?", (workspace_id,)
     ).fetchone()
@@ -102,7 +86,6 @@ def load(connection: sqlite3.Connection, workspace_id: str) -> HabitatRecord | N
 
 
 def _encode(record: HabitatRecord) -> tuple[str | None, ...]:
-    """The row's values for ``record``, in the order of :data:`_COLUMNS`."""
     structured = {
         "inputs": json.dumps(dict(record.inputs)),
         "verify": _STEPS.dump_json(record.verify).decode(),
@@ -116,8 +99,6 @@ def _encode(record: HabitatRecord) -> tuple[str | None, ...]:
 
 
 def _decode(workspace_id: str, row: dict[str, Any]) -> HabitatRecord:
-    """The habitat record of the workspace ``workspace_id`` that ``row``, by column, holds.
-    Raises :class:`UndecodableHabitat` if it isn't a valid record."""
     try:
         fields = {
             column: json.loads(value) if column in _JSON_COLUMNS else value

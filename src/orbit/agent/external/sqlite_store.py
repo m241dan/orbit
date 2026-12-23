@@ -1,20 +1,3 @@
-"""Saved sessions and their events' log in one SQLite database per user, keyed by workspace, and
-a view of it for each workspace.
-
-The database is ``orbit.db`` in the state directory, in WAL mode. One connection serves it, owned
-by a single thread: every database call runs there, a statement or a transaction at a time, so a
-caller that's cancelled while awaiting one never leaves the connection mid-transaction. The schema
-and opening it are :mod:`sqlite_schema`'s, the events' log's statements :mod:`sqlite_log`'s, the
-turns' usage :mod:`sqlite_usage`'s, the reports :mod:`sqlite_reports`'s, the batches
-:mod:`sqlite_batches`', the pairs of tasks :mod:`sqlite_pairs`', and copying it to a backup
-:mod:`sqlite_backup`'s; this module holds the sessions' and their tasks' rows', review counts',
-merge holds' and schedules' last-fired times' statements, and runs them all on the database's
-thread.
-
-Session locks are :class:`SessionLocks` lock files in ``locks/<workspace id>`` in the state
-directory, so that a crash leaves no stale lock behind.
-"""
-
 import asyncio
 import logging
 import sqlite3
@@ -91,9 +74,6 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class SessionRow:
-    """A session's row: its ``id``, ``name`` and ``last_active`` time (empty when unknown), and
-    its ``record``'s text."""
-
     id: str
     name: str
     last_active: str
@@ -102,9 +82,6 @@ class SessionRow:
 
 @dataclass(frozen=True)
 class SavedText:
-    """A saved session's text: its ``id``, its ``record``'s and its ``tasks``' rows', in run
-    order."""
-
     id: str
     record: str
     tasks: tuple[str, ...]
@@ -112,20 +89,14 @@ class SavedText:
 
 @dataclass(frozen=True)
 class NewRows:
-    """Rows to save unless already saved: the sessions' ``rows`` and the ``review_count``, if
-    any."""
-
     rows: tuple[SessionRow, ...]
     review_count: SuperReviewCount | None
 
 
 _REVIEW_COLUMNS = "since_super, last_super_commit, super_reviews, sampled, knowledge"
-"""The ``reviews`` table's columns holding a count, in :func:`_review_columns`' order."""
 
 
 def _review_columns(count: SuperReviewCount) -> tuple[int, str | None, int, str, str]:
-    """``count`` as the ``reviews`` table's ``since_super``, ``last_super_commit``,
-    ``super_reviews``, ``sampled`` and ``knowledge``."""
     return (
         count.since_super,
         count.last_super_commit,
@@ -138,16 +109,12 @@ def _review_columns(count: SuperReviewCount) -> tuple[int, str | None, int, str,
 def _task_columns(
     workspace: str, session_id: str, rows: Iterable[TaskRow]
 ) -> list[tuple[str, str, str, int, str]]:
-    """``rows``, of the session ``session_id`` in the workspace ``workspace``, as the
-    ``session_tasks`` table's columns."""
     return [
         (workspace, session_id, row.state.id, row.position, task_json(row.state)) for row in rows
     ]
 
 
 def _grouped(tasks: Iterable[tuple[str, str]]) -> dict[str, tuple[str, ...]]:
-    """The texts of ``tasks``, pairs of a session's id and a task's text, grouped by session;
-    those of a session together, in order."""
     return {
         session_id: tuple(text for _, text in pairs)
         for session_id, pairs in groupby(tasks, key=lambda pair: pair[0])
@@ -155,15 +122,10 @@ def _grouped(tasks: Iterable[tuple[str, str]]) -> dict[str, tuple[str, ...]]:
 
 
 class SqliteStore:
-    """The state directory's database, shared by every workspace an orbit serves: each
-    workspace's saved sessions, events' log and review count are reached through its
-    :meth:`workspace_view`, and the workspaces themselves through a ``WorkspaceRegistry``. It's
-    also the :class:`UsageLedger` of every workspace's turns, the :class:`BatchStore` of the
-    server's batches, and its :class:`PairStore` of pairs of tasks.
-
-    Each stands for one orbit: the session locks it holds are its own, even against another
-    ``SqliteStore`` in the same process. Open one with :meth:`open` and :meth:`close` it when
-    done.
+    """The database in ``state_dir``, owned by one thread that runs every call a statement or a
+    transaction at a time, so a caller cancelled while awaiting one never leaves it
+    mid-transaction. Its session locks are its own, even against another store in the same
+    process; :meth:`close` it when done.
     """
 
     def __init__(self, state_dir: Path) -> None:
@@ -178,11 +140,8 @@ class SqliteStore:
 
     @classmethod
     async def open(cls, state_dir: Path | str) -> Self:
-        """The store in ``state_dir``, creating the directory and the database as needed.
-
-        Raises :class:`StoreError`, naming the file, when the database can't be opened, is newer
-        than this orbit, or can't be upgraded.
-        """
+        """Raises :class:`StoreError`, naming the file, when the database can't be opened, is
+        newer than this orbit, or can't be upgraded."""
         store = cls(Path(state_dir))
         try:
             await store._call(store._connect)
@@ -193,12 +152,9 @@ class SqliteStore:
 
     @classmethod
     async def open_for_backup(cls, state_dir: Path | str) -> Self:
-        """The store in ``state_dir`` with its database opened as it stands, only to
-        :meth:`backup` it: nothing is created, upgraded or registered.
-
-        Raises :class:`StoreError`, naming the file, when the database isn't there or can't be
-        opened.
-        """
+        """The store in ``state_dir``, its database opened as it stands, creating, upgrading and
+        registering nothing. Raises :class:`StoreError` when the database isn't there or can't
+        be opened."""
         store = cls(Path(state_dir))
         try:
             await store._call(store._connect_existing)
@@ -209,12 +165,9 @@ class SqliteStore:
 
     @property
     def state_dir(self) -> Path:
-        """The state directory the database is in."""
         return self._state_dir
 
     def workspace_view(self, workspace_id: str) -> WorkspaceStore:
-        """The saved sessions, events' log, review count and session locks of the workspace
-        ``workspace_id``, in this store."""
         return WorkspaceStore(self, workspace_id)
 
     async def close(self) -> None:
@@ -228,11 +181,8 @@ class SqliteStore:
         await shielded(asyncio.ensure_future(asyncio.to_thread(self._executor.shutdown)))
 
     async def run[T](self, message: str, function: Callable[[sqlite3.Connection], T]) -> T:
-        """What ``function`` returns given the connection, run on the database's thread.
-
-        Raises :class:`StoreError`, saying ``message`` and the database, when the database
-        fails, as once the store is closed.
-        """
+        """Raises :class:`StoreError`, saying ``message`` and the database, when the database
+        fails, as once the store is closed."""
         try:
             return await self._call(lambda: function(self._db))
         except sqlite3.Error as error:
@@ -241,8 +191,6 @@ class SqliteStore:
     async def save(
         self, workspace: str, record: SessionRecord, changed: TaskRows | None = None
     ) -> None:
-        """Save ``record`` in the workspace ``workspace``, and its tasks, each in a row of its
-        own: every one, or, given ``changed``, only the rows it writes and removes."""
         check_session_id(record.id)
         message = f"Couldn't save the session {record.id} to"
         await self._or_raise(message, self._save, workspace, record, changed, write=True)
@@ -270,18 +218,14 @@ class SqliteStore:
             raise LockLeft(f"{message}: {detail}") from error
 
     def max_seq(self) -> int:
-        """The highest ``seq`` ever logged or reserved, across workspaces, when the store opened
-        or :meth:`latest_seq` last read it, or appended or reserved by it since; 0 when there's
-        none."""
+        """The highest ``seq`` logged or reserved across workspaces as the store read it on
+        opening or in the last :meth:`latest_seq`, or as it wrote it since."""
         return self._high_water_seq
 
     async def latest_seq(self) -> int:
         return await self._or_raise("Couldn't read the latest seq from", self._latest_seq)
 
     def log_size(self, workspace: str) -> int:
-        """The bytes the logs of the workspace ``workspace``'s sessions hold, as the store last
-        read them: when it opened, or after a write to them since; never waits for the
-        database."""
         return self._log_sizes_by_workspace.get(workspace, 0)
 
     async def reserve(self, seq: int) -> None:
@@ -298,10 +242,6 @@ class SqliteStore:
         )
 
     async def recent(self, workspace: str, session_id: str, limit: int) -> list[EventEnvelope]:
-        """The last ``limit`` events logged of the session ``session_id`` in the workspace
-        ``workspace`` of the types frontends show, oldest first, but for those of types this
-        orbit doesn't know. Raises :class:`ReadFailed` when they can't be read, as when one of
-        them isn't a valid envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         return await self._or_raise(
@@ -316,13 +256,6 @@ class SqliteStore:
         limit: int,
         role: PagedRole | None,
     ) -> LogPage:
-        """The page of the last ``limit`` events logged of the session ``session_id`` in the
-        workspace ``workspace`` before ``before_seq`` of the types frontends show, oldest first,
-        but for those of types this orbit doesn't know, and where earlier shown ones remain to
-        be read from; only the ``role``'s events when one is given, read from a bounded part of
-        the log, :data:`~orbit.agent.external.sqlite_log.ROLE_SCAN_ROWS` rows. Raises
-        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
-        envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         page = sqlite_log.PageAsked(before_seq, limit, role)
@@ -331,9 +264,6 @@ class SqliteStore:
         )
 
     async def read_role(self, workspace: str, session_id: str, role: str) -> PagedRole:
-        """The role ``role`` as the log of the session ``session_id`` in the workspace
-        ``workspace`` knows it: the ids of the agents its ``AgentStarted`` events started in it,
-        and its oldest event naming it. Raises :class:`ReadFailed` when they can't be read."""
         check_session_id(session_id)
         message = f"Couldn't read the {role} of the session {session_id} from"
         return await self._or_raise(
@@ -341,10 +271,6 @@ class SqliteStore:
         )
 
     async def after(self, workspace: str, session_id: str, after_seq: int) -> list[EventEnvelope]:
-        """The events logged of the session ``session_id`` in the workspace ``workspace`` after
-        ``after_seq``, oldest first, but for those of types this orbit doesn't know. Raises
-        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
-        envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         return await self._or_raise(
@@ -352,9 +278,6 @@ class SqliteStore:
         )
 
     async def bounds(self, workspace: str, session_id: str, since: int) -> LogBounds:
-        """Where the log of the session ``session_id`` stands in the workspace ``workspace``'s,
-        for a frontend that saw the events up to ``since``. Raises :class:`ReadFailed` when that
-        can't be read."""
         check_session_id(session_id)
         message = f"Couldn't read where the session {session_id}'s log stands in"
         return await self._or_raise(
@@ -377,20 +300,14 @@ class SqliteStore:
         await self._or_raise(message, self._forget, workspace, session_id, write=True)
 
     async def acquire(self, workspace: str, session_id: str) -> bool:
-        """Lock the session ``session_id`` of the workspace ``workspace`` for this orbit;
-        returns ``False`` when another running orbit has it locked.
-
-        Raises :class:`StoreFailed` when the lock can't be taken, as once the store is closed.
-        """
         return await self._locks_of(workspace).acquire(session_id)
 
     async def release(self, workspace: str, session_id: str) -> None:
         await self._locks_of(workspace).release(session_id)
 
     async def remove_locks(self, workspace: str) -> None:
-        """Let go of the workspace ``workspace``'s session locks this store holds and remove
-        their directory, moved aside first, for purging the workspace; raises ``OSError`` if it
-        can't be removed."""
+        """Let go of the workspace ``workspace``'s session locks and remove their directory,
+        moved aside first. Raises ``OSError`` when it can't be removed."""
         locks = self._locks_by_workspace.pop(workspace, None)
         if locks is not None:
             locks.close()
@@ -454,9 +371,6 @@ class SqliteStore:
         return await self._or_raise(message, self._log(sqlite_habitats.load), workspace)
 
     async def save_habitat(self, workspace: str, record: HabitatRecord) -> None:
-        """Save ``record`` as the workspace ``workspace``'s habitat record. Raises
-        :class:`StoreFailed`, writing nothing, when ``record`` is another workspace's, or a
-        :class:`StorageFailed` when the database fails."""
         if record.workspace_id != workspace:
             raise StoreFailed(
                 f"Won't save the habitat of the workspace {record.workspace_id} as the"
@@ -566,11 +480,9 @@ class SqliteStore:
         reading: Callable[[], AbstractContextManager[NewRows]],
         committing: Callable[[], AbstractContextManager[None]],
     ) -> int:
-        """Save, in the workspace ``workspace``, the session rows ``reading()`` gives whose ids
-        aren't saved yet and, unless one is, its review count (if any), in one transaction
-        committed inside ``committing()``, all while ``reading()`` is held, and rolled back if
-        anything fails; returns how many sessions it saved.
-
+        """Save the session rows ``reading()`` gives whose ids aren't saved yet, and its review
+        count unless one is, in one transaction committed inside ``committing()`` while
+        ``reading()`` is held, and rolled back if anything fails; returns how many it saved.
         Raises :class:`StorageFailed` when the database fails, and whatever ``reading`` or
         ``committing`` raises.
         """
@@ -580,13 +492,10 @@ class SqliteStore:
         )
 
     async def backup(self, target: Path) -> None:
-        """Copy the database to ``target``, owner read-write, replacing any file there only once
-        the copy is whole, with SQLite's online backup, which is safe while another orbit uses
-        the database.
-
-        Raises :class:`StoreError`, naming both files, when ``target`` is the database or one of
-        its files, or when the copy fails, as once the store is closed, leaving ``target`` as it
-        was.
+        """Copy the database to ``target`` with SQLite's online backup, safe while another orbit
+        uses it, replacing any file there only once the copy is whole. Raises
+        :class:`StoreError` when ``target`` is the database or one of its files, or when the
+        copy fails, as once the store is closed, leaving ``target`` as it was.
         """
         try:
             await self._call(self._backup, target)
@@ -596,8 +505,6 @@ class SqliteStore:
     async def _read_or[*A, T](
         self, fallback: Callable[[sqlite3.Error], T], function: Callable[[*A], T], *args: *A
     ) -> T:
-        """What ``function(*args)`` returns, run on the database's thread, or what ``fallback``
-        makes of the error, logged, when the database fails."""
         try:
             return await self._call(function, *args)
         except sqlite3.Error as error:
@@ -607,13 +514,6 @@ class SqliteStore:
     async def _or_raise[*A, T](
         self, message: str, function: Callable[[*A], T], *args: *A, write: bool = False
     ) -> T:
-        """What ``function(*args)`` returns, run on the database's thread.
-
-        Raises, saying ``message`` and the database, when the database fails: a
-        :class:`StorageFailed` when it's a ``write``, or else a :class:`ReadFailed`, as also
-        when a read finds an event, habitat, pair, contract or peer message that isn't
-        valid.
-        """
         try:
             return await self._call(function, *args)
         except sqlite3.Error as error:
@@ -627,42 +527,28 @@ class SqliteStore:
             raise ReadFailed(self._message(message, error)) from error
 
     def _message(self, message: str, error: Exception) -> str:
-        """``message``, followed by the database and ``error``."""
         return f"{message} {self._database}: {error}"
 
     def _unreadable(self, error: sqlite3.Error) -> Unreadable:
-        """Why a session can't be loaded when the database raised ``error``."""
         return Unreadable(self._message("it can't be read from", error))
 
     def _failed(self, message: str, error: sqlite3.Error) -> StorageFailed:
-        """The failure, saying ``message``, of a write to the database that raised ``error``."""
         return StorageFailed(message, str(self._database), str(error), error_kind(error))
 
     async def _call[*A, T](self, function: Callable[[*A], T], *args: *A) -> T:
-        """What ``function(*args)`` returns, run on the database's thread.
-
-        Raises ``sqlite3.ProgrammingError`` once the store is closed, so that callers answer as
-        for any database that can't be used.
-        """
         if self._closed:
             raise sqlite3.ProgrammingError("the store is closed")
         return await asyncio.wrap_future(self._executor.submit(function, *args))
 
     @property
     def _db(self) -> sqlite3.Connection:
-        """The open connection; only on the database's thread."""
         assert self._connection is not None, "The store isn't open."
         return self._connection
 
     def _log[*A, T](self, function: Callable[[sqlite3.Connection, *A], T]) -> Callable[[*A], T]:
-        """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage`, :mod:`sqlite_reports`,
-        :mod:`sqlite_batches`, :mod:`sqlite_habitats` or :mod:`sqlite_pairs`, given the open
-        connection; only on the database's thread."""
         return lambda *args: function(self._db, *args)
 
     def _locks_of(self, workspace: str) -> SessionLocks:
-        """The workspace ``workspace``'s session locks, made if they aren't yet: closed, taking
-        none, once the store is."""
         if workspace not in self._locks_by_workspace:
             locks = SessionLocks(self._lock_dir(workspace))
             if self._closed:
@@ -671,7 +557,6 @@ class SqliteStore:
         return self._locks_by_workspace[workspace]
 
     def _lock_dir(self, workspace: str) -> Path:
-        """The directory of the workspace ``workspace``'s session locks."""
         return self._state_dir / LOCKS / workspace
 
     def _connect(self) -> None:
@@ -695,7 +580,6 @@ class SqliteStore:
             raise StoreError(self._backup_failed(target, error)) from error
 
     def _backup_failed(self, target: Path, error: Exception) -> str:
-        """Why the database couldn't be backed up to ``target`` when ``error`` was raised."""
         return f"Couldn't back up the database {self._database} to {target}: {error}"
 
     def _disconnect(self) -> None:
@@ -725,7 +609,6 @@ class SqliteStore:
                 self._change_tasks(workspace, record.id, changed)
 
     def _replace_tasks(self, workspace: str, record: SessionRecord) -> None:
-        """Make ``record``'s tasks those saved with it, each in its row."""
         self._db.execute(
             "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
             (workspace, record.id),
@@ -738,8 +621,6 @@ class SqliteStore:
         )
 
     def _change_tasks(self, workspace: str, session_id: str, changed: TaskRows) -> None:
-        """Write the rows of the session ``session_id``'s tasks ``changed`` writes, set the
-        positions of those it moves alone, and delete those it removes."""
         self._db.executemany(
             """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
             VALUES (?, ?, ?, ?, ?)
@@ -779,7 +660,6 @@ class SqliteStore:
         return saved
 
     def _insert_row(self, workspace: str, row: SessionRow) -> int:
-        """Save ``row`` unless its id is saved; returns how many rows it saved."""
         cursor = self._db.execute(
             """INSERT INTO sessions (workspace_id, id, name, last_active, record)
             VALUES (?, ?, ?, ?, ?)
@@ -819,8 +699,6 @@ class SqliteStore:
         ]
 
     def _append(self, workspace: str, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
-        """Add ``envelopes`` to the session ``session_id``'s log, but for those whose ``seq`` it
-        holds already; returns how many it added."""
         added, highest = sqlite_log.append(self._db, workspace, session_id, envelopes)
         self._high_water_seq = max(self._high_water_seq, highest)
         self._read_log_size(workspace)
@@ -831,9 +709,6 @@ class SqliteStore:
         self._read_log_size(workspace)
 
     def _read_log_size(self, workspace: str) -> None:
-        """Read again the bytes the logs of the workspace ``workspace``'s sessions hold, counted
-        in :meth:`log_size` from then on; when the database fails, keep the size last read and
-        log why, since the write it follows has committed."""
         try:
             self._log_sizes_by_workspace[workspace] = sqlite_log.log_size(self._db, workspace)
         except sqlite3.Error as error:
@@ -841,13 +716,10 @@ class SqliteStore:
             logger.warning(message, workspace, self._database, error)
 
     def _reserve(self, seq: int) -> None:
-        """Raise the mark to ``seq``, counted in :meth:`max_seq` from then on."""
         sqlite_log.reserve(self._db, seq)
         self._high_water_seq = max(self._high_water_seq, seq)
 
     def _latest_seq(self) -> int:
-        """The highest ``seq`` ever logged or reserved now, counted in :meth:`max_seq` from then
-        on."""
         self._high_water_seq = max(self._high_water_seq, sqlite_log.max_seq(self._db))
         return self._high_water_seq
 
@@ -937,11 +809,6 @@ class SqliteStore:
     def _listed(
         self, workspace: str, locks: SessionLocks, rows: list[SavedText]
     ) -> list[StoredSession]:
-        """The sessions of the workspace ``workspace`` saved as ``rows``, each marked locked when
-        another orbit holds it in ``locks``.
-
-        Raises :class:`ReadFailed` when the locks can't be checked.
-        """
         try:
             self._lock_dir(workspace).mkdir(parents=True, exist_ok=True)
             with locks.checking():
@@ -957,10 +824,8 @@ class SqliteStore:
 
 
 class WorkspaceStore:
-    """The saved sessions, events' log, review count and session locks of the workspace
-    ``workspace_id`` in the shared ``store``, as a :class:`SessionStore` sees them: every call
-    goes to the store, scoped to the workspace, but for the highest ``seq``, which is the
-    store's across workspaces. Closing the store closes it."""
+    """The workspace ``workspace_id``'s part of ``store``: every call is scoped to it but for the
+    highest ``seq``, which is the store's across workspaces; closing ``store`` closes it."""
 
     def __init__(self, store: SqliteStore, workspace_id: str) -> None:
         self._store = store
@@ -968,12 +833,10 @@ class WorkspaceStore:
 
     @property
     def workspace_id(self) -> str:
-        """The id of the workspace this is a view of."""
         return self._id
 
     @property
     def ledger(self) -> SqliteStore:
-        """Where turns' usage is recorded: the store, shared by every workspace."""
         return self._store
 
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
@@ -989,15 +852,12 @@ class WorkspaceStore:
         await self._store.delete(self._id, session_id)
 
     def max_seq(self) -> int:
-        """The highest ``seq`` ever logged or reserved, across workspaces, as the store knows
-        it."""
         return self._store.max_seq()
 
     async def latest_seq(self) -> int:
         return await self._store.latest_seq()
 
     def log_size(self) -> int:
-        """The bytes the logs of this workspace's sessions hold, as the store knows them."""
         return self._store.log_size(self._id)
 
     async def reserve(self, seq: int) -> None:
@@ -1088,5 +948,4 @@ class WorkspaceStore:
         reading: Callable[[], AbstractContextManager[NewRows]],
         committing: Callable[[], AbstractContextManager[None]],
     ) -> int:
-        """As :meth:`SqliteStore.insert_new`, in this workspace."""
         return await self._store.insert_new(self._id, reading, committing)

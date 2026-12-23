@@ -1,6 +1,3 @@
-"""Whether a task changed any files, and which: the working tree's content, as a git tree, to
-compare."""
-
 import asyncio
 import shutil
 import tempfile
@@ -10,13 +7,8 @@ from orbit.agent.external.git import GitUnavailable, git
 
 
 async def write_workspace_tree(root: Path | str) -> str | None:
-    """Write the files git sees under ``root`` (tracked, plus untracked ones not ignored) as a
-    git tree, through a temporary copy of the index, so the repository's own index is never
-    touched; returns the tree's id, the same for the same content, names and modes.
-
-    ``None`` when ``root`` isn't in a git work tree or git can't be run or fails, so the
-    caller can't tell whether anything changed.
-    """
+    """Leave the repository's own index untouched. ``None`` when ``root`` isn't in a git work
+    tree or git can't be run or fails, so the caller can't tell whether anything changed."""
     try:
         return await _write_tree(root)
     except GitUnavailable:
@@ -24,9 +16,6 @@ async def write_workspace_tree(root: Path | str) -> str | None:
 
 
 async def _write_tree(root: Path | str) -> str | None:
-    """The id of the tree of ``root``'s working tree, written through a temporary index in a
-    scratch directory removed afterwards; ``None`` when git fails or the index can't be
-    copied."""
     located = await git(root, "rev-parse", "--git-path", "index", stderr=False)
     if not located.ok:
         return None
@@ -43,9 +32,7 @@ async def _write_tree(root: Path | str) -> str | None:
 
 
 async def list_changed_paths(root: Path | str, before: str, after: str) -> list[str] | None:
-    """The repository-relative paths of the files that differ between the trees ``before`` and
-    ``after``, as :func:`write_workspace_tree` wrote them at ``root``: modified, added and
-    deleted ones. ``None`` when git can't be run or fails, so the caller can't tell which."""
+    """``None`` when git can't be run or fails, so the caller can't tell which changed."""
     try:
         listed = await git(
             root,
@@ -66,8 +53,6 @@ async def list_changed_paths(root: Path | str, before: str, after: str) -> list[
 
 
 def _copy_index_and_its_mtime(source: Path, target: Path) -> bool:
-    """Copy the index ``source`` to ``target`` with its timestamps, leaving ``target`` absent
-    when there's no index yet; returns whether it could be read."""
     try:
         shutil.copy2(source, target)
     except FileNotFoundError:

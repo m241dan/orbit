@@ -1,5 +1,3 @@
-"""The Claude subscription's usage limits, fetched from Anthropic's OAuth usage endpoint."""
-
 import asyncio
 import json
 import math
@@ -26,9 +24,6 @@ _CREDENTIALS = Path("~/.claude/.credentials.json")
 
 
 class UsageApi:
-    """Fetches the usage limits with the token Claude Code keeps in ``credentials``, through
-    ``transport`` if given."""
-
     def __init__(
         self,
         credentials: Path = _CREDENTIALS,
@@ -61,8 +56,6 @@ class UsageApi:
 
 
 def _read_token(path: Path) -> str | None:
-    """The OAuth access token in the credentials file at ``path``, or ``None`` without one or
-    when it isn't ASCII, which an HTTP header can't carry."""
     try:
         content = json.loads(path.read_text())
     except OSError, ValueError:
@@ -73,12 +66,10 @@ def _read_token(path: Path) -> str | None:
 
 
 def _usable(token: object) -> TypeGuard[str]:
-    """Whether ``token`` can go in an HTTP header: a non-empty ASCII string."""
     return isinstance(token, str) and bool(token) and token.isascii()
 
 
 def _outcome(response: httpx.Response) -> UsageFetch:
-    """What the usage endpoint's ``response`` says."""
     status = response.status_code
     if status == 200:
         return _report(response)
@@ -97,9 +88,6 @@ def _report(response: httpx.Response) -> UsageFetch:
 
 
 def _retry_after(value: str | None) -> timedelta | None:
-    """The wait a ``Retry-After`` header ``value`` asks for, at most :data:`MAX_RETRY_WAIT`, or
-    ``None`` if it isn't a finite, positive number of seconds (an HTTP date counts as not a
-    number)."""
     if value is None:
         return None
     try:
