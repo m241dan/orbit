@@ -41,8 +41,14 @@ def list_module_names() -> list[str]:
 
 def summarize(docstring: str) -> str:
     """The first paragraph of ``docstring``, on one line."""
-    paragraph = docstring.strip().split("\n\n", 1)[0]
+    paragraph = unescape_rich(docstring).strip().split("\n\n", 1)[0]
     return shorten(" ".join(paragraph.split()), MAX_SUMMARY)
+
+
+def unescape_rich(docstring: str) -> str:
+    """``docstring`` with rich's ``\\[`` escape, which typer's help strips from a command's
+    docstring, turned back into ``[``."""
+    return docstring.replace("\\[", "[")
 
 
 def shorten(text: str, limit: int = MAX_SIGNATURE) -> str:
