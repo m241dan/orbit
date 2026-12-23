@@ -1,12 +1,12 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
 
 from orbit.execution.cancelling import stop_all
 from orbit.headless.bundle_progress import Bundling
+from orbit.headless.exchange import Connection, pump_events
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.overview_progress import (
-    Failed,
     Interrupt,
     Item,
     Next,
@@ -17,16 +17,7 @@ from orbit.headless.overview_progress import (
     take,
     word_outcome,
 )
-from orbit.protocol import CommandEnvelope, EventEnvelope, Link, NotConnected, ProtocolError
-
-
-class Connection(Protocol):
-    """The port a headless job talks to a control plane through: it takes commands, each in its
-    envelope, and streams events; ``send`` raises :class:`NotConnected` while the link is down."""
-
-    async def send(self, envelope: CommandEnvelope, /) -> None: ...
-
-    def events(self) -> AsyncIterator[EventEnvelope]: ...
+from orbit.protocol import CommandEnvelope, Link, NotConnected
 
 
 @dataclass(frozen=True)
@@ -76,18 +67,6 @@ async def _carry_out(connection: Connection, say: Callable[[str], None], step: N
         say(line)
     for command in step.commands:
         await connection.send(CommandEnvelope(command_id=name_command(command), payload=command))
-
-
-async def pump_events(connection: Connection, put: Callable[[EventEnvelope | None], None]) -> None:
-    """Put each event ``connection`` brings with ``put``, then ``None`` once they end, however
-    they do."""
-    try:
-        async for envelope in connection.events():
-            put(envelope)
-    except ProtocolError:
-        pass
-    finally:
-        put(None)
 
 
 async def _pass_interrupt(interrupted: asyncio.Event, items: asyncio.Queue[Item]) -> None:

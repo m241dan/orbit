@@ -2,13 +2,12 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.headless.batch_progress import Failed
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
     CONFIRM_ID,
     FAILURE_LINES,
-    HELLO_ID,
     NO_HABITAT,
     Broken,
     BuildOutcome,
@@ -21,7 +20,6 @@ from orbit.headless.habitat_progress import (
     find_viewed_session,
     follow_build,
     make_confirmation,
-    pick_catalog,
     pick_confirmation,
     pick_snapshot,
     shorten_digest,
@@ -140,13 +138,10 @@ def test_progress_and_failures_are_said_without_control_characters() -> None:
     assert lines == ["build: [31mred", "Habitat broken.", "  [1mbad"]
 
 
-def test_the_catalog_and_snapshot_are_picked_and_their_refusals_fail() -> None:
+def test_the_snapshot_is_picked_and_its_refusal_fails() -> None:
     shown = catalog()
     viewed = snapshot()
 
-    assert pick_catalog(shown) == shown
-    assert pick_catalog(CommandRefused(command_id=HELLO_ID, code="x", message="no")) == Failed("no")
-    assert pick_catalog(viewed) is None
     assert pick_snapshot(viewed) == viewed
     assert pick_snapshot(CommandRefused(command_id=ATTACH_ID, code="x", message="no")) == Failed(
         "no"

@@ -23,6 +23,7 @@ from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.execution.threads import ThreadedSession
 from orbit.headless.bundle_progress import Bundling
+from orbit.headless.exchange import Connection
 from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
     OVERVIEW_SESSION,
@@ -31,7 +32,7 @@ from orbit.headless.overview_progress import (
     RunStart,
     exit_code,
 )
-from orbit.headless.overview_run import Connection, OverviewRun, write_overview
+from orbit.headless.overview_run import OverviewRun, write_overview
 from orbit.protocol import BUNDLE_INDEX, CommandEnvelope, EventEnvelope, Link, has_bundle
 
 CLIENT = f"orbit-overview {__version__}"

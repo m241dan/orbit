@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Sequence
 
-from orbit.headless.batch_progress import Failed
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.habitat_progress import Proven, WorkspaceHabitat
 from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
 from orbit.protocol import (

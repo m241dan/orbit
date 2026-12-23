@@ -11,8 +11,9 @@ from typer.testing import CliRunner, Result
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.batch import FOLLOW_NEEDS_NAME, NEEDS_SERVE
-from orbit.headless.batch_progress import CLOSED, DETACHED, Finished
+from orbit.headless.batch_progress import DETACHED, Finished
 from orbit.headless.batch_status import word_batch
+from orbit.headless.exchange_progress import CLOSED
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
@@ -100,7 +101,7 @@ class Joined:
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
     fake = Joined(FakeConnection({Hello: greeting}))
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
-    monkeypatch.setattr("orbit.cli.batch.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 

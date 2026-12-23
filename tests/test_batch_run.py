@@ -1,14 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
-from orbit.headless.batch_progress import (
-    CLOSED,
-    HELLO_ID,
-    START_ID,
-    Failed,
-    Finished,
-    Started,
-)
+from orbit.headless.batch_progress import HELLO_ID, START_ID, Finished, Started
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -16,6 +9,7 @@ from orbit.headless.batch_run import (
     start_and_follow,
     start_batch,
 )
+from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,

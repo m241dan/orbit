@@ -1,28 +1,21 @@
 import asyncio
-import os
-from collections.abc import Awaitable
 from pathlib import Path
-from typing import Annotated, NoReturn, Protocol
+from typing import Annotated
 
 import typer
 
 from orbit import __version__
-from orbit.agent.api import resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import resolve_workspace
-from orbit.cli.joining import joined_client, joining_for
+from orbit.cli.joined import close_after, fail, follow_detaching, join
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.cli.overview import find_running_orbit
-from orbit.headless.batch_progress import Failed
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.habitat_progress import (
     CONFIRMED,
     DETACHED,
-    ExitCode,
     exit_code,
     word_habitats,
 )
 from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
-from orbit.headless.overview_run import Connection
-from orbit.protocol import Link
 
 NEEDS_SERVE = "orbit habitat needs a running orbit serve; start one with orbit serve."
 CLIENT = f"orbit-habitat {__version__}"
@@ -56,10 +49,6 @@ ConfirmWorkspaceArgument = Annotated[
 ]
 
 
-class _Joined(Connection, Link, Protocol):
-    async def close(self) -> None: ...
-
-
 def show_status(
     ctx: typer.Context,
     workspace: StatusWorkspaceArgument = None,
@@ -78,10 +67,10 @@ def show_status(
     asked, or it serves no workspace WORKSPACE.
     """
     name = None if workspace is None else _name_workspace(workspace)
-    client = _join(ctx, state, config_dir)
-    habitats = asyncio.run(_close_after(client, read_habitats(client, client, CLIENT, name)))
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
+    habitats = asyncio.run(close_after(client, read_habitats(client, client, CLIENT, name)))
     if isinstance(habitats, Failed):
-        _fail(habitats.message)
+        fail(habitats.message)
     for line in word_habitats(habitats, None):
         typer.echo(line)
 
@@ -102,15 +91,11 @@ def build(
     following, and 130 when Ctrl+C stops following; the build carries on.
     """
     name = _name_workspace(workspace or ".")
-    client = _join(ctx, state, config_dir)
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
     building = build_habitat(client, client, CLIENT, name, typer.echo)
-    try:
-        outcome = asyncio.run(_close_after(client, building))
-    except KeyboardInterrupt:
-        typer.echo(DETACHED)
-        raise typer.Exit(ExitCode.INTERRUPTED) from None
+    outcome = follow_detaching(client, building, DETACHED)
     if isinstance(outcome, Failed):
-        _fail(outcome.message)
+        fail(outcome.message)
     raise typer.Exit(exit_code(outcome))
 
 
@@ -130,35 +115,15 @@ def confirm(
     the confirmation, saying why, as when no change awaits or it changed meanwhile.
     """
     name = _name_workspace(workspace or ".")
-    client = _join(ctx, state, config_dir)
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
     outcome = asyncio.run(
-        _close_after(client, confirm_habitat(client, client, CLIENT, name, typer.echo))
+        close_after(client, confirm_habitat(client, client, CLIENT, name, typer.echo))
     )
     if isinstance(outcome, Failed):
-        _fail(outcome.message)
+        fail(outcome.message)
     typer.echo(CONFIRMED)
 
 
 def _name_workspace(workspace: str) -> str:
     path = Path(workspace)
     return str(resolve_workspace(path)) if path.expanduser().is_dir() else workspace
-
-
-def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:
-    user_config = resolve_config_dir(config_dir, os.environ)
-    found = find_running_orbit(resolve_state_dir(state, os.environ), user_config)
-    if found is None:
-        _fail(NEEDS_SERVE)
-    return joined_client(found.url, joining_for(ctx, found.files, user_config, None))
-
-
-async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
-    try:
-        return await asking
-    finally:
-        await client.close()
-
-
-def _fail(message: str) -> NoReturn:
-    typer.echo(message, err=True)
-    raise typer.Exit(1)

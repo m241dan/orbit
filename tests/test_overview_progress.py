@@ -1,5 +1,6 @@
 import pytest
 
+from orbit.headless.exchange_progress import Failed, word_link_failure
 from orbit.headless.overview_progress import (
     CLOSED,
     NO_OPEN_SESSION,
@@ -10,7 +11,6 @@ from orbit.headless.overview_progress import (
     UNLANDED,
     WAITING_TO_LAND,
     ExitCode,
-    Failed,
     Interrupt,
     Interrupted,
     Landed,
@@ -24,7 +24,6 @@ from orbit.headless.overview_progress import (
     exit_code,
     name_command,
     take,
-    word_link_failure,
     word_outcome,
     word_pause,
 )

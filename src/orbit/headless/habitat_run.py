@@ -1,8 +1,9 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
+from functools import partial
 
-from orbit.execution.cancelling import stop_all
-from orbit.headless.batch_progress import Failed, Item, pick_item
+from orbit.headless.exchange import Connection, exchange, wait_for
+from orbit.headless.exchange_progress import Failed, Item, pick_catalog, pick_item
 from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
@@ -15,33 +16,29 @@ from orbit.headless.habitat_progress import (
     find_viewed_session,
     follow_build,
     make_confirmation,
-    pick_catalog,
     pick_confirmation,
     pick_snapshot,
     word_confirming,
 )
-from orbit.headless.overview_run import Connection, pump_events
 from orbit.protocol import (
-    PROTOCOL_VERSION,
     Attach,
     BuildHabitat,
     Command,
     CommandEnvelope,
-    Event,
-    Hello,
     Link,
-    NotConnected,
     WorkspaceEntry,
 )
 
 type Say = Callable[[str], None]
+
+_pick_greeting = partial(pick_catalog, hello_id=HELLO_ID)
 
 
 async def read_habitats(
     connection: Connection, link: Link | None, client: str, name: str | None
 ) -> tuple[WorkspaceHabitat, ...] | Failed:
     async def ask(items: asyncio.Queue[Item]) -> tuple[WorkspaceHabitat, ...] | Failed:
-        catalog = await _wait_for(items, pick_catalog)
+        catalog = await wait_for(items, _pick_greeting)
         if isinstance(catalog, Failed):
             return catalog
         named = find_named_workspaces(catalog.workspaces, name)
@@ -49,7 +46,7 @@ async def read_habitats(
             return named
         return await _read_each(connection, items, named)
 
-    return await _exchange(connection, link, client, ask)
+    return await exchange(connection, link, client, HELLO_ID, ask)
 
 
 async def _read_each(
@@ -71,7 +68,7 @@ async def _read_one(
     if session is None:
         return WorkspaceHabitat(entry, None)
     await _send(connection, ATTACH_ID, Attach(workspace=entry.id, session=session))
-    snapshot = await _wait_for(items, pick_snapshot)
+    snapshot = await wait_for(items, pick_snapshot)
     if isinstance(snapshot, Failed):
         return snapshot
     return WorkspaceHabitat(entry, snapshot.habitat)
@@ -88,7 +85,7 @@ async def build_habitat(
         await _send(connection, BUILD_ID, BuildHabitat(workspace_id=workspace_id))
         return await _follow(items, workspace_id, say)
 
-    return await _exchange(connection, link, client, ask)
+    return await exchange(connection, link, client, HELLO_ID, ask)
 
 
 async def confirm_habitat(
@@ -102,15 +99,15 @@ async def confirm_habitat(
         for line in () if awaiting is None else word_confirming(awaiting):
             say(line)
         await _send(connection, CONFIRM_ID, make_confirmation(viewed.entry.id, awaiting))
-        return await _wait_for(items, pick_confirmation)
+        return await wait_for(items, pick_confirmation)
 
-    return await _exchange(connection, link, client, ask)
+    return await exchange(connection, link, client, HELLO_ID, ask)
 
 
 async def _read_named(
     connection: Connection, items: asyncio.Queue[Item], name: str
 ) -> WorkspaceHabitat | Failed:
-    catalog = await _wait_for(items, pick_catalog)
+    catalog = await wait_for(items, _pick_greeting)
     if isinstance(catalog, Failed):
         return catalog
     named = find_named_workspaces(catalog.workspaces, name)
@@ -134,32 +131,3 @@ async def _follow(items: asyncio.Queue[Item], workspace_id: str, say: Say) -> Bu
 
 async def _send(connection: Connection, command_id: str, command: Command) -> None:
     await connection.send(CommandEnvelope(command_id=command_id, payload=command))
-
-
-async def _exchange[T](
-    connection: Connection,
-    link: Link | None,
-    client: str,
-    ask: Callable[[asyncio.Queue[Item]], Awaitable[T | Failed]],
-) -> T | Failed:
-    items: asyncio.Queue[Item] = asyncio.Queue()
-    if link is not None:
-        link.watch(items.put_nowait)
-    pump = asyncio.create_task(pump_events(connection, items.put_nowait))
-    hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
-    try:
-        await _send(connection, HELLO_ID, hello)
-        return await ask(items)
-    except NotConnected as exc:
-        return Failed(str(exc))
-    finally:
-        await stop_all((pump,))
-
-
-async def _wait_for[T](
-    items: asyncio.Queue[Item], pick: Callable[[Event], T | Failed | None]
-) -> T | Failed:
-    while True:
-        picked = pick_item(await items.get(), pick)
-        if picked is not None:
-            return picked

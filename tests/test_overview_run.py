@@ -1,10 +1,10 @@
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.overview_progress import (
     CLOSED,
     ExitCode,
-    Failed,
     Interrupted,
     Landed,
     Written,

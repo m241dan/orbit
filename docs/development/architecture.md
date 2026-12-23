@@ -128,6 +128,16 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   build's events, and its confirmation rules (`make_confirmation`, `pick_confirmation`,
   `word_confirming`); and `habitat_run` is Application, reading the habitats, building one and
   confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
+  `orbit batch` and `orbit habitat` share one exchange with a running orbit serve: `exchange` is
+  Application, holding the `Connection` port and `pump_events`, which `overview_run` uses too,
+  and `exchange` and `wait_for`, which greet with the command's own `Hello` id, feed its events
+  and link changes to the workflow, turn a lost link into `Failed` and stop the pump however it
+  ends; `exchange_progress` is Domain, what those make of the catalog (`pick_catalog`, given the
+  hello id), a refusal, the link failing or the events ending, with the one `Failed` that
+  `overview_progress` uses too, and the interrupted exit code 130. On the CLI's side,
+  `orbit.cli.joined` joins the running serve (`join`, saying the command's own `NEEDS_SERVE`),
+  closes the client after (`close_after`), fails with status 1 (`fail`) and detaches on Ctrl+C
+  with status 130 (`follow_detaching`), for `orbit batch` and `orbit habitat` alike.
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
   plugs the external adapters into a `WorkspaceHost` and builds a `ControlPlane` around it.
   `orbit serve` hands the `ControlPlane` to `ControlPlaneServer`, on the main thread's event

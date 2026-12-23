@@ -3,9 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from enum import IntEnum
 
-from orbit.headless.batch_progress import Failed, pick_refusal
+from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed, pick_refusal
 from orbit.protocol import (
-    Catalog,
     CommandAccepted,
     ConfirmHabitat,
     Event,
@@ -41,7 +40,7 @@ CONFIRMED = "Confirmed; the habitat's build has started."
 class ExitCode(IntEnum):
     PROVEN = 0
     FAILED = 1
-    INTERRUPTED = 130
+    INTERRUPTED = INTERRUPTED_EXIT
 
 
 @dataclass(frozen=True)
@@ -72,12 +71,6 @@ class Followed:
 class WorkspaceHabitat:
     entry: WorkspaceEntry
     habitat: HabitatChanged | None
-
-
-def pick_catalog(event: Event) -> Catalog | Failed | None:
-    if isinstance(event, Catalog):
-        return event
-    return pick_refusal(event, HELLO_ID)
 
 
 def pick_snapshot(event: Event) -> Snapshot | Failed | None:

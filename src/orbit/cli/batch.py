@@ -2,7 +2,7 @@ import asyncio
 import os
 from collections.abc import Awaitable, Mapping
 from pathlib import Path
-from typing import Annotated, NoReturn, Protocol
+from typing import Annotated, NoReturn
 
 import typer
 
@@ -13,14 +13,11 @@ from orbit.agent.api import (
     drop_repeats,
     list_named_paths,
     read_path_facts,
-    resolve_config_dir,
-    resolve_state_dir,
 )
 from orbit.cli.errors import exit_on
-from orbit.cli.joining import joined_client, joining_for
+from orbit.cli.joined import Joined, close_after, fail, follow_detaching, join
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.cli.overview import find_running_orbit
-from orbit.headless.batch_progress import DETACHED, Failed, Finished, word_accepted
+from orbit.headless.batch_progress import DETACHED, Finished, word_accepted
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -37,8 +34,8 @@ from orbit.headless.batch_status import (
     word_stopped,
     word_unknown_batch,
 )
-from orbit.headless.overview_run import Connection
-from orbit.protocol import BatchStopMode, DeleteBatch, Link, ResumeBatch, StopBatch
+from orbit.headless.exchange_progress import Failed
+from orbit.protocol import BatchStopMode, DeleteBatch, ResumeBatch, StopBatch
 from orbit.protocol.batches import (
     BatchFileError,
     BatchProblem,
@@ -131,10 +128,6 @@ FollowOption = Annotated[
 ]
 
 
-class _Joined(Connection, Link, Protocol):
-    async def close(self) -> None: ...
-
-
 def check(file: BatchFileArgument) -> None:
     """Check the batch file FILE and its repository list on this machine.
 
@@ -170,12 +163,12 @@ def start(
     isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
-    client = _join(ctx, state, config_dir)
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
     if follow:
         _follow(client, start_and_follow(client, client, CLIENT, spec, typer.echo))
-    outcome = asyncio.run(_close_after(client, start_batch(client, client, CLIENT, spec)))
+    outcome = asyncio.run(close_after(client, start_batch(client, client, CLIENT, spec)))
     if isinstance(outcome, Failed):
-        _fail(outcome.message)
+        fail(outcome.message)
     typer.echo(word_accepted(spec, outcome))
 
 
@@ -199,16 +192,16 @@ def status(
     """
     if follow:
         _follow_status(ctx, name, state, config_dir)
-    client = _join(ctx, state, config_dir)
-    batches = asyncio.run(_close_after(client, read_batches(client, client, CLIENT)))
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
+    batches = asyncio.run(close_after(client, read_batches(client, client, CLIENT)))
     if isinstance(batches, Failed):
-        _fail(batches.message)
+        fail(batches.message)
     if name is None:
         lines = word_batches(batches)
     else:
         batch = find_batch(batches, name)
         if batch is None:
-            _fail(word_unknown_batch(name))
+            fail(word_unknown_batch(name))
         lines = word_batch_detail(batch)
     for line in lines:
         typer.echo(line)
@@ -277,10 +270,10 @@ def _change(
     config_dir: Path | None,
     command: StopBatch | ResumeBatch | DeleteBatch,
 ) -> None:
-    client = _join(ctx, state, config_dir)
-    outcome = asyncio.run(_close_after(client, change_batch(client, client, CLIENT, command)))
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
+    outcome = asyncio.run(close_after(client, change_batch(client, client, CLIENT, command)))
     if isinstance(outcome, Failed):
-        _fail(outcome.message)
+        fail(outcome.message)
 
 
 def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
@@ -293,45 +286,21 @@ def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
     return spec, facts
 
 
-def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:
-    user_config = resolve_config_dir(config_dir, os.environ)
-    found = find_running_orbit(resolve_state_dir(state, os.environ), user_config)
-    if found is None:
-        _fail(NEEDS_SERVE)
-    return joined_client(found.url, joining_for(ctx, found.files, user_config, None))
-
-
 def _follow_status(
     ctx: typer.Context, name: str | None, state: Path | None, config_dir: Path | None
 ) -> NoReturn:
     if name is None:
         typer.echo(FOLLOW_NEEDS_NAME, err=True)
         raise typer.Exit(2)
-    client = _join(ctx, state, config_dir)
+    client = join(ctx, state, config_dir, NEEDS_SERVE)
     _follow(client, read_and_follow(client, client, CLIENT, name, typer.echo))
 
 
-def _follow(client: _Joined, following: Awaitable[Finished | Failed]) -> NoReturn:
-    try:
-        outcome = asyncio.run(_close_after(client, following))
-    except KeyboardInterrupt:
-        typer.echo(DETACHED)
-        raise typer.Exit(130) from None
+def _follow(client: Joined, following: Awaitable[Finished | Failed]) -> NoReturn:
+    outcome = follow_detaching(client, following, DETACHED)
     if isinstance(outcome, Failed):
-        _fail(outcome.message)
+        fail(outcome.message)
     raise typer.Exit(0)
-
-
-async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
-    try:
-        return await asking
-    finally:
-        await client.close()
-
-
-def _fail(message: str) -> NoReturn:
-    typer.echo(message, err=True)
-    raise typer.Exit(1)
 
 
 def _read_spec(file: Path) -> BatchSpec:

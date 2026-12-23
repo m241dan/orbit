@@ -1809,6 +1809,7 @@ PLAIN_DOCSTRING_MODULES = (
     SOURCE / "protocol" / "batches.py",
     SOURCE / "headless" / "batch_status.py",
     SOURCE / "headless" / "batch_progress.py",
+    SOURCE / "headless" / "exchange_progress.py",
 )
 UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who|That)\b")
 GERUND_OPENING = re.compile(r"[A-Z][a-z]*[aeiouy][a-z]*ing\b")

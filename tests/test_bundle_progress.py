@@ -16,9 +16,9 @@ from orbit.headless.bundle_progress import (
     start_bootstrap,
     take_bundle_event,
 )
+from orbit.headless.exchange_progress import Failed
 from orbit.headless.overview_progress import (
     ExitCode,
-    Failed,
     Interrupt,
     Interrupted,
     Overview,

@@ -12,7 +12,7 @@ from typer.testing import CliRunner, Result
 from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.habitat import NEEDS_SERVE
-from orbit.headless.batch_progress import CLOSED
+from orbit.headless.exchange_progress import CLOSED
 from orbit.headless.habitat_progress import CONFIRMED, DETACHED, Proven
 from orbit.protocol import (
     INVALID,
@@ -90,7 +90,7 @@ class Joined:
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
     fake = Joined(FakeConnection({Attach: viewing_habitat(PROVEN)}))
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
-    monkeypatch.setattr("orbit.cli.habitat.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.joined.joined_client", fake.joined_client)
     RunFile(state).write(URL, os.getpid(), None)
     return fake
 

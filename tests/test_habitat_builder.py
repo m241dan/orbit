@@ -32,7 +32,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.execution.sleeping import Sleep
-from orbit.headless.batch_progress import CLOSED, Failed
+from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.headless.habitat_progress import Broken, BuildOutcome, follow_build
 from orbit.headless.habitat_run import build_habitat
 from orbit.protocol import ErrorOccurred, Event, HabitatProgress, HabitatState

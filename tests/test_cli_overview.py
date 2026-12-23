@@ -17,8 +17,9 @@ from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, _InProcess, _MakeBackend, run_in_process
 from orbit.client import TokenRejected, messages
 from orbit.headless.bundle_progress import Bundling
+from orbit.headless.exchange import Connection
 from orbit.headless.overview_progress import Outcome, Written
-from orbit.headless.overview_run import Connection, OverviewRun
+from orbit.headless.overview_run import OverviewRun
 from orbit.protocol import (
     OVERVIEW_WRITER,
     AgentStarted,

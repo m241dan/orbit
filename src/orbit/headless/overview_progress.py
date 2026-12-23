@@ -15,6 +15,7 @@ from orbit.headless.bundle_progress import (
     start_bootstrap,
     take_bundle_event,
 )
+from orbit.headless.exchange_progress import INTERRUPTED_EXIT, Failed, word_link_failure
 from orbit.headless.task_landing import (
     Holding,
     InPlace,
@@ -48,29 +49,23 @@ from orbit.protocol import (
     Command,
     CommandAccepted,
     CommandRefused,
-    Connected,
     Disposition,
-    Ended,
     Event,
     EventEnvelope,
     FireTrigger,
-    HandshakeFailed,
     Hello,
     LinkState,
     PauseReason,
-    Reconnecting,
     RemoveTask,
     RunningAgent,
     RunTasks,
     SessionStateChanged,
     Snapshot,
-    Stopped,
     TaskChanged,
     TaskMerged,
     TasksChanged,
     TaskState,
     TaskStatus,
-    TokenRefused,
     WorkspaceEntry,
 )
 from orbit.protocol.habitats import word_habitat_pause
@@ -98,11 +93,6 @@ class Written:
     pass
 
 
-@dataclass(frozen=True)
-class Failed:
-    message: str
-
-
 Leftover = Literal["kept", "removed", "waiting", "bundle"]
 
 
@@ -118,7 +108,7 @@ type Outcome = Landed | Written | Failed | Interrupted
 class ExitCode(IntEnum):
     DONE = 0
     FAILED = 1
-    INTERRUPTED = 130
+    INTERRUPTED = INTERRUPTED_EXIT
 
 
 @dataclass(frozen=True)
@@ -271,19 +261,6 @@ def take(state: Overview, item: Item) -> Next:
             return _take_event(state, event)
         case _:
             return _take_link(state, item)
-
-
-def word_link_failure(link: LinkState) -> str | None:
-    match link:
-        case Connected() | Reconnecting() | Stopped():
-            return None
-        case TokenRefused(message=message) | HandshakeFailed(message=message):
-            return message
-        case Ended(url=url, reason=reason):
-            because = f": {reason}." if reason else "."
-            return f"The connection to orbit at {url} ended{because}"
-        case _:
-            assert_never(link)
 
 
 def _take_link(state: Overview, link: LinkState) -> Next:
