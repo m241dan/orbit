@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- Plan [Web feature removals](plans/00092-refactor-web-feature-removals.md): the Flow view's 3D drawings with the three dependency, the browser's copy of the batch-file validation, and moving between panes with its selected-pane outline are removed from the web app, task by task; the rest of the app behaves as before.
 - The `bench` set has a baseline to compare with ([Check sets](verification/check-sets.md)): each check set gets a directory of its own that outlasts its runs, `/work/.orbit-kept`, from the new `Checkouts.keep_directory`, and `tools/benchmarks.sh` saves the first run's timings there and fails a later mean more than 10% slower. Every earlier run failed for want of a baseline, as its checkout was deleted.
 - A habitat proven again after a task's first ask reruns the task even on the same slice, as after a second ([Habitat needs](habitats/needs.md)), so `orbit habitat build` counts as trying again once the builder gave up.
 - A batch carries on by itself after a restart or a pause ([Auto depth](planning/auto-depth.md), [Running batches](batches/running-batches.md)): any run the work lane starts releases the held goal, not only `RunTasks`, and so does `finish_goal`; a Claude agent that can't reach orbit's MCP server as it starts is started again twice before its turn fails ([Claude Code](runtimes/claude.md)); and a repository `stuck` because its run stopped short shows `running` while its session works.
