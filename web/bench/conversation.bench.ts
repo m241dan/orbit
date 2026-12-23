@@ -217,7 +217,7 @@ describe(`a live event on an app viewing a conversation at its cap, headed by ${
   });
 });
 
-describe(`a live event on a conversation filledWithPromptsAlone with ${ENTRIES} entries, held at its cap`, () => {
+describe(`a live event on a conversation filled with ${ENTRIES} entries, held at its cap`, () => {
   test("a tool call starting, then finishing", async ({ bench }) => {
     await bench("tool call", () => {
       follow(follow(turning, asPayload(called("k1"))), asPayload(output("k1")));
