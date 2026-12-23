@@ -20,7 +20,7 @@ doesn't run again."""
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
 from typing import Literal, Protocol
@@ -149,6 +149,24 @@ DEFAULT_LANDING_PARTS = LandingParts()
 """Landings waiting for real and tracing nothing."""
 
 
+type Note = Literal["unnoted", "noted"]
+"""Whether a side of a pair was noted parked while its check and landing read notes."""
+
+type Hold = Literal["unheld", "held"]
+"""Whether a pair's landing was refused for a halt or a hold on merges, which its lane tells
+the pair again that its work is parked once they lift, rather than for a reason a fix mends."""
+
+
+@dataclass(frozen=True)
+class PairJob:
+    """A pair's check and landing while it reads notes: its ``note``, whether a side was noted
+    parked since the check last started, and its ``hold``, whether its landing was refused for
+    a halt or a hold since then."""
+
+    note: Note = "unnoted"
+    hold: Hold = "unheld"
+
+
 def _ignore_end(pair_id: str, ended: None) -> None:
     """Hear nothing of a pair's check and landing ending: each tells its own ends."""
 
@@ -181,9 +199,7 @@ class PairLandings:
         self._jobs: KeyedJobs[str, None] = KeyedJobs(_ignore_end)
         self._moving = asyncio.Lock()
         self._landed: dict[str, frozenset[TaskRef]] = {}
-        self._reading: set[str] = set()
-        self._noted: set[str] = set()
-        self._held: set[str] = set()
+        self._reading: dict[str, PairJob] = {}
 
     @property
     def moving(self) -> asyncio.Lock:
@@ -192,9 +208,10 @@ class PairLandings:
         return self._moving
 
     def forget(self, pair_id: str) -> None:
-        """Forget which sides of the pair ``pair_id`` landed, as it's over. Called with
-        :attr:`moving` held."""
+        """Forget which sides of the pair ``pair_id`` landed and what its check and landing
+        read, as it's over. Called with :attr:`moving` held."""
         self._landed.pop(pair_id, None)
+        self._reading.pop(pair_id, None)
 
     async def note_parked(self, task: TaskRef) -> None:
         """Start the integration check of the pair ``task`` is a side of, the pair integrating,
@@ -203,8 +220,9 @@ class PairLandings:
             pair = await self._store.find_pair_of_task(task)
             if pair is None:
                 return
-            if pair.id in self._reading:
-                self._noted.add(pair.id)
+            job = self._reading.get(pair.id)
+            if job is not None:
+                self._reading[pair.id] = replace(job, note="noted")
                 return
             integrating = await self._integrate(pair)
             if integrating is not None:
@@ -218,7 +236,7 @@ class PairLandings:
             if not self._jobs.start(pair.id, work):
                 self._jobs.cancel(pair.id)
                 self._jobs.start(pair.id, work)
-        self._reading.add(pair.id)
+        self._reading[pair.id] = PairJob()
 
     async def _integrate(self, pair: TaskPair) -> TaskPair | None:
         """``pair`` integrating, kept and told to both sides, once both its sides' work is
@@ -299,7 +317,7 @@ class PairLandings:
             with span_block(span):
                 await self._check_and_land(pair)
         finally:
-            self._reading.discard(pair.id)
+            self._reading.pop(pair.id, None)
 
     async def _check_and_land(self, pair: TaskPair, retries: int = 0) -> None:
         """Run ``pair``'s integration check, then land its sides, or give them fixes if it
@@ -309,8 +327,8 @@ class PairLandings:
         ``retries`` times since the pair last integrated from a park. A landing refused for a
         halt or a hold while a side was noted parked meanwhile, as its lane does once they
         lift, checks and lands again, as :meth:`_land_again` says."""
-        self._noted.discard(pair.id)
-        self._held.discard(pair.id)
+        async with self._moving:
+            self._reading[pair.id] = PairJob()
         try:
             await self._check_then_land(pair)
         except (TreeFailed, StoreFailed) as error:
@@ -368,17 +386,16 @@ class PairLandings:
         async with self._moving:
             integrating = await self._integrate_noted(pair)
             if integrating is None:
-                self._reading.discard(pair.id)
+                self._reading.pop(pair.id, None)
             return integrating
 
     async def _integrate_noted(self, pair: TaskPair) -> TaskPair | None:
         """``pair`` integrating again, as :meth:`_integrate_again` says, its notes taken; none
         if it wasn't refused for a halt or a hold and noted parked. Called with :attr:`moving`
         held."""
-        if pair.id not in self._held or pair.id not in self._noted:
+        if self._reading.get(pair.id) != PairJob(note="noted", hold="held"):
             return None
-        self._held.discard(pair.id)
-        self._noted.discard(pair.id)
+        self._reading[pair.id] = PairJob()
         return await self._integrate(await self._load_kept(pair))
 
     async def _recover(
@@ -510,9 +527,15 @@ class PairLandings:
         if await self._move(pair, "working") is None:
             return
         if not is_mended_by_fix(reason):
-            self._held.add(pair.id)
+            await self._mark_held(pair)
         await self._publish(pair, Notice(message=word_landing_failed(ref.workspace_id, reason)))
         await self._queue_landing_fix(ref, reason)
+
+    async def _mark_held(self, pair: TaskPair) -> None:
+        """Remember that ``pair``'s landing was refused for a halt or a hold, while its check
+        and landing still read notes."""
+        async with self._moving:
+            self._reading[pair.id] = replace(self._reading.get(pair.id, PairJob()), hold="held")
 
     async def _queue_landing_fix(self, ref: TaskRef, reason: str) -> None:
         """Give the side ``ref`` a fix worded with ``reason``, if its work is still parked and

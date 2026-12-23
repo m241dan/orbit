@@ -415,7 +415,9 @@ or, for work that no longer applies on the base, `The paired work no longer appl
 the base, so it stays parked under its ref.` If the provider didn't land, the consumer stays
 parked; once the provider has landed it stays landed, as landings in two repositories aren't
 atomic, and the next check after the consumer parks again lands only the consumer.
-`PairLandings` remembers each pair's landed sides by its id only until the pair is over
+`PairLandings` remembers each pair's landed sides, and what its running check and landing
+were told (a `PairJob`: whether a side was noted parked meanwhile, and whether its landing was
+refused for a hold or a halt), by its id only until the pair is over
 (`is_pair_over`: `landed`, `given_up` or `escalated`), as its check and landing save it so, are
 refused a move because it is, or find it so as it would integrate, or a contract revision
 escalates it (`TaskPairs.revise` calls `PairLandings.forget` as it saves the pair escalated, its

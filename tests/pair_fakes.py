@@ -210,6 +210,12 @@ def has_landed_sides(landings: PairLandings, pair_id: str) -> bool:
     return pair_id in landings._landed
 
 
+def remembers_pair(landings: PairLandings, pair_id: str) -> bool:
+    """Whether ``landings`` keeps anything of the pair ``pair_id``: its landed sides or its
+    check and landing's notes and holds."""
+    return pair_id in landings._landed or pair_id in landings._reading
+
+
 def failing_storage() -> StorageFailed:
     """The error a store whose disk is full raises."""
     return StorageFailed(

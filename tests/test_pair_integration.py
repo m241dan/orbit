@@ -122,6 +122,7 @@ from tests.pair_fakes import (
     failing_storage,
     habitat_of,
     has_landed_sides,
+    remembers_pair,
 )
 from tests.pair_pods import GatedProbes, answering, is_probe, no_wait
 from tests.telemetry_helpers import Traced
@@ -658,6 +659,21 @@ async def test_a_pair_escalated_while_working_after_its_provider_landed_forgets_
 
     assert landed.state == "escalated"
     assert not has_landed_sides(landed.landings, PAIR.id)
+    await landed.landings.close()
+
+
+async def test_a_pair_refused_landing_for_a_hold_then_escalated_keeps_nothing_of_it() -> None:
+    landed = await landings_of()
+    landed.client.reasons = [LANDING_HELD]
+    await landed.park()
+    await landed.store.save_pair(replace(PAIR, state="escalated"))
+
+    await landed.landings.note_parked(API)
+    await landed.landings.note_parked(CLIENT)
+
+    assert landed.state == "escalated"
+    assert (landed.api.landed, landed.client.landed) == (["1"], [])
+    assert not remembers_pair(landed.landings, PAIR.id)
     await landed.landings.close()
 
 
