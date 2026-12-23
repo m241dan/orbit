@@ -30,7 +30,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
-from orbit.agent.domain.trees import NotTaken
+from orbit.agent.domain.trees import GitFailed, NotTaken
 from orbit.agent.domain.verification import StepOutcome, VerificationStep, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
@@ -625,6 +625,20 @@ async def test_an_agent_that_stops_after_changing_files_is_verified_again() -> N
     events = await asyncio.wait_for(run(session), 5)
 
     assert steps.runs == ["Unit tests", "Unit tests"]
+    assert len(launcher.launches) == 1
+    assert [t.status for t in board(events)] == ["completed"]
+
+
+async def test_an_agent_that_stops_after_a_failure_is_verified_again_when_git_fails() -> None:
+    steps = Steps(False, True)
+    workspace = FakeWorkspace(*[GitFailed()] * 5)
+    session, _, launcher = session_for(
+        stops_after_a_fix_request, verification=verified(steps, workspace)
+    )
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert steps.runs == ["Unit tests", "Unit tests"]
+    assert VerificationSkipped(task_id="1", reason="unchanged") not in events
     assert len(launcher.launches) == 1
     assert [t.status for t in board(events)] == ["completed"]
 
