@@ -1,12 +1,3 @@
-"""Running a task through an agent: start it, answer its calls, verify its work, stop it.
-
-The agent is a separate process that reaches orbit through the :class:`AgentHost`. Its calls
-arrive at the :class:`~orbit.agent.application.desk.AgentDesk`, which passes each to the
-:class:`AgentRun` for that agent.
-Verification runs in the run's own task, not in a call's, so it carries on if the agent
-disconnects while waiting for the result.
-"""
-
 import asyncio
 from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass
@@ -132,14 +123,10 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["gave_up", "proposed", "habitat"]
-"""Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
 
 
 @dataclass(frozen=True)
 class _Claim:
-    """A claim that the task is done: the call waiting for orbit's verdict, its span, and its
-    ``ticket``, which pairs it with its start among those the stream reports."""
-
     answer: asyncio.Future[Reply]
     request: Span
     ticket: CompletionTicket
@@ -147,25 +134,18 @@ class _Claim:
 
 @dataclass(frozen=True)
 class _Proposed:
-    """A habitat proposed, its ``proposal``, and the call waiting for how orbit took it."""
-
     answer: asyncio.Future[Reply]
     proposal: HabitatProposal
 
 
 @dataclass(frozen=True)
 class _Checked:
-    """How a step the agent asked for came out, its ``outcome``, with the fingerprints of the
-    tree before and after it ran, ``tree_before`` and ``tree_after``."""
-
     outcome: StepOutcome
     tree_before: object
     tree_after: object
 
 
 def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> CheckRun:
-    """The run of ``step`` as ``image`` says, recorded in its environment, that came out as
-    ``checked``: passed only if it passed, so a step killed every time failed."""
     return CheckRun(
         step=step.name,
         command=step.command,
@@ -178,25 +158,19 @@ def _check_run(step: VerificationStep, checked: _Checked, image: StepImage) -> C
 
 @dataclass(frozen=True)
 class _Exit:
-    """The agent's process ended, as ``reason`` says."""
-
     reason: AgentExitReason
 
 
 def _answer(claim: asyncio.Future[Reply] | None, reply: Reply) -> None:
-    """Answer ``claim`` with ``reply``, unless there's no claim or it was answered already."""
     if claim is not None and not claim.done():
         claim.set_result(reply)
 
 
 def _cancel(claim: asyncio.Future[Reply] | None) -> None:
-    """Answer ``claim``, if it's still waiting, with the reply that the task was cancelled."""
     _answer(claim, Reply("The task was cancelled.", is_error=True))
 
 
 def _fail(claim: asyncio.Future[Reply] | None, exc: BaseException) -> None:
-    """Answer ``claim``, if it's still waiting, with why orbit stopped checking: it was
-    cancelled, or ``exc`` went wrong."""
     if isinstance(exc, asyncio.CancelledError):
         _cancel(claim)
     else:
@@ -204,14 +178,8 @@ def _fail(claim: asyncio.Future[Reply] | None, exc: BaseException) -> None:
 
 
 class AgentRun:
-    """One agent working on task ``task_id`` of ``tasks``, from launch until it exits.
-
-    Its check runs, fixes asked and giving up are recorded on the span current as it's made,
-    which the agent's calls, arriving from elsewhere, don't see as current. The agent's process
-    is traced under that span too, unless the run is told another. ``fixing``, for a fix task, is
-    what it fixes, if known, which picks the steps that verify it. Its steps, its
-    verification's and its agent's ``run_check`` calls, run as the verifier said they would as it
-    started, from the habitat's slice digest then, if habitats are on."""
+    """One agent working on a task, from launch until it exits; its check runs, fixes asked and
+    giving up are recorded on the span current as it's made."""
 
     def __init__(
         self,
@@ -279,12 +247,9 @@ class AgentRun:
 
     @property
     def proposal(self) -> HabitatProposal | None:
-        """The habitat the agent proposed, if it did, for orbit to build, prove and land."""
         return self._proposal
 
     def replace_prompt(self, prompt: str) -> None:
-        """Have the agent get ``prompt`` as its task in place of the one on the board, as a
-        review of commits gets the diff its stored prompt leaves out."""
         task = self._work.task.model_copy(update={"prompt": prompt})
         self._work = AgentTask(task, self._work.limits, self._work.end)
 
@@ -296,10 +261,6 @@ class AgentRun:
         *,
         place: RunPlace,
     ) -> Outcome:
-        """Launch the agent in ``root`` and see the task through; ``before`` is the tree's
-        state there beforehand, and ``within``, if given, the span the agent's process is traced
-        under. The agent runs in a container of its own, working in ``place``, as
-        :meth:`AgentDesk.enter_container` says."""
         self._place = place
         self._tree_at_start = before
         if within is not None:
@@ -324,16 +285,11 @@ class AgentRun:
         return self._make_outcome()
 
     def _hold_image(self) -> AbstractContextManager[None]:
-        """Hold the digest the run's steps start from, if they start from one, while the run
-        lasts, as each step starts a fresh container from it."""
         if self._verifier is None:
             return nullcontext()
         return self._verifier.images.hold_image(self._image)
 
     def _make_outcome(self) -> Outcome:
-        """How the task ended, as the agent's run left its work: its status, the failure to
-        hand a fresh agent, the agent's summaries, why it ended badly, and what it asked the
-        habitat for, if it did."""
         status, ending = task_ending(
             self._work.phase,
             self._always_killed or self._failure,
@@ -345,18 +301,14 @@ class AgentRun:
         return Outcome(status, self._failure, summaries, reason, detail, self._habitat_need)
 
     def _word_waiting(self) -> Ending | None:
-        """Why the task waits for the habitat, if the agent asked it for what it lacks; none
-        if it didn't."""
         return None if self._habitat_need is None else word_waiting_reason(self._habitat_need)
 
     async def _noting(self, event: Event) -> None:
-        """Publish ``event``, keeping the first error's message to say why the run ended."""
         if isinstance(event, ErrorOccurred) and self._first_error is None:
             self._first_error = event.message
         await self._desk.publish(event)
 
     async def _see_through(self, before: object) -> None:
-        """Launch the agent and serve it until the task is finished, then stop it."""
         stream = self._stream_task = await self._launch()
         try:
             await self._serve_in_time(before)
@@ -374,8 +326,6 @@ class AgentRun:
         return asyncio.create_task(self._stream())
 
     async def _serve_in_time(self, before: object) -> None:
-        """Serve the agent until it's done, its role's time runs out, or serving raises a
-        TimeoutError of its own."""
         minutes = self.role.timeout_minutes
         try:
             async with asyncio.timeout(self.role.timeout_seconds) as deadline:
@@ -391,13 +341,9 @@ class AgentRun:
         return await dispatch(name, self.role, tools, tool, arguments)
 
     def start_turn(self, container_id: str) -> None:
-        """Have check reuse scan the container ``container_id``, that of a turn starting in one
-        of its own, from now on: every process in it, its baseline taken afresh at the turn's
-        first tool call."""
         self._run_window.start_turn(self._desk.agents.container_scanner(container_id))
 
     async def _stream(self) -> None:
-        """Publish what the agent does until its process ends, then wake the run loop."""
         reason: AgentExitReason = "crashed"
         try:
             reason = await self._follow()
@@ -413,11 +359,8 @@ class AgentRun:
             self._inbox.put_nowait(_Exit(reason))
 
     async def _follow(self) -> AgentExitReason:
-        """Launch the agent's process and publish what it does, traced, each event under its
-        turn's span, or its process's outside a turn, each call to Orbit's tools marked as one,
-        until it ends; returns how it exited, unless that's by raising. It runs in a container
-        of its own: its turn's start is marked with it, check reuse scans it, and it's removed
-        once the process ends, however it ends."""
+        """Run the agent's process in a container of its own, removed once the process ends,
+        however it ends."""
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
@@ -431,8 +374,6 @@ class AgentRun:
     async def _follow_launched(
         self, launch: AgentLaunch, container: AgentContainer
     ) -> AgentExitReason:
-        """Run ``launch``'s agent, in ``container``, and publish what it does as
-        :meth:`_follow` says; returns how it exited, unless that's by raising."""
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._process_span) as process:
             async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
@@ -446,23 +387,16 @@ class AgentRun:
         return process.reason
 
     async def _count(self, usage: Usage) -> None:
-        """Add what one of the agent's turns cost to its task's total, saved with the task's next
-        change, unless the task was removed once it finished: its last turn's usage arrives
-        after it's completed."""
         await self._tasks.add_usage(self._task_id, usage, self._uncounted)
 
     async def _uncounted(self, error: Refused) -> None:
-        """Act on a turn's usage the board refused for a removed task: what the session spent
-        still changed."""
         await self._tasks.changed_elsewhere()
 
     async def _await_exit(self, stream: asyncio.Task[None]) -> None:
-        """Give a finished agent ``exit_grace`` seconds to exit on its own."""
         with suppress(TimeoutError):
             await asyncio.wait_for(asyncio.shield(stream), self._desk.agents.exit_grace)
 
     async def _serve(self, before: object) -> None:
-        """Handle claims until the work is finished or the agent has gone."""
         while self._work.phase not in FINISHED:
             item = await self._inbox.get()
             if isinstance(item, _Exit):
@@ -474,13 +408,9 @@ class AgentRun:
                 await self._take_proposal(item)
 
     async def _end_checks(self) -> None:
-        """Stop the checks the agent's calls are still running: once the run is over, its tree
-        is the next task's."""
         await stop_all(self._checks_in_flight)
 
     def _drain(self) -> None:
-        """Answer the calls left in the inbox once the run loop has stopped taking them, a
-        proposal left untaken dropped so the run ends as it would have without it."""
         while not self._inbox.empty():
             item = self._inbox.get_nowait()
             if isinstance(item, _Claim | _Proposed):
@@ -490,10 +420,6 @@ class AgentRun:
                 self._proposal = None
 
     async def _exited(self, before: object, reason: AgentExitReason) -> None:
-        """Act on the agent's process ending as ``reason`` says: verify its work if it was
-        working and didn't crash; a crash ends the task in error with the error kept, as does
-        stopping without the proposal it was to end with, and an agent that never fetched its
-        task fails it."""
         match self._work.exited(reason):
             case "verify":
                 await self._verify_exit(before)
@@ -508,8 +434,6 @@ class AgentRun:
                 assert_never(unexpected)
 
     async def _verify_exit(self, before: object) -> None:
-        """Verify the work of an agent that exited without claiming done, unless it stopped
-        after a failed verification without changing anything, which falls back."""
         if await self._unchanged_since_failure():
             assert self._verifier is not None and self._failure is not None
             await self._verifier.skip_unchanged(self._task_id)
@@ -518,15 +442,12 @@ class AgentRun:
             await self._verify(before, None)
 
     async def _unchanged_since_failure(self) -> bool:
-        """Whether the agent stopped after a failed verification without changing anything."""
         if self._tree_at_last_failure is None:
             return False
         assert self._verifier is not None
         return await self._verifier.fingerprint(self._root) == self._tree_at_last_failure
 
     async def _verify(self, before: object, claim: _Claim | None) -> None:
-        """Check the work, then answer ``claim``, if the agent made one, with the verdict; passes
-        may be reused only for a claim."""
         answer = None if claim is None else claim.answer
         try:
             reuse = await self._find_reuse(claim)
@@ -553,17 +474,12 @@ class AgentRun:
             )
 
     async def _find_reuse(self, claim: _Claim | None) -> Reuse | None:
-        """What the verification of ``claim`` may count passes from: none without a claim, or
-        when the verification won't check the work."""
         checks = self._verifier is not None and self.role.verify
         if claim is None or not checks:
             return None
         return await self._run_window.find_reuse(claim.ticket, find_environment(self._image))
 
     async def _failed(self, failure: Failure | Killed | MissingTool) -> str:
-        """The reply to verification failing as ``failure`` says: the task fails for a step
-        killed every time, waits for the habitat for a program a step lacked if the agent may
-        ask the habitat for it, or else asks for a fix."""
         match failure:
             case Killed():
                 return self._end_killed(failure)
@@ -575,7 +491,6 @@ class AgentRun:
                 return await self._ask_fix(failure)
 
     async def _ask_fix(self, failure: Failure) -> str:
-        """The reply asking for a fix of ``failure``, or falling back if no fix is left."""
         reply = self._work.failed(*failure, can_check=self.role.runs_checks)
         self._failure = failure
         if self._work.phase == "working":
@@ -586,26 +501,20 @@ class AgentRun:
         return reply
 
     def _end_lacking(self, missing: MissingTool) -> str:
-        """The task waits for the habitat to gain the program ``missing``'s step lacked, as if
-        the agent had asked for it with needs_habitat, in place of a fix."""
         self._habitat_need = make_tool_need(missing)
         self._span.event(SpanEventName.HABITAT_NEEDED)
         return self._work.wait_for_tool(word_tool_reply(missing))
 
     def _end_killed(self, killed: Killed) -> str:
-        """The task fails, as ``killed``'s step was killed every time it ran; no fix is asked
-        for, and none queued once it ends."""
         self._always_killed = killed
         self._failure = None
         return self._work.fail_killed(killed.step)
 
     def _retry(self, board: TaskBoard) -> None:
-        """Have the task running again on ``board``, on its next attempt."""
         board.set_attempt(self._task_id, self._work.attempt, self._work.limits.max_attempts)
         board.set_status(self._task_id, "running", self._tasks.now())
 
     def _visible_steps(self) -> tuple[VerificationStep, ...]:
-        """The steps this agent is told of and may run."""
         if self._verifier is None:
             return ()
         return visible_steps(self._verifier.task_checks, verify=self.role.verify)
@@ -648,8 +557,7 @@ class AgentRun:
         return await self._checked(step, ticket)
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
-        """The result of running ``step`` for the agent's call with ``ticket``, in a task the run
-        stops if it ends first, timed under the span of the agent's call, the current one."""
+        """The result of running ``step``, in a task the run stops if it ends first."""
         check = asyncio.create_task(self._run_one(step, current_span()))
         self._checks_in_flight.add(check)
         check.add_done_callback(self._checks_in_flight.discard)
@@ -670,14 +578,10 @@ class AgentRun:
         return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
 
     def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
-        """The error ``message`` for the ``run_check`` with ``ticket`` that won't run its step,
-        its entry retired from the check window so no later run of the step attaches to it."""
         self._run_window.retire(ticket)
         return Reply(message, is_error=True)
 
     async def _run_one(self, step: VerificationStep, request: Span) -> _Checked | None:
-        """How ``step`` came out, run in the call whose span is ``request``; none, without running
-        it, when the task's changes so far don't call for it."""
         assert self._verifier is not None
         async with self._step_lock:
             before = await self._verifier.fingerprint(self._root)
@@ -730,16 +634,14 @@ class AgentRun:
                 assert_never(unexpected)
 
     async def end_given_up(self, reason: str) -> bool:
-        """Give the task up for ``reason`` as orbit decides, not the agent, its work kept and
-        the agent stopped as its own ``give_up`` would; nothing once orbit is verifying its
-        work or it has finished. Returns whether it was given up."""
+        """Give the task up for ``reason``, its work kept, unless orbit is verifying its work or
+        it has finished; returns whether it was given up."""
         if not self._work.end_given_up():
             return False
         await self._end_given_up(reason, "")
         return True
 
     async def _end_given_up(self, reason: str, reply: str) -> Reply:
-        """The ``reply`` to a give_up orbit accepted for ``reason``, the task ended so."""
         self._give_up_reason = reason
         self._span.event(SpanEventName.TASK_GAVE_UP)
         await self._publish(
@@ -776,9 +678,8 @@ class AgentRun:
                 assert_never(unexpected)
 
     async def _hold_proposal(self, proposal: HabitatProposal, reply: str) -> Reply:
-        """The answer to an accepted ``proposal``, held on the run: ``reply`` where habitats
-        can't be built, else how orbit's taking it went. The proposal is seen through even if
-        the agent disconnects and the call is cancelled."""
+        """The answer to an accepted ``proposal``, which is seen through even if the agent
+        disconnects and the call is cancelled."""
         self._proposal = proposal
         if self._desk.take_proposal is None:
             self._inbox.put_nowait("proposed")
@@ -788,7 +689,6 @@ class AgentRun:
         return await asyncio.shield(answer)
 
     async def _take_proposal(self, proposed: _Proposed) -> None:
-        """Have orbit take ``proposed``'s habitat, then answer its call with how it went."""
         take = self._desk.take_proposal
         assert take is not None
         last = self._work.last_proposal
@@ -801,7 +701,6 @@ class AgentRun:
         _answer(proposed.answer, Reply(reply))
 
     def _settle_proposal(self, verdict: ProposalVerdict) -> str:
-        """The reply to a proposal that went as ``verdict`` says, its work moved on so."""
         match verdict:
             case ProposalLanded() | ProposalLandedUnsaved():
                 return self._work.land_proposal(verdict)

@@ -1,11 +1,3 @@
-"""A background check run, the workflow of the named sets' runs: shown as a ``checker`` agent from
-its start to its exit, its steps' progress shown as they run, its setup and then its steps run
-holding one check run's slot, and its end, cancelled, broken by git or finished, told as the
-agent's exit reason.
-
-What a run checks and how it reports what it found are its owner's; so is its wording.
-"""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -38,10 +30,8 @@ ROLE = "checker"
 
 @dataclass(frozen=True)
 class CheckRunSite:
-    """The means by which a run runs its steps: each through the runner ``runner`` builds, afresh
-    for each run inside its span, running a step the system killed again, its setup through the
-    one ``set_up`` builds, if given, else ``runner``'s; publishing with ``publish``; and holding
-    a check run's slot at ``seat`` from its setup to its last step."""
+    """The means by which a run runs its steps; ``runner`` and ``set_up`` build a runner afresh
+    for each run, inside its span."""
 
     runner: Callable[[], RunStep]
     publish: Publish
@@ -51,9 +41,6 @@ class CheckRunSite:
 
 @dataclass(frozen=True)
 class CheckWording:
-    """The words a run ends with: the ``cancelled`` notice, and the ``name`` its "couldn't run"
-    message gives it."""
-
     cancelled: str
     name: str
 
@@ -78,7 +65,6 @@ class CheckRun:
 
     @property
     def agent(self) -> RunningAgent | None:
-        """The run as a running agent, between publishing its start and its exit."""
         if not self._announced:
             return None
         return RunningAgent(agent_id=self._agent_id, role=ROLE, task_id=STARTUP_TASK)
@@ -89,8 +75,8 @@ class CheckRun:
         report: Callable[[R], Awaitable[None]],
         wording: CheckWording,
     ) -> None:
-        """Publish the run's start, show it, then ``check`` and ``report`` what it found, as
-        worded by ``wording``, publishing the run's exit however it ends."""
+        """Publish the run's start, then ``check`` and ``report`` what it found, publishing the
+        run's exit however it ends."""
         publish = self._site.publish
         await publish(AgentStarted(agent_id=self._agent_id, role=ROLE, task_id=STARTUP_TASK))
         self._announced = True
@@ -108,7 +94,6 @@ class CheckRun:
         report: Callable[[R], Awaitable[None]],
         wording: CheckWording,
     ) -> AgentExitReason:
-        """Run ``check`` and ``report`` what it found; returns how the run's agent exits."""
         publish = self._site.publish
         try:
             found = await check()
@@ -125,8 +110,8 @@ class CheckRun:
         return "finished"
 
     async def verify(self, root: str, setup: Setup | None) -> Failure | Killed | None:
-        """Set ``root`` up with ``setup``, if given, then run the steps there, holding a check
-        run's slot throughout; returns the first failure, or the step the system killed."""
+        """Set ``root`` up with ``setup``, if given, then run the steps there, holding a check run's
+        slot throughout."""
         site = self._site
         runner = self._add_retries(site.runner())
         async with site.seat.hold():
@@ -138,12 +123,9 @@ class CheckRun:
             return await first_failure(self._steps, runner, root, self._set_step)
 
     def _add_retries(self, run_step: RunStep) -> RunStep:
-        """The runner ``run_step`` becomes, running a step the system killed again, as
-        :func:`retry_kills` says."""
         return retry_kills(run_step, self._site.seat.alone, self._site.publish)
 
     async def _cancel_running(self) -> None:
-        """Mark the step running, if any, cancelled."""
         cancelled = self.progress.cancel_running()
         if cancelled != self.progress:
             self.progress = cancelled

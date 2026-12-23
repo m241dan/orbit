@@ -1,8 +1,3 @@
-"""The workflows of ``orbit certs``: making a CA and a server certificate, renewing the server
-certificate and issuing a client's, each setting the old files aside before it writes the new
-ones, key before certificate, so a failure partway leaves the old ones set aside whole; and
-listing them."""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,11 +24,6 @@ from orbit.agent.domain.client_bundle import bundle_url
 
 @dataclass(frozen=True)
 class Issued:
-    """Certificates were written: ``files``, each certificate before its key, after the old
-    ones were set aside in ``set_aside``, if there were any; the certificate issued, the
-    server's or the client's, holds ``names`` and has the fingerprint ``fingerprint``, and
-    replaced one with the fingerprint ``replaced``, if it replaced a client's."""
-
     files: tuple[Path, ...]
     set_aside: Path | None
     names: tuple[str, ...]
@@ -43,35 +33,29 @@ class Issued:
 
 @dataclass(frozen=True)
 class CaExists:
-    """There's a CA already, and it wasn't to be replaced."""
+    pass
 
 
 @dataclass(frozen=True)
 class NamesHeld:
-    """The server certificate holds every one of ``names`` already, so it's left as it is."""
-
     names: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class ClientExists:
-    """The client has a certificate already, and it wasn't to be replaced."""
+    pass
 
 
 @dataclass(frozen=True)
 class NoCertificates:
-    """There are no certificates to list."""
+    pass
 
 
 type ClientRefusal = ClientExists | UrlWithoutBundle | UrlNotWss | BundleExists[Path]
-"""Why a client's certificate isn't issued."""
 
 
 @dataclass(frozen=True)
 class InitRequest:
-    """A CA of the machine ``hostname`` and a server certificate for ``names``, valid for
-    ``days``, with ``key_type`` keys, replacing a CA there is if ``force``."""
-
     hostname: str
     names: Sequence[str]
     key_type: KeyType
@@ -81,9 +65,6 @@ class InitRequest:
 
 @dataclass(frozen=True)
 class ServerRequest:
-    """A server certificate for ``names``, and those it holds if ``keep``, valid for ``days``,
-    with a ``key_type`` key, that the CA signs with its key at ``ca_key``, if not its own."""
-
     names: Sequence[str]
     keep: bool
     key_type: KeyType
@@ -93,10 +74,6 @@ class ServerRequest:
 
 @dataclass(frozen=True)
 class ClientRequest:
-    """A certificate for the client ``name``, valid for ``days``, with a ``key_type`` key, that
-    the CA signs with its key at ``ca_key``, if not its own, replacing the client's and the
-    bundle if ``force``; bundled in ``bundle``, connecting to ``url``, if it's given."""
-
     name: str
     key_type: KeyType
     days: int
@@ -107,8 +84,6 @@ class ClientRequest:
 
 
 def init_certificates[P](files: CertificateFiles[P], request: InitRequest) -> Issued | CaExists:
-    """Write the CA and server certificate of ``request`` to ``files``, setting aside those
-    there are first; the refusal if there's a CA it isn't to replace."""
     if files.has_file(files.ca) and not request.force:
         return CaExists()
     ca = files.make_ca(request.hostname, request.key_type)
@@ -122,8 +97,6 @@ def init_certificates[P](files: CertificateFiles[P], request: InitRequest) -> Is
 
 
 def renew_server[P](files: CertificateFiles[P], request: ServerRequest) -> Issued | NamesHeld:
-    """Write the server certificate of ``request`` to ``files``, setting aside the one there is
-    first; the names it holds, when it's to keep them and holds every one asked for already."""
     given = tuple(request.names)
     chosen = merge_names(files.read_server_names(), given) if request.keep else given
     if chosen is None:
@@ -139,9 +112,6 @@ def renew_server[P](files: CertificateFiles[P], request: ServerRequest) -> Issue
 def issue_client_certificate[P](
     files: CertificateFiles[P], request: ClientRequest, read_port: ReadServerPort
 ) -> Issued | ClientRefusal:
-    """Write the client certificate of ``request`` to ``files``, setting aside the client's
-    there is first, and its bundle, connecting by default to the server's first name on the
-    port ``read_port`` reads; the refusal that says why not, if it's refused."""
     written = (files.client(request.name), files.client_key(request.name))
     replacing = files.has_file(written[0])
     if replacing and not request.force:
@@ -162,9 +132,6 @@ def issue_client_certificate[P](
 def list_certificate_lines[P](
     files: CertificateFiles[P], read_revoked: ReadRevokedPort, now: datetime
 ) -> tuple[str, ...] | NoCertificates:
-    """A line for each certificate in ``files`` at ``now``, marking a client's among those
-    ``read_revoked`` reads, which is read only when there are certificates; the refusal if
-    there are none."""
     listed = files.listed()
     if not listed:
         return NoCertificates()
@@ -173,8 +140,6 @@ def list_certificate_lines[P](
 
 @dataclass(frozen=True)
 class _Bundle:
-    """A client's bundle goes to ``path``, its remote connecting to ``url``."""
-
     path: Path
     url: str
 
@@ -182,9 +147,6 @@ class _Bundle:
 def _choose_target[P](
     files: CertificateFiles[P], request: ClientRequest, read_port: ReadServerPort
 ) -> _Bundle | NoBundle | UrlWithoutBundle | UrlNotWss | BundleExists[Path]:
-    """Where the bundle of ``request`` goes, with the URL its remote connects to, given or
-    by the first name of the server's certificate in ``files`` on the port ``read_port`` reads;
-    or why it can't be written."""
     bundle = request.bundle
     exists = bundle is not None and files.has_file(bundle)
     choice = choose_bundle_target(bundle, request.url, exists, request.force)
@@ -196,7 +158,5 @@ def _choose_target[P](
 
 
 def _set_aside[P](files: CertificateFiles[P], paths: Sequence[Path]) -> Path | None:
-    """The directory the ones of ``paths`` in ``files`` that exist are set aside in, if any
-    do."""
     there = [path for path in paths if files.has_file(path)]
     return files.set_aside(there) if there else None

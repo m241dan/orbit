@@ -1,7 +1,3 @@
-"""Handing a batch's stage results to its hub: serving the hub, opening its batch session there
-as a repository's is opened, adding each handoff queued as a task, in order, and starting its
-run, and counting each such task landed or failed as the hub's task events say."""
-
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -48,61 +44,36 @@ from orbit.protocol.batches import BatchSummary, find_batch
 
 @dataclass(frozen=True)
 class HubTask:
-    """A task in a hub: the hub's ``workspace_id`` and the task's ``task_id``."""
-
     workspace_id: str
     task_id: str
 
 
 type _Reached = Literal["opened", "held"]
-"""The point handing off reached: the hub's batch session opened, or held back from it."""
 
 type _Added = Literal["added", "refused", "none"]
-"""The outcome of adding a batch's next handoff: added, refused by the hub, or none to add."""
 
 
 class KeptBatches(Protocol):
-    """The questions the hub asks of the batches kept: listing them, and keeping one as a change
-    makes it."""
-
     async def list_batches(self) -> tuple[BatchSummary, ...]: ...
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None: ...
 
 
 class HubUnserved(Exception):
-    """A batch's hub couldn't be served, as its message says."""
+    pass
 
 
 @dataclass(frozen=True)
 class HubHeard:
-    """The task event ``event``, or the change of state of the open session, was published in
-    the session ``session`` of the workspace ``workspace_id``, a batch's hub session."""
-
     workspace_id: str
     session: str
     event: TaskChanged | TasksChanged | TaskMerged | SessionStateChanged
 
 
 class Hub:
-    """Hands the stage results of the batches kept in ``batches`` to their hubs: each hub
-    served, its path read from ``workspaces``, and its batch session, named ``batch: <name>``,
-    opened as a repository's is, through connections from ``connect``, while the hub's open
-    session is idle; then each handoff queued is added there as a coder task, in order, while
-    the batch isn't stopped, and the hub's run started. Each batch's hub is driven in a task of
-    its own, one at a time; ``wake`` is called once one opened its hub session, so handoffs
-    queued meanwhile are added, and ``retry`` once one failed, to try again later. A hub freed
-    while a batch's task drives it is driven again once that task ends, if it left the batch
-    waiting; a batch deleted has its task stopped.
-
-    Each task handed off is counted landed or failed as the hub session's task events say, as
-    :func:`settle_handoffs` does, and as the tasks its snapshot holds say as it's opened, so
-    those that ended while the runner wasn't listening are counted too. A task completed while
-    a set holds merges, its work waiting in the hub's tree, is counted only once that work lands
-    or fails to, as the session's state, and its snapshot as it's opened, say it no longer
-    waits. A completed task's merge is read from the task itself; for one that doesn't say,
-    from the merges heard, so while the snapshot's transcript couldn't be read such a task
-    stays noted, and the hub session is opened again later to read it."""
+    """Hands the stage results of the batches kept in ``batches`` to their hubs, driving each
+    batch's hub in a task of its own, one at a time; ``wake`` is called once one opened its hub
+    session, and ``retry`` once one failed, to try again later."""
 
     def __init__(
         self,
@@ -126,9 +97,6 @@ class Hub:
         self._unreadable_transcripts: set[str] = set()
 
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
-        """The meaning ``envelope``, just published in the workspace ``workspace_id``, has for
-        the hubs: a task event in a hub session, or a change of state of one that's open, if it's
-        one."""
         event = envelope.payload
         session = event.session if isinstance(event, SessionStateChanged) else envelope.session
         if (
@@ -142,10 +110,7 @@ class Hub:
         return None
 
     async def settle(self, heard: HubHeard) -> None:
-        """Count each task handed off that ``heard`` says ended, landed or failed; a merge that
-        didn't land is noted, so its task fails as it's completed, or as its work stops waiting
-        for merges to resume, until one lands. Raises :class:`StoreFailed` when the store can't
-        keep it."""
+        """Raises :class:`StoreFailed` when the store can't keep the count."""
         event = heard.event
         place = SessionPlace(workspace_id=heard.workspace_id, session=heard.session)
         if isinstance(event, TaskMerged):
@@ -158,13 +123,9 @@ class Hub:
                 await self._settle_batch(name, place, tasks)
 
     def _list_at(self, place: SessionPlace) -> list[str]:
-        """The names of the batches whose hub session is at ``place``."""
         return [name for name, each in self._hub_places.items() if each == place]
 
     async def _release(self, place: SessionPlace, waiting: frozenset[str]) -> None:
-        """Note that the hub session at ``place`` holds the work of the tasks ``waiting`` for
-        merges to resume, and count each task handed off whose work no longer waits as
-        :func:`settle_released` does, then forget the merges noted of them."""
         released = self._awaiting_merge.get(place, frozenset()) - waiting
         self._awaiting_merge[place] = waiting
         if not released:
@@ -177,38 +138,26 @@ class Hub:
         self._forget_merges(workspace_id, released)
 
     def _note_merge(self, workspace_id: str, merge: TaskMerged) -> None:
-        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, left its work
-        on the base."""
         self._forget_merges(workspace_id, (merge.task_id,))
         if is_unmerged(merge):
             self._unmerged.add(HubTask(workspace_id=workspace_id, task_id=merge.task_id))
 
     def _forget_merges(self, workspace_id: str, task_ids: Collection[str]) -> None:
-        """Forget the merges noted of the tasks ``task_ids`` in the hub served as
-        ``workspace_id``."""
         forgotten = {HubTask(workspace_id=workspace_id, task_id=task_id) for task_id in task_ids}
         self._unmerged -= forgotten
 
     def free(self, workspace_id: str) -> None:
-        """Let the batches waiting for their hub, served as ``workspace_id``, try again, as its
-        open session went idle or this orbit took it over, and note each whose hub is being
-        driven, as its job may yet leave it waiting from what it read before, to try again once
-        that ends."""
         for name in [name for name, each in self._waiting.items() if each == workspace_id]:
             del self._waiting[name]
         self._freed_in_flight |= self._jobs.running_keys
 
     def fill(self, batches: Sequence[BatchSummary]) -> None:
-        """Start driving the hub of each of ``batches`` that :func:`is_hub_needed` says needs it,
-        unless one drives it already, or it waits for its hub."""
         for batch in batches:
             hub = batch.spec.hub
             if hub is not None and self._is_due(batch):
                 self._launch(batch.name, hub)
 
     def _is_due(self, batch: BatchSummary) -> bool:
-        """Whether ``batch``'s hub is to be driven now: none drives it, it doesn't wait for its
-        hub, and it needs it, as :func:`is_hub_needed` says."""
         name = batch.name
         opened = name in self._hub_places and name not in self._unreadable_transcripts
         opening: HubOpening = "opened" if opened else "unopened"
@@ -216,8 +165,8 @@ class Hub:
         return idle and is_hub_needed(batch, opening)
 
     async def cancel(self, name: str) -> None:
-        """Cancel the run of the batch ``name``'s hub session, if it was opened, as
-        ``CancelTurn`` does; a refusal, as when nothing runs there, is passed over."""
+        """Cancel the run of the batch ``name``'s hub session, if it was opened; a refusal, as when
+        nothing runs there, is passed over."""
         place = self._hub_places.get(name)
         if place is None:
             return
@@ -226,9 +175,8 @@ class Hub:
             await driver.ask(CancelTurn(lane=WORK_LANE))
 
     def forget(self, name: str) -> None:
-        """Forget what's noted of the batch ``name``'s hub, as it's deleted, and stop the task
-        driving it, if one does, so it notes nothing more of it, and a new batch of that name may
-        drive its own."""
+        """Forget the batch ``name``'s hub, as it's deleted, and stop the task driving it, so a new
+        batch of that name may drive its own."""
         self._hub_places.pop(name, None)
         self._waiting.pop(name, None)
         self._freed_in_flight.discard(name)
@@ -236,32 +184,22 @@ class Hub:
         self._jobs.cancel(name)
 
     async def close(self) -> None:
-        """Stop driving every hub."""
         await self._jobs.close()
 
     def _launch(self, name: str, hub: str) -> None:
-        """Drive the batch ``name``'s hub at ``hub`` in a task of its own, noted till it ends."""
         self._jobs.start(name, partial(self._guarded, name, hub))
 
     def _end_job(self, name: str, reached: _Reached) -> None:
-        """Once the job that drove the batch ``name``'s hub has ended, reaching ``reached``,
-        unstopped, have what's queued since handed off if it opened the hub session, or, if the
-        hub was freed meanwhile and it left the batch waiting, have the hub driven again."""
         if self._release_freed(name) or reached == "opened":
             self._wake()
 
     def _release_freed(self, name: str) -> bool:
-        """Let the batch ``name`` try again if its hub was freed while its task was in flight,
-        as :meth:`free` notes, and that left it waiting: whether it did."""
         if name not in self._freed_in_flight:
             return False
         self._freed_in_flight.discard(name)
         return self._waiting.pop(name, None) is not None
 
     async def _guarded(self, name: str, hub: str) -> _Reached:
-        """Drive the batch ``name``'s hub at ``hub``, as :meth:`_serve_hub` does: how far that
-        got. A failure that escapes it is logged instead, as nothing else awaits it, and tried
-        again later."""
         try:
             return await self._serve_hub(name, hub)
         except Exception as exc:
@@ -270,11 +208,6 @@ class Hub:
             return "held"
 
     async def _serve_hub(self, name: str, hub: str) -> _Reached:
-        """Serve the batch ``name``'s hub at ``hub`` and open its batch session there, count the
-        tasks handed off that its snapshot says ended, as the merges its transcript logged and
-        the work it holds waiting for merges to resume say, then add each handoff queued as a task
-        and start the run, if any was added: how far that got. A transcript that couldn't be read
-        has the session opened again later, as :meth:`_note_heard` says."""
         async with open_driver(self._connect) as driver:
             place = await self._open(driver, name, hub)
             if place is None:
@@ -289,9 +222,6 @@ class Hub:
     def _note_heard(
         self, name: str, workspace_id: str, merges: Sequence[TaskMerged] | None
     ) -> None:
-        """Note the ``merges`` the batch ``name``'s hub session, in the hub served as
-        ``workspace_id``, logged, oldest first; none given, its transcript unread, the batch is
-        noted so, and its session opened again once :attr:`_retry` says to try."""
         if merges is None:
             self._unreadable_transcripts.add(name)
             self._retry()
@@ -301,10 +231,6 @@ class Hub:
             self._note_merge(workspace_id, merge)
 
     async def _open(self, driver: Driver, name: str, hub: str) -> SessionPlace | None:
-        """The place of the batch ``name``'s hub session, once ``hub`` is served and it's opened
-        and attached to, as :func:`choose_opening` says; none, the batch waiting for the hub,
-        while its open session is busy or another orbit owns it, or the host refuses. Raises
-        :class:`HubUnserved` if ``hub`` can't be served."""
         facts = await self._workspaces.read_path_facts(hub)
         await driver.ask(AddWorkspace(path=hub))
         workspace_id = find_served(driver.catalog.workspaces, facts.resolved)
@@ -325,17 +251,12 @@ class Hub:
         return place
 
     async def _add_queued(self, driver: Driver, name: str) -> bool:
-        """Add each handoff the batch ``name`` has queued to the hub session ``driver`` is
-        attached to, in order, while the batch isn't stopped, each taken off the queue once
-        it's added, and counted failed if it's refused: whether any was added."""
         added = False
         while (added_next := await self._add_next(driver, name)) != "none":
             added = added or added_next == "added"
         return added
 
     async def _add_next(self, driver: Driver, name: str) -> _Added:
-        """Add the first handoff the batch ``name`` has queued to the hub session ``driver`` is
-        attached to, unless it's stopped, as :meth:`_add_queued` says: how that went."""
         prompt = await self._find_next(name)
         if prompt is None:
             return "none"
@@ -349,7 +270,6 @@ class Hub:
         return "added"
 
     async def _find_next(self, name: str) -> str | None:
-        """The first handoff the batch ``name`` has queued, if it's kept and not stopped."""
         batch = await self._find(name)
         if batch is None or batch.state == "stopped" or not batch.handoff_queue:
             return None
@@ -358,10 +278,6 @@ class Hub:
     async def _settle_batch(
         self, name: str, place: SessionPlace, tasks: Sequence[TaskState]
     ) -> None:
-        """Count each task the batch ``name`` handed off to its hub session at ``place`` that
-        ``tasks`` says ended, as :func:`settle_handoffs` does, given the work the session holds
-        waiting for merges to resume and the merges noted, unless its transcript was last
-        unread, then forget the merges noted of those that ended."""
         workspace_id = place.workspace_id
         unlanded = (
             None
@@ -377,12 +293,9 @@ class Hub:
         )
 
     async def _find(self, name: str) -> BatchSummary | None:
-        """The batch ``name``, if it's kept."""
         batches = await self._batches.list_batches()
         return find_batch(batches, name)
 
 
 def _is_open(event: Event) -> TypeGuard[SessionStateChanged]:
-    """Whether ``event`` is the change of state of the workspace's open session, which alone
-    says what work waits for merges to resume."""
     return isinstance(event, SessionStateChanged) and event.active

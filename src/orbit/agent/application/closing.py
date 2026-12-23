@@ -1,6 +1,3 @@
-"""Closing every part in turn, so that a part failing, or the close being cancelled, leaves none
-of the parts after it open."""
-
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 
@@ -19,7 +16,6 @@ async def close_all(stops: Sequence[Callable[[], Awaitable[None]]]) -> None:
 
 
 async def _stopped(stop: Callable[[], Awaitable[None]]) -> BaseException | None:
-    """What awaiting ``stop`` raised, if it was cancelled or failed."""
     try:
         await stop()
     except asyncio.CancelledError as exc:
@@ -30,6 +26,5 @@ async def _stopped(stop: Callable[[], Awaitable[None]]) -> BaseException | None:
 
 
 def _first(raised: list[BaseException]) -> BaseException | None:
-    """Of ``raised``, the first cancellation, if any, or else the first failure."""
     cancelled = (exc for exc in raised if isinstance(exc, asyncio.CancelledError))
     return next(cancelled, None) or next(iter(raised), None)

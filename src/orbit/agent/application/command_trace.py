@@ -1,10 +1,3 @@
-"""Tracing a command: the ``orbit.command`` span it's handled in, from when it's received until
-its outcome is published (the remaining spans plan's decision 7).
-
-The span is the current one while the command is handled, so the work it does synchronously
-nests under it and the events it publishes, its outcome among them, carry its trace context.
-"""
-
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -34,9 +27,6 @@ from orbit.tracing import (
 
 @dataclass(frozen=True)
 class CommandScope:
-    """Who sent a command and what it's for: the name of the ``client`` that sent it, and the
-    ids of the ``workspace`` and ``session`` it's for, each if known."""
-
     client: str | None = None
     workspace: str | None = None
     session: str | None = None
@@ -44,22 +34,17 @@ class CommandScope:
 
 @dataclass(frozen=True)
 class AcceptedOutcome:
-    """That a command was accepted."""
+    pass
 
 
 @dataclass(frozen=True)
 class RefusedOutcome:
-    """That a command was refused with ``code``, saying ``message``, for ``failure``, the
-    exception that refused it; two refusals with the same code and message are equal whatever
-    their failures."""
-
     code: str
     message: str
     failure: Exception = field(compare=False)
 
 
 type CommandOutcome = AcceptedOutcome | RefusedOutcome
-"""How a command came out."""
 
 ACCEPTED = AcceptedOutcome()
 
@@ -71,10 +56,8 @@ def command_span(
     scope: CommandScope,
     task_status: TaskStatus | None = None,
 ) -> Iterator[Span]:
-    """The span of the command in ``envelope``, sent as ``scope`` says, current for the block:
-    a child of the remote span ``envelope`` carries, if it carries one, else starting its own
-    trace, naming what the command targets and decides and the ``task_status`` of the task it
-    names before it's handled, if known. An error escaping the block is recorded on it."""
+    """The span of the command in ``envelope``, current for the block, a child of the remote span
+    it carries, if any; an error escaping the block is recorded on it."""
     attributes = {
         **describe_scope(envelope, scope),
         **name_targets(envelope.payload),
@@ -88,22 +71,16 @@ def command_span(
 
 
 def record_outcome(span: Span, outcome: CommandOutcome) -> None:
-    """Record on ``span`` how its command came out, as ``outcome`` says, and, when it was
-    refused for a failure other than a :class:`Refused`, record that failure as an error with
-    the refusal's message."""
     span.set_attributes(describe_outcome(outcome))
     if isinstance(outcome, RefusedOutcome) and _is_orbits_failure(outcome.failure):
         span.error(outcome.message, outcome.failure)
 
 
 def _is_orbits_failure(failure: Exception) -> bool:
-    """Whether ``failure`` is orbit's own, not a :class:`Refused`, which is the command's
-    doing."""
     return not isinstance(failure, Refused)
 
 
 def describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
-    """The attributes saying how a command came out as ``outcome`` says."""
     match outcome:
         case RefusedOutcome(code=code):
             return {
@@ -117,8 +94,6 @@ def describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
 
 
 def describe_scope(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, AttributeValue]:
-    """The attributes naming the command in ``envelope`` and where it's from, as ``scope``
-    says: its type, and its workspace, session and client, those that are known."""
     return drop_unknown(
         {
             AttributeKey.COMMAND_TYPE: envelope.payload.type,
@@ -130,7 +105,6 @@ def describe_scope(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, 
 
 
 def name_targets(command: Command) -> dict[str, AttributeValue]:
-    """The attributes naming what ``command`` targets and what it decides, those it has."""
     found: dict[str, AttributeValue | None] = {
         AttributeKey.TASK_ID: find_named_task(command),
         AttributeKey.AGENT_ID: find_target_agent(command),

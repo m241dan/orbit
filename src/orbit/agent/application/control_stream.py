@@ -1,6 +1,3 @@
-"""The control-plane stream: the agents running across the workspaces served and what turns have
-cost, told to the connections watching it."""
-
 from collections.abc import Callable, Iterable, Sequence
 from typing import Protocol
 
@@ -25,23 +22,15 @@ from orbit.protocol import (
 
 
 class ControlEvents(Protocol):
-    """The control plane's own events: stamped as no workspace's and no session's, or
-    published to every listening connection."""
-
     def stamp(self, item: Event) -> EventEnvelope: ...
 
     async def put(self, item: Event) -> None: ...
 
 
 class ControlStream:
-    """The control-plane stream, its events stamped as the control plane's own ``events`` and
-    told to the connections watching it among those ``everywhere`` gives: every agent running,
-    by the starts and exits the workspaces' events tell, and the usage totals the ``ledger`` adds
-    up, if there is one, today's from midnight as ``clock`` tells it, else none. A connection
-    starting to watch is told both at once; the others, the agents whenever one starts or
-    exits, and the totals, read afresh in the background, whenever they change: after each
-    turn's row is written and after a workspace is purged. A failure escaping that is published
-    in ``events``."""
+    """Tells the connections watching it, among those ``everywhere`` gives, every agent running
+    and today's usage totals from ``ledger``, at once as each starts watching and whenever they
+    change; a failure reading the totals in the background is published in ``events``."""
 
     def __init__(
         self,
@@ -60,9 +49,8 @@ class ControlStream:
         self._reader = Background("usage totals", events.put)
 
     async def watch(self, connection: SessionConnection, streams: Sequence[str]) -> None:
-        """Have ``connection`` watch the ``streams`` from now on, in place of those it watched,
-        telling it every agent running and the usage totals if it starts watching this one;
-        refused as ``unknown``, changing nothing, unless each stream is one there is."""
+        """Raises :class:`Refused`, coded ``unknown``, changing nothing, unless each of ``streams``
+        is one there is."""
         check_streams(streams)
         if CONTROL_PLANE_STREAM not in streams or CONTROL_PLANE_STREAM in connection.streams:
             connection.streams = frozenset(streams)
@@ -77,13 +65,10 @@ class ControlStream:
 
     @property
     def agents(self) -> tuple[AgentRef, ...]:
-        """Every agent running, oldest first, copied at once, so it may be read from any
-        thread."""
+        """The agents running, oldest first, copied at once so that any thread may read them."""
         return tuple(self._agents.values())
 
     def observe(self, workspace_id: str, envelope: EventEnvelope) -> None:
-        """Note the agent ``envelope``, just published in the workspace ``workspace_id``, says
-        started or exited, if it does, telling the watchers every agent running."""
         event = envelope.payload
         if isinstance(event, AgentStarted):
             assert envelope.session is not None, "An agent's events are its session's."
@@ -102,31 +87,23 @@ class ControlStream:
         self._broadcast(self._agents_changed())
 
     def totals_changed(self) -> None:
-        """Note that the usage totals changed, as when a turn's row is written or a workspace's
-        are deleted, telling the watchers, if any, the totals read afresh."""
         self._change_count += 1
         if self._watchers():
             self._refresh()
 
     async def close(self) -> None:
-        """Stop reading the usage totals."""
         await self._reader.close()
 
     def _refresh(self) -> None:
-        """Read the usage totals afresh in the background and tell the watchers, once the read
-        under way, if any, is told."""
         self._stale = True
         self._reader.start(self._send_totals())
 
     async def _send_totals(self) -> None:
-        """Tell the watchers the usage totals, read afresh until they didn't change meanwhile."""
         while self._stale:
             self._stale = False
             self._broadcast(await self._totals())
 
     async def _totals(self) -> UsageTotals | ErrorOccurred:
-        """The usage totals now, or the error, coded ``internal``, saying they couldn't be
-        read."""
         if self._ledger is None:
             return totals_event(usage_totals({}, {}, {}))
         try:
@@ -136,11 +113,9 @@ class ControlStream:
         return totals_event(totals)
 
     def _agents_changed(self) -> AgentsChanged:
-        """Every agent running, oldest first."""
         return AgentsChanged(agents=tuple(self._agents.values()))
 
     def _watchers(self) -> list[SessionConnection]:
-        """The connections watching the control-plane stream."""
         return [
             connection
             for connections in self._everywhere()
@@ -148,7 +123,6 @@ class ControlStream:
         ]
 
     def _broadcast(self, event: Event) -> None:
-        """Stamp ``event`` and tell it to every watcher, if any."""
         watchers = self._watchers()
         if not watchers:
             return

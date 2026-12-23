@@ -1,14 +1,3 @@
-"""Content logs: each event orbit publishes, sent whole as an ``orbit.event`` log record tied to
-the span its envelope names, with the ids that place it and what the desk knows of its agent,
-and each command the control plane handles, sent whole as an ``orbit.command`` log record under
-its command span, with how it came out, and each launch an agent is handed, sent as an
-``orbit.agent.launch`` log record under its process span, with what it was told (the
-agent-analysis telemetry plan's decisions 3, 4, 5, 6 and 26).
-
-Events answering one connection aren't sent: they're copies of what's sent already. Every
-command is, connection plumbing included.
-"""
-
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import assert_never
@@ -45,32 +34,24 @@ from orbit.tracing import (
 
 @dataclass(frozen=True)
 class AgentFacts:
-    """What the desk knows of a running agent: its ``role``, the ``task_id`` it works on, and
-    the ``runtime`` its role runs on, if the role is still known."""
-
     role: str
     task_id: str
     runtime: str | None
 
 
 type FindAgent = Callable[[str], AgentFacts | None]
-"""What the desk knows of the agent with an id; none once it's no longer running."""
 
 
 def find_no_agent(agent_id: str) -> AgentFacts | None:
-    """Nothing: no agent is known here, as in the control plane."""
     return None
 
 
 def _find_text(event: Event, name: str) -> str | None:
-    """``event``'s text field ``name``, if it has one set."""
     value = getattr(event, name, None)
     return value if isinstance(value, str) else None
 
 
 def _describe_agent(agent: AgentFacts | None) -> dict[str, AttributeValue | None]:
-    """The attributes saying what's known of ``agent``: its task, but for the planner's, which
-    is no task, its role and its runtime; none for an agent that isn't known."""
     if agent is None:
         return {}
     return {
@@ -81,9 +62,6 @@ def _describe_agent(agent: AgentFacts | None) -> dict[str, AttributeValue | None
 
 
 def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[str, AttributeValue]:
-    """The attributes of ``envelope``'s record, each only when known: its event's type, its
-    ``seq``, workspace and session, the agent, turn and tool call its event names, and what's
-    known of that ``agent``."""
     event = envelope.payload
     known: dict[str, AttributeValue | None] = {
         AttributeKey.EVENT_TYPE: event.type,
@@ -99,8 +77,6 @@ def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[st
 
 
 def decide_event_severity(event: Event) -> Severity:
-    """How severe ``event``'s record is: a warning for a failed tool call, an error for an
-    error, and information for the rest."""
     match event:
         case ToolCallFinished(is_error=True):
             return "warn"
@@ -111,9 +87,6 @@ def decide_event_severity(event: Event) -> Severity:
 
 
 def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: FindAgent) -> None:
-    """Send ``envelope``'s event whole as a record of ``telemetry``'s, under the span its trace
-    context names, with what ``find_agent`` knows of its agent; nothing for an event answering
-    one connection, or when ``telemetry`` keeps no records, without building one."""
     event = envelope.payload
     if not telemetry.keeps_records or isinstance(event, CONNECTION_EVENTS):
         return
@@ -131,9 +104,6 @@ def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: Find
 def describe_command(
     envelope: CommandEnvelope, scope: CommandScope, outcome: CommandOutcome
 ) -> dict[str, AttributeValue]:
-    """The attributes of the record of the command in ``envelope``, sent as ``scope`` says and
-    come out as ``outcome`` says, each only when known: its type and id, its workspace, session
-    and client, its outcome and, when refused, its code."""
     return {
         **describe_scope(envelope, scope),
         AttributeKey.COMMAND_ID: envelope.command_id,
@@ -142,9 +112,6 @@ def describe_command(
 
 
 def decide_command_severity(outcome: CommandOutcome) -> Severity:
-    """How severe the record of a command come out as ``outcome`` says is: information when
-    accepted, a warning when refused, and an error when refused as ``internal``, as orbit failed
-    partway."""
     match outcome:
         case RefusedOutcome(code=code):
             return "error" if code == INTERNAL else "warn"
@@ -161,9 +128,6 @@ def record_command(
     outcome: CommandOutcome,
     span: Span,
 ) -> None:
-    """Send the command in ``envelope``, sent as ``scope`` says, whole as a record of
-    ``telemetry``'s under its command ``span``, saying it came out as ``outcome`` says; nothing,
-    without building it, when ``telemetry`` keeps no records."""
     if not telemetry.keeps_records:
         return
     telemetry.record(
@@ -176,9 +140,6 @@ def record_command(
 
 
 def compose_launch_body(launch: AgentLaunch, skills: Sequence[str]) -> dict[str, object]:
-    """The body of ``launch``'s record: what its agent is told, its prompt and instructions, the
-    settings it runs with, the ``skills`` delivered to it, by name, in order, and the orbit tools
-    it may call."""
     settings = launch.settings
     return {
         "prompt": launch.prompt,
@@ -193,9 +154,6 @@ def compose_launch_body(launch: AgentLaunch, skills: Sequence[str]) -> dict[str,
 
 
 def describe_launch(launch: AgentLaunch, runtime: str) -> dict[str, AttributeValue]:
-    """The attributes of ``launch``'s record: its agent, the agent's task, but for the
-    planner's, which is no task, its role, the ``runtime`` it runs on, and its workspace and
-    session."""
     agent = launch.agent
     known: dict[str, AttributeValue | None] = {
         AttributeKey.AGENT_ID: agent.id,
@@ -211,9 +169,6 @@ def describe_launch(launch: AgentLaunch, runtime: str) -> dict[str, AttributeVal
 def record_launch(
     telemetry: Telemetry, launch: AgentLaunch, runtime: str, skills: Sequence[str], span: Span
 ) -> None:
-    """Send ``launch``, handed to its agent on ``runtime`` and delivering ``skills``, as a
-    record of ``telemetry``'s under its agent's process ``span``; nothing, without building it,
-    when ``telemetry`` keeps no records."""
     if not telemetry.keeps_records:
         return
     telemetry.record(
