@@ -39,7 +39,6 @@ class UsageApi:
 
     async def __call__(self) -> UsageFetch:
         """One fetch's outcome; it never raises for a failed fetch."""
-        # Claude Code refreshes the token itself, so it's read afresh every time.
         token = await asyncio.to_thread(_read_token, self.credentials)
         if token is None:
             return UsageUnavailable("no Claude login")
@@ -109,5 +108,4 @@ def _retry_after(value: str | None) -> timedelta | None:
         return None
     if not math.isfinite(seconds) or seconds <= 0:
         return None
-    # Clamped before it becomes a timedelta, which overflows for huge values.
     return timedelta(seconds=min(seconds, MAX_RETRY_WAIT.total_seconds()))

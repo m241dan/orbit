@@ -172,13 +172,9 @@ class SqliteStore:
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=THREAD_PREFIX)
         self._connection: sqlite3.Connection | None = None
         self._closed = False
-        # The highest seq ever logged or reserved when it opened or was last read, or since.
-        self._max_seq = 0
-        # The bytes each workspace's sessions' logs hold, by its id, as read when it opened and
-        # after each write to them since; written on the database's thread, read on any.
-        self._log_sizes: dict[str, int] = {}
-        # Each workspace's session locks, by its id, made as they're first used.
-        self._locks: dict[str, SessionLocks] = {}
+        self._high_water_seq = 0
+        self._log_sizes_by_workspace: dict[str, int] = {}
+        self._locks_by_workspace: dict[str, SessionLocks] = {}
 
     @classmethod
     async def open(cls, state_dir: Path | str) -> Self:
@@ -224,7 +220,7 @@ class SqliteStore:
     async def close(self) -> None:
         """Let go of this store's locks, and close the database once the calls in flight are
         done, leaving no thread running; once closed, it stays closed."""
-        for locks in self._locks.values():
+        for locks in self._locks_by_workspace.values():
             locks.close()
         if not self._closed:
             self._closed = True
@@ -277,7 +273,7 @@ class SqliteStore:
         """The highest ``seq`` ever logged or reserved, across workspaces, when the store opened
         or :meth:`latest_seq` last read it, or appended or reserved by it since; 0 when there's
         none."""
-        return self._max_seq
+        return self._high_water_seq
 
     async def latest_seq(self) -> int:
         return await self._or_raise("Couldn't read the latest seq from", self._latest_seq)
@@ -286,7 +282,7 @@ class SqliteStore:
         """The bytes the logs of the workspace ``workspace``'s sessions hold, as the store last
         read them: when it opened, or after a write to them since; never waits for the
         database."""
-        return self._log_sizes.get(workspace, 0)
+        return self._log_sizes_by_workspace.get(workspace, 0)
 
     async def reserve(self, seq: int) -> None:
         message = f"Couldn't reserve the seq numbers up to {seq} in"
@@ -395,7 +391,7 @@ class SqliteStore:
         """Let go of the workspace ``workspace``'s session locks this store holds and remove
         their directory, moved aside first, for purging the workspace; raises ``OSError`` if it
         can't be removed."""
-        locks = self._locks.pop(workspace, None)
+        locks = self._locks_by_workspace.pop(workspace, None)
         if locks is not None:
             locks.close()
         directory = self._lock_dir(workspace)
@@ -667,12 +663,12 @@ class SqliteStore:
     def _locks_of(self, workspace: str) -> SessionLocks:
         """The workspace ``workspace``'s session locks, made if they aren't yet: closed, taking
         none, once the store is."""
-        if workspace not in self._locks:
+        if workspace not in self._locks_by_workspace:
             locks = SessionLocks(self._lock_dir(workspace))
             if self._closed:
                 locks.close()
-            self._locks[workspace] = locks
-        return self._locks[workspace]
+            self._locks_by_workspace[workspace] = locks
+        return self._locks_by_workspace[workspace]
 
     def _lock_dir(self, workspace: str) -> Path:
         """The directory of the workspace ``workspace``'s session locks."""
@@ -680,8 +676,8 @@ class SqliteStore:
 
     def _connect(self) -> None:
         self._connection = open_database(self._database)
-        self._max_seq = sqlite_log.max_seq(self._connection)
-        self._log_sizes = sqlite_log.log_sizes(self._connection)
+        self._high_water_seq = sqlite_log.max_seq(self._connection)
+        self._log_sizes_by_workspace = sqlite_log.log_sizes(self._connection)
 
     def _connect_existing(self) -> None:
         self._connection = open_existing(self._database)
@@ -826,7 +822,7 @@ class SqliteStore:
         """Add ``envelopes`` to the session ``session_id``'s log, but for those whose ``seq`` it
         holds already; returns how many it added."""
         added, highest = sqlite_log.append(self._db, workspace, session_id, envelopes)
-        self._max_seq = max(self._max_seq, highest)
+        self._high_water_seq = max(self._high_water_seq, highest)
         self._read_log_size(workspace)
         return added
 
@@ -839,7 +835,7 @@ class SqliteStore:
         in :meth:`log_size` from then on; when the database fails, keep the size last read and
         log why, since the write it follows has committed."""
         try:
-            self._log_sizes[workspace] = sqlite_log.log_size(self._db, workspace)
+            self._log_sizes_by_workspace[workspace] = sqlite_log.log_size(self._db, workspace)
         except sqlite3.Error as error:
             message = "Couldn't read the size of the workspace %s's logs from %s: %s"
             logger.warning(message, workspace, self._database, error)
@@ -847,13 +843,13 @@ class SqliteStore:
     def _reserve(self, seq: int) -> None:
         """Raise the mark to ``seq``, counted in :meth:`max_seq` from then on."""
         sqlite_log.reserve(self._db, seq)
-        self._max_seq = max(self._max_seq, seq)
+        self._high_water_seq = max(self._high_water_seq, seq)
 
     def _latest_seq(self) -> int:
         """The highest ``seq`` ever logged or reserved now, counted in :meth:`max_seq` from then
         on."""
-        self._max_seq = max(self._max_seq, sqlite_log.max_seq(self._db))
-        return self._max_seq
+        self._high_water_seq = max(self._high_water_seq, sqlite_log.max_seq(self._db))
+        return self._high_water_seq
 
     def _forget(self, workspace: str, session_id: str) -> None:
         with transaction(self._db):
@@ -906,7 +902,6 @@ class SqliteStore:
         return () if row is None else parse_merge_holds(str(row[0]))
 
     def _save_merge_holds(self, workspace: str, holds: Sequence[AnyHold]) -> None:
-        # Beside the review count, which starts at none if this saves the row first.
         self._db.execute(
             """INSERT INTO reviews (workspace_id, since_super, merge_holds) VALUES (?, 0, ?)
             ON CONFLICT (workspace_id) DO UPDATE SET merge_holds = excluded.merge_holds""",
@@ -920,7 +915,6 @@ class SqliteStore:
         return {} if row is None else parse_fired(str(row[0]))
 
     def _save_fired_times(self, workspace: str, fired: Mapping[str, datetime]) -> None:
-        # Beside the review count, which starts at none if this saves the row first.
         self._db.execute(
             """INSERT INTO reviews (workspace_id, since_super, fired) VALUES (?, 0, ?)
             ON CONFLICT (workspace_id) DO UPDATE SET fired = excluded.fired""",

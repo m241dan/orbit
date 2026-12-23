@@ -35,13 +35,9 @@ MAX_AGE = timedelta(days=1)
 
 def kiro_tool_name(tool: str) -> str:
     """The name a config gives orbit's ``tool`` by."""
-    # One MCP server's tool is @<server>/<tool>, from
-    # https://kiro.dev/docs/custom-agents/configuration-reference/.
     return f"@{SERVER}/{tool}"
 
 
-# Kiro's V3 tool selectors and permission capabilities, from
-# https://kiro.dev/docs/cli/v3/agent-config/ and https://kiro.dev/docs/cli/v3/permissions/.
 READ_SELECTOR = "read"
 """The selector of the tools that read and search files."""
 WRITE_SELECTOR = "write"
@@ -170,10 +166,10 @@ class KiroAgentFiles:
         self.agents_dir = agents_dir.expanduser()
 
     def sweep(self, now: datetime) -> None:
-        """Remove the configs of orbit's agents last written more than a day before ``now``."""
+        """Remove the configs of orbit's agents last written more than a day before ``now``, beside
+        any other orbit sweeping the same directory at once."""
         cutoff = (now - MAX_AGE).timestamp()
         for path in self.agents_dir.glob(f"{PREFIX}*.json"):
-            # Another orbit may sweep the same directory at once.
             with contextlib.suppress(FileNotFoundError):
                 if path.stat().st_mtime < cutoff:
                     path.unlink()

@@ -29,7 +29,6 @@ from orbit.agent.external.sqlite_store import NewRows, SessionRow, WorkspaceStor
 
 IMPORTED = f"{SESSIONS}.imported"
 REVIEWS_IMPORTED = f"{REVIEWS}.imported"
-# Never JSON, so a session file that isn't UTF-8 can't be read from the store either.
 NOT_UTF_8 = "This session file isn't UTF-8:\n"
 
 

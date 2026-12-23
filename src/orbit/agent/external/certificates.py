@@ -34,7 +34,7 @@ CA_DAYS = 3650
 CERTIFICATE_DAYS = 365
 """How long a server or client certificate is valid for unless told otherwise: a year."""
 
-PUBLIC = 0o644  # A certificate: readable by anyone, writable by its owner alone.
+READABLE_BY_ALL = 0o644
 
 NOT_A_NAME = (
     "Can't make a certificate for \"{name}\": it's neither a hostname nor an IP address. Give"
@@ -74,23 +74,14 @@ NOT_A_CLIENT_NAME = (
     " share it."
 )
 
-# A hostname is labels of 1 to 63 letters, digits, dashes and underscores, not starting or ending
-# with a dash, the first of them maybe a wildcard, then maybe a dot, and 253 characters at most
-# without it: one a client can match, as DNS holds names and Python's idna codec, which ssl
-# encodes them with, takes them.
-_LABEL = r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?"
-_HOSTNAME = re.compile(rf"(?:\*\.)?{_LABEL}(?:\.{_LABEL})*\.?")
-_HOSTNAME_LENGTH = 253
-# X.509 holds a common name to 64 bytes in UTF-8; a longer one is cut short and ends with this.
-_COMMON_NAME_BYTES = 64
-_CUT = "…"
-# A client's name is a file name, and its certificate's common name, which can't exceed 64. It
-# can't end in -key, in any case, or its certificate's file would be another client's key's.
-_CLIENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?<!-[Kk][Ee][Yy])")
+_DNS_LABEL = r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?"
+_HOSTNAME = re.compile(rf"(?:\*\.)?{_DNS_LABEL}(?:\.{_DNS_LABEL})*\.?")
+_DNS_HOSTNAME_MAX_LENGTH = 253
+_X509_COMMON_NAME_MAX_BYTES = 64
+_CUT_COMMON_NAME_ENDING = "…"
+_CLIENT_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?<!-[Kk][Ee][Yy])")
 
-# Python's strict verification wants a CA that says it signs certificates, and a certificate
-# that says what its key is for.
-_CA_USAGE = x509.KeyUsage(
+_CA_USAGE_STRICT_VERIFICATION_WANTS = x509.KeyUsage(
     digital_signature=False,
     content_commitment=False,
     key_encipherment=False,
@@ -101,7 +92,7 @@ _CA_USAGE = x509.KeyUsage(
     encipher_only=False,
     decipher_only=False,
 )
-_SIGNING_USAGE = x509.KeyUsage(
+_SIGNING_USAGE_STRICT_VERIFICATION_WANTS = x509.KeyUsage(
     digital_signature=True,
     content_commitment=False,
     key_encipherment=False,
@@ -124,7 +115,7 @@ def make_ca(
     certificate = (
         _builder(name, name, key, days)
         .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-        .add_extension(_CA_USAGE, critical=True)
+        .add_extension(_CA_USAGE_STRICT_VERIFICATION_WANTS, critical=True)
         .sign(key, _hash(key))
     )
     return certificate, key
@@ -219,7 +210,7 @@ def _add(archive: tarfile.TarFile, file: BundledFile, mtime: int) -> None:
     data = file.text.encode("utf-8")
     member = tarfile.TarInfo(file.name)
     member.size = len(data)
-    member.mode = PRIVATE if file.private else PUBLIC
+    member.mode = PRIVATE if file.private else READABLE_BY_ALL
     member.mtime = mtime
     archive.addfile(member, io.BytesIO(data))
 
@@ -279,7 +270,7 @@ def _read_ca_key(path: Path) -> PrivateKey:
     pem = _read(path)
     try:
         key = serialization.load_pem_private_key(pem, password=None)
-    except ValueError, TypeError:  # TypeError: it's encrypted.
+    except ValueError, TypeError:
         raise CertificateError(NOT_A_CA_KEY.format(path=path)) from None
     if not isinstance(key, ed25519.Ed25519PrivateKey | ec.EllipticCurvePrivateKey):
         raise CertificateError(NOT_A_CA_KEY.format(path=path))
@@ -304,7 +295,7 @@ def _alternative(name: str) -> x509.GeneralName:
         return x509.IPAddress(ipaddress.ip_address(name))
     except ValueError:
         pass
-    if len(name.removesuffix(".")) > _HOSTNAME_LENGTH or not _HOSTNAME.fullmatch(name):
+    if len(name.removesuffix(".")) > _DNS_HOSTNAME_MAX_LENGTH or not _HOSTNAME.fullmatch(name):
         raise CertificateError(NOT_A_NAME.format(name=name))
     return x509.DNSName(name)
 
@@ -324,20 +315,20 @@ def _hash(key: PrivateKey) -> hashes.SHA256 | None:
 def _ca_name(hostname: str) -> str:
     """The common name of a CA of the machine ``hostname``: ``orbit CA (<hostname>)``, with as
     much of ``hostname`` as fits."""
-    room = _COMMON_NAME_BYTES - len("orbit CA ()")
+    room = _X509_COMMON_NAME_MAX_BYTES - len("orbit CA ()")
     return f"orbit CA ({_shortened(hostname, room)})"
 
 
 def _name(common_name: str) -> x509.Name:
     """The name with ``common_name`` alone, as much of it as a common name holds."""
-    shortened = _shortened(common_name, _COMMON_NAME_BYTES)
+    shortened = _shortened(common_name, _X509_COMMON_NAME_MAX_BYTES)
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, shortened)])
 
 
 def _shortened(text: str, room: int) -> str:
     """``text`` if it takes at most ``room`` bytes in UTF-8, else as much of it as fits in them
     before ``…``, cut between letters."""
-    return keep_head_bytes(text, room, _CUT)
+    return keep_head_bytes(text, room, _CUT_COMMON_NAME_ENDING)
 
 
 def _builder(
@@ -368,7 +359,7 @@ def _leaf(
     return (
         _builder(_name(common_name), ca.subject, key, days)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(_SIGNING_USAGE, critical=True)
+        .add_extension(_SIGNING_USAGE_STRICT_VERIFICATION_WANTS, critical=True)
         .add_extension(issuer, critical=False)
     )
 
@@ -402,7 +393,7 @@ class CertsDir:
     def _client_file(self, name: str, file_name: str) -> Path:
         """The file ``file_name`` in ``clients``, of the client ``name``; raises
         :class:`CertificateError` if ``name`` isn't a safe file name."""
-        if not _CLIENT_NAME.fullmatch(name):
+        if not _CLIENT_FILE_NAME.fullmatch(name):
             raise CertificateError(NOT_A_CLIENT_NAME.format(name=name))
         return self.path / "clients" / file_name
 
@@ -526,7 +517,7 @@ class CertsDir:
 
         Raises :class:`CertificateError` if it can't be written.
         """
-        self._write(path, certificate_pem(certificate), PUBLIC)
+        self._write(path, certificate_pem(certificate), READABLE_BY_ALL)
 
     def write_key(self, path: Path, key: PrivateKey) -> None:
         """Write ``key`` to ``path``, unencrypted, whole or not at all, readable by its owner

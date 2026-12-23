@@ -32,8 +32,7 @@ async def _write_tree(root: Path | str) -> str | None:
         return None
     with tempfile.TemporaryDirectory(prefix="orbit-index-") as scratch:
         index = Path(scratch) / "index"
-        # A copy keeps the index's stat cache, so unchanged files aren't hashed again.
-        if not await asyncio.to_thread(_copy_index, Path(root) / located.text, index):
+        if not await asyncio.to_thread(_copy_index_and_its_mtime, Path(root) / located.text, index):
             return None
         env = {"GIT_INDEX_FILE": str(index)}
         added = await git(root, "add", "-A", stderr=False, env=env)
@@ -66,12 +65,10 @@ async def list_changed_paths(root: Path | str, before: str, after: str) -> list[
     return [path for path in listed.output.decode(errors="replace").split("\0") if path]
 
 
-def _copy_index(source: Path, target: Path) -> bool:
+def _copy_index_and_its_mtime(source: Path, target: Path) -> bool:
     """Copy the index ``source`` to ``target`` with its timestamps, leaving ``target`` absent
     when there's no index yet; returns whether it could be read."""
     try:
-        # Git trusts an entry's stat only when it's older than the index file, so the copy keeps
-        # the index's mtime for racily clean entries to be hashed again, as they would be.
         shutil.copy2(source, target)
     except FileNotFoundError:
         return True

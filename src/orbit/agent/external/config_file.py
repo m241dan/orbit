@@ -182,7 +182,7 @@ def _read_files(root: str, config_dir: Path, runtime: str | None) -> LayeredConf
         raise ConfigError(f"{user.layer.path}{_with_runtime(runtime)}: {exc}") from None
     except UserConfigError as exc:
         raise ConfigError(f"{user.layer.path}: {exc}") from None
-    except ConfigError as exc:  # Errors the user config is at fault for are raised as above.
+    except ConfigError as exc:
         raise ConfigError(f"{path}: {exc}") from None
 
 

@@ -85,7 +85,6 @@ class AcpConnection:
         self._write_lock = asyncio.Lock()
         self._next_id = 1
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
-        # The agent's notifications, then None once its stdout has ended.
         self._notifications: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._closed = False
         self._stderr_tail = StderrTail()
@@ -152,7 +151,6 @@ class AcpConnection:
         and its request then stops waiting for the response; to get the agent's
         ``{"stopReason": "cancelled"}``, await ``pending`` through :func:`asyncio.shield`.
         """
-        # An agent that can't take the cancel has exited, which ends ``pending`` too.
         with contextlib.suppress(AcpClosed):
             await self.notify("session/cancel", {"sessionId": session_id})
         done, _ = await asyncio.wait({pending}, timeout=grace.total_seconds())
@@ -165,7 +163,6 @@ class AcpConnection:
         order they arrive, until its stdout ends."""
         while (message := await self._notifications.get()) is not None:
             yield message
-        # Leave the end for any later reader too.
         self._notifications.put_nowait(None)
 
     async def _write(self, message: dict[str, Any]) -> None:

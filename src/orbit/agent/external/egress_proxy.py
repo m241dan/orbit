@@ -76,7 +76,7 @@ class _RelayedResponse(StreamingResponse):
         try:
             await run_unless(self.stream_response(send), self.listen_for_disconnect(receive))
         finally:
-            assert self.background is not None  # Every relayed answer closes its upstream.
+            assert self.background is not None
             await self.background()
 
 
@@ -116,7 +116,6 @@ async def _pass_on(client: httpx.AsyncClient, request: Request, upstream: Upstre
     relayed = _RelayedResponse(
         answer.aiter_raw(), status_code=answer.status_code, background=BackgroundTask(answer.aclose)
     )
-    # Set whole, so a header the upstream repeats, such as Set-Cookie, comes back each time.
     relayed.raw_headers = [
         (name.encode("latin-1"), value.encode("latin-1"))
         for name, value in build_downstream_headers(answer.headers.multi_items())
@@ -216,7 +215,7 @@ class AllowFile:
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._seen: tuple[int, int, int] | None = None  # The file's inode, size and mtime.
+        self._seen_inode_size_mtime: tuple[int, int, int] | None = None
         self._allowances: GatewayAllowances | None = None
 
     async def read(self) -> GatewayAllowances | None:
@@ -228,9 +227,9 @@ class AllowFile:
         try:
             status = self._path.stat()
             seen = (status.st_ino, status.st_size, status.st_mtime_ns)
-            if seen != self._seen:
+            if seen != self._seen_inode_size_mtime:
                 self._allowances = parse_allowances(self._path.read_bytes())
-                self._seen = seen
+                self._seen_inode_size_mtime = seen
         except OSError, ValueError:
             pass
         return self._allowances

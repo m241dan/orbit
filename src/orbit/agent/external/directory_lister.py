@@ -20,7 +20,6 @@ class DirectoryLister:
         """The directories in the directory at ``path``, symlinks to directories included.
         Raises :class:`OSError`, such as :class:`FileNotFoundError` or
         :class:`PermissionError`, if it can't be read."""
-        # A large directory, or a slow filesystem, would stall the event loop.
         return await asyncio.to_thread(_directories, path)
 
 
@@ -34,8 +33,6 @@ def _found(entry: os.DirEntry[str]) -> FoundDirectory | None:
     """The directory ``entry``, with its path once its symlinks are followed, whether it holds
     ``.git``, and, for a symlink, its target, or None if it isn't a directory or its type or
     link can't be read."""
-    # A bad link, such as a loop or one into a directory we can't search, can't be confirmed
-    # as a directory, and mustn't fail the listing of the rest.
     try:
         if not entry.is_dir():
             return None

@@ -22,8 +22,7 @@ MIRRORS_DIR = "mirrors"
 FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 """The mirror's fetch refspecs: the main checkout's branches and tags, and nothing else."""
 
-# One per mirror's path, so every GitMirror for one workspace shares it.
-_LOCKS: dict[Path, asyncio.Lock] = {}
+_LOCK_BY_MIRROR_PATH: dict[Path, asyncio.Lock] = {}
 
 
 def find_mirror_path(state_dir: Path | str, workspace_id: str) -> Path | None:
@@ -46,13 +45,12 @@ class GitMirror:
         self._workspace_id = workspace_id
         self._main_root = main_root
         self._found = find_mirror_path(state_dir, workspace_id)
-        # Unchecked, so a mirror of a bad id can still be built and refuse in sync.
         self.path = _build_mirror_path(state_dir, workspace_id)
 
     @property
     def lock(self) -> asyncio.Lock:
         """The lock held by whatever makes this mirror or fetches into it."""
-        return _LOCKS.setdefault(self.path, asyncio.Lock())
+        return _LOCK_BY_MIRROR_PATH.setdefault(self.path, asyncio.Lock())
 
     async def sync(self) -> str:
         """Catch the mirror up with the main checkout, pruning what it no longer has, making

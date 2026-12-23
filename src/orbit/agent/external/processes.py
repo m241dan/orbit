@@ -16,20 +16,14 @@ from typing import Any, assert_never
 
 from orbit.execution.cancelling import shielded
 
-# How long a stopped program's process group has to exit after SIGTERM before it's SIGKILLed.
 STOP_GRACE = timedelta(seconds=2)
 
-# Where Linux shows each process, its OOM killer score adjustment among them.
 PROC = Path("/proc")
 
-# The highest score adjustment, making a process the OOM killer's first choice.
 FIRST_TO_KILL = 1000
 
-# The environment variable holding the tags of the programs a process descends from, space
-# separated: every process inherits it, whatever session or parent it ends up in.
 TAGS_VARIABLE = "ORBIT_PROCESS_TAGS"
 
-# Passes a sweep makes at most, each killing what the last pass's victims started meanwhile.
 SWEEP_ROUNDS = 10
 
 
@@ -51,15 +45,9 @@ class GroupStop(Enum):
     ALWAYS = "always"
 
 
-# Run by the shell, in the child, in place of each program: it makes itself the OOM killer's
-# first choice, so nothing the program starts can escape the score, then execs the program. Its
-# arguments: the score file, the score and the command. A shell starts in a millisecond, where
-# an interpreter of orbit's own took a dozen for each of the thousands of git commands a task
-# runs.
-_MARK_THEN_EXEC = '{ echo "$2" > "$1"; } 2>/dev/null; shift 2; exec "$@"'
+_MARK_IN_CHILD_THEN_EXEC = '{ echo "$2" > "$1"; } 2>/dev/null; shift 2; exec "$@"'
 
-# The shell that runs it.
-SHELL = "/bin/sh"
+MARKING_SHELL = "/bin/sh"
 
 
 @contextlib.asynccontextmanager
@@ -89,13 +77,11 @@ async def spawned(
         try:
             yield process
         except BaseException:
-            # The program may have exited while what it started lives on, holding its pipes open.
             await _stop_group(process)
             raise
         if process.returncode is None or stop is GroupStop.ALWAYS:
             await _stop_group(process)
     finally:
-        # A program killed outright, by the OOM killer say, leaves what it started running.
         if own_tag is not None:
             await asyncio.to_thread(kill_tagged, own_tag)
 
@@ -165,7 +151,6 @@ async def _started(
     """``command`` started in a session of its own with ``options``. If cancelled while
     starting, the start is let finish and what it started is stopped before cancelling, even
     if cancelled again meanwhile."""
-    # Cancelling the start itself would kill only the program, leaving what it started.
     start = asyncio.ensure_future(_start_first_to_kill(command, options))
     try:
         return await shielded(start)
@@ -182,10 +167,6 @@ async def _start_first_to_kill(
     killer's first choice before the program runs, where ``oom_score_adj`` can be written.
 
     Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started."""
-    # A server running out of memory should lose a build or an agent, not orbit itself. The
-    # score is set in the child, as the score is inherited at fork: set from orbit after the
-    # start, what the program had started meanwhile would escape it, and the pid might be reused.
-    # A shell's start (about 1ms) is the price; preexec_fn isn't safe with threads.
     _refuse_unrunnable(command, options)
     return await asyncio.create_subprocess_exec(
         *_wrap_in_marking(command), start_new_session=True, **options
@@ -224,9 +205,17 @@ def _finish(
 
 
 def _wrap_in_marking(command: Sequence[str]) -> tuple[str, ...]:
-    """``command`` run through ``_MARK_THEN_EXEC``."""
+    """``command`` run through ``_MARK_IN_CHILD_THEN_EXEC``."""
     score_file = str(PROC / "self" / "oom_score_adj")
-    return (SHELL, "-c", _MARK_THEN_EXEC, SHELL, score_file, str(FIRST_TO_KILL), *command)
+    return (
+        MARKING_SHELL,
+        "-c",
+        _MARK_IN_CHILD_THEN_EXEC,
+        MARKING_SHELL,
+        score_file,
+        str(FIRST_TO_KILL),
+        *command,
+    )
 
 
 def _refuse_unrunnable(command: Sequence[str], options: Mapping[str, Any]) -> None:
@@ -258,7 +247,6 @@ async def _stop_group(process: asyncio.subprocess.Process) -> None:
     """Ask ``process``'s group to stop, kill it after a grace period, and reap ``process``."""
     _signal_group(process.pid, signal.SIGTERM)
     try:
-        # wait() also waits for the pipes to close, which a lingering grandchild holds open.
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(process.wait(), STOP_GRACE.total_seconds())
     finally:
@@ -331,7 +319,6 @@ def classify_start_failure(
 ) -> StartFailure:
     """The kind of failure ``command`` met starting in ``cwd`` (this process's own directory
     when ``None``) with ``error``, looking at the directory once."""
-    # A missing directory raises FileNotFoundError too, so it's told apart by looking.
     if cwd is not None and not Path(cwd).is_dir():
         return MissingDirectory(cwd)
     if isinstance(error, FileNotFoundError):
@@ -383,6 +370,6 @@ def process_alive(pid: int) -> bool:
     """Whether the process ``pid`` is running as this user."""
     try:
         os.kill(pid, 0)
-    except OSError, OverflowError:  # Gone, another user's, or no process id at all.
+    except OSError, OverflowError:
         return False
     return True

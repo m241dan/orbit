@@ -122,7 +122,6 @@ class HttpxPageFetcher:
             "GET",
             httpx.URL(target.url).copy_with(host=address, fragment=None),
             headers={"Host": target.host, "User-Agent": USER_AGENT, "Accept": ACCEPT},
-            # The certificate is checked against the host, though the connection is to an address.
             extensions={"sni_hostname": target.host},
         )
         async with httpx.AsyncClient(transport=self._transport, trust_env=False) as client:
@@ -159,8 +158,6 @@ async def _convert(url: str, html: str) -> str:
     """
     try:
         return await asyncio.to_thread(markdownify, html)
-    # The page is untrusted, and markdownify and bs4 can fail on it in ways of their own, such as
-    # a RecursionError walking deeply nested tags.
     except Exception:
         raise PageRefused(word_unconvertible(url)) from None
 

@@ -122,13 +122,10 @@ async def open_workspace(
     or git can't say, before it takes the lock, and if the lock can't be made, git has no
     identity for commits there, its configuration is invalid or the store fails, having let the
     lock go. Cancelled while it's prepared, it lets the lock go before the cancellation ends."""
-    # Git, the configuration file and the lock would stall the event loop.
     preparing = asyncio.ensure_future(asyncio.to_thread(_prepared, root, make_host, opening))
     try:
         served, make = await shielded(preparing)
     except asyncio.CancelledError:
-        # The thread ran on regardless and has finished: let go of the lock it took before the
-        # cancellation ends.
         _let_go_prepared(preparing)
         raise
     try:
@@ -274,8 +271,6 @@ class ServedWorkspaces:
         before that aren't served yet, as :meth:`restore` does. Raises
         :class:`WorkspaceUnavailable` as :meth:`read_flagged` says, leaving every flag as it
         was, or as :meth:`flag_served` says."""
-        # Read the flags before setting any, so a store failing leaves them as they were, and
-        # serve the earlier workspaces after, so setting them doesn't stamp those added again.
         flagged = self.read_flagged()
         self.flag_served()
         return self.restore(flagged)
@@ -359,7 +354,6 @@ class ServedWorkspaces:
         name the URL, having let it go."""
         opening = replace(opening, url=self.url, held=self._held(root))
         opened = await open_workspace(self._store, root, self._make_host, opening)
-        # The server may have started listening while the workspace was opened.
         if self.url is not None and self.url != opening.url:
             await self._named(opened, self.url, flagged=opening.flag)
         self._locks[opened.workspace_id] = opened.served.lock
@@ -553,7 +547,6 @@ async def _view(store: SqliteStore, root: Path, *, owned: bool, opening: Opening
         if opening.managed:
             await registry.set_managed(workspace_id)
         registered = await registry.workspace(workspace_id)
-        # Flagged last, so a later failure can't leave served a workspace whose add failed.
         if opening.flag:
             await _flagged(registry, workspace_id, root)
     return replace(opened, managed=registered is not None and registered.managed)
@@ -562,11 +555,11 @@ async def _view(store: SqliteStore, root: Path, *, owned: bool, opening: Opening
 async def _flagged(registry: WorkspaceRegistry, workspace_id: str, root: Path) -> None:
     """Flag the workspace ``workspace_id``, at ``root``, served in ``registry``; cancelled
     meanwhile, flag it not served again, so a server starting later doesn't serve a workspace
-    whose add was cancelled."""
+    whose add was cancelled; the store runs writes in order on one thread, so that lands after
+    the flag, if the flag lands."""
     try:
         await registry.set_served(workspace_id, True)
     except asyncio.CancelledError:
-        # The store's one thread runs writes in order, so this lands after the flag, if it does.
         await _unflag_anyway(registry, workspace_id, root)
         raise
 

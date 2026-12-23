@@ -52,7 +52,6 @@ from orbit.execution.cancelling import shielded
 BRANCH = "orbit/coder"
 STASH_MESSAGE = "orbit: unverified work"
 IGNORE_HEADER = "# Created by orbit's verification checks:"
-# The snapshot directories older versions left in ``.git/orbit``: ``snapshot-…`` and ``review-…``.
 SNAPSHOT_PREFIXES = ("snapshot-", "review-")
 COPIES_DIR = "copies"
 """The folder in ``.git/orbit`` the copies are made in."""
@@ -133,16 +132,13 @@ def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
         raise TreeFailed(f"Couldn't list the {what} in {parent}: {error}") from error
 
 
-# Work in a tree, such as the coder's checkout, whose git runs with ``env``.
-
-
 async def try_git(
     cwd: Path, args: Sequence[str], env: Mapping[str, str] | None, feed: bytes | None = None
 ) -> GitResult:
     """The raw result of ``git args`` in ``cwd``, reading ``feed``, if given, with the
     variables in ``env``, if given, set over orbit's own environment, whether it failed or
     not."""
-    if env is None and feed is None:  # Many tests stand in a ``git`` that takes no keywords.
+    if env is None and feed is None:
         return await git(cwd, *args)
     return await git(cwd, *args, feed=feed, env=env)
 
@@ -283,13 +279,10 @@ async def commit_all(path: Path, message: str, env: Mapping[str, str] | None = N
     """Commit everything in the tree at ``path`` with ``message``; returns whether there was
     anything to commit."""
     await read_git(path, "add", "-A", env=env)
-    # No external diff: one could fail, or claim a change, and it isn't orbit's to run.
-    staged = ("diff", "--cached", "--quiet", "--no-ext-diff")
-    if await ask_git(path, *staged, env=env):  # Yes: nothing is staged.
+    nothing_staged = ("diff", "--cached", "--quiet", "--no-ext-diff")
+    if await ask_git(path, *nothing_staged, env=env):
         return False
-    # Only whitespace, whatever ``commit.cleanup`` says, so ``#`` lines in a prompt stay
-    # and ``has_commit_of_any`` finds the commit by its body.
-    await read_git(path, "commit", "-q", "--cleanup=whitespace", "-m", message, env=env)
+    await read_git(path, "commit", "-q", _CLEANUP_KEEPING_HASH_LINES, "-m", message, env=env)
     return True
 
 
@@ -332,7 +325,6 @@ async def catch_up(
         case "fast-forward":
             await read_git(path, "merge", "-q", "--ff-only", base, env=env)
         case "rebase":
-            # A conflict leaves the work as it was, for integrate to report once it's verified.
             _ = await rebase_onto(path, base, base_name, env)
 
 
@@ -426,7 +418,7 @@ async def rebase_onto(
         if rebase.ok:
             return Merge("rebased")
         conflicts = await read_git(path, "diff", "--name-only", "--diff-filter=U", env=env)
-    finally:  # Cancelled or failed too: never leave the tree mid-rebase.
+    finally:
         await _abort_rebase_shielded(path, env)
     if not conflicts:
         raise TreeFailed(f"git rebase failed: {rebase.message}")
@@ -457,7 +449,7 @@ async def _replay_onto(path: Path, start: str, end: str, env: Mapping[str, str] 
     """
     try:
         rebase = await try_git(path, ("rebase", "-q", "--onto", start, end), env)
-    finally:  # Cancelled or failed too: never leave the tree mid-rebase.
+    finally:
         await _abort_rebase_shielded(path, env)
     if rebase.ok:
         return "replayed"
@@ -475,7 +467,7 @@ async def replay_commits(
         pick = await try_git(
             path, ("cherry-pick", "--keep-redundant-commits", f"{start}..{end}"), env
         )
-    finally:  # Cancelled or failed too: never leave the tree mid-pick.
+    finally:
         await shielded(asyncio.ensure_future(_try_abort_pick(path, env)))
     return "replayed" if pick.ok else "dropped"
 
@@ -492,7 +484,6 @@ async def restore_commits(
     """
     if await replay_commits(path, start, end, env) == "replayed":
         return "replayed"
-    # A patch with git's own prefixes and no tool of the user's between, as git apply reads it.
     shown = ("diff", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv")
     prefixes = ("--src-prefix=a/", "--dst-prefix=b/", start, end)
     patch = _check_git(await try_git(path, (*shown, *prefixes), env), shown).output
@@ -571,10 +562,9 @@ class GitCoderTree:
         return await read_git(self._root, "show", "--stat", "--patch", "--format=medium", *commits)
 
     async def messages(self, commits: Sequence[str]) -> list[str]:
-        if not commits:  # Shown no commit, git shows HEAD.
+        if not commits:
             return []
         listed = await read_git(self._root, "show", "--no-patch", "-z", "--format=%B", *commits)
-        # Each message ends in a NUL, so the last part is empty.
         return [message.strip() for message in listed.split("\0")[:-1]]
 
     async def landed_since(self, commit: str, until: str | None = None) -> list[str]:
@@ -583,11 +573,6 @@ class GitCoderTree:
         return listed.splitlines()
 
     async def changed_files(self, start: str, end: str) -> list[str]:
-        # From where the two meet, as ``landed_since`` lists the commits after ``start``. The
-        # options pin what the user's config could change: a move lists both its paths, rather
-        # than only its new one, every path is from the repository's root, even from a
-        # workspace in a subdirectory, and a submodule's change is listed even if set to be
-        # ignored.
         listed = await read_git(
             self._root,
             "diff",
@@ -611,9 +596,6 @@ class GitCoderTree:
         return [path for path in listed.split("\0") if path]
 
     async def find_tracked(self, commit: str, paths: Collection[str]) -> frozenset[str]:
-        # Only paths as git lists them can be tracked: one outside the repository, or not
-        # normalized, would make git fail or name another. They're asked in batches, so no
-        # command line grows past what the system takes.
         asked = sorted({path for path in paths if _is_git_path(path)})
         starts = range(0, len(asked), _PATHS_PER_LISTING)
         listed = [
@@ -631,16 +613,11 @@ class GitCoderTree:
         return [path for info, path in entries if info.split()[1] != "tree"]
 
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
-        # The whole tree, so callers pick paths from it and none is read as a pathspec's
-        # pattern; each entry is "<mode> <type> <id>\t<path>".
         listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)
         entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)
         return {path: info.split()[2] for info, path in entries}
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        # One git for them all, each name on a line of its own, as git before 2.38 has no
-        # ``cat-file -z``; the blobs as committed, before any filter or conversion the user's
-        # config sets up.
         _refuse_line_breaks(paths)
         names = [f"{commit}:{path}" for path in paths]
         feed = "".join(f"{name}\n" for name in names).encode()
@@ -658,13 +635,12 @@ class GitCoderTree:
         try:
             await self._run_worktree("add", "-q", "--detach", str(path), sha)
             await self._set_up_copy(path)
-        except BaseException:  # Cancellation too: the caller never gets the path to drop.
+        except BaseException:
             await self._discard_copy(path)
             raise
         return str(path)
 
     async def drop_copy(self, path: str) -> None:
-        # Twice forced: a copy may be locked, as a killed ``git worktree add`` leaves it.
         await self._run_worktree("remove", "--force", "--force", path)
         self._copies.discard(Path(path))
 
@@ -700,7 +676,7 @@ class GitCoderTree:
         try:
             return await shielded(making)
         except asyncio.CancelledError:
-            with contextlib.suppress(TreeFailed):  # It failed to make one: nothing to remove.
+            with contextlib.suppress(TreeFailed):
                 await asyncio.to_thread(shutil.rmtree, making.result(), ignore_errors=True)
             raise
 
@@ -742,8 +718,6 @@ class GitCoderTree:
         )
         return stale_snapshots_note(len(snapshots))
 
-    # Paths
-
     async def _run_worktree(self, *args: str) -> str:
         """What ``git worktree args`` prints to stdout, run one at a time per repository.
 
@@ -773,8 +747,6 @@ class GitCoderTree:
         """The folder the copies are made in."""
         return await self._snapshots_dir() / COPIES_DIR
 
-    # Refs
-
     async def find_base_branch(self) -> str | None:
         """The base branch: the one checked out when the tree started, or now, before it has."""
         return self._base if self._started else await find_checked_out(self._root)
@@ -799,6 +771,8 @@ _LITERAL_PATHS = {"GIT_LITERAL_PATHSPECS": "1"}
 
 _PATHS_PER_LISTING = 500
 """The most paths one ``git ls-tree`` is asked of, keeping its command line short."""
+
+_CLEANUP_KEEPING_HASH_LINES = "--cleanup=whitespace"
 
 
 def _is_git_path(path: str) -> bool:
@@ -834,6 +808,6 @@ def _read_blob(printed: BinaryIO, name: str) -> str:
     match header.split(" "):
         case [_, "blob", size] if size.isdigit():
             content = printed.read(int(size))
-            printed.read(1)  # The newline after it.
+            printed.read(1)
             return content.decode(errors="replace").strip()
     raise TreeFailed(f"git cat-file failed to read {name}: {header or 'nothing printed'}")

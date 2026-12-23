@@ -41,8 +41,9 @@ _PAIR_COLUMNS = (
     "messages_used",
     "revisions_used",
 )
-# Updated in place, not replaced, so the row keeps the rowid the pairs are ordered by.
-_UPDATE_PAIR = ", ".join(f"{column} = excluded.{column}" for column in _PAIR_COLUMNS[1:])
+_UPDATE_PAIR_KEEPING_ROWID = ", ".join(
+    f"{column} = excluded.{column}" for column in _PAIR_COLUMNS[1:]
+)
 _CONTRACT_COLUMNS = ("id", "pair_id", "version", "text", "files", "services", "steps")
 _MESSAGE_COLUMNS = (
     "id",
@@ -62,13 +63,12 @@ _CONTRACT = TypeAdapter(Contract)
 _MESSAGE = TypeAdapter(PeerMessage)
 _SERVICES = TypeAdapter(tuple[IntegrationService, ...])
 _STEPS = TypeAdapter(tuple[IntegrationStep, ...])
-# Each by its own index, task_pairs_owner, task_pairs_provider or task_pairs_consumer.
 _OF_WORKSPACE = """SELECT id FROM task_pairs
     WHERE owner_workspace_id = :workspace OR provider_workspace_id = :workspace
     OR consumer_workspace_id = :workspace"""
-# The latest version of each pair's contract, by the contracts' key.
-_LATEST_VERSION = "(SELECT max(version) FROM contracts WHERE contracts.id = task_pairs.contract_id)"
-# Each side found by its own index, task_pairs_provider or task_pairs_consumer.
+_LATEST_CONTRACT_VERSION = (
+    "(SELECT max(version) FROM contracts WHERE contracts.id = task_pairs.contract_id)"
+)
 _OF_TASK = """(provider_workspace_id = :workspace AND provider_session_id = :session
     AND provider_task_id = :task)
     OR (consumer_workspace_id = :workspace AND consumer_session_id = :session
@@ -232,7 +232,7 @@ def _write_pair(connection: sqlite3.Connection, pair: TaskPair) -> None:
     connection.execute(
         f"INSERT INTO task_pairs ({', '.join(_PAIR_COLUMNS)})"
         f" VALUES ({', '.join('?' for _ in _PAIR_COLUMNS)})"
-        f" ON CONFLICT(id) DO UPDATE SET {_UPDATE_PAIR}",
+        f" ON CONFLICT(id) DO UPDATE SET {_UPDATE_PAIR_KEEPING_ROWID}",
         (
             pair.id,
             pair.owner_workspace_id,
@@ -297,7 +297,7 @@ def _select_versioned_pairs() -> str:
     """The query for the pairs of the workspace ``:workspace``, by :data:`_PAIR_COLUMNS`, each
     followed by the latest version of its contract, in the order first saved."""
     return (
-        f"SELECT {', '.join(_PAIR_COLUMNS)}, {_LATEST_VERSION} FROM task_pairs"
+        f"SELECT {', '.join(_PAIR_COLUMNS)}, {_LATEST_CONTRACT_VERSION} FROM task_pairs"
         f" WHERE id IN ({_OF_WORKSPACE}) ORDER BY rowid"
     )
 

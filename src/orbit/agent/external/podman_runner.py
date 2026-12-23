@@ -153,13 +153,7 @@ OutputSink = Callable[[OutputStream, bytes], Awaitable[None]]
 """Where a build's output goes, chunk by chunk, as it's written."""
 
 
-# Run by the interpreter orbit runs on in place of the ``podman exec`` client: it starts the
-# client with its own stdin, stdout and stderr, delivers each signal it catches to the command
-# in the container through a second ``podman exec``, and exits as the client does, 128 plus the
-# signal for one a signal ended. Its arguments are four counted groups, each its length and
-# then its items: the numbers of the signals it catches, the Podman prefix, and the delivery's
-# arguments before and after the signal's number; then the client's arguments.
-_RELAY = """\
+_SIGNAL_FORWARDING_RELAY_SCRIPT = """\
 import signal, subprocess, sys
 def split(rest):
     count = int(rest[0])
@@ -315,11 +309,9 @@ class PodmanRunner:
         self._gateway = settings.gateway
         self._test_podman = settings.test_podman
         self._auth_file = settings.auth_file
-        self._gateway_lock = asyncio.Lock()  # One request at a time changes the gateway.
-        # What the gateway's proxy allows each run network, and what was last written into the
-        # gateway, none since it last started; both held under the gateway lock.
+        self._gateway_change_lock = asyncio.Lock()
         self._allowances = GatewayAllowances("", ())
-        self._written: GatewayAllowances | None = None
+        self._allowances_in_gateway: GatewayAllowances | None = None
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Start a container from ``spec``, give a mapped user the directories the runtime made
@@ -488,7 +480,7 @@ class PodmanRunner:
             "-I",
             "-S",
             "-c",
-            _RELAY,
+            _SIGNAL_FORWARDING_RELAY_SCRIPT,
             *_count(tuple(str(int(caught)) for caught in FORWARDED_SIGNALS)),
             *_count(self._podman),
             *_count(slots.before),
@@ -506,9 +498,6 @@ class PodmanRunner:
             ) as process:
                 yield process
         finally:
-            # The relay's status says nothing of the command: a killed relay leaves it running.
-            # Killed only once the relay's group is stopped, the client can start no command
-            # after the kill, which waits for a command just started to record its pid.
             await self._kill_recorded(container_id, pid_file)
 
     async def stop(self, container_id: str) -> None:
@@ -567,12 +556,10 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when the runner's rules refuse a label, and
         ``PodmanFailed`` when Podman fails or prints what isn't its list.
         """
-        # Pods go first: a pod's infra container carries its labels, and only goes with it.
         pod_ids = await self._list_pods(labels)
         if pod_ids:
             await self._run(build_pod_remove_arguments(pod_ids))
         containers = await self._list_own_containers(labels)
-        # A pod's labels are its own, so one may hold a container carrying them without them.
         holding_ids = await self._find_holding_pods(containers, pod_ids)
         if holding_ids:
             await self._run(build_pod_remove_arguments(holding_ids))
@@ -786,9 +773,9 @@ class PodmanRunner:
         check = check_gateway(request, image, self._runner_id)
         if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
-        assert image is not None  # The check refuses a request without one.
+        assert image is not None
         if not await self._is_gateway_ready(request):
-            async with self._gateway_lock:
+            async with self._gateway_change_lock:
                 await self._prepare_gateway(request, image)
         return build_gateway_url(self._runner_id)
 
@@ -804,7 +791,7 @@ class PodmanRunner:
         return (
             isinstance(step, GatewayReady)
             and allowances is not None
-            and allowances == self._written
+            and allowances == self._allowances_in_gateway
         )
 
     async def _prepare_gateway(self, request: GatewayTarget, image: str) -> None:
@@ -822,7 +809,7 @@ class PodmanRunner:
         )
         subnet = known if known is not None else await self._make_networks(request.workspace_id)
         if await self._carry_out_gateway_step(step, request, image):
-            self._written = None
+            self._allowances_in_gateway = None
         network = (
             None if subnet is None else NetworkEgress(subnet, request.workspace_id, request.egress)
         )
@@ -834,11 +821,11 @@ class PodmanRunner:
 
         Raises ``PodmanFailed`` when Podman fails.
         """
-        if self._allowances == self._written:
+        if self._allowances == self._allowances_in_gateway:
             return
         written = self._allowances
         await self._run(build_allow_write_arguments(self._runner_id), encode_allowances(written))
-        self._written = written
+        self._allowances_in_gateway = written
 
     async def _make_networks(self, workspace_id: str) -> IPv4Network | None:
         """The subnet of the workspace ``workspace_id``'s run network, having created it and the
@@ -904,7 +891,7 @@ class PodmanRunner:
         if reasons:
             raise ContainerRefused(reasons[0])
         network = name_run_network(self._runner_id, workspace_id)
-        async with self._gateway_lock:
+        async with self._gateway_change_lock:
             listed = _parse_listing(await self._run(build_network_users_arguments(network)))
             users = [NetworkUser(info.id, info.labels) for info in listed]
             detach = choose_network_detach(users, self._runner_id)
@@ -948,7 +935,6 @@ class PodmanRunner:
         Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
         """
         listed = _parse_listing(await self._run(build_own_arguments(container_id, self._runner_id)))
-        # Podman lists every container whose id begins with the one asked for.
         own = select_own(listed, _read_labels, {}, self._runner_id)
         if container_id not in {info.id for info in own}:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))

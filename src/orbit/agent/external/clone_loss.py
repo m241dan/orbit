@@ -49,7 +49,7 @@ async def _list_worktrees(path: Path) -> list[str]:
     or removing one of its worktrees there. Raises :class:`TreeFailed` with git's message if it
     fails."""
     common = await find_git_common_dir(str(path))
-    common_dir = None if common is None else Path(common)  # None: git fails, and says why.
+    common_dir = None if common is None else Path(common)
     return await read_worktree_lines(path, common_dir, "list", "--porcelain")
 
 

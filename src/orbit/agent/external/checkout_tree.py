@@ -125,15 +125,12 @@ class CheckoutCoderTree:
             partial(write_stamp, path),
             self._main.setup_runners.tree,
         )
-        # Pinned again, as the setup had the checkout to write to, its config included.
         await self._publish(path, await pin_config(path))
         return str(path)
 
     async def commit(self, message: str) -> bool:
         path, env = await self._open()
         committed = await commit_all(path, message, env)
-        # Published even with nothing to commit: the agent may have committed itself, or the
-        # last publish failed.
         await self._publish(path, env)
         return committed
 
@@ -187,7 +184,6 @@ class CheckoutCoderTree:
 
     async def set_aside(self, start: str, end: str) -> SetAside:
         path, env = await self._open()
-        # The base may have moved since the checkout last fetched it.
         await self._refresh(path, env)
         aside = await set_commits_aside(path, start, end, env)
         await read_git(
@@ -245,8 +241,6 @@ class CheckoutCoderTree:
     async def leftovers(self) -> list[str]:
         found = await self._checkouts.find(self._workspace_id, NAME)
         kept = await self._note_work(Path(found)) if found is not None else []
-        # The main repository's notes: the work an older orbit's worktree held back, and the
-        # stale snapshots.
         return [note for note in kept if note] + await self._main.leftovers()
 
     async def _note_work(self, path: Path) -> list[str | None]:

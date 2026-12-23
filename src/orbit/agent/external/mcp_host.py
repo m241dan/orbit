@@ -89,7 +89,6 @@ INSTRUCTIONS = (
     "Orbit hands out tasks and verifies the work; these tools are how an agent talks to it."
 )
 
-# What a prompt handed to a fresh coder must cover; the tools that take one say so.
 PROMPT_RECIPE = (
     "The coder starts fresh with only the prompt, so write it in four parts: Where (the files"
     " and functions), Change (what to do), Keep (what must stay as it is) and Done (the"
@@ -632,7 +631,6 @@ def _bind_one(host: str, port: int) -> socket.socket:
     sock = socket.socket(socket.AF_INET6) if ":" in host else socket.socket()
     try:
         if host == "::":
-            # Some systems default to IPv6 alone, which would leave 127.0.0.1 unserved.
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         sock.bind((host, port))
     except BaseException:

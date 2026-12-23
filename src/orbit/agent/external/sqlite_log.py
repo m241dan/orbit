@@ -313,8 +313,6 @@ def trim(
         ).fetchone()
         if row is None or row[0] <= limit:
             return
-        # An event goes when it and those after it come to the target or more, but the
-        # newest stays so that reopening the session shows where it was.
         (cut,) = connection.execute(
             """SELECT max(seq) FROM (
                 SELECT seq, sum(size) OVER (ORDER BY seq DESC) AS kept,
@@ -371,7 +369,6 @@ def bounds(
         "SELECT min(seq) FROM events WHERE workspace_id = ? AND session_id = ?",
         (workspace, session_id),
     ).fetchone()
-    # Events forgotten count as another session's: a frontend may have seen them last.
     (others,) = connection.execute(
         """SELECT max(
             coalesce((SELECT max(seq) FROM events WHERE workspace_id = ?1 AND session_id != ?2),
@@ -379,7 +376,6 @@ def bounds(
             (SELECT forgotten_seq FROM workspaces WHERE id = ?1))""",
         (workspace, session_id),
     ).fetchone()
-    # The last event trimmed was the session's too.
     (own,) = connection.execute(
         """SELECT max(seq) FROM (
             SELECT seq FROM events WHERE workspace_id = ?1 AND session_id = ?2 AND seq <= ?3

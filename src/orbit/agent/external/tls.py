@@ -43,7 +43,7 @@ def tls_warnings(settings: ServerSettings, now: datetime | None = None) -> tuple
         return ()
     cert, key = _files(settings)
     if settings.mutual:
-        assert settings.client_ca is not None  # As _files checked.
+        assert settings.client_ca is not None
         _certificate(Path(settings.client_ca))
     _check_key(key)
     warnings = _check_dates(cert, now or datetime.now(UTC))
@@ -142,7 +142,7 @@ def local_tls(settings: ServerSettings, base: Path) -> LocalTls:
     Raises :class:`LocalDiscoveryUnavailable` if neither CA is set, or the certificate gives
     no name for this machine.
     """
-    assert settings.cert is not None  # As tls_warnings checked.
+    assert settings.cert is not None
     ca = settings.ca or settings.client_ca
     if ca is None:
         raise LocalDiscoveryUnavailable(tls_messages.LOCAL_NO_CA.format(cert=settings.cert))

@@ -17,8 +17,7 @@ from orbit.agent.external.git import GitUnavailable, git
 from orbit.agent.external.processes import spawned, start_failure
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
 
-# How much of what git says, besides its progress, is kept for the message if it fails.
-_KEPT_LINES = 20
+_KEPT_FAILURE_LINES = 20
 _CHUNK = 4096
 
 
@@ -114,7 +113,7 @@ class _GitOutput:
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._partial = ""
         self._last: WorkspaceCloning | None = None
-        self._said: deque[str] = deque(maxlen=_KEPT_LINES)
+        self._said: deque[str] = deque(maxlen=_KEPT_FAILURE_LINES)
 
     async def read(self, stream: asyncio.StreamReader) -> list[str]:
         """Read ``stream``, git's stderr, to its end; returns git's last lines other than its

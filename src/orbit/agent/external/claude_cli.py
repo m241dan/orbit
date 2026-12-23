@@ -70,7 +70,6 @@ from orbit.protocol.attachments import AttachmentKind
 from orbit.tracing import AttributeKey, drop_unknown
 
 STREAM_ARGS = ("-p", "--output-format", "stream-json", "--verbose")
-# What a full model id starts with, such as claude-sonnet-5-5; the aliases are the package's.
 MODEL_ID_PREFIX = "claude-"
 
 
@@ -104,12 +103,12 @@ LEVEL_TOOLS: dict[WorkspaceLevel, ToolRules] = {
 the web's; at ``none`` it has none to use, and at ``shell`` every one is approved."""
 WEB_ALLOWED: dict[WorkspaceLevel, tuple[str, ...]] = {
     "none": WEB_TOOLS,
-    # Restricting the CLI disables WebFetch unless the built-in tool set is replaced to name it.
     "read": ("WebSearch",),
     "write": ("WebSearch",),
     "shell": (),
 }
-"""The web tools an agent with web access at each workspace level is allowed by name."""
+"""The web tools an agent with web access at each workspace level is allowed by name;
+restricting the CLI disables WebFetch unless the built-in tool set is replaced to name it."""
 RESTRICTED_LEVELS: frozenset[WorkspaceLevel] = frozenset({"read", "write"})
 """The workspace levels whose agents run the CLI restricted, so they can't run code."""
 LEVEL_ARGS: dict[WorkspaceLevel, tuple[str, ...]] = {
@@ -119,8 +118,6 @@ LEVEL_ARGS: dict[WorkspaceLevel, tuple[str, ...]] = {
     "shell": ("--permission-mode", "bypassPermissions"),
 }
 """The flags giving an agent each workspace level, besides the tools it may use."""
-# The CLI resumes sessions, reports usage, caps turns, takes every workspace level, web access
-# and effort, and reads text, PDFs and images.
 CAPABILITIES = Capabilities(
     resume=True,
     usage=True,
@@ -130,8 +127,6 @@ CAPABILITIES = Capabilities(
     effort=frozenset(get_args(Effort)),
     attachments=frozenset(get_args(AttachmentKind)),
 )
-# What a ``result`` message reports about the turn's cost: token counts under ``usage``, and
-# totals named differently from Usage's fields.
 TOKEN_KINDS = (
     "input_tokens",
     "output_tokens",
@@ -143,14 +138,9 @@ DESCRIPTION = RuntimeDescription("Claude", "claude")
 """What Claude Code is, the same for every launch: its CLI, ``claude``, of any version."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
-# How agents reach orbit, and what they're told about it.
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
-# complete_task waits for verification, which can take minutes. Claude Code reads it, in
-# milliseconds, from MCP_TOOL_TIMEOUT and from the server's "timeout" in --mcp-config; without the
-# latter it aborts a call that sends nothing for five minutes.
-TOOL_TIMEOUT = timedelta(minutes=30)
+SILENT_CALL_TIMEOUT = timedelta(minutes=30)
 MILLISECOND = timedelta(milliseconds=1)
-# Statuses the CLI reports for an MCP server that is, or is about to be, usable.
 LIVE_MCP_STATUSES = ("connected", "pending")
 
 
@@ -159,7 +149,6 @@ def orbit_tool_name(tool: str) -> str:
     return f"mcp__orbit__{tool}"
 
 
-# How agents are told to work is in the replies to their calls, which know their role.
 AGENT_RULES = (
     "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
     f" orbit only through its MCP tools ({orbit_tool_name('*')})."
@@ -214,18 +203,15 @@ def agent_args(launch: AgentLaunch) -> list[str]:
         "type": "http",
         "url": launch.url,
         "headers": headers,
-        "timeout": TOOL_TIMEOUT // MILLISECOND,
+        "timeout": SILENT_CALL_TIMEOUT // MILLISECOND,
     }
     config = {"mcpServers": {"orbit": server}}
     tools = tool_rules(launch.settings, launch.tools)
     rules = f"{AGENT_RULES}\n\n{launch.instructions}"
     args = [*("--mcp-config", json.dumps(config), "--strict-mcp-config")]
     if launch.settings.workspace_level in RESTRICTED_LEVELS:
-        # --restricted removes Bash and its kin, so the agent can't run code.
-        # --restricted skips CLAUDE.md discovery; naming the tree (with the variable agent_env
-        # adds to the agent's environment) brings the project's CLAUDE.md back.
-        args += ["--restricted", "--add-dir", os.path.abspath(launch.workdir)]
-    # Never empty: a grant of every orbit tool includes fetch_page, which replaces WebFetch.
+        tree_with_claude_md = os.path.abspath(launch.workdir)
+        args += ["--restricted", "--add-dir", tree_with_claude_md]
     args += ["--disallowedTools", ",".join(tools.denied)]
     return [*args, "--allowedTools", ",".join(tools.allowed), "--append-system-prompt", rules]
 
@@ -255,11 +241,10 @@ def _build_own_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]
     ones."""
     return {
         TOKEN_VARIABLE: agent.token,
-        "ENABLE_TOOL_SEARCH": "false",  # Load orbit's tools up front, not on first use.
-        # The user's auto-memory is about their own sessions; an agent's context is its task.
+        "ENABLE_TOOL_SEARCH": "false",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
-        "MCP_TOOL_TIMEOUT": str(TOOL_TIMEOUT // MILLISECOND),
+        "MCP_TOOL_TIMEOUT": str(SILENT_CALL_TIMEOUT // MILLISECOND),
         **telemetry,
     }
 
@@ -273,18 +258,18 @@ def agent_telemetry_env(
     variables give; none without an endpoint."""
     if endpoint is None:
         return {}
-    # OpenTelemetry's spec has the values percent-encoded, so commas and equals signs in them
-    # don't split the list.
-    attributes = ",".join(f"{key}={quote(value, safe='')}" for key, value in resource.items())
+    percent_encoded_attributes = ",".join(
+        f"{key}={quote(value, safe='')}" for key, value in resource.items()
+    )
     return {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-        "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",  # The CLI's spans, still a beta.
+        "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
         "OTEL_METRICS_EXPORTER": "otlp",
         "OTEL_LOGS_EXPORTER": "otlp",
         "OTEL_TRACES_EXPORTER": "otlp",
         "OTEL_EXPORTER_OTLP_PROTOCOL": protocol,
         "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
-        "OTEL_RESOURCE_ATTRIBUTES": attributes,
+        "OTEL_RESOURCE_ATTRIBUTES": percent_encoded_attributes,
         **trace,
     }
 
@@ -442,9 +427,8 @@ def _stdin(process: RunningProcess) -> ProcessInput:
 
 
 async def _send(stdin: ProcessInput, prompt: str) -> None:
-    """Write ``prompt`` to the CLI and close its stdin."""
-    # A CLI that exits before reading its prompt (rejecting its flags, say) breaks the pipe;
-    # what it printed says why, so the turn reads that rather than failing here.
+    """Write ``prompt`` to the CLI and close its stdin; a CLI that exited before reading it is left
+    for the turn to report from what it printed."""
     with contextlib.suppress(BrokenPipeError, ConnectionResetError):
         stdin.write(prompt.encode())
         await stdin.drain()
@@ -562,7 +546,6 @@ class _Turn:
 
     async def _run(self, turn_id: str) -> AsyncIterator[Event]:
         yield TurnStarted(turn_id=turn_id)
-        # Cancelled, or the CLI failed: leaving the stack stops it and whatever it started.
         async with contextlib.AsyncExitStack() as stack:
             process = await started(stack, self._spawner, self._command, asyncio.subprocess.PIPE)
             converse = partial(self._converse, turn_id, _stdin(process))
@@ -593,8 +576,6 @@ class _Turn:
             message: dict[str, Any] = json.loads(line)
         except json.JSONDecodeError:
             raise RuntimeError(f"Unexpected output from claude: {line[:200]}") from None
-        # A turn the CLI never started didn't run in the session it names, the one it was asked
-        # to resume, so a resuming turn fails to resume rather than seeming to carry it on.
         if (session_id := message.get("session_id")) and not is_unstarted_result(message):
             self.session_id = session_id
         if message.get("subtype") == "init":

@@ -13,13 +13,9 @@ from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
 from orbit.protocol import Event, TurnFinished
 
-# Tool results (e.g. whole files) arrive as single JSON lines; allow large ones.
 LINE_LIMIT = 64 * 1024 * 1024
-# How much of the end of a CLI's stderr is kept, to report a crash.
 STDERR_TAIL = 64 * 1024
-# The variables that send headers with OTLP, which may hold the key to orbit's collector; an
-# agent, which can run any command, could leak it.
-OTLP_HEADER_VARIABLES = (
+SECRET_OTLP_HEADER_VARIABLES = (
     "OTEL_EXPORTER_OTLP_HEADERS",
     "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
     "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
@@ -48,25 +44,25 @@ class Conversations:
     """The CLI session each agent's turns resume, by the agent's id."""
 
     def __init__(self) -> None:
-        self._conversations: dict[str, str] = {}  # Agent id -> its CLI session's id.
+        self._session_by_agent: dict[str, str] = {}
 
     def conversation(self, agent_id: str) -> str | None:
         """The id of the CLI session agent ``agent_id``'s turns resume."""
-        return self._conversations.get(agent_id)
+        return self._session_by_agent.get(agent_id)
 
     def set_conversation(self, agent_id: str, handle: str | None) -> None:
         """Have agent ``agent_id``'s next turn resume the CLI session ``handle``, or start a new
         one when it's ``None``."""
         if handle is None:
-            self._conversations.pop(agent_id, None)
+            self._session_by_agent.pop(agent_id, None)
         else:
-            self._conversations[agent_id] = handle
+            self._session_by_agent[agent_id] = handle
 
     def remember(self, agent_id: str, session_id: str | None) -> None:
         """Note the CLI session ``session_id`` a turn ran in as agent ``agent_id``'s, if the turn
         reported one."""
         if session_id:
-            self._conversations[agent_id] = session_id
+            self._session_by_agent[agent_id] = session_id
 
 
 class StderrTail:
@@ -157,7 +153,6 @@ async def followed(
         async for event in events(stdout):
             finished = finished or isinstance(event, TurnFinished)
             yield event
-        # Let the CLI exit on its own once it's done, so it can save its session.
         status = await process.wait()
         if not finished:
             await stderr

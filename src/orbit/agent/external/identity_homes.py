@@ -161,7 +161,6 @@ def _replace_private(target: Path, write: Callable[[Path], object]) -> None:
         os.chmod(temporary, PRIVATE_FILE)
         os.replace(temporary, target)
     finally:
-        # Gone once it has replaced the target; left only by a copy that failed.
         Path(temporary).unlink(missing_ok=True)
 
 

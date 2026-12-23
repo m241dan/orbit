@@ -7,12 +7,12 @@ from pathlib import Path
 
 from orbit.agent.external.whole_files import PRIVATE, replacing
 
-WAL_FILES = ("-wal", "-shm")  # The endings of the files SQLite keeps beside the database.
+WAL_FILE_ENDINGS = ("-wal", "-shm")
 
 
 def is_database_file(target: Path, database: Path) -> bool:
     """Whether ``target`` is ``database`` or its ``-wal`` or ``-shm`` file, by any path."""
-    files = (database, *(database.with_name(database.name + end) for end in WAL_FILES))
+    files = (database, *(database.with_name(database.name + end) for end in WAL_FILE_ENDINGS))
     return any(_same_file(target, path) for path in files)
 
 

@@ -33,7 +33,7 @@ def error_kind(error: sqlite3.Error | OSError) -> StorageErrorKind:
     """What orbit makes of ``error``, by its SQLite result code or its ``errno``."""
     if isinstance(error, OSError):
         return _ERRNO_KINDS.get(error.errno or 0, StorageErrorKind.UNKNOWN)
-    code = getattr(error, "sqlite_errorcode", None)  # Unset on errors SQLite didn't raise.
+    code = getattr(error, "sqlite_errorcode", None)
     if not isinstance(code, int):
         return StorageErrorKind.UNKNOWN
     return _EXTENDED_KINDS.get(code) or _SQLITE_KINDS.get(code & 0xFF, StorageErrorKind.UNKNOWN)

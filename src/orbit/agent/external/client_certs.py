@@ -17,8 +17,7 @@ from websockets.http11 import Request
 
 from orbit.agent.external import tls_messages
 
-# OpenSSL's verification errors for a certificate whose chain ends at no trusted CA.
-_UNTRUSTED = frozenset({2, 18, 19, 20, 21})
+_OPENSSL_NO_TRUSTED_CA_ERRORS = frozenset({2, 18, 19, 20, 21})
 
 
 class CertifiedHttpProtocol(H11Protocol):
@@ -42,9 +41,9 @@ class CertifiedWebSocketProtocol(WebSocketsSansIOProtocol):
 
     def handle_connect(self, event: Request) -> None:
         super().handle_connect(event)
-        scope = getattr(self, "scope", None)  # None for an upgrade that was refused.
-        if scope is not None:
-            _certify(scope, self.transport)
+        accepted_scope = getattr(self, "scope", None)
+        if accepted_scope is not None:
+            _certify(accepted_scope, self.transport)
 
 
 def _certify(scope: Scope, transport: asyncio.Transport) -> None:
@@ -79,7 +78,10 @@ def certificate_subject(der: bytes) -> str:
 def refused_client(error: ssl.SSLError, client_ca: str) -> str | None:
     """What to tell the user about a handshake that failed with ``error`` for a client
     certificate ``client_ca`` didn't sign; none if it failed for another reason."""
-    if isinstance(error, ssl.SSLCertVerificationError) and error.verify_code in _UNTRUSTED:
+    if (
+        isinstance(error, ssl.SSLCertVerificationError)
+        and error.verify_code in _OPENSSL_NO_TRUSTED_CA_ERRORS
+    ):
         return tls_messages.CLIENT_CERT_UNTRUSTED.format(client_ca=client_ca)
     return None
 
@@ -93,7 +95,7 @@ def reporting_handshakes(say: Callable[[str], None], client_ca: str) -> type[ssl
             try:
                 super().do_handshake()
             except ssl.SSLWantReadError, ssl.SSLWantWriteError:
-                raise  # Not failed: waiting for more of the handshake.
+                raise
             except ssl.SSLError as error:
                 message = refused_client(error, client_ca)
                 if message is not None:

@@ -35,7 +35,7 @@ class EmbeddedServer(uvicorn.Server):
     """
 
     def __init__(self, config: uvicorn.Config) -> None:
-        self._exiting = asyncio.Event()  # Set while the server is told to stop.
+        self._exiting = asyncio.Event()
         super().__init__(config)
 
     @property
@@ -163,10 +163,11 @@ class EmbeddedServer(uvicorn.Server):
 
 
 def _release(sockets: Sequence[socket.socket]) -> None:
-    """Close each of ``sockets`` still open, having the loop stop reading it first."""
-    # Serving cancelled before it shuts down leaves the loop listening. A socket closed under
-    # the loop's reader leaves the reader on its number, and the loop then reads nothing from
-    # the next file opened there: a program's exit, say, which is then waited on for ever.
+    """Close each of ``sockets`` still open, having the loop stop reading it first.
+
+    Serving cancelled before it shuts down leaves the loop reading them; closed under that
+    reader, a socket's number would starve the next file opened on it, such as a program's exit.
+    """
     loop = asyncio.get_running_loop()
     for sock in sockets:
         if sock.fileno() != -1:

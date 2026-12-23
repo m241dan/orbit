@@ -88,22 +88,21 @@ class SessionLocks:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
         self._held: dict[str, int] = {}
-        # Guards _held and _closed between close() and a _take or _remove in a worker thread.
-        self._guard = threading.Lock()
+        self._held_and_closed_guard = threading.Lock()
         self._closed = False
 
     async def acquire(self, session_id: str) -> bool:
         """Lock the session ``session_id``; returns ``False`` when another orbit holds its lock.
 
         Raises :class:`StoreFailed` when the lock can't be taken, as after :meth:`close`: a
-        :class:`StorageFailed` when its file fails.
+        :class:`StorageFailed` when its file fails. Cancelled, it waits for the thread and lets
+        go of a lock the thread created, but not one already held, and re-raises the
+        cancellation even when the lock can't be let go of.
         """
         taking = asyncio.ensure_future(asyncio.to_thread(self._acquire, session_id))
         try:
             return await shielded(taking) is not _Taken.REFUSED
         except asyncio.CancelledError:
-            # The thread carried on; now it's done, let go of any lock it created (but not one
-            # we already held). A lock that can't be let go of mustn't lose the cancellation.
             if taking.exception() is None and taking.result() is _Taken.CREATED:
                 with suppress(StoreFailed):
                     await self.release(session_id)
@@ -135,7 +134,7 @@ class SessionLocks:
     def close(self) -> None:
         """Let go of every lock this holds, leaving their files for another orbit to take, and take
         no more."""
-        with self._guard:
+        with self._held_and_closed_guard:
             self._closed = True
             for fd in self._held.values():
                 os.close(fd)
@@ -163,7 +162,7 @@ class SessionLocks:
 
         Raises :class:`StoreFailed` once this is closed.
         """
-        with self._guard:
+        with self._held_and_closed_guard:
             if self._closed:
                 raise StoreFailed(f"Couldn't lock the session {lock}: the locks are closed")
             if session_id in self._held:
@@ -195,7 +194,7 @@ class SessionLocks:
 
         Raises :class:`StoreFailed`, saying it failed to ``action`` it, once this is closed.
         """
-        with self._guard:
+        with self._held_and_closed_guard:
             if self._closed:
                 raise StoreFailed(f"Couldn't {action} the session {lock}: the locks are closed")
             fd = self._held.pop(session_id, None)

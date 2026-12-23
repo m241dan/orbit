@@ -24,7 +24,7 @@ so a planner on it reads what a message carries as it's stored (see
 
 The agent's token reaches the CLI in `ORBIT_AGENT_TOKEN`, which the MCP config references (see
 [How agents reach orbit](reaching-orbit.md)). Orbit's entry in `--mcp-config` carries `"timeout": 1800000`, and the
-environment `MCP_TOOL_TIMEOUT=1800000`, both from one 30-minute `TOOL_TIMEOUT`, so a held call such
+environment `MCP_TOOL_TIMEOUT=1800000`, both from one 30-minute `SILENT_CALL_TIMEOUT`, so a held call such
 as `complete_task` waiting for verification or `run_check` on a long suite can last that long:
 without the entry's timeout, Claude Code aborts an MCP call that sends nothing for five minutes,
 whatever the variable says. Which of Claude Code's built-in tools an agent has,

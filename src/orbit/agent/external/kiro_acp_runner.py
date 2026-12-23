@@ -64,12 +64,12 @@ from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
 from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
+from orbit.protocol.attachments import AttachmentKind
 from orbit.tracing import AttributeKey, current_span
 
-# The engine configs and updates were captured on, rather than whatever Kiro defaults to next.
-ACP_ARGS = ("acp", "--agent-engine", "v3")
+_ENGINE_CAPTURED_ON = "v3"
+ACP_ARGS = ("acp", "--agent-engine", _ENGINE_CAPTURED_ON)
 PROTOCOL_VERSION = 1
-# Orbit reads and writes no files and runs no terminals for Kiro.
 CLIENT_CAPABILITIES: dict[str, Any] = {
     "fs": {"readTextFile": False, "writeTextFile": False},
     "terminal": False,
@@ -87,9 +87,7 @@ DESCRIPTION = RuntimeDescription("Kiro", "kiro-cli")
 V3 needs 2.32.0 or later."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
-# Kiro resumes sessions, reports credits, and takes every workspace level, web access and
-# effort, though a model may ignore the effort; it caps no turns, and reads attached text only
-# until its reading of PDFs and images is probed.
+_PROBED_ATTACHMENT_KINDS: frozenset[AttachmentKind] = frozenset({"text"})
 CAPABILITIES = Capabilities(
     resume=True,
     usage=True,
@@ -97,15 +95,12 @@ CAPABILITIES = Capabilities(
     workspace_levels=frozenset(get_args(WorkspaceLevel)),
     web=True,
     effort=frozenset(get_args(Effort)),
-    attachments=frozenset({"text"}),
+    attachments=_PROBED_ATTACHMENT_KINDS,
 )
-# Kiro's model ids, such as glm-5 and claude-sonnet-4.5; a bare word, such as opus, is more
-# likely a mistyped alias.
 FULL_MODEL_IDS = FullIdRule(
     r"[a-z0-9.-]*-[a-z0-9.-]*",
     "of lowercase letters, digits, dots and dashes, with at least one dash",
 )
-# Orbit's rules, as Claude's agents are told them, naming orbit's tools as Kiro does.
 AGENT_RULES = (
     "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
     " orbit only through its MCP tools (@orbit)."
@@ -309,8 +304,6 @@ class _Turn:
         """Yield the turn's events, from :class:`TurnStarted` to the turn's end; raise the crash
         error when Kiro's output ends early."""
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
-        # However the turn ends, leaving the stack stops Kiro and whatever it started, without
-        # waiting for it to exit on its own. Its config is among its container's home files.
         name = name_contained_config(self._launch.agent.id)
         async with contextlib.AsyncExitStack() as stack:
             process = await self._start(stack)
@@ -385,16 +378,14 @@ class _Turn:
         return [*loaded, *moved]
 
     async def _prompt(self, exchange: _Exchange) -> AsyncIterator[Event]:
-        """The events of prompting the session, ending with the turn's end."""
+        """The events of prompting the session, ending with the turn's end. Cancelled, it leaves
+        the prompt for Kiro to end, stopping it only once the cancel's grace has passed."""
         params = {
             "sessionId": self.session_id,
             "prompt": [{"type": "text", "text": self._launch.prompt}],
         }
         began = time.monotonic()
         prompting = exchange.send("session/prompt", params)
-        # Shielded, so a cancelled stream leaves the prompt for Kiro to end. The shield's copy of
-        # the prompt's error is read here, as the error itself is read from ``prompting``, so
-        # asyncio has no unretrieved error to log.
         shielded = asyncio.shield(prompting)
         shielded.add_done_callback(_read_outcome)
         try:
@@ -404,7 +395,6 @@ class _Turn:
             await self._cancel(exchange, prompting)
             raise
         finally:
-            # A prompt that ended stays ended; one still under way is stopped.
             await cancel_and_wait(prompting)
         try:
             result = await prompting

@@ -21,7 +21,7 @@ class LocalZone(tzinfo):
         return _offset_of(dt.replace(tzinfo=None), dt.fold)
 
     def dst(self, dt: datetime | None) -> timedelta | None:
-        return None  # The C library tells the offset whole, not its daylight saving part.
+        return None
 
     def tzname(self, dt: datetime | None) -> str | None:
         instant = datetime.now(UTC) if dt is None else dt.astimezone(UTC)
@@ -30,9 +30,8 @@ class LocalZone(tzinfo):
     def fromutc(self, dt: datetime) -> datetime:
         local = dt.replace(tzinfo=UTC).astimezone()
         wall = local.replace(tzinfo=None)
-        # A time the clocks repeat is first at the offset before the change; a later one folds.
-        fold = int(_offset_of(wall, 0) != local.utcoffset())
-        return wall.replace(tzinfo=self, fold=fold)
+        repeated_after_change = int(_offset_of(wall, 0) != local.utcoffset())
+        return wall.replace(tzinfo=self, fold=repeated_after_change)
 
     def __repr__(self) -> str:
         return "LocalZone()"

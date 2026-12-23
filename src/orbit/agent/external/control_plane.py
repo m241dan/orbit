@@ -92,9 +92,9 @@ HEALTH_PATHS = frozenset({"/healthz", "/readyz"})
 SHUTDOWN_GRACE = timedelta(seconds=5)
 """How long the server waits, as it shuts down, for the WebSockets to finish closing."""
 
-_REASON_BYTES = 123  # The most a close frame's reason may hold.
-_NO_STATUS = 1005  # The code of a close frame that held none, as RFC 6455 reserves it.
-_ABNORMAL = 1006  # The code of a WebSocket gone without a close frame, as RFC 6455 reserves it.
+_CLOSE_REASON_MAX_BYTES = 123
+_RFC6455_NO_STATUS_RECEIVED = 1005
+_RFC6455_CLOSED_WITHOUT_FRAME = 1006
 
 Say = Callable[[str], None]
 """Tells the user, on one line, what happened."""
@@ -131,7 +131,7 @@ class _TooBig(Exception):
 
 def close_reason(text: str) -> str:
     """``text``, cut to fit in a close frame."""
-    return keep_head_bytes(text, _REASON_BYTES, "")
+    return keep_head_bytes(text, _CLOSE_REASON_MAX_BYTES, "")
 
 
 def ws_url(host: str, port: int, secure: bool = False) -> str:
@@ -191,7 +191,7 @@ class _Conversation:
         self._limit = limit
         self._farewell = farewell
         self._closed = False
-        self.client: str | None = None  # As its Hello names it.
+        self.client: str | None = None
         self.greeted: Callable[[str], None] = lambda client: None
 
     async def run(self) -> None:
@@ -232,7 +232,9 @@ class _Conversation:
     async def _received(self, message: Message) -> bool:
         """Handle ``message`` from the frontend; returns whether more may follow."""
         if message["type"] == "websocket.disconnect":
-            await self._gone(message.get("code", _NO_STATUS), message.get("reason") or "")
+            await self._gone(
+                message.get("code", _RFC6455_NO_STATUS_RECEIVED), message.get("reason") or ""
+            )
             return False
         try:
             envelope = _decoded(message)
@@ -268,8 +270,8 @@ class _Conversation:
             code = POLICY_VIOLATION if isinstance(error, ConnectionDropped) else MESSAGE_TOO_BIG
             await self.close(code, str(error))
             return
-        except WebSocketDisconnect, WebSocketDisconnected:  # Sending failed: it's gone, unsaid.
-            await self._gone(_ABNORMAL, "")
+        except WebSocketDisconnect, WebSocketDisconnected:
+            await self._gone(_RFC6455_CLOSED_WITHOUT_FRAME, "")
             return
         await self.close(*self._farewell())
 
@@ -376,7 +378,7 @@ class ControlPlaneServer:
         """uvicorn's ``default`` context for ``config``, saying why each client the TLS
         handshake refuses for an untrusted certificate was refused."""
         context = default()
-        assert self._settings.client_ca is not None  # As mutual TLS needs one.
+        assert self._settings.client_ca is not None
         context.sslobject_class = reporting_handshakes(self._say, self._settings.client_ca)
         return context
 
@@ -465,7 +467,7 @@ class ControlPlaneServer:
     async def _serve(self, websocket: WebSocket, span: Span) -> None:
         """Serve the frontend at ``websocket``, accepted, until it's closed, recording on
         ``span``, its WebSocket's, what it says and does."""
-        if self._stopping:  # Began stopping as it was accepted, so stop won't close it.
+        if self._stopping:
             closed(span, GOING_AWAY, close_reason(SHUTTING_DOWN))
             await websocket.close(GOING_AWAY, close_reason(SHUTTING_DOWN))
             return

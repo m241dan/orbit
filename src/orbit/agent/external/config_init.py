@@ -197,16 +197,20 @@ def _write_reference(path: Path, reference: str, existing: ExistingFile) -> Init
             assert_never(existing)
 
 
+def _refuse_existing_before_temporary_file(path: Path) -> None:
+    """Raise :class:`ConfigExists` if there's a file at ``path``, before ``create_whole``'s
+    temporary file would hide it behind a ``PermissionError`` in a read-only directory."""
+    if os.path.lexists(path):
+        raise ConfigExists(path)
+
+
 def _create_reference(path: Path, reference: str) -> InitResult:
     """Write ``reference`` to ``path``, where there's no file.
 
     Raises :class:`ConfigExists` if there's a file already there, leaving it as it was, and
     ``OSError`` when it can't write the file.
     """
-    # create_whole makes its temporary file first, so a read-only directory would hide an
-    # existing file behind a PermissionError.
-    if os.path.lexists(path):
-        raise ConfigExists(path)
+    _refuse_existing_before_temporary_file(path)
     try:
         create_whole(path, reference)
     except FileExistsError:

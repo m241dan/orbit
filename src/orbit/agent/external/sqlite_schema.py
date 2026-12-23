@@ -14,7 +14,6 @@ from pathlib import Path
 BUSY_TIMEOUT = 5.0
 RETRY_DELAY = 0.01
 
-# Each migration's statements, in order; migration ``n`` (from 1) brings the schema to version n.
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (
         """CREATE TABLE workspaces (
@@ -48,7 +47,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
     ),
     (
-        # Each session's log: the bytes of its events kept, and the highest seq trimmed, if any.
         """CREATE TABLE logs (
             workspace_id TEXT NOT NULL REFERENCES workspaces (id),
             session_id TEXT NOT NULL,
@@ -60,23 +58,13 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         SELECT workspace_id, session_id, sum(size) FROM events GROUP BY workspace_id, session_id""",
     ),
     (
-        # The highest seq ever appended, in one row, so that seq is never handed out again.
         "CREATE TABLE high_water (seq INTEGER NOT NULL)",
         "INSERT INTO high_water (seq) SELECT coalesce(max(seq), 0) FROM events",
-        # The highest seq deleted with a session's log in each workspace.
         "ALTER TABLE workspaces ADD COLUMN forgotten_seq INTEGER NOT NULL DEFAULT 0",
     ),
+    ("ALTER TABLE workspaces ADD COLUMN served INTEGER NOT NULL DEFAULT 0",),
+    ("ALTER TABLE workspaces ADD COLUMN managed INTEGER NOT NULL DEFAULT 0",),
     (
-        # Whether a server serves the workspace.
-        "ALTER TABLE workspaces ADD COLUMN served INTEGER NOT NULL DEFAULT 0",
-    ),
-    (
-        # Whether orbit cloned the workspace's repository into its clone directory.
-        "ALTER TABLE workspaces ADD COLUMN managed INTEGER NOT NULL DEFAULT 0",
-    ),
-    (
-        # What each finished turn cost, and when it finished, as an ISO UTC time; the model is
-        # null for the backend's default.
         """CREATE TABLE usage (
             workspace_id TEXT NOT NULL REFERENCES workspaces (id),
             session_id TEXT NOT NULL,
@@ -92,15 +80,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX usage_at ON usage (at)",
     ),
     (
-        # When the workspace was last flagged served, as an ISO UTC time; null until it is. Those
-        # served already get the migration's time, to the millisecond.
         "ALTER TABLE workspaces ADD COLUMN added_at TEXT",
         """UPDATE workspaces SET added_at = strftime('%Y-%m-%dT%H:%M:%f000+00:00', 'now')
         WHERE served""",
     ),
     (
-        # Where orbit moved each requirements record whose number another record took, by the
-        # path tasks named it by, so a task that still names that path follows it.
         """CREATE TABLE record_moves (
             workspace_id TEXT NOT NULL REFERENCES workspaces (id),
             old_path TEXT NOT NULL,
@@ -108,14 +92,8 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, old_path)
         )""",
     ),
+    ("ALTER TABLE usage ADD COLUMN credits REAL NOT NULL DEFAULT 0",),
     (
-        # What each finished turn cost in credits, apart from dollars; turns recorded before
-        # credits were counted cost none.
-        "ALTER TABLE usage ADD COLUMN credits REAL NOT NULL DEFAULT 0",
-    ),
-    (
-        # The reports agents saved in each workspace, numbered in it from 1; each one's time is
-        # an ISO UTC time.
         """CREATE TABLE reports (
             workspace_id TEXT NOT NULL REFERENCES workspaces (id),
             id INTEGER NOT NULL,
@@ -128,8 +106,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
     ),
     (
-        # The highest report id each workspace ever gave, so a deleted report's id isn't given
-        # again; it starts from the highest report already kept.
         """CREATE TABLE report_counters (
             workspace_id TEXT PRIMARY KEY REFERENCES workspaces (id),
             last_id INTEGER NOT NULL
@@ -137,31 +113,14 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """INSERT INTO report_counters (workspace_id, last_id)
         SELECT workspace_id, max(id) FROM reports GROUP BY workspace_id""",
     ),
+    ("ALTER TABLE reviews ADD COLUMN last_super_commit TEXT",),
     (
-        # The commit each workspace's last super review reviewed; null before the first, and
-        # for the counts saved before it was kept.
-        "ALTER TABLE reviews ADD COLUMN last_super_commit TEXT",
-    ),
-    (
-        # How many super reviews each workspace has had, and the number of the one that last
-        # sampled each file, as a JSON object by path; none, and nothing, for the counts saved
-        # before they were kept.
         "ALTER TABLE reviews ADD COLUMN super_reviews INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE reviews ADD COLUMN sampled TEXT NOT NULL DEFAULT '{}'",
     ),
+    ("ALTER TABLE reviews ADD COLUMN merge_holds TEXT NOT NULL DEFAULT '[]'",),
+    ("ALTER TABLE reviews ADD COLUMN fired TEXT NOT NULL DEFAULT '{}'",),
     (
-        # The named sets holding merges in each workspace, as a JSON array in the order they
-        # started; none for the counts saved before holds were kept.
-        "ALTER TABLE reviews ADD COLUMN merge_holds TEXT NOT NULL DEFAULT '[]'",
-    ),
-    (
-        # The time each schedule trigger in each workspace last fired, as a JSON object by
-        # trigger name of ISO times; none for the counts saved before schedules were kept.
-        "ALTER TABLE reviews ADD COLUMN fired TEXT NOT NULL DEFAULT '{}'",
-    ),
-    (
-        # Each saved session's tasks, a row each, at its position in run order, from 0, as JSON;
-        # a record saved before keeps its tasks itself, until it's saved again.
         """CREATE TABLE session_tasks (
             workspace_id TEXT NOT NULL REFERENCES workspaces (id),
             session_id TEXT NOT NULL,
@@ -171,29 +130,15 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, session_id, task_id)
         )""",
     ),
+    ("ALTER TABLE reviews ADD COLUMN knowledge TEXT NOT NULL DEFAULT '{}'",),
     (
-        # Each workspace's knowledge reviews' count, apart from its super reviews': the commit
-        # each knowledge trigger last had reviewed, and the concept rotation, as a JSON object;
-        # none for the counts saved before knowledge reviews were kept.
-        "ALTER TABLE reviews ADD COLUMN knowledge TEXT NOT NULL DEFAULT '{}'",
-    ),
-    (
-        # The batches the server keeps, each one's summary as JSON, by name; they belong to no
-        # workspace, so purging one leaves them.
         """CREATE TABLE batches (
             name TEXT PRIMARY KEY,
             record TEXT NOT NULL
         )""",
     ),
+    ("CREATE INDEX events_type ON events (workspace_id, session_id, type)",),
     (
-        # Each session's events by type, so finding a role's agents reads only the session's
-        # agent_started rows rather than all of its log.
-        "CREATE INDEX events_type ON events (workspace_id, session_id, type)",
-    ),
-    (
-        # Each workspace's habitat record, one row each, its inputs, verify steps and allowed
-        # hosts as JSON and its proven_at an ISO UTC time; and the proofs of its habitats, numbered
-        # in each workspace, started and finished at ISO UTC times.
         """CREATE TABLE habitats (
             workspace_id TEXT PRIMARY KEY REFERENCES workspaces (id),
             source TEXT NOT NULL,
@@ -223,11 +168,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
     ),
     (
-        # Pairs of tasks in two workspaces, their contracts, one row per version, its files,
-        # services and steps as JSON, and the messages their sides send, in the order sent,
-        # each read once its task has read it. They belong to no single workspace, so none has a
-        # workspace_id column: purging a workspace deletes the pairs with a side in it, their
-        # contracts and messages, by name.
         """CREATE TABLE task_pairs (
             id TEXT PRIMARY KEY,
             owner_workspace_id TEXT NOT NULL,
@@ -264,8 +204,6 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX peer_messages_to ON peer_messages (to_workspace_id, to_task_id, read)",
     ),
     (
-        # A task's id is its session's own, so each side of a pair and of a peer message names
-        # its session too. Rows saved before name none, and so match no session's task.
         "ALTER TABLE task_pairs ADD COLUMN provider_session_id TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE task_pairs ADD COLUMN consumer_session_id TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE peer_messages ADD COLUMN from_session_id TEXT NOT NULL DEFAULT ''",
@@ -275,15 +213,10 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             ON peer_messages (to_workspace_id, to_session_id, to_task_id, read)""",
     ),
     (
-        # When each peer message was sent, as its reader is told. Nothing sent one before, so
-        # the default dates no message a reader sees.
         "ALTER TABLE peer_messages ADD COLUMN sent_at TEXT NOT NULL"
         " DEFAULT '1970-01-01T00:00:00+00:00'",
     ),
     (
-        # Each pair by each of its sides, so finding a task's pair, on every start, landing, fix
-        # and paired agent's call, reads no other pairs; and contracts and peer messages by their
-        # pair, so deleting a workspace's pairs reads none of the others'.
         """CREATE INDEX task_pairs_provider
             ON task_pairs (provider_workspace_id, provider_session_id, provider_task_id)""",
         """CREATE INDEX task_pairs_consumer
@@ -291,12 +224,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX contracts_pair ON contracts (pair_id)",
         "CREATE INDEX peer_messages_pair ON peer_messages (pair_id)",
     ),
-    (
-        # Each pair by the workspace that owns it, so finding a workspace's pairs, on every
-        # snapshot and start, reads no other pairs: with the side indexes, each of the
-        # workspace's three columns has one.
-        "CREATE INDEX task_pairs_owner ON task_pairs (owner_workspace_id)",
-    ),
+    ("CREATE INDEX task_pairs_owner ON task_pairs (owner_workspace_id)",),
 )
 
 

@@ -18,7 +18,7 @@ from orbit.protocol import EventEnvelope, ProtocolError, decode_event, encode
 
 FALLBACK = "fallback"
 SUFFIX = ".jsonl"
-SEPARATOR = "-"  # Ids have none, so a name without it is an earlier orbit's, by session alone.
+SEPARATOR = "-"
 
 
 def _append(path: Path, lines: str) -> None:
@@ -32,11 +32,11 @@ def _append(path: Path, lines: str) -> None:
         size = os.fstat(descriptor).st_size
         data = lines.encode("utf-8")
         if size and os.pread(descriptor, 1, size - 1) != b"\n":
-            data = b"\n" + data  # Keeps a torn line, from a failed write, a line of its own.
+            data = b"\n" + data
         try:
             _write_all(descriptor, data)
         except OSError:
-            with suppress(OSError):  # Skipped on reading: the next write starts after it.
+            with suppress(OSError):
                 os.ftruncate(descriptor, size)
             raise
     finally:
@@ -129,7 +129,7 @@ class FallbackFiles:
         self._state_dir = state_dir
         self._workspace_id = workspace_id
         self._repository_dir = repository_dir
-        self._used: dict[str, Path] = {}  # The file each session's events last went to.
+        self._last_file_by_session: dict[str, Path] = {}
 
     def places(self, session_id: str) -> list[Path]:
         """Where the session ``session_id``'s fallback file goes, the first that works."""
@@ -144,7 +144,7 @@ class FallbackFiles:
         """Add ``lines`` to the session ``session_id``'s file in the first place that can be
         written; returns its path, or ``None`` when neither can be."""
         places = self.places(session_id)
-        used = self._used.get(session_id)
+        used = self._last_file_by_session.get(session_id)
         if used is not None:
             places = [used, *(place for place in places if place != used)]
         for place in places:
@@ -152,7 +152,7 @@ class FallbackFiles:
                 _append(place, lines)
             except OSError:
                 continue
-            self._used[session_id] = place
+            self._last_file_by_session[session_id] = place
             return str(place)
         return None
 
@@ -161,9 +161,9 @@ class FallbackFiles:
 
     def _remove(self, session_id: str) -> None:
         """Delete the session ``session_id``'s files, those that can be."""
-        self._used.pop(session_id, None)
+        self._last_file_by_session.pop(session_id, None)
         for place in self.places(session_id):
-            with suppress(OSError):  # Left to be imported again, its events skipped as stored.
+            with suppress(OSError):
                 place.unlink(missing_ok=True)
 
     async def parked(self) -> list[ParkedFile]:

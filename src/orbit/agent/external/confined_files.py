@@ -19,8 +19,7 @@ from pathlib import Path
 
 _ROOT = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
 _DIRECTORY = _ROOT | os.O_NOFOLLOW
-# Non-blocking, so a FIFO planted where the file should be is refused rather than waited on.
-_FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+_FILE_REFUSING_FIFO = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 _NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
@@ -59,7 +58,7 @@ def read_text_at(directory: int, name: str) -> str | None:
     be read and ``UnicodeDecodeError`` when it isn't UTF-8.
     """
     try:
-        descriptor = _open_own(directory, name, _FILE)
+        descriptor = _open_own(directory, name, _FILE_REFUSING_FIFO)
     except FileNotFoundError:
         return None
     if not stat.S_ISREG(os.fstat(descriptor).st_mode):

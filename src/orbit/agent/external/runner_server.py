@@ -205,7 +205,6 @@ def _bind(socket_path: Path) -> socket.socket:
     """
     bound = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        # The umask makes the file private from the moment it exists; the chmod makes sure.
         previous = os.umask(0o777 & ~SOCKET_MODE)
         try:
             bound.bind(str(socket_path))

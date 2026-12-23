@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-PRIVATE = 0o600  # Readable and writable by the owner alone.
+PRIVATE = 0o600
 
 
 def write_whole(path: Path, text: str, mode: int | None = None) -> None:

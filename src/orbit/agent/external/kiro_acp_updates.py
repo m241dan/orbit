@@ -30,31 +30,24 @@ from orbit.protocol import (
     Usage,
 )
 
-# How each of Kiro's stop reasons ends a turn; any other completes it, new ones being harmless.
 STOP_REASONS: dict[str, TurnEndReason] = {
     "end_turn": "completed",
     "cancelled": "cancelled",
     "max_tokens": "max_steps",
     "max_turn_requests": "max_steps",
 }
-# The argument Kiro adds to every tool call, saying why the model makes it.
 PURPOSE_ARGUMENT = "__tool_use_purpose"
-# The key V3 wraps an MCP call's arguments with, beside the ``arguments`` themselves.
 TOOL_ID_KEY = "tool_id"
-# The statuses of a tool call that has ended, and the one of a call that failed.
 ENDED_STATUSES = ("completed", "failed")
 FAILED_STATUS = "failed"
 CREDIT = "credit"
 TURN_COMPLETION = "turn_completion"
-# The update kind of a chunk of the agent's thoughts, released as reasoning, not as answer text.
 THOUGHT_CHUNK = "agent_thought_chunk"
 UPDATE_METHOD = "session/update"
 MCP_STATUS_METHOD = "_kiro/mcp/status"
-# The name orbit's MCP server goes by in the agents orbit gives Kiro.
 ORBIT_SERVER = "orbit"
 MCP_CONNECTION_ERROR = "mcp_connection_error"
 MODEL_OPTION = "model"
-# The types Kiro gives an error in its ``data``, in the order its message names them.
 ERROR_TYPE_KEYS = ("errorType", "retryErrorType")
 
 type McpState = Literal["unknown", "connecting", "connected", "failed"]
@@ -80,23 +73,23 @@ class KiroAcpTranslation:
         self.turn_id = turn_id
         self.stop_reason: str | None = None
         self.mcp_state: McpState = "unknown"
-        self.replayed = False  # Whether any update marked as replayed has arrived.
-        self._held: _Chunk | None = None  # The message being joined, until another event.
+        self.replayed = False
+        self._joining: _Chunk | None = None
         self._credits = 0.0
-        self._duration_ms: int | None = None  # Kiro's, when its summary gives one.
-        self._model_option: dict[str, Any] = {}  # The config option choosing the model.
+        self._kiro_duration_ms: int | None = None
+        self._model_config_option: dict[str, Any] = {}
 
     @property
     def model(self) -> str | None:
         """The id of the model the session runs, as Kiro last said, if it said."""
-        current = self._model_option.get("currentValue")
+        current = self._model_config_option.get("currentValue")
         return current if isinstance(current, str) else None
 
     @property
     def ignores_effort(self) -> bool:
         """Whether the session's model takes no effort, as its entry says with ``hasEffort:
         false``; not when that's unknown."""
-        entries = self._model_option.get("options")
+        entries = self._model_config_option.get("options")
         return any(
             isinstance(entry, dict)
             and entry.get("value") == self.model
@@ -129,8 +122,8 @@ class KiroAcpTranslation:
         self.stop_reason = stop_reason if isinstance(stop_reason, str) else None
         reason = STOP_REASONS.get(self.stop_reason or "", "completed")
         duration_ms = (
-            self._duration_ms
-            if self._duration_ms is not None
+            self._kiro_duration_ms
+            if self._kiro_duration_ms is not None
             else int(elapsed / timedelta(milliseconds=1))
         )
         usage = Usage(credits=self._credits, duration_ms=duration_ms)
@@ -140,7 +133,7 @@ class KiroAcpTranslation:
         """The events the ``session/prompt``'s ``error`` completes: the message held, if any,
         then the error, named by Kiro's message and the types it gives, then the turn's end in
         error, costing the credits Kiro reported."""
-        usage = Usage(credits=self._credits, duration_ms=self._duration_ms or 0)
+        usage = Usage(credits=self._credits, duration_ms=self._kiro_duration_ms or 0)
         return [
             *self._release(),
             ErrorOccurred(turn_id=self.turn_id, code=AGENT_FAILED, message=describe_error(error)),
@@ -150,19 +143,19 @@ class KiroAcpTranslation:
     def _joined(self, piece: Event | _Chunk) -> list[Event]:
         """The events ``piece`` completes: none for a chunk continuing the message held, which
         joins it; otherwise the message held, if any, then ``piece``, held if it's a chunk."""
-        if isinstance(piece, _Chunk) and self._held and piece.kind == self._held.kind:
-            self._held = _Chunk(piece.kind, self._held.text + piece.text)
+        if isinstance(piece, _Chunk) and self._joining and piece.kind == self._joining.kind:
+            self._joining = _Chunk(piece.kind, self._joining.text + piece.text)
             return []
         released = self._release()
         if isinstance(piece, _Chunk):
-            self._held = piece
+            self._joining = piece
             return released
         return [*released, piece]
 
     def _release(self) -> list[Event]:
         """The message held, if any, which is no longer held: reasoning when it joins thoughts,
         an answer otherwise."""
-        held, self._held = self._held, None
+        held, self._joining = self._joining, None
         if held is None:
             return []
         if held.kind == THOUGHT_CHUNK:
@@ -223,7 +216,7 @@ class KiroAcpTranslation:
             if isinstance(option, dict) and option.get("id") == MODEL_OPTION
         ]
         if found:
-            self._model_option = found[0]
+            self._model_config_option = found[0]
 
     def _note_summary(self, meta: dict[str, Any]) -> None:
         """Note the credits, and the duration if given, of a ``turn_completion`` summary's
@@ -238,7 +231,7 @@ class KiroAcpTranslation:
         )
         duration_ms = _parse_milliseconds(meta.get("elapsedTime"))
         if duration_ms is not None:
-            self._duration_ms = duration_ms
+            self._kiro_duration_ms = duration_ms
 
 
 def _list_orbit_statuses(servers: object) -> list[object]:

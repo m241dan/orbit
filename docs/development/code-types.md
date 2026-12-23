@@ -94,6 +94,6 @@ Units live in types, as the `code-style` skill says, so a module-level duration 
 a float of seconds passes its `.total_seconds()`. A contract in `tests/test_contracts.py` fails on
 a module-level constant under `src/orbit` named `*_SECONDS` or `*_MS`, asking for a timedelta,
 unless it's on `UNIT_SUFFIXED_ALLOWED`: plain numbers that cross a boundary, such as a config key
-or an environment variable another program reads. The list is empty: `TOOL_TIMEOUT`, which the
+or an environment variable another program reads. The list is empty: `SILENT_CALL_TIMEOUT`, which the
 Claude CLI reads in milliseconds, is a timedelta converted where it crosses. An allowed entry no
 module defines any more fails too.

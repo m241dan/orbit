@@ -52,10 +52,9 @@ RUN_REFS = "refs/orbit/runs/"
 ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
 """Where a checkout names the object directories it borrows from."""
 
-# One per checkout's path, held by a make from checking the name is free until it's renamed
-# into place, so two makes of one name can't both write its ref. Held weakly, so a lock goes
-# once no make holds or waits on it: each run's checkout has a name of its own.
-_LOCKS: weakref.WeakValueDictionary[Path, asyncio.Lock] = weakref.WeakValueDictionary()
+_MAKE_LOCK_BY_CHECKOUT_PATH: weakref.WeakValueDictionary[Path, asyncio.Lock] = (
+    weakref.WeakValueDictionary()
+)
 TRUSTED_CONFIG = frozenset(
     {
         "core.repositoryformatversion",
@@ -101,7 +100,6 @@ def _read_alternates(path: Path) -> list[Path]:
         text = read_confined(path, ALTERNATES)
     if text is None:
         raise TreeFailed(f"There's no {listed}, so {path} isn't a shared checkout.")
-    # A relative path is relative to the checkout's object directory.
     return [listed.parent.parent / line.strip() for line in text.splitlines() if line.strip()]
 
 
@@ -134,7 +132,6 @@ def find_checkout_path(state_dir: Path | str, workspace_id: str, name: str) -> P
     """Where the workspace ``workspace_id``'s checkout ``name`` lives in ``state_dir``; none
     when either isn't one path segment, or ``name`` starts with a dot."""
     directory = find_checkouts_dir(state_dir, workspace_id)
-    # Hidden names are those of checkouts being built or deleted.
     if directory is None or not is_path_segment(name) or name.startswith("."):
         return None
     return directory / name
@@ -163,7 +160,7 @@ class GitCheckouts:
         already in use, or git fails.
         """
         target = self._build_path(workspace_id, name)
-        async with _LOCKS.setdefault(target, asyncio.Lock()):
+        async with _MAKE_LOCK_BY_CHECKOUT_PATH.setdefault(target, asyncio.Lock()):
             if target.exists():
                 raise TreeFailed(f"A checkout named {name} is already at {target}.")
             mirror = Path(await self._mirrors(workspace_id).sync())
@@ -180,7 +177,7 @@ class GitCheckouts:
         directory can't be deleted, made or renamed.
         """
         target = self._build_path(workspace_id, name)
-        async with _LOCKS.setdefault(target, asyncio.Lock()):
+        async with _MAKE_LOCK_BY_CHECKOUT_PATH.setdefault(target, asyncio.Lock()):
             await _remove_directory(target)
             await _build_empty(target)
         return str(target)
@@ -323,7 +320,6 @@ async def _read_changes(
     env = {**located, **write_pinned_env(drivers)}
     start = await read_git(tree, "merge-base", head, base, env=env)
     await read_git(tree, "read-tree", start, env=env)
-    # A submodule's own .git is the agent's too: git only compares its commit, running nothing.
     diff = ("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=dirty", start)
     changed = await read_git(tree, *diff, env=env)
     untracked = await read_git(tree, "ls-files", "--others", "--exclude-standard", "-z", env=env)

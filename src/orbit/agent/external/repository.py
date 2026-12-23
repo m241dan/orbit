@@ -6,9 +6,6 @@ from typing import Literal
 
 from orbit.agent.external.git import GitResult, GitUnavailable, git, git_sync
 
-# Orbit's directory in the repository's shared git directory: the coder's worktree, review
-# snapshots, leftovers and fallback files live in it, and older orbits' session files until
-# they are imported.
 ORBIT_DIR = "orbit"
 _COMMON_DIR = ("rev-parse", "--path-format=absolute", "--git-common-dir")
 
