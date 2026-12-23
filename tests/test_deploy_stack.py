@@ -491,10 +491,6 @@ def test_the_orbit_service_runs_under_an_init_that_reaps_what_its_processes_leav
     assert SERVICES["orbit"]["init"] is True
 
 
-def test_a_terminal_program_in_the_orbit_container_draws_in_truecolor() -> None:
-    assert environment("orbit") == {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
-
-
 def test_no_service_defaults_a_variable_it_names_in_its_own_environment() -> None:
     assert not [
         (name, key)

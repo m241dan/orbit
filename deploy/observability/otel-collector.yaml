@@ -8,7 +8,7 @@ extensions:
     endpoint: 0.0.0.0:13133
 
 receivers:
-  # Every address in the container: orbit and its TUI send to 4318, as does nginx from the host.
+  # Every address in the container: orbit sends to 4318, as does nginx from the host.
   otlp:
     protocols:
       grpc:

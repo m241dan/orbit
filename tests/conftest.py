@@ -18,10 +18,6 @@ from tests.local_runtime import LocalRuntime
 from tests.stand_ins import stand_in
 from tests.telemetry_helpers import close_every_traced
 
-# The tab strip's underline slides for 0.3 s on each activation, and the pilot waits for it;
-# tests check where it lands, not the slide. Set before Textual is imported, which reads it then.
-os.environ.setdefault("TEXTUAL_ANIMATIONS", "none")
-
 # The tests depend on nothing the machine sets: git finds an identity below every other config, so
 # a repository's or a test's own still wins, and requests to the servers a test starts, on any
 # address, go straight there rather than to the proxy a habitat's container names.

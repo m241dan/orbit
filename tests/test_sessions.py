@@ -229,7 +229,7 @@ def test_a_conversation_saved_on_another_runtime_than_its_roles_has_changed_runt
 def test_messaging_a_role_whose_runtime_changed_says_to_reset_it() -> None:
     assert runtime_changed_message("architect", CLAUDE, "kiro") == (
         "The architect's saved conversation is from claude, and it now runs on kiro; "
-        "reset it (ctrl+n on its tab) to start one on kiro."
+        "reset the architect to start one on kiro."
     )
 
 

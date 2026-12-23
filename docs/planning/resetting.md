@@ -39,7 +39,7 @@ The session keeps the planner's conversation with the runtime it ran on (see
 couldn't carry it on. A session opened while the planner runs on another runtime than its saved
 conversation's opens as usual, its conversation kept but not carried on, and a prompt to the
 planner is refused: `The planner's saved conversation is from claude, and it now runs on kiro;
-reset it (ctrl+n on its tab) to start one on kiro.`, the key being `alt+n` in the web app. A reset drops that conversation, and the
+reset the planner to start one on kiro.` A reset drops that conversation, and the
 next prompt starts one on the planner's runtime. Another conversational role's conversation works
 the same way, and each role's is its own: one whose runtime changed leaves the others carrying on
 theirs.

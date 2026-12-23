@@ -392,11 +392,7 @@ its line with the URL.
 The terminal frontend lives in the orbit-tui repository and joins the stack from outside, as
 any protocol client does. On the server, from an orbit-tui checkout, connect through nginx's
 loopback port by `localhost`, trusting `certs/ca.pem` and showing `token`, as the remote `local`
-that `config.toml` names does (`wss://localhost:7433/`). The
-orbit service sets `TERM=xterm-256color` and `COLORTERM=truecolor` for a terminal program run in
-the container with `exec`, as podman's `exec` would
-otherwise set `TERM=xterm` and leave it in 16 colours; for a terminal without truecolor, add
-`-e COLORTERM=` after `exec`:
+that `config.toml` names does (`wss://localhost:7433/`):
 
 ```sh
 cd deploy

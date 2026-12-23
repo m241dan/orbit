@@ -401,7 +401,7 @@ FAKE = "fake"
 
 MOVED_ARCHITECT = (
     "The architect's saved conversation is from claude, and it now runs on fake; "
-    "reset it (ctrl+n on its tab) to start one on fake."
+    "reset the architect to start one on fake."
 )
 """What a message to the architect is refused with while its saved conversation is Claude's."""
 

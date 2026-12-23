@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- A role whose saved conversation is from another runtime is refused with `reset the planner to start one on kiro.`, naming the role and no key, as the key differs by client ([Resetting](planning/resetting.md)). The orbit service no longer sets `TERM` and `COLORTERM`, which were there for the terminal frontend once run inside the container ([The container](serving/container.md)), and the deploy files name the web app's workspace picker as where a project is added.
 - The web app's comments and test names, and the comments of `deploy/compose.yaml`, `pyproject.toml` and a few tests, now describe this repository's code on its own terms, where they said it did as the TUI's, which lives in orbit-tui: the orbit service's `TERM` and `COLORTERM` are for any terminal program `exec` runs, and its working directory is where an `orbit` command reads a relative path from. One string changes: the shortcut sheet says `Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.` under its title, where it said every TUI key works ([The web app's keys](web/keys.md#the-shortcut-sheet)).
 - smoke test
 - [Smoke test log line requirements](plans/00089-feature-smoke-test-log-line.md) records this smoke test.

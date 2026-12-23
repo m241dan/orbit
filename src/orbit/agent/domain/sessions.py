@@ -574,7 +574,7 @@ def runtime_changed_message(role: str, saved: str, runtime: str) -> str:
     runtime ``saved``, and it now runs on ``runtime``."""
     return (
         f"The {role}'s saved conversation is from {saved}, and it now runs on {runtime}; "
-        f"reset it (ctrl+n on its tab) to start one on {runtime}."
+        f"reset the {role} to start one on {runtime}."
     )
 
 

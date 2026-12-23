@@ -29,7 +29,7 @@ observability stack:
 
 ```sh
 deploy/setup.sh                # once; it prints how to log Claude in, from the orbit-tools image
-git clone <url> ~/orbit-projects/<name>   # each project; then add it in the TUI's Workspaces dialog
+git clone <url> ~/orbit-projects/<name>   # each project; then add it in the web app's workspace picker
 deploy/import-state.sh         # optional: your own orbit's sessions, before adding projects
 cd deploy && podman-compose up -d
 ./load-images.sh               # after each rebuild: the images agents run on, into the runner
