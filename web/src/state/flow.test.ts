@@ -6,8 +6,6 @@ import {
   startFlow,
   stepFlowItem,
   switchCentreView,
-  switchDimension,
-  type WebGLSupport,
 } from "./flow";
 
 test("alt+v switches the conversation to Flow, and back", () => {
@@ -15,26 +13,14 @@ test("alt+v switches the conversation to Flow, and back", () => {
   expect(switchCentreView("flow")).toBe("conversation");
 });
 
-test("the Flow view starts on Metro in 2D, filtering nothing", () => {
+test("the Flow view starts on Metro, filtering nothing", () => {
   expect(NO_FLOW).toEqual({
     view: "conversation",
     tab: "metro",
     filter: "all",
     fold: null,
-    dimension: "2d",
-    webgl: "missing",
     window: "live",
   });
-});
-
-test.each<[string | null, WebGLSupport, string]>([
-  [null, "available", "2d"],
-  ["2d", "available", "2d"],
-  ["3d", "available", "3d"],
-  ["sideways", "available", "2d"],
-  ["3d", "missing", "2d"],
-])("stored %s with WebGL %s, Flow starts in %s", (stored, webgl, dimension) => {
-  expect(startFlow(stored, webgl, null)).toEqual({ ...NO_FLOW, dimension, webgl });
 });
 
 test.each<[string | null, string]>([
@@ -43,12 +29,7 @@ test.each<[string | null, string]>([
   [null, "live"],
   ["yesterday", "live"],
 ])("stored window %s, Flow starts in %s", (stored, window) => {
-  expect(startFlow(null, "available", stored).window).toBe(window);
-});
-
-test("v switches 2D to 3D, and back", () => {
-  expect(switchDimension("2d")).toBe("3d");
-  expect(switchDimension("3d")).toBe("2d");
+  expect(startFlow(stored).window).toBe(window);
 });
 
 test.each<[string | null, 1 | -1, string | null]>([

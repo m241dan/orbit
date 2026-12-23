@@ -31,7 +31,6 @@ export default defineConfig({
   build: {
     outDir: process.env.ORBIT_WEB_OUT ?? "../src/orbit/web/assets",
     emptyOutDir: true,
-    manifest: true,
   },
   server: {
     fs: { deny: deniedFiles },

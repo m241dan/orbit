@@ -51,20 +51,6 @@ export function findFadeStepStart(now: number): number {
 }
 
 /**
- * A step slides the tunnel by a 60th of its length, while a quiet map rebuilds its tubes at most
- * twice a minute. It divides `FADE_STEP`, so a line stepping fainter never rebuilds them between
- * the axis's own steps.
- */
-export const METRO_AXIS_STEP = 30_000;
-
-/**
- * Within a step, a task changing leaves the axis, and every other line laid out on it, as it was.
- */
-export function findAxisEnd(now: number): number {
-  return (Math.floor(now / METRO_AXIS_STEP) + 1) * METRO_AXIS_STEP;
-}
-
-/**
  * Every task reads the same snapped clock, so all of them step together, at most once per
  * `FADE_STEP`.
  */

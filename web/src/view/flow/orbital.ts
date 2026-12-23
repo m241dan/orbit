@@ -8,8 +8,8 @@ import {
 import { extractTitle, listTitles, type TitledTask } from "../tasks";
 import { filterTab } from "../taskTabs";
 import { countNoun, cutText } from "../wording";
+import type { AreaSize, ViewBox } from "./area";
 import type { FlowContext, FlowTasks } from "./filters";
-import type { AreaSize, ViewBox } from "./framing";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {

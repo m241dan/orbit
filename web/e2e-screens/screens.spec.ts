@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
 import { callsOf, viewServed } from "../e2e/support/journey";
-import { FLOW_3D_KEY, FLOW_WINDOW_KEY } from "../src/state/flow";
+import { FLOW_WINDOW_KEY } from "../src/state/flow";
 import { THEME_KEY, type Theme } from "../src/view/theme";
 import {
   FLOW_SCENE,
@@ -162,65 +162,6 @@ async function openFlow(page: Page, theme: Theme, tab: string, key: string): Pro
   await page.keyboard.press(key);
   await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
   return flow;
-}
-
-async function openFlow3d(page: Page, tab: string, key: string): Promise<Locator> {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((storageKey) => localStorage.setItem(storageKey, "3d"), FLOW_3D_KEY);
-  const flow = await openFlow(page, "dark", tab, key);
-  const scene = flow.getByRole("figure", { name: `${tab} in 3D` });
-  await expect(scene.locator("canvas")).toBeVisible();
-  await expect(scene).toHaveAttribute("data-drawn", "true");
-  return scene;
-}
-
-async function measureBoxes(labels: Locator) {
-  return labels.evaluateAll((elements) =>
-    elements.map((element) => {
-      const box = element.getBoundingClientRect();
-      return {
-        text: element.textContent ?? "",
-        left: box.left,
-        top: box.top,
-        right: box.right,
-        bottom: box.bottom,
-      };
-    }),
-  );
-}
-
-async function expectInside(scene: Locator, labels: Locator, least = 1): Promise<void> {
-  const area = await scene.boundingBox();
-  const boxes = await measureBoxes(labels);
-  expect(area).not.toBeNull();
-  expect(boxes.length).toBeGreaterThanOrEqual(least);
-  const { x, y, width, height } = area ?? { x: 0, y: 0, width: 0, height: 0 };
-  for (const box of boxes) {
-    expect(box.left, `${box.text} past the left edge`).toBeGreaterThanOrEqual(x);
-    expect(box.top, `${box.text} past the top edge`).toBeGreaterThanOrEqual(y);
-    expect(box.right, `${box.text} past the right edge`).toBeLessThanOrEqual(x + width);
-    expect(box.bottom, `${box.text} past the bottom edge`).toBeLessThanOrEqual(y + height);
-  }
-}
-
-const LEAST_SPAN = 0.6;
-
-async function expectSpread(scene: Locator, labels: Locator): Promise<void> {
-  const area = (await scene.boundingBox()) ?? { x: 0, y: 0, width: 1, height: 1 };
-  const boxes = await measureBoxes(labels);
-  const width =
-    Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left));
-  const height =
-    Math.max(...boxes.map((box) => box.bottom)) - Math.min(...boxes.map((box) => box.top));
-  expect(
-    Math.max(width / area.width, height / area.height),
-    "the task labels' span of the drawing",
-  ).toBeGreaterThanOrEqual(LEAST_SPAN);
-}
-
-async function expectFilled(scene: Locator, labels = scene.locator("[data-task]")): Promise<void> {
-  await expectInside(scene, labels);
-  await expectSpread(scene, labels);
 }
 
 async function expectPanelHead(page: Page): Promise<void> {
@@ -412,35 +353,6 @@ test("15 Flow's Trace tab in Session, in the light theme", async ({ page }) => {
     await expect(flow.locator(`.trace-label[data-task="${id}"]`).first()).toBeVisible();
   }
   await capture(page, "15-flow-trace-session-light", flow.getByRole("img", { name: "Trace" }));
-});
-
-test("18 Flow's Orbital in 3D, its orrery, in the dark theme", async ({ page }) => {
-  const scene = await openFlow3d(page, "Orbital", "1");
-  const labels = scene.locator("[data-task]");
-
-  await expect(scene.locator(".l3.core")).toHaveText(/^Plan/);
-  await expect(scene.locator('[data-task="7"]')).toHaveText(/^#7/);
-  await capture(page, "18-3d-1-orrery", scene);
-  await expectInside(scene, labels);
-  await expectSpread(scene, labels);
-});
-
-test("19 Flow's Metro in 3D, its tunnel, in the dark theme", async ({ page }) => {
-  const scene = await openFlow3d(page, "Metro", "2");
-
-  await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
-  await expectFilled(scene);
-  await capture(page, "19-3d-2-tunnel", scene);
-});
-
-test("21 Flow's Trace in 3D, its skyline, in the dark theme", async ({ page }) => {
-  const scene = await openFlow3d(page, "Trace", "3");
-
-  await expect(scene.locator('[data-task="7"]').first()).toHaveText(/^#7/);
-  await expectFilled(scene, scene.locator("[data-task], .l3.row"));
-  await expectInside(scene, scene.locator(".l3.tick"), 2);
-  await expectInside(scene, scene.locator(".l3.row"));
-  await capture(page, "21-3d-4-skyline", scene);
 });
 
 test("23 the session with the nav collapsed to its rail, in the dark theme", async ({ page }) => {

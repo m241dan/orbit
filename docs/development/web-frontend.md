@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, Three.js loaded lazily for Flow's 3D, its generated protocol types, its scripts and checks, its Playwright browser tests, the build's chunk check and how 3D is tested, its full-stack test and screen captures, its benchmarks, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests, its full-stack test and screen captures, its benchmarks, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
@@ -23,11 +23,6 @@ tested by Vitest with Testing Library under jsdom, and linted and formatted by B
 indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
 react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code with lowlight,
 and batch files are read as TOML with smol-toml.
-Flow's 3D draws with Three.js (`three`, its types from `@types/three`), loaded lazily: only
-`loadThreeKit` in `src/ui/flow/three/load.ts` imports it, through a dynamic `import()` of
-`src/ui/flow/three/kit.ts`, so Vite puts it in a chunk of its own that the first page load
-doesn't fetch, and the rest of the app imports only its types (see
-[2D and 3D](../web/flow.md#2d-and-3d)).
 Every dependency is pinned exactly. Its look comes from the redesign's stylesheets,
 `web/src/app/orbit.css` and `alt.css`, copied verbatim from `design/web-redesign/` and left out of
 Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `app.css`,
@@ -177,8 +172,8 @@ Run each with `npm --prefix web run <script>`:
 - `dev`: Vite's dev server, proxying `/ws` and `/config.json` to an `orbit web` on
   `127.0.0.1:8433`; run it beside `orbit web` to work on the app with live reloading.
 - `build`: type-checks, then builds into `src/orbit/web/assets/` (git-ignored), the
-  directory `orbit web` serves, with hashed files under its `assets/` and Vite's manifest of its
-  chunks in `.vite/manifest.json`; `ORBIT_WEB_OUT` names another directory.
+  directory `orbit web` serves, with hashed files under its `assets/`; `ORBIT_WEB_OUT` names
+  another directory.
 - `lint`: `biome ci .`.
 - `typecheck`: `tsc --noEmit`.
 - `protocol`: regenerates `src/protocol/generated.ts`; `protocol:check` fails, saying to run
@@ -219,32 +214,7 @@ The browser tests are Playwright's (`@playwright/test`, pinned), in `web/e2e/`, 
 Chromium only. `web/playwright.config.ts` runs them on 2 workers, with no retries and `test.only`
 refused, keeping a trace and a screenshot of each failure under `web/test-results/`
 (git-ignored). Its `webServer` builds the app into `web/.e2e-dist/` (git-ignored, through
-`ORBIT_WEB_OUT`) and serves it with `vite preview` on `127.0.0.1:4873`. `web/e2e/chunks.spec.ts`
-reads that build's manifest, failing when the entry chunk, or a chunk it imports statically,
-holds Three.js, or when the first page load fetches its chunk.
-
-### Testing 3D
-
-Flow's 3D is tested in three layers. `layoutMetro3d` has table tests of where each line's work,
-review and fix run, `layoutTrace3d` of each span's block, the path and the token shares, and
-`layoutOrbital3d` of each spoke's angle and reach, the lens towers, the fix arcs and the fold, as
-plain data. The stage and its host (`stage.test.ts` and
-`FlowScene.test.tsx` in `src/ui/flow/three/`, and `src/app/flow3d.test.tsx` through the app)
-run the real Three.js code under jsdom, with the fakes of `src/testing/three.ts`: a
-`FakeRenderer` in place of the WebGL renderer, which jsdom can't give a context, counting its
-renders and keeping its sizes, `FakeFrames` run by hand at the times a test names, and a loader
-counting its imports; the app takes them as its `three` prop, and `webgl` saying whether the
-browser has WebGL. `stage.test.ts` builds a known tree, some of it shared, to see every geometry, material, texture
-and label freed once when a new scene shows and when the stage goes, and the glow's texture kept
-across scenes and recolours until the stage goes, and `metroScene.test.ts` draws a
-tunnel in a palette of distinct colours to see each token reach its tube's or marker's material,
-each marker kind's shape, the glow only on running heads, and lines of one token sharing one
-material and markers of one kind one geometry; `parts.test.ts` pins the helpers the scenes share: a task label's
-class by its tone and its `data-task`, a pinned label's text, title and place, and a material's
-glow, opacity, see-through below 1, and side; `FlowScene.test.tsx` also sees Orbital's agent dots
-pulse on each frame and stay still under reduced motion. Last, a journey in `web/e2e/flow.spec.ts` switches Metro to 3D with `v` in
-Chromium, whose WebGL is real, and sees the canvas and a `#7` label, and others open Trace and
-Orbital in 3D, seeing Orbital's core read `Plan · 2 tasks`.
+`ORBIT_WEB_OUT`) and serves it with `vite preview` on `127.0.0.1:4873`.
 
 ### The scripted control plane
 
@@ -341,8 +311,7 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `shortcuts`: open the shortcut sheet with `?`, narrow it to `ctrl+r` in its filter box, and
   close it with `esc`;
 - `flow`: show Flow in place of the composer and pick its tabs by key, select a task in it,
-  draw Metro's lines, Trace's Why card and Orbital's spokes, list a landed spoke's tasks, and
-  open Metro, Trace and Orbital in 3D;
+  draw Metro's lines, Trace's Why card and Orbital's spokes, and list a landed spoke's tasks;
 - `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, check
   the headings' bold weight and that their font stack lists `Liberation Sans` before
   `system-ui`, as `shell.css` puts it, the sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
@@ -471,8 +440,7 @@ screen by the keys a user presses (or, for the panel's tabs, by clicking them), 
 `04-task-editor-light.png`, `05-shortcuts-dark.png`, `06-batch-light.png`,
 `07-alt-a-work-list-light.png`, `08-alt-a-reviews-tab-dark.png`, `11-flow-orbital-dark.png`,
 `12-flow-metro-light.png`, `14-flow-trace-light.png`, `15-flow-trace-session-light.png`,
-Flow's Trace in the Session window in the light theme, `18-3d-1-orrery.png`,
-`19-3d-2-tunnel.png`, `21-3d-4-skyline.png` and `23-nav-rail-dark.png`, the session with the nav
+Flow's Trace in the Session window in the light theme, and `23-nav-rail-dark.png`, the session with the nav
 collapsed to its rail by `alt+b`; the batch's capture shows the
 toast of the batch `nightly-docs` finishing 12 of 12. Captures 07 and 08 serve the same moment with the
 tasks of `alt-a-work.html` and `alt-a-reviews.html` (`WORK_SCENE`), queued as tasks: #5–#9 and
@@ -483,7 +451,7 @@ lens roles (`fit-reviewer`, `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`,
 done, its security review reporting F1 (blocking, filed as #14) and F3 (dismissed `covered by
 task 12`) and its bugs review F2 (merged into #15), and its `merge-pass` done; #6's with fit done,
 bugs and tests running and the other three pending; #5's six all clean with no merge pass; and a
-`super-review` task pending. The four 2D Flow captures, 11, 12, 14 and 15, opened through `openFlow` by `alt+v` and the tab's key (`1`
+`super-review` task pending. The four Flow captures, 11, 12, 14 and 15, opened through `openFlow` by `alt+v` and the tab's key (`1`
 Orbital, `2` Metro, `3` Trace), serve those tasks again (`FLOW_SCENE`) with #4 landed as
 `19be4c0` and #1–#3 landed as `e09a6d2`, `b81c3f4` and `5d20e7a`, each task that ran given its
 start, checks, end and tokens: #1–#3 between 09:40 and 10:12, before Live's 30-minute window, so
@@ -492,20 +460,14 @@ waiting to merge while `stress` holds merges; and no held call, whose modal woul
 `FOLLOW_AGAIN`, #14 changed to what the scene already shows it as, once the page has settled, so
 the task list follows #14 again with its rows laid out, where its first follow can run before the
 list is tall enough to scroll, and checks #14's row in view, so each run scrolls the list alike.
-Capture 15 stores the window choice `orbit.flowWindow` as `session` before opening Trace. The three 3D captures serve the same
-scene in the dark theme with `orbit.flow3d` stored as `3d`, reduced motion holding the camera
-still so the frames repeat, open Orbital, Metro and Trace by their
-keys, and wait for the 3D host's `data-drawn`, which it sets once the stage has rendered its first
-frame. Every capture runs Chromium with `--disable-partial-raster`, since a repaint of part of a
+Capture 15 stores the window choice `orbit.flowWindow` as `session` before opening Trace. Every capture runs Chromium with `--disable-partial-raster`, since a repaint of part of a
 tile, as after a tab's label changes width, can smooth a rounded corner a shade apart from a whole
 one, and repainting whole tiles saves the same image. The pieces the Flow mockups show that the
 client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
 A capture fails only when its scene can't be reached, its data
 drifts from the mockup's or a geometry check fails: the session's tool-call groups leave their
 column, capture 01's panel head (`expectPanelHead`) shows other than its tabs `Work N`,
-`Reviews N` and `Checks`, then only the whole spend and Run, or a 3D scene's labels leave its
-drawing area (`expectInside`) or span less than 60% of its width or height together
-(`expectSpread`, `LEAST_SPAN`); it never fails on other looks: the session's failed Bash line must read `exit 1` in the
+`Reviews N` and `Checks`, then only the whole spend and Run; it never fails on other looks: the session's failed Bash line must read `exit 1` in the
 error tone, the Edit's `+14` and `−2`, and the panel head the spend; in captures 01 and 23 every
 tool-call group must lie inside the task card's column, its left edge right of the card's and its
 right edge no further right than the card's; the inspector's diff must
@@ -515,10 +477,7 @@ no review row, and the Reviews tab the group `Review of #7` with F1 reading `fil
 spoke labelled `#7`, Metro #7's line reaching Done and the fix branches of #14 and #15, and Trace
 the sentence saying why merges are held and rows for #7 and #6, and Orbital, Metro and Trace each
 `3 landed earlier`; capture 15 must show `Session` pressed, no `earlier` row and labels for #1, #2
-and #3. Each 3D scene must show its
-canvas, drawn, and a label: the orrery its `Plan` core and `#7`, the tunnel and the skyline `#7`;
-every scene's task labels must lie inside its drawing area and spread across it, and the
-skyline's rows and at least two of its time ticks inside it too.
+and #3.
 Pieces the client doesn't draw yet are simply
 absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
@@ -543,14 +502,11 @@ Work's 400 rows and for all 1,800; `reviewGroups.bench.ts` times `listGroupedRev
 same session, so 200 groups of seven review tasks. `flow.bench.ts` times Flow on a task event
 over the same session, its tasks timed: `drawFlow` in `src/state/flow-view.ts` on each tab, Trace's
 moving state with its drawing, as `FlowBox` works them out, Orbital's drawing with its open
-Landed card, and `layoutMetro3d` over Metro's map; each run hands Flow a fresh copy of the tasks,
+Landed card; each run hands Flow a fresh copy of the tasks,
 so nothing remembered from the last build is reused. Beside them it times Live's quiet tick, as
-`useClockedDrawing` in `src/ui/ticking.ts` redraws every `TRACE_TICK_MS`: on Orbital, Metro in 2D
-and 3D, and Trace, the same source drawn again five seconds on, which takes `rememberTimed`'s
-same-source path rather than rebuilding the filtered tasks. `flowScene.bench.ts` times Flow's 3D stage
-over that session's Metro tunnel, in jsdom as the stage pins labels to the page: showing a
-tunnel with one line changed, which keeps every other line, against recolouring, which draws every
-part afresh. `flow.bench.ts`, `flowScene.bench.ts`, `reviewGroups.bench.ts` and `taskRows.bench.ts` build that session with `reviewedSession.ts`, and `conversation.bench.ts`, `framing.bench.ts`, `orbital.bench.ts`, `batchRepos.bench.ts` and `navLists.bench.ts` don't; `batchRepos.bench.ts` times the batch page's rows, as each render works them out: `filterRepos` in `src/view/batches.ts`, then `nameRepo` and `findBatchSession` for each row kept, over a batch of 400 repositories each served as its own workspace, the workspaces a fresh array each run, with no filter and filtered by text; `navLists.bench.ts` times `describeNavLists` in `src/view/nav.ts`, which the nav runs whenever a slice it reads changes, over a workspace of 300 sessions viewed among 40 workspaces, a few with agents running, beside 10 batches of 20 repositories each served as its own workspace; `framing.bench.ts` times `fitScene` in `src/view/flow/framing.ts`, which `ThreeStage.show` runs on every refit, over a skyline-like outline of 5,000 points, the corners of 625 blocks, with no cards and with a card covering part of the band beside it; `orbital.bench.ts` times `layOrbitalArea` in `src/view/flow/orbital.ts`, which `OrbitalDrawing` runs whenever Orbital's spokes change, as they do on every task event, over the spokes Orbital draws of sessions of 15, 60 and 150 unlanded tasks, half running and half queued, each keeping a spoke of its own, in an area of 1200×800 beside the legend's box. Each is a test that takes `bench` from its context; Vitest runs them only under
+`useClockedDrawing` in `src/ui/ticking.ts` redraws every `TRACE_TICK_MS`: on Orbital, Metro and
+Trace, the same source drawn again five seconds on, which takes `rememberTimed`'s
+same-source path rather than rebuilding the filtered tasks. `flow.bench.ts`, `reviewGroups.bench.ts` and `taskRows.bench.ts` build that session with `reviewedSession.ts`, and `conversation.bench.ts`, `orbital.bench.ts`, `batchRepos.bench.ts` and `navLists.bench.ts` don't; `batchRepos.bench.ts` times the batch page's rows, as each render works them out: `filterRepos` in `src/view/batches.ts`, then `nameRepo` and `findBatchSession` for each row kept, over a batch of 400 repositories each served as its own workspace, the workspaces a fresh array each run, with no filter and filtered by text; `navLists.bench.ts` times `describeNavLists` in `src/view/nav.ts`, which the nav runs whenever a slice it reads changes, over a workspace of 300 sessions viewed among 40 workspaces, a few with agents running, beside 10 batches of 20 repositories each served as its own workspace; `orbital.bench.ts` times `layOrbitalArea` in `src/view/flow/orbital.ts`, which `OrbitalDrawing` runs whenever Orbital's spokes change, as they do on every task event, over the spokes Orbital draws of sessions of 15, 60 and 150 unlanded tasks, half running and half queued, each keeping a spoke of its own, in an area of 1200×800 beside the legend's box. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.
 

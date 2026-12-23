@@ -24,10 +24,6 @@ test("findImports finds import, export and side-effect forms", () => {
   expect(findImports(text)).toEqual(["./a", "./b", "./d", "./e", "./f"]);
 });
 
-test("framing.ts imports nothing from orbital3d, keeping the two out of an import cycle", () => {
-  expect(findImports(readSource("framing.ts"))).not.toContain("./orbital3d");
-});
-
 test("labels.ts imports no other module of the project, staying a leaf", () => {
   const relative = findImports(readSource("labels.ts")).filter((name) => name.startsWith("."));
 

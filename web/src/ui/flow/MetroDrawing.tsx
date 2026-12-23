@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { AreaSize } from "../../view/flow/framing";
+import type { AreaSize } from "../../view/flow/area";
 import { countLabelChars, FLAT_LABEL_FONT } from "../../view/flow/labels";
 import {
   isDraftStart,

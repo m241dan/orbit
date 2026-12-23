@@ -2,10 +2,8 @@ import type { TaskState } from "../protocol";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
-import { layoutMetro3d } from "../view/flow/metro3d";
 import { buildOrbital, LANDED_SPOKE } from "../view/flow/orbital";
 import { buildTrace } from "../view/flow/trace";
-import { findAxisEnd, METRO_AXIS_STEP } from "../view/flow/window";
 import {
   type AppEvent,
   type AppState,
@@ -15,12 +13,10 @@ import {
   INITIAL_STATE,
   isConversationOpen,
   reduce,
-  WEBGL_LOST,
 } from "./app";
-import type { FlowDimension, FlowDrawing } from "./flow";
+import type { FlowDrawing } from "./flow";
 import {
   drawFlow,
-  type FlowSource,
   findFlowContext,
   isFlowMoving,
   isSameFlowAgents,
@@ -166,31 +162,13 @@ test("stepping through a filter that keeps nothing changes nothing", () => {
   expect(reduce(state, { kind: "flowMoved", by: 1 })).toBe(state);
 });
 
-test("with WebGL, the dimension chosen is kept, and lost WebGL draws 2D with a warning", () => {
+test("reconnecting keeps Flow's window, starting the rest anew", () => {
   const start = viewing();
-  const able: AppState = { ...start, flow: { ...start.flow, webgl: "available" } };
-  const in3d = after(able, FLOW, { kind: "flowDimensionChosen", dimension: "3d" });
-  const lost = after(in3d, { kind: "flowWebglLost" });
+  const inSession: AppState = { ...start, flow: { ...start.flow, window: "session" } };
 
-  expect(in3d.flow.dimension).toBe("3d");
-  expect(lost.flow.dimension).toBe("2d");
-  expect(lost.toasts.shown.at(-1)).toMatchObject({ message: WEBGL_LOST, severity: "warning" });
-});
+  const again = reduce(inSession, { kind: "reconnected" });
 
-test("reconnecting keeps Flow's dimension, WebGL and window, starting the rest anew", () => {
-  const start = viewing();
-  const kept = { dimension: "3d", webgl: "available", window: "session" } as const;
-  const in3d: AppState = { ...start, flow: { ...start.flow, ...kept } };
-
-  const again = reduce(in3d, { kind: "reconnected" });
-
-  expect(again.flow).toEqual({ ...INITIAL_STATE.flow, ...kept });
-});
-
-test("without WebGL, choosing 3D changes nothing", () => {
-  const state = after(viewing(), FLOW);
-
-  expect(reduce(state, { kind: "flowDimensionChosen", dimension: "3d" })).toBe(state);
+  expect(again.flow).toEqual({ ...INITIAL_STATE.flow, window: "session" });
 });
 
 test("the tab picked is kept", () => {
@@ -611,31 +589,23 @@ test("Flow starts Live, and choosing Session shows Session", () => {
   expect(showAged("orbital", SESSION).flow.window).toBe("session");
 });
 
-function showIn3d(source: FlowSource): FlowSource {
-  return { ...source, flow: { ...source.flow, dimension: "3d" } };
-}
-
-test.each<[FlowTab, FlowDimension]>([
-  ["orbital", "2d"],
-  ["metro", "2d"],
-  ["metro", "3d"],
-  ["trace", "2d"],
-])("while Live, %s in %s moves with the clock", (tab, dimension) => {
+test.each<FlowTab>(["orbital", "metro", "trace"])("while Live, %s moves with the clock", (tab) => {
   const state = showAged(tab);
 
-  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "live", dimension)).toBe(true);
+  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "live")).toBe(true);
 });
 
-test.each<[FlowTab, FlowDimension, boolean]>([
-  ["orbital", "2d", false],
-  ["metro", "2d", false],
-  ["metro", "3d", true],
-  ["trace", "2d", true],
-])("while Session, %s in %s moves with the clock: %s", (tab, dimension, moving) => {
+test.each<[FlowTab, boolean]>([
+  ["orbital", false],
+  ["metro", false],
+  ["trace", true],
+])("while Session, %s moves with the clock: %s", (tab, moving) => {
   const state = showAged(tab, SESSION);
 
-  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "session", dimension)).toBe(moving);
+  expect(isFlowMoving(drawFlow(readFlowSource(state), NOW), "session")).toBe(moving);
 });
+
+const HALF_MINUTE = 30_000;
 
 function readLandedLabel(drawing: FlowDrawing): string | undefined {
   return drawing.tab === "orbital"
@@ -723,7 +693,7 @@ test("Live redraws Orbital when the landed spoke's words change though the same 
   );
 });
 
-test("Live keeps Metro's drawing while no line fades or folds and its axis stays on one step", () => {
+test("Live keeps Metro's drawing while no line fades or folds", () => {
   const steady = AGED.filter((task) => task.id !== "4");
   const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
   const live = readFlowSource(shown);
@@ -731,13 +701,7 @@ test("Live keeps Metro's drawing while no line fades or folds and its axis stays
   expect(drawFlow(live, NOW)).toBe(drawFlow(live, NOW + 5_000));
 });
 
-function readLastTick(drawing: FlowDrawing): number | undefined {
-  return drawing.tab === "metro"
-    ? layoutMetro3d(drawing.metro, "UTC").ticks.at(-1)?.at[0]
-    : undefined;
-}
-
-test("in 2D Session, Metro keeps its drawing across an axis step", () => {
+test("in Session, Metro keeps its drawing as the clock moves half a minute", () => {
   const steady = AGED.filter((task) => task.id !== "4");
   const shown = after(
     viewing({ tasks: steady }),
@@ -747,51 +711,15 @@ test("in 2D Session, Metro keeps its drawing across an axis step", () => {
   );
   const session = readFlowSource(shown);
 
-  expect(drawFlow(session, NOW + METRO_AXIS_STEP)).toBe(drawFlow(session, NOW));
+  expect(drawFlow(session, NOW + HALF_MINUTE)).toBe(drawFlow(session, NOW));
 });
 
-test("in 2D Live, Metro keeps its drawing across an axis step while no line fades or folds", () => {
+test("in Live, Metro keeps its drawing as the clock moves half a minute while no line fades or folds", () => {
   const steady = AGED.filter((task) => task.id !== "4");
   const shown = after(viewing({ tasks: steady }), FLOW, { kind: "flowTabShown", tab: "metro" });
   const live = readFlowSource(shown);
 
-  expect(drawFlow(live, NOW + METRO_AXIS_STEP)).toBe(drawFlow(live, NOW));
-});
-
-test.each<[string, AppEvent[]]>([
-  ["Live", []],
-  ["Session", [SESSION]],
-])(
-  "in 3D %s, Metro keeps its drawing within an axis step and moves its axis on the next",
-  (_, events) => {
-    const steady = AGED.filter((task) => task.id !== "4");
-    const shown = after(
-      viewing({ tasks: steady }),
-      FLOW,
-      { kind: "flowTabShown", tab: "metro" },
-      ...events,
-    );
-    const source = showIn3d(readFlowSource(shown));
-    const first = drawFlow(source, NOW);
-    const within = drawFlow(source, NOW + METRO_AXIS_STEP - 1);
-    const next = drawFlow(source, NOW + METRO_AXIS_STEP);
-
-    expect(within).toBe(first);
-    expect(next).not.toBe(first);
-    expect(next.tab === "metro" ? next.metro.axisEnd : null).toBe(
-      findAxisEnd(NOW + METRO_AXIS_STEP),
-    );
-    expect(readLastTick(next)).toBeLessThan(readLastTick(first) as number);
-  },
-);
-
-test("in 3D Session, a quiet Metro drawn an hour later has its axis end at the later step", () => {
-  const session = showIn3d(readFlowSource(showAged("metro", SESSION)));
-  const before = drawFlow(session, NOW);
-  const later = drawFlow(session, NOW + 60 * 60_000);
-
-  expect(later).not.toBe(before);
-  expect(later.tab === "metro" ? later.metro.axisEnd : null).toBe(findAxisEnd(NOW + 60 * 60_000));
+  expect(drawFlow(live, NOW + HALF_MINUTE)).toBe(drawFlow(live, NOW));
 });
 
 test("Live keeps Metro's drawing while its recent line's fade stays within one step", () => {
@@ -817,7 +745,7 @@ const SPREAD_AGED: TaskState[] = Array.from({ length: 30 }, (_, at) => ({
   ended_at: new Date(NOW - (12 + 51 * at) * 1_000).toISOString(),
 }));
 
-test("in 2D, Live keeps Metro's drawing on every tick within a fade step, however spread its recent lines' ends", () => {
+test("Live keeps Metro's drawing on every tick within a fade step, however spread its recent lines' ends", () => {
   const shown = after(viewing({ tasks: SPREAD_AGED }), FLOW, {
     kind: "flowTabShown",
     tab: "metro",

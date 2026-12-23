@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { browserPreferences, type Preferences } from "../link/preferences";
 import type { TaskState } from "../protocol";
-import { FLOW_3D_KEY, FLOW_WINDOW_KEY } from "../state/flow";
+import { FLOW_WINDOW_KEY } from "../state/flow";
 import { type FakeClock, FakePreferences, type FakeSockets, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
-import { makeFakeThree } from "../testing/three";
-import type { ThreeWiring } from "../ui/flow/three/wiring";
 import { selectFlowTasks } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
@@ -46,20 +45,13 @@ const TASKS: TaskState[] = [
 
 function viewing(
   tasks: readonly TaskState[] = TASKS,
-  preferences: FakePreferences = new FakePreferences(),
-  three?: ThreeWiring,
+  preferences: Preferences = new FakePreferences(),
 ): Fakes {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
   render(
-    <App
-      startLink={start}
-      clock={fakes.clock}
-      newId={() => "c1"}
-      preferences={preferences}
-      {...(three && { webgl: "available", three })}
-    />,
+    <App startLink={start} clock={fakes.clock} newId={() => "c1"} preferences={preferences} />,
   );
   greetLink(fakes);
   receive(
@@ -422,7 +414,7 @@ function keepSession(): FakePreferences {
   return new FakePreferences({ [FLOW_WINDOW_KEY]: "session" });
 }
 
-test("in Session, Trace ticks only while its drawing has a span open, and 2D Metro never, building Flow's tasks once a change", () => {
+test("in Session, Trace ticks only while its drawing has a span open, and Metro never, building Flow's tasks once a change", () => {
   const fakes = viewing(TIMED, keepSession());
   press("v", true);
   press("3");
@@ -443,23 +435,27 @@ test("in Session, Trace ticks only while its drawing has a span open, and 2D Met
   expect(countTraceTicks(fakes)).toBe(1);
 });
 
-test("in Session, Metro ticks with the clock in 3D, and stops again back in 2D", async () => {
-  const { three } = makeFakeThree();
-  const preferences = new FakePreferences({ [FLOW_WINDOW_KEY]: "session", [FLOW_3D_KEY]: "2d" });
-  const fakes = viewing(TIMED, preferences, three);
+test("a stored orbit.flow3d choice is ignored, Flow opening its drawing and leaving the choice stored", () => {
+  localStorage.setItem("orbit.flow3d", "3d");
+  try {
+    viewing(TASKS, browserPreferences);
+    press("v", true);
+
+    expect(within(findFlow() as HTMLElement).queryByRole("img", { name: "Metro" })).not.toBeNull();
+    expect(localStorage.getItem("orbit.flow3d")).toBe("3d");
+  } finally {
+    localStorage.clear();
+  }
+});
+
+test("v in Flow does nothing", () => {
+  viewing();
   press("v", true);
-  press("2");
-  expect(countTraceTicks(fakes)).toBe(0);
+  const before = document.body.innerHTML;
 
   press("v");
-  await act(async () => {
-    await three.load();
-  });
 
-  expect(screen.queryByRole("figure", { name: "Metro in 3D" })).not.toBeNull();
-  expect(countTraceTicks(fakes)).toBe(1);
-  press("v");
-  expect(countTraceTicks(fakes)).toBe(0);
+  expect(document.body.innerHTML).toBe(before);
 });
 
 test("in Session, while the only open task draws no span, Trace's waterfall stands still", () => {
@@ -600,7 +596,7 @@ test("while the Landed card is open, an agent starting on another task redoes Fl
   expect(within(findLandedCard() as HTMLElement).getAllByRole("button")).toHaveLength(10);
 });
 
-test("while Live, every tab ticks with the clock; choosing Session keeps it and stops 2D Metro's", () => {
+test("while Live, every tab ticks with the clock; choosing Session keeps it and stops Metro's", () => {
   const preferences = new FakePreferences();
   const fakes = viewing(TASKS, preferences);
   press("v", true);

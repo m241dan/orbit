@@ -47,7 +47,6 @@ import type { Clock } from "../link/clock";
 import { type MeasureInView, measureInBrowser } from "../link/inView";
 import { browserMedia, type Media } from "../link/media";
 import { browserPreferences, type Preferences } from "../link/preferences";
-import { checkWebGL, type WebGLSupport } from "../link/webgl";
 import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
@@ -82,13 +81,7 @@ import {
   type SessionsShown,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
-import {
-  FLOW_3D_KEY,
-  FLOW_WINDOW_KEY,
-  type FlowDrawing,
-  findFlowLook,
-  startFlow,
-} from "../state/flow";
+import { FLOW_WINDOW_KEY, type FlowDrawing, findFlowLook, startFlow } from "../state/flow";
 import { drawFlow, isFlowMoving, isSameFlowAgents, listLandedCard } from "../state/flow-view";
 import { findById } from "../state/ids";
 import {
@@ -115,10 +108,8 @@ import type { Decision } from "../ui/DecisionCard";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
-import { type FlowActions, type FlowDrawn3d, FlowView } from "../ui/flow/FlowView";
+import { type FlowActions, FlowView } from "../ui/flow/FlowView";
 import { LandedCard } from "../ui/flow/LandedCard";
-import { browserThree } from "../ui/flow/three/browser";
-import type { SceneWiring, ThreeWiring } from "../ui/flow/three/wiring";
 import { HaltModal } from "../ui/HaltModal";
 import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
@@ -226,8 +217,6 @@ export function App({
   preferences = browserPreferences,
   media = browserMedia,
   inView = measureInBrowser,
-  webgl,
-  three = browserThree,
 }: {
   readonly startLink: () => Link;
   readonly clock: Clock;
@@ -236,16 +225,10 @@ export function App({
   readonly preferences?: Preferences;
   readonly media?: Media;
   readonly inView?: MeasureInView;
-  readonly webgl?: WebGLSupport;
-  readonly three?: ThreeWiring;
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE, (initial) => ({
     ...initial,
-    flow: startFlow(
-      preferences.read(FLOW_3D_KEY),
-      webgl ?? checkWebGL(),
-      preferences.read(FLOW_WINDOW_KEY),
-    ),
+    flow: startFlow(preferences.read(FLOW_WINDOW_KEY)),
     navMode: readNavMode(preferences.read(NAV_RAIL_KEY)),
   }));
   const theme = useTheme(preferences, media);
@@ -272,7 +255,6 @@ export function App({
   const [shortcuts] = useState(() => new ShortcutsControl({ dispatch }));
   const [flow] = useState(() => new FlowControl({ dispatch, preferences }));
   const [navRail] = useState(() => new NavRailControl({ dispatch, preferences, media }));
-  const [scene] = useState<SceneWiring>(() => ({ ...three, media }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -298,7 +280,6 @@ export function App({
     shortcuts,
     flow,
     navRail,
-    scene,
   };
   useKeys(listKeyLayers(state, dispatch, controllers));
   if (state.page === "disconnected") {
@@ -498,13 +479,7 @@ function Shell({
       drawer={drawer}
     >
       <div className="desk">
-        <Window
-          state={state}
-          clock={clock}
-          theme={nav.theme.shown}
-          controllers={controllers}
-          dispatch={dispatch}
-        />
+        <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
       </div>
     </Frame>
   );
@@ -1086,13 +1061,11 @@ function Sessions({
 function Window({
   state,
   clock,
-  theme,
   controllers,
   dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
-  readonly theme: Theme;
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
@@ -1117,12 +1090,7 @@ function Window({
   if (state.flow.view === "flow") {
     return (
       <>
-        <FlowBox
-          state={state}
-          clock={clock}
-          flow={controllers.flow}
-          drawn={{ scene: controllers.scene, theme }}
-        />
+        <FlowBox state={state} clock={clock} flow={controllers.flow} />
         <div className="banners">{banners}</div>
       </>
     );
@@ -1152,12 +1120,10 @@ function FlowBox({
   state,
   clock,
   flow,
-  drawn: { scene, theme },
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly flow: FlowControl;
-  readonly drawn: Pick<FlowDrawn3d, "scene" | "theme">;
 }) {
   const { flow: shown, waitingToMerge, mergeHolds, held } = state;
   const { tasks: listed } = state.conversation;
@@ -1168,8 +1134,8 @@ function FlowBox({
   );
   const draw = useCallback((now: number) => drawFlow(source, now), [source]);
   const isMoving = useCallback(
-    (drawn: FlowDrawing) => isFlowMoving(drawn, shown.window, shown.dimension),
-    [shown.window, shown.dimension],
+    (drawn: FlowDrawing) => isFlowMoving(drawn, shown.window),
+    [shown.window],
   );
   const drawing = useClockedDrawing(clock, draw, isMoving, TRACE_TICK_MS);
   const actions = useMemo<FlowActions>(
@@ -1178,15 +1144,9 @@ function FlowBox({
       onFilter: flow.filter,
       onTask: flow.selectTask,
       onSelect: flow.selectWindow,
-      onDimension: flow.chooseDimension,
       onWindow: flow.chooseWindow,
-      onLost: flow.loseWebgl,
     }),
     [flow],
-  );
-  const drawn = useMemo(
-    () => ({ dimension: shown.dimension, webgl: shown.webgl, scene, theme }),
-    [shown.dimension, shown.webgl, scene, theme],
   );
   return (
     <FlowView
@@ -1198,7 +1158,6 @@ function FlowBox({
       chosen={findFlowItem(state)}
       selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
-      drawn={drawn}
       actions={actions}
     />
   );
@@ -1581,7 +1540,6 @@ interface Controllers {
   readonly shortcuts: ShortcutsControl;
   readonly flow: FlowControl;
   readonly navRail: NavRailControl;
-  readonly scene: SceneWiring;
 }
 
 function useDesk(

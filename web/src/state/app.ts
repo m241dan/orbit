@@ -214,7 +214,6 @@ import {
 } from "./explorer";
 import {
   type Flow,
-  type FlowDimension,
   type FlowWindow,
   type FoldShow,
   isFoldChosen,
@@ -575,9 +574,7 @@ export type AppEvent =
   | { readonly kind: "flowMoved"; readonly by: 1 | -1 }
   | { readonly kind: "flowSelected"; readonly id: string }
   | { readonly kind: "flowEntered" }
-  | { readonly kind: "flowDimensionChosen"; readonly dimension: FlowDimension }
   | { readonly kind: "flowWindowChosen"; readonly window: FlowWindow }
-  | { readonly kind: "flowWebglLost" }
   | { readonly kind: "agentsEntered" }
   | { readonly kind: "agentsEscaped" }
   | { readonly kind: "agentMoved"; readonly by: 1 | -1 }
@@ -2157,22 +2154,6 @@ function findTaskHeader(entries: readonly Entry[], id: string | null): number | 
   return id === null ? null : (entries.findLast((entry) => entry.task === id)?.id ?? null);
 }
 
-export const WEBGL_LOST = "3D stopped: the browser lost WebGL.";
-
-function chooseDimension(state: AppState, dimension: FlowDimension): AppState {
-  if (dimension === "3d" && state.flow.webgl === "missing") {
-    return state;
-  }
-  return { ...state, flow: { ...state.flow, dimension } };
-}
-
-function loseWebgl(state: AppState): AppState {
-  return {
-    ...chooseDimension(state, "2d"),
-    toasts: addToast(state.toasts, { message: WEBGL_LOST, severity: "warning" }),
-  };
-}
-
 function moveFlowSelection(state: AppState, by: 1 | -1): AppState {
   const order = orderFlow(readFlowSource(state));
   const id = stepFlowItem(order, findFlowItem(state), by);
@@ -2303,12 +2284,7 @@ const HANDLERS: Handlers = {
   reconnected: (state) => ({
     ...INITIAL_STATE,
     generation: state.generation + 1,
-    flow: {
-      ...NO_FLOW,
-      dimension: state.flow.dimension,
-      webgl: state.flow.webgl,
-      window: state.flow.window,
-    },
+    flow: { ...NO_FLOW, window: state.flow.window },
     navMode: state.navMode,
   }),
   pickerOpened: openPicker,
@@ -2414,12 +2390,10 @@ const HANDLERS: Handlers = {
   flowMoved: (state, { by }) => moveFlowSelection(state, by),
   flowSelected: (state, { id }) => selectFlowItem(state, id),
   flowEntered: enterFlow,
-  flowDimensionChosen: (state, { dimension }) => chooseDimension(state, dimension),
   flowWindowChosen: (state, { window }) => ({
     ...state,
     flow: { ...state.flow, window, fold: null },
   }),
-  flowWebglLost: loseWebgl,
   laneCycled: cycleLane,
   agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
   agentsEscaped: (state) => ({ ...state, agentsPane: leaveAgents(state.agentsPane) }),

@@ -3,18 +3,11 @@ import type { AgentRow } from "../view/agents";
 import { type FlowContext, type FlowTasks, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
 import { buildOrbital } from "../view/flow/orbital";
-import { listOrbitalStrips } from "../view/flow/orbital3d";
 import { buildTrace } from "../view/flow/trace";
 import type { FlowHistory } from "../view/flow/window";
 import type { TitledTask } from "../view/tasks";
 import type { AppState } from "./app";
-import {
-  type Flow,
-  type FlowDimension,
-  type FlowDrawing,
-  type FlowWindow,
-  isFoldChosen,
-} from "./flow";
+import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./flow";
 
 export type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
 
@@ -106,7 +99,7 @@ function isSameTimed<O>(
 function rememberTimed<O>(
   isTimed: (source: FlowSource) => boolean,
   build: (source: FlowSource, now: number) => O,
-  isSameDrawing: (last: O, next: O, source: FlowSource) => boolean = () => false,
+  isSameDrawing: (last: O, next: O) => boolean = () => false,
 ): (input: TimedInput) => O {
   let last: Drawn<O> | null = null;
   return (input) => {
@@ -120,12 +113,12 @@ function rememberTimed<O>(
 function keepSameDrawing<O>(
   last: Drawn<O> | null,
   next: Drawn<O>,
-  isSameDrawing: (last: O, next: O, source: FlowSource) => boolean,
+  isSameDrawing: (last: O, next: O) => boolean,
 ): Drawn<O> {
   const same =
     last !== null &&
     isSameFlowInput(last.source, next.source) &&
-    isSameDrawing(last.built, next.built, next.source);
+    isSameDrawing(last.built, next.built);
   return same ? { ...next, built: last.built } : next;
 }
 
@@ -163,22 +156,21 @@ function isSameOrbital(last: OrbitalDrawing, next: OrbitalDrawing): boolean {
 const drawOrbital = rememberTimed<OrbitalDrawing>(
   isLive,
   (source, now) => {
-    const tasks = keepFlowTasks(source);
-    const orbital = buildOrbital(tasks, findFlowContext(source), source.flow.window, now);
-    return { tab: "orbital", orbital, strips: listOrbitalStrips(orbital, tasks.index) };
+    const orbital = buildOrbital(
+      keepFlowTasks(source),
+      findFlowContext(source),
+      source.flow.window,
+      now,
+    );
+    return { tab: "orbital", orbital };
   },
   isSameOrbital,
 );
 
 type MetroDrawing = FlowDrawing & { readonly tab: "metro" };
 
-function isMetroTimed(source: FlowSource): boolean {
-  return isLive(source) || source.flow.dimension === "3d";
-}
-
-function isSameMetro(last: MetroDrawing, next: MetroDrawing, source: FlowSource): boolean {
+function isSameMetro(last: MetroDrawing, next: MetroDrawing): boolean {
   return (
-    (source.flow.dimension === "2d" || last.metro.axisEnd === next.metro.axisEnd) &&
     isSameIds(last.metro.items, next.metro.items) &&
     last.metro.history?.tasks.length === next.metro.history?.tasks.length &&
     last.metro.leftOut === next.metro.leftOut &&
@@ -187,7 +179,7 @@ function isSameMetro(last: MetroDrawing, next: MetroDrawing, source: FlowSource)
 }
 
 const drawMetro = rememberTimed<MetroDrawing>(
-  isMetroTimed,
+  isLive,
   (source, now) => ({
     tab: "metro",
     metro: buildMetro(keepFlowTasks(source), findFlowContext(source), source.flow.window, now),
@@ -247,16 +239,8 @@ export function listLandedCard(source: FlowSource): readonly TitledTask[] | null
   return folded.length > 0 ? folded : null;
 }
 
-export function isFlowMoving(
-  drawing: FlowDrawing,
-  window: FlowWindow,
-  dimension: FlowDimension,
-): boolean {
-  return (
-    window === "live" ||
-    (drawing.tab === "metro" && dimension === "3d") ||
-    (drawing.tab === "trace" && drawing.trace.motion === "running")
-  );
+export function isFlowMoving(drawing: FlowDrawing, window: FlowWindow): boolean {
+  return window === "live" || (drawing.tab === "trace" && drawing.trace.motion === "running");
 }
 
 export function orderFlow(source: FlowSource): readonly string[] {

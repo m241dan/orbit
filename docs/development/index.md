@@ -6,8 +6,8 @@
 - [Architecture](architecture.md): the packages, how the frontend and backend meet, and the
   composition root.
 - [The backend's code](backend.md): `orbit.agent`'s external, application and domain layers.
-- [The web app's code](web-frontend.md): `web/`'s toolchain, code types, Three.js loaded
-  lazily for Flow's 3D, generated protocol types, scripts and checks, and how 3D is tested.
+- [The web app's code](web-frontend.md): `web/`'s toolchain, code types, generated protocol
+  types, scripts and checks.
 - [Secret files](secret-files.md): the one rule every secret file orbit reads, and the
   directories above it, must keep others out by.
 - [Execution](execution.md): `orbit.execution`'s helpers for how work runs.

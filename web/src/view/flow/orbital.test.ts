@@ -1,8 +1,8 @@
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
+import type { AreaSize, ViewBox } from "./area";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
-import type { AreaSize, ViewBox } from "./framing";
 import { ORBITAL_LABEL_CHARS } from "./labels";
 import {
   ARC_BULGE,

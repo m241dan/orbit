@@ -19,7 +19,6 @@ import {
   type FlowHistory,
   type FlowWindow,
   fadeInWindow,
-  findAxisEnd,
   readTime,
   splitLive,
   stepFadeByAge,
@@ -96,7 +95,6 @@ export interface MetroChips {
 
 /**
  * `items` are the lines' task ids in order, then `LANDED_SPOKE` when there is a `history` stub.
- * `axisEnd` ends the `METRO_AXIS_STEP` the build time falls in.
  */
 export interface Metro {
   readonly columns: number;
@@ -107,10 +105,8 @@ export interface Metro {
   readonly leftOut: string | null;
   readonly history: FlowHistory | null;
   readonly window: FlowWindow;
-  readonly axisEnd: number;
 }
 
-/** Few enough that the 3D tunnel's lanes, spread around one ring, stay apart. */
 export const MAX_METRO_LINES = 30;
 
 export const CHECKS_BUSY = "checks busy";
@@ -376,7 +372,6 @@ export function buildMetro(
     leftOut: wordLeftOut(rest.length - shown.length, "Metro", MAX_METRO_LINES),
     history,
     window,
-    axisEnd: findAxisEnd(now),
   };
 }
 

@@ -1,13 +1,11 @@
 import type { Preferences } from "../link/preferences";
 import type { AppEvent, AppState } from "../state/app";
-import type { CentreView, FlowDimension, FlowWindow } from "../state/flow";
-import { FLOW_3D_KEY, FLOW_WINDOW_KEY, switchCentreView, switchDimension } from "../state/flow";
+import type { CentreView, FlowWindow } from "../state/flow";
+import { FLOW_WINDOW_KEY, switchCentreView } from "../state/flow";
 import { FLOW_TABS, type FlowFilter, type FlowTab } from "../view/flow/filters";
 import type { Binding } from "./bindings";
 
 export const SWITCH_VIEW_KEY = "alt+v";
-
-export const SWITCH_DIMENSION_KEY = "v";
 
 export interface FlowDeps {
   readonly dispatch: (event: AppEvent) => void;
@@ -40,19 +38,9 @@ export class FlowControl {
     this.#dispatch({ kind: "flowSelected", id });
   };
 
-  readonly chooseDimension = (dimension: FlowDimension): void => {
-    this.#preferences.write(FLOW_3D_KEY, dimension);
-    this.#dispatch({ kind: "flowDimensionChosen", dimension });
-  };
-
   readonly chooseWindow = (window: FlowWindow): void => {
     this.#preferences.write(FLOW_WINDOW_KEY, window);
     this.#dispatch({ kind: "flowWindowChosen", window });
-  };
-
-  /** The kept choice stays as it was. */
-  readonly loseWebgl = (): void => {
-    this.#dispatch({ kind: "flowWebglLost" });
   };
 
   readonly selectWindow = (): void => {
@@ -78,15 +66,6 @@ export class FlowControl {
       { key: "j", run: () => dispatch({ kind: "flowMoved", by: 1 }), description: "Next" },
       { key: "k", run: () => dispatch({ kind: "flowMoved", by: -1 }), description: "Previous" },
       { key: "enter", run: () => dispatch({ kind: "flowEntered" }), description: "Show" },
-      ...(state.flow.webgl === "available"
-        ? [
-            {
-              key: SWITCH_DIMENSION_KEY,
-              run: () => this.chooseDimension(switchDimension(state.flow.dimension)),
-              description: "2D / 3D",
-            },
-          ]
-        : []),
       switching,
     ];
   }
