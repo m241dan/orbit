@@ -235,7 +235,9 @@ read-only, at its own path, for the planner's uploads; and `ORBIT_REGISTRIES_AUT
 It's on `edge` alone: it pulls base images over it, and the gateway it starts for each task
 reaches orbit's MCP server as `orbit` there, as orbit is on `edge` too. Its memory and processes
 are bounded by `ORBIT_RUNNER_MEMORY` (`8g` by default) and `ORBIT_RUNNER_PIDS` (4096) in
-`deploy/.env`, and it restarts unless stopped.
+`deploy/.env`, and it restarts unless stopped. podman-compose 1.3.0 passes no `pids_limit` on, so
+under it the bound on processes is Podman's own default, 2048. The service sets `init: true`, so
+Podman's init is PID 1 and reaps the `conmon` each container the runner starts leaves behind.
 
 ### Loading images into the runner
 

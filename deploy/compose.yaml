@@ -164,6 +164,10 @@ services:
       dockerfile: deploy/Containerfile
       target: orbit-runner
     image: orbit-runner
+    # podman's init as PID 1, as orbit's: each container its Podman runs leaves a conmon whose
+    # parent has exited. With `orbit runner` as PID 1 they stayed zombies, one a run, until they
+    # filled its process slots and no check could start.
+    init: true
     userns_mode: host
     devices: [/dev/fuse]
     cap_add: [SYS_ADMIN, NET_ADMIN, SYS_PTRACE]

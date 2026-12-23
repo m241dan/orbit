@@ -2213,6 +2213,10 @@ def test_the_runner_is_bounded_by_env_settings_with_defaults_and_restarts() -> N
     assert "# ORBIT_RUNNER_MEMORY=8g\n" in ENV_EXAMPLE
 
 
+def test_the_runner_runs_under_an_init_that_reaps_the_processes_its_podman_leaves() -> None:
+    assert RUNNER["init"] is True
+
+
 def test_orbit_mounts_the_shared_directories_and_the_socket_and_depends_on_the_runner() -> None:
     assert SHARED_VOLUMES.items() <= mounts(COMPOSE).items()
     assert SOCKET.items() <= mounts(COMPOSE).items()
