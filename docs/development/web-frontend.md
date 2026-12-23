@@ -135,8 +135,10 @@ when that ratchet began, each keyed by its file, relative to `web/`, and name, a
 `src/view/workspaces.ts:workspaceLabel`, so a name baselined in one file lets no function of that
 name in another file through: a new noun-named function fails, and so does a baseline key no
 noun-named function has any more, so the list only shrinks as functions are renamed, and
-`WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function whose
-declaring line says why its name stays with `// name kept: <why>`. The browser tests' helpers, in
+`WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function listed in
+`WEB_NAMES_KEPT`, beside the checks, keyed by its file and name like `web_nouns` and saying why
+its name stays; an entry no function either check would report has any more fails. The browser
+tests' helpers, in
 `e2e/` and `e2e-stack/`, stay out of both.
 
 ## The protocol's types

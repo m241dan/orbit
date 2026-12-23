@@ -4,7 +4,7 @@ import pkgutil
 import re
 import tokenize
 import tomllib
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeIs
@@ -184,24 +184,30 @@ WEB_SOURCES = ("src", "bench")
 """The web app's directories whose functions are held to verb names; its browser tests'
 helpers, in ``e2e/`` and ``e2e-stack/``, stay out."""
 WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
-NOUN_NAME_REASON = "// name kept:"
-"""What a line declaring a function with a noun or past-tense name must carry, followed by why
-the name stays."""
+WEB_NAMES_KEPT: Mapping[str, str] = {}
+"""The web functions whose noun or past-tense names stay, each keyed by its file, relative to
+the web app, and name, as ``src/protocol/payload.ts:payloadOf``, with why the name stays."""
 NOUN_NAME = re.compile(
     r"(?:\bfunction\s+|\bconst\s+)(\w+(?:Of|After|Started|Finished|Exited))"
     r"(?:\s*[<(]|\s*=\s*(?:async\s*)?[(<])"
 )
 
 
-def _unexplained_noun_names(source: str) -> list[int]:
-    """The lines of the TypeScript or JavaScript ``source`` that declare a function named as a
-    noun (``…Of``) or an event in the past tense (``…After``, ``…Started``), without saying
-    why."""
+def _noun_name_keys(source: str, path: str) -> list[tuple[int, str]]:
+    """The lines and keys, as ``path:name``, of the functions the TypeScript or JavaScript
+    ``source`` at ``path``, relative to the web app, declares named as a noun (``…Of``) or an
+    event in the past tense (``…After``, ``…Started``)."""
     return [
-        number
+        (number, f"{path}:{match[1]}")
         for number, line in enumerate(source.splitlines(), start=1)
-        if NOUN_NAME.search(line) and NOUN_NAME_REASON not in line
+        if (match := NOUN_NAME.search(line))
     ]
+
+
+def _unexplained_noun_names(source: str, path: str, kept: Collection[str]) -> list[int]:
+    """The lines of the web ``source`` at ``path`` that declare a function named as a noun or a
+    past event whose key the ``kept`` names don't list."""
+    return [number for number, key in _noun_name_keys(source, path) if key not in kept]
 
 
 def _web_sources() -> list[Path]:
@@ -214,15 +220,25 @@ def _web_sources() -> list[Path]:
     )
 
 
-def test_no_web_function_is_named_as_a_noun_or_a_past_event_without_saying_why() -> None:
-    named = [
-        f"{path.relative_to(WEB)}:{line}"
+def _web_noun_name_keys() -> list[tuple[int, str]]:
+    """The lines and keys of the functions under the web app's checked directories named as a
+    noun or a past event."""
+    return [
+        found
         for path in _web_sources()
-        for line in _unexplained_noun_names(path.read_text())
+        for found in _noun_name_keys(path.read_text(), path.relative_to(WEB).as_posix())
+    ]
+
+
+def test_no_web_function_is_named_as_a_noun_or_a_past_event_unless_kept() -> None:
+    named = [
+        f"{key} (line {number})"
+        for number, key in _web_noun_name_keys()
+        if key not in WEB_NAMES_KEPT
     ]
     assert not named, (
         f"{', '.join(named)} name a function as a noun or a past event; name it with a verb "
-        f"saying what it returns or does, or say why with {NOUN_NAME_REASON!r}"
+        "saying what it returns or does, or list it in WEB_NAMES_KEPT with why its name stays"
     )
 
 
@@ -234,7 +250,7 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
         "const toolCallStarted = (event: Event) => call;\n"
         "export const agentExited = async (id: string) => {};\n"
         "const startedAfter = <T,>(value: T) => value;\n"
-        "function payloadOf(object: object) { // name kept: matches the wire's word\n"
+        "function readingOf(object: object) {\n"
         "function asPayload(object: object): Payload {\n"
         'const tabCycled = { kind: "tabCycled" };\n'
         "const lastOf = items.at(-1);\n"
@@ -242,7 +258,14 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
         'dispatch({ kind: "turnStarted" });\n'
         "export function findStarted(tasks: Task[]) {\n"
     )
-    assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6, 13]
+    assert _unexplained_noun_names(source, "src/a.ts", set()) == [1, 2, 3, 4, 5, 6, 7, 13]
+
+
+def test_a_web_noun_name_kept_passes_only_in_its_own_file() -> None:
+    source = "function payloadOf(object: object) {\n"
+    kept = {"src/a.ts:payloadOf"}
+    assert _unexplained_noun_names(source, "src/a.ts", kept) == []
+    assert _unexplained_noun_names(source, "src/b.ts", kept) == [1]
 
 
 ROOT = TESTS.parent
@@ -1281,18 +1304,12 @@ def _leading_word(name: str) -> str:
 
 def _web_functions(source: str) -> list[tuple[int, str]]:
     """The lines and names of the module-level functions the TypeScript or JavaScript ``source``
-    declares whose names orbit chooses as verbs: not React components or hooks, nor those whose
-    declaring line says why its name stays with ``// name kept:``."""
-    lines = source.splitlines()
+    declares whose names orbit chooses as verbs: not React components or hooks."""
     declared = [
         (source.count("\n", 0, match.start()) + 1, match["declared"] or match["bound"])
         for match in WEB_FUNCTION.finditer(source)
     ]
-    return [
-        (number, name)
-        for number, name in declared
-        if not _is_component_or_hook(name) and NOUN_NAME_REASON not in lines[number - 1]
-    ]
+    return [(number, name) for number, name in declared if not _is_component_or_hook(name)]
 
 
 def _web_noun_names(source: str, verbs: frozenset[str]) -> list[tuple[int, str]]:
@@ -1321,10 +1338,14 @@ def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
     ]
 
 
-def _web_misnamed(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
-    """The keys and lines of the ``found`` noun-named web functions whose keys the web noun
-    ``baseline`` doesn't list."""
-    return [f"{key} (line {number})" for number, key in found if key not in baseline]
+def _web_misnamed(
+    found: list[tuple[int, str]], baseline: set[str], kept: Collection[str]
+) -> list[str]:
+    """The keys and lines of the ``found`` noun-named web functions whose keys neither the web
+    noun ``baseline`` nor the ``kept`` names list."""
+    return [
+        f"{key} (line {number})" for number, key in found if key not in baseline and key not in kept
+    ]
 
 
 def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
@@ -1336,10 +1357,11 @@ def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
 def test_every_web_function_starts_with_a_verb_unless_the_web_baseline_lists_it() -> None:
     config = _function_names_config()
     found = _web_noun_names_in_use(frozenset(config["verbs"]))
-    misnamed = _web_misnamed(found, set(config["web_nouns"]))
+    misnamed = _web_misnamed(found, set(config["web_nouns"]), WEB_NAMES_KEPT)
     assert not misnamed, (
         f"{', '.join(misnamed)} should start with a verb from {FUNCTION_NAMES.name}, or with "
-        f"{', '.join(sorted(WEB_QUESTION_WORDS))}, or say why with {NOUN_NAME_REASON!r}"
+        f"{', '.join(sorted(WEB_QUESTION_WORDS))}, or be listed in WEB_NAMES_KEPT with why its "
+        "name stays"
     )
 
 
@@ -1348,6 +1370,19 @@ def test_the_web_noun_baseline_lists_only_noun_names_still_in_use() -> None:
     found = _web_noun_names_in_use(frozenset(config["verbs"]))
     stale = _web_stale(found, set(config["web_nouns"]))
     assert not stale, f"drop {', '.join(stale)} from the web_nouns in {FUNCTION_NAMES.name}"
+
+
+def _stale_kept(kept: Collection[str], named: Collection[str]) -> list[str]:
+    """The keys of the ``kept`` web names that none of the ``named`` functions, those either
+    names contract would report, has."""
+    return sorted(set(kept) - set(named))
+
+
+def test_every_web_name_kept_is_still_a_function_either_names_contract_reports() -> None:
+    verbs = frozenset(_function_names_config()["verbs"])
+    named = [key for _, key in _web_noun_name_keys() + _web_noun_names_in_use(verbs)]
+    stale = _stale_kept(WEB_NAMES_KEPT, named)
+    assert not stale, f"drop {', '.join(stale)} from WEB_NAMES_KEPT"
 
 
 def test_the_web_noun_baseline_grows_no_larger_than_its_pinned_size() -> None:
@@ -1368,7 +1403,7 @@ EXAMPLE_WEB_FUNCTIONS = (
     "export function prettyJson<T>(value: T): string {\n"
     "export async function buildTitle(entry: Entry): Promise<string> {\n"
     "const copiedNote = async () => {};\n"
-    "function detailBody(entry: Entry) { // name kept: matches the TUI's word\n"
+    "function detailBody(entry: Entry) {\n"
     "export function DetailPane(props: Props) {\n"
     "export const useScroller = () => {};\n"
     "export const isReady = (): boolean => true;\n"
@@ -1380,7 +1415,7 @@ EXAMPLE_WEB_FUNCTIONS = (
     "  (state) => send(state, envelope);\n"
     "export default function main() {}\n"
 )
-"""Web functions declared every way the web ratchet tells apart, seven of them nouns."""
+"""Web functions declared every way the web ratchet tells apart, eight of them nouns."""
 EXAMPLE_WEB_VERBS = frozenset({"build", "send"})
 """The verbs :data:`EXAMPLE_WEB_FUNCTIONS` may start with."""
 
@@ -1391,6 +1426,7 @@ def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() ->
         (2, "pagingNote"),
         (3, "prettyJson"),
         (5, "copiedNote"),
+        (6, "detailBody"),
         (12, "_bodyText"),
         (13, "sent"),
         (16, "main"),
@@ -1400,12 +1436,29 @@ def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() ->
 def test_a_noun_named_web_function_the_web_baseline_lists_passes() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_FUNCTIONS, "src/a.ts", EXAMPLE_WEB_VERBS)
     baseline = {"src/a.ts:copiedNote", "src/a.ts:sent", "src/a.ts:main", "src/a.ts:gone"}
-    assert _web_misnamed(found, baseline) == [
+    assert _web_misnamed(found, baseline, set()) == [
         "src/a.ts:detailTitle (line 1)",
         "src/a.ts:pagingNote (line 2)",
         "src/a.ts:prettyJson (line 3)",
+        "src/a.ts:detailBody (line 6)",
         "src/a.ts:_bodyText (line 12)",
     ]
+
+
+def test_a_noun_named_web_function_kept_passes_and_unkept_is_reported() -> None:
+    found = _web_noun_keys(EXAMPLE_WEB_FUNCTIONS, "src/a.ts", EXAMPLE_WEB_VERBS)
+    others = {
+        f"src/a.ts:{name}"
+        for name in ("detailTitle", "pagingNote", "prettyJson", "copiedNote", "_bodyText")
+    } | {"src/a.ts:sent", "src/a.ts:main"}
+    assert _web_misnamed(found, others, {"src/a.ts:detailBody"}) == []
+    assert _web_misnamed(found, others, set()) == ["src/a.ts:detailBody (line 6)"]
+
+
+def test_a_web_name_kept_that_no_reported_function_has_is_stale() -> None:
+    kept = {"src/a.ts:detailBody", "src/a.ts:payloadOf", "src/a.ts:gone"}
+    named = ["src/a.ts:detailBody", "src/b.ts:gone", "src/a.ts:payloadOf"]
+    assert _stale_kept(kept, named) == ["src/a.ts:gone"]
 
 
 EXAMPLE_WEB_NOUN = "export function listed(): string[] {\n"
@@ -1416,12 +1469,12 @@ def test_a_web_noun_name_baselined_in_one_file_still_fails_in_another() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/a.ts", EXAMPLE_WEB_VERBS) + _web_noun_keys(
         EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS
     )
-    assert _web_misnamed(found, {"src/a.ts:listed"}) == ["src/b.ts:listed (line 1)"]
+    assert _web_misnamed(found, {"src/a.ts:listed"}, set()) == ["src/b.ts:listed (line 1)"]
 
 
 def test_a_web_noun_name_baselined_for_its_own_file_passes() -> None:
     found = _web_noun_keys(EXAMPLE_WEB_NOUN, "src/b.ts", EXAMPLE_WEB_VERBS)
-    assert _web_misnamed(found, {"src/a.ts:listed", "src/b.ts:listed"}) == []
+    assert _web_misnamed(found, {"src/a.ts:listed", "src/b.ts:listed"}, set()) == []
 
 
 def test_a_web_baseline_key_goes_stale_when_only_another_file_has_the_name() -> None:
