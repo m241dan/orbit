@@ -1,9 +1,3 @@
-"""Each agent turn in a fresh container of its own while habitats are enabled: started from the
-image its role's run starts from, as the mapped user, with its place's binds, its runtime's state
-and its home files, on the workspace's run network, reaching orbit through the gateway and every
-other host through its proxy, its runtime kept quiet; removed
-once the turn ends, however it ends, so nothing it started outlives it."""
-
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields, replace
@@ -31,16 +25,11 @@ from orbit.protocol.habitats import word_work_refusal
 
 
 class TurnRefused(Exception):
-    """A turn can't start in a container, as the message says, such as before its repository's
-    habitat is proven."""
+    pass
 
 
 @dataclass(frozen=True)
 class TurnContainers:
-    """What runs agents' turns in containers: ``identities`` keep each identity's runtime
-    state they bind, and ``slices`` add the agent slice onto ``bootstrap_image``, which runs
-    start from before their habitat is proven."""
-
     identities: IdentityStates
     slices: BootstrapSlices
     bootstrap_image: str
@@ -48,10 +37,6 @@ class TurnContainers:
 
 @dataclass(frozen=True)
 class ContainedTurn:
-    """Turn ``turn_id`` of ``launch``'s agent, as planned before a container houses it, to run
-    in a container working in ``place``, on its role's ``runtime``, with the habitat ``record``
-    keeps now, ``None`` if none is detected yet."""
-
     launch: LaunchPlan
     place: RunPlace
     turn_id: str
@@ -61,13 +46,6 @@ class ContainedTurn:
 
 @dataclass(frozen=True)
 class TurnSite:
-    """Where turns' containers come from: ``containers``, started at the workspace's ``run``
-    site, which starts and removes them, holds their images, limits their memory and labels
-    them, the ``launcher`` of the turn's runtime, which says its home files, ``find_gateway``,
-    which gives the route contained runs reach orbit and every other host by, and
-    ``hold_memory``, which holds each container's memory limit from before it starts until
-    it's removed."""
-
     containers: TurnContainers
     run: RunSite
     launcher: AgentLauncher
@@ -79,20 +57,12 @@ class TurnSite:
 async def enter_turn_container(
     turn: ContainedTurn, site: TurnSite
 ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
-    """``turn``'s launch running in a fresh container from ``site``, and that container,
-    removed on the way out, however the body ends, a failure to remove it recorded on the span
-    current: from the image its role's run starts from, mounting its place's binds and its
-    runtime's state for :data:`AGENT_IDENTITY`, its home files those its launcher gives, its
-    launch reaching orbit at the gateway's URL, in its place's workdir, its variables the
-    gateway route's and those keeping its runtime quiet, as :func:`build_turn_env` says; its
-    image held from its choice until the container is removed, as it's chosen before the awaits
-    that start it; its memory limited and its labels as ``site``'s run site says, that limit held at
-    ``site``'s gate, waiting for it first, from before the container starts until it's
-    removed.
+    """``turn``'s launch running in a fresh container from ``site``, and that container, removed on
+    the way out however the body ends, a failure to remove it recorded on the current span.
 
-    Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that
-    needs one; as the bootstrap slice's build, the identity's state, the gateway or the
-    container's start fail, it raises as they do.
+    Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that needs
+    one; as the bootstrap slice's build, the identity's state, the gateway or the container's start
+    fail, it raises as they do.
     """
     containers, run = site.containers, site.run
     image = await _choose_image(turn, containers)
@@ -119,14 +89,11 @@ async def enter_turn_container(
 
 
 def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
-    """The launch of ``plan``'s agent in the container ``place``."""
     planned = {each.name: getattr(plan, each.name) for each in fields(LaunchPlan)}
     return AgentLaunch(**planned, place=place)
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:
-    """The image ``turn`` starts from, as :func:`choose_run_start` says, the bootstrap slice
-    built if it's that. Raises :class:`TurnRefused` when the run is refused."""
     start = choose_run_start(turn.launch.agent.role, turn.record)
     if isinstance(start, RefusedRun):
         raise TurnRefused(word_work_refusal(start.reason))

@@ -1,10 +1,3 @@
-"""Tracing the named sets' runs: the ``orbit.check_set`` span of each run, a root naming its set
-with ``orbit.verify.set``, with an ``orbit.verify.step`` child for each step it runs.
-
-The run's span is the current one while it runs, so the run records its result on it through
-:func:`current_span`, and the events it publishes carry its trace context.
-"""
-
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,17 +18,13 @@ from orbit.tracing import (
 
 @dataclass(frozen=True)
 class SetTracing:
-    """What traces the named sets' runs: the ``telemetry`` recording them, and the id of the
-    ``workspace`` they check."""
-
     telemetry: Telemetry
     workspace: str
 
     @contextmanager
     def run(self, name: str) -> Iterator[Span]:
-        """The span of a run of the set ``name``, current for the block, starting its own trace,
-        and ended on leaving it; a block cancelled is a run cancelled, and an error escaping it
-        is recorded on it."""
+        """The span of a run of the set ``name``, current for the block and starting its own trace;
+        a block cancelled is a run cancelled, and an error escaping it is recorded on it."""
         attributes: dict[str, AttributeValue] = {
             AttributeKey.WORKSPACE_ID: self.workspace,
             AttributeKey.VERIFY_SET: name,
@@ -48,5 +37,4 @@ class SetTracing:
                 raise
 
     def steps(self, run_step: RunStep) -> RunStep:
-        """``run_step``, timing each step it runs as a child of the current span, the run's."""
         return traced_steps(self.telemetry, current_span(), run_step)

@@ -1,32 +1,3 @@
-"""The named sets' runs: a set a trigger names with ``checks = "<set>"`` runs in the background,
-in a checkout of the base's latest commit made from the mirror and set up with the tree's setup,
-never in the coder's tree (decision 13), so it never races with an agent there: its steps run in
-containers from the habitat's digest, and a container reaches no git but the mirror's and writes
-nothing of the repository's. A run whose steps are refused, the habitat never proven, makes no
-checkout and fails its first step with the refusal's message.
-
-A run shows in the verification panel under its set's name, with the steps' states the startup
-check shows, until a task's verification takes the panel over for the rest of that run, and in
-the agents pane as a ``checker`` that can be cancelled. A trigger firing while its set runs
-queues one more run, on the base's latest commit as it starts once that run ends; firings
-meanwhile fold into it. A halt cancels the runs, and the runs queued
-with them, and a firing while halted runs once the halt lifts.
-
-A run that fails shows the failing step's output, trimmed, in the panel, if it still has it,
-until the set's next run starts or another set's run or a task's verification takes the panel,
-and keeps its failure. How a run of a set that holds merges came out, on which commit, is told
-to the site's ``heard``, which holds merges while it fails. Every run that ends, passed or
-failed, of whichever set, raises ``set_finished`` through the site's ``finished``, which says
-whether its triggers queued a task; a run cancelled, one git couldn't start, or one that failed as
-the system killed a step every time, the machine's failure rather than the code's, raises
-nothing.
-A reporting set's failure that no trigger queued a task for adds a notice, quoting the output, as
-:func:`~orbit.agent.domain.verification.set_failed_note` words it, so the output stays at hand
-however the panel moves on; one a trigger queued a task for adds none, as the task carries the
-output.
-Each run is traced in an ``orbit.check_set`` span, as :class:`SetTracing` says.
-"""
-
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -54,25 +25,18 @@ from orbit.agent.domain.verification import (
 from orbit.protocol import Notice, RunningAgent, VerificationChanged
 
 AGENT_PREFIX = "set-"
-"""What the id of the agent a set's run shows as starts with, before the set's name."""
 
 
 def set_agent(name: str) -> str:
-    """The id of the agent a run of the set ``name`` shows as."""
     return f"{AGENT_PREFIX}{name}"
 
 
 def cancelled_note(name: str) -> str:
-    """The notice saying a run of the set ``name`` was cancelled."""
     return f"{name} cancelled."
 
 
 @dataclass(frozen=True)
 class SetResult:
-    """How a run of ``check_set``, which the trigger named ``trigger`` fired, came out on
-    ``commit``, the base's latest as it started: what it ``found``, its failure or the step the
-    system killed, if it failed."""
-
     check_set: CheckSet
     commit: str
     trigger: str
@@ -80,13 +44,11 @@ class SetResult:
 
     @property
     def failure(self) -> Failure | None:
-        """Its failure, with its output, if it failed: a step killed fails with the line saying
-        so."""
+        """A step the system killed fails with the line saying so."""
         return convert_to_failure(self.found)
 
 
 def _outcome_of(result: SetResult) -> SetOutcome:
-    """How the run ``result`` tells of came out, as ``set_finished`` is raised for it."""
     failure = result.failure
     failed = None if failure is None else (failure[0].name, failure[1])
     return SetOutcome(result.check_set.name, result.commit, failed)
@@ -94,14 +56,8 @@ def _outcome_of(result: SetResult) -> SetOutcome:
 
 @dataclass(frozen=True)
 class SetSite:
-    """Where and how the sets run: in checkouts of ``tree``'s base, each step through
-    ``run_step``, publishing with ``publish``, while ``halted`` says the session isn't; ``heard``
-    hears how each run of a set that holds merges came out, ``finished`` raises
-    ``set_finished`` for each run that ended, returning whether a trigger queued a task for it,
-    and each run holds a check run's slot at ``seat`` from its setup to its last step; its steps
-    run where ``images`` says as it starts, its setup's writing the mirror's
-    checkout ``images`` makes for steps run from a digest, which ``images`` holds while the run
-    lasts."""
+    """``finished`` raises ``set_finished`` for each run that ended and returns whether a trigger
+    queued a task for it; each run holds a slot at ``seat`` from its setup to its last step."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -114,11 +70,9 @@ class SetSite:
 
 
 class SetRun:
-    """Runs ``check_set``'s steps at ``site``, one run at a time, each traced with ``tracing``,
-    the set as it is when the run starts (see :meth:`use`); ``shown`` hears the set's name each
-    time a run shows its progress in the verification panel, which a run does from its start
-    until :meth:`release_panel`. :attr:`failure` is the last run's failure, with its output, if
-    it failed."""
+    """A run runs the set as it is when the run starts; ``shown`` hears the set's name each time a
+    run shows its progress in the verification panel, as it does from its start until
+    :meth:`release_panel`."""
 
     def __init__(
         self,
@@ -143,7 +97,6 @@ class SetRun:
 
     @property
     def agent_id(self) -> str:
-        """The id of the agent its runs show as."""
         return set_agent(self._set.name)
 
     @property
@@ -152,49 +105,39 @@ class SetRun:
 
     @property
     def agent(self) -> RunningAgent | None:
-        """The run as a running agent, between publishing its start and its exit."""
         return self._check_run.agent
 
     @property
     def panel(self) -> VerificationChanged:
-        """What it shows in the verification panel: its steps' progress, under its name, with
-        the failing step's output once a run failed."""
         return VerificationChanged(
             steps=self._check_run.progress.steps, title=self._set.name, output=self._failing_output
         )
 
     def use(self, check_set: CheckSet) -> None:
-        """Run ``check_set``, the set of the same name, from its next run on: its steps, and
-        what its failure does; the run going, if any, ends as it started."""
+        """Run ``check_set`` from its next run on; the run going, if any, ends as it started."""
         self._set = check_set
 
     def fire(self, trigger: str) -> None:
-        """Run the set, as the trigger named ``trigger`` fired: now, unless a run is going or
-        the session is halted; else once that run ends or the halt lifts, as the one run due,
-        fired by the trigger that fired last."""
+        """Run the set now, unless a run is going or the session is halted; else once that run ends
+        or the halt lifts, as the one run due, fired by the trigger that fired last."""
         self._run_due = True
         self._trigger_name = trigger
         self.start_due()
 
     def start_due(self) -> None:
-        """Start the run due, if one is, unless one is going or the session is halted."""
         if not self._run_due or self._background.running or self._site.halted():
             return
         self._run_due = False
         self._background.start(self._run(self._trigger_name))
 
     def release_panel(self) -> None:
-        """A task's verification takes the panel over: the run going, if any, shows no more of
-        its progress there."""
         self._shown_in_panel = False
 
     def cancel(self) -> None:
-        """Cancel the run going, if any, and the run due after it."""
         self._run_due = False
         self._background.cancel()
 
     async def stop(self) -> None:
-        """Cancel the run going, if any, and the run due after it, and wait for it to stop."""
         self._run_due = False
         await self._background.stop()
 
@@ -220,10 +163,6 @@ class SetRun:
                 await self._check_run.run(check, self._report, wording)
 
     async def _verify_base(self) -> tuple[str, Failure | Killed | None]:
-        """Run the steps of the run going in a checkout of the base's latest commit, made from
-        the mirror and named as its agent, set up with the tree's setup, if it has one, or in
-        none when its steps are refused; returns that commit and the first failure, or the step
-        the system killed."""
         tree = self._site.tree
         commit = await tree.base_commit()
         checkout = self._site.images.make_checkout(self._image, commit, self.agent_id)
@@ -231,9 +170,6 @@ class SetRun:
             return commit, await self._check_run.verify(root, tree.setup)
 
     def _new_run(self, check_set: CheckSet) -> CheckRun:
-        """A run of ``check_set``'s steps, where the site's images said as it started, each
-        timed as a child of the run's span, the current one, its setup mounting its checkout
-        writable, its setup and checks sharing the variables found for the run."""
         images = self._site.images
         image = self._image
         run_step = self._site.run_step
@@ -249,10 +185,6 @@ class SetRun:
         return CheckRun(self.agent_id, check_set.steps, site, self._show)
 
     async def _report(self, result: SetResult) -> None:
-        """Keep how the run came out, as ``result`` says, and tell of it: a failure's output in
-        the panel, a holding set's outcome to the site's ``heard``, the run's end as
-        ``set_finished`` unless the system killed a step, and a reporting set's failure no
-        trigger queued a task for in a notice; then record it on the run's span."""
         failure = result.failure
         self.failure = failure
         if failure is not None:
@@ -269,7 +201,6 @@ class SetRun:
         record_result(found)
 
     async def _note_failure(self, failure: Failure | None) -> None:
-        """Add the notice of a reporting set's ``failure``, quoting its output, if it failed."""
         if failure is None:
             return
         step, output = failure
@@ -284,10 +215,8 @@ class SetRun:
 
 
 class SetRuns:
-    """The runs of the named ``sets`` at ``site``, a :class:`SetRun` each, traced with
-    ``tracing``, until :meth:`use_sets` gives others. The verification panel shows the set whose
-    run showed its progress last, until a task's verification takes it over; only a run starting
-    after that takes it back."""
+    """The verification panel shows the set whose run showed its progress last, until a task's
+    verification takes it over; only a run starting after that takes it back."""
 
     def __init__(self, sets: Sequence[CheckSet], site: SetSite, tracing: SetTracing) -> None:
         self._site = site
@@ -296,14 +225,10 @@ class SetRuns:
         self._shown: str | None = None
 
     def use_sets(self, sets: Sequence[CheckSet]) -> None:
-        """Run ``sets`` from now on, as triggers name them: a set run here already runs as it's
-        given from its next run on (see :meth:`SetRun.use`), and a new one gets a run of its
-        own. A set left out keeps its run."""
+        """Run ``sets`` from now on, each from its next run; a set left out keeps its run."""
         self._runs = {**self._runs, **{s.name: self._run_of(s) for s in sets}}
 
     def _run_of(self, check_set: CheckSet) -> SetRun:
-        """The run of ``check_set``: the run of its name, running it from now on, or a new one
-        if there's none."""
         run = self._runs.get(check_set.name)
         if run is None:
             return self._new_run(check_set)
@@ -311,12 +236,9 @@ class SetRuns:
         return run
 
     def _new_run(self, check_set: CheckSet) -> SetRun:
-        """A new run of ``check_set``."""
         return SetRun(check_set, self._site, self._tracing, self._show)
 
     def run(self, name: str, trigger: str) -> None:
-        """Run the set ``name``, as the trigger named ``trigger`` fired, as :meth:`SetRun.fire`
-        says; nothing if there's no such set."""
         run = self._runs.get(name)
         if run is not None:
             run.fire(trigger)
@@ -327,8 +249,6 @@ class SetRuns:
             run.start_due()
 
     def cancel(self, agent_id: str) -> bool:
-        """Cancel the run going that shows as agent ``agent_id``, and the run due after it;
-        returns whether one was going."""
         found = (run for run in self._runs.values() if run.running and run.agent_id == agent_id)
         run = next(found, None)
         if run is None:
@@ -337,33 +257,26 @@ class SetRuns:
         return True
 
     def release_panel(self) -> None:
-        """A task's verification takes the panel over, until a run starts again: the runs going
-        show no more of their progress there."""
         self._shown = None
         for run in self._runs.values():
             run.release_panel()
 
     @property
     def panel(self) -> VerificationChanged | None:
-        """What the runs show in the verification panel; none while none has it."""
         return None if self._shown is None else self._runs[self._shown].panel
 
     @property
     def agents(self) -> tuple[RunningAgent, ...]:
-        """The runs going, as running agents, in the sets' order."""
         return tuple(agent for run in self._runs.values() if (agent := run.agent) is not None)
 
     @property
     def failures(self) -> Mapping[str, Failure]:
-        """The failure of each set whose last run failed, with its output, by name."""
         return {name: run.failure for name, run in self._runs.items() if run.failure is not None}
 
     async def stop(self) -> None:
-        """Stop every run, as :meth:`SetRun.stop` does, and wait for them to stop."""
         await close_all([run.stop for run in self._runs.values()])
 
     async def close(self) -> None:
-        """Stop every run for good, as :meth:`SetRun.close` does."""
         await close_all([run.close for run in self._runs.values()])
 
     def _show(self, name: str) -> None:

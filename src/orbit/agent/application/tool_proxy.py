@@ -1,26 +1,3 @@
-"""Proxying external MCP servers' tools to the agents whose roles allow them, for one workspace.
-
-Orbit connects to each server itself, lazily, on the first ``tools/list`` or call that needs
-it, and keeps the server's tool list for as long as the connection lasts. A ``shared`` server
-has one connection for the workspace, started in a neutral directory of its own; an unshared
-one has one per agent, started in the agent's own directory and closed when its run ends.
-Either is closed once idle for its ``idle_minutes``.
-
-A server is started by its command, or reached at its URL with its headers; the variables in
-its environment and headers are filled in from the credentials as it connects. A server that
-fails to start, can't be reached, refuses orbit's credentials, answers with an HTTP error,
-crashes, times out, drops the connection or sends a reply orbit can't read fails the call with
-the reason, and its connection is discarded, so the next call starts it afresh; the first
-failure of a streak publishes a notice, and a call it answers ends the streak. Each proxied call
-is traced in an ``orbit.mcp.call`` span, linked to the calling agent's span, with the server,
-orbit's name for the tool and the outcome, never the arguments or the result.
-
-A call to a tool whose server's ``approve`` names it, or is ``true``, is held for the user's
-approval before it goes upstream: allowed, it runs; declined, or expired, the agent is told the
-user declined it; withdrawn as the agent's run ends, it's stopped. Its span records how it was
-settled and how long it was held.
-"""
-
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -78,9 +55,6 @@ from orbit.tracing import (
 )
 
 type Outcome = Literal["ok", "tool_error", "failed", "refused", "declined", "stopped"]
-"""How a proxied call came out: answered, answered with the tool's error, failed by the server,
-refused, declined by the user or expired waiting for them, or stopped before it was
-answered."""
 
 STOPPED = Reply("Orbit stopped this call: the agent's run ended or orbit is closing.", True)
 CLOSING = "orbit is closing"
@@ -90,11 +64,6 @@ _NO_TELEMETRY = NoTelemetry()
 
 @dataclass(frozen=True)
 class McpProxying:
-    """What proxies MCP servers' tools to a workspace's agents: the ``servers`` declared, by
-    name, the ``connector`` that connects to them, the ``credentials`` their environments are
-    filled from, the ``folder`` the shared ones' neutral directories are in, one per server, and
-    how to ``sleep`` while a connection is idle."""
-
     servers: Mapping[str, McpServer]
     connector: McpConnector
     credentials: Credentials
@@ -104,10 +73,6 @@ class McpProxying:
 
 @dataclass(frozen=True)
 class Caller:
-    """The agent making a call or listing its tools: its id, ``agent_id``, the name of its role,
-    ``role_name``, the ``role`` itself, the directory it works in, ``cwd``, and the ``span`` of
-    its process."""
-
     agent_id: str
     role_name: str
     role: Role
@@ -117,15 +82,10 @@ class Caller:
 
 @dataclass(frozen=True)
 class _Failure:
-    """Why a server couldn't be connected to: the ``reason``."""
-
     reason: FailureReason
 
 
 class _Connection:
-    """An open ``session`` to a server, the ``tools`` it offers, the calls on it in flight, and
-    ``idle``, which closes it once it has none for a while."""
-
     def __init__(self, session: UpstreamSession, tools: tuple[UpstreamTool, ...], idle: Background):
         self.session = session
         self.tools = tools
@@ -133,22 +93,17 @@ class _Connection:
         self.calls = 0
 
     async def close(self) -> None:
-        """Stop waiting for it to idle, and close the session."""
         await self.idle.close()
         await self.session.close()
 
 
 type _Key = tuple[str, str | None]
-"""What a connection is for: its server, and the agent it's that agent's own for, if unshared."""
 
 type _Link = asyncio.Task[_Connection | _Failure]
-"""A connection being opened, or opened, or why it couldn't be."""
 
 
 @dataclass(frozen=True)
 class _Opened:
-    """The ``connection`` opened by ``link``, kept under ``key`` while it lasts."""
-
     key: _Key
     link: _Link
     connection: _Connection
@@ -156,21 +111,16 @@ class _Opened:
 
 @dataclass(frozen=True)
 class _Found:
-    """The proxied ``tool`` called, offered on ``opened``."""
-
     opened: _Opened
     tool: ProxiedTool
 
 
 type _Answered = tuple[Reply, Outcome]
-"""A call's answer, and how it came out."""
 
 
 class ToolProxy:
-    """Proxies the MCP servers of ``proxying`` to the agents whose roles, among those ``roles``
-    gives as they stand, allow them, publishing notices with ``publish``, tracing calls with
-    ``telemetry`` and holding those that need it for the user's approval in ``approvals``;
-    without them, those calls are declined."""
+    """Calls that need the user's approval are declined when there are no ``approvals`` to hold
+    them in."""
 
     def __init__(
         self,
@@ -193,8 +143,8 @@ class ToolProxy:
         self._closed = False
 
     async def list_tools(self, caller: Caller) -> tuple[ProxiedTool, ...]:
-        """The proxied tools ``caller``'s role allows, connecting to the servers it names; a
-        server that can't be connected to gives none."""
+        """The proxied tools ``caller``'s role allows; a server that can't be connected to gives
+        none."""
         grants = [grant for grant in caller.role.tools.mcp if self._proxied(grant.server)]
         found = await asyncio.gather(*(self._connect(caller, grant.server) for grant in grants))
         return tuple(
@@ -204,9 +154,8 @@ class ToolProxy:
         )
 
     async def call(self, caller: Caller, name: str, arguments: dict[str, Any]) -> Reply:
-        """The answer to ``caller``'s call to the proxied tool ``name`` with ``arguments``: the
-        server's, or why it's refused or failed. Cancelled, the call upstream is cancelled too;
-        stopped by :meth:`release` or :meth:`close`, it's answered with an error."""
+        """Cancelled, the call upstream is cancelled too; stopped by :meth:`release` or
+        :meth:`close`, it's answered with an error."""
         if self._closed:
             return Reply(word_call_failure(name.partition(SEPARATOR)[0], CLOSING), is_error=True)
         task = asyncio.ensure_future(self._call(caller, name, arguments))
@@ -221,7 +170,7 @@ class ToolProxy:
         return STOPPED if task.cancelled() else task.result()
 
     def release(self, agent_id: str) -> None:
-        """Stop agent ``agent_id``'s calls in flight, and close its own connections, as its run
+        """Stop agent ``agent_id``'s calls in flight and close its own connections, as its run
         ends."""
         for task in self._calls_by_agent.pop(agent_id, set()):
             task.cancel()
@@ -230,8 +179,8 @@ class ToolProxy:
                 self._forget(key, link)
 
     async def close(self) -> None:
-        """Stop every call in flight, answering it with an error, and close every connection,
-        stopping the servers started for them; nothing is connected to from now on."""
+        """Stop every call in flight, answering it with an error, and close every connection;
+        nothing is connected to from now on."""
         self._closed = True
         await stop_all([task for calls in self._calls_by_agent.values() for task in calls])
         for key, link in list(self._links.items()):
@@ -239,11 +188,9 @@ class ToolProxy:
         await asyncio.gather(*list(self._closing_connections), return_exceptions=True)
 
     def _proxied(self, server: str) -> bool:
-        """Whether ``server`` is declared, and so proxied."""
         return server in self._proxying.servers
 
     async def _call(self, caller: Caller, name: str, arguments: dict[str, Any]) -> Reply:
-        """The answer to ``caller``'s call to ``name``, traced unless refused out of hand."""
         server = name.partition(SEPARATOR)[0]
         grant = find_grant(caller.role, server)
         if grant is None or not self._proxied(server):
@@ -263,9 +210,6 @@ class ToolProxy:
     async def _answer(
         self, caller: Caller, grant: ServerGrant, name: str, arguments: dict[str, Any], span: Span
     ) -> _Answered:
-        """The answer to ``caller``'s call to ``name`` on the server ``grant`` allows it, and how
-        it came out, held first for the user's approval if it needs it, which ``span``
-        records."""
         found = await self._find_tool(caller, grant, name)
         if not isinstance(found, _Found):
             return found
@@ -279,8 +223,6 @@ class ToolProxy:
         return await self._run(again.opened, again.tool, arguments)
 
     async def _find_tool(self, caller: Caller, grant: ServerGrant, name: str) -> _Found | _Answered:
-        """The tool ``name`` that ``caller`` calls on the server ``grant`` allows it, on its
-        connection, or the answer saying why it can't be called."""
         server = grant.server
         opened = await self._connect(caller, server)
         if isinstance(opened, _Failure):
@@ -293,8 +235,6 @@ class ToolProxy:
     async def _hold_call(
         self, caller: Caller, tool: ProxiedTool, arguments: dict[str, Any], span: Span
     ) -> ToolCallDecision:
-        """How ``caller``'s call to ``tool`` with ``arguments``, held for the user's approval,
-        was settled, recorded on ``span``; declined at once without approvals to hold it in."""
 
         def noted(ruling: Ruling) -> None:
             wait = round(ruling.held / timedelta(milliseconds=1))
@@ -314,8 +254,6 @@ class ToolProxy:
     async def _run(
         self, opened: _Opened, tool: ProxiedTool, arguments: dict[str, Any]
     ) -> _Answered:
-        """The server's answer to a call to ``tool`` with ``arguments`` on ``opened``, and how it
-        came out; a failure discards the connection."""
         connection = opened.connection
         connection.calls += 1
         try:
@@ -331,21 +269,16 @@ class ToolProxy:
         return reply, "tool_error" if reply.is_error else "ok"
 
     def _refuse(self, caller: Caller, name: str) -> Reply:
-        """The refusal of ``caller``'s call to ``name``, recorded on its span."""
         caller.span.event(SpanEventName.MCP_REFUSED, {AttributeKey.MCP_TOOL: name})
         return Reply(word_refusal(caller.role_name, name), is_error=True)
 
     async def _failed(self, server: str, reason: FailureReason) -> Reply:
-        """The answer to a call ``server`` failed for ``reason``, noticed if it starts a
-        streak."""
         if server not in self._failing_servers:
             self._failing_servers.add(server)
             await self._publish(Notice(message=word_failure_notice(server, reason)))
         return Reply(word_call_failure(server, reason), is_error=True)
 
     async def _connect(self, caller: Caller, server: str) -> _Opened | _Failure:
-        """``caller``'s connection to ``server``, opened if there's none, or why it couldn't be;
-        the first failure of a streak is noticed."""
         if self._closed:
             return _Failure(CLOSING)
         key: _Key = (server, None if self._proxying.servers[server].shared else caller.agent_id)
@@ -354,8 +287,6 @@ class ToolProxy:
         return await self._resolve_link(key, link)
 
     async def _resolve_link(self, key: _Key, link: _Link) -> _Opened | _Failure:
-        """The connection ``link``, done, opened for ``key``, or why it wasn't; a failure is
-        forgotten, and noticed if it starts a streak."""
         if link.cancelled():
             return _Failure(CLOSING)
         try:
@@ -372,15 +303,12 @@ class ToolProxy:
         return opened
 
     def _open_link(self, key: _Key, caller: Caller) -> _Link:
-        """A connection being opened for ``key``, for ``caller``, kept under it."""
         with no_span():
             link = asyncio.ensure_future(self._open(key, caller))
         self._links[key] = link
         return link
 
     async def _open(self, key: _Key, caller: Caller) -> _Connection | _Failure:
-        """A connection to the server ``key`` names, started in ``caller``'s directory if it's
-        the agent's own, else in the server's neutral directory, or why it couldn't be."""
         server = key[0]
         settings = self._proxying.servers[server]
         filled = self._fill_settings(settings)
@@ -394,8 +322,6 @@ class ToolProxy:
         return await self._list_upstream(server, session)
 
     def _fill_settings(self, settings: McpServer) -> FilledServer | _Failure:
-        """The environment and headers ``settings`` give their server, their variables filled in
-        from the credentials, or why they can't be."""
         try:
             values = {
                 name: value
@@ -408,8 +334,6 @@ class ToolProxy:
         return _Failure(filled.message) if isinstance(filled, UnsetVariable) else filled
 
     async def _list_upstream(self, server: str, session: UpstreamSession) -> _Connection | _Failure:
-        """``session`` to ``server`` as a connection with the tools it offers, checked against
-        the roles' lists, or why they couldn't be listed, the session closed."""
         try:
             tools = await session.list_tools()
         except UpstreamFailed as exc:
@@ -422,8 +346,6 @@ class ToolProxy:
         return _Connection(session, tools, Background(self._crashed))
 
     async def _check_tools(self, server: str, tools: tuple[UpstreamTool, ...]) -> None:
-        """Notice each tool a role lists that ``server`` doesn't offer among ``tools``, the first
-        time it's connected to."""
         if server in self._role_checked_servers:
             return
         self._role_checked_servers.add(server)
@@ -431,19 +353,14 @@ class ToolProxy:
             await self._publish(Notice(message=notice))
 
     def _rest(self, opened: _Opened) -> None:
-        """Have ``opened`` closed once idle for its server's ``idle`` time, if no call is in
-        flight on it and it's still kept."""
         if opened.connection.calls == 0 and self._links.get(opened.key) is opened.link:
             opened.connection.idle.start(self._close_idle(opened))
 
     async def _close_idle(self, opened: _Opened) -> None:
-        """Close ``opened`` once its server's ``idle`` time has passed."""
         await self._proxying.sleep(self._proxying.servers[opened.key[0]].idle)
         self._forget(opened.key, opened.link)
 
     def _forget(self, key: _Key, link: _Link) -> None:
-        """Stop keeping ``link`` under ``key``, if it's kept there, and close its connection in
-        the background."""
         if self._links.get(key) is not link:
             return
         del self._links[key]
@@ -453,28 +370,23 @@ class ToolProxy:
         closing.add_done_callback(self._closing_connections.discard)
 
     async def _crashed(self, exc: Exception) -> None:
-        """Report ``exc``, which escaped waiting for a connection to idle."""
         message = unexpected(failed_to("close an idle MCP connection", exc), exc)
         await self._publish(ErrorOccurred(code=INTERNAL, message=message))
 
 
 def _explain_failure(failure: UpstreamFailed) -> FailureReason:
-    """Why the server failed, as ``failure`` says."""
     if isinstance(failure, CredentialsRefused):
         return RefusedCredentials(failure.status)
     return str(failure)
 
 
 def _select_allowed(grant: ServerGrant, opened: _Opened | _Failure) -> tuple[ProxiedTool, ...]:
-    """The tools ``grant`` allows of those its server offers on ``opened``; none if it couldn't
-    be connected to."""
     if isinstance(opened, _Failure):
         return ()
     return list_proxied_tools(grant.server, grant, opened.connection.tools)
 
 
 async def _end(link: _Link) -> None:
-    """Stop opening ``link``, if it still is, and close the connection it opened, if any."""
     link.cancel()
     await asyncio.wait({link})
     if link.cancelled() or link.exception() is not None:

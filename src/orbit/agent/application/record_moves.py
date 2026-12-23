@@ -1,7 +1,3 @@
-"""Moving a requirements record a task names to the next free number, when another record took
-its number since the task was planned, such as by a plan made in another session; each move is
-kept in the store, so a task that still names the old path, in any session, follows it."""
-
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -25,18 +21,13 @@ from orbit.protocol import INTERNAL, Notice
 
 @dataclass(frozen=True)
 class MoveHooks:
-    """What moving records uses: ``names`` lists the files in a directory, ``publish`` tells
-    the user, and ``tell_planner`` has the session's planner hear a note ahead of its next
-    prompt."""
-
     names: FileNames
     publish: Publish
     tell_planner: Callable[[str], None]
 
 
 class RecordMoves:
-    """Moves the records ``tasks``' tasks name, keeping each move in ``store``; a failing read of
-    the moves kept is reported, and a failing save halts the session through ``halt`` and is
+    """A failing read of the moves kept is reported, and a failing save halts the session and is
     kept, with those after it, to be saved when the halt is retried. Nothing is saved while it's
     halted."""
 
@@ -52,10 +43,6 @@ class RecordMoves:
         self._saving = asyncio.Lock()
 
     async def move(self, task_id: str, root: str) -> None:
-        """Move each record task ``task_id`` names that isn't written at ``root`` yet but whose
-        number another record there has: it's renamed in every task that hasn't completed,
-        where a move kept or another task on the board says it went, if either does, the user
-        and the planner told, and the move kept."""
         moves = await self._moves(task_id, root, self._hooks.names)
         if not moves:
             return
@@ -67,8 +54,6 @@ class RecordMoves:
         await self._keep(moves)
 
     async def _moves(self, task_id: str, root: str, names: FileNames) -> dict[str, str]:
-        """Where the records task ``task_id`` names go, the files at ``root`` listed with
-        ``names``."""
         board = self._tasks.board
         prompt = board.get(task_id).task.prompt
         listings = {
@@ -81,26 +66,20 @@ class RecordMoves:
         return moved_records(prompt, listings, others, await self._logged())
 
     async def _logged(self) -> Mapping[str, str]:
-        """The moves kept; none when they can't be read, the first such
-        failure since a read worked reported."""
         return await self._reads.value(self._store.record_moves()) or {}
 
     async def _keep(self, moves: Mapping[str, str]) -> None:
-        """Keep ``moves`` in the store, unless the session is halted, halting
-        it if the save fails."""
         store = self._store
         self._pending |= moves
         async with self._saving:
             await written(self._halt, self.write, lambda: self._save(store))
 
     async def retry(self) -> StoreFailed | None:
-        """Keep the moves not yet kept, though the session is halted, as resuming does; returns
-        the error when the save fails."""
+        """Keep the moves not yet kept even though the session is halted, as resuming does."""
         async with self._saving:
             return await self._save(self._store)
 
     async def _save(self, store: SessionStore) -> StoreFailed | None:
-        """Keep the moves not yet kept in ``store``; returns the error when it fails."""
         if not self._pending:
             return None
         pending = dict(self._pending)

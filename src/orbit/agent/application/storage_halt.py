@@ -1,5 +1,3 @@
-"""Halting the session when a write to the store fails, so no work goes unrecorded."""
-
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -18,14 +16,12 @@ from orbit.agent.domain.storage_halt import (
 from orbit.protocol import STORAGE_FAILED, ErrorOccurred, EventEnvelope
 
 UNKNOWN_DATABASE = "the store's database"
-"""The database a failure names when the store didn't say which it was."""
 
 Divert = Callable[[], Awaitable[tuple[Sequence[EventEnvelope], str | None]]]
-"""Stops appending events to the log, sending them to the fallback instead; returns those sent
-there so far and the open session's fallback file, or ``None`` when none could be written."""
+"""Stops appending events to the log, sending them to the fallback instead; returns those sent there
+so far and the open session's fallback file, or ``None`` when none could be written."""
 
 Failure = tuple[FailedWrite, StoreFailed]
-"""A write to the store that failed, and its error."""
 
 Retry = Callable[[], Awaitable[Failure | None]]
 """Retries the writes to the store a halt stopped, appending to the log again once they work;
@@ -33,42 +29,29 @@ returns the write that failed and its error, if one did."""
 
 
 class Halting(Protocol):
-    """What a part writing to the store tells of its failures, and asks whether to write."""
-
     @property
-    def halted(self) -> bool:
-        """Whether a write to the store failed, so nothing more is written."""
-        ...
+    def halted(self) -> bool: ...
 
-    def fail(self, write: FailedWrite, error: StoreFailed) -> None:
-        """Halt the session because ``write`` failed with ``error``."""
-        ...
+    def fail(self, write: FailedWrite, error: StoreFailed) -> None: ...
 
     def check(self) -> None:
-        """Refuse a command, raising :class:`Refused`, while the session is halted."""
+        """Raise :class:`Refused` while the session is halted."""
         ...
 
 
 Attempt = Callable[[], Awaitable[StoreFailed | None]]
-"""Makes a write to the store; returns the error when it fails."""
 
 
 class RetriedWrite(Protocol):
-    """A write to the store a halt stopped, which resuming retries."""
-
     @property
-    def write(self) -> FailedWrite:
-        """Which write to the store this is."""
-        ...
+    def write(self) -> FailedWrite: ...
 
     async def retry(self) -> StoreFailed | None:
-        """Make the write though the session is halted; returns the error when it fails."""
+        """Make the write even though the session is halted; returns the error when it fails."""
         ...
 
 
 async def written(halt: Halting, write: FailedWrite, attempt: Attempt) -> None:
-    """Make the write ``attempt`` makes, unless ``halt`` says the session is halted, halting it
-    as ``write`` failing when it fails."""
     if halt.halted:
         return
     error = await attempt()
@@ -78,28 +61,21 @@ async def written(halt: Halting, write: FailedWrite, attempt: Attempt) -> None:
 
 @dataclass(frozen=True)
 class HaltHooks:
-    """What a halt does: ``divert`` sends the events not yet logged to the fallback,
-    ``stop_work`` cancels the work running, and ``retry`` retries the writes as it resumes."""
-
     divert: Divert
     stop_work: Callable[[], Awaitable[None]]
     retry: Retry
 
 
 def fault_of(write: FailedWrite, error: StoreFailed) -> StorageFault:
-    """The fault of ``write`` failing with ``error``: as the store described it, or not
-    recognised when it didn't."""
     if isinstance(error, StorageFailed):
         return StorageFault(write, error.database, error.error, error.kind)
     return StorageFault(write, UNKNOWN_DATABASE, str(error), StorageErrorKind.UNKNOWN)
 
 
 class StorageHalt:
-    """The session's halt, once a write to the store fails: the events not yet logged go to the
-    fallback through the ``hooks``' ``divert``, an ``ErrorOccurred`` explaining the halt is
-    published with ``publish``, and their ``stop_work`` cancels the work running, all in the
-    background. From the first failure on, the session is :attr:`halted`; later failures change
-    nothing, until :meth:`resume` lifts the halt."""
+    """From the first failed write on, the session is :attr:`halted`, and in the background the
+    events not yet logged are diverted, the halt is published and the work running is stopped. Later
+    failures change nothing until :meth:`resume` lifts the halt."""
 
     def __init__(self, publish: Publish, hooks: HaltHooks) -> None:
         self._publish = publish
@@ -115,23 +91,20 @@ class StorageHalt:
 
     @property
     def halted(self) -> bool:
-        """Whether a write to the store failed."""
         return self._fault is not None
 
     @property
     def message(self) -> str | None:
-        """Why the session halted, and how to resume: a short note until the explanation is
-        made; none while storage works."""
+        """Why the session halted, and how to resume: a short note until the explanation is made."""
         return None if self._fault is None else self._message(self._fault)
 
     def _message(self, fault: StorageFault) -> str:
-        """Why the session halted on ``fault``: a short note until the explanation is made."""
         return self._explanation or halting_message(fault.write)
 
     def fail(self, write: FailedWrite, error: StoreFailed) -> None:
         """Halt the session because ``write`` failed with ``error``, unless it's halted already;
-        once closed, only mark it halted. While :meth:`resume` lifts the halt, the failure
-        halts the session again once it's lifted."""
+        once closed, only mark it halted. A failure while :meth:`resume` lifts the halt halts the
+        session again once it's lifted."""
         if self._fault is not None:
             if self._failures_while_lifted is not None:
                 self._failures_while_lifted.append((write, error))
@@ -140,20 +113,18 @@ class StorageHalt:
         self._halting = self._background.start(self._halt(self._fault))
 
     def log_failed(self, error: StoreFailed) -> None:
-        """Halt the session, as appending to its event log failed with ``error``."""
         self.fail(FailedWrite.EVENT_LOG, error)
 
     def check(self) -> None:
-        """Refuse a command, raising :class:`Refused`, while the session is halted."""
+        """Raise :class:`Refused` while the session is halted."""
         if self.message is not None:
             raise Refused(STORAGE_FAILED, self.message)
 
     async def resume(self) -> None:
-        """Retry the writes that failed and lift the halt once they work; does nothing while
-        the session isn't halted. While halting or another resume is under way, or a write
-        still fails, raises :class:`Refused`, the halt kept, explained afresh for the write
-        that failed now. A write failing once the retried ones worked halts the session
-        again."""
+        """Retry the writes that failed and lift the halt once they work; does nothing while the
+        session isn't halted. While halting or another resume is under way, or a write still fails,
+        raises :class:`Refused`, the halt kept and explained afresh. A write failing once the
+        retried ones worked halts the session again."""
         if self._fault is None:
             return
         if self._under_way:
@@ -168,8 +139,6 @@ class StorageHalt:
             self.fail(*failed[0])
 
     async def _lift(self) -> list[Failure]:
-        """Retry the writes that failed; returns the failures while they were retried, or
-        raises :class:`Refused`, the halt explained afresh, when a write still fails."""
         self._failures_while_lifted = []
         try:
             failure = await self._retry()
@@ -182,13 +151,10 @@ class StorageHalt:
 
     @property
     def _under_way(self) -> bool:
-        """Whether halting, or a resume, is under way: a resume is until its outcome is known,
-        its failure explained."""
         return self._halting or self._resuming
 
     async def close(self) -> None:
-        """Stop halting, if it's under way; a failure from now on only marks the session
-        halted."""
+        """Stop halting, if it's under way; a failure from now on only marks the session halted."""
         await self._background.close()
 
     async def _halt(self, fault: StorageFault) -> None:
@@ -200,8 +166,6 @@ class StorageHalt:
             self._halting = False
 
     async def _explain(self, fault: StorageFault) -> str:
-        """Make ``fault`` the halt's, with the events not logged sent to the fallback; returns
-        the explanation, as the halt now gives it."""
         self._fault = fault
         unsaved, written_to = await self._divert()
         span = seq_span(envelope.seq for envelope in unsaved)

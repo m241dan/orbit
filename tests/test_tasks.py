@@ -9,7 +9,7 @@ import pytest
 from orbit.agent.application.tasks import Tasks, make_id
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import Event, TaskChanged, TasksChanged, TaskSpec, Usage
+from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskSpec, Usage
 from tests.task_clocks import NOW
 
 
@@ -288,6 +288,16 @@ async def test_a_removed_tasks_usage_is_handed_to_refused_unpublished() -> None:
 
     assert [error.message for error in errors] == ["No task with id 'missing'."]
     assert published == []
+
+
+async def test_a_merge_noted_for_a_removed_task_publishes_nothing_and_is_not_acted_on() -> None:
+    published: list[Event] = []
+    acted: list[str] = []
+    tasks = tasks_on(published, acted)
+
+    await tasks.note_merge(TaskMerged(task_id="missing", result="merged", commit="c1"))
+
+    assert (published, acted) == ([], [])
 
 
 async def test_a_wait_for_a_change_ends_once_a_task_of_the_board_is_published() -> None:

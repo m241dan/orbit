@@ -1,5 +1,3 @@
-"""The session's task list as agents read it through orbit's tools, changing nothing."""
-
 from typing import Any
 
 from orbit.agent.application.desk import refuse_arguments
@@ -16,7 +14,6 @@ from orbit.agent.domain.tools import LIST_TASKS, READ_TASK
 
 
 def build_task_list_tools(board: TaskBoard) -> dict[str, Tool]:
-    """The tools that read ``board``, the session's task list, as it is at each call."""
 
     async def list_tasks(arguments: dict[str, Any]) -> Reply:
         page = read_page_number(arguments)

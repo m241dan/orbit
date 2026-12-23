@@ -1,11 +1,3 @@
-"""Tracing a task: the ``orbit.task`` span, from when the task is ready to run until its status
-is final, with its wait for a coder's slot and its run as children (the telemetry plan's
-decisions 15 to 17).
-
-The task's span is the current one while it runs, so what runs it, from the agent's run to its
-verification and landing, records on it through :func:`current_span`.
-"""
-
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -30,15 +22,11 @@ from orbit.tracing import (
 
 
 class TaskFailed(Exception):
-    """A task that ended in error, recorded on its span as the exception it ended for."""
+    pass
 
 
 @dataclass(frozen=True)
 class TaskTracing:
-    """What traces a work lane's tasks: the ``telemetry`` recording them, the ids of the
-    ``workspace`` and of the ``session`` open there now, and what tells the ``runtime`` a role
-    runs on, none for a role the session doesn't have."""
-
     telemetry: Telemetry
     workspace: str
     session: Callable[[], str]
@@ -48,9 +36,8 @@ class TaskTracing:
     def task(
         self, board: TaskBoard, task_id: str, model: str | None, links: Sequence[Span] = ()
     ) -> Iterator[Span]:
-        """Task ``task_id`` of ``board``'s span, on ``model`` if known, current for the block
-        and starting its own trace, linked to each of ``links``; on leaving it, it's given the
-        task's usage, status and reason as the board has them, and ended."""
+        """Task ``task_id``'s span, current for the block and starting its own trace; on leaving the
+        block it's given the task's usage, status and reason as ``board`` has them, and ended."""
         attributes = self._identity(board.get(task_id), model)
         with no_span():
             span = self.telemetry.start(SpanName.TASK, attributes, links)
@@ -64,8 +51,6 @@ class TaskTracing:
 
     @contextmanager
     def run(self) -> Iterator[Span]:
-        """Time the block as the current task's ``orbit.task.run``, whose span it yields, leaving
-        the task's span current."""
         span = self.telemetry.start(SpanName.TASK_RUN)
         try:
             yield span
@@ -73,8 +58,6 @@ class TaskTracing:
             span.end()
 
     async def seat(self, coders: CoderSeat) -> bool:
-        """Take a coder's slot at ``coders`` for the current task, as :meth:`CoderSeat.acquire`
-        does, timing a wait in line as its ``orbit.task.wait``."""
         if coders.open:
             return await coders.acquire()
         task = current_span()
@@ -90,8 +73,6 @@ class TaskTracing:
             task.set_attributes({AttributeKey.TASK_WAIT_MS: (time.monotonic() - started) * 1000})
 
     def _identity(self, state: TaskState, model: str | None) -> dict[str, AttributeValue]:
-        """The attributes ``state``'s span starts with, on ``model`` and its role's runtime if
-        known."""
         return {
             AttributeKey.WORKSPACE_ID: self.workspace,
             AttributeKey.SESSION_ID: self.session(),
@@ -113,8 +94,6 @@ class TaskTracing:
 
 
 def _ended(span: Span, state: TaskState | None, *, failed: bool) -> None:
-    """Give ``span`` what its task, ``state`` on the board if it's still there, cost and how it
-    ended, recording an error unless one escaping it already ``failed`` it."""
     if state is None:
         return
     span.set_attributes({**usage_attributes(state.usage), AttributeKey.TASK_STATUS: state.status})

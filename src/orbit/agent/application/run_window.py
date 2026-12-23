@@ -1,11 +1,3 @@
-"""One agent run's check window: its tool calls since its last foreign call, with the check runs
-Orbit made for it, and the baseline of its processes, from which a claim's verification may
-count passes.
-
-Each :class:`~orbit.agent.application.agent_run.AgentRun` holds its own, empty at the start, in
-memory, for that run only.
-"""
-
 import asyncio
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -43,18 +35,10 @@ from orbit.agent.domain.stray_processes import (
 from orbit.protocol import Event, ToolCallFinished, ToolCallStarted
 
 COMPLETION_WAIT = timedelta(seconds=5)
-"""How long a claim's verification waits for the stream to report its ``complete_task`` start,
-and, in a turn's container, the start of the call that took the turn's baseline, without which
-nothing is reused."""
 
 
 @dataclass(frozen=True)
 class TurnScan:
-    """The scan of the run's ``turn``-th turn started in a container of its own: every process in
-    it, listed by ``scan``, without which they can't be told; its ``baseline``, taken at the
-    turn's first call, none until then; and whether the stream has reported the start of the
-    call that takes it, ``own_start``, before which the baseline isn't trusted."""
-
     scan: ContainerScan | None
     turn: int
     baseline: ProcessScan | None = None
@@ -62,11 +46,9 @@ class TurnScan:
 
 
 class RunWindow:
-    """The check window of one agent's run, empty at first, and the baseline of its processes:
-    each turn scans its own container, once started, the baseline retaken at the turn's first
-    tool call of any kind, and trusted only once the stream reports that call's own start before
-    any foreign one; before a turn starts, or without a scanner, they can't be told, and nothing
-    is reused."""
+    """Each turn scans its own container once started, the baseline retaken at the turn's first tool
+    call of any kind and trusted only once the stream reports that call's own start before any
+    foreign one; before a turn starts, or without a scanner, nothing is reused."""
 
     def __init__(self) -> None:
         self._window = EMPTY_WINDOW
@@ -76,44 +58,34 @@ class RunWindow:
 
     @property
     def window(self) -> CheckWindow:
-        """The agent's tool calls since its last foreign call, with its check runs."""
         return self._window
 
     def see(self, event: Event) -> None:
-        """Record ``event`` from the agent's stream: a tool call's start, by Orbit's own name for
-        the tool if it's one of Orbit's, or its finish changes the window, and any other event
-        leaves it as it was."""
         self._window = _record_call(self._window, event)
         self._scan = _see_start(self._scan, event)
         self._window_moved.set()
 
     def admit_check(self, step: str) -> CheckTicket:
-        """The ticket of the agent's ``run_check`` call of ``step``, admitted as it arrives,
-        which pairs it with its start among those the stream reports."""
         self._window, ticket = admit_check_call(self._window, step)
         return ticket
 
     def record(self, ticket: CheckTicket, run: CheckRun) -> None:
-        """Attach ``run`` to the start of the ``run_check`` call with ``ticket``, or hold it
-        until the stream reports that start."""
+        """Attach ``run`` to the start of the ``run_check`` call with ``ticket``, or hold it until
+        the stream reports that start."""
         self._window = record_check_run(self._window, ticket, run)
 
     def retire(self, ticket: CheckTicket) -> None:
-        """Drop the start of the ``run_check`` call with ``ticket``, which won't run its step, so
-        no later run of the step attaches to it."""
+        """Drop the start of the ``run_check`` call with ``ticket``, which won't run its step, so no
+        later run of the step attaches to it."""
         self._window = retire_check_call(self._window, ticket)
 
     def admit_completion(self, summary: str | None) -> CompletionTicket:
-        """The ticket of the agent's ``complete_task`` call with ``summary``, admitted as it
-        arrives, refused or not, which pairs it with its start among those the stream
-        reports."""
         self._window, ticket = admit_completion_call(self._window, summary)
         return ticket
 
     def start_turn(self, scan: ContainerScan | None) -> None:
-        """Scan the processes with ``scan`` from now on, those of a turn that starts in a
-        container of its own, its baseline dropped, so the turn's first tool call takes it
-        afresh; without a scan they can't be told."""
+        """Scan the processes with ``scan`` from now on, the baseline dropped so the turn's first
+        tool call takes it afresh."""
         self._scan = TurnScan(scan, next(self._turn_numbers))
 
     async def see_orbit_call(self) -> None:
@@ -122,23 +94,21 @@ class RunWindow:
         await self._take_baseline("orbit")
 
     async def take_baseline(self) -> None:
-        """Take the baseline at the agent's ``get_task``, unless it's taken already."""
         await self._take_baseline("get_task")
 
     async def check_processes(self) -> ProcessCheck:
-        """Whether the agent has left processes running beyond its baseline: unknown when none
-        was taken, or either scan failed."""
+        """Whether the agent has left processes running beyond its baseline; ``unknown`` when none
+        was taken or a scan failed."""
         scan = self._scan
         if scan.baseline is None:
             return "unknown"
         return check_processes(scan.baseline, await _list_processes(scan))
 
     async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | None:
-        """What the verification of the claim made by the ``complete_task`` call with ``ticket``,
-        run in ``environment``, may count passes from: the check window once the stream reported
-        that call's start, and that of the call that took the turn's baseline, within
-        :data:`COMPLETION_WAIT`, if it did and the agent left no process running; none otherwise, or
-        when its baseline processes aren't known, without which strays can't be told."""
+        """What the verification of the claim made by the ``complete_task`` call with ``ticket`` may
+        count passes from, waiting up to :data:`COMPLETION_WAIT` for the stream to report that
+        call's start and that of the call that took the baseline; none if it doesn't, the baseline
+        isn't known, or the agent left a process running."""
         baseline = self._scan.baseline
         if baseline is None or not is_scanned(baseline):
             return None
@@ -152,8 +122,6 @@ class RunWindow:
         return Reuse(self._window, environment)
 
     async def _await_completion(self, ticket: CompletionTicket) -> None:
-        """Wait until the stream has reported the start of the ``complete_task`` call with
-        ``ticket``, and that of the call that took the baseline."""
         while not (
             is_completion_reported(self._window, ticket) and self._scan.own_start == "reported"
         ):
@@ -161,9 +129,6 @@ class RunWindow:
             await self._window_moved.wait()
 
     async def _take_baseline(self, call: BaselineCall) -> None:
-        """Take the baseline at ``call``, unless it's taken already or the call doesn't take it.
-        A scan the state moves past while it runs, a new turn's or a refusal's, is dropped; the
-        stream's other events, the call's own start among them, keep it."""
         before = self._scan
         if before.baseline is not None or find_baseline_move(call) != "scan":
             return
@@ -174,8 +139,6 @@ class RunWindow:
 
 
 def _see_start(scan: TurnScan, event: Event) -> TurnScan:
-    """The ``scan`` after ``event``: a call's start reports the baseline's own call or refuses the
-    baseline where the rule says so, and any other event leaves it, the very same value."""
     if not isinstance(event, ToolCallStarted):
         return scan
     call: StartedCall = "foreign" if event.orbit_tool is None else "orbit"
@@ -189,7 +152,6 @@ def _see_start(scan: TurnScan, event: Event) -> TurnScan:
 
 
 async def _list_processes(scan: TurnScan) -> ProcessScan:
-    """The live processes ``scan`` scans: :data:`UNSCANNED` when they can't be told."""
     if scan.scan is None:
         return UNSCANNED
     try:
@@ -199,8 +161,6 @@ async def _list_processes(scan: TurnScan) -> ProcessScan:
 
 
 def _record_call(window: CheckWindow, event: Event) -> CheckWindow:
-    """The ``window`` after ``event``: a tool call's start, by Orbit's own name for the tool,
-    ``orbit_tool``, or its finish changes it, and any other event leaves it as it was."""
     match event:
         case ToolCallStarted(call_id=call_id, orbit_tool=orbit_tool, arguments=arguments):
             return record_call_start(window, call_id, classify_call(orbit_tool, arguments))

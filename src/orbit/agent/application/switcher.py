@@ -1,6 +1,3 @@
-"""Switching a session between saved ones: listing, renaming and deleting them, and activating
-another, or a new one, in place of the one open."""
-
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
@@ -61,20 +58,15 @@ from orbit.protocol import (
 )
 
 NO_REVIEWS = LaneSnapshot(planner=PlannerSnapshot())
-"""The review state of a session that has had none."""
 
 SessionCommand = ActivateSession | NewSession | RenameSession | DeleteSession
 
 
 def _stopped(saved: Sequence[TaskState], now: Sequence[TaskState]) -> list[str]:
-    """The ids of the tasks ``saved`` that are otherwise ``now``, as they were interrupted."""
     return [task.id for task, was in zip(now, saved, strict=True) if task != was]
 
 
 class AutoHolder(Protocol):
-    """What holds the auto depth's state: its ``state`` to save, and :meth:`restore`, which takes
-    on the state a session opened saved."""
-
     @property
     def state(self) -> AutoState: ...
 
@@ -82,29 +74,17 @@ class AutoHolder(Protocol):
 
 
 class _NoAuto:
-    """Holds no auto state."""
-
     @property
     def state(self) -> AutoState:
-        """No goal."""
         return NO_AUTO
 
-    def restore(self, state: AutoState) -> None:
-        """Do nothing."""
+    def restore(self, state: AutoState) -> None: ...
 
 
 @dataclass(frozen=True)
 class SwitchParts:
-    """What a switch replaces the contents of: the ``keeper`` saving the session, its ``tasks``,
-    its conversational roles' ``seats``, its review ``lane`` and ``work`` lane, if any, and the
-    ``activity`` now in progress there; the agents' calls held for approval (``tool_calls``);
-    the ``snapshot`` of the session
-    open, last active then, that follows a switch; the workspace's ``entry`` in the catalog,
-    holding the sessions given, which ``broadcast`` sends every listening connection, in the
-    catalog, whenever they change; and
-    ``switching``, called as a switch is no longer refused, just before the session open is
-    another, with whether the session left stays saved; and the ``autopilot`` holding the auto
-    depth's state."""
+    """``switching`` is called once a switch is no longer refused, just before the session open is
+    another, with whether the session left stays saved."""
 
     keeper: SessionKeeper
     tasks: Tasks
@@ -121,12 +101,8 @@ class SwitchParts:
 
 
 class SessionSwitcher:
-    """Switches the session held in ``parts`` with ``settings`` between saved ones, publishing
-    into ``events``; it also holds what the session's agents have spent.
-
-    While ``picking``, no session was picked yet: what orbit adds to the one open carries over
-    into the one picked.
-    """
+    """While ``picking``, no session was picked yet: what orbit adds to the one open carries over
+    into the one picked."""
 
     def __init__(
         self,
@@ -162,10 +138,9 @@ class SessionSwitcher:
                 assert_never(command)
 
     async def activate(self, command: ActivateSession | NewSession) -> str | AlreadyOpen | None:
-        """Make the saved session ``command`` names, or a new one, the one open here; returns
-        the id of the session the switch left if its lock was held, then let go of or, if no
-        session was picked yet, deleted; :data:`ALREADY_OPEN` if the session named is the one
-        open; or none."""
+        """Returns the id of the session left if its lock was held, then let go of or, if no session
+        was picked yet, deleted; :data:`ALREADY_OPEN` if the session named is the one open; or
+        none."""
         async with self._switch():
             if isinstance(command, ActivateSession):
                 return await self._open_session(command.session)
@@ -173,7 +148,6 @@ class SessionSwitcher:
 
     @asynccontextmanager
     async def _switch(self) -> AsyncIterator[None]:
-        """Have a switch under way, once what orbit adds between switches is added."""
         async with self._adding:
             self._under_way += 1
             self._settled.clear()
@@ -185,39 +159,31 @@ class SessionSwitcher:
                 self._settled.set()
 
     async def between_switches[T](self, change: Callable[[], Awaitable[T]]) -> T:
-        """Make ``change`` to the session open once no switch is under way, no other starting
-        until it's made, so what it adds lands in the session open when it's made, the one a
-        switch under way opens; returns what ``change`` returned."""
+        """Make ``change`` once no switch is under way, no other starting until it's made, so what
+        it adds lands in the session open; returns what ``change`` returned."""
         async with self._adding:
             await self._settled.wait()
             return await change()
 
     async def entry(self) -> WorkspaceEntry:
-        """The workspace's entry in the catalog, holding the sessions as they are now."""
         return self._parts.entry(await self._sessions())
 
     async def publish_catalog(self) -> None:
-        """Send the catalog, holding the sessions as they are now, to every listening
-        connection, whichever session it views."""
         await self._parts.broadcast(await self.entry())
 
     async def _to_everyone(self, event: Event) -> None:
-        """Publish ``event``, the session's new state, to every connection that views it."""
         with to_everyone():
             await self._events.put(event)
 
     async def _sessions(self) -> tuple[SessionSummary, ...]:
-        """The saved sessions, as the list of sessions shows them, after the one open here if
-        it isn't saved."""
         saved = await self._keeper.summaries()
         if any(summary.current for summary in saved):
             return saved
         return (self.summary(), *saved)
 
     def contents(self) -> Contents:
-        """What the session holds now, to save, with what it was opened with in place of the
-        reviews it has no lane to hold, and the changes to its
-        tasks' rows since this was last asked, taken from the board."""
+        """What the session holds now, to save; it takes the changes to the tasks' rows since this
+        was last asked from the board."""
         lane, work = self._parts.lane, self._parts.work
         return Contents(
             role_settings=self._settings.roles,
@@ -241,12 +207,11 @@ class SessionSwitcher:
         )
 
     async def save(self) -> None:
-        """Save the session, if it's used, as it is now."""
         await self._keeper.save(self.contents)
 
     async def change_saved(self, command: RenameSession | DeleteSession) -> bool:
-        """Rename or delete a session and publish the catalog; returns whether the session was
-        renamed or deleted."""
+        """Rename or delete a session and publish the catalog; returns whether it was. Raises
+        :class:`Refused` for an empty name."""
         match command:
             case RenameSession(session_id=session_id, name=name):
                 changed = await self._rename_session(session_id, name)
@@ -258,8 +223,6 @@ class SessionSwitcher:
         return changed
 
     async def _rename_session(self, session_id: str, name: str) -> bool:
-        """Name the session ``session_id`` ``name``, saving it if it's saved; returns whether
-        it was renamed. Refused for an empty name."""
         named = session_name(name)
         if named is None:
             raise Refused(INVALID, EMPTY_NAME)
@@ -270,13 +233,6 @@ class SessionSwitcher:
         return True
 
     async def _open_session(self, session_id: str) -> str | AlreadyOpen | None:
-        """Open the saved session ``session_id`` in place of this one, without running
-        anything: what was running when it was saved is cancelled, and ended with the reviews
-        the upgrade to lens reviewers cancelled, with a notice naming the commits they leave
-        unreviewed, and its configurator tasks are dropped, with a notice saying so; returns the
-        id of the session left if its lock was held, then let go of or deleted, or none, as
-        :meth:`activate` does. Refused while anything runs, or if it can't be opened; opening
-        this session does nothing, returning :data:`ALREADY_OPEN`."""
         if session_id == self._keeper.id:
             return ALREADY_OPEN
         self._may_switch()
@@ -300,9 +256,6 @@ class SessionSwitcher:
         return opened.left.id
 
     async def _new_session(self, name: str | None) -> str | None:
-        """Start a new session ``name``d so in place of this one; returns the id of the session
-        left if its lock was held, then let go of or deleted, or none, as :meth:`activate`
-        does. Refused while anything runs."""
         self._may_switch()
         async with self._leaving_consultations():
             left = await self._keeper.renew(name, self._clear)
@@ -311,10 +264,6 @@ class SessionSwitcher:
 
     @asynccontextmanager
     async def _leaving_consultations(self) -> AsyncIterator[None]:
-        """Save the session with its consultations pending as interrupted by a switch, to
-        answer as it opens again, while the switch is made; a switch refused or failing then
-        leaves them to run on, answered, and saved as interrupted by a restart again, as does
-        one cancelled. The agents' calls held for approval are declined."""
         self._parts.tool_calls.decline_all()
         self._parts.seats.leave()
         try:
@@ -325,20 +274,15 @@ class SessionSwitcher:
             raise
 
     async def _stay_consultations(self) -> None:
-        """Save the session with its consultations pending as interrupted by a restart, as the
-        switch that left them didn't happen."""
         self._parts.seats.stay()
         await self.save()
 
     def _may_switch(self) -> None:
-        """Refuse a switch, raising :class:`Refused`, while anything runs, saying what runs."""
         refusal = switch_refusal(self._parts.activity())
         if refusal is not None:
             raise Refused(BUSY, refusal)
 
     def _load(self, saved: SessionRecord) -> None:
-        """Hold what ``saved`` does, its tasks as interrupted, but its configurator tasks;
-        refused while anything runs."""
         self._may_switch()
         self._leaving()
         record = drop_removed_tasks(saved)
@@ -349,8 +293,6 @@ class SessionSwitcher:
         self._hold(tasks, record)
 
     def _clear(self) -> None:
-        """Hold what a new session does, keeping the settings and having spent nothing; refused
-        while anything runs."""
         self._may_switch()
         self._leaving()
         self.spent = Usage()
@@ -358,16 +300,9 @@ class SessionSwitcher:
         self._hold((), None)
 
     def _leaving(self) -> None:
-        """Say a switch is under way, with whether the session left stays saved: it does once
-        it's saved, unless no session was picked yet, as then it's deleted."""
         self._parts.switching(self._keeper.kept and not self._picking)
 
     def _hold(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
-        """Hold a session's ``tasks`` and what else its ``record`` holds, if it has one: its
-        roles' conversations, reviews, the work waiting in the tree, the notes its planner is
-        still to hear, its consultations pending and the auto depth's state,
-        numbering its tasks and its agents' calls held for approval on from its own; with no fix
-        counts."""
         parts = self._parts
         self._replace_board(tasks, record)
         if record is None:
@@ -398,15 +333,9 @@ class SessionSwitcher:
         habitat_wait: HabitatWait | None,
         parked: tuple[SavedParked, ...],
     ) -> None:
-        """Hold the work a session saved ``waiting`` in the tree, its task's ``habitat_wait``,
-        if any, and its paired work ``parked``, in the work lane, with the fix counts and the
-        rest of the session left forgotten there."""
         self._parts.work.reset(waiting, habitat_wait, parked)
 
     def _replace_board(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
-        """Have ``tasks`` on the board, numbering new ones on past the highest id its ``record``
-        handed out, if it has one, and after them, while no session was picked yet, the tasks
-        orbit added."""
         board = self._parts.tasks.board
         carried = board.tasks if self._picking else ()
         board.restore(tasks, record.last_task if record else 0)
@@ -416,12 +345,6 @@ class SessionSwitcher:
     async def _switched(
         self, left: Left, stopped: Collection[str], last_active: datetime | None
     ) -> None:
-        """Finish a switch from the session ``left``, deleting it if its tasks carried over:
-        close its conversations, end the reviews ``stopped`` when it was saved, then save the
-        session opened and publish to every connection the catalog and its snapshot, last active
-        at ``last_active``, which alone shows what ending the reviews changed, and then note a
-        review pause, land the work the session opened saved waiting, if it may land, and hold
-        its wait for the habitat, if any, against the habitat as it stands."""
         parts = self._parts
         discard, self._picking = self._picking, False
         await self._keeper.leave(left, discard)
@@ -438,6 +361,4 @@ class SessionSwitcher:
         await parts.work.recheck_habitat()
 
     def summary(self, last_active: datetime | None = None) -> SessionSummary:
-        """The session open here, last active at ``last_active``, as the list of sessions
-        shows it."""
         return self._keeper.summary(self._parts.tasks.board.tasks, self.spent, last_active)
