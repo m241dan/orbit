@@ -29,65 +29,34 @@
 # knowledge_review_sample = 5
 
 # The verification steps, in order; the task checks, in no set, verify every task.
-# Quick checks first, so a failure shows up in seconds rather than after the tests.
+# Quick checks first, so a failure shows up in seconds rather than after the tests, and side by
+# side in one container, every failure shown: lint, format, the docs bundle's front matter and
+# links as okf-base.yaml sets out, strict types, import contracts, and every function's cyclomatic
+# complexity, at most 6, and length, at most 100 lines, the web app's included but its generated
+# protocol types. tests/test_parameter_limit.py, rather than Lizard, holds the limit of 5 parameters.
 [[verification.steps]]
-name = "Ruff lint"
-command = ["uv", "run", "ruff", "check"]
-
-[[verification.steps]]
-name = "Ruff format"
-command = ["uv", "run", "ruff", "format", "--check"]
-
-# The web app's lint and format, Biome's in CI mode, over web/.
-[[verification.steps]]
-name = "Web lint (Biome)"
-command = ["npm", "--prefix", "web", "run", "lint"]
-paths = ["web/**", "schema/**"]
-
-# The docs bundle: front matter on every doc and no broken links, as okf-base.yaml sets out.
-[[verification.steps]]
-name = "Docs (okflint)"
-command = ["uv", "run", "okflint", "validate"]
-
-# Python's checks that take time run for every path but the web app's own (web/, less the files
-# Python's tests read: its package files and web/src/link), the web app's docs (docs/web/) and
-# the log. tests/test_config_file.py holds every tracked file to these paths or to those of
-# "Web names and docs links" below.
-[[verification.steps]]
-name = "Type check (mypy)"
-command = ["uv", "run", "mypy"]
-paths = [
-    "*", ".github/**", ".orbit/**", "benchmarks/**", "deploy/**", "design/**", "schema/**",
-    "scripts/**", "src/**", "tests/**", "tools/**",
-    "docs/index.md", "docs/overview.html", "docs/[!w]*/**/*", "docs/workspaces/**",
-    "web/package.json", "web/package-lock.json", "web/src/link/**",
-]
-
-[[verification.steps]]
-name = "Import contracts"
-command = ["uv", "run", "lint-imports"]
-
-# The web app's strict TypeScript, type-checked without emitting.
-[[verification.steps]]
-name = "Web types (tsc)"
-command = ["npm", "--prefix", "web", "run", "typecheck"]
-paths = ["web/**", "schema/**"]
-
-# The web app's protocol types, web/src/protocol/generated.ts, as the schema generates them.
-[[verification.steps]]
-name = "Web protocol types"
-command = ["npm", "--prefix", "web", "run", "protocol:check"]
-paths = ["web/**", "schema/**"]
-
-# Every function, tests and the web app's included, its browser journeys and full-stack test too
-# (but its generated protocol types): cyclomatic complexity at most 6 and at most 100 lines. The limit of 5
-# parameters is held by a test, tests/test_parameter_limit.py, rather than Lizard.
-[[verification.steps]]
-name = "Code quality (Lizard)"
+name = "Quick checks"
 command = [
-    "uv", "run", "lizard", "src", "tests", "web/src", "web/e2e", "web/e2e-stack", "-x", "*/generated.ts",
-    "-w", "-C", "6", "-L", "100",
+    "sh", "tools/side-by-side.sh",
+    "uv run ruff check",
+    "uv run ruff format --check",
+    "uv run okflint validate",
+    "uv run mypy",
+    "uv run lint-imports",
+    "uv run lizard src tests web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100",
 ]
+
+# The web app's lint and format (Biome's in CI mode), its strict TypeScript, and its protocol
+# types, web/src/protocol/generated.ts, as the schema generates them.
+[[verification.steps]]
+name = "Web quick checks"
+command = [
+    "sh", "tools/side-by-side.sh",
+    "npm --prefix web run lint",
+    "npm --prefix web run typecheck",
+    "npm --prefix web run protocol:check",
+]
+paths = ["web/**", "schema/**"]
 
 # The two test files that read what the unit tests' paths leave out: the web app's function
 # names and the links of every doc. The unit tests run them too.
@@ -96,8 +65,11 @@ name = "Web names and docs links"
 command = ["uv", "run", "pytest", "tests/test_contracts.py", "tests/test_docs_links.py"]
 paths = ["web/**", "docs/web/**", "docs/log.md"]
 
-# The slowest check, run for the same paths as mypy. A check to run less often would join a
-# named set, which a trigger runs:
+# The slowest check, run for every path but the web app's own (web/, less the files Python's tests
+# read: its package files and web/src/link), the web app's docs (docs/web/) and the log.
+# tests/test_config_file.py holds every tracked file to these paths or to those of
+# "Web names and docs links" above. A check to run less often would join a named set, which a
+# trigger runs:
 # set = "<name>"
 [[verification.steps]]
 name = "Unit tests with 100% coverage"

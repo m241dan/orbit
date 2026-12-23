@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -18,6 +19,7 @@ from orbit.agent.domain.verification import (
     FixTarget,
     VerificationStep,
     pick_steps_for_changes,
+    word_uncalled,
 )
 from orbit.protocol import (
     Event,
@@ -30,6 +32,7 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     ROLES,
+    RUN_PLACE,
     Call,
     Checking,
     FakeWorkspace,
@@ -37,6 +40,7 @@ from tests.agent_fakes import (
     Steps,
     board,
     board_of,
+    build_desk,
     events_until,
     idle,
     keeps_claiming,
@@ -364,3 +368,52 @@ async def test_a_plain_task_touching_only_code_runs_lint_and_not_docs() -> None:
 
     assert steps.runs == ["Lint"]
     assert [t.status for t in board(events)] == ["completed"]
+
+
+def runs_checks(*steps: VerificationStep, replies: list[str]) -> Script:
+    """Fetches the task and runs each of ``steps``, keeping the answers in ``replies``."""
+
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        for step in steps:
+            replies.append((await call("run_check", step=step.name)).text)
+        return "completed"
+
+    return script
+
+
+async def ask_for_checks(
+    changed: FakeChangedPaths, tree: object, before: object = "before"
+) -> list[str]:
+    """The answers to a coder asking for :data:`B` then :data:`C` with its tree at ``tree``, its
+    task's having been at ``before``, and ``changed`` telling the changes."""
+    replies: list[str] = []
+    lane = Lane((B, C), Steps(*[True] * 9), changed, *[tree] * 9)
+    script = runs_checks(B, C, replies=replies)
+    desk, _ = build_desk(lane.publish, script, task_checks=(B, C))
+    agent_run = AgentRun(lane.add(), lane.tasks, lane.verifier, desk)
+    await asyncio.wait_for(agent_run.run(before, ROOT, place=RUN_PLACE), 5)
+    return replies
+
+
+async def test_an_agent_asking_for_a_check_its_changes_do_not_call_for_is_told_so() -> None:
+    changed = FakeChangedPaths(["docs/x.md"])
+    assert await ask_for_checks(changed, "after") == ["B: passed (all good)", word_uncalled(C)]
+    assert set(changed.asked) == {(ROOT, "before", "after")}
+
+
+async def test_an_agent_that_changed_nothing_yet_runs_any_check_it_asks_for() -> None:
+    replies = await ask_for_checks(FakeChangedPaths([]), "before")
+    assert replies == ["B: passed (all good)", "C: passed (all good)"]
+
+
+async def test_an_agent_runs_every_check_it_asks_for_when_its_changes_cannot_be_told() -> None:
+    replies = await ask_for_checks(FakeChangedPaths(["docs/x.md"]), "after", before=None)
+    assert replies == ["B: passed (all good)", "C: passed (all good)"]
+
+
+def test_a_check_not_called_for_says_verification_runs_it_once_a_change_does() -> None:
+    assert word_uncalled(C) == (
+        "C: not needed, as you've changed none of the files it checks. Verification runs it if"
+        " you do."
+    )
