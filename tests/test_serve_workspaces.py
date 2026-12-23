@@ -3,6 +3,7 @@ registered in the store, flagged served and locked while it's served."""
 
 import asyncio
 import re
+import shutil
 import subprocess
 import threading
 from collections.abc import Callable, Mapping
@@ -18,6 +19,7 @@ from orbit.agent.api import (
     DirectoryLister,
     HostParts,
     ImportBlocked,
+    NotARepository,
     OrbitConfig,
     PathKind,
     RepositoryUnreadable,
@@ -46,6 +48,7 @@ from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_
 from orbit.cli.served import _added, _workspaces
 from orbit.protocol import INTERNAL, INVALID, PLANNER
 from tests.agent_fakes import logged_with_traceback
+from tests.git_repo import init_repo
 from tests.habitat_fakes import FakeBuildRuntime, is_gating
 from tests.waiting import eventually
 
@@ -67,10 +70,16 @@ def workspaces(
     return _workspaces(stack, flags, store, user, runtime, store.state_dir / "workspaces")
 
 
-def directory(tmp_path: Path, name: str = "repo") -> Path:
+def directory(tmp_path: Path, name: str = "plain") -> Path:
+    """A new directory ``name`` in ``tmp_path``, outside git."""
     path = tmp_path / name
     path.mkdir()
     return path
+
+
+def repository(tmp_path: Path, name: str = "repo") -> Path:
+    """A new git repository ``name`` in ``tmp_path``, as every workspace served is."""
+    return init_repo(tmp_path / name)
 
 
 def free(root: Path) -> bool:
@@ -95,8 +104,7 @@ async def test_a_directory_a_file_and_nothing_are_told_apart(
 async def test_a_directory_inside_a_repository_stands_for_its_top_level(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = repository(tmp_path)
     (root / "docs").mkdir()
     source = workspaces(stack, store)
 
@@ -107,29 +115,28 @@ async def test_a_directory_inside_a_repository_stands_for_its_top_level(
 async def test_the_facts_of_a_batch_path_tell_a_repository_from_a_plain_directory(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    plain = directory(tmp_path, "plain")
+    root = repository(tmp_path)
+    plain = directory(tmp_path)
     source = workspaces(stack, store)
 
-    repository = await source.read_path_facts(str(root))
+    tracked = await source.read_path_facts(str(root))
     other = await source.read_path_facts(str(plain))
 
-    assert (repository.kind, repository.resolved) == ("repository", str(root.resolve()))
+    assert (tracked.kind, tracked.resolved) == ("repository", str(root.resolve()))
     assert (other.kind, other.resolved) == ("not_repository", str(plain.resolve()))
 
 
 async def test_opening_a_workspace_flags_it_served_and_locks_it_until_closed(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     source.url = "ws://127.0.0.1:7433/"
 
     host = await source.open(str(root))
     registry = WorkspaceRegistry(store)
     served = await registry.served()
-    owner = WorkspaceLock(root / ".orbit").owner()
+    owner = WorkspaceLock(orbit_dir(str(root))).owner()
     await host.close()
     await source.set_served(host.workspace_id, False)
     await source.close(host.workspace_id)
@@ -143,7 +150,7 @@ async def test_opening_a_workspace_flags_it_served_and_locks_it_until_closed(
 async def test_the_latest_added_is_the_workspace_opened_last_even_when_reopened(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    first, second = directory(tmp_path, "a"), directory(tmp_path, "b")
+    first, second = repository(tmp_path, "a"), repository(tmp_path, "b")
     source = workspaces(stack, store)
 
     before = await source.latest_added()
@@ -162,7 +169,7 @@ async def test_the_latest_added_is_the_workspace_opened_last_even_when_reopened(
 async def test_restoring_a_workspace_served_keeps_the_latest_added(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    first, second = directory(tmp_path, "a"), directory(tmp_path, "b")
+    first, second = repository(tmp_path, "a"), repository(tmp_path, "b")
     source = workspaces(stack, store)
     host = await source.open(str(first))
     await host.close()
@@ -192,8 +199,8 @@ async def test_a_store_failing_to_find_the_latest_added_is_unavailable(
 async def test_a_workspace_another_orbit_owns_opens_read_only(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
-    other = WorkspaceLock(root / ".orbit")
+    root = repository(tmp_path)
+    other = WorkspaceLock(orbit_dir(str(root)))
     other.take()
     source = workspaces(stack, store)
 
@@ -207,7 +214,7 @@ async def test_a_workspace_another_orbit_owns_opens_read_only(
 async def test_the_locks_still_held_are_let_go_as_the_stack_closes(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     host = await source.open(str(root))
     await host.close()
@@ -233,7 +240,7 @@ async def test_a_lock_closed_with_its_workspace_isnt_let_go_again_as_the_stack_c
 ) -> None:
     monkeypatch.setattr(served_workspaces, "WorkspaceLock", CountedLock)
     monkeypatch.setattr(CountedLock, "closes", 0)
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     for _ in range(3):
         host = await source.open(str(root))
@@ -263,7 +270,7 @@ async def roles_of(source: ServedWorkspaces, root: Path) -> Mapping[str, Role]:
 async def test_a_workspace_takes_the_role_fields_the_user_config_sets(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text('[roles.coder]\nmodel = "sonnet"\n')
     config_dir = user_config(tmp_path, '[roles]\nmodel = "haiku"\n')
@@ -276,7 +283,7 @@ async def test_a_workspace_takes_the_role_fields_the_user_config_sets(
 async def test_an_invalid_user_config_makes_a_workspace_unavailable_naming_it(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     config_dir = user_config(tmp_path, "[roles.coder]\nverify = false\n")
     problem = f"{config_dir / 'config.toml'}: roles.coder.verify: belongs in the project's"
 
@@ -289,7 +296,7 @@ async def test_an_invalid_user_config_makes_a_workspace_unavailable_naming_it(
 async def test_an_invalid_configuration_is_unavailable_saying_why(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text("roles = 1\n")
 
@@ -301,8 +308,7 @@ async def test_an_invalid_configuration_is_unavailable_saying_why(
 async def test_a_repository_git_has_no_identity_for_is_unavailable_with_a_worktree(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = repository(tmp_path)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
     flags = Backend(None, None, None, False, False, new=False, name=None)
 
@@ -316,8 +322,7 @@ async def test_a_repository_git_has_no_identity_for_is_unavailable_with_a_worktr
 async def test_a_slow_identity_check_leaves_the_event_loop_running(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = repository(tmp_path)
     checking, gate = threading.Event(), threading.Event()
 
     def waits(path: str) -> bool:
@@ -339,8 +344,8 @@ async def test_a_slow_identity_check_leaves_the_event_loop_running(
 async def test_a_lock_that_cant_be_made_is_unavailable_naming_it(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
-    (root / ".orbit").write_text("")
+    root = repository(tmp_path)
+    (root / ".git" / "orbit").write_text("")
 
     with pytest.raises(
         WorkspaceUnavailable, match=r"^Couldn't lock the repository with "
@@ -359,6 +364,42 @@ async def test_a_repository_git_cant_read_is_unavailable_taking_no_lock_in_it(
         await workspaces(stack, store).open(str(root))
     assert refused.value.code == INTERNAL
     assert not (root / ".orbit").exists()
+
+
+async def test_a_directory_outside_git_is_unavailable_saying_so_with_nothing_left_in_it(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path
+) -> None:
+    root = directory(tmp_path)
+
+    with pytest.raises(NotARepository) as refused:
+        await workspaces(stack, store).open(str(root))
+    assert str(refused.value) == (
+        f"{root} isn't a git repository, and Orbit runs agents only in git repositories; run git"
+        " init there."
+    )
+    assert refused.value.code == INVALID
+    assert list(root.iterdir()) == []
+    assert await WorkspaceRegistry(store).served() == []
+
+
+async def test_a_directory_with_no_git_on_path_is_unavailable_as_git_cant_say_what_it_is(
+    stack: ExitStack,
+    store: SqliteStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = directory(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+
+    with pytest.raises(WorkspaceUnavailable) as refused:
+        await workspaces(stack, store).open(str(root))
+    assert str(refused.value) == (
+        f"Can't tell whether {root} is a git repository: Could not start 'git': no such program."
+        f" {GIT_MISSING_HINT}"
+    )
+    assert not isinstance(refused.value, NotARepository)
+    assert refused.value.code == INTERNAL
+    assert list(root.iterdir()) == []
 
 
 async def test_a_repository_with_no_git_on_path_is_unavailable_hinting_at_installing_it(
@@ -380,7 +421,7 @@ async def test_a_repository_with_no_git_on_path_is_unavailable_hinting_at_instal
 async def test_a_store_that_fails_is_unavailable_and_lets_the_lock_go(
     stack: ExitStack, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     store = await SqliteStore.open(tmp_path / "state")
     await store.close()
 
@@ -404,7 +445,7 @@ async def test_a_store_or_recovery_failing_partway_through_opening_is_unavailabl
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
 
     async def fails(store: SqliteStore, root: Path, *, owned: bool) -> None:
         raise failure
@@ -419,7 +460,7 @@ async def test_a_store_or_recovery_failing_partway_through_opening_is_unavailabl
 async def test_a_failure_opening_the_store_lets_the_lock_go(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
 
     async def fails(store: SqliteStore, root: Path, *, owned: bool) -> None:
         raise RuntimeError("A bug.")
@@ -434,7 +475,7 @@ async def test_a_failure_opening_the_store_lets_the_lock_go(
 async def test_the_configuration_is_read_off_the_event_loop(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     threads: list[threading.Thread] = []
 
     def recorded(path: str, config_dir: Path, runtime: str | None) -> OrbitConfig:
@@ -452,7 +493,7 @@ async def test_the_configuration_is_read_off_the_event_loop(
 async def test_a_workspace_elsewhere_is_configured_and_worked_in_at_its_root(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text(
         "[[verification.steps]]\nname = 'Where'\ncommand = ['pwd']\n"
@@ -469,7 +510,7 @@ async def test_a_workspace_elsewhere_is_configured_and_worked_in_at_its_root(
 async def test_a_failure_making_the_host_lets_the_lock_go(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
 
     def fails(*args: object, **kwargs: object) -> None:
         raise RuntimeError("A bug.")
@@ -484,7 +525,7 @@ async def test_a_failure_making_the_host_lets_the_lock_go(
 async def test_a_workspace_whose_unflagging_fails_is_unavailable_and_stays_served_and_locked(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     host = await source.open(str(root))
     await host.close()
@@ -527,7 +568,7 @@ async def test_a_workspace_whose_unflagging_failed_is_added_again_owned_with_its
 ) -> None:
     monkeypatch.setattr(served_workspaces, "WorkspaceLock", CountedLock)
     monkeypatch.setattr(CountedLock, "closes", 0)
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     workspace_id = await unflagging_failed(source, root, monkeypatch)
     held = source.locks
@@ -545,7 +586,7 @@ async def test_a_workspace_whose_unflagging_failed_is_added_again_owned_with_its
 def test_a_workspace_whose_unflagging_failed_is_served_again_owned_and_freed_once_closed(
     stack: ExitStack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     store = asyncio.run(SqliteStore.open(tmp_path / "state"))
     source = workspaces(stack, store)
     workspace_id = asyncio.run(unflagging_failed(source, root, monkeypatch))
@@ -563,8 +604,7 @@ def test_a_workspace_whose_unflagging_failed_is_served_again_owned_and_freed_onc
 
 def linked_worktree(tmp_path: Path) -> tuple[Path, Path]:
     """A repository with a commit, and a linked worktree of it, which shares its lock."""
-    root = directory(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = repository(tmp_path)
     commit = ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q"]
     subprocess.run([*commit, "--allow-empty", "-m", "Start"], cwd=root, check=True)
     linked = tmp_path / "linked"
@@ -610,9 +650,10 @@ async def test_removing_a_linked_worktree_leaves_the_repository_served_locked(
 async def test_a_failed_add_of_a_workspace_whose_lock_is_held_leaves_it_held(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     workspace_id = await unflagging_failed(source, root, monkeypatch)
+    (root / ".orbit").mkdir()
     (root / ".orbit" / "config.toml").write_text("roles = 1\n")
 
     with pytest.raises(WorkspaceUnavailable, match=r"^Invalid orbit configuration: "):
@@ -626,7 +667,7 @@ async def test_a_failed_add_of_a_workspace_whose_lock_is_held_leaves_it_held(
 async def test_closing_a_workspace_lets_its_lock_go_leaving_its_flag(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     source = workspaces(stack, store)
     host = await source.open(str(root))
     await host.close()
@@ -651,7 +692,7 @@ def flagged(state: Path) -> list[str]:
 
 
 def test_serving_with_every_workspace_added_servable_flags_them_all(tmp_path: Path) -> None:
-    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+    first, second = repository(tmp_path, "first"), repository(tmp_path, "second")
     state = tmp_path / "state"
 
     with served.serve_workspaces(
@@ -664,7 +705,7 @@ def test_serving_with_every_workspace_added_servable_flags_them_all(tmp_path: Pa
 
 
 def test_serving_configures_the_workspaces_it_serves_with_its_user_config(tmp_path: Path) -> None:
-    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+    first, second = repository(tmp_path, "first"), repository(tmp_path, "second")
     config_dir = user_config(tmp_path, '[roles.planner]\nmodel = "opus"\n')
 
     with served.serve_workspaces(FLAGS, [first], tmp_path / "state", config_dir, CLONES) as serving:
@@ -676,7 +717,7 @@ def test_serving_configures_the_workspaces_it_serves_with_its_user_config(tmp_pa
 def test_serving_gates_containers_on_the_runners_capacity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path, "first")
+    root = repository(tmp_path, "first")
     config_dir = user_config(tmp_path, "")
     runtime = FakeBuildRuntime()
     runtime.memory_capacity = convert_megabytes(4096)
@@ -693,7 +734,7 @@ def test_serving_gates_containers_on_the_runners_capacity(
 def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
 ) -> None:
-    root = directory(tmp_path, "first")
+    root = repository(tmp_path, "first")
     config_dir = user_config(tmp_path, "")
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
@@ -768,7 +809,7 @@ def start_chat(tmp_path: Path, root: Path) -> None:
 def test_a_chat_removes_only_its_own_previous_runs_containers_and_sets_registries_as_it_starts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root, other = directory(tmp_path, "first"), directory(tmp_path, "second")
+    root, other = repository(tmp_path, "first"), repository(tmp_path, "second")
     user_config(tmp_path, HABITATS_CONFIG)
     state = tmp_path / "state"
     runtime = FakeBuildRuntime()
@@ -790,7 +831,7 @@ def test_a_chat_removes_only_its_own_previous_runs_containers_and_sets_registrie
 def test_a_chat_removes_no_containers_and_sets_no_registries_without_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     user_config(tmp_path, HABITATS_CONFIG)
     runtime = FakeBuildRuntime()
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: runtime)
@@ -807,7 +848,7 @@ def test_a_chat_removes_no_containers_and_sets_no_registries_without_the_lock(
 
 def test_chats_on_one_state_directory_in_other_workspaces_have_other_ids(tmp_path: Path) -> None:
     state = tmp_path / "state"
-    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+    first, second = repository(tmp_path, "first"), repository(tmp_path, "second")
 
     assert name_chat_at(state, first) != name_chat_at(state, second)
 
@@ -815,7 +856,7 @@ def test_chats_on_one_state_directory_in_other_workspaces_have_other_ids(tmp_pat
 def test_serving_stops_with_a_later_workspace_added_unservable_leaving_the_others_unflagged(
     stack: ExitStack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    good, bad = directory(tmp_path, "good"), directory(tmp_path, "bad")
+    good, bad = repository(tmp_path, "good"), repository(tmp_path, "bad")
     invalid_config(bad, monkeypatch)
     state = tmp_path / "state"
 
@@ -834,7 +875,7 @@ def test_serving_stops_if_the_workspaces_added_cant_be_flagged(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
 
     async def fails(self: WorkspaceRegistry, workspace_id: str, served: bool) -> None:
         raise StoreError("The store failed.")
@@ -876,7 +917,7 @@ def test_serving_stops_if_a_later_workspace_added_cant_be_flagged_unflagging_the
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+    first, second = repository(tmp_path, "first"), repository(tmp_path, "second")
     state = tmp_path / "state"
     calls = flagging_the_second_fails(monkeypatch, unflagging=False)
 
@@ -899,7 +940,7 @@ def test_a_failure_unflagging_the_others_is_logged_and_the_flags_failure_reporte
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    first, second = directory(tmp_path, "first"), directory(tmp_path, "second")
+    first, second = repository(tmp_path, "first"), repository(tmp_path, "second")
     state = tmp_path / "state"
     flagging_the_second_fails(monkeypatch, unflagging=True)
 
@@ -926,24 +967,30 @@ def invalid_config(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
 
 
 def missing_identity(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
     monkeypatch.setattr(served_workspaces, "has_git_identity", lambda path: False)
     return Backend(None, None, None, False, False, new=False, name=None)
 
 
-def unmakeable_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
-    (root / ".orbit").write_text("")
+def outside_git(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
+    shutil.rmtree(root / ".git")
     return FLAGS
 
 
-@pytest.mark.parametrize("refusal", [invalid_config, missing_identity, unmakeable_lock])
+def unmakeable_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> Backend:
+    (root / ".git" / "orbit").write_text("")
+    return FLAGS
+
+
+@pytest.mark.parametrize(
+    "refusal", [invalid_config, missing_identity, unmakeable_lock, outside_git]
+)
 def test_serve_startup_and_a_frontend_add_refuse_a_workspace_saying_the_same(
     refusal: Refusal,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     flags = refusal(root, monkeypatch)
     store = asyncio.run(SqliteStore.open(tmp_path / "state"))
     with ExitStack() as stack:
@@ -995,7 +1042,7 @@ async def cancelled_while_preparing(source: ServedWorkspaces, root: Path, gate: 
 async def test_an_add_cancelled_while_preparing_lets_the_lock_go_once_prepared(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
     source = workspaces(stack, store)
@@ -1009,7 +1056,7 @@ async def test_an_add_cancelled_while_preparing_lets_the_lock_go_once_prepared(
 async def test_a_later_add_of_a_workspace_whose_add_was_cancelled_takes_its_lock(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
     source = workspaces(stack, store)
@@ -1024,7 +1071,7 @@ async def test_a_later_add_of_a_workspace_whose_add_was_cancelled_takes_its_lock
 async def test_an_add_cancelled_while_preparing_that_then_fails_takes_no_lock(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate, fails=True)
     source = workspaces(stack, store)
@@ -1037,7 +1084,7 @@ async def test_an_add_cancelled_while_preparing_that_then_fails_takes_no_lock(
 async def test_an_add_cancelled_as_it_flags_the_workspace_served_leaves_it_unflagged_and_free(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     flagged = asyncio.Event()
     set_served = WorkspaceRegistry.set_served
 
@@ -1066,7 +1113,7 @@ async def test_an_add_cancelled_as_it_flags_served_whose_unflagging_fails_is_sti
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     flagging = asyncio.Event()
 
     async def waits_or_fails(self: WorkspaceRegistry, workspace_id: str, served: bool) -> None:
@@ -1091,7 +1138,7 @@ async def test_an_add_cancelled_as_it_flags_served_whose_unflagging_fails_is_sti
 async def test_an_add_whose_registry_read_fails_leaves_the_workspace_unflagged_and_free(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
 
     async def fails(self: WorkspaceRegistry, workspace_id: str) -> None:
         raise StoreError("The store failed.")
@@ -1110,7 +1157,7 @@ async def test_an_add_whose_registry_read_fails_leaves_the_workspace_unflagged_a
 async def test_an_add_cancelled_as_it_reads_the_registry_leaves_the_workspace_unflagged_and_free(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     reading = asyncio.Event()
 
     async def waits(self: WorkspaceRegistry, workspace_id: str) -> None:
@@ -1144,7 +1191,7 @@ async def opened_as_the_server_starts(
 async def test_a_lock_taken_as_the_server_starts_names_its_url(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
     source = workspaces(stack, store)
@@ -1152,13 +1199,13 @@ async def test_a_lock_taken_as_the_server_starts_names_its_url(
     host = await opened_as_the_server_starts(source, root, gate, "ws://127.0.0.1:7433/")
     await host.close()
 
-    assert WorkspaceLock(root / ".orbit").owner().url == "ws://127.0.0.1:7433/"
+    assert WorkspaceLock(orbit_dir(str(root))).owner().url == "ws://127.0.0.1:7433/"
 
 
 async def test_a_lock_that_cant_name_the_url_known_once_taken_is_unavailable_and_let_go(
     stack: ExitStack, store: SqliteStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
 
@@ -1184,7 +1231,7 @@ async def test_a_lock_that_cant_name_the_url_whose_unflagging_fails_is_unavailab
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
     set_served = WorkspaceRegistry.set_served
@@ -1214,7 +1261,7 @@ async def test_a_lock_that_cant_name_the_url_whose_unflagging_fails_is_unavailab
 def test_a_lock_served_from_the_start_that_cant_name_the_url_leaves_the_flag_alone(
     stack: ExitStack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     gate = Gate()
     gated(monkeypatch, gate)
 
@@ -1279,7 +1326,8 @@ def chat_directories(tmp_path: Path, root: Path) -> Directories:
 
 
 @pytest.mark.parametrize(
-    "refusal", [invalid_config, unmakeable_lock, failing_store, failing_import, failing_recovery]
+    "refusal",
+    [invalid_config, unmakeable_lock, failing_store, failing_import, failing_recovery, outside_git],
 )
 def test_chat_and_a_frontend_add_refuse_a_workspace_saying_the_same_and_let_the_lock_go(
     refusal: Refusal,
@@ -1287,7 +1335,7 @@ def test_chat_and_a_frontend_add_refuse_a_workspace_saying_the_same_and_let_the_
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     flags = refusal(root, monkeypatch)
     with pytest.raises(typer.Exit) as exited:
         open_backend(flags, chat_directories(tmp_path, root), pick_session=False)
@@ -1304,7 +1352,7 @@ def test_chat_and_a_frontend_add_refuse_a_workspace_saying_the_same_and_let_the_
 def test_chat_opens_a_repository_git_has_no_identity_for_unflagged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = directory(tmp_path)
+    root = repository(tmp_path)
     flags = missing_identity(root, monkeypatch)
 
     chat = open_backend(flags, chat_directories(tmp_path, root), pick_session=False)

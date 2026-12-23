@@ -20,7 +20,7 @@ covers:
 
 # Served workspaces
 
-A workspace is a project orbit works on: a repository's top level, or a plain directory. Each has
+A workspace is a project orbit works on: a git repository's top level. Each has
 its own sessions, its own active session, its own work and its own lock, and a control plane routes
 each command to the workspace its connection is attached to. `orbit serve` is a host for
 workspaces: frontends add, remove and switch between the workspaces it serves, each running its own
@@ -45,7 +45,16 @@ kept so by its serve lock and found through `run/server.json` there (see
 
 Adding takes an absolute path on the server's host to a directory; a directory in a repository
 stands for the repository's top level. A path where there's nothing is refused as `unknown`, a file
-as `invalid`, and adding a workspace already served changes nothing. An added workspace opens its
+as `invalid`, and adding a workspace already served changes nothing. A directory outside a git
+repository is refused as `invalid` too, with
+`<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`
+(`word_not_repository` in `orbit.agent.domain.workspaces`), before orbit takes a lock or registers
+anything, so nothing is left in it: agents and checks work from a mirror of a repository, so none
+could work there. `open_workspace` in `orbit.agent.external.served_workspaces` asks git first,
+for every way a workspace is opened: `orbit serve --add`, a frontend's `AddWorkspace`, a batch's
+entry, the workspaces flagged served as a server starts, and an orbit running in-process. When
+git can't be run to say, the refusal is `internal` instead and says so: `Can't tell whether
+<path> is a git repository: …`, ending in git's own hint. An added workspace opens its
 latest session, takes its lock and detects its habitat, as at the server's start.
 
 Removing one is refused as `busy` while its active session runs work or another frontend views

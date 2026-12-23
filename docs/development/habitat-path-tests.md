@@ -71,7 +71,8 @@ given a tree, a
 `habitat_runtime` and
 `habitat_checkouts`, as a repository's host has them, its agents are housed the same way, in
 containers of its runtime and checkouts of its own. A host it gives no habitat checkouts is a
-plain directory's, whose work orbit refuses.
+plain directory's, whose work orbit refuses; only tests build one, as orbit refuses a plain
+directory when it's added, before a host is built.
 
 `build_desk` gives a desk and the launcher playing its agents, for a test that drives a chat, a
 lane or a run itself, and `desk_for` the desk alone. Both house the desk's turns in containers
@@ -83,7 +84,13 @@ it a place, `RUN_PLACE` or one of its own, as the lanes do, so its turn runs in 
 Orbit never builds a workspace whose agents work outside containers, and has no code that runs
 a turn in a directory on the machine, so the factories build two shapes only: a repository's,
 and, with `tree=NO_TREE`, a plain directory's, with neither tree nor habitat checkouts, and so
-no mounts, gateway or containers. Every turn there is refused with
+no mounts, gateway or containers. Entry builds the first alone: `open_workspace` refuses a
+directory outside a git repository before it takes its lock (see
+[Served workspaces](../workspaces/served-workspaces.md#adding-and-removing)), so the second
+shape is the host's own backstop, and the tests that serve a workspace through the CLI
+(`tests/test_serve.py`, `tests/test_serve_workspaces.py`, `tests/test_restoring_served.py`,
+`tests/test_cli.py`, `tests/test_cli_overview.py`) serve throwaway repositories made by
+`init_repo` in `tests/git_repo.py`. Every turn there is refused with
 `Orbit runs agents only in git repositories; run git init here.` before an agent starts,
 whichever way it's asked for: `tests/test_plain_directory_doors.py` covers the planner's turns
 that carry on its work, deliver a consultation and take a pair's text, and

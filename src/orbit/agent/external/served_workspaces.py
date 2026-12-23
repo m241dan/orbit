@@ -13,7 +13,7 @@ from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.ports import Cloner, HabitatRuntime
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.application.workspace_source import WorkspaceUnavailable
+from orbit.agent.application.workspace_source import NotARepository, WorkspaceUnavailable
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.config import OrbitConfig
 from orbit.agent.domain.config_errors import INVALID_CONFIG, ConfigError
@@ -23,11 +23,13 @@ from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.workspaces import PathKind
 from orbit.agent.external.batch_paths import read_path_facts
 from orbit.agent.external.config_file import read_config
+from orbit.agent.external.git import GitUnavailable
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     git_top_level,
     has_git_identity,
     in_git_work_tree,
+    is_in_work_tree,
     orbit_dir,
 )
 from orbit.agent.external.session_import import ImportBlocked
@@ -116,9 +118,10 @@ async def open_workspace(
 ) -> OpenedWorkspace:
     """The workspace at ``root`` opened over ``store`` as ``opening`` says, its lock taken if
     it's free, configured, with its host made by ``make_host``. Raises
-    :class:`WorkspaceUnavailable` if the lock can't be made, git has no identity for commits
-    there, its configuration is invalid or the store fails, having let the lock go. Cancelled while
-    it's prepared, it lets the lock go before the cancellation ends."""
+    :class:`WorkspaceUnavailable` if ``root`` isn't a git repository, as :class:`NotARepository`,
+    or git can't say, before it takes the lock, and if the lock can't be made, git has no
+    identity for commits there, its configuration is invalid or the store fails, having let the
+    lock go. Cancelled while it's prepared, it lets the lock go before the cancellation ends."""
     # Git, the configuration file and the lock would stall the event loop.
     preparing = asyncio.ensure_future(asyncio.to_thread(_prepared, root, make_host, opening))
     try:
@@ -137,16 +140,34 @@ async def open_workspace(
 
 
 def _prepared(root: Path, make_host: HostMaker, opening: Opening) -> _Prepared:
-    """The workspace at ``root``, its lock taken if it's free, checked and configured as
-    ``opening`` says, with what ``make_host`` gives to build its host over its view of the
-    store. Raises :class:`WorkspaceUnavailable` as :func:`open_workspace`
+    """The workspace at ``root``, a git repository, its lock taken if it's free, checked and
+    configured as ``opening`` says, with what ``make_host`` gives to build its host over its
+    view of the store. Raises :class:`WorkspaceUnavailable` as :func:`open_workspace`
     says, and lets the lock go if anything after taking it fails."""
+    _check_repository(root)
     served = _locked_served(root, opening)
     try:
         return served, make_host(served, workspace_config(root, opening.configuring))
     except BaseException:
         served.let_go()
         raise
+
+
+def _check_repository(root: Path) -> None:
+    """Refuse serving the directory at ``root`` unless it's in a git work tree, leaving nothing
+    in it: agents and checks work from a mirror of its repository, so none could work there.
+    Raises :class:`NotARepository` outside one, and :class:`WorkspaceUnavailable` as
+    ``INTERNAL`` if git can't be run to say, or can't read the repository ``root`` is in."""
+    try:
+        inside = is_in_work_tree(str(root))
+    except GitUnavailable as exc:
+        raise WorkspaceUnavailable(
+            f"Can't tell whether {root} is a git repository: {exc}", INTERNAL
+        ) from None
+    if not inside:
+        # A repository git can't read says what git said, not that there's none.
+        _orbit_dir(root)
+        raise NotARepository(str(root))
 
 
 def _locked_served(root: Path, opening: Opening) -> ServedWorkspace:
@@ -278,11 +299,17 @@ class ServedWorkspaces:
 
     def _serve_again(self, root: Path) -> tuple[ServedWorkspace, Callable[[], WorkspaceHost]] | str:
         """The workspace at ``root`` served from the start, with what builds its host, or the
-        warning that it isn't, as its directory is gone or it can't be served."""
+        warning that it isn't, as its directory is gone or it can't be served, which says how
+        to drop one that isn't a git repository."""
         if not root.is_dir():
             return f"The workspace {root} is gone, so it isn't served."
         try:
             return self.served(root)
+        except NotARepository as exc:
+            return (
+                f"The workspace {root} isn't served: {exc} Or run orbit db forget {root} to drop"
+                " its records."
+            )
         except WorkspaceUnavailable as exc:
             return f"The workspace {root} isn't served: {exc}"
 

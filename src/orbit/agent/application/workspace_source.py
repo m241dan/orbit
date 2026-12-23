@@ -1,4 +1,4 @@
-"""The port the control plane adds and removes the workspaces it serves through, and its error.
+"""The port the control plane adds and removes the workspaces it serves through, and its errors.
 It sits beside :mod:`orbit.agent.application.ports` because it hands out workspace hosts, which
 use those ports themselves."""
 
@@ -8,7 +8,7 @@ from orbit.agent.application.ports import Cloner
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.purging import Purged, PurgeLosses
-from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.domain.workspaces import PathKind, word_not_repository
 from orbit.protocol import INVALID
 
 
@@ -20,6 +20,14 @@ class WorkspaceUnavailable(Exception):
     def __init__(self, message: str, code: str = INVALID) -> None:
         super().__init__(message)
         self.code = code
+
+
+class NotARepository(WorkspaceUnavailable):
+    """The directory at ``path`` can't be served, as it isn't a git repository; refused as
+    ``INVALID``, worded as :func:`word_not_repository` words it."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(word_not_repository(path))
 
 
 class WorkspaceSource(Cloner, Protocol):

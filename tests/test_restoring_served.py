@@ -24,6 +24,7 @@ from orbit.agent.api import (
     WorkspaceUnavailable,
 )
 from orbit.protocol import INTERNAL
+from tests.git_repo import init_repo
 from tests.store_views import database
 
 
@@ -63,11 +64,8 @@ def source(opened: SqliteStore, tmp_path: Path) -> Iterator[ServedWorkspaces]:
 
 
 def make_directories(tmp_path: Path, *names: str) -> list[Path]:
-    """A new directory in ``tmp_path`` for each of ``names``."""
-    paths = [tmp_path / name for name in names]
-    for path in paths:
-        path.mkdir()
-    return paths
+    """A new git repository in ``tmp_path`` for each of ``names``."""
+    return [init_repo(tmp_path / name) for name in names]
 
 
 def flag_earlier(store: SqliteStore, tmp_path: Path, *roots: Path) -> None:
@@ -122,6 +120,24 @@ def test_a_workspace_flagged_before_that_cant_be_served_is_skipped_with_a_warnin
     assert list_roots(restored) == [fine]
     [warning] = restored.warnings
     assert warning.startswith(f"The workspace {broken} isn't served: Invalid orbit configuration")
+
+
+def test_a_workspace_flagged_before_thats_no_repository_now_is_skipped_saying_how_to_drop_it(
+    opened: SqliteStore, source: ServedWorkspaces, tmp_path: Path
+) -> None:
+    plain, fine = make_directories(tmp_path, "plain", "fine")
+    flag_earlier(opened, tmp_path, plain, fine)
+    shutil.rmtree(plain / ".git")
+
+    restored = source.flag_and_restore()
+
+    assert list_roots(restored) == [fine]
+    assert restored.warnings == (
+        f"The workspace {plain} isn't served: {plain} isn't a git repository, and Orbit runs"
+        " agents only in git repositories; run git init there. Or run orbit db forget"
+        f" {plain} to drop its records.",
+    )
+    assert list(plain.iterdir()) == []
 
 
 def test_a_workspace_flagged_before_and_added_again_is_served_once(

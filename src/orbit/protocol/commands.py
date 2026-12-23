@@ -266,12 +266,12 @@ class AddWorkspace(_Message):
     ``workspace`` is ``null``; a local orbit, which serves its own repository alone, refuses it
     with ``invalid``.
 
-    ``path`` is an absolute path on the server's host to a directory: a repository's top level,
-    which a path inside it stands for, or a plain directory. It's registered, or found by its
+    ``path`` is an absolute path on the server's host to a directory in a git repository, whose
+    top level it stands for. It's registered, or found by its
     path, opens its most recently active session and takes its lock, and
     a ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;
-    refused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's
-    nothing at.
+    refused with ``invalid`` for a relative path, a file or a directory outside a git
+    repository, which nothing is left in, and ``unknown`` for a path there's nothing at.
 
     ``url`` is an ``https://``, ``ssh://`` or ``file://`` URL, a scp-style ``user@host:path`` or
     an absolute path on the server's host; anything else is refused with ``invalid``, and a URL

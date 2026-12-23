@@ -34,7 +34,7 @@ Only work done in the coder's checkout can land: a task in another workspace com
 in the work lane. A workroom or checkout that can't be made ends the task in error before an agent
 starts. Orbit's own reviews of the commits that land still run in a read-only checkout of the last
 commit they review, whatever the reviewers' `workspace`; a `reviewer` task you add works in its
-role's. Outside a git repository, where there's no mirror, every agent is refused (see
+role's. Outside a git repository, where there's no mirror, orbit serves no workspace (see
 [Where tasks run](../tasks/worktree.md#outside-a-git-repository)). Tasks in a role with
 `workspace = "worktree"` count toward `max_coders` (see [Taking turns](../tasks/taking-turns.md)).
 

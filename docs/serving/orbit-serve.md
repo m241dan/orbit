@@ -21,15 +21,19 @@ frontend connected (to host it in a container, see
 workspaces, each with its own sessions, open session, work and lock, and it isn't tied to the
 directory it starts in: it serves every workspace added with `--add PATH` (repeatable), now or by
 an earlier `orbit serve` on the same state directory, so a plain `orbit serve` serves them all
-again, and with none added yet it starts empty and says so. `--add` takes a project's directory, or
-any directory in a git repository for the repository's top level; a path that doesn't exist, or
-isn't a directory, stops it with status 2, as does one added now that can't be served (an
+again, and with none added yet it starts empty and says so. `--add` takes any directory in a git
+repository, for the repository's top level; a path that doesn't exist, or
+isn't a directory, stops it with status 2, as does one added now that can't be served (a
+directory outside a git repository, refused with
+`<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`
+and nothing written in it, an
 invalid `.orbit/config.toml`, no git identity for commits, a lock that can't be made or sessions
-that can't be opened or imported, or a repository with no git on `PATH`, whose message ends
-`Install git or put it on PATH: orbit needs it to work in a repository.`; a directory outside git
-needs no git), which is left as it was rather than added, as are those added with it. A workspace added
+that can't be opened or imported, or no git on `PATH`, whose message ends
+`Install git or put it on PATH: orbit needs it to work in a repository.`), which is left as it was rather than added, as are those added with it. A workspace added
 earlier whose directory has gone since, or that can't be served for any of those reasons, is
-skipped, with a warning naming it and why, and the rest are served. Before it listens, each
+skipped, with a warning naming it and why, and the rest are served; the warning of one that's no
+git repository any more also says how to drop it: `Or run orbit db forget <path> to drop its
+records.` Before it listens, each
 workspace served opens its latest session and starts its habitat's detection and its tries of the
 lock, with no frontend needed; a store that fails as one opens stops it with status 2. Frontends add and remove workspaces as it runs, with the protocol's
 `AddWorkspace` and `RemoveWorkspace` (see

@@ -55,7 +55,8 @@ or the one already queued if firing queued nothing new.
 
 A project has a docs bundle when git tracks its `docs/index.md`, the same rule the backend's
 `bundle-present` guard follows (`has_bundle` in `orbit.protocol`), so an untracked
-`docs/index.md` doesn't count; outside git, a `docs/index.md` on disk does.
+`docs/index.md` doesn't count; where git can't list the files, as outside a repository, a
+`docs/index.md` on disk does, though orbit then refuses to run there (see [Exit codes](#exit-codes)).
 Run in-process in a project without a docs bundle, `orbit overview` has the
 planner bootstrap one, as its next plan would (see [Plan records and the docs
 bundle](../planning/plan-records.md)), before the overview is written, so the writer works from
@@ -114,7 +115,7 @@ landing.` Then one of:
 
 - `Landed docs/overview.html in <short sha>.`, its commit merged into the branch (see [How work
   lands](landing.md));
-- `Wrote docs/overview.html.`, the work done in place, outside git;
+- `Wrote docs/overview.html.`, the work done with nothing to land;
 - why it failed: the task's reason, such as `The overview writer gave up: <reason>` or `The
   overview didn't pass verification: Unit tests failed`, or the landing's `conflict`, `blocked`
   or `detached` message, the work kept on `orbit/coder`.
@@ -163,7 +164,7 @@ gives up a pause the same way, and exits 130 in every case.
 
 | Status | When |
 |---|---|
-| 0 | The overview landed, after any merge hold lifted, or was written in place outside git. |
+| 0 | The overview landed, after any merge hold lifted, or was written with nothing to land. |
 | 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed, the planner proposed none, or its turn ended uncompleted; or a project without a bundle was refused, an orbit serve running here; or, run here, no runner answered. |
 | 130 | Ctrl+C interrupted it. |
-| 2 | It couldn't start: `--convert-docs` with `--no-bundle`, a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |
+| 2 | It couldn't start: `--convert-docs` with `--no-bundle`, a workspace that doesn't exist, one that, run here, can't be opened, such as a directory outside a git repository (`<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`) or an invalid configuration, or a server found here whose token, user config or certificates can't be used. |

@@ -119,8 +119,10 @@ frees its place for the next. Coders still share `max_coders` across every works
 workspace served already is accepted changing nothing, and `added` stays false. A URL is
 `cloning` until its clone is served, and a clone that fails is `failed` with git's message. A
 path refused, such as one with nothing there, is `failed` with the refusal's message, such as
-`Can't add /code/gone: there's nothing there.`, and a plain directory, served, is `failed: not a
-git repository`; the Domain rule `find_add_failure` says which. The other repositories run on.
+`Can't add /code/gone: there's nothing there.` or, for a plain directory, `Can't add
+/code/notes: /code/notes isn't a git repository, and Orbit runs agents only in git repositories;
+run git init there.`; the Domain rule `find_add_failure` says which, and keeps `failed: not a
+git repository` for a workspace served all the same that isn't one by its path's facts. The other repositories run on.
 
 **The batch session.** Once its workspace is served, a repository waits while another orbit
 owns it (`waiting: another orbit owns it`, until this orbit takes it over, as it does today) or

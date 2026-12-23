@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     COMMAND_ID,
     LOCK_RETRY,
+    NO_TREE,
     OWNER,
     SHIPPED_TRIGGERS,
     Call,
@@ -148,6 +149,21 @@ async def test_taking_over_runs_the_queued_work_and_clears_read_only() -> None:
     await send(session, NewSession())
     snapshot = (await events_until(session, lambda event: isinstance(event, Snapshot)))[-1]
     assert isinstance(snapshot, Snapshot) and not snapshot.read_only
+    await session.close()
+
+
+async def test_taking_over_a_workspace_with_no_tree_and_so_no_merge_holds_owns_it() -> None:
+    lock = FakeLock()
+    session, _, _ = session_for(tree=NO_TREE, owner=OWNER, lock=lock)
+    await greeted(session)
+    lock.free = True
+    await events_until(session, offered)
+
+    await send(session, TakeOwnership(take=True))
+    events = await events_until(session, lambda event: event == ACCEPTED)
+
+    assert events.index(OwnershipTaken()) < events.index(Notice(message=OWNED_NOTE))
+    assert not session.read_only
     await session.close()
 
 

@@ -45,7 +45,7 @@ when it has none), then its habitat:
 `dockerfile` is the Dockerfile and its build stage (`target dev`, or `last stage`), or `none`; the
 digest is shortened to 12 characters past its algorithm, the proven time is local, and the
 failure's last 10 lines are printed. Each detail is printed only once the habitat has it. A
-workspace whose snapshot carries no habitat, as a plain directory's doesn't, prints `no habitat`.
+workspace whose snapshot carries no habitat prints `no habitat`.
 When a change the habitat builder proposed awaits confirmation, two more lines name its new hosts
 and verify steps (`none` for either it has none of), and how to confirm it:
 

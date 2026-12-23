@@ -134,8 +134,9 @@ the habitat's record afresh as each run starts, so a habitat proven while the wo
 is used without reopening it.
 
 While the workspace's habitat was never proven, no step runs: each fails with `This repository
-has no proven habitat yet; build one first.` Outside a git repository, where there's no mirror to
-check out, each fails with `Orbit runs agents only in git repositories; run git init here.`
+has no proven habitat yet; build one first.` Orbit serves no workspace outside a git repository
+(see [Where tasks run](../tasks/worktree.md#outside-a-git-repository)), where there'd be no
+mirror to check out.
 
 ## Steps the system killed
 

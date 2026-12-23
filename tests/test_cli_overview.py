@@ -1,9 +1,10 @@
 """``orbit overview`` started from the command line: handing the overview to the orbit serve
-running for its workspace, else running orbit here in a new session named overview, in place
+running for its workspace, else running orbit here in a new session named overview, refused
 outside git, and exiting with the status its ending gives."""
 
 import logging
 import os
+import shutil
 import signal
 import ssl
 from collections.abc import Iterator, Sequence
@@ -31,7 +32,7 @@ from orbit.protocol import (
     RunTasks,
     SendMessage,
 )
-from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.git_repo import commit_file, git, init_repo
 from tests.overview_fakes import (
     AGENT,
@@ -50,11 +51,12 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """The workspace ``orbit overview`` runs in, the current directory, outside git, with a docs
-    bundle."""
-    path = tmp_path / "project"
-    (path / "docs").mkdir(parents=True)
+    """The workspace ``orbit overview`` runs in, the current directory, a git repository that
+    tracks a docs bundle."""
+    path = init_repo(tmp_path / "project")
+    (path / "docs").mkdir()
     (path / "docs" / "index.md").write_text("# Project\n")
+    git(path, "add", "docs/index.md")
     monkeypatch.chdir(path)
     yield path.resolve()
 
@@ -62,7 +64,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
 @pytest.fixture
 def bundleless(project: Path) -> Path:
     """The workspace ``orbit overview`` runs in, without a docs bundle."""
-    (project / "docs" / "index.md").unlink()
+    git(project, "rm", "-q", "-f", "docs/index.md")
     return project
 
 
@@ -212,18 +214,18 @@ def started(monkeypatch: pytest.MonkeyPatch) -> Started:
 
 
 def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overview(
-    started: Started, project: Path
+    started: Started,
 ) -> None:
     result = runner.invoke(app, ["overview"])
     [flags] = started.flags
     assert (flags.name, flags.new, flags.review) == ("overview", True, False)
     assert started.picks == [False]
     [host] = started.hosts
-    assert host.agents is not None and host.agents.tree is None
+    assert host.agents is not None and host.agents.tree is not None
     assert result.exit_code == 1, result.output
-    # Outside git, the overview's trigger is refused, as every agent's work is.
-    assert result.output.splitlines()[-1] == word_work_refusal(NOT_A_REPOSITORY)
-    assert not (project / ".git").exists()
+    # Before the repository has a proven habitat, the overview's trigger is refused, as every
+    # agent's work is.
+    assert result.output.splitlines()[0] == word_work_refusal(HABITAT_NOT_READY)
 
 
 def test_a_project_without_a_bundle_isnt_handed_to_a_running_orbit_and_exits_1(
@@ -296,18 +298,34 @@ def test_run_here_with_a_bundle_it_bootstraps_none(asked: Asked) -> None:
     assert run.bundling == "none"
 
 
-def test_run_here_outside_git_an_index_on_disk_is_a_bundle(asked: Asked, project: Path) -> None:
+def test_run_here_outside_git_it_is_refused_with_status_2_and_nothing_left_there(
+    asked: Asked, started: Started, project: Path
+) -> None:
+    shutil.rmtree(project / ".git")
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 2, result.output
+    assert result.stderr == (
+        f"{project} isn't a git repository, and Orbit runs agents only in git repositories; run"
+        " git init there.\n"
+    )
+    assert asked.runs == [] and started.hosts == []
+    assert sorted(entry.name for entry in project.iterdir()) == ["docs"]
+
+
+def test_handed_to_a_running_orbit_outside_git_an_index_on_disk_is_a_bundle(
+    joined: Joined, project: Path
+) -> None:
+    shutil.rmtree(project / ".git")
     result = runner.invoke(app, ["overview"])
     assert result.exit_code == 0, result.output
-    assert not (project / ".git").exists()
-    [run] = asked.runs
-    assert run.bundling == "none"
+    assert joined.urls == [URL]
 
 
 def test_run_here_in_git_an_untracked_index_isnt_a_bundle_so_it_bootstraps_one(
     asked: Asked, project: Path
 ) -> None:
-    commit_file(init_repo(project), "README.md", "# Project\n", "start")
+    git(project, "rm", "-q", "--cached", "docs/index.md")
+    commit_file(project, "README.md", "# Project\n", "start")
     result = runner.invoke(app, ["overview"])
     assert result.exit_code == 0, result.output
     [run] = asked.runs
@@ -315,8 +333,6 @@ def test_run_here_in_git_an_untracked_index_isnt_a_bundle_so_it_bootstraps_one(
 
 
 def test_run_here_in_git_a_tracked_index_is_a_bundle(asked: Asked, project: Path) -> None:
-    init_repo(project)
-    git(project, "add", "docs/index.md")
     git(project, "commit", "-q", "-m", "bundle")
     result = runner.invoke(app, ["overview"])
     assert result.exit_code == 0, result.output

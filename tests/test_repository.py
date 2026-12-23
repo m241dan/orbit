@@ -5,12 +5,14 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
+from orbit.agent.external.git import GitUnavailable
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     find_git_common_dir,
     git_top_level,
     has_git_identity,
     in_git_work_tree,
+    is_in_work_tree,
     list_tracked_files,
     orbit_dir,
     workspace_fingerprint,
@@ -32,6 +34,23 @@ def test_in_git_work_tree_tells_repositories_apart(repo: Path, outside: Path) ->
 
 def test_in_git_work_tree_is_false_inside_the_git_directory(repo: Path) -> None:
     assert not in_git_work_tree(str(repo / ".git"))
+
+
+def test_is_in_work_tree_tells_a_work_tree_from_outside_one_and_from_its_git_directory(
+    repo: Path, outside: Path
+) -> None:
+    assert is_in_work_tree(str(repo))
+    assert not is_in_work_tree(str(outside))
+    assert not is_in_work_tree(str(repo / ".git"))
+
+
+def test_is_in_work_tree_raises_without_git_rather_than_answer(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+    with pytest.raises(GitUnavailable) as raised:
+        is_in_work_tree(str(repo))
+    assert str(raised.value).endswith(f"no such program. {GIT_MISSING_HINT}")
 
 
 async def test_without_git_nothing_is_found(

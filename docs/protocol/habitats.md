@@ -112,16 +112,16 @@ refused while the repository's habitat has no proven slice (see
 | Code | Message | When |
 |---|---|---|
 | `not_configured` | `This repository has no proven habitat yet; build one first.` | `AddTask`, `AcceptTask` or `EditTask` for another role's task, `RunTasks`, `FireTrigger` but for a trigger queuing only the exempt roles' tasks that is neither a review's nor one that runs checks (`is_exempt_trigger`), or `SendMessage` to a conversational role other than the planner, while the habitat has never been proven. |
-| `not_configured` | `Orbit runs agents only in git repositories; run git init here.` | The same commands, the planner's and the habitat builder's work included, in a workspace that isn't a git repository, which habitats can't work from a mirror of. |
+| `not_configured` | `Orbit runs agents only in git repositories; run git init here.` | The same commands, the planner's and the habitat builder's work included, in a workspace that isn't a git repository, which habitats can't work from a mirror of. Orbit refuses to serve such a workspace as it's added (see [Adding a workspace by its path](workspaces.md#adding-a-workspace-by-its-path)), so only a host built without a tree, as tests build one, answers so. |
 
 The reasons are `HABITAT_NOT_READY` (`habitat-not-ready`) and `NOT_A_REPOSITORY`
 (`not-a-repository`), `WorkRefusal`s in `orbit.protocol.habitats`, worded by `word_work_refusal`
 and coded by `find_work_refusal_code` there; the backend's `find_work_refusal` and `refuse_work`,
 in `orbit.agent.domain.run_images`, use them, and a verification step that can't run for want of
-a proven habitat, or in a plain directory, fails with the same words. `find_work_refusal` is the
+a proven habitat, or in a host without a tree, fails with the same words. `find_work_refusal` is the
 one rule, taking the role, the habitat record, the workspace's kind (`repository` or
-`directory`) and the first detection's `DetectionPhase`, in that order of precedence: a plain
-directory refuses every role, and a repository refuses nothing until its detection starts. The host only
+`directory`) and the first detection's `DetectionPhase`, in that order of precedence: a
+`directory`, which no served workspace is, refuses every role, and a repository refuses nothing until its detection starts. The host only
 gathers those, its workspace kind derived once from whether Entry gave it habitat checkouts,
 which it does only in a git repository.
 

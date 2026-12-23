@@ -36,6 +36,12 @@ def in_git_work_tree(path: str) -> bool:
     return _git_query(path, "rev-parse", "--is-inside-work-tree") == "true"
 
 
+def is_in_work_tree(path: str) -> bool:
+    """Whether ``path`` is inside a git work tree. Raises :class:`GitUnavailable` when git can't
+    be started, so its caller can tell that from a directory outside one."""
+    return _answer(git_sync(path, "rev-parse", "--is-inside-work-tree", stderr=False)) == "true"
+
+
 def git_top_level(path: str) -> str | None:
     """The top level of the git work tree ``path`` is in; none outside one (or without git)."""
     return _git_query(path, "rev-parse", "--show-toplevel")

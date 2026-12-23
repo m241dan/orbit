@@ -26,8 +26,8 @@ elsewhere changes nothing and says nothing. A file that can't be read leaves the
 were, with an error saying why (`.orbit/config.toml changed but couldn't be read: <error>. Still
 using the checks from before.`); the next landing that reads cleanly applies.
 
-Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, and any change
-outside a git repository, where nothing lands, count once orbit opens the workspace again.
+Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, count once
+orbit opens the workspace again.
 
 The [verification through the planner plan](../plans/00049-feature-verification-through-planner.md)
 records the requirements.

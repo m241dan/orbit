@@ -20,6 +20,7 @@ from orbit.agent.domain.sessions import SessionRecord
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import exit_on, read_configured
+from tests.git_repo import init_repo
 from tests.store_views import (
     SAVED,
     WHEN,
@@ -214,7 +215,8 @@ def test_db_backup_while_another_orbit_has_the_database_open(state: Path, tmp_pa
 
 @pytest.fixture
 def directories(tmp_path: Path) -> Directories:
-    return Directories(tmp_path, tmp_path / "state", tmp_path / "config")
+    """A git repository to work in, with state and config directories beside it."""
+    return Directories(init_repo(tmp_path / "project"), tmp_path / "state", tmp_path / "config")
 
 
 FLAGS = Backend("opus", None, None, True, True, False, None)
@@ -224,12 +226,14 @@ def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
     directories: Directories,
 ) -> None:
     with run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process:
-        assert WorkspaceLock(directories.root / ".orbit").take() == WorkspaceOwner(pid=os.getpid())
+        assert WorkspaceLock(directories.root / ".git" / "orbit").take() == WorkspaceOwner(
+            pid=os.getpid()
+        )
         assert in_process.owner is None
         registry = WorkspaceRegistry(in_process.store)
         found = asyncio.run(registry.find_or_register(str(directories.root))).workspace_id
         served = asyncio.run(registry.served())
-    after = WorkspaceLock(directories.root / ".orbit")
+    after = WorkspaceLock(directories.root / ".git" / "orbit")
     assert after.take() is None
     after.close()
     assert in_process.workspace_id == found and served == []
@@ -252,7 +256,7 @@ def test_the_in_process_setup_lets_the_lock_go_and_closes_the_store_when_its_blo
         run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process,
     ):
         raise RuntimeError("broken")
-    after = WorkspaceLock(directories.root / ".orbit")
+    after = WorkspaceLock(directories.root / ".git" / "orbit")
     assert after.take() is None
     after.close()
     assert in_process.store._closed

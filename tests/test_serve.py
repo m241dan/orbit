@@ -95,9 +95,8 @@ ATTACHED = [Welcome, Catalog, Snapshot, Notice, Notice, CommandAccepted]
 
 @pytest.fixture(autouse=True)
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """The workspace served, the current directory, put back afterwards."""
-    path = tmp_path / "project"
-    path.mkdir()
+    """The workspace served, a git repository, the current directory, put back afterwards."""
+    path = init_repo(tmp_path / "project")
     monkeypatch.chdir(path)
     yield path
 
@@ -259,8 +258,9 @@ def closed(websocket: Client) -> tuple[int | None, str | None]:
 
 @pytest.fixture
 def accepting_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have every host serve accepts work outside a git repository, as the tests that add a task
-    to a plain directory, where orbit refuses it, do to have something saved, and run none."""
+    """Have every host serve accepts work before its repository has a proven habitat, as the
+    tests that add a task there, where orbit refuses it, do to have something saved, and run
+    none."""
     monkeypatch.setattr(WorkspaceHost, "_find_work_refusal", lambda self, role: None)
 
 
@@ -339,8 +339,7 @@ def test_serve_welcomes_a_frontend_with_the_token_until_stopped(
 def test_serve_names_paths_with_braces_verbatim(
     monkeypatch: pytest.MonkeyPatch, state: Path, tmp_path: Path
 ) -> None:
-    project = tmp_path / "proj{1}"
-    project.mkdir()
+    project = init_repo(tmp_path / "proj{1}")
     config = tmp_path / "{x}"
     monkeypatch.setenv("ORBIT_CONFIG_DIR", str(config))
     frontend = Frontend(state, config)
@@ -410,10 +409,13 @@ def test_serve_stops_if_it_cant_name_its_url_in_the_workspace_lock_naming_it(
     monkeypatch.setattr(WorkspaceLock, "announce", unwritable)
     result = runner.invoke(app, ["serve", *QUIET, "--add", ".", "--port", "0"])
 
-    lock = project / ".orbit" / "workspace.lock"
+    lock = project / ".git" / "orbit" / "workspace.lock"
     assert result.exit_code == 2
-    assert f"Can't write the workspace lock {lock}: disk full" in result.stderr
-    assert "Traceback" not in result.output
+    # In a repository the MCP host may still be starting as serve stops, and uvicorn logs that
+    # start's cancellation as an error after serve's own line, which says the failure whole.
+    assert result.stderr.split("ERROR:")[0] == (
+        f"Can't write the workspace lock {lock}: disk full\n"
+    )
     assert not list((state / "run").glob("*.json"))
     assert not [t for t in threading.enumerate() if t.name.startswith("orbit-sqlite")]
 
@@ -424,13 +426,13 @@ def test_serve_names_its_url_in_the_workspace_lock_while_it_owns_the_repository(
     owners: list[WorkspaceOwner] = []
 
     def reads_the_lock(websocket: Client) -> list[Event]:
-        owners.append(WorkspaceLock(project / ".orbit").owner())
+        owners.append(WorkspaceLock(project / ".git" / "orbit").owner())
         return []
 
     frontend = Frontend(state, config_dir, reads_the_lock)
     served(frontend, "--port", "0")
     assert owners == [WorkspaceOwner(pid=os.getpid(), url=str(frontend.run_file["url"]))]
-    after = WorkspaceLock(project / ".orbit")
+    after = WorkspaceLock(project / ".git" / "orbit")
     assert after.take() is None
     after.close()
 
@@ -438,7 +440,7 @@ def test_serve_names_its_url_in_the_workspace_lock_while_it_owns_the_repository(
 def test_serve_on_a_repository_another_orbit_owns_is_read_only_naming_it(
     monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, config_dir: Path
 ) -> None:
-    owner = WorkspaceLock(project / ".orbit")
+    owner = WorkspaceLock(project / ".git" / "orbit")
     owner.take()
     try:
         frontend = Frontend(state, config_dir)
@@ -468,7 +470,7 @@ def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_read_only_workspace_taken_over_names_the_servers_url_in_its_lock(
     project: Path, state: Path, config_dir: Path
 ) -> None:
-    owner = WorkspaceLock(project / ".orbit")
+    owner = WorkspaceLock(project / ".git" / "orbit")
     owner.take()
     owners: list[WorkspaceOwner] = []
 
@@ -477,7 +479,7 @@ def test_a_read_only_workspace_taken_over_names_the_servers_url_in_its_lock(
         events = until(websocket, OwnershipOffered)
         say(websocket, "take", TakeOwnership(take=True))
         events += until(websocket, OwnershipTaken)
-        owners.append(WorkspaceLock(project / ".orbit").owner())
+        owners.append(WorkspaceLock(project / ".git" / "orbit").owner())
         return events + adds_a_task(websocket)
 
     frontend = Frontend(state, config_dir, takes_over)
@@ -492,11 +494,11 @@ def test_a_read_only_workspace_recovers_the_parked_events_only_once_taken_over(
     project: Path, state: Path, config_dir: Path
 ) -> None:
     workspace_id = asyncio.run(workspace_id_of(state, project))
-    parked = project / ".orbit" / "fallback" / f"{workspace_id}-s1.jsonl"
+    parked = project / ".git" / "orbit" / "fallback" / f"{workspace_id}-s1.jsonl"
     parked.parent.mkdir(parents=True)
     notice = EventEnvelope(seq=1, session="s1", payload=Notice(message="parked"))
     parked.write_text(f"{encode(notice)}\n")
-    owner = WorkspaceLock(project / ".orbit")
+    owner = WorkspaceLock(project / ".git" / "orbit")
     owner.take()
     left: list[bool] = []
 
@@ -519,11 +521,8 @@ def test_a_read_only_workspace_recovers_the_parked_events_only_once_taken_over(
 
 
 def _workspace_dirs(tmp_path: Path, *names: str) -> list[Path]:
-    """New directories in ``tmp_path`` named ``names``, to serve as workspaces."""
-    paths = [tmp_path / name for name in names]
-    for path in paths:
-        path.mkdir()
-    return paths
+    """New git repositories in ``tmp_path`` named ``names``, to serve as workspaces."""
+    return [init_repo(tmp_path / name) for name in names]
 
 
 def _ready(url: object) -> dict[str, object]:
@@ -569,7 +568,7 @@ def test_a_workspace_another_orbit_owns_is_read_only_and_serve_warns_it_is(
     state: Path, config_dir: Path, tmp_path: Path
 ) -> None:
     first, second = _workspace_dirs(tmp_path, "a", "b")
-    owner = WorkspaceLock(second / ".orbit")
+    owner = WorkspaceLock(second / ".git" / "orbit")
     owner.take()
     readiness: list[dict[str, object]] = []
     frontend = Frontend(state, config_dir)
@@ -1014,7 +1013,7 @@ def _changes(websocket: Client, command_id: str, command: Command) -> list[Event
 
 def _lock_free(root: Path) -> bool:
     """Whether no orbit holds the workspace lock on the repository at ``root``."""
-    lock = WorkspaceLock(root / ".orbit")
+    lock = WorkspaceLock(root / ".git" / "orbit")
     owner = lock.take()
     lock.close()
     return owner is None
@@ -1033,7 +1032,7 @@ def test_a_frontend_adds_and_removes_a_workspace_which_keeps_its_sessions(
 
     def adds_and_removes(websocket: Client) -> list[Event]:
         [added] = _catalogs(_changes(websocket, "add", AddWorkspace(path=str(other))))
-        seen["held"] = WorkspaceLock(other / ".orbit").owner()
+        seen["held"] = WorkspaceLock(other / ".git" / "orbit").owner()
         seen["again"] = _changes(websocket, "again", AddWorkspace(path=str(other)))
         entry = added.workspaces[-1]
         [session] = entry.sessions
@@ -1508,9 +1507,8 @@ def test_serve_refuses_a_port_in_use_naming_it(config_dir: Path) -> None:
 
 @pytest.fixture
 def no_identity(no_git_identity: None, project: Path) -> Path:
-    """The project made a git repository, with git configured with no identity."""
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=project, check=True)
-    subprocess.run(["git", "config", "user.name", "Test"], cwd=project, check=True)
+    """The project, with git configured with a name but no email, so no identity."""
+    subprocess.run(["git", "config", "--unset", "user.email"], cwd=project, check=True)
     return project
 
 
@@ -1554,10 +1552,64 @@ def test_serve_takes_the_identity_from_the_repositorys_config(
     assert f": {no_identity} as its owner." in output
 
 
-@pytest.mark.usefixtures("no_git_identity")
-def test_serve_outside_git_needs_no_identity(project: Path, state: Path, config_dir: Path) -> None:
-    output = served(Frontend(state, config_dir), "--port", "0")
-    assert f": {project} as its owner." in output
+@pytest.fixture
+def plain(tmp_path: Path) -> Path:
+    """A directory outside git, which orbit serves no workspace in."""
+    path = tmp_path / "plain"
+    path.mkdir()
+    return path
+
+
+def word_plain(path: Path) -> str:
+    """Why orbit doesn't serve the directory at ``path``, outside git."""
+    return (
+        f"{path} isn't a git repository, and Orbit runs agents only in git repositories; run git"
+        " init there."
+    )
+
+
+def test_serve_refuses_a_directory_outside_git_leaving_nothing_in_it(
+    plain: Path, state: Path
+) -> None:
+    result = runner.invoke(app, ["serve", *QUIET, "--add", str(plain), "--port", "0"])
+
+    assert result.exit_code == 2
+    assert result.stderr == f"{word_plain(plain)}\n"
+    assert list(plain.iterdir()) == []
+    assert not list((state / "run").glob("*.json"))
+
+
+def test_a_frontend_adding_a_directory_outside_git_is_refused_and_serves_nothing_there(
+    plain: Path, state: Path, config_dir: Path
+) -> None:
+    def adds(websocket: Client) -> list[Event]:
+        return _changes(websocket, "add", AddWorkspace(path=str(plain)))
+
+    frontend = Frontend(state, config_dir, adds)
+    served(frontend, "--port", "0")
+
+    message = f"Can't add {plain}: {word_plain(plain)}"
+    assert frontend.events[-1] == CommandRefused(command_id="add", code="invalid", message=message)
+    assert _catalogs(frontend.events[len(ATTACHED) :]) == []
+    assert list(plain.iterdir()) == []
+    with database(state) as connection:
+        rows = connection.execute("SELECT path FROM workspaces").fetchall()
+    assert rows == [(str(Path.cwd()),)]
+
+
+def test_a_workspace_flagged_before_thats_outside_git_now_is_skipped_saying_how_to_drop_it(
+    state: Path, config_dir: Path, tmp_path: Path
+) -> None:
+    [was] = _workspace_dirs(tmp_path, "was")
+    served(Frontend(state, config_dir), "--port", "0", added=(str(was),))
+    shutil.rmtree(was / ".git")
+
+    output = served(Frontend(state, config_dir, greet=welcomed), "--port", "0", added=())
+
+    assert (
+        f"Warning: The workspace {was} isn't served: {word_plain(was)} Or run orbit db forget"
+        f" {was} to drop its records."
+    ) in output
 
 
 def test_serve_refuses_an_invalid_server_setting(config_dir: Path) -> None:

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Where tasks run
-description: The coder's checkout of the workspace's mirror that agents work in apart from your checkout, the base it catches up with, the setup command that readies it, and the refusal of all work outside a git repository.
+description: The coder's checkout of the workspace's mirror that agents work in apart from your checkout, the base it catches up with, the setup command that readies it, and the refusal of a workspace outside a git repository.
 covers:
   - src/orbit/agent/external/git_tree.py
   - src/orbit/agent/external/checkout_tree.py
@@ -78,10 +78,18 @@ with the new command from the next task on (see
 
 ## Outside a git repository
 
-A plain directory can still be opened and browsed, but every agent and check there is refused
-with `Orbit runs agents only in git repositories; run git init here.`, as habitats work from a
-mirror of a repository; there's no `--worktree` flag any more. The refusal is made where a
-run's place is made (`place_for` and `enter_snapshot_place` in
+Orbit serves no workspace outside a git repository, as habitats work from a mirror of one:
+adding a plain directory is refused with
+`<path> isn't a git repository, and Orbit runs agents only in git repositories; run git init there.`,
+by `orbit serve --add`, a frontend's `AddWorkspace` and an orbit run in-process alike, before
+anything is written there (see
+[Served workspaces](../workspaces/served-workspaces.md#adding-and-removing)); there's no
+`--worktree` flag any more. A workspace an earlier server served that is no repository now, its
+`.git` gone, is skipped with a warning as the server starts.
+
+Behind that, a host built without a tree, as only tests build one, still refuses every agent
+and check with `Orbit runs agents only in git repositories; run git init here.` The refusal is
+made where a run's place is made (`place_for` and `enter_snapshot_place` in
 `orbit.agent.application.role_workspace`), so it holds for every turn, a task's, a review's and
 the planner's own, those orbit starts itself included: one that carries on the planner's work,
 delivers a consultation's answer or takes a pair's text ends the same way, in an error with

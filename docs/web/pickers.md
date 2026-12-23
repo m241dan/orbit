@@ -117,7 +117,10 @@ browser does. Accepted, the explorer closes: a workspace added by its path opens
 soon as a `Catalog` lists it, the deepest workspace holding the path being the one added; a clone
 goes on in the picker, in its row. A refusal (`invalid`, `unknown`, a path outside the server's
 `browse_root`) shows why under the listing for an add from it, or in place of the field's hint for
-what was typed, and the explorer stays open.
+what was typed, and the explorer stays open. Every directory's row has its `Add` button, those
+not marked `⎇` too: adding one outside a git repository is refused by the server, with `Can't
+add <path>: <path> isn't a git repository, and Orbit runs agents only in git repositories; run
+git init there.`, shown the same way.
 
 A clone's row says `Cloning <name>… 42%`, or git's phase while it gives no percentage, as each
 `WorkspaceCloning` reports it, the URL standing in for a missing name; the row goes once the clone

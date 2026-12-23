@@ -12,6 +12,7 @@ from orbit.agent.domain.workspaces import (
     check_directory,
     check_removable,
     served_workspace,
+    word_not_repository,
 )
 from orbit.protocol import BUSY, INVALID, PLANNER, UNKNOWN, WRONG_SESSION
 
@@ -104,6 +105,13 @@ def test_a_file_is_invalid() -> None:
         check_directory("/src/c", PathKind.FILE)
 
     assert refusal(error) == (INVALID, "Can't add /src/c: it isn't a directory.")
+
+
+def test_a_directory_outside_git_is_worded_as_no_repository_with_what_to_run() -> None:
+    assert word_not_repository("/src/c") == (
+        "/src/c isn't a git repository, and Orbit runs agents only in git repositories; run git"
+        " init there."
+    )
 
 
 def test_nothing_in_progress_leaves_a_workspace_idle_for_switching_and_removal() -> None:

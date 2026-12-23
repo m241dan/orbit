@@ -130,7 +130,10 @@ lanes, seats, halt, trigger engine, work commands and tracing are built from
 host gives every one. Its `Agents` always have what reads the planner's role and
 the checks again, lists files, scans a turn's
 container, proxies MCP servers and fetches pages; only what a plain directory lacks (the
-tree, the mounts, the gateway and the turn containers) is optional there.
+tree, the mounts, the gateway and the turn containers) is optional there, for the hosts tests
+build without them: Entry builds a host only for a git repository, as `open_workspace` in
+`orbit.agent.external.served_workspaces` refuses any other directory with `NotARepository`, a
+`WorkspaceUnavailable`, before it takes the workspace's lock.
 `SessionActivity`, `SessionSnapshots` and `CatalogEntries` (in `host_views`) assemble what
 the frontends see of it: what's in progress in its open session, the session's snapshot and
 the workspace's entry in the catalog. `Tasks` (in

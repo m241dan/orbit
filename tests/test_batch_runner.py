@@ -22,7 +22,7 @@ from orbit.agent.domain.batches import (
     word_outcome,
 )
 from orbit.agent.domain.sessions import SessionRecord
-from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.domain.workspaces import PathKind, word_not_repository
 from orbit.protocol import (
     PLANNER,
     ActivateSession,
@@ -444,6 +444,24 @@ async def test_a_failed_clone_a_missing_path_and_a_plain_directory_fail_and_the_
         ("failed", NOT_REPOSITORY),
     ]
     assert batch.repos[2].added
+
+
+async def test_a_plain_directory_the_source_refuses_to_serve_fails_with_the_refusal() -> None:
+    source = AgentSource()
+    source.unavailable = word_not_repository("/src/plain")
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/plain"))
+
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    [repo] = batch.repos
+    assert (repo.state, repo.added, repo.workspace_id) == ("failed", False, None)
+    assert repo.reason == (
+        "Can't add /src/plain: /src/plain isn't a git repository, and Orbit runs agents only in"
+        " git repositories; run git init there."
+    )
 
 
 async def test_a_repository_cloned_is_added_and_runs() -> None:

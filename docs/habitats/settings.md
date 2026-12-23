@@ -34,9 +34,9 @@ fetch_blocked = []   # hosts fetch_page refuses, with every host under them
 Habitats are always on: there's no host mode. A git workspace's coder works in a checkout of the
 workspace's mirror (see [Mirrors and checkouts](mirrors.md) and
 [Where tasks run](../tasks/worktree.md)), and every agent turn and check runs in a container
-through the runner. A plain directory, not a git repository, can still be opened and browsed, but
-every agent and check there is refused with `Orbit runs agents only in git repositories; run git
-init here.`, as habitats work from a mirror of a repository.
+through the runner. A plain directory, not a git repository, isn't served at all: adding it is
+refused, as habitats work from a mirror of a repository (see
+[Where tasks run](../tasks/worktree.md#outside-a-git-repository)).
 
 Every command that starts a backend reads these settings as it starts: `orbit serve`, and
 `orbit-tui chat` and `orbit overview` when they run their backend in-process. Each first asks the

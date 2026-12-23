@@ -58,7 +58,11 @@ from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
-from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
+from orbit.agent.application.workspace_source import (
+    NotARepository,
+    WorkspaceSource,
+    WorkspaceUnavailable,
+)
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.batch_file import (
     PathFacts,
@@ -325,6 +329,7 @@ __all__ = [
     "McpProxying",
     "NamesHeld",
     "NoCertificates",
+    "NotARepository",
     "OpenedStore",
     "OpenedWorkspace",
     "Opening",

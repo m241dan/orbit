@@ -75,6 +75,15 @@ def check_directory(path: str, kind: PathKind) -> None:
         raise Refused(INVALID, f"Can't add {path}: it isn't a directory.")
 
 
+def word_not_repository(path: str) -> str:
+    """Why the directory at ``path`` can't be served as a workspace: it isn't a git repository,
+    which agents and checks work from a mirror of."""
+    return (
+        f"{path} isn't a git repository, and Orbit runs agents only in git repositories; run git"
+        " init there."
+    )
+
+
 def check_removable(workspace: str, activity: Activity, viewed: Sequence[str]) -> None:
     """Refuse removing the workspace ``workspace`` as ``busy`` while its open session runs what
     ``activity`` says, or other connections view the sessions ``viewed``, naming them."""
