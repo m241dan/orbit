@@ -16,6 +16,7 @@ from orbit.agent.domain.batches import (
     is_depth_lost,
     list_added,
     mark_depth_changed,
+    mark_work_changed,
     pick_carried,
     pick_lost,
     pick_noted,
@@ -334,3 +335,30 @@ def test_the_last_stage_ended_done_while_stopped_makes_the_repository_done() -> 
     last = served("/code/one").model_copy(update={"stage": 1})
     moved = end_repo(batch(last, state="stopped"), "/code/one", AUTO_DONE, 2)
     assert moved.repos[0].state == "done"
+
+
+def stuck_for(reason: str) -> RepoProgress:
+    return served("/code/one", "stuck").model_copy(update={"reason": reason})
+
+
+def test_a_stopped_goals_repository_runs_while_work_does_and_is_stuck_again_after() -> None:
+    stuck = stuck_for("a phase landed nothing")
+    running = mark_work_changed(stuck, busy=True)
+    assert running.state == "running"
+    assert mark_work_changed(running, busy=False) == stuck
+
+
+@pytest.mark.parametrize("reason", [DEPTH_CHANGED, WORKSPACE_REMOVED, SWITCHED])
+def test_a_repository_that_lost_its_batch_session_stays_stuck_as_work_runs(reason: str) -> None:
+    assert mark_work_changed(stuck_for(reason), busy=True) == stuck_for(reason)
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_a_running_repository_stays_as_it_is_as_work_starts_and_ends(busy: bool) -> None:
+    running = served("/code/one", "running")
+    assert mark_work_changed(running, busy=busy) == running
+
+
+def test_a_waiting_repository_keeps_waiting_as_work_starts() -> None:
+    waiting = served("/code/one", "waiting").model_copy(update={"reason": "the session is busy"})
+    assert mark_work_changed(waiting, busy=True) == waiting

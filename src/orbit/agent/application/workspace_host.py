@@ -932,6 +932,7 @@ class WorkspaceHost:
             self._lanes.work,
             self._outages,
             self._waits,
+            lambda: self._autopilot.note_run(),
         )
         turns = WorkTurns(parts)
         self._waits.resume = turns.resume_habitat

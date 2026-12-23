@@ -109,8 +109,9 @@ def test_a_wait_asked_with_no_slice_reruns_once_one_is_proven() -> None:
     assert resume_wait(wait, record("proven", "sha256:slice-1")) is not None
 
 
-def test_a_habitat_proven_again_after_a_second_ask_reruns_the_task_on_the_same_slice() -> None:
-    wait = replace(WAIT, asks=2, proven_at=ASKED_AT)
+@pytest.mark.parametrize("asks", [1, 2])
+def test_a_habitat_proven_again_after_an_ask_reruns_the_task_on_the_same_slice(asks: int) -> None:
+    wait = replace(WAIT, asks=asks, proven_at=ASKED_AT)
     rebuilt = record("proven", "sha256:slice-1", proven_at=REBUILT_AT)
     assert resume_wait(wait, rebuilt) == replace(wait, state="rerunning")
 
@@ -124,10 +125,6 @@ def test_a_habitat_first_proven_after_a_second_ask_reruns_the_task() -> None:
     ("wait", "seen"),
     [
         (WAIT, record("proven", "sha256:slice-1")),
-        (
-            replace(WAIT, proven_at=ASKED_AT),
-            record("proven", "sha256:slice-1", proven_at=REBUILT_AT),
-        ),
         (
             replace(WAIT, asks=2, proven_at=ASKED_AT),
             record("proven", "sha256:slice-1", proven_at=ASKED_AT),
@@ -143,7 +140,6 @@ def test_a_habitat_first_proven_after_a_second_ask_reruns_the_task() -> None:
     ],
     ids=[
         "same-slice",
-        "first-ask-reproven-same-slice",
         "second-ask-same-proof",
         "second-ask-never-proven",
         "second-ask-not-proven",

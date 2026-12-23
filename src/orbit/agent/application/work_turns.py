@@ -60,6 +60,7 @@ class WorkParts:
     name: BusyLane
     outages: Outages
     waits: HabitatWaits
+    note_run: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -255,6 +256,7 @@ class WorkTurns:
         return self._agents.runtime(role) == self._paused.runtime
 
     async def _run(self, work: WorkLane, cause: Span) -> None:
+        self._parts.note_run()
         with use_span(cause):
             end = await work.run(self._on_paused_runtime)
         if end not in ("limited", "api_unavailable"):

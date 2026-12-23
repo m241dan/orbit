@@ -26,6 +26,8 @@ from orbit.protocol import Notice, RunningAgent, VerificationChanged
 
 AGENT_PREFIX = "set-"
 
+KEPT_PREFIX = "kept-"
+
 
 def set_agent(name: str) -> str:
     return f"{AGENT_PREFIX}{name}"
@@ -165,21 +167,22 @@ class SetRun:
     async def _verify_base(self) -> tuple[str, Failure | Killed | None]:
         tree = self._site.tree
         commit = await tree.base_commit()
-        checkout = self._site.images.make_checkout(self._image, commit, self.agent_id)
+        images = self._site.images
+        self._image = await images.add_kept_directory(self._image, f"{KEPT_PREFIX}{self._set.name}")
+        checkout = images.make_checkout(self._image, commit, self.agent_id)
         async with checkout as root:
             return commit, await self._check_run.verify(root, tree.setup)
 
     def _new_run(self, check_set: CheckSet) -> CheckRun:
         images = self._site.images
-        image = self._image
         run_step = self._site.run_step
         env = images.make_run_env()
 
         def run_checks() -> RunStep:
-            return self._tracing.steps(images.make_runner(run_step, image, env=env))
+            return self._tracing.steps(images.make_runner(run_step, self._image, env=env))
 
         def set_up() -> RunStep:
-            return self._tracing.steps(images.make_runner(run_step, image, "writable", env))
+            return self._tracing.steps(images.make_runner(run_step, self._image, "writable", env))
 
         site = CheckRunSite(run_checks, self._site.publish, self._site.seat, set_up)
         return CheckRun(self.agent_id, check_set.steps, site, self._show)

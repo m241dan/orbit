@@ -20,6 +20,7 @@ from orbit.agent.domain.config_update import (
     update_text,
 )
 from orbit.agent.domain.layers import PACKAGE, Layer
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.path_globs import matches_path
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
 from orbit.agent.domain.skills import SkillMapping
@@ -1198,15 +1199,9 @@ WEB_PATHS = ("web/**", "schema/**")
 ORBITS_BENCHMARKS = (
     "Benchmarks",
     (
-        "uv",
-        "run",
-        "pytest",
-        "benchmarks",
-        "-n",
-        "0",
-        "--benchmark-only",
-        "--benchmark-compare",
-        "--benchmark-compare-fail=mean:10%",
+        "sh",
+        "tools/benchmarks.sh",
+        KEPT_TARGET,
     ),
     "bench",
 )

@@ -87,9 +87,11 @@ uv run pytest benchmarks -n 0 --benchmark-only
 saving a board of a few hundred tasks after each of a run of changes, of one task, a task added at
 the front and one taken off near it, and prints each kind's median and slowest save.
 
-`.orbit/config.toml` runs them as the `bench` set every 10 landings, failing when one's mean is more
-than 10% slower than the baseline this machine saved with `--benchmark-autosave`, and passing when
-it has none.
+`.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
+its first run saves the baseline and passes, and each later run fails when a mean is more than 10%
+slower than it. The baseline stays as it is, so a slowdown spread over many changes shows too;
+after a slowdown you accept, delete its `benchmarks.json` and the next run saves another. Run
+without a directory, `sh tools/benchmarks.sh` keeps a baseline of your own in `.benchmarks/`.
 
 The web app in `web/` has its own toolchain and checks (see
 [The web app's code](web-frontend.md)); install its packages with `npm --prefix web ci`.

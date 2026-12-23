@@ -1035,6 +1035,29 @@ async def test_make_workroom_refuses_a_name_that_isnt_one_segment(
         await checkouts_of(repo, tmp_path / "state").make_workroom("ws1", "../x")
 
 
+async def test_a_kept_directory_keeps_its_files_between_calls(repo: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+
+    path = Path(await checkouts.keep_directory("ws1", "kept-bench"))
+    (path / "baseline.json").write_text("{}")
+
+    assert path == state / "checkouts" / "ws1" / "kept-bench"
+    assert Path(await checkouts.keep_directory("ws1", "kept-bench")) == path
+    assert (path / "baseline.json").read_text() == "{}"
+
+
+async def test_a_kept_directory_that_cant_be_made_raises_tree_failed(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "checkouts").write_text("in the way")
+
+    with pytest.raises(TreeFailed, match=r"Couldn't make .*kept-bench: "):
+        await checkouts_of(repo, state).keep_directory("ws1", "kept-bench")
+
+
 async def test_a_checkouts_changes_are_those_since_the_base_committed_or_not(
     repo: Path, tmp_path: Path
 ) -> None:

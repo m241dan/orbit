@@ -335,12 +335,15 @@ async def test_the_habitat_proven_with_the_same_slice_keeps_the_run_paused() -> 
     await rig.session.close()
 
 
-async def test_a_rebuild_proving_the_same_slice_after_a_first_ask_keeps_the_run_paused() -> None:
-    rig = await paused_rig()
+async def test_the_owners_rebuild_after_a_first_ask_reruns_the_task_on_the_same_slice() -> None:
+    rig = await paused_rig(completes, completes)
 
     await rig.rebuild()
+    await eventually(lambda: rig.status("2") == "completed")
 
-    assert turns_of(rig.session).paused == HabitatPaused(NEEDS)
+    assert rig.record.slice_digest == SLICE_ID
+    assert rig.status("1") == "completed"
+    assert turns_of(rig.session).paused is None
     await rig.session.close()
 
 

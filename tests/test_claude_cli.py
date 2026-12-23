@@ -308,7 +308,11 @@ def make_runner(
     scenario_path.write_text(json.dumps(scenario))
     command = (sys.executable, str(FAKE_CLAUDE), str(scenario_path))
     runner = ClaudeCliRunner(
-        command=command, endpoint=endpoint, protocol="grpc", spawner=HereSpawner()
+        command=command,
+        endpoint=endpoint,
+        protocol="grpc",
+        spawner=HereSpawner(),
+        reconnect_waits=(0, 0),
     )
     return runner, scenario_path
 
@@ -1091,6 +1095,25 @@ async def test_an_agent_that_cannot_reach_orbit_fails_fast(
     with pytest.raises(RuntimeError, match="orbit's MCP server") as raised:
         await asyncio.wait_for(run_agent(runner), 5)
     assert str(status) in str(raised.value)
+
+
+async def test_an_agent_that_cannot_reach_orbit_at_first_is_started_again(tmp_path: Path) -> None:
+    unreached = {"stdout": lines(init("failed")), "hang": True}
+    reached = {"stdout": lines(init("connected"), TEXT, RESULT)}
+    runner, scenario = make_runner(tmp_path, runs=[unreached, reached])
+    events = await asyncio.wait_for(run_agent(runner), 5)
+    assert len(calls(scenario)) == 2
+    assert [event.type for event in events].count("turn_started") == 1
+    assert events[-1] == TurnFinished(turn_id="agent-3", reason="completed", agent_id="agent-3")
+
+
+async def test_an_agent_that_never_reaches_orbit_is_started_once_for_each_wait_and_once_more(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("failed")), hang=True)
+    with pytest.raises(RuntimeError, match="orbit's MCP server"):
+        await asyncio.wait_for(run_agent(runner), 5)
+    assert len(calls(scenario)) == 3
 
 
 async def test_a_pending_connection_is_not_a_failure(tmp_path: Path) -> None:

@@ -129,6 +129,14 @@ class GitCheckouts:
             await _build_empty(target)
         return str(target)
 
+    async def keep_directory(self, workspace_id: str, name: str) -> str:
+        target = self._build_path(workspace_id, name)
+        try:
+            await asyncio.to_thread(target.mkdir, parents=True, exist_ok=True)
+        except OSError as error:
+            raise TreeFailed(f"Couldn't make {target}: {error}") from error
+        return str(target)
+
     async def collect(self, path: str, message: str) -> str | None:
         """Commit everything in the checkout at ``path`` and fetch the commit into the mirror;
         returns it, or ``None`` when there was nothing to commit. Run it only once nothing else

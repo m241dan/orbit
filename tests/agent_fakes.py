@@ -1455,6 +1455,7 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
         "name": WORK_LANE,
         "outages": Outages(),
         "waits": waits_for(),
+        "note_run": ignore_change,
     }
     return WorkParts(work, tasks=tasks, desk=desk, **{**made, **given})
 

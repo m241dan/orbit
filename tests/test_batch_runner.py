@@ -25,8 +25,10 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
+    AutoEnded,
     BatchChanged,
     BatchFinished,
+    BusyChanged,
     CommandAccepted,
     DeleteBatch,
     Event,
@@ -829,6 +831,27 @@ async def test_a_store_failing_as_a_batch_session_leaves_auto_makes_it_stuck_onc
     await running.close()
 
     assert (batch.repos[0].state, batch.repos[0].reason) == ("stuck", DEPTH_CHANGED)
+
+
+async def test_a_stuck_repository_shows_running_while_its_session_works() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    outbox = running.host("one").outbox
+    await outbox.put(AutoEnded(outcome="nothing_landed", phases=1, summary=""))
+    stuck = await running.until(lambda batch: batch.state == "finished")
+
+    await outbox.put(BusyChanged(busy=True))
+    working = await running.until(lambda batch: batch.repos[0].state == "running")
+    await outbox.put(BusyChanged(busy=False))
+    ended = await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await running.close()
+
+    assert working.state == "running"
+    assert ended == stuck
 
 
 async def test_a_store_failing_as_the_runner_starts_carries_the_batches_on_once_saves_work(

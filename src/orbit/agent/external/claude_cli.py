@@ -111,6 +111,7 @@ MISSING_HINT = describe_missing_executable(DESCRIPTION)
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
 SILENT_CALL_TIMEOUT = timedelta(minutes=30)
 MILLISECOND = timedelta(milliseconds=1)
+RECONNECT_WAITS = (5.0, 20.0)
 LIVE_MCP_STATUSES = ("connected", "pending")
 
 
@@ -230,11 +231,15 @@ def describe_agent_resource(launch: AgentLaunch) -> dict[str, str]:
     }
 
 
+class OrbitUnreached(RuntimeError):
+    """Raised when the agent started without reaching orbit's MCP server, before any work."""
+
+
 def check_orbit_connected(message: dict[str, Any]) -> None:
     servers = {server["name"]: server["status"] for server in message.get("mcp_servers", [])}
     status = servers.get("orbit")
     if status not in LIVE_MCP_STATUSES:
-        raise RuntimeError(f"The agent couldn't reach orbit's MCP server (status: {status}).")
+        raise OrbitUnreached(f"The agent couldn't reach orbit's MCP server (status: {status}).")
 
 
 def is_unstarted_result(message: dict[str, Any]) -> bool:
@@ -368,10 +373,12 @@ class ClaudeCliRunner(Conversations):
         endpoint: str | None = None,
         protocol: str = "http/protobuf",
         spawner: Spawner,
+        reconnect_waits: tuple[float, ...] = RECONNECT_WAITS,
     ) -> None:
         super().__init__()
         self._command = tuple(command)
         self._spawner = spawner
+        self._reconnect_waits = reconnect_waits
         self._endpoint = endpoint
         self._protocol = protocol
 
@@ -420,7 +427,9 @@ class ClaudeCliRunner(Conversations):
             place=launch.place,
             process_tag=launch.process_tag,
         )
-        return _Turn(self._spawner, command, launch.prompt, launch.agent.id)
+        turn = _Turn(self._spawner, command, launch.prompt, launch.agent.id)
+        turn.reconnect_waits = self._reconnect_waits
+        return turn
 
     def env(self, launch: AgentLaunch) -> dict[str, str]:
         telemetry = agent_telemetry_env(
@@ -441,6 +450,7 @@ class _Turn:
         self._command = command
         self._prompt = prompt
         self._agent_id = agent_id
+        self.reconnect_waits: tuple[float, ...] = ()
         self.session_id: str | None = None
 
     async def run(self, turn_id: str) -> AsyncIterator[Event]:
@@ -449,6 +459,19 @@ class _Turn:
 
     async def _run(self, turn_id: str) -> AsyncIterator[Event]:
         yield TurnStarted(turn_id=turn_id)
+        waits = iter(self.reconnect_waits)
+        while True:
+            try:
+                async for event in self._launch(turn_id):
+                    yield event
+                return
+            except OrbitUnreached:
+                wait = next(waits, None)
+                if wait is None:
+                    raise
+                await asyncio.sleep(wait)
+
+    async def _launch(self, turn_id: str) -> AsyncIterator[Event]:
         async with contextlib.AsyncExitStack() as stack:
             process = await started(stack, self._spawner, self._command, asyncio.subprocess.PIPE)
             converse = partial(self._converse, turn_id, _stdin(process))

@@ -256,8 +256,11 @@ sees all it has to fix at once:
 
 Three more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
 
-- Benchmarks runs the hot paths' benchmarks in `benchmarks/`, in the `bench` check set, which the
-  `bench` trigger runs every 10 commits.
+- Benchmarks, `sh tools/benchmarks.sh /work/.orbit-kept`, runs the hot paths' benchmarks in
+  `benchmarks/`, in the `bench` check set, which the `bench` trigger runs every 10 commits. The
+  first run saves its timings as the baseline in the directory
+  [kept for the set](check-sets.md#a-sets-run) and passes; each later one fails on a mean more than
+  10% slower than it.
 - Web benchmarks, `npm --prefix web run bench`, runs Vitest's benchmarks in `web/bench/`, in the
   `bench` check set too: a live event across the whole app and the conversation's timeline
   derivations, the conversation alone over 5,000 entries, building the task list's rows over 1,800

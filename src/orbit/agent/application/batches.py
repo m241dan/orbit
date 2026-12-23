@@ -37,6 +37,7 @@ from orbit.agent.domain.batches import (
     is_depth_lost,
     is_relaunched,
     is_waiting,
+    is_work_change,
     list_added,
     list_known_paths,
     mark_cloning,
@@ -45,6 +46,7 @@ from orbit.agent.domain.batches import (
     mark_running,
     mark_served,
     mark_stuck,
+    mark_work_changed,
     move_repo,
     pick_carried,
     pick_ended,
@@ -241,6 +243,13 @@ class _DepthLost:
 
 
 @dataclass(frozen=True)
+class _WorkChanged:
+    workspace_id: str
+    session: str
+    busy: bool
+
+
+@dataclass(frozen=True)
 class _Check:
     pass
 
@@ -250,7 +259,7 @@ class _Wake:
     pass
 
 
-type _Owed = _Ended | _Ready | _DepthLost | _Check | HubHeard
+type _Owed = _Ended | _Ready | _DepthLost | _WorkChanged | _Check | HubHeard
 
 type _Heard = _Owed | _Wake
 
@@ -492,6 +501,8 @@ class BatchRunner:
             await self._note_ending(heard)
         elif isinstance(heard, _DepthLost):
             await self._mark_depth_changed(heard)
+        elif isinstance(heard, _WorkChanged):
+            await self._mark_work_changed(heard)
         elif isinstance(heard, _Ready):
             self._hub.free(heard.workspace_id)
             await self._retry(heard.workspace_id)
@@ -506,6 +517,11 @@ class BatchRunner:
             if progress is not None and progress.state == "running":
                 self._end_span(key, "stuck")
                 await self._move(key, mark_depth_changed)
+
+    async def _mark_work_changed(self, heard: _WorkChanged) -> None:
+        batches = await self._batches.list_batches()
+        for key in pick_ended(batches, self._sessions, heard.workspace_id, heard.session):
+            await self._move(key, partial(mark_work_changed, busy=heard.busy))
 
     async def _check_lost(self) -> None:
         batches = await self._batches.list_batches()
@@ -784,8 +800,10 @@ class BatchRunner:
 
 def _note_owed(owed: tuple[_Owed, ...], heard: _Heard) -> tuple[_Owed, ...]:
     """The things heard and owed once ``heard`` is heard after ``owed``; a wake isn't kept, nor
-    something owed already that is handled alike each time, but an auto ending always is."""
-    if isinstance(heard, _Wake) or (heard in owed and not isinstance(heard, _Ended)):
+    something owed already that is handled alike each time, but an auto ending and work starting
+    or ending always are."""
+    in_order = isinstance(heard, _Ended | _WorkChanged)
+    if isinstance(heard, _Wake) or (heard in owed and not in_order):
         return owed
     return (*owed, heard)
 
@@ -804,6 +822,8 @@ def _hear_of(workspace_id: str, envelope: EventEnvelope) -> _Heard | None:
 def _hear_in_session(workspace_id: str, session: str, event: Event) -> _Heard | None:
     if isinstance(event, AutoEnded):
         return _Ended(workspace_id, session, event)
+    if is_work_change(event):
+        return _WorkChanged(workspace_id, session, event.busy)
     return _DepthLost(workspace_id, session) if is_depth_lost(event) else None
 
 

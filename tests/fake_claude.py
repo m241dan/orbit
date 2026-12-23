@@ -1,8 +1,8 @@
 """Stand-in for the ``claude`` CLI, run as ``python fake_claude.py SCENARIO.json [claude args...]``,
 the scenario being ``{"stdout": [str, ...], "stderr": str, "exit": int, "hang": bool, "spawn": bool,
-"exit_at_once": bool}``. Unless ``exit_at_once``, each run appends its argv, stdin, pid, recorded
-environment, process tags and cwd to ``SCENARIO.json.calls``, with a sleeping ``child``'s pid when
-``spawn``."""
+"exit_at_once": bool}``, or ``{"runs": [...]}``, a scenario for each run in turn. Unless
+``exit_at_once``, each run appends its argv, stdin, pid, recorded environment, process tags and cwd
+to ``SCENARIO.json.calls``, with a sleeping ``child``'s pid when ``spawn``."""
 
 import json
 import os
@@ -59,6 +59,10 @@ def write_raw(stream: TextIO, text: str) -> None:
 def main() -> int:
     scenario_path = Path(sys.argv[1])
     scenario = json.loads(scenario_path.read_text())
+    if "runs" in scenario:
+        calls = Path(f"{scenario_path}.calls")
+        done = len(calls.read_text().splitlines()) if calls.exists() else 0
+        scenario = scenario["runs"][done]
     if scenario.get("exit_at_once"):
         write_raw(sys.stderr, scenario.get("stderr", ""))
         return int(scenario.get("exit", 0))

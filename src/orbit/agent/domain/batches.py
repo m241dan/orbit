@@ -1,7 +1,7 @@
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from string import Formatter
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
 from orbit.agent.domain.refusals import Refused
@@ -16,10 +16,12 @@ from orbit.protocol import (
     PLANNER,
     STILL_TO_RUN_STATUSES,
     UNKNOWN,
+    WORK_LANE,
     ActivateSession,
     AutoEnded,
     AutoOutcome,
     BatchFinished,
+    BusyChanged,
     CommandAccepted,
     CommandRefused,
     Event,
@@ -651,6 +653,20 @@ def mark_depth_changed(progress: RepoProgress) -> RepoProgress:
     if progress.state != "running":
         return progress
     return mark_stuck(progress, DEPTH_CHANGED)
+
+
+def is_work_change(event: Event) -> TypeGuard[BusyChanged]:
+    return isinstance(event, BusyChanged) and event.lane == WORK_LANE
+
+
+def mark_work_changed(progress: RepoProgress, *, busy: bool) -> RepoProgress:
+    """The repository as its session's work starts or ends: one stuck as auto stopped runs while
+    work does, keeping its reason to be stuck for again."""
+    if progress.reason in ("", DEPTH_CHANGED, WORKSPACE_REMOVED, SWITCHED):
+        return progress
+    if progress.state not in ("running", "stuck"):
+        return progress
+    return progress.model_copy(update={"state": "running" if busy else "stuck"})
 
 
 def pick_lost(

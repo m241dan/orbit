@@ -191,7 +191,7 @@ def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
 
 def _is_renewed(wait: HabitatWait, record: HabitatRecord) -> bool:
     new_slice = record.slice_digest is not None and record.slice_digest != wait.digest
-    reproven = wait.asks > 1 and record.proven_at is not None and record.proven_at != wait.proven_at
+    reproven = record.proven_at is not None and record.proven_at != wait.proven_at
     return new_slice or reproven
 
 

@@ -16,6 +16,8 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -54,9 +56,10 @@ FAST = CheckSet("fast", (VerificationStep("Smoke", ("smoke",), "fast"),))
 CHECKOUT = "/state/checkouts/ws/set-slow"
 
 
-def images_making(checkouts: FakeCheckouts) -> StepImages:
+def images_making(checkouts: FakeCheckouts, runtime: LocalRuntime | None = None) -> StepImages:
     record = prove_habitat("ws", None, ("Dockerfile",))
-    site = ContainerSite(RunSite(LocalRuntime()), "ws", LOCAL_MIRROR, lambda: record, checkouts)
+    run = RunSite(runtime or LocalRuntime())
+    site = ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, checkouts)
     return StepImages(site)
 
 
@@ -165,6 +168,20 @@ async def test_a_run_shows_its_steps_under_its_name_in_a_set_up_checkout_of_the_
         AgentExited(agent_id="set-slow", reason="finished"),
     ]
     assert runs.runs.failures == {}
+
+
+async def test_every_step_of_a_set_gets_the_directory_kept_for_the_set() -> None:
+    runtime = LocalRuntime()
+
+    class Watched(Runs):
+        images = images_making(FakeCheckouts(), runtime)
+
+    runs = Watched(Steps(True, True))
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    kept = BindMount("/state/checkouts/ws/kept-slow", KEPT_TARGET, "writable")
+    assert [kept in spec.binds for _, spec in runtime.started] == [True, True]
 
 
 async def test_a_failing_reporting_set_adds_its_notice_and_keeps_its_failure() -> None:

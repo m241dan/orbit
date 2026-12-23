@@ -12,6 +12,8 @@ UPLOADS_TARGET = "/work/.orbit-uploads"
 
 CONTRACT_TARGET = "/work/.orbit-contract"
 
+KEPT_TARGET = "/work/.orbit-kept"
+
 NO_CHECKOUT_WORKDIR = "/work"
 
 CODER = "coder"

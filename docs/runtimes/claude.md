@@ -23,7 +23,10 @@ so a planner on it reads what a message carries as it's stored (see
 [Uploads](../planning/uploads.md)).
 
 The agent's token reaches the CLI in `ORBIT_AGENT_TOKEN`, which the MCP config references (see
-[How agents reach orbit](reaching-orbit.md)). Orbit's entry in `--mcp-config` carries `"timeout": 1800000`, and the
+[How agents reach orbit](reaching-orbit.md)). An agent that starts without reaching orbit's MCP
+server, which it says before any work, is started again after 5 seconds and then after 20
+(`RECONNECT_WAITS`), as while orbit itself is just starting; only then does its turn fail with
+`The agent couldn't reach orbit's MCP server`. Orbit's entry in `--mcp-config` carries `"timeout": 1800000`, and the
 environment `MCP_TOOL_TIMEOUT=1800000`, both from one 30-minute `SILENT_CALL_TIMEOUT`, so a held call such
 as `complete_task` waiting for verification or `run_check` on a long suite can last that long:
 without the entry's timeout, Claude Code aborts an MCP call that sends nothing for five minutes,

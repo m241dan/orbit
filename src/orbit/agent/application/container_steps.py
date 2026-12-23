@@ -15,14 +15,16 @@ from orbit.agent.application.ports import (
     StepRunner,
 )
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.domain.containers import ContainerSpec, MountMode, TestAccess
+from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode, TestAccess
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.step_images import (
     DigestSteps,
     StepImage,
     StepsRefused,
+    add_step_binds,
     build_step_spec,
     choose_step_image,
 )
@@ -140,6 +142,15 @@ class StepImages:
                 return _run_from_digest(self._site, image, mode, run_env, run_step)
             case unexpected:
                 assert_never(unexpected)
+
+    async def add_kept_directory(self, image: StepImage, name: str) -> StepImage:
+        """``image`` with the workspace's directory ``name``, whose files outlast the run, bound
+        writable at ``KEPT_TARGET``; as it is for steps refused."""
+        if not isinstance(image, DigestSteps):
+            return image
+        assert self._site is not None
+        kept = await self._site.checkouts.keep_directory(self._site.workspace_id, name)
+        return add_step_binds(image, (BindMount(kept, KEPT_TARGET, "writable"),))
 
     def make_checkout(
         self, image: StepImage, commit: str, name: str

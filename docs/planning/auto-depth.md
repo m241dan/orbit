@@ -220,9 +220,11 @@ disarms the wake-up, and as it's switched away from or orbit quits, once the wor
 at any other depth there's no goal, and nothing is saved for it. So a goal that ended as the
 session went idle reopens ended, and doesn't end again.
 
-Reopening the session starts nothing, as with runs: the wake-up, or the end of a goal marked
-done, is held until the session runs again, by `ctrl+r` or by an `auto` turn, such as one
-answering your message, having drafts accepted. Once it runs and goes idle with the tasks the
+Reopening the session starts nothing, as with runs: the wake-up is held until the session runs
+again, by `ctrl+r`, by an `auto` turn, such as one answering your message, having drafts
+accepted, or by a run Orbit starts itself, such as the rerun once a usage limit, an outage or a
+habitat's pause lifts; a goal marked done is held the same, or until the planner calls
+`finish_goal` again. Once it runs and goes idle with the tasks the
 wake-up waits for ended, the wake-up comes as it would have, counting on from the saved phases:
 `Phase 2 has finished. …`. A task the wake-up waited for that's since been removed counts as
 ended. A wait to carry on a cut-off turn isn't saved: the next planner turn that completes, such

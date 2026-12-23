@@ -94,15 +94,11 @@ name = "Web browser tests (Playwright)"
 command = ["npm", "--prefix", "web", "run", "e2e"]
 paths = ["web/**", "schema/**"]
 
-# The hot paths' benchmarks, in benchmarks/, against this machine's saved baseline, if it has one
-# (save it with --benchmark-autosave): failing on a mean more than 10% slower. Unspread, as
-# pytest-benchmark doesn't time under xdist.
+# The hot paths' benchmarks, in benchmarks/, against the baseline the set's first run saved in the
+# directory Orbit keeps for the set: failing on a mean more than 10% slower.
 [[verification.steps]]
 name = "Benchmarks"
-command = [
-    "uv", "run", "pytest", "benchmarks", "-n", "0", "--benchmark-only",
-    "--benchmark-compare", "--benchmark-compare-fail=mean:10%",
-]
+command = ["sh", "tools/benchmarks.sh", "/work/.orbit-kept"]
 set = "bench"
 
 # The web app's benchmarks, in web/bench/: Vitest's, of a live event across the app and its

@@ -35,6 +35,7 @@ from tests.agent_fakes import (
     send,
     session_for,
     settled,
+    turns_of,
 )
 from tests.session_builders import opened, saved, store_with, switching
 from tests.waiting import eventually
@@ -150,6 +151,17 @@ async def test_a_reopened_phase_starts_nothing_and_wakes_once_its_run_lands() ->
     await settled()
     assert launcher.launches == []
     await send(session, RunTasks())
+    await eventually(lambda: len(woken(launcher)) == 1)
+    assert "Phase 2 has finished. Landed: Task 3; Task 4." in woken(launcher)[0]
+    await session.close()
+
+
+async def test_a_reopened_phase_run_again_without_the_user_wakes_once_it_lands() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    session, launcher = switching(store, claims_done, claims_done, reviews=False)
+    launcher.planner_turns = [chats]
+    await opened(session, ActivateSession(session="auth"))
+    await turns_of(session).wake()
     await eventually(lambda: len(woken(launcher)) == 1)
     assert "Phase 2 has finished. Landed: Task 3; Task 4." in woken(launcher)[0]
     await session.close()

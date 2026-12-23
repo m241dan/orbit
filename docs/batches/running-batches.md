@@ -301,7 +301,7 @@ every repository is `done`, `stuck` or `failed`. A repository is:
 | `waiting` | Another orbit owns its workspace, or its open session is busy. | This orbit takes it over, or the session is idle. |
 | `cloning` | Its URL is being cloned. | The clone is served, or fails, or starting it fails. |
 | `running` | Its planner works on a stage. | Auto ends the stage's goal, starting it fails, or it loses its batch session. |
-| `stuck` | A stage's run stopped short of its goal, or its batch session left `auto`, its workspace was removed or another session was opened there; steer it in its session. | That stage's goal ends `done`, or, for a removed workspace or another session, the batch is resumed. |
+| `stuck` | A stage's run stopped short of its goal, or its batch session left `auto`, its workspace was removed or another session was opened there; steer it in its session. | Its batch session works again after its run stopped short, which shows it `running` until that work ends; that stage's goal ends `done`; or, for a removed workspace or another session, the batch is resumed. |
 | `done` | Its last stage is done. | Never. |
 | `failed` | It can't run, as its reason says. | The batch is resumed. |
 

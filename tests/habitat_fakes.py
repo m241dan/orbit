@@ -388,6 +388,9 @@ class FakeCheckouts:
         self.workrooms.append(path)
         return path
 
+    async def keep_directory(self, workspace_id: str, name: str) -> str:
+        return f"{CHECKOUTS}/{workspace_id}/{name}"
+
     async def collect(self, path: str, message: str) -> str | None:
         return None
 

@@ -669,6 +669,11 @@ class Checkouts(Protocol):
         left; returns its path, which :meth:`drop` deletes."""
         ...
 
+    async def keep_directory(self, workspace_id: str, name: str) -> str:
+        """The path of the directory ``name`` among the checkouts, made empty the first time and
+        left with its files after."""
+        ...
+
     async def collect(self, path: str, message: str) -> str | None:
         """Commit everything in the checkout with ``message`` and keep the commit in the mirror;
         returns it, or ``None`` when there was nothing to commit."""

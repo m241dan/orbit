@@ -389,6 +389,13 @@ async def test_a_session_reopened_after_finish_goal_doesnt_wake_on_opening() -> 
     assert (run.woken, run.announced) == ([], [])
 
 
+async def test_a_goal_finished_after_reopening_ends_without_a_run() -> None:
+    run = reopened(Goal(1, 1))
+    await run.end(done="Built.")
+    run.autopilot.note_idle()
+    assert [type(event) for event in run.announced] == [Notice, AutoEnded]
+
+
 async def test_a_reopened_armed_task_since_removed_counts_as_ended() -> None:
     run = reopened(Goal(1, 1, armed=("9",)))
     run.autopilot.note_run()

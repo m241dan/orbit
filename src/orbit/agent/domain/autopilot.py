@@ -271,7 +271,7 @@ def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision, carried: Carr
     done = carried.summary if turn.done is None else turn.done
     if isinstance(decision, CarryOn) or turn.reason != "completed" or done is None:
         return goal
-    return replace(goal, summary=done)
+    return run_goal(replace(goal, summary=done))
 
 
 def hear_message(goal: Goal) -> Goal:

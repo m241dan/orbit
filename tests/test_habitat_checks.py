@@ -22,6 +22,7 @@ from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.trees import NotTaken, Tree
@@ -291,8 +292,9 @@ async def test_a_named_set_runs_from_the_digest_in_a_mirror_checkout_of_the_base
     assert run.checkouts.made == [(SET_CHECKOUT, "base")]
     assert run.checkouts.dropped == [SET_CHECKOUT]
     assert [step.name for step in run.steps.runs] == ["setup", "Lint", "Tests"]
+    kept = BindMount(SET_CHECKOUT.replace("/set-", "/kept-"), KEPT_TARGET, "writable")
     assert [(spec.image, spec.binds) for _, spec in run.runtime.started] == [
-        ("sha256:a", (BindMount(SET_CHECKOUT, SET_CHECKOUT, mode), mirror_bind()))
+        ("sha256:a", (BindMount(SET_CHECKOUT, SET_CHECKOUT, mode), mirror_bind(), kept))
         for mode in ("writable", "overlay", "overlay")
     ]
 
