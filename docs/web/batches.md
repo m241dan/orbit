@@ -76,7 +76,8 @@ takes the place of the one of its name.
 The browser checks only what the server can't say for it: that the batch file is TOML, that its
 `repos` names the list, and that it has no key a batch file doesn't have, at the top (`name`,
 `repos`, `parallel`, `hub`, `stages`) or in a `[[stages]]` table (`title`, `goal`, `done`,
-`handoff`), as the server drops such a key unread, so a misspelt `handof` would start a batch
+`handoff`), the fields of the generated `BatchSpec` and `StageSpec`, which the compiler keeps the
+lists in step with, as the server drops such a key unread, so a misspelt `handof` would start a batch
 without its handoff. The dialog says what the files give, a line each: a refusal shows its
 problems as `orbit batch check` words them, such as `error: stages.0.handof: Extra inputs are not
 permitted`; files read show `Batch bug-sweep: 2 repositories, 1 stage.`, or `2 repositories, 1

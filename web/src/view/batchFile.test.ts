@@ -72,6 +72,32 @@ test("parsing fills in nothing the file leaves out", () => {
   });
 });
 
+test("parsing reads a file using every field of the batch and its stages", () => {
+  const text = [
+    'name = "x"',
+    'repos = "repos.txt"',
+    "parallel = 2",
+    'hub = "/code/hub"',
+    "[[stages]]",
+    'title = "Map"',
+    'goal = "Map it."',
+    'done = "Mapped."',
+    'handoff = "{repo}"',
+    "",
+  ].join("\n");
+
+  expect(parseBatchFile(text, REPOS)).toEqual({
+    kind: "read",
+    table: {
+      name: "x",
+      repos: ["/code/one", "/code/two"],
+      parallel: 2,
+      hub: "/code/hub",
+      stages: [{ title: "Map", goal: "Map it.", done: "Mapped.", handoff: "{repo}" }],
+    },
+  });
+});
+
 test("parsing leaves fields of the wrong types and broken rules to the server", () => {
   const text = 'name = 1\nparallel = 1.5\nstages = [1, { title = "" }]\n';
 

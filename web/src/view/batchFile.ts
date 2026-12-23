@@ -1,4 +1,5 @@
 import { parse, TomlError } from "smol-toml";
+import type { BatchSpec, StageSpec } from "../protocol";
 import { isUrl } from "./workspaces";
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
@@ -19,8 +20,22 @@ export type ReadBatch = { readonly kind: "read"; readonly table: BatchTable } | 
 
 type ReadToml = { readonly kind: "table"; readonly table: Table } | BatchFileError;
 
-const SPEC_KEYS: readonly string[] = ["name", "repos", "parallel", "hub", "stages"];
-const STAGE_KEYS: readonly string[] = ["title", "goal", "done", "handoff"];
+const SPEC_FIELDS = {
+  name: true,
+  repos: true,
+  parallel: true,
+  hub: true,
+  stages: true,
+} satisfies Record<keyof BatchSpec, true>;
+const STAGE_FIELDS = {
+  title: true,
+  goal: true,
+  done: true,
+  handoff: true,
+} satisfies Record<keyof StageSpec, true>;
+
+const SPEC_KEYS: readonly string[] = Object.keys(SPEC_FIELDS);
+const STAGE_KEYS: readonly string[] = Object.keys(STAGE_FIELDS);
 
 export function parseRepositoryEntries(reposText: string): string[] {
   return reposText
