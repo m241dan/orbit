@@ -75,20 +75,16 @@ from orbit.tracing import (
 )
 
 OPENED: Final = "opened"
-"""The reason for a build started as its workspace opens."""
 
 ASKED: Final = "asked by the owner"
-"""The reason for a build the owner asked for, with ``BuildHabitat``."""
 
 PROPOSED: Final = "proposed by the builder"
-"""The reason for a build of the habitat builder's proposal."""
 
 _PHASE_OUTCOMES: dict[HabitatPhase, str] = {
     "build": AttributeKey.HABITAT_BUILD_OUTCOME,
     "slice": AttributeKey.HABITAT_SLICE_OUTCOME,
     "prove": AttributeKey.HABITAT_PROOF_OUTCOME,
 }
-"""The attribute each phase's outcome is recorded under on its build's span."""
 
 
 @dataclass(frozen=True)
