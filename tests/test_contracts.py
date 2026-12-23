@@ -7,7 +7,7 @@ import tomllib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeIs
+from typing import Any, Literal, TypeIs
 
 import orbit
 
@@ -334,6 +334,8 @@ WEB_DIRECTIVES = (
 )
 """How a web comment a tool reads begins, after its ``//`` or ``/*``."""
 TRIPLE_SLASH_REFERENCE = "/ <reference "
+JSX_SUFFIXES = frozenset({".tsx", ".jsx"})
+"""The suffixes of the web sources whose expressions may hold JSX."""
 SCRIPT_TOKEN = re.compile(
     r"""(?P<block>/\*.*?(?:\*/|\Z))
     |(?P<line>//[^\n]*)
@@ -343,6 +345,7 @@ SCRIPT_TOKEN = re.compile(
     |(?P<open>\{)
     |(?P<close>\})
     |(?P<slash>/)
+    |(?P<angle>[<>])
     |(?P<space>\s+)
     |(?P<closing>[)\]])
     |(?P<other>.)""",
@@ -351,6 +354,10 @@ SCRIPT_TOKEN = re.compile(
 """The tokens of TypeScript and JavaScript the comment scanner tells apart."""
 TEMPLATE_PART = re.compile(r"(?:\\.|[^`\\$]|\$(?!\{))*(?:`|\$\{|\Z)", re.DOTALL)
 """A template literal's text up to its closing backtick or its next ``${``."""
+JSX_TEXT = re.compile(r"[^<{]*")
+"""A JSX element's text up to its next tag or ``{``."""
+JSX_TAG_START = re.compile(r"[A-Za-z_$>]")
+"""What follows the ``<`` of a JSX tag: its name, or the ``>`` of a fragment."""
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
 WORDS_BEFORE_EXPRESSION = frozenset(
     {
@@ -377,19 +384,32 @@ STYLE_TOKEN = re.compile(
 )
 """The tokens of CSS the comment scanner tells apart: comments, strings and the rest."""
 
+type ScriptDialect = Literal["script", "jsx"]
+type FrameKind = Literal["template", "children", "opening", "closing", "element"]
+
+
+@dataclass(frozen=True)
+class ScriptFrame:
+    """What the comment scanner stands inside, in ``kind``: a template literal's ``${``, a JSX
+    element's ``{`` child, a JSX opening or closing tag, or a JSX element's text; with the
+    plain braces open within it in ``depth``."""
+
+    kind: FrameKind
+    depth: int = 0
+
 
 @dataclass(frozen=True)
 class ScriptCursor:
-    """Where the comment scanner stands in a script: its ``position``, the open braces of each
-    ``${`` it is inside in ``braces``, and whether a ``/`` there opens a regular expression in
+    """Where the comment scanner stands in a script: its ``position``, the frames it is inside,
+    innermost last, in ``frames``, and whether a ``/`` there opens a regular expression in
     ``slash_opens_regex``."""
 
     position: int
-    braces: tuple[int, ...] = ()
+    frames: tuple[ScriptFrame, ...] = ()
     slash_opens_regex: bool = True
 
 
-def _continue_template(source: str, position: int, braces: tuple[int, ...]) -> ScriptCursor:
+def _continue_template(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
     """Where the scanner stands after a template literal's text from ``position``: past its
     closing backtick, or inside its next ``${``."""
     part = TEMPLATE_PART.match(source, position)
@@ -397,28 +417,86 @@ def _continue_template(source: str, position: int, braces: tuple[int, ...]) -> S
     opens_expression = part.group().endswith("${")
     return ScriptCursor(
         part.end(),
-        (*braces, 0) if opens_expression else braces,
+        (*frames, ScriptFrame("template")) if opens_expression else frames,
         slash_opens_regex=opens_expression,
     )
 
 
+def _continue_text(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
+    """Where the scanner stands after a JSX element's text from ``position``: at its next tag
+    or ``{``."""
+    text = JSX_TEXT.match(source, position)
+    assert text is not None
+    return ScriptCursor(text.end(), frames)
+
+
+def _leave_tag(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
+    """Where the scanner stands after a closing or self-closing JSX tag ending at ``position``:
+    in its parent element's text, or past a whole JSX expression."""
+    match frames:
+        case (*_, ScriptFrame("element")):
+            return _continue_text(source, position, frames)
+    return ScriptCursor(position, frames, slash_opens_regex=False)
+
+
 def _close_brace(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
     """Where the scanner stands after a ``}`` ending at ``end``: back in a template's text when
-    it closes a ``${``."""
-    match cursor.braces:
-        case (*outer, 0):
+    it closes a ``${``, or in a JSX element's text when it closes a child."""
+    match cursor.frames:
+        case (*outer, ScriptFrame("template", 0)):
             return _continue_template(source, end, tuple(outer))
-        case (*outer, depth):
-            return ScriptCursor(end, (*outer, depth - 1), slash_opens_regex=False)
+        case (*outer, ScriptFrame("children", 0)):
+            return _continue_text(source, end, tuple(outer))
+        case (*outer, ScriptFrame(kind, depth)):
+            return ScriptCursor(
+                end, (*outer, ScriptFrame(kind, depth - 1)), slash_opens_regex=False
+            )
     return ScriptCursor(end, slash_opens_regex=False)
 
 
 def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``{`` ending at ``end``."""
-    match cursor.braces:
-        case (*outer, depth):
-            return ScriptCursor(end, (*outer, depth + 1))
+    """Where the scanner stands after a ``{`` ending at ``end``: inside a JSX child when it
+    opens one in an element's text."""
+    match cursor.frames:
+        case (*_, ScriptFrame("element")):
+            return ScriptCursor(end, (*cursor.frames, ScriptFrame("children")))
+        case (*outer, ScriptFrame(kind, depth)):
+            return ScriptCursor(end, (*outer, ScriptFrame(kind, depth + 1)))
     return ScriptCursor(end)
+
+
+def _open_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
+    """Where the scanner stands after a ``<`` ending at ``end``: inside the JSX tag it opens,
+    past the ``/`` of a closing tag, or past a comparison or a type's bracket."""
+    match cursor.frames:
+        case (*outer, ScriptFrame("element")) if source.startswith("/", end):
+            return ScriptCursor(end + 1, (*outer, ScriptFrame("closing")), slash_opens_regex=False)
+    if cursor.slash_opens_regex and JSX_TAG_START.match(source, end):
+        return ScriptCursor(end, (*cursor.frames, ScriptFrame("opening")), slash_opens_regex=False)
+    return ScriptCursor(end, cursor.frames)
+
+
+def _close_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
+    """Where the scanner stands after a ``>`` ending at ``end``: in the text of the JSX element
+    whose opening tag it ends, past a closing or self-closing tag, or past a comparison."""
+    match cursor.frames:
+        case (*outer, ScriptFrame("opening", 0)) if source[end - 2] != "/":
+            return _continue_text(source, end, (*outer, ScriptFrame("element")))
+        case (*outer, ScriptFrame("opening" | "closing", 0)):
+            return _leave_tag(source, end, tuple(outer))
+    return ScriptCursor(end, cursor.frames)
+
+
+def _read_angle(
+    source: str, cursor: ScriptCursor, token: re.Match[str], dialect: ScriptDialect
+) -> ScriptCursor:
+    """Where the scanner stands after the ``<`` or ``>`` ``token``, read as a JSX tag's bracket
+    in the ``jsx`` dialect."""
+    if dialect == "script":
+        return ScriptCursor(token.end(), cursor.frames)
+    if token.group() == "<":
+        return _open_tag(source, cursor, token.end())
+    return _close_tag(source, cursor, token.end())
 
 
 def _read_slash(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
@@ -426,23 +504,27 @@ def _read_slash(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
     there, or past the division sign."""
     regex = REGEX_LITERAL.match(source, cursor.position) if cursor.slash_opens_regex else None
     if regex is not None:
-        return ScriptCursor(regex.end(), cursor.braces, slash_opens_regex=False)
-    return ScriptCursor(end, cursor.braces)
+        return ScriptCursor(regex.end(), cursor.frames, slash_opens_regex=False)
+    return ScriptCursor(end, cursor.frames)
 
 
-def _advance(source: str, cursor: ScriptCursor, token: re.Match[str]) -> ScriptCursor:
-    """Where the scanner stands after ``token``, read at ``cursor``."""
+def _advance(
+    source: str, cursor: ScriptCursor, token: re.Match[str], dialect: ScriptDialect
+) -> ScriptCursor:
+    """Where the scanner stands after ``token``, read at ``cursor`` in ``dialect``."""
     end = token.end()
     match token.lastgroup:
         case "template":
-            return _continue_template(source, end, cursor.braces)
+            return _continue_template(source, end, cursor.frames)
         case "open":
             return _open_brace(cursor, end)
         case "close":
             return _close_brace(source, cursor, end)
         case "slash":
             return _read_slash(source, cursor, end)
-    return ScriptCursor(end, cursor.braces, _opens_regex_after(token, cursor))
+        case "angle":
+            return _read_angle(source, cursor, token, dialect)
+    return ScriptCursor(end, cursor.frames, _opens_regex_after(token, cursor))
 
 
 def _opens_regex_after(token: re.Match[str], cursor: ScriptCursor) -> bool:
@@ -457,16 +539,17 @@ def _opens_regex_after(token: re.Match[str], cursor: ScriptCursor) -> bool:
     return False
 
 
-def _script_comments(source: str) -> Iterator[re.Match[str]]:
+def _script_comments(source: str, dialect: ScriptDialect) -> Iterator[re.Match[str]]:
     """The comments of the TypeScript or JavaScript ``source``, past any shebang, with its
-    strings, template literals and regular expressions skipped."""
+    strings, template literals, regular expressions and, in the ``jsx`` dialect, JSX text
+    skipped."""
     cursor = ScriptCursor(source.find("\n") + 1 if source.startswith("#!") else 0)
     while cursor.position < len(source):
         token = SCRIPT_TOKEN.match(source, cursor.position)
         assert token is not None
         if token.lastgroup in ("block", "line"):
             yield token
-        cursor = _advance(source, cursor, token)
+        cursor = _advance(source, cursor, token, dialect)
 
 
 def _style_comments(source: str) -> Iterator[re.Match[str]]:
@@ -489,7 +572,11 @@ def _is_tool_directive(comment: str) -> bool:
 def _web_comments(source: str, suffix: str) -> list[int]:
     """The lines of the web ``source``, written in the language of ``suffix``, that open a
     comment other than a documentation block or a tool's directive."""
-    comments = _style_comments(source) if suffix == ".css" else _script_comments(source)
+    comments = (
+        _style_comments(source)
+        if suffix == ".css"
+        else _script_comments(source, "jsx" if suffix in JSX_SUFFIXES else "script")
+    )
     return [
         source.count("\n", 0, comment.start()) + 1
         for comment in comments
@@ -541,8 +628,26 @@ def test_web_comments_are_found_but_not_doc_blocks_directives_or_literals() -> N
         "/// not a reference\n"
         "if (ok) { run(); } // after a block\n"
         "// @ts-expect-error the old type\n"
+        "const smaller = a < b / c; // after a comparison\n"
     )
-    assert _web_comments(source, ".ts") == [2, 3, 11, 16, 17, 18]
+    assert _web_comments(source, ".ts") == [2, 3, 11, 16, 17, 18, 20]
+
+
+def test_tsx_comments_are_found_past_jsx_tags_and_text() -> None:
+    source = (
+        "const label = <b>x</b>; // why\n"
+        "<span>a</span> {/* note */}\n"
+        "const gap = <br />; // why\n"
+        "<p>Don't {/* note */}</p>\n"
+        "const plain = <p>// text, not a comment</p>;\n"
+        "const list = <ul>{items.map((x) => <li key={x > 1 ? 'a' : \"b\"}>{x}</li>)}</ul>; // why\n"
+        'const bare = <><i title="it\'s">a/b</i></>; /* note */\n'
+        "const state = useState<string>('') && a < b / c; // why\n"
+        "const nested = <A b={<C/>} c={{ d: 1 }}>it's</A>; // why\n"
+        "const text = `${<b>it's</b>} // x`;\n"
+        "const more = x > 1; // why\n"
+    )
+    assert _web_comments(source, ".tsx") == [1, 2, 3, 4, 6, 7, 8, 9, 11]
 
 
 def test_css_comments_are_found_but_not_inside_strings() -> None:
