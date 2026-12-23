@@ -1,6 +1,3 @@
-"""Sides of pairs of tasks made by hand, recording what each was told and asked to do, and the
-sides a control plane serves, found by workspace."""
-
 from dataclasses import dataclass, field
 
 from orbit.agent.application.task_pairs import NoOpenSession, PairSide
@@ -14,10 +11,6 @@ from tests.agent_fakes import ROLES, find_no_refusal
 
 @dataclass
 class HandSide:
-    """A side made by hand: the events it published, what its planner heard, the pairs and
-    tasks it gave up, each with its reason, how giving one up ``ends``, and the contracts it
-    wrote."""
-
     workspace_id: str
     events: list[Event] = field(default_factory=list)
     heard: list[str] = field(default_factory=list)

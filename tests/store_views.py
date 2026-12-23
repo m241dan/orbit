@@ -1,5 +1,3 @@
-"""A workspace's view of a SQLite store of its own, as one orbit serving one workspace has."""
-
 import fcntl
 import os
 import sqlite3
@@ -31,8 +29,6 @@ class OwnView(WorkspaceStore):
 
 
 async def open_view(state: Path, workspace: Path | str) -> OwnView:
-    """The view of the workspace at ``workspace``, registered if it isn't yet, in a store of its
-    own in ``state``."""
     store = await SqliteStore.open(state)
     try:
         workspace_id = (
@@ -45,15 +41,12 @@ async def open_view(state: Path, workspace: Path | str) -> OwnView:
 
 
 async def workspace_id_of(state: Path, workspace: Path | str) -> str:
-    """The id of the workspace at ``workspace`` in a store in ``state``, registered if it isn't
-    yet."""
     view = await open_view(state, workspace)
     await view.close()
     return view.workspace_id
 
 
 async def logged(state: Path, workspace: Path | str) -> list[EventEnvelope]:
-    """The session ``s1``'s events in the store in ``state`` for ``workspace``."""
     store = await open_view(state, workspace)
     try:
         return await store.recent("s1", 100)
@@ -62,20 +55,16 @@ async def logged(state: Path, workspace: Path | str) -> list[EventEnvelope]:
 
 
 def parked_notice(seq: int) -> EventEnvelope:
-    """The notice numbered ``seq`` of the session ``s1``, as parked in a fallback file."""
     return EventEnvelope(seq=seq, session="s1", payload=Notice(message=f"parked {seq}"))
 
 
 def park(path: Path, *seqs: int) -> Path:
-    """A fallback file at ``path`` holding notices numbered ``seqs``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{encode(parked_notice(seq))}\n" for seq in seqs))
     return path
 
 
 async def park_in_state(state: Path, workspace: Path | str, *seqs: int) -> Path:
-    """The session ``s1``'s fallback file in ``state``, for ``workspace``, holding notices
-    numbered ``seqs``."""
     workspace_id = await workspace_id_of(state, workspace)
     return park(state / "fallback" / f"{workspace_id}-s1.jsonl", *seqs)
 
@@ -85,7 +74,6 @@ type Opener = Callable[[Path], Awaitable[OwnView]]
 
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
-    """An empty workspace directory, ``project``."""
     path = tmp_path / "project"
     path.mkdir()
     return path
@@ -114,7 +102,6 @@ async def open_store(state: Path) -> AsyncIterator[Opener]:
 
 
 def big(seq: int, session: str = "abc") -> EventEnvelope:
-    """An event of the session ``session`` of about 10 KB."""
     return notice(seq, session, "x" * 10_000)
 
 
@@ -122,7 +109,6 @@ WHEN = datetime(2026, 10, 17, 14, 30, tzinfo=UTC)
 
 
 def record(session_id: str = "abc", name: str = "Oct 17 14:30") -> SessionRecord:
-    """A session record ``session_id`` named ``name``, created and last active at ``WHEN``."""
     return SessionRecord(id=session_id, name=name, created=WHEN, last_active=WHEN)
 
 
@@ -130,7 +116,6 @@ SAVED = record(name="auth rework")
 
 
 def legacy_sessions(orbit_dir: Path) -> Path:
-    """An older orbit's sessions folder in the orbit directory ``orbit_dir``, holding ``SAVED``."""
     sessions = orbit_dir / "sessions"
     sessions.mkdir(parents=True)
     (sessions / "abc.json").write_text(record_json(SAVED))
@@ -139,7 +124,6 @@ def legacy_sessions(orbit_dir: Path) -> Path:
 
 @contextmanager
 def held(lock: Path) -> Iterator[None]:
-    """Hold ``lock`` as another orbit would."""
     fd = os.open(lock, os.O_RDWR | os.O_CREAT)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -150,7 +134,6 @@ def held(lock: Path) -> Iterator[None]:
 
 @contextmanager
 def database(state: Path) -> Iterator[sqlite3.Connection]:
-    """Another connection to the store's database, in autocommit mode."""
     with closing(sqlite3.connect(state / "orbit.db", isolation_level=None)) as connection:
         yield connection
 
@@ -160,8 +143,6 @@ def store_threads() -> list[threading.Thread]:
 
 
 async def fill_up(store: OwnView) -> None:
-    """Have ``store``'s database refuse to grow, as a full disk does."""
-
     def cap() -> None:
         (pages,) = store.store._db.execute("PRAGMA page_count").fetchone()
         store.store._db.execute(f"PRAGMA max_page_count = {pages}")

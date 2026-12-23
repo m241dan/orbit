@@ -1,5 +1,3 @@
-"""A real control plane server serving on loopback, and the token, URL and task the tests share."""
-
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -21,8 +19,6 @@ TASK = TaskSpec(prompt="Add a flag.")
 
 
 class Lines:
-    """The lines the server said."""
-
     def __init__(self) -> None:
         self.said: list[str] = []
 
@@ -50,8 +46,6 @@ async def serving_plane(
     token: Tokens = the_token,
     say: Say = quiet,
 ) -> AsyncIterator[tuple[str, ControlPlaneServer]]:
-    """The URL of a server of ``plane`` serving as ``settings`` say, showing the token ``token``
-    returns and telling ``say``, and the server; stopped after, closing with ``close``."""
     server = ControlPlaneServer(plane, token, settings, say)
     url = await server.start()
     try:

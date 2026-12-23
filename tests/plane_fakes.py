@@ -1,5 +1,3 @@
-"""Fakes for a control plane serving several workspaces."""
-
 import asyncio
 from collections.abc import Callable, Sequence
 from pathlib import PurePath
@@ -47,9 +45,6 @@ def workspace(
     lock: RepositoryLock | None = None,
     managed: bool = False,
 ) -> WorkspaceHost:
-    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, read-only if
-    another ``owner`` owns it, trying the repository's ``lock``, if given, to take it over, and
-    a clone orbit made if ``managed``."""
     return host_for(
         workspace=f"/src/{name}",
         workspace_id=name,
@@ -86,11 +81,6 @@ def agent_workspace(
     ledger: UsageLedger | None = None,
     **options: Any,
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, whose tasks run
-    through agents playing ``scripts`` and reviews through ``reviewers``, one per launch, with
-    the launcher that plays them; its turns' usage is recorded in ``ledger``, if given.
-    ``options`` go to :func:`agents_for`, the agents working in the workspace unless they name
-    another ``root``, on the habitat path, as :func:`~tests.agent_fakes.session_for`'s do."""
     given = {"root": f"/src/{name}", **options, "workspace_id": name, "ledger": ledger}
     agent_options, host_options = split_on_habitat_path(given)
     agents, launcher = agents_for(
@@ -108,8 +98,6 @@ def agent_workspace(
 
 
 async def idle(connection: SessionConnection, lane: str = WORK_LANE) -> None:
-    """Wait until ``lane``, the work lane unless given, of ``connection``'s workspace goes
-    idle."""
     async for envelope in connection.events():
         event = envelope.payload
         if isinstance(event, BusyChanged) and event.lane == lane and not event.busy:
@@ -117,28 +105,17 @@ async def idle(connection: SessionConnection, lane: str = WORK_LANE) -> None:
 
 
 async def offered(connection: SessionConnection) -> None:
-    """Wait until ``connection``'s workspace offers it the repository."""
     async for envelope in connection.events():
         if isinstance(envelope.payload, OwnershipOffered):
             return
 
 
 class FakeSource:
-    """Workspaces for a control plane to serve: each path is a directory, but for those
-    ``kinds`` says otherwise, standing for itself, but for those ``tops`` names the top level
-    of, and a repository standing for itself to a batch, but for those ``facts`` says
-    otherwise; noting the workspaces ``opened``, by path, those opened ``managed``,
-    ``closed``, by id, the ``flags`` set and the workspaces ``restored`` served, by id, each
-    waiting for ``flag_gate``, if given, and failing as ``unflag_fails`` says, if it does, when it's
-    cleared. Each URL ``cloning`` is cloned to
-    ``/clones/<its last part>``, reporting one step of progress, then waiting for
-    ``clone_gate``, if given, and failing as ``clone_fails`` says, if it does; the clones
-    ``removed`` are noted, by path. Purging a workspace would lose what ``lost`` says, by id,
-    failing as ``losses_fail`` says, if it does, counting how often it's ``losses_asked``;
-    each purge calls ``purging``, if given, as it begins, and those ``purged`` are noted,
-    failing as ``purge_fails`` says, if it does. Each workspace
-    closed or purged, even if that fails, is noted in ``steps``, in order. The workspace added
-    last is at ``latest``, if any, unless finding it fails as ``latest_fails`` says."""
+    """Workspaces for a control plane to serve, each path a directory standing for itself unless
+    ``kinds``, ``tops`` or ``facts`` say otherwise, noting in its lists what it opens, closes,
+    flags, restores, clones, removes and purges, each close and purge in ``steps`` too, in order.
+    Each ``_gate``, if given, holds its operation, and each ``_fails`` or ``_fail``, if set, is how
+    it fails."""
 
     def __init__(
         self,
@@ -207,7 +184,6 @@ class FakeSource:
         return host
 
     def make(self, name: str) -> WorkspaceHost:
-        """The host of the workspace ``name``."""
         return workspace(name)
 
     async def set_served(self, workspace_id: str, served: bool) -> None:
@@ -251,7 +227,6 @@ class FakeSource:
 
 
 async def welcomed(plane: ControlPlane) -> SessionConnection:
-    """A new connection to ``plane`` that has said Hello, with nothing queued."""
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     taken(connection)
@@ -259,17 +234,14 @@ async def welcomed(plane: ControlPlane) -> SessionConnection:
 
 
 def coders_running(plane: ControlPlane) -> int:
-    """How many coders' slots are taken across the workspaces ``plane`` serves."""
     return plane._coders.taken
 
 
 def checks_running(plane: ControlPlane) -> int:
-    """How many check runs' slots are taken across the workspaces ``plane`` serves."""
     return plane._checks.taken
 
 
 def ids(catalog: Event) -> list[str]:
-    """The ids of the workspaces ``catalog`` lists."""
     assert isinstance(catalog, Catalog)
     return [entry.id for entry in catalog.workspaces]
 

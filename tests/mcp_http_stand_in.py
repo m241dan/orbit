@@ -1,14 +1,7 @@
-"""A tiny MCP server over streamable HTTP, standing in for the external servers orbit reaches at a
-URL, served by uvicorn on a loopback port.
-
-It answers each JSON-RPC request with JSON, offering its tools two to a page, the stdio
-stand-in's (``tests/mcp_stand_in.py``) unless given others: ``get_issue`` and ``get issue!``
-(an issue's text), ``whoami`` (the headers of the request, as JSON), ``oops`` (the tool's own
-error), ``slow`` (answers once released, or the server stops), ``fail`` (answers with HTTP 500)
-and ``scan`` (a scan's findings). With a token, a request without it as its bearer token is
-answered with HTTP 401, and one with another token with HTTP 403. With ``drop_initialize``, it
-answers ``initialize`` with an event stream that ends without an answer.
-"""
+"""A tiny MCP server over streamable HTTP on a loopback port, offering its tools two to a page, the
+stdio stand-in's unless given others. With a token, a request without it as its bearer token is
+answered with HTTP 401 and one with another token with 403; with ``drop_initialize``, ``initialize``
+gets an event stream that ends without an answer."""
 
 import asyncio
 import json
@@ -35,20 +28,17 @@ type Handler = Callable[[dict[str, Any], Request], Awaitable[Response]]
 
 
 def text(value: str, error: bool = False) -> dict[str, Any]:
-    """A tool's result holding ``value`` as text, an error if ``error``."""
     return {"content": [{"type": "text", "text": value}], "isError": error}
 
 
 def entry(tool: UpstreamTool) -> dict[str, Any]:
-    """``tool`` as ``tools/list`` gives it."""
     described = {} if tool.description is None else {"description": tool.description}
     return {"name": tool.name, **described, "inputSchema": dict(tool.input_schema)}
 
 
 class HttpStandIn:
-    """The stand-in, offering ``tools``, requiring ``token`` as the bearer token if given. Notes
-    the ``headers`` of every request it's sent, names lower-cased; ``drop_initialize`` may be set
-    to drop ``initialize``."""
+    """The stand-in, offering ``tools`` and requiring ``token`` as the bearer token if given, noting
+    the ``headers`` of every request it's sent, names lower-cased."""
 
     def __init__(self, tools: tuple[UpstreamTool, ...] = STAND_IN_TOOLS, token: str | None = None):
         self.tools = [entry(tool) for tool in tools]
@@ -62,16 +52,13 @@ class HttpStandIn:
 
     @property
     def url(self) -> str:
-        """Where it serves MCP."""
         return f"http://127.0.0.1:{self.port}/mcp"
 
     @property
     def serving(self) -> bool:
-        """Whether it's serving."""
         return self._serving is not None and not self._serving.done()
 
     async def start(self) -> None:
-        """Serve on its port, a free one the first time."""
         sock = socket.socket()
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", self.port))
@@ -88,20 +75,17 @@ class HttpStandIn:
         self._serving = await server.start_serving(sock, "The stand-in failed to start.")
 
     async def stop(self) -> None:
-        """Answer the slow calls waiting, and stop serving."""
         assert self._server is not None and self._serving is not None
         self._release.set()
         self._server.should_exit = True
         await asyncio.wait_for(self._serving, 10)
 
     async def app(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Answer the HTTP request ``scope`` gives."""
         request = Request(scope, receive)
         response = await self._answer(request)
         await response(scope, receive, send)
 
     async def _answer(self, request: Request) -> Response:
-        """The response to ``request``."""
         self.headers.append(dict(request.headers))
         refused = self._refusal(request)
         if refused is not None:
@@ -114,14 +98,12 @@ class HttpStandIn:
         return await self._reply(message, request)
 
     def _refusal(self, request: Request) -> int | None:
-        """The status ``request`` is refused with for its bearer token; ``None`` if it isn't."""
         authorization = request.headers.get("authorization")
         if self.token is None or authorization == f"Bearer {self.token}":
             return None
         return 401 if authorization is None else 403
 
     async def _reply(self, message: dict[str, Any], request: Request) -> Response:
-        """The response to the JSON-RPC request ``message``, sent in ``request``."""
         params = message.get("params") or {}
         method = message["method"]
         if method == "tools/call":
@@ -135,8 +117,6 @@ class HttpStandIn:
         return self._result_response(message["id"], result)
 
     def _result(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
-        """The result of the request ``method`` with ``params``; none if there's no such
-        method."""
         if method == "initialize":
             return {
                 "protocolVersion": PROTOCOL_VERSION,
@@ -148,14 +128,12 @@ class HttpStandIn:
         return {} if method == "ping" else None
 
     def _listed(self, params: dict[str, Any]) -> dict[str, Any]:
-        """The page of tools ``params``' cursor asks for."""
         start = int(params.get("cursor") or 0)
         following = start + PAGE_SIZE
         more = {"nextCursor": str(following)} if following < len(self.tools) else {}
         return {"tools": self.tools[start:following], **more}
 
     async def _called(self, id_: object, params: dict[str, Any], request: Request) -> Response:
-        """The response to the call ``params`` give, request ``id_``, sent in ``request``."""
         name = params["name"]
         arguments = params.get("arguments") or {}
         if name == "fail":
@@ -168,13 +146,11 @@ class HttpStandIn:
         return self._result_response(id_, _answer(name, arguments))
 
     def _result_response(self, id_: object, result: dict[str, Any]) -> Response:
-        """The response carrying ``result`` for request ``id_``."""
         body = {"jsonrpc": "2.0", "id": id_, "result": result}
         return JSONResponse(body, headers={"mcp-session-id": SESSION_ID})
 
 
 def _answer(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """The result of a call to the plain tool ``name`` with ``arguments``."""
     if name in ("get_issue", "get issue!"):
         return text(f"Issue {arguments.get('number')}: it's broken.")
     if name == "oops":
@@ -186,7 +162,6 @@ def _answer(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 @asynccontextmanager
 async def served(stand_in: HttpStandIn) -> AsyncIterator[HttpStandIn]:
-    """``stand_in``, serving until the block ends, or stopped then if it's serving."""
     await stand_in.start()
     try:
         yield stand_in

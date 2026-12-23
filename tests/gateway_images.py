@@ -1,7 +1,3 @@
-"""The gateway image the real-Podman tests build for the runner's gateway: a Python image running
-orbit's relay and proxy modules as ``orbit egress``, with the packages they import, its libraries
-copied from this environment, which runs the same Python."""
-
 import shutil
 import uuid
 from pathlib import Path
@@ -66,10 +62,8 @@ ENV PYTHONPATH=/opt/egress
 
 
 def write_gateway_context(context: Path) -> None:
-    """Lay out the gateway image's build context in ``context``, built from its
-    ``Containerfile``: the relay's libraries, the relay's and proxy's modules in an ``orbit``
-    package of their own, and the shim; with a mark of its own, so its layers are no other
-    build's, and no test removing its gateway image removes a layer another test's build uses."""
+    """Lay out the gateway image's build context in ``context``, with a mark of its own, so no test
+    removing its gateway image removes a layer another test's build uses."""
     site = context / "site"
     site.mkdir(parents=True)
     (site / "orbit-test-build").write_text(uuid.uuid4().hex)

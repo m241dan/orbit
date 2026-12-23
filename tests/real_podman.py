@@ -34,8 +34,6 @@ each other's live containers."""
 
 
 def is_enabled(env: Mapping[str, str]) -> bool:
-    """Whether ``env`` asks for the real-Podman tests and gives them a test Podman and a
-    scratch directory."""
     return (
         env.get("ORBIT_PODMAN_TESTS") == "1"
         and bool(env.get("ORBIT_TEST_CONTAINER_HOST"))
@@ -55,8 +53,6 @@ needs_podman = pytest.mark.skipif(
 
 
 def is_userns_enabled(env: Mapping[str, str]) -> bool:
-    """Whether ``env`` asks for the real-Podman tests that start user-namespaced containers
-    as well as for the real-Podman tests: the test Podman must have the options those need."""
     return is_enabled(env) and env.get("ORBIT_PODMAN_USERNS_TESTS") == "1"
 
 
@@ -73,8 +69,6 @@ UPSTREAM_VARIABLE = "ORBIT_TEST_UPSTREAM_HOST"
 
 
 def find_upstream_host(env: Mapping[str, str]) -> str | None:
-    """The host ``env`` says the test Podman's containers reach the tests' process by; none
-    where they can't, as from a habitat's check container."""
     return env.get(UPSTREAM_VARIABLE) or None
 
 
@@ -87,10 +81,6 @@ needs_upstream = pytest.mark.skipif(
 
 @dataclass(frozen=True)
 class PodmanRun:
-    """The test Podman one test run reaches with the command ``podman``, labelling what it
-    starts with ``run_id``, binding only under ``scratch``, with ``home`` as its ``HOME`` and
-    ``XDG_RUNTIME_DIR``."""
-
     podman: tuple[str, ...]
     run_id: str
     scratch: Path
@@ -98,16 +88,12 @@ class PodmanRun:
 
 
 def choose_client(host: str) -> tuple[str, ...]:
-    """The Podman command reaching the test Podman at ``host``: ``podman-remote`` where it's
-    installed, else ``podman --remote``."""
     if shutil.which("podman-remote"):
         return ("podman-remote", "--url", host)
     return ("podman", "--remote", "--url", host)
 
 
 def build_env(home: Path) -> dict[str, str]:
-    """This process's environment with ``home`` as ``HOME`` and ``XDG_RUNTIME_DIR``, and
-    without the variables Podman never gets."""
     inherited = inherit_variables(
         os.environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
     )
@@ -117,8 +103,6 @@ def build_env(home: Path) -> dict[str, str]:
 def choose_crashed(
     containers: Sequence[Mapping[str, Any]], run_id: str, now: datetime
 ) -> list[str]:
-    """The ids of the containers in ``containers``, ``podman ps`` JSON, that another run than
-    ``run_id`` labelled ``orbit.test`` more than ``CRASHED_RUN_AGE`` before ``now``."""
     cutoff = now - CRASHED_RUN_AGE
     return [
         container["Id"]
@@ -130,8 +114,6 @@ def choose_crashed(
 
 
 def prune_crashed_runs(run: PodmanRun) -> None:
-    """Remove the containers labelled ``orbit.test`` that crashed runs left behind: another
-    run's, created more than ``CRASHED_RUN_AGE`` ago."""
     env = build_env(run.home)
     listing = subprocess.run(
         [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
@@ -146,8 +128,6 @@ def prune_crashed_runs(run: PodmanRun) -> None:
 
 
 def remove_images(run: PodmanRun, image_ids: Sequence[str]) -> None:
-    """Remove the images ``image_ids`` from the test Podman, the newest, last, first, so each
-    goes before the images it was built on; one already gone is passed over."""
     env = build_env(run.home)
     for image_id in reversed(image_ids):
         subprocess.run(
@@ -161,8 +141,6 @@ def remove_images(run: PodmanRun, image_ids: Sequence[str]) -> None:
 
 @pytest.fixture(scope="session")
 def podman_run(tmp_path_factory: pytest.TempPathFactory, testrun_uid: str) -> PodmanRun:
-    """The test Podman this run reaches, having pruned what crashed runs left; the first
-    real-Podman test of each worker asks for it."""
     if not ENABLED:
         pytest.skip("the real-Podman tests aren't asked for")
     run = PodmanRun(
@@ -177,7 +155,6 @@ def podman_run(tmp_path_factory: pytest.TempPathFactory, testrun_uid: str) -> Po
 
 @pytest.fixture
 def test_podman(podman_run: PodmanRun, monkeypatch: pytest.MonkeyPatch) -> PodmanRun:
-    """The test Podman, with its ``HOME`` and ``XDG_RUNTIME_DIR`` set for this test."""
     monkeypatch.setenv("HOME", str(podman_run.home))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(podman_run.home))
     return podman_run

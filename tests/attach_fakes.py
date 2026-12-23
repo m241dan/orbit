@@ -1,5 +1,3 @@
-"""Fakes for connections that attach to a workspace host's sessions."""
-
 from datetime import UTC, datetime
 
 from orbit.agent.application.connection import SessionConnection
@@ -41,8 +39,6 @@ LOGGED = tuple(
 
 
 def stored() -> FakeStore:
-    """A store holding the session ``earlier``, named "old work", with a task and two logged
-    events."""
     store = FakeStore()
     record = SessionRecord(
         id=EARLIER, name="old work", created=WHEN, last_active=WHEN, tasks=(SAVED_TASK,)
@@ -53,13 +49,10 @@ def stored() -> FakeStore:
 
 
 def workspace(store: FakeStore) -> WorkspaceHost:
-    """A session saved in ``store``, its open one named "today"."""
     return host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, name="today")
 
 
 async def viewing(session: WorkspaceHost, name: str) -> SessionConnection:
-    """A connection to ``session`` that has attached to ``earlier``, and read what that
-    brought."""
     connection = await joined(session, name, read=True)
     await say(connection, "attach", Attach(workspace=WORKSPACE, session=EARLIER))
     await received(connection)
@@ -77,7 +70,5 @@ def outcome(events: list[Event]) -> CommandAccepted | CommandRefused:
 
 
 def states(events: list[Event]) -> list[tuple[str, bool, int]]:
-    """Each session's state change among ``events``, as its session, whether it's active and
-    its viewers."""
     changes = [e for e in events if isinstance(e, SessionStateChanged)]
     return [(e.session, e.active, e.viewers) for e in changes]

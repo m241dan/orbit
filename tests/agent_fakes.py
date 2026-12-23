@@ -1,6 +1,3 @@
-"""Fakes for running tasks through agents: a host and scripted agents stand in for MCP and the
-CLI, and a step runner and workspace for verification."""
-
 import asyncio
 import functools
 import itertools
@@ -240,8 +237,6 @@ ROLES = built_in_roles(
 
 
 def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Role:
-    """``role`` granted the orbit ``tools`` in place of its own, keeping the rest of its tools
-    table, with ``fields`` changed too."""
     table = role.tools.model_copy(update={"orbit": tools})
     return role.model_copy(update={**fields, "tools": table})
 
@@ -303,7 +298,6 @@ first."""
 
 
 def super_every(every: int) -> dict[str, Trigger]:
-    """:data:`TRIGGERS`, the super review due every ``every`` of the user's commits."""
     shipped = TRIGGERS[SUPER_REVIEW]
     return {**TRIGGERS, SUPER_REVIEW: shipped.model_copy(update={"every": every})}
 
@@ -347,7 +341,6 @@ class FakeHost:
         return await self.handler(token, tool, arguments)
 
     async def list_tools(self, token: str) -> ToolListing:
-        """The tools the agent with ``token`` is listed."""
         return await self.lister(token)
 
 
@@ -396,9 +389,6 @@ UNBOUND = (
 
 
 class UnboundHost(FakeHost):
-    """A host that never starts, as one whose listen address isn't on the machine can't bind
-    its sockets."""
-
     async def start(
         self,
         handler: CallHandler,
@@ -459,22 +449,10 @@ runtime."""
 
 
 class ScriptedLauncher:
-    """Each launch plays the next script as the agent, calling orbit through the host: of
-    ``reviewers`` for the reviewer's agents, else of ``scripts``, the lens reviewers' included,
-    per-commit and the super review's. It can do what ``capabilities`` say, everything at first,
-    reports Orbit's tools by the ``orbit_tools`` names, Claude's at first, and tells the failure
-    each error message in ``failures`` is, and any other as Claude Code's.
-
-    Each list below is used up a turn or a launch at a time, from the front. ``converse()`` plays
-    ``planner_turns``; each planner turn says the next of ``planner_replies``, then reports the
-    next of ``planner_streams`` (none once out), costs the next of ``planner_usages`` (unmetered
-    once out), ends in the next of ``planner_errors`` as the CLI reports it (none once out), and
-    after its TurnFinished runs the next of ``planner_afters``. Each launch's turns use the next
-    of ``usages`` (one unmetered turn if none), its agent calls the tools named by the next of
-    ``tool_calls``, its stream then reports the next of ``streams``, and its turn reports the
-    next of ``turn_errors`` before it finishes, as the CLI does for a turn that ends in error;
-    each is none once out. ``conversations`` maps an agent id to its conversation's id, and
-    ``resumed`` holds the conversation each ``converse()`` carried on."""
+    """Each launch plays the next script as the agent, of ``reviewers`` for the reviewer's agents,
+    else of ``scripts``, and ``converse()`` plays ``planner_turns``. Its other lists (``usages``,
+    ``tool_calls``, ``streams``, ``turn_errors`` and the ``planner_`` ones) are used up from the
+    front, a launch or a turn at a time, and give none once out."""
 
     def __init__(self, host: FakeHost, *scripts: Script, reviewers: Sequence[Script] = ()) -> None:
         self.host = host
@@ -517,8 +495,6 @@ class ScriptedLauncher:
             yield TurnFinished(turn_id=agent.id, reason=reason, agent_id=agent.id, usage=usage)
 
     def _opening(self, agent_id: str) -> list[Event]:
-        """What agent ``agent_id``'s turn starts with: its start, a message, and the next
-        launch's tool calls, if any."""
         names = self.tool_calls.pop(0) if self.tool_calls else ()
         return [
             TurnStarted(turn_id=agent_id, agent_id=agent_id),
@@ -549,13 +525,9 @@ class ScriptedLauncher:
         return self.failures.get(message, claude_failure(message))
 
     def build_home_files(self, launch: AgentLaunch) -> dict[str, str]:
-        """The agent's settings, naming the URL it reaches orbit at, as a runtime's config
-        does."""
         return {".fake/settings.json": f'{{"url": "{launch.url}"}}\n'}
 
     def _turn_opening(self, turn_id: str, agent_id: str) -> list[Event]:
-        """What planner turn ``turn_id`` of agent ``agent_id`` starts with: its start, the next
-        reply, if any, and the next turn's stream, if any."""
         replies = [self.planner_replies.pop(0)] if self.planner_replies else []
         return [
             TurnStarted(turn_id=turn_id, agent_id=agent_id),
@@ -564,8 +536,8 @@ class ScriptedLauncher:
         ]
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """A turn of the next planner script, which starts the conversation
-        ``conversation-<agent id>`` unless it carries one on."""
+        """A turn of the next planner script, starting the conversation ``conversation-<agent id>``
+        unless it carries one on."""
         self.launches.append(launch)
         agent = launch.agent
         self.resumed.append(self.conversations.get(agent.id))
@@ -590,13 +562,12 @@ class ScriptedLauncher:
 
 
 def step_outcome(passed: bool, output: str) -> StepOutcome:
-    """A step's run that ``passed`` or failed, printing ``output``."""
     return StepPassed(output) if passed else StepFailed(output)
 
 
 class Steps:
-    """A step runner whose step passes or fails by a script of results, or comes out as a
-    scripted outcome, such as killed, recording runs."""
+    """A step runner whose runs pass, fail or come out as the next of ``results`` says, recording
+    each run."""
 
     def __init__(self, *results: bool | StepOutcome) -> None:
         self.results = list(results)
@@ -696,14 +667,10 @@ class FakeFallback:
         self.files.pop(session_id, None)
 
 
-def ignore_failure(error: StoreFailed) -> None:
-    """Tell no one of ``error``."""
+def ignore_failure(error: StoreFailed) -> None: ...
 
 
 def catch_overflow(fallback: Fallback | None = None, failed: Failed = ignore_failure) -> Overflow:
-    """Where a test's log writer sends what the log can't take: ``fallback``, or fallback
-    files of its own kept in memory, telling ``failed`` of the append that failed, no one
-    unless given."""
     return Overflow(FakeFallback() if fallback is None else fallback, failed)
 
 
@@ -714,61 +681,15 @@ WHOLE = StorageSettings(tool_output_kb=0, session_log_mb=0)
 def outbox_for(
     open_session: Callable[[], str], log: EventLog, storage: StorageSettings = WHOLE
 ) -> Outbox:
-    """An outbox stamping its events with the session ``open_session`` gives and writing them
-    to ``log`` as ``storage`` says, whole unless given, what the log can't take going where
-    :func:`catch_overflow` says."""
     return Outbox(open_session, log, storage, catch_overflow())
 
 
 class FakeStore:
-    """Saved sessions kept in memory, holding the super review ``count``, at first ``count``
-    commits since a super review of no commit.
-
-    ``failure``, while set, is the error every session save raises, ``count_failure`` the error
-    every count save raises, and ``count_load_failure`` the error reading the count raises;
-    ``count_yields`` lists how many times each count save in turn yields before it's written
-    (none once it runs out). ``free`` says whether the lock can be taken, and ``lock_failure``,
-    if set, is the error taking it raises. Sessions in ``elsewhere`` are locked by another
-    orbit, those in ``broken`` are unreadable for the reason given, and ``delete_failure``, if
-    set, is the error deleting one raises, ``lock_left`` the error raised once one is deleted but
-    its lock isn't, and ``release_failure`` the error letting go of a
-    lock raises, and ``load_failure``, if set, the reason every session loaded is unreadable,
-    as a database error makes it, and ``list_failure`` the error listing them raises.
-    ``on_acquire``, if set, is awaited as a lock is taken, ``on_release`` as a lock is let go
-    of, ``on_delete`` as a session is deleted, ``on_list`` once the sessions are listed but
-    before they're returned, and ``on_recent`` with a session's id as its recent events are
-    read.
-
-    The events appended are ``logged``, each append's in ``appends``, with ``seq`` the highest
-    logged before or deleted since; ``append_failure``, while set, is the error every append
-    raises. Each trim asked for is in ``trims``, as the session's id, the limit and the target,
-    but no event is trimmed: tests of trimming itself use the real store. The sessions in
-    ``trimmed_logs`` count as trimmed. The log's size is that of the events logged, as encoded.
-    Each session whose events were forgotten is in ``forgotten``, and ``forgotten_seq`` is the
-    highest ``seq`` forgotten or deleted with a session, counted as another session's in the
-    bounds; ``forget_failure``, while set, is the error forgetting raises. Each ``seq`` reserved
-    is in ``reservations``, counted in the mark as the port says; ``reserve_failure``, while
-    set, is the error reserving raises.
-    ``after_failure`` and ``bounds_failure``, while set, are the errors reading the events after
-    a ``seq`` and the bounds raise, as :class:`ReadFailed`.
-
-    The record moves kept are ``moves``; ``moves_failure``, while set, is the error saving them
-    raises, and ``moves_load_failure`` the error reading them raises, as :class:`ReadFailed`.
-    The reports kept are ``reports_kept``, by id, and the highest id ever given
-    ``last_report_id``; the habitat record kept is ``habitat_kept``, refused unless it's the
-    workspace ``workspace_id``'s, ``habitat_failure``, while set, being the error saving it
-    raises, and the newest :data:`PROOFS_KEPT` habitat proofs stored
-    ``proofs_kept``, in order, and the highest proof number ever given ``last_proof_id``. The
-    merge holds kept are ``holds``, each save in ``holds_saved``;
-    ``holds_failure``, while set, is the error saving them raises, and ``holds_load_failure``
-    the error reading them raises, as :class:`ReadFailed`. The schedules' last-fired times kept
-    are ``fired``, each save in ``fired_saved``; ``fired_failure``, while set, is the error
-    saving them raises, and ``fired_load_failure`` the error reading them raises, as
-    :class:`ReadFailed`.
-
-    The fake stands for the workspace ``workspace_id``. Each count saved is in ``counts``, and
-    each save's changed task rows in ``changes``, none for a save of every task.
-    """
+    """Saved sessions, their events and the workspace's records kept in memory, each save, append,
+    trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
+    real store. Each ``_failure`` attribute, while set, is the error its operation raises (as
+    :class:`ReadFailed` for reads), and each ``on_`` hook, if set, is awaited as its operation
+    happens."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -928,9 +849,6 @@ class FakeStore:
     def _scan(
         logged: list[EventEnvelope], before_seq: int, role: PagedRole | None
     ) -> tuple[list[EventEnvelope], int | None]:
-        """The events of a session's ``logged`` before ``before_seq`` a page reads, oldest first,
-        and where the next read resumes when the page stops short of the rest: a role's page
-        reads no more of the log than the SQLite store's does, and none before its first."""
         before = in_order([e for e in logged if e.seq < before_seq])
         if role is None:
             return before, None
@@ -942,8 +860,6 @@ class FakeStore:
     def _scan_stretch(
         before: list[EventEnvelope], first_seq: int
     ) -> tuple[list[EventEnvelope], int | None]:
-        """The last stretch of the events ``before`` a role's page reads, and where the next
-        read resumes when the stretch is full and stops short of the role's ``first_seq``."""
         scanned = before[-ROLE_SCAN_ROWS:]
         unread = len(scanned) == ROLE_SCAN_ROWS and scanned[0].seq > first_seq
         return scanned, scanned[0].seq if unread else None
@@ -954,8 +870,6 @@ class FakeStore:
 
     @staticmethod
     def _of_role(logged: list[EventEnvelope], role: PagedRole | None) -> list[EventEnvelope]:
-        """Those of a session's events ``logged`` that are the ``role``'s, or all of them when
-        it's ``None``."""
         if role is None:
             return logged
         return select_role_events(logged, role.name, role.agent_ids)
@@ -977,19 +891,17 @@ class FakeStore:
         )
 
     async def _read(self, failure: str | None) -> None:
-        """Take a while to read, as a database does, or raise ``failure`` if it's set."""
         self._fail(failure)
         await asyncio.sleep(0)
 
     @staticmethod
     def _fail(failure: str | None) -> None:
-        """Raise ``failure`` as a failed read, if it's set."""
         if failure is not None:
             raise ReadFailed(failure)
 
     async def _read_logged(self) -> list[EventEnvelope]:
-        """The events logged, after a while, as a database takes: the one source every log read
-        computes from, so a subclass can change where they come from."""
+        """The events logged, the one source every log read computes from, for a subclass to
+        change."""
         await asyncio.sleep(0)
         return list(self.logged)
 
@@ -1009,8 +921,6 @@ class FakeStore:
         self._forget_log(session_id)
 
     def _forget_log(self, session_id: str) -> None:
-        """Drop the session ``session_id``'s events, raising ``forgotten_seq`` and ``seq`` to the
-        highest dropped, so neither the bounds nor the mark lose it."""
         dropped = [envelope.seq for envelope in self.logged if envelope.session == session_id]
         self.forgotten_seq = max([self.forgotten_seq, *dropped])
         self.seq = max([self.seq, *dropped])
@@ -1114,7 +1024,6 @@ STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
 
 def python_step(code: str, name: str = "check") -> VerificationStep:
-    """A step named ``name`` that runs Python ``code``."""
     return VerificationStep(name=name, command=(sys.executable, "-c", code))
 
 
@@ -1129,36 +1038,13 @@ class FakeWorkspace:
 
 
 def _commit_number(commit: str) -> int:
-    """How many commits a fake tree's ``commit`` is after its base: ``c3`` is 3, the base 0."""
     return int(commit.removeprefix("c")) if commit.startswith("c") else 0
 
 
 class FakeTree:
-    """A coder tree that records what it's asked to do and merges as scripted.
-
-    ``base`` is the base branch's commit, apart from the tree's own heads. When ``empty``, tasks
-    change nothing, so there's nothing to commit; ``agent_commits`` counts the commits agents
-    made themselves, and ``holding`` is whether the tree has changes. ``untracked()`` answers
-    from ``untracked_sets``; ``copies()`` says ``copies_left``, those it didn't make, and the
-    commits copies were made of are ``copied``. ``setups`` holds each setup it was told to use,
-    in order, and ``setup_runners`` how it was told to run them. ``failures`` maps a method's
-    name to what its next call raises.
-
-    ``since`` maps a commit to the subjects landed after it, and ``asked_since`` holds the
-    (start, end) pairs ``landed_since()`` was asked for, no end being the base's head.
-    ``changed`` maps a commit to the files changed after it, ``changes`` being those of a commit
-    it doesn't name, and ``asked_changed`` holds what ``changed_files()`` was asked for, as
-    ``asked_shown`` the commits ``show()`` was. ``tracked`` maps a commit to the files tracked
-    at it; a commit it doesn't name tracks what the base does, as a commit that adds or removes
-    no file would. ``files`` maps (commit, path) to its text there. ``asked_found`` and
-    ``asked_read`` hold the commit and paths of each call to ``find_tracked()`` and
-    ``read_files()``, in order.
-
-    ``landed`` holds the (checkout, commit) of each ``land()``; ``set_asides``,
-    ``replayed_aside`` and ``restored_aside`` the (start, end) of each ``set_aside()``,
-    ``replay_aside()`` and ``restore_aside()``, which answer from ``replays`` and ``restores``,
-    replayed if none.
-    """
+    """A coder tree that records what it's asked to do in its lists and merges as scripted;
+    ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
+    ``changed`` gives ``changes`` and ``tracked`` the base's files."""
 
     path = "/work/coder"
     branch = "orbit/coder"
@@ -1248,8 +1134,6 @@ class FakeTree:
         return [self._message(commit) for commit in commits]
 
     def _message(self, commit: str) -> str:
-        """The message of ``commit``: that the tree committed as it, or one made up for a commit
-        an agent made itself."""
         number = _commit_number(commit)
         return (
             self.commits[number - 1] if 0 < number <= len(self.commits) else f"Message of {commit}"
@@ -1266,8 +1150,6 @@ class FakeTree:
         return self.changed.get(start, self.changes)
 
     def move(self, start: str, old: str, new: str) -> None:
-        """Have the commits after ``start`` move ``old`` to ``new``: as git lists them, that
-        changed both paths."""
         self.changed[start] = [*self.changed.get(start, []), old, new]
 
     async def list_commits(self, start: str, end: str) -> list[Commit]:
@@ -1342,7 +1224,6 @@ class FakeTree:
         self.setup_runners = runners
 
     def _fail(self, method: str) -> None:
-        """Raise the failure scripted for ``method``, if any; it fails once."""
         failure = self.failures.pop(method, None)
         if failure is not None:
             raise failure
@@ -1350,9 +1231,6 @@ class FakeTree:
 
 @dataclass(frozen=True)
 class Checking:
-    """The ``task_checks`` a config sets, which the agents hold, and the ``verification`` that
-    runs them, as a test hands them to :func:`session_for` together."""
-
     task_checks: tuple[VerificationStep, ...]
     verification: Verification
 
@@ -1363,8 +1241,6 @@ def checking(
     workspace: Workspace | None = None,
     fallback_fixes: int = MAX_FALLBACK_FIXES,
 ) -> Checking:
-    """The ``task_checks``, run through ``run_step``, telling changes by ``workspace`` and
-    queuing ``fallback_fixes`` fixes for each step."""
     return Checking(task_checks, Verification(run_step, workspace, fallback_fixes))
 
 
@@ -1390,23 +1266,10 @@ def agents_for(
     **options: Any,
 ) -> tuple[Agents, ScriptedLauncher]:
     """Agents whose tasks run through agents playing ``scripts`` and whose reviews run through
-    agents playing ``reviewers``, one per launch, with the launcher that plays them. They reach
-    orbit through ``host``, or a new :class:`FakeHost`, with the tokens ``<tokens>-1``,
-    ``<tokens>-2`` and so on.
-
-    ``options`` go to :class:`Agents`, such as ``limits``, ``tree``, ``roles`` (:data:`ROLES`
-    unless given) or ``checks``, else built as :func:`checks_for` says from the ``task_checks``,
-    ``sets`` and ``triggers`` among them; the workspace's ``root`` is ``.`` unless given, and
-    agents have ``exit_grace``, half a second unless given, to exit; the files messages carry
-    are stored in ``root`` and their PDFs read with pypdf, unless ``uploads`` and ``pdfs`` are
-    given; the notes name the runtimes orbit knows as orbit does, and any other by its name.
-    The launcher runs the roles on Claude, and ``launchers`` among ``options``, by runtime,
-    those on others. What every workspace's agents have besides is a stand-in unless given:
-    their ``planner_role`` reads the planner's role as it's given here, their ``read_checks``
-    the checks as given here, their ``file_names`` list no file, their ``container_scanner``
-    can scan no container, their ``mcp`` proxies no server and their ``pages`` refuse every
-    page.
-    """
+    agents playing ``reviewers``, one per launch, with the launcher that plays them, reaching orbit
+    through ``host``, or a new :class:`FakeHost`, with the tokens ``<tokens>-1``, ``<tokens>-2`` and
+    so on. ``options`` go to :class:`Agents`, and what they leave out is a stand-in that finds,
+    lists and does nothing and refuses every page."""
     host = host or FakeHost()
     launcher = ScriptedLauncher(host, *scripts, reviewers=reviewers)
     numbers = itertools.count(1)
@@ -1437,20 +1300,14 @@ def agents_for(
 
 
 def read_role(roles: Mapping[str, Role], name: str) -> Role:
-    """The role ``name`` among ``roles``, as a config read again that hasn't changed gives
-    it."""
     return roles[name]
 
 
 def list_no_files(directory: str) -> Collection[str]:
-    """No file's name, as a directory that holds none lists them."""
     return ()
 
 
 def scan_nothing(container_id: str) -> ContainerScan:
-    """A scan of the container ``container_id`` that can't be made, as the stand-in runtime's
-    containers are only records."""
-
     async def scan() -> frozenset[ProcessIdentity]:
         raise ProcessScanFailed(f"The tests scan no container, {container_id} included.")
 
@@ -1463,13 +1320,10 @@ def checks_for(
     tree: CoderTree | None,
     triggers: Mapping[str, Trigger],
 ) -> ConfiguredChecks:
-    """The checks of agents with the ``task_checks``, the named ``sets``, the setup of their
-    ``tree``, if any, and the ``triggers``, as a config sets them for the tree and agents both."""
     return ConfiguredChecks(task_checks, sets, None if tree is None else tree.setup, triggers)
 
 
 def find_no_refusal(role: str | None) -> WorkRefusal | None:
-    """No refusal of work of any ``role``, as nothing waits for a habitat."""
     return None
 
 
@@ -1478,62 +1332,46 @@ NO_STEP_RUNNER = "This test gave its host no way to run verification steps."
 
 
 async def run_no_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
-    """Fail ``step``, run at ``root`` in ``place``, as a host whose test gives it no
-    verification can run none."""
     return StepFailed(NO_STEP_RUNNER)
 
 
 async def find_nothing_parked() -> Sequence[str]:
-    """No notes, as a host with no fallback files to recover recovers none."""
     return ()
 
 
-def kick_no_lane(role: str) -> None:
-    """Run no lane for ``role``."""
-
-
-def run_no_checks(checks: str, trigger: str) -> None:
-    """Run none of the ``checks`` ``trigger`` names."""
+def kick_no_lane(role: str) -> None: ...
+def run_no_checks(checks: str, trigger: str) -> None: ...
 
 
 def triggers_for(desk: AgentDesk, tasks: Tasks) -> TriggerEngine:
-    """What fires the triggers of ``desk``'s agents onto ``tasks``' board, kicking no lane and
-    running no checks."""
     return TriggerEngine(desk, tasks, TriggerHooks(kick_no_lane, run_no_checks))
 
 
 def name_planners_lane() -> tuple[BusyLane, ...]:
-    """The planner's lane alone, where the conversational roles of a test's lanes answer."""
     return (PLANNER_LANE,)
 
 
 def lanes_for(work: BusyLane = WORK_LANE, runners: Iterable[LaneRunner] = ()) -> Lanes:
-    """A session's lanes: ``work``, the work lane unless given, the planner's, and those the
-    ``runners`` run, none unless given."""
     return Lanes(work, runners, name_planners_lane)
 
 
 class Unpausable:
-    """Pauses no runtime: a task hitting its runtime's limit is skipped, with its runtime's
+    """Pauses no runtime, so a task hitting its runtime's limit is skipped, with its runtime's
     others, for the rest of the lane's run."""
 
     def pause_for(self, stop: RuntimeStop, error: str) -> bool:
         return False
 
-    def heard_from(self, runtime: str) -> None:
-        """Note nothing."""
+    def heard_from(self, runtime: str) -> None: ...
 
 
-async def wake_nothing() -> None:
-    """Wake no work lane, and act on no change."""
+async def wake_nothing() -> None: ...
 
 
 def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks:
-    """How a review lane a test builds itself over ``desk`` and ``tasks`` reaches the rest of
-    its session: what's ``given``, by :class:`ReviewHooks`' fields, and for the rest it wakes
-    no work lane, acts on no change, passes the open gate, traces nothing, finds no runtime
-    paused and pauses none, posts nowhere, fires the desk's agents' triggers as
-    :func:`triggers_for` does, and finds every role ready."""
+    """How a review lane a test builds itself reaches its session: the :class:`ReviewHooks` fields
+    ``given``, and for the rest stand-ins that do nothing, pause nothing and find every role
+    ready."""
     made: dict[str, Any] = {
         "wake_work": wake_nothing,
         "changed": wake_nothing,
@@ -1548,36 +1386,28 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
     return ReviewHooks(**{**made, **given})
 
 
-def ignore_event(event: Event) -> None:
-    """Post ``event`` nowhere."""
-
-
-async def ask_no_builder(need: str) -> None:
-    """Ask no habitat builder for ``need``."""
+def ignore_event(event: Event) -> None: ...
+async def ask_no_builder(need: str) -> None: ...
 
 
 def trace_as[T](kind: type[T], telemetry: Telemetry | None = None) -> T:
-    """The tracing of ``kind``, one of the lanes' and seats' tracing types, a test gives what
-    it builds itself: it records with ``telemetry``, nowhere unless given, in a workspace and
-    a session with no ids, on no runtime."""
+    """The tracing of ``kind``, one of the lanes' and seats' tracing types, recording with
+    ``telemetry``, nowhere unless given."""
     parts = (telemetry or NoTelemetry(), "", lambda: "", lambda role: None)
     made: Any = kind
     return cast(T, made(*parts[: len(fields(made))]))
 
 
 async def divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
-    """Divert no event to a fallback, as a halt whose test logs none does."""
     return (), None
 
 
-async def retry_nothing() -> None:
-    """Retry no write, none failing, as a halt resumes."""
+async def retry_nothing() -> None: ...
 
 
 def halt_for(publish: Callable[[Event], Awaitable[None]], **given: Any) -> StorageHalt:
-    """A session's halt publishing with ``publish`` whose hooks are those ``given``, by
-    :class:`HaltHooks`' fields, and for the rest divert nothing, stop no work and retry
-    nothing."""
+    """A session's halt publishing with ``publish``, its :class:`HaltHooks` fields ``given`` and for
+    the rest diverting nothing, stopping no work and retrying nothing."""
     made: dict[str, Any] = {
         "divert": divert_nothing,
         "stop_work": wake_nothing,
@@ -1587,10 +1417,9 @@ def halt_for(publish: Callable[[Event], Awaitable[None]], **given: Any) -> Stora
 
 
 def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: Any) -> SeatHooks:
-    """What a conversational role's seat asks of a session that saves with ``save``, nowhere
-    unless given: what's ``given``, by :class:`SeatHooks`' fields, and for the rest it marks
-    nothing used, verifies with no steps, refuses no turn, traces nothing,
-    gives each role the default settings, is never halted and does nothing as a turn ends."""
+    """What a conversational role's seat asks of a session that saves with ``save``: the
+    :class:`SeatHooks` fields ``given``, and for the rest stand-ins that are never halted, refuse no
+    turn and do nothing."""
     made: dict[str, Any] = {
         "save": save,
         "use": lambda: None,
@@ -1604,27 +1433,18 @@ def seat_hooks_for(save: Callable[[], Awaitable[None]] = wake_nothing, **given: 
     return SeatHooks(**{**made, **given})
 
 
-async def ignore_ended_turn(turn: EndedTurn) -> None:
-    """Do nothing as ``turn`` ends."""
-
-
-def ignore_note(note: str) -> None:
-    """Tell no one ``note``."""
+async def ignore_ended_turn(turn: EndedTurn) -> None: ...
+def ignore_note(note: str) -> None: ...
 
 
 def waits_for() -> HabitatWaits:
-    """A wait for the habitat of a workspace that has detected none, posting its notices
-    nowhere, saving nothing and asking no builder."""
     return HabitatWaits(WaitParts(lambda: None, ignore_event, unchanged, ask_no_builder))
 
 
 def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
-    """What runs beside a work lane a test builds itself over ``desk`` and ``tasks``: what's
-    ``given``, by :class:`Beside`'s fields, and for the rest no review lane, sets, holds or
-    rebuilds, the open gate, an uncapped line for coders, untraced tasks, record moves that
-    find no file, every role in the work lane and none disabled, fresh outages, the desk's
-    agents' triggers kicking no lane, a save that saves nothing, memory always free, a wait
-    for the habitat as :func:`waits_for` makes it, and every role ready."""
+    """What runs beside a work lane a test builds itself: the :class:`Beside` fields ``given``, and
+    for the rest stand-ins that run nothing, leave the gate open, keep memory free and find every
+    role ready."""
     slots, gate = CoderSlots(), MemoryGate()
     made: dict[str, Any] = {
         "review": None,
@@ -1650,11 +1470,9 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
 
 
 def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) -> WorkParts:
-    """What decides when the work lane ``work`` runs ``tasks`` through ``desk``, for a test
-    that builds its turns itself: what's ``given``, by :class:`WorkParts`' fields, and for the
-    rest no lane that starts by itself, events posted nowhere, the open gate, no usage
-    fetched, a pause no one watches, the work lane's name, fresh outages and a wait for the
-    habitat as :func:`waits_for` makes it."""
+    """What decides when the work lane ``work`` runs, for a test that builds its turns itself: the
+    :class:`WorkParts` fields ``given``, and for the rest stand-ins that start nothing, post nowhere
+    and leave the gate open."""
     made: dict[str, Any] = {
         "lanes": lanes_for(),
         "post": ignore_event,
@@ -1679,16 +1497,9 @@ DESK_OPTIONS = frozenset({*DESK_PARTS, "habitat_record", "habitat_checkouts"})
 def build_desk(
     publish: Publish, *scripts: Script, **options: Any
 ) -> tuple[AgentDesk, ScriptedLauncher]:
-    """A desk publishing with ``publish``, whose agents play ``scripts``, one per launch, and
-    the launcher playing them, on the habitat path, as :mod:`tests.habitat_path` describes it:
-    in the tree among ``options`` or a new :class:`FakeTree`, as :func:`plant_tree` says, each
-    turn housed in a container of the local stand-in runtime, as :func:`house_agents` says,
-    its run's workspace made from their ``habitat_checkouts`` or ones that are only names,
-    unless they name :data:`NO_TREE`, a plain directory's desk, from the image of its
-    ``habitat_record`` among ``options``, which reads the habitat's record as the desk asks for
-    it, or of a habitat proven from the root ``Dockerfile`` the tree, if a fake one, is made to
-    track. Its ``telemetry`` and ``tool_calls`` among ``options`` go to the desk, and the others
-    to :func:`agents_for`."""
+    """A desk publishing with ``publish`` whose agents play ``scripts``, one per launch, and the
+    launcher playing them, on the habitat path; ``telemetry`` and ``tool_calls`` among ``options``
+    go to the desk, and the others to :func:`agents_for`."""
     runtime = LocalRuntime()
     checkouts = options.get("habitat_checkouts") or HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
     in_tree = {**options, **plant_tree(options)}
@@ -1701,12 +1512,10 @@ def build_desk(
 
 
 def pick(options: Mapping[str, Any], names: Collection[str]) -> dict[str, Any]:
-    """Those of ``options`` that ``names`` name."""
     return {name: value for name, value in options.items() if name in names}
 
 
 def leave_out(options: Mapping[str, Any], names: Collection[str]) -> dict[str, Any]:
-    """Those of ``options`` that ``names`` don't name."""
     return {name: value for name, value in options.items() if name not in names}
 
 
@@ -1717,16 +1526,11 @@ records."""
 
 
 def keep_record(tree: object) -> Callable[[], HabitatRecord]:
-    """What reads the record of the habitat of :data:`WORKSPACE`, proven from the root
-    ``Dockerfile`` ``tree``, if a fake one, is made to track, as :func:`track_dockerfile`
-    says."""
     record = prove_habitat(WORKSPACE, None, track_dockerfile(tree))
     return lambda: record
 
 
 def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
-    """A desk publishing with ``publish``, whose agents play ``scripts``, one per launch, as
-    :func:`build_desk` builds it with ``options``."""
     desk, _ = build_desk(publish, *scripts, **options)
     return desk
 
@@ -1755,21 +1559,12 @@ def session_for(
     usage: UsageSource | None = None,
     **options: Any,
 ) -> tuple[WorkspaceHost, FakeHost, ScriptedLauncher]:
-    """A session whose tasks run through agents playing ``scripts``, one per launch, and
-    whose reviews run through agents playing ``reviewers``, with usage from ``usage``.
-
-    ``options`` naming a field of :class:`HostParts`, as :data:`HOST_OPTIONS` lists them, build
-    the host, such as ``verification``, ``store``, ``owner``, ``lock`` or ``telemetry``. Unless
-    they say otherwise, it's saved as ``session-1``, on a :class:`Ticks` clock, and, read-only,
-    tries its lock every :data:`LOCK_RETRY` and offers the repository again
-    :data:`LOCK_DECLINED_RETRY` after a decline.
-
-    The other ``options`` go to :func:`agents_for`, and so to :class:`Agents`, such as
-    ``limits``, ``tree`` or ``roles`` (:data:`ROLES` unless given). On the habitat path its
-    agents work in their ``tree``, a new :class:`FakeTree` unless given, as :func:`plant_tree`
-    says, each turn housed in a container; :data:`NO_TREE` makes it a plain directory's host,
-    with neither tree nor habitat checkouts, whose work orbit refuses.
-    """
+    """A session whose tasks run through agents playing ``scripts`` and whose reviews run through
+    agents playing ``reviewers``, one per launch, saved as ``session-1`` on a :class:`Ticks` clock
+    unless ``options`` say otherwise. ``options`` naming a field of :class:`HostParts` build the
+    host and the others go to :func:`agents_for`; its agents work in a new :class:`FakeTree` on the
+    habitat path unless they name a ``tree``, :data:`NO_TREE` making it a plain directory's host,
+    whose work orbit refuses."""
     in_tree = {**options, **plant_tree(options)}
     on_path = {**in_tree, **place_on_habitat_path(in_tree)}
     given = {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
@@ -1791,39 +1586,26 @@ def session_for(
 def build_host(
     *scripts: Script, parts: Mapping[str, Any], **options: Any
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A host built from the :class:`HostParts` ``parts``, its agents playing ``scripts``, as
-    :func:`agents_for` makes them with ``options``, both on the habitat path, as
-    :func:`session_for`'s are, and the launcher playing them, for a test that builds its host's
-    parts itself."""
     agent_options, host_options = split_on_habitat_path({**options, **parts})
     agents, launcher = agents_for(*scripts, **agent_options)
     return WorkspaceHost(HostParts(agents=agents, **host_options)), launcher
 
 
 def parts_for(**options: Any) -> HostParts:
-    """The parts of a host on the habitat path, as :func:`session_for`'s is, built from
-    ``options``, those naming a field of :class:`HostParts` its own and the others its agents',
-    as :func:`agents_for` makes them, playing no script."""
     agent_options, host_options = split_on_habitat_path(options)
     agents, _ = agents_for(**agent_options)
     return HostParts(agents=agents, **host_options)
 
 
 def host_for(**options: Any) -> WorkspaceHost:
-    """A host on the habitat path built from the parts :func:`parts_for` makes of
-    ``options``, for a test that runs no agent."""
     return WorkspaceHost(parts_for(**options))
 
 
 def queued_work(host: WorkspaceHost) -> tuple[QueuedWork, ...]:
-    """The commands that start work ``host`` queued while read-only, oldest first."""
     return host._commands.queued
 
 
 def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The options for :func:`agents_for` and those for :class:`HostParts` that ``options``
-    come to on the habitat path, as :func:`place_on_habitat_path` puts them there, for a
-    builder that makes its host itself."""
     in_tree = {**options, **plant_tree(options)}
     on_path = {**in_tree, **place_on_habitat_path(in_tree)}
     agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
@@ -1831,7 +1613,7 @@ def split_on_habitat_path(options: Mapping[str, Any]) -> tuple[dict[str, Any], d
 
 
 class NoTree:
-    """What a test names as its ``tree`` to have none: :data:`NO_TREE`."""
+    pass
 
 
 NO_TREE = NoTree()
@@ -1841,10 +1623,6 @@ or containers for its agents, whose work orbit refuses."""
 
 
 def plant_tree(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The ``tree`` option of a host or desk the shared factories build with ``options``:
-    nothing when they name its ``habitats``, as a test that sets them up itself does; else
-    their tree, a new :class:`FakeTree` when they name none, as orbit gives every workspace
-    whose agents it runs a tree, and no tree when they name :data:`NO_TREE`."""
     if "habitats" in options:
         return {}
     given = options.get("tree")
@@ -1854,16 +1632,6 @@ def plant_tree(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The host options that put a host :func:`session_for` builds with ``options`` on the
-    habitat path, as :mod:`tests.habitat_path` describes it: the store and the ledger every
-    host has, as :func:`keep_records` gives them, and no more when they name its ``habitats``,
-    as a test that sets them up itself, or opts out, does; else habitats on, their runtime and
-    checkouts or the local stand-in runtime and checkouts that are only names, and the store
-    keeping the workspace's habitat proven, unless it keeps one already, its tree, if a fake
-    one, tracking the habitat's Dockerfile; and the agent options that house its agents, as
-    :func:`house_agents` makes them. Without a tree, as :func:`plant_tree` leaves a host that
-    names :data:`NO_TREE`, it's a plain directory's: habitats on and a runtime, with no
-    checkouts, no habitat seeded and no agent housed."""
     kept = keep_records(options)
     given_runtime = options.get("habitat_runtime")
     runtime: HabitatRuntime = LocalRuntime() if given_runtime is None else given_runtime
@@ -1889,8 +1657,6 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def keep_records(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The parts every host has: those among ``options``, or a fresh :class:`FakeStore` of
-    their workspace and what :data:`HOST_STAND_INS` makes for each of the others."""
     workspace_id = options.get("workspace_id", UNREGISTERED_WORKSPACE)
     store = options.get("store")
     made = {
@@ -1901,9 +1667,6 @@ def keep_records(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def house_as_named(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The agent options that house the agents of a host whose test names its ``habitats``
-    itself, among ``options``: as :func:`house_agents` makes them, in its runtime's containers
-    and its checkouts, when it names both, as a repository's host has them; none otherwise."""
     runtime, checkouts = options.get("habitat_runtime"), options.get("habitat_checkouts")
     if runtime is None or checkouts is None:
         return {}
@@ -1912,9 +1675,6 @@ def house_as_named(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def keep_proven(workspace_id: str, options: Mapping[str, Any]) -> SessionStore:
-    """The store among ``options``, keeping the workspace ``workspace_id``'s
-    habitat proven, as their ``habitat_config`` and tree detect it, unless it keeps one already
-    or isn't a fake one; the tree, if a fake one, tracking the habitat's Dockerfile."""
     store: SessionStore = options["store"]
     files = track_dockerfile(options.get("tree"))
     if isinstance(store, FakeStore) and store.habitat_kept is None:
@@ -1928,12 +1688,6 @@ def house_agents(
     checkouts: HabitatCheckouts,
     options: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """The agent options :func:`agents_for` takes, among ``options`` or made afresh, that run
-    the workspace ``workspace_id``'s agents' turns in containers ``runtime`` starts, each run's
-    workspace made from ``checkouts`` and its pair's contract, if any, placed in the state
-    directory, reaching orbit through its gateway from a host on a port
-    of its own, and fetching pages with ``fetch_page``, refused, as orbit does with habitats
-    on; nothing when ``options`` name no tree, as orbit houses only agents working in one."""
     if options.get("tree") is None:
         return {}
     habitats = options.get("habitats", LOCAL_HABITATS)
@@ -1954,24 +1708,18 @@ def house_agents(
 
 
 async def place_contract(contract: Contract) -> str:
-    """Where a version of ``contract`` has its files, as the state directory keeps them."""
     return f"/state/contracts/{contract.id}/{contract.version}"
 
 
 async def find_no_uploads() -> str | None:
-    """No uploads folder."""
     return None
 
 
 async def refuse_pages(url: str, blocked: Collection[str]) -> FetchedPage:
-    """Refuse every page, as no test reaches the internet."""
     raise PageRefused(f"The tests fetch no pages, {url} included.")
 
 
 def track_dockerfile(tree: object) -> list[str]:
-    """The files ``tree`` tracks at its base, having made it track a root ``Dockerfile`` there
-    unless it tracks one already, as a repository whose habitat was proven does, if it's a fake
-    one; none otherwise."""
     if not isinstance(tree, FakeTree):
         return []
     tracked = tree.tracked.get(tree.base, [])
@@ -1983,9 +1731,6 @@ def track_dockerfile(tree: object) -> list[str]:
 def split_checking(
     host_options: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The options for :func:`agents_for` and those for :class:`HostParts` that
-    ``host_options`` come to: a :class:`Checking` given as their ``verification`` gives the
-    agents its task checks and the host its verification, as a config sets them for both."""
     given = host_options.get("verification")
     if not isinstance(given, Checking):
         return {}, dict(host_options)
@@ -2004,8 +1749,6 @@ the repository."""
 
 
 def refused(code: str, message: str) -> CommandRefused:
-    """The outcome of a command :func:`send` sent that was refused, for ``code``, with
-    ``message``."""
     return CommandRefused(command_id=COMMAND_ID, code=code, message=message)
 
 
@@ -2023,7 +1766,6 @@ ATTACH_ID = "attach"
 
 
 def host_of(session: Backend) -> WorkspaceHost:
-    """``session``, if it's a workspace host, else the one the control plane serves."""
     if isinstance(session, ControlPlane):
         [host] = session.hosts
         return host
@@ -2031,15 +1773,11 @@ def host_of(session: Backend) -> WorkspaceHost:
 
 
 def attach_to(session: Backend, session_id: str | None = None) -> Attach:
-    """The Attach to the session ``session_id`` of ``session``'s workspace, or to its open one
-    if that's none."""
     host = host_of(session)
     return Attach(workspace=host.workspace_id, session=session_id or host.saved_session.id)
 
 
 async def greet(session: Session | Backend) -> None:
-    """Open ``session``'s stream with Hello, then, for a :data:`Backend`, attach to its open
-    session, as a frontend does before anything else."""
     await frontend(session).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
     if isinstance(session, WorkspaceHost | ControlPlane):
         attach = CommandEnvelope(command_id=ATTACH_ID, payload=attach_to(session))
@@ -2047,16 +1785,13 @@ async def greet(session: Session | Backend) -> None:
 
 
 async def send(session: Session | Backend, command: Command) -> None:
-    """Send ``command`` to ``session``, in an envelope for the open session, greeting a
-    :data:`Backend` first if it hasn't been."""
     await greeted(session)
     await frontend(session).send(CommandEnvelope(command_id=COMMAND_ID, payload=command))
 
 
 async def payloads(session: Session | Backend) -> AsyncIterator[Event]:
-    """The events in ``session``'s envelopes but for its ``Welcome``, its catalogs, its
-    sessions' state changes and the acceptance of the Attach :func:`greet` sends, greeting a
-    :data:`Backend` first if it hasn't been."""
+    """The events in ``session``'s envelopes but for the greeting's: its ``Welcome``, its catalogs,
+    its sessions' state changes and the Attach's acceptance."""
     await greeted(session)
     async for envelope in frontend(session).events():
         if not greeting_only(envelope.payload):
@@ -2064,13 +1799,11 @@ async def payloads(session: Session | Backend) -> AsyncIterator[Event]:
 
 
 def greeting_only(event: Event) -> bool:
-    """Whether :func:`payloads` leaves ``event`` out."""
     attached = isinstance(event, CommandAccepted) and event.command_id == ATTACH_ID
     return attached or isinstance(event, Welcome | Catalog | SessionStateChanged)
 
 
 async def run(session: WorkspaceHost, *tasks: TaskSpec) -> list[Event]:
-    """Queue ``tasks``, run them, and return the events until the session goes idle."""
     for task in tasks or (TaskSpec(prompt="Add a flag.", settings=Settings(model="opus")),):
         await send(session, AddTask(task=task))
     await send(session, RunTasks())
@@ -2079,8 +1812,6 @@ async def run(session: WorkspaceHost, *tasks: TaskSpec) -> list[Event]:
 
 @dataclass(frozen=True)
 class Stop:
-    """A test of the event to stop at, named by ``description``."""
-
     description: str
     matches: Callable[[Event], bool]
 
@@ -2092,7 +1823,6 @@ class Stop:
 
 
 def idle(lane: BusyLane | None = "work") -> Stop:
-    """Stops when ``lane`` goes idle, or any lane if ``lane`` is None."""
     return Stop(
         f"idle(lane={lane!r})",
         lambda e: isinstance(e, BusyChanged) and not e.busy and lane in (None, e.lane),
@@ -2100,7 +1830,6 @@ def idle(lane: BusyLane | None = "work") -> Stop:
 
 
 def agent_exited(agent_id: str) -> Stop:
-    """Stops when agent ``agent_id`` exits."""
     return Stop(
         f"agent_exited({agent_id!r})",
         lambda e: isinstance(e, AgentExited) and e.agent_id == agent_id,
@@ -2108,7 +1837,6 @@ def agent_exited(agent_id: str) -> Stop:
 
 
 def all_of(*stops: Stop) -> Stop:
-    """Stops once each of ``stops`` has matched an event, in any order."""
     left = list(stops)
 
     def matches(event: Event) -> bool:
@@ -2119,7 +1847,6 @@ def all_of(*stops: Stop) -> Stop:
 
 
 def of_type(kind: type) -> Stop:
-    """Stops at the first event of type ``kind``."""
     return Stop(f"of_type({kind.__name__})", lambda e: isinstance(e, kind))
 
 
@@ -2130,8 +1857,8 @@ async def events_until(
     skip: tuple[type, ...] = (),
     timeout: float = 5,
 ) -> list[Event]:
-    """The session's events up to and including the first that's ``done``, leaving out those
-    of the ``skip`` types; fails if none comes within ``timeout`` seconds."""
+    """The session's events up to and including the first that's ``done``, leaving out those of the
+    ``skip`` types; fails if none comes within ``timeout`` seconds."""
     events: list[Event] = []
 
     async def collect() -> None:
@@ -2154,14 +1881,13 @@ MARK_ID = "mark"
 
 
 def _marks(event: Event) -> bool:
-    """Whether ``event`` answers the ``History`` :func:`until_marked` sends."""
     refused = isinstance(event, CommandRefused) and event.command_id == MARK_ID
     return refused or isinstance(event, HistoryPage)
 
 
 async def until_marked(session: WorkspaceHost) -> list[Event]:
-    """The session's events up to the answer to a ``History`` sent now, which marks the end of
-    those published before it: its page, or its refusal while the session is halted."""
+    """The session's events up to the answer to a ``History`` sent now: its page, or its refusal
+    while the session is halted."""
     await greeted(session)
     mark = History(session=session.saved_session.id, before_seq=1, limit=1)
     await frontend(session).send(CommandEnvelope(command_id=MARK_ID, payload=mark))
@@ -2169,20 +1895,15 @@ async def until_marked(session: WorkspaceHost) -> list[Event]:
 
 
 async def listed(session: WorkspaceHost) -> tuple[SessionSummary, ...]:
-    """The saved sessions, as ``session``'s catalog lists them now, but for the open one if it
-    isn't saved."""
     return await session.saved_session.summaries()
 
 
 def sole[E: Event](events: list[Event], kind: type[E]) -> E:
-    """The one event of type ``kind`` in ``events``."""
     [found] = [event for event in events if isinstance(event, kind)]
     return found
 
 
 def next_board(tasks: tuple[TaskState, ...], event: Event) -> tuple[TaskState, ...]:
-    """The board ``tasks`` as ``event`` leaves it: replaced by a ``TasksChanged``, with one
-    task replaced by a ``TaskChanged``, and as it is after any other event."""
     match event:
         case TasksChanged(tasks=whole):
             return whole
@@ -2193,8 +1914,6 @@ def next_board(tasks: tuple[TaskState, ...], event: Event) -> tuple[TaskState, .
 
 
 def boards(events: Iterable[Event]) -> list[tuple[TaskState, ...]]:
-    """The board as each ``TasksChanged`` and ``TaskChanged`` in ``events`` leaves it, in
-    order, as a frontend following them shows it."""
     published = [e for e in events if isinstance(e, TasksChanged | TaskChanged)]
     empty: tuple[TaskState, ...] = ()
     return list(itertools.accumulate(published, next_board, initial=empty))[1:]
@@ -2205,7 +1924,6 @@ def board(events: list[Event]) -> tuple[TaskState, ...]:
 
 
 def ended_unverified(events: list[Event], task_id: str) -> TaskState:
-    """Task ``task_id`` as the board first showed it ended unverified."""
     return next(
         t for tasks in boards(events) for t in tasks if t.id == task_id and t.status == "unverified"
     )
@@ -2221,15 +1939,13 @@ _PLANES: WeakKeyDictionary[WorkspaceHost, ControlPlane] = WeakKeyDictionary()
 def served(
     host: WorkspaceHost, usage: UsageSource | None = None, parts: PlaneParts | None = None
 ) -> ControlPlane:
-    """A control plane around ``host``, fetching usage from ``usage``, if given, with the
-    ``parts`` given, if any, which the helpers here drive ``host`` through from now on."""
+    """A control plane around ``host``, which the helpers here drive ``host`` through from now
+    on."""
     _PLANES[host] = ControlPlane([host], usage, parts=parts or PlaneParts())
     return _PLANES[host]
 
 
 def control_plane(session: Backend) -> ControlPlane:
-    """``session``, if it's a control plane, else the one around it the helpers here drive it
-    through, made on first use."""
     if isinstance(session, ControlPlane):
         return session
     return _PLANES[session] if session in _PLANES else served(session)
@@ -2257,15 +1973,12 @@ _FRONTENDS: WeakKeyDictionary[ControlPlane, SoleFrontend] = WeakKeyDictionary()
 
 
 def frontend(session: Session | Backend) -> Session:
-    """``session``, or, for a :data:`Backend`, the :class:`SoleFrontend` the helpers here drive
-    it through, made on first use."""
     if isinstance(session, WorkspaceHost | ControlPlane):
         return _sole_frontend(session)
     return session
 
 
 def _sole_frontend(session: Backend) -> SoleFrontend:
-    """The :class:`SoleFrontend` of ``session``'s control plane, made on first use."""
     plane = control_plane(session)
     if plane not in _FRONTENDS:
         _FRONTENDS[plane] = SoleFrontend(plane)
@@ -2273,12 +1986,10 @@ def _sole_frontend(session: Backend) -> SoleFrontend:
 
 
 def connect(session: Backend) -> SessionConnection:
-    """A new connection to ``session``'s control plane."""
     return control_plane(session).connect()
 
 
 async def close(session: Backend) -> None:
-    """Close ``session``'s control plane, which closes its host and ends its connections."""
     await control_plane(session).close()
 
 
@@ -2294,207 +2005,165 @@ def queued_envelopes(session: Backend) -> list[EventEnvelope]:
 
 
 async def greeted(session: Session | Backend) -> None:
-    """Greet ``session``, if it's a :data:`Backend` that hasn't been."""
     if isinstance(session, WorkspaceHost | ControlPlane) and not _handshake_of(session).welcomed:
         await greet(session)
 
 
 async def counted_on(session: WorkspaceHost) -> None:
-    """Greet ``session``, then wait until it has counted on from the review count its store
-    keeps and detected its habitat, so a count the test gives its review planner afterwards
-    stands, and a failure it gives its tree is met by what the test does next."""
+    """Greet ``session``, then wait until it has loaded its review count and detected its habitat,
+    so what the test gives its review planner or tree afterwards stands."""
     await greeted(session)
     await eventually(lambda: not session._count_loader.running, poll=0)
     await eventually(lambda: not session._detecting.running, poll=0)
 
 
 def nothing_queued(session: Backend) -> bool:
-    """Whether the session has no events queued for its frontend."""
     return _queue_of(session).empty()
 
 
 def _queue_of(session: Backend) -> asyncio.Queue[EventEnvelope]:
-    """The events queued for the frontend of ``session``."""
     return _sole_frontend(session).connection._queue
 
 
 def _handshake_of(session: Backend) -> Handshake:
-    """The handshake of the frontend of ``session``."""
     return _sole_frontend(session).connection._handshake
 
 
 async def save_used(session: WorkspaceHost) -> None:
-    """Mark ``session`` used and save it, so its logged events outlast its closing."""
     session._keeper.use()
     await session._save()
 
 
 async def publish(session: WorkspaceHost, event: Event) -> None:
-    """Queue ``event`` for the session to publish, as its parts do."""
     await session._events.put(event)
 
 
 async def publish_agents(session: WorkspaceHost, event: Event) -> None:
-    """Have the session publish ``event`` as its agent desk does, counting what it reports."""
     await session._publish_agents(event)
 
 
 def halt_of(session: WorkspaceHost) -> StorageHalt:
-    """The session's storage halt, which halts it as a write fails."""
     return session._halt
 
 
 async def resume_storage(session: WorkspaceHost) -> None:
-    """Resume the session's storage as ``ResumeStorage`` does, with no connection attached."""
     await session._resume.resume()
 
 
 def retry_of(session: WorkspaceHost) -> Retry:
-    """What the session's storage halt retries as it resumes."""
     return session._halt._retry
 
 
 def install_retry(session: WorkspaceHost, retry: Retry) -> None:
-    """Have the session's storage halt retry ``retry`` as it resumes."""
     session._halt._retry = retry
 
 
 def install_greeting(session: WorkspaceHost, greeting: HostGreeting) -> None:
-    """Have the session greet the connections that attach with ``greeting``."""
     session._greeting = greeting
 
 
 def review_count_of(session: WorkspaceHost) -> ReviewCount:
-    """The session's review count, which loads and saves the super review count."""
     return session._review_count
 
 
 def schedules_of(session: WorkspaceHost) -> Schedules:
-    """``session``'s schedules, which fire its ``schedule`` triggers."""
     return session._schedules
 
 
 def count_loader_of(session: WorkspaceHost) -> Background:
-    """The background work loading the session's review count."""
     return session._count_loader
 
 
 def habitat_detecting_of(session: WorkspaceHost) -> Background:
-    """The background work detecting the session's workspace's habitat."""
     return session._detecting
 
 
 def habitat_building(session: WorkspaceHost) -> bool:
-    """Whether the session builds its workspace's habitat now, or a build of it was just
-    started."""
     return session._builder is not None and session._builder.activity == "building"
 
 
 def habitat_shown(session: WorkspaceHost) -> HabitatChanged | None:
-    """The session's habitat as frontends are sent it now; none until one is detected, or
-    with habitats off."""
     return None if session._habitat is None else session._habitat.current
 
 
 def builds_habitat(session: WorkspaceHost) -> bool:
-    """Whether the session builds its workspace's habitat."""
     return session._builder is not None
 
 
 def habitat_config_of(session: WorkspaceHost) -> HabitatConfig | None:
-    """The ``[habitat]`` table the session's habitat detection reads.
-
-    Fails the test if the session detects no habitat."""
     detection = session._habitat
     assert detection is not None, "the session detects no habitat"
     return detection._parts.config
 
 
 def detects_habitat(session: WorkspaceHost) -> bool:
-    """Whether the session detects its workspace's habitat."""
     return session._habitat is not None
 
 
 def copy_dropping_of(session: WorkspaceHost) -> Background:
-    """The background work dropping the copies an earlier orbit left in the session's tree."""
     return session._copy_dropping
 
 
 def start_owned_of(session: WorkspaceHost) -> Callable[[], None]:
-    """What starts the background work only the orbit owning ``session``'s repository does."""
     return session._start_owned_background
 
 
 def releasing_of(session: WorkspaceHost) -> Background:
-    """The background work landing the work waiting for the session's holds on merges."""
     work = session._work
     assert work is not None
     return work._releasing
 
 
 def work_lane_of(session: WorkspaceHost) -> WorkLane | None:
-    """The session's work lane, if it runs work."""
     return session._work
 
 
 def holds_of(session: WorkspaceHost) -> MergeHolds | None:
-    """The session's holds on merges, if its agents work in a tree."""
     return session._holds
 
 
 def switcher_of(session: WorkspaceHost) -> SessionSwitcher:
-    """The session's switcher, which opens and switches its sessions."""
     return session._switcher
 
 
 def lane_of(session: WorkspaceHost) -> ReviewLane:
-    """The session's review lane, which it must have."""
     assert session._lane is not None
     return session._lane
 
 
 def commands_of(session: WorkspaceHost) -> WorkCommands:
-    """The session's work commands, which queue work while it's read-only."""
     return session._commands
 
 
 def turns_of(session: WorkspaceHost) -> WorkTurns:
-    """The session's work lane turns, which start runs."""
     return session._turns
 
 
 def tasks_of(session: WorkspaceHost) -> Tasks:
-    """The session's tasks, which save and publish the board as it changes."""
     return session._tasks
 
 
 def board_of(session: WorkspaceHost) -> TaskBoard:
-    """The session's task board."""
     return session._board
 
 
 def desk_of(session: WorkspaceHost) -> AgentDesk | None:
-    """The session's agent desk, if it runs agents."""
     return session._desk
 
 
 def sets_of(session: WorkspaceHost) -> SetRuns | None:
-    """The runs of the named sets the session's triggers ask for, if any."""
     return session._sets
 
 
 def planner_turn(session: WorkspaceHost) -> asyncio.Task[object] | None:
-    """The planner's current turn, if it has one."""
     return session._seats.planner.turn
 
 
 def store_of(session: WorkspaceHost) -> SessionStore | None:
-    """Where the session is saved, if anywhere."""
     return session.saved_session._store
 
 
 async def snapshot_of(session: WorkspaceHost) -> Snapshot:
-    """The snapshot of the session as it stands now."""
     return (await session._snapshot()).snapshot
 
 
@@ -2505,7 +2174,6 @@ def put_on_board(session: WorkspaceHost, *tasks: TaskSpec) -> None:
 
 
 async def fetch_usage_unseen(session: Backend) -> None:
-    """Have the session's usage monitor fetch once before Hello, dropping what it published."""
     monitor = control_plane(session)._usage
     assert monitor is not None
     monitor.start()
@@ -2514,37 +2182,30 @@ async def fetch_usage_unseen(session: Backend) -> None:
 
 
 def notice(seq: int, session: str | None = "a", message: str | None = None) -> EventEnvelope:
-    """A notice saying ``message``, by default ``n<seq>``, in an envelope at ``seq`` of
-    ``session``."""
     return EventEnvelope(
         seq=seq, session=session, payload=Notice(message=f"n{seq}" if message is None else message)
     )
 
 
 def reasoning(seq: int, session: str | None = "a") -> EventEnvelope:
-    """A reasoning message, an event no frontend shows, in an envelope at ``seq`` of
-    ``session``."""
     return EventEnvelope(
         seq=seq, session=session, payload=ReasoningMessage(turn_id="t", text=f"r{seq}")
     )
 
 
 async def claims_done(call: Call, summary: str = "done") -> TurnEndReason:
-    """Fetches the task and claims it done with ``summary``."""
     await call("get_task")
     await call("complete_task", summary=summary)
     return "completed"
 
 
 async def gives_up(call: Call, reason: str = "blocked") -> TurnEndReason:
-    """Fetches the task and gives up on it for ``reason``."""
     await call("get_task")
     await call("give_up", reason=reason)
     return "completed"
 
 
 async def no_usage() -> UsageFetch:
-    """No usage: it's unavailable."""
     return UsageUnavailable("offline")
 
 
@@ -2556,23 +2217,17 @@ async def keeps_claiming(call: Call) -> TurnEndReason:
 
 
 def no_steps() -> Checking:
-    """Verification with no steps configured."""
     return checking((), Steps())
 
 
-async def unheard(event: Event) -> None:
-    """Publish ``event`` to no one."""
+async def unheard(event: Event) -> None: ...
 
 
 def stepless(tasks: Tasks) -> Verifier:
-    """A verifier of ``tasks`` with no steps, whose progress no one hears."""
     return verifier_of(no_steps(), tasks, unheard)
 
 
 def verifier_of(checking: Checking, tasks: Tasks, publish: Publish) -> Verifier:
-    """A verifier of ``tasks`` with ``checking``'s verification and its task checks, which
-    don't change, publishing with ``publish``, its steps run on the habitat path, as
-    :func:`local_step_images` says."""
     verifier = Verifier(checking.verification, lambda: checking.task_checks, tasks, publish)
     verifier.images = local_step_images()
     return verifier
@@ -2590,7 +2245,6 @@ class Surveyor:
 
 
 async def until_idle(session: WorkspaceHost, lane: BusyLane | None = "work") -> list[Event]:
-    """The events ``session`` sends until ``lane`` goes idle, or any lane if it's None."""
     return await events_until(session, idle(lane))
 
 
@@ -2614,7 +2268,6 @@ def delivered(session: WorkspaceHost) -> list[EventEnvelope]:
 
 
 def payloads_of[T](kind: type[T], sent: Sequence[EventEnvelope]) -> list[T]:
-    """The payloads of ``sent`` that are ``kind``s, in order."""
     return [envelope.payload for envelope in sent if isinstance(envelope.payload, kind)]
 
 
@@ -2640,8 +2293,8 @@ def steps_chat(
     roles: Mapping[str, Role] = ROLES,
     role: str = PLANNER,
 ) -> tuple[PlannerChat, ScriptedLauncher, list[tuple[str, ...]]]:
-    """A chat with the planner, or the conversational ``role``, playing ``turns`` with ``roles``,
-    whose steps are the last in the list it returns; what it publishes goes to ``published``."""
+    """A chat with the planner, or the conversational ``role``, playing ``turns``, whose steps are
+    the last in the list it returns; what it publishes goes to ``published``."""
     sink = published if published is not None else []
 
     async def publish(event: Event) -> None:
@@ -2670,9 +2323,6 @@ def gated_planner(gate: asyncio.Event) -> Script:
 def suggests(
     *titles: str, replies: list[Reply] | None = None, briefs: list[str] | None = None
 ) -> Script:
-    """A reviewer that suggests ``titles``, recording orbit's replies in ``replies`` and the
-    task it was given in ``briefs``, if they're given, then claims it done."""
-
     async def review(call: Call) -> TurnEndReason:
         brief = (await call("get_task")).text
         if briefs is not None:
@@ -2688,9 +2338,6 @@ def suggests(
 
 
 def reports(*findings: tuple[str, str], replies: list[Reply] | None = None) -> Script:
-    """A lens that reports ``findings``, each a title and severity, recording orbit's replies
-    in ``replies``, if given, then claims done."""
-
     async def look(call: Call) -> TurnEndReason:
         await call("get_task")
         for title, severity in findings:
@@ -2709,9 +2356,6 @@ def files(
     dismissed: list[str],
     replies: list[Reply] | None = None,
 ) -> Script:
-    """A merge pass filing ``findings`` as a task titled ``title``, dismissing ``dismissed``,
-    recording orbit's reply to the filing in ``replies``, if given."""
-
     async def merge(call: Call) -> TurnEndReason:
         await call("get_task")
         reply = await call("suggest_task", title=title, prompt="Fix it.", findings=findings)
@@ -2726,7 +2370,6 @@ def files(
 
 
 async def settled() -> None:
-    """Yield to the loop a while, so background work gets as far as it can."""
     for _ in range(20):
         await asyncio.sleep(0)
 
@@ -2740,9 +2383,8 @@ async def settle(
     events: list[Event] | None = None,
     until: Callable[[list[Event]], bool] | None = None,
 ) -> list[Event]:
-    """Events until ``until`` holds (by default, every task has finished) and nothing has
-    happened for a moment; raises :class:`TimeoutError` if that takes over :data:`SETTLING`
-    seconds."""
+    """Events until ``until`` holds, by default every task finished, and nothing has happened for a
+    moment; raises :class:`TimeoutError` after :data:`SETTLING` seconds."""
     events = [] if events is None else events
 
     async def pump() -> None:
@@ -2762,8 +2404,6 @@ _QUIET_LOOK_AGAIN_AFTER = 0.05
 
 
 async def _quiet(events: list[Event], done: Callable[[list[Event]], bool]) -> None:
-    """Wait until ``done`` holds for ``events`` and none has come since the event loop went
-    quiet, or for 0.15 s, for :data:`SETTLING` seconds at the most."""
     async with asyncio.timeout(SETTLING):
         while True:
             seen = len(events)
@@ -2797,7 +2437,6 @@ def checked(steps: Steps) -> Checking:
 async def outcome_of(
     session: WorkspaceHost, command: ResumeStorage | RunTasks | History
 ) -> list[EventEnvelope]:
-    """The envelopes the session sends once ``command`` is sent, up to its outcome."""
     await send(session, command)
     sent: list[EventEnvelope] = []
 
@@ -2883,31 +2522,22 @@ def logged_with_traceback(
     )
 
 
-async def hear_no_result(result: SetResult) -> None:
-    """Hear nothing of a set's run."""
+async def hear_no_result(result: SetResult) -> None: ...
 
 
 async def queue_no_task(outcome: SetOutcome) -> bool:
-    """Say no trigger queued a task for a set's run that ended."""
     return False
 
 
 def quiet_set_site(
     tree: CoderTree, run_step: StepRunner, publish: Publish, images: StepImages
 ) -> SetSite:
-    """Where a test's sets run in checkouts of ``tree``'s base, each step through ``run_step``
-    where ``images`` says, publishing with ``publish``: never halted, their runs unheard, no
-    trigger listening, and at no cap."""
     return SetSite(
         tree, run_step, publish, lambda: False, hear_no_result, queue_no_task, UNCAPPED, images
     )
 
 
 def local_step_images(workspace_id: str = WORKSPACE) -> StepImages:
-    """Where steps run on the habitat path, for a test that gives a verifier or a set's runs
-    their images itself: each in a container a fresh :class:`LocalRuntime` starts, so here, in
-    its checkout, from the slice of the workspace ``workspace_id``'s habitat proven on
-    :data:`~tests.local_runtime.LOCAL_SLICE_ID`, a run's own checkout only a name."""
     record = prove_habitat(workspace_id, None, ("Dockerfile",))
     site = ContainerSite(
         RunSite(LocalRuntime()), workspace_id, LOCAL_MIRROR, lambda: record, FakeCheckouts()

@@ -1,6 +1,3 @@
-"""Fakes of the ports MCP servers are reached through: a connector whose sessions play the
-stand-in server's tools (``tests/mcp_stand_in.py``) in memory, and credentials from a table."""
-
 import asyncio
 import json
 from collections.abc import Mapping
@@ -33,9 +30,6 @@ CLOSED = "the connection to it was closed"
 
 @dataclass(frozen=True)
 class Opened:
-    """A connection the fake connector made: to ``server``, started in ``cwd`` with ``env``,
-    sending ``headers``."""
-
     server: McpServer
     cwd: str
     env: Mapping[str, str]
@@ -43,12 +37,10 @@ class Opened:
 
 
 class FakeSession:
-    """A connection to a server offering ``tools``, started as ``opened`` says, playing the
-    stand-in's tools: ``fail`` crashes it, ``slow`` waits until :attr:`release` is set, and
-    ``whoami`` answers with its directory, environment and headers; ``create_issue``, which only
-    a session offering it is called with, creates the issue its ``title`` names.
-    ``list_failure``, if given, fails listing, and ``list_gate``, if given, holds it until set.
-    Notes the calls made on it, by the server's names, and whether it's closed."""
+    """A connection to a server offering ``tools``, playing the stand-in's tools: ``fail`` crashes
+    it, ``slow`` waits until :attr:`release` is set, and ``whoami`` answers with how it was opened.
+    ``list_failure`` fails listing and ``list_gate`` holds it until set; it notes the calls made on
+    it and whether it's closed."""
 
     def __init__(
         self,
@@ -91,14 +83,12 @@ class FakeSession:
         self.closed = True
 
     def _check(self) -> None:
-        """Raise :class:`UpstreamFailed` if it's closed or crashed."""
         if self.closed:
             raise UpstreamFailed(CLOSED)
         if self.crashed:
             raise UpstreamFailed(CRASHED)
 
     async def _slow(self) -> Reply:
-        """Wait to be released, noting a cancellation meanwhile."""
         self.waiting.set()
         try:
             await self.release.wait()
@@ -109,8 +99,6 @@ class FakeSession:
 
 
 def _answer(name: str, arguments: dict[str, Any], opened: Opened) -> Reply:
-    """The stand-in's answer to a call to ``name`` with ``arguments``, started as ``opened``
-    says."""
     if name in ("get_issue", "get issue!"):
         return Reply(f"Issue {arguments.get('number')}: it's broken.")
     if name == "whoami":
@@ -124,11 +112,9 @@ def _answer(name: str, arguments: dict[str, Any], opened: Opened) -> Reply:
 
 
 class FakeConnector:
-    """Connects to servers in memory, each session offering ``tools``, the stand-in's unless
-    given. Notes each connection made in ``opened`` and keeps its ``sessions``. While
-    ``failure`` is set, connecting fails with it; while ``refused`` is, the server refuses
-    orbit's credentials with that HTTP status; while ``list_failure`` is, listing fails; while
-    ``crash`` is set, connecting raises it, as a bug would."""
+    """Connects to servers in memory, each session offering ``tools``, noting each connection in
+    ``opened`` and keeping its ``sessions``. While ``failure``, ``refused`` (an HTTP status),
+    ``list_failure`` or ``crash`` is set, connecting or listing fails with it."""
 
     def __init__(self, tools: tuple[UpstreamTool, ...] = STAND_IN_TOOLS) -> None:
         self.tools = tools
@@ -154,7 +140,6 @@ class FakeConnector:
         return session
 
     def _check(self) -> None:
-        """Raise what connecting would, as set."""
         if self.crash is not None:
             raise self.crash
         if self.failure is not None:
@@ -164,7 +149,6 @@ class FakeConnector:
 
     @property
     def open_sessions(self) -> list[FakeSession]:
-        """The sessions not yet closed, oldest first."""
         return [session for session in self.sessions if not session.closed]
 
 

@@ -1,7 +1,3 @@
-"""A habitat runtime that builds, slices and runs containers on paper, and one whose starts wait
-at a gate, checkouts that are only names, an uploads folder found where it's told, a step runner
-recording where each proof step ran, and a span noting the events recorded on it."""
-
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
@@ -56,9 +52,6 @@ FAKE_RUNNER_ID = "fake-runner"
 
 @dataclass(frozen=True)
 class FakeImage:
-    """An image :class:`FakeBuildRuntime` holds, carrying ``labels``, used by a container when
-    ``in_use``, built on the image ``parent``, if any."""
-
     labels: Mapping[str, str]
     in_use: bool = False
     parent: str | None = None
@@ -66,9 +59,6 @@ class FakeImage:
 
 @dataclass(frozen=True)
 class SliceAsked:
-    """A slice the runtime was asked to add: from ``tools_image`` onto ``habitat_image``,
-    labelled ``labels``."""
-
     habitat_image: str
     tools_image: str
     labels: Mapping[str, str]
@@ -76,8 +66,8 @@ class SliceAsked:
 
 @dataclass(frozen=True)
 class Answer:
-    """How a command a fake runtime spawns comes out: it exits with ``status``, at once, or
-    keeps running while that's none, printing ``output``."""
+    """How a command a fake runtime spawns comes out: it exits with ``status`` at once, or keeps
+    running while that's none, printing ``output``."""
 
     status: int | None
     output: str = ""
@@ -85,10 +75,6 @@ class Answer:
 
 @dataclass(frozen=True)
 class Spawned:
-    """A command a fake runtime was asked to spawn: ``command``, in the container
-    ``container_id``, in ``cwd``, with the variables ``env``, its streams reading lines of up
-    to ``limit`` bytes."""
-
     container_id: str
     command: tuple[str, ...]
     cwd: str
@@ -101,9 +87,6 @@ Answers = Callable[[Spawned], Answer]
 
 
 class AnsweredProcess:
-    """A process that came out as ``answer`` says: exited, or running until it's killed, as
-    leaving its spawn does."""
-
     def __init__(self, answer: Answer) -> None:
         self.answer = answer
         self.killed = False
@@ -141,32 +124,10 @@ FAKE_CAPACITY = convert_megabytes(16384)
 
 
 class FakeBuildRuntime:
-    """Records each build in :attr:`builds`, each slice in :attr:`slices`, each container it
-    starts in :attr:`started`, numbered ``container-<n>``, at ``10.213.1.<n + 1>`` when it's on a
-    run network, and each it stops in
-    :attr:`stopped`. A build prints :data:`BUILD_LINES` and gives :attr:`habitat_id`, at first
-    :data:`HABITAT_ID`, or, given a ``build_failure``, raises :class:`RuntimeFailed` with it; a
-    slice prints :data:`SLICE_LINES` and gives :attr:`slice_id`, at first :data:`SLICE_ID`, or,
-    given a ``slice_failure``, raises with it; each image built or sliced is held in
-    :attr:`images`, labelled as its own and as asked, a slice built on its habitat image; given
-    a :attr:`slice_gate`, a slice, once recorded, waits for it to be set. Given a
-    ``start_failure``, starting raises with it, starting nothing; given a ``stop_failure``,
-    stopping raises with it, leaving the container running. It lists the containers running,
-    and a prune, recorded in :attr:`prunes`, stops those of them carrying its labels, or, while
-    :attr:`prune_failure` is set, raises with it, stopping none. Removing images takes from
-    :attr:`images`, by id, those labelled as :data:`FAKE_RUNNER_ID`'s and the workspace's, not
-    kept, not built on by a kept one, directly or through others, and not in use; given a
-    ``remove_failure``, it raises with it, removing none. Each gateway asked for is recorded in
-    :attr:`gateways` and answered with :attr:`gateway_url`, at first :data:`GATEWAY_URL`, or,
-    while :attr:`gateway_failure` is set, raises with it. Each workspace whose run network it's
-    asked to remove is recorded in :attr:`removed_networks`, unless :attr:`network_failure` is
-    set, when it raises with it. Its capacity is :attr:`memory_capacity`, at first
-    :data:`FAKE_CAPACITY`. Each registry plan it's asked to make its registries is recorded in
-    :attr:`registries`, unless :attr:`registries_failure` is set, when it raises with it. It
-    runs no commands, until :attr:`answers` is set: each it's asked
-    to spawn then, recorded in :attr:`spawned`, comes out as that says, those running killed as
-    their spawn is left. It lists no processes; each pod it starts is in :attr:`pods`, with
-    the containers it holds, and each it stops in :attr:`stopped_pods`."""
+    """A habitat runtime on paper, noting each build, slice, container started and stopped, prune,
+    gateway, network removal, registry plan and pod in its lists. Each ``_failure`` given or set is
+    what its operation raises, doing nothing; it runs no commands until :attr:`answers` says how
+    each comes out, and given a :attr:`slice_gate`, a slice, once recorded, waits for it."""
 
     def __init__(
         self,
@@ -208,7 +169,6 @@ class FakeBuildRuntime:
 
     @property
     def running(self) -> list[str]:
-        """The containers started and not stopped."""
         return [name for name, _ in self.started if name not in self.stopped]
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
@@ -223,7 +183,6 @@ class FakeBuildRuntime:
     async def start_pod(
         self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
     ) -> StartedPod:
-        """Start a container of each of ``specs``, as :meth:`start` does, as one pod."""
         container_ids = tuple([(await self.start(spec)).container_id for spec in specs])
         pod_id = f"pod-{len(self.pods) + 1}"
         self.pods[pod_id] = container_ids
@@ -231,13 +190,11 @@ class FakeBuildRuntime:
         return StartedPod(pod_id, container_ids)
 
     async def stop_pod(self, pod_id: str) -> None:
-        """Stop the pod's containers, as :meth:`stop` does."""
         for container_id in self.pods[pod_id]:
             await self.stop(container_id)
         self.stopped_pods.append(pod_id)
 
     def specs_of(self, pod_id: str) -> list[ContainerSpec]:
-        """The specs of the containers the pod ``pod_id`` holds, in order."""
         started = dict(self.started)
         return [started[container_id] for container_id in self.pods[pod_id]]
 
@@ -347,8 +304,6 @@ class FakeBuildRuntime:
 
 
 async def is_gating(memory: ContainerMemory, limit: Memory) -> bool:
-    """Whether ``memory`` holds a second container limited to ``limit`` waiting while a first
-    holds as much, rather than letting it start at once."""
     async with memory.hold("w", "s", "t1", limit):
         entered = asyncio.Event()
 
@@ -367,17 +322,12 @@ async def is_gating(memory: ContainerMemory, limit: Memory) -> bool:
 def find_ancestors(
     images: Mapping[str, FakeImage], keep: Collection[str], seen: frozenset[str] = frozenset()
 ) -> frozenset[str]:
-    """The ids of the images among ``images`` that those of ``keep`` are built on, directly or
-    through others, but those in ``seen``."""
     parents = {image.parent for image_id, image in images.items() if image_id in keep}
     found = frozenset(parent for parent in parents if parent is not None) - seen - set(keep)
     return found | find_ancestors(images, found, seen | found | set(keep)) if found else found
 
 
 def is_removable(image_id: str, image: FakeImage, workspace_id: str, keep: Collection[str]) -> bool:
-    """Whether :class:`FakeBuildRuntime` may remove ``image``, ``image_id``, with the images of
-    the workspace ``workspace_id`` but ``keep``: it's labelled as :data:`FAKE_RUNNER_ID`'s and
-    the workspace's, isn't kept, and no container uses it."""
     own = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: workspace_id}
     return own.items() <= image.labels.items() and image_id not in keep and not image.in_use
 
@@ -401,8 +351,6 @@ HOMES = "/state/homes/orbit-agent"
 
 
 class FakeIdentityStates:
-    """Identity states kept at :data:`HOMES`, recording each identity and runtime prepared."""
-
     def __init__(self) -> None:
         self.prepared: list[tuple[str, str]] = []
 
@@ -416,14 +364,10 @@ CHECKOUTS = "/state/checkouts"
 
 
 class FakeCheckouts:
-    """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``: each made is in
-    :attr:`made`, with its commit, each dropped in :attr:`dropped`, both in order in
-    :attr:`calls`, and those in :attr:`left`, by name, are found as left from earlier; the files
-    written into each are in :attr:`written`, and each workroom made is in :attr:`workrooms`.
-    :attr:`copy_changes` holds the files changed in each, by path, as :meth:`read_changes` tells
-    them, and a ``read_failure`` has it raise :class:`TreeFailed` instead.
-    Given a ``make_failure``, making raises :class:`TreeFailed` with it, recording nothing; given
-    a ``drop_failure``, dropping raises :class:`TreeFailed` with it once the drop is recorded."""
+    """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``, noting each made,
+    dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
+    ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
+    reading changes raise :class:`TreeFailed`."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -477,8 +421,6 @@ class FakeCheckouts:
 
 @dataclass(frozen=True)
 class StepRun:
-    """A step run: the step ``name``, in ``root``, in ``place``."""
-
     name: str
     root: str
     place: ContainerPlace
@@ -504,8 +446,6 @@ class PlacedSteps:
 
 
 def uploads_at(path: str | None) -> MakeUploads:
-    """Finds the uploads folder at ``path`` each time it's asked, or never, when it's none."""
-
     async def find() -> str | None:
         return path
 
@@ -514,8 +454,6 @@ def uploads_at(path: str | None) -> MakeUploads:
 
 @dataclass(frozen=True, eq=False)
 class EventSpan(NoSpan):
-    """A span noting the ``events`` recorded on it, each by its name with its attributes."""
-
     events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
 
     def event(self, name: str, attributes: Attributes | None = None) -> None:

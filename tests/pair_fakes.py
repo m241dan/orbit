@@ -1,7 +1,3 @@
-"""An in-memory stand-in for the store of pairs of tasks, the workspaces served whose planner
-proposes them, a pair proposed between two of them, what records a paired coder's calls, and a
-pair's two coders asking and answering a question through peer mail."""
-
 import asyncio
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
@@ -51,12 +47,8 @@ from tests.waiting import eventually
 
 
 class FakePairStore:
-    """Pairs, their contracts' versions and peer messages kept in memory; while ``failure`` is
-    set, every save of a contract raises it, while ``read_failure`` is, every search for a
-    workspace's pairs, while ``pair_failure`` is, every search for a task's pair, while
-    ``mail_failure`` is, every listing or count of a task's unread mail, and while
-    ``counted_failure`` is, every mail kept with its count, keeping neither, and while
-    ``revision_failure`` is, every contract version kept with its count, keeping neither."""
+    """Pairs, their contracts' versions and peer messages kept in memory. While one of its
+    ``_failure`` attributes is set, the operation it names raises it, keeping nothing."""
 
     def __init__(self) -> None:
         self.pairs: dict[str, TaskPair] = {}
@@ -91,7 +83,6 @@ class FakePairStore:
         ]
 
     def _find_pairs_of(self, workspace_id: str) -> list[TaskPair]:
-        """The pairs with a side in, or owned by, the workspace ``workspace_id``."""
         return [
             pair
             for pair in self.pairs.values()
@@ -121,7 +112,6 @@ class FakePairStore:
         return self.contracts.get((contract_id, version))
 
     def _find_versions(self, contract_id: str) -> list[int]:
-        """The versions of the contract ``contract_id`` kept."""
         return [version for kept_id, version in self.contracts if kept_id == contract_id]
 
     async def load_latest_contract(self, contract_id: str) -> Contract | None:
@@ -206,26 +196,20 @@ class GatedPairStore(FakePairStore):
 
 
 def has_landed_sides(landings: PairLandings, pair_id: str) -> bool:
-    """Whether ``landings`` remembers a side of the pair ``pair_id`` as landed."""
     return pair_id in landings._landed
 
 
 def remembers_pair(landings: PairLandings, pair_id: str) -> bool:
-    """Whether ``landings`` keeps anything of the pair ``pair_id``: its landed sides or its
-    check and landing's notes and holds."""
     return pair_id in landings._landed or pair_id in landings._reading
 
 
 def failing_storage() -> StorageFailed:
-    """The error a store whose disk is full raises."""
     return StorageFailed(
         "disk full", "/state/orbit.db", "disk I/O error", StorageErrorKind.DISK_FULL
     )
 
 
 def habitat_of(workspace_id: str, *, proven: bool = True) -> HabitatRecord:
-    """The habitat of ``workspace_id``, from its root Dockerfile, proven on :data:`SLICE_ID`
-    unless not ``proven``, when it was never built."""
     found = start_habitat(workspace_id, HabitatOrigin("repository", "Dockerfile", None), ())
     return replace(found, state="proven", slice_digest=SLICE_ID) if proven else found
 
@@ -236,8 +220,6 @@ NO_TELEMETRY = NoTelemetry()
 
 @dataclass(frozen=True)
 class Side:
-    """A workspace served: its ``host`` and the ``launcher`` its agents run through."""
-
     host: WorkspaceHost
     launcher: ScriptedLauncher
 
@@ -250,11 +232,6 @@ def side(
     store: FakeStore | None = None,
     **options: Any,
 ) -> Side:
-    """The workspace ``workspace_id``, at ``/src/<id>``, its tree tracking a root Dockerfile
-    unless the ``options`` give one, keeping ``habitat`` as its habitat, proven unless given,
-    with ``habitats`` on unless given, in ``store``, a new one unless given, its sessions
-    ``<id>-1``, ``<id>-2`` and so on unless the ``options`` give their ``new_id``, and the
-    ``options`` :func:`session_for` takes."""
     store = store or FakeStore()
     numbers = count(1)
     store.habitat_kept = habitat or habitat_of(workspace_id)
@@ -276,9 +253,6 @@ def side(
 
 @dataclass(frozen=True)
 class Serves:
-    """How a plane :func:`pairing` builds waits, with ``sleep``, and traces, with
-    ``telemetry``."""
-
     sleep: Sleep = sleep_for
     telemetry: Telemetry = NO_TELEMETRY
 
@@ -293,9 +267,7 @@ async def serving(
     sleep: Sleep = sleep_for,
     telemetry: Telemetry = NO_TELEMETRY,
 ) -> ControlPlane:
-    """A control plane serving ``sides``, keeping pairs in ``pairs``, if given, waiting with
-    ``sleep`` and tracing with ``telemetry``; returned once started and each side's habitat
-    detected."""
+    """A control plane serving ``sides``, returned once started and each side's habitat detected."""
     parts = PlaneParts(pairs=pairs, sleep=sleep, telemetry=telemetry)
     plane = ControlPlane([each.host for each in sides], parts=parts)
     await plane.start()
@@ -328,9 +300,6 @@ PROPOSAL: dict[str, Any] = {
 def proposes(
     replies: list[Reply], then: Callable[[], None] = lambda: None, **changes: Any
 ) -> Script:
-    """A planner's turn proposing :data:`PROPOSAL` with ``changes``, its reply going to
-    ``replies``, doing ``then`` before it ends."""
-
     async def turn(call: Call) -> Any:
         replies.append(await call("propose_paired_task", **{**PROPOSAL, **changes}))
         then()
@@ -341,10 +310,6 @@ def proposes(
 
 @dataclass
 class Pairing:
-    """``api``, whose planner proposed, and ``client``, served together by ``plane`` keeping
-    pairs in ``store``, each with a connection attached, the planner's ``replies`` and what
-    reached each connection as it proposed."""
-
     api: Side
     client: Side
     store: FakePairStore
@@ -357,17 +322,14 @@ class Pairing:
 
     @property
     def pair(self) -> TaskPair:
-        """The one pair kept."""
         [kept] = self.store.pairs.values()
         return kept
 
     async def close(self) -> None:
-        """Close the plane, which stops its pairs' checks and landings, then both hosts."""
         await self.plane.close()
 
 
 def is_finished(event: Event) -> bool:
-    """Whether ``event`` ends a turn."""
     return isinstance(event, TurnFinished)
 
 
@@ -379,11 +341,8 @@ async def pairing(
     serves: Serves = SERVES,
     **changes: Any,
 ) -> Pairing:
-    """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, by
-    default both with proven habitats, served by a plane keeping pairs in ``store``, a new one
-    unless given, none if it's :class:`UnkeptPairs`, waiting and tracing as ``serves`` says,
-    once the turn has ended; a planner of ``api`` given its turns already takes
-    those instead."""
+    """``api``'s planner proposing :data:`PROPOSAL`, with ``changes``, to ``client``, served by a
+    plane keeping pairs in ``store``, none if it's :class:`UnkeptPairs`, once the turn has ended."""
     store = store or FakePairStore()
     replies: list[Reply] = []
     api = api or side("api")
@@ -410,7 +369,6 @@ async def pairing(
 
 
 async def outcome_of(connection: SessionConnection, command: Command) -> Event:
-    """The outcome of ``command`` sent on ``connection``."""
     await say(connection, "it", command)
 
     def answers(event: Event) -> bool:
@@ -425,18 +383,13 @@ WAIT = 5.0
 
 @dataclass
 class Played:
-    """What a scripted coder's calls were answered with, in order, by tool."""
-
     replies: list[tuple[str, Reply]]
 
     def of(self, tool: str) -> list[Reply]:
-        """The replies to the calls to ``tool``, in order."""
         return [reply for called, reply in self.replies if called == tool]
 
 
 def recording(played: Played, call: Call) -> Callable[..., Awaitable[Reply]]:
-    """``call``, recording each reply in ``played``."""
-
     async def record(tool: str, **arguments: Any) -> Reply:
         reply = await call(tool, **arguments)
         played.replies.append((tool, reply))
@@ -446,13 +399,10 @@ def recording(played: Played, call: Call) -> Callable[..., Awaitable[Reply]]:
 
 
 async def wait_for(flag: asyncio.Event) -> None:
-    """Wait for ``flag``, failing after :data:`WAIT`."""
     await asyncio.wait_for(flag.wait(), WAIT)
 
 
 async def accept(paired: Pairing) -> None:
-    """Accept the pair ``paired`` proposed, from the other side's board, and run both sides'
-    tasks, so both coders start."""
     [theirs] = board_of(paired.client.host).tasks
     await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
     await eventually(lambda: paired.pair.state == "working")
@@ -466,20 +416,15 @@ ANSWER = "Yes, by cursor."
 
 @dataclass
 class Talk:
-    """What tells the scripts of a pair's two coders when the other has done its part."""
-
     asked: asyncio.Event
     answered: asyncio.Event
 
 
 def make_talk() -> Talk:
-    """A talk neither side has done its part of yet."""
     return Talk(asyncio.Event(), asyncio.Event())
 
 
 def asks(played: Played, talk: Talk, text: str = QUESTION) -> Script:
-    """The provider's coder: it sends ``text``, waits for the answer, reads it and finishes."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -494,8 +439,6 @@ def asks(played: Played, talk: Talk, text: str = QUESTION) -> Script:
 
 
 def answers(played: Played, talk: Talk) -> Script:
-    """The consumer's coder: once asked, it's told mail waits, reads it, and answers."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")

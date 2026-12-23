@@ -1,6 +1,3 @@
-"""Talking to a runner's server over its Unix socket, as a test's client: sending a request and
-the frames of an ``exec`` session, and reading the runner's frames back."""
-
 import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
@@ -18,7 +15,6 @@ WAIT = 10
 
 
 def find_no_capacity() -> Memory | None:
-    """No capacity, as a runner that can't read its memory finds."""
     return None
 
 
@@ -29,9 +25,8 @@ async def served(
     find_capacity: Callable[[], Memory | None] = find_no_capacity,
     registries: Registries = RemoteRegistries(),  # noqa: B008 - frozen, so shared safely.
 ) -> AsyncIterator[asyncio.Task[None]]:
-    """The runner serving on ``socket_path`` through ``podman_runner``, its capacity what
-    ``find_capacity`` finds and its registries ``registries``, by default a remote Podman's so
-    no test writes the real drop-in, once it listens; stopped when the block ends."""
+    """The runner serving on ``socket_path`` once it listens, stopped when the block ends; its
+    ``registries`` are a remote Podman's by default, so no test writes the real drop-in."""
     listening = asyncio.Event()
     task = asyncio.create_task(
         serve_runner(
@@ -50,18 +45,15 @@ async def served(
 
 
 def encode(message: dict[str, Any]) -> bytes:
-    """``message`` as one line of the wire."""
     return json.dumps(message).encode() + b"\n"
 
 
 async def read_frames(reader: asyncio.StreamReader) -> list[dict[str, Any]]:
-    """Every frame the runner sends until it closes the connection."""
     output = await asyncio.wait_for(reader.read(), WAIT)
     return [json.loads(line) for line in output.splitlines()]
 
 
 async def ask(socket_path: Path, line: bytes) -> list[dict[str, Any]]:
-    """The frames the runner on ``socket_path`` answers the request ``line`` with."""
     reader, writer = await asyncio.open_unix_connection(str(socket_path))
     try:
         writer.write(line)

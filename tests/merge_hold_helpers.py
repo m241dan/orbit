@@ -1,7 +1,3 @@
-"""What the tests of merge holds in a session share: sets that hold merges, a step runner
-scripting their runs, a tree whose base follows what merges, agents that wait, and the events a
-session publishes, gathered as it runs."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -63,8 +59,6 @@ class SetSteps:
 
 
 class LandingTree(FakeTree):
-    """A coder tree whose base moves to its head as its work merges."""
-
     async def integrate(self) -> Merge:
         merge = await super().integrate()
         if merge.result == "merged":
@@ -73,9 +67,6 @@ class LandingTree(FakeTree):
 
 
 def waits_for(gate: asyncio.Event, summary: str = "done") -> Script:
-    """An agent that fetches its task, then claims it done with ``summary`` once ``gate`` is
-    set."""
-
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
         await gate.wait()
@@ -86,9 +77,8 @@ def waits_for(gate: asyncio.Event, summary: str = "done") -> Script:
 
 
 class Seen:
-    """The events ``session`` publishes, gathered in the background until closed: ``events``
-    as :func:`~tests.agent_fakes.payloads` gives them, and ``told``, in order with them, the
-    sessions' states too."""
+    """The events ``session`` publishes, gathered in the background until closed: ``events`` as
+    :func:`~tests.agent_fakes.payloads` gives them, and ``told`` the sessions' states besides."""
 
     def __init__(self, session: WorkspaceHost) -> None:
         self.events: list[Event] = []
@@ -106,7 +96,6 @@ class Seen:
         return [event.message for event in self.events if isinstance(event, Notice)]
 
     def merged(self) -> list[tuple[str, str]]:
-        """The tasks merged, each with its commit, in order."""
         merges = (event for event in self.events if isinstance(event, TaskMerged))
         return [(merge.task_id, merge.commit) for merge in merges if merge.result == "merged"]
 

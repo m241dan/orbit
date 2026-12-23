@@ -1,6 +1,3 @@
-"""Work held mid-flight by a gate, noting its runs, for the tests of running work in the
-background."""
-
 import asyncio
 
 

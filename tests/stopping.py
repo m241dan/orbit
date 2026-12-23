@@ -1,6 +1,3 @@
-"""Work that is slow to stop, and cancelling what waits for it to stop, for the tests of stopping
-a task."""
-
 import asyncio
 from typing import Any
 

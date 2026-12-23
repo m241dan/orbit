@@ -1,7 +1,3 @@
-"""A habitat runtime that runs everything on the machine running the tests: its containers are
-only records, and the commands started in them run here, in the directory they name, so the
-paths their binds name work as they are."""
-
 import contextlib
 import itertools
 import os
@@ -45,25 +41,17 @@ it."""
 
 @dataclass(frozen=True)
 class LocalContainer:
-    """A container :class:`LocalRuntime` started from ``spec``, its commands carrying the
-    process tag ``tag``, its own across every runtime and test process, in the pod ``pod_id``,
-    if any."""
-
     spec: ContainerSpec
     tag: str
     pod_id: str | None = None
 
 
 class LocalRuntime:
-    """Starts containers only as records, numbered ``local-<n>``, at ``127.0.0.1`` on a run
-    network, each in :attr:`started` and, until stopped, :attr:`containers`; runs each command
-    started in one here, in its directory, with the container's variables, those given and this
-    process's ``PATH``, its streams piped, killing it and what it started as its block is left,
-    and what's left of a container's commands as it's stopped. Builds and slices give
-    :data:`LOCAL_HABITAT_ID` and :data:`LOCAL_SLICE_ID`, each recorded in :attr:`builds` and
-    :attr:`slices`; the gateway is orbit's MCP host itself, each target recorded in
-    :attr:`gateways`; it removes no images and no networks, gives :data:`LOCAL_CAPACITY` and
-    records each registry plan in :attr:`registries`."""
+    """Starts containers only as records, numbered ``local-<n>``, and runs each command started in
+    one here, in its directory, with the container's variables and this process's ``PATH``, killing
+    what it started as its block is left or its container stops. Builds and slices give
+    :data:`LOCAL_HABITAT_ID` and :data:`LOCAL_SLICE_ID`, its gateway is orbit's MCP host itself, and
+    it removes no images or networks."""
 
     def __init__(self) -> None:
         self.containers: dict[str, LocalContainer] = {}
@@ -76,11 +64,9 @@ class LocalRuntime:
         self._ran_in: set[str] = set()
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
-        """Record a container started from ``spec``."""
         return self._start(spec, None)
 
     def _start(self, spec: ContainerSpec, pod_id: str | None) -> StartedContainer:
-        """Record a container started from ``spec`` in the pod ``pod_id``, if any."""
         number = next(self._numbers)
         container_id = f"local-{number}"
         tag = f"orbit-local-{uuid.uuid4().hex}"
@@ -92,13 +78,11 @@ class LocalRuntime:
     async def start_pod(
         self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
     ) -> StartedPod:
-        """Record a container started from each of ``specs``, together as a pod."""
         pod_id = f"pod-{next(self._numbers)}"
         started = [self._start(spec, pod_id).container_id for spec in specs]
         return StartedPod(pod_id, tuple(started))
 
     async def stop_pod(self, pod_id: str) -> None:
-        """Stop each container of the pod ``pod_id``."""
         held = [name for name, container in self.containers.items() if container.pod_id == pod_id]
         for container_id in held:
             await self.stop(container_id)
@@ -112,11 +96,9 @@ class LocalRuntime:
         env: Mapping[str, str],
         limit: int = ASYNCIO_STREAM_LIMIT,
     ) -> AsyncIterator[RunningProcess]:
-        """``command`` running here, in ``cwd``, as the container ``container_id``'s, its
-        streams reading lines of up to ``limit`` bytes.
-
-        Raises :class:`RuntimeFailed` for a container it doesn't hold, and for a command that
-        can't start."""
+        """``command`` running here as the container ``container_id``'s; raises
+        :class:`RuntimeFailed` for a container it doesn't hold, and for a command that can't
+        start."""
         container = self._find(container_id)
         self._ran_in.add(container_id)
         merged = {**container.spec.env, **env, "PATH": os.environ.get("PATH", os.defpath)}
@@ -139,25 +121,18 @@ class LocalRuntime:
             yield process
 
     async def stop(self, container_id: str) -> None:
-        """Forget the container ``container_id``, killing what its commands left running.
-
-        Raises :class:`RuntimeFailed` for a container it doesn't hold."""
         container = self._find(container_id)
         del self.containers[container_id]
         if container_id in self._ran_in:
             await to_thread(kill_tagged, container.tag)
 
     def _find(self, container_id: str) -> LocalContainer:
-        """The container ``container_id``.
-
-        Raises :class:`RuntimeFailed` for one it doesn't hold."""
         container = self.containers.get(container_id)
         if container is None:
             raise RuntimeFailed(f"no container {container_id}")
         return container
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
-        """The containers it holds carrying every one of ``labels``."""
         return [
             ContainerInfo(name, container.spec.image, dict(container.spec.labels), "running")
             for name, container in self.containers.items()
@@ -165,18 +140,13 @@ class LocalRuntime:
         ]
 
     async def prune(self, labels: Mapping[str, str]) -> None:
-        """Stop every container it holds carrying every one of ``labels``."""
         for info in await self.list_containers(labels):
             await self.stop(info.id)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
-        """The live processes the container ``container_id``'s commands started.
-
-        Raises :class:`RuntimeFailed` for a container it doesn't hold."""
         return await to_thread(_list_tagged, self._find(container_id).tag)
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
-        """Record the build, and give :data:`LOCAL_HABITAT_ID`."""
         self.builds.append(spec)
         return LOCAL_HABITAT_ID
 
@@ -187,41 +157,31 @@ class LocalRuntime:
         labels: Mapping[str, str],
         on_line: Callable[[str], None],
     ) -> str:
-        """Record the image sliced, and give :data:`LOCAL_SLICE_ID`."""
         self.slices.append(habitat_image)
         return LOCAL_SLICE_ID
 
     async def remove_images(self, workspace_id: str, keep: Collection[str]) -> frozenset[str]:
-        """Remove nothing, as it holds no images."""
         return frozenset()
 
-    async def remove_network(self, workspace_id: str) -> None:
-        """Remove nothing, as it holds no networks."""
+    async def remove_network(self, workspace_id: str) -> None: ...
 
     async def find_capacity(self) -> Memory:
-        """:data:`LOCAL_CAPACITY`."""
         return LOCAL_CAPACITY
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:
-        """The URL of orbit's MCP host ``target`` relays to, as runs here reach it directly."""
         self.gateways.append(target)
         return target.upstream
 
     async def configure_registries(self, plan: RegistryPlan) -> None:
-        """Record ``plan``."""
         self.registries.append(plan)
 
 
 def _list_tagged(tag: str) -> frozenset[ProcessIdentity]:
-    """The live processes whose environment carries ``tag``, each by its pid and start time;
-    those that vanish or can't be read meanwhile are left out."""
     identities = (_read_identity(processes.PROC / str(pid)) for pid in find_tagged(tag))
     return frozenset(identity for identity in identities if identity is not None)
 
 
 def _read_identity(process: Path) -> ProcessIdentity | None:
-    """The process /proc shows at ``process``, by its pid and start time; none when its stat
-    can't be read, as when it's gone."""
     try:
         stat = (process / "stat").read_text()
     except OSError:

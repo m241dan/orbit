@@ -1,6 +1,3 @@
-"""One example of every command and event, each in its envelope, with fields set where that's
-meaningful."""
-
 from datetime import UTC, datetime
 
 from orbit.protocol import (
@@ -268,7 +265,6 @@ FINDING_HOLD = MergeHold(
 
 
 def command(payload: Command) -> CommandEnvelope:
-    """``payload`` in a command envelope with every field set."""
     return CommandEnvelope(
         workspace="w1",
         traceparent="00-trace-span-01",
@@ -280,7 +276,6 @@ def command(payload: Command) -> CommandEnvelope:
 
 
 def event(payload: Event) -> EventEnvelope:
-    """``payload`` in an event envelope with every field set."""
     return EventEnvelope(
         workspace="w1",
         traceparent="00-trace-span-01",

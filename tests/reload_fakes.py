@@ -1,6 +1,3 @@
-"""Fakes for reading a project's checks again as a landing changes its config: a reader that
-answers as scripted, the checks it answers with, and a tree whose landings change the config."""
-
 from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain.checks import CONFIG_PATH, ConfiguredChecks, Setup
 from orbit.agent.domain.triggers import Trigger
@@ -30,14 +27,10 @@ def configured(
     setup: Setup | None = None,
     triggers: dict[str, Trigger] | None = None,
 ) -> ConfiguredChecks:
-    """The checks a config sets: the task checks ``steps``, the named ``sets``, the ``setup`` and
-    the ``triggers``, :data:`NO_REVIEW` unless given, as the sessions under test have them."""
     return ConfiguredChecks(steps, sets, setup, NO_REVIEW if triggers is None else triggers)
 
 
 def config_tree(*changing: str) -> LandingTree:
-    """A tree whose base follows what merges, where the landings from each of the commits
-    ``changing`` change the config, and no other landing changes any file."""
     tree = LandingTree()
     tree.changed = {commit: [CONFIG_PATH] for commit in changing}
     return tree

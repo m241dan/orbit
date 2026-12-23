@@ -1,6 +1,3 @@
-"""A fake coder tree that keeps a history: each commit records the files it changed and its
-parent, so a test can tell which changes reached the base, and which were set aside."""
-
 from collections.abc import Sequence
 
 from orbit.agent.application.ports import Merge, Replay, Restore, SetAside
@@ -13,12 +10,9 @@ ROOT = "base"
 
 class HistoryTree(FakeTree):
     """A coder tree whose commits change, in turn, the files each of ``changes`` names, its base
-    moving to its head as its work merges, fast-forward. Setting commits aside keeps the tip
-    under :attr:`kept`, by ref, and replays those after them as :attr:`replay` says; commits
-    brought back from aside are made again on its tip, unless they're scripted to conflict, or,
-    brought back for a fix, to come back as changes not committed or not at all. Every commit
-    tracks the files :attr:`lasting` names, with their text, beside those changed up to it,
-    unless :attr:`tracked` or :attr:`files` say otherwise."""
+    moving to its head as its work merges. Setting commits aside keeps the tip under :attr:`kept`
+    and replays those after them as :attr:`replay` says, and commits brought back are made again on
+    its tip unless they're scripted otherwise."""
 
     def __init__(self, *changes: tuple[str, ...]) -> None:
         super().__init__()
@@ -38,7 +32,6 @@ class HistoryTree(FakeTree):
         return True
 
     def _make(self, parent: str, changes: tuple[str, ...], message: str) -> str:
-        """A new commit on ``parent`` changing ``changes``, with ``message``."""
         self._made += 1
         commit = f"c{self._made}"
         self.parents[commit] = parent
@@ -53,16 +46,13 @@ class HistoryTree(FakeTree):
         return [self.messages_of[commit] for commit in commits]
 
     def ancestry(self, commit: str) -> list[str]:
-        """The commits up to ``commit``, oldest first, the root left out."""
         return [] if commit == ROOT else [*self.ancestry(self.parents[commit]), commit]
 
     def _between(self, start: str, end: str) -> list[str]:
-        """The commits up to ``end`` that aren't up to ``start``, oldest first."""
         before = set(self.ancestry(start))
         return [commit for commit in self.ancestry(end) if commit not in before]
 
     def contents(self, commit: str) -> set[str]:
-        """The files changed by the commits up to ``commit``."""
         return {path for each in self.ancestry(commit) for path in self.touched[each]}
 
     async def tracked_files(self, commit: str) -> list[str]:
@@ -116,7 +106,6 @@ class HistoryTree(FakeTree):
         return restore
 
     def _replay(self, onto: str, commits: Sequence[str]) -> str:
-        """The tip of ``commits`` made again, in order, on ``onto``."""
         if not commits:
             return onto
         first, *rest = commits

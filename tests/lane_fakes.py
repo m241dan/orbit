@@ -1,7 +1,3 @@
-"""Fakes for the lanes: a role in a lane of its own, a review lane that hears how tasks ended,
-hooks that wake nothing, and publishing that holds an event, such as a board with a task
-running."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -21,12 +17,10 @@ WITH_SECURITY = {**ROLES, "security": SECURITY}
 
 
 def audit(prompt: str = "Audit it.") -> TaskSpec:
-    """A task for the ``security`` role."""
     return TaskSpec(prompt=prompt, role="security")
 
 
 def running(event: Event) -> bool:
-    """Whether ``event`` publishes a board, or a task of it, with a task running."""
     match event:
         case TasksChanged(tasks=tasks):
             return any(t.status == "running" for t in tasks)
@@ -36,8 +30,7 @@ def running(event: Event) -> bool:
             return False
 
 
-async def no_work() -> None:
-    """Wakes no work lane."""
+async def no_work() -> None: ...
 
 
 class Hearing(ReviewLane):

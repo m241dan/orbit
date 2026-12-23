@@ -1,6 +1,3 @@
-"""Helpers for driving connections to a backend: sending commands, joining a session and reading
-what comes back."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
@@ -24,7 +21,6 @@ is quiet sooner."""
 
 
 async def stop[T](task: asyncio.Future[T]) -> None:
-    """Cancel ``task`` and wait for it to end."""
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
@@ -33,7 +29,6 @@ async def stop[T](task: asyncio.Future[T]) -> None:
 async def say(
     connection: Session, command_id: str, command: Command, session: str | None = None
 ) -> None:
-    """Send ``command`` on ``connection`` as ``command_id``, for ``session`` if given."""
     envelope = CommandEnvelope(command_id=command_id, payload=command, session=session)
     await connection.send(envelope)
 
@@ -45,10 +40,9 @@ async def joined(
     host: WorkspaceHost | None = None,
     read: bool = False,
 ) -> SessionConnection:
-    """A new connection to ``session`` that has said Hello as ``name`` and attached as
-    ``<name>-attach`` to the open session of ``host``, or of ``session``'s own workspace if
-    that's none, named for that workspace if ``name`` is none, and, if ``read``, read what that
-    brought."""
+    """A new connection to ``session`` that has said Hello as ``name``, the target workspace's id if
+    none, and attached as ``<name>-attach`` to the open session of ``host``, or of ``session``'s own
+    workspace if that's none, having read what that brought if ``read``."""
     target = host_of(session if host is None else host)
     name = name or target.workspace_id
     connection = connect(session)
@@ -76,12 +70,10 @@ async def quiet[T](stream: AsyncIterator[T]) -> list[T]:
 
 
 async def envelopes(session: Session | Backend) -> list[EventEnvelope]:
-    """The envelopes that reach ``session`` until nothing more comes for a moment."""
     return await quiet(frontend(session).events())
 
 
 async def received(session: Session | Backend) -> list[Event]:
-    """The events that reach ``session`` until nothing more comes for a moment."""
     return [envelope.payload for envelope in await envelopes(session)]
 
 
@@ -102,7 +94,6 @@ async def published(session: Session | Backend, count: int) -> list[Event]:
 
 
 def emptied[T](queue: asyncio.Queue[T]) -> list[T]:
-    """Take what ``queue`` holds, without waiting for more."""
     return [queue.get_nowait() for _ in range(queue.qsize())]
 
 
@@ -112,6 +103,4 @@ def taken(connection: SessionConnection) -> list[EventEnvelope]:
 
 
 async def views_on_joining(session: Backend) -> list[Event]:
-    """The events a new connection to ``session`` gets for its Hello and its Attach to the open
-    session, up to its Snapshot."""
     return await until(await joined(session, "join"), of_type(Snapshot))

@@ -1,6 +1,3 @@
-"""Agents that play a script against orbit's tools while their stream reports what the script
-feeds it, and the live processes they leave, for tests of reusing an agent's check passes."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
@@ -32,13 +29,10 @@ FedScript = Callable[[Call, Feed, "Watch"], Coroutine[Any, Any, TurnEndReason]]
 
 
 class Watch:
-    """The run the agent is in, ``run``, once it's made."""
-
     def __init__(self) -> None:
         self.run: AgentRun | None = None
 
     def waiting(self) -> bool:
-        """Whether the run has taken a claim and waits for its ``complete_task`` start."""
         run = self.run
         assert run is not None
         window = run._run_window.window
@@ -48,7 +42,6 @@ class Watch:
         return unreported and run._inbox.empty()
 
     def reported(self, completions: int) -> bool:
-        """Whether the stream has reported ``completions`` ``complete_task`` starts."""
         run = self.run
         assert run is not None
         return sum(run._run_window.window.completions.values()) == completions
@@ -79,7 +72,6 @@ class FedLauncher(ScriptedLauncher):
 
 
 def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
-    """The agent's call ``call_id`` of orbit's ``tool`` with ``arguments``, started."""
     return ToolCallStarted(
         turn_id="agent-1",
         agent_id="agent-1",
@@ -90,7 +82,6 @@ def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
 
 
 def completion(call_id: str = "done", summary: str = "done") -> ToolCallStarted:
-    """The agent's ``complete_task`` call ``call_id`` with ``summary``, started."""
     return started(call_id, "complete_task", summary=summary)
 
 

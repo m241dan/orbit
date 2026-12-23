@@ -1,8 +1,4 @@
-"""Small, real PDFs for the tests that read them, built by hand."""
-
-
 def make_pdf(*pages: str) -> bytes:
-    """A PDF with one page for each of ``pages``, each showing its text in Helvetica."""
     count = len(pages)
     kids = " ".join(f"{3 + 2 * index} 0 R" for index in range(count))
     font = 3 + 2 * count
@@ -16,8 +12,6 @@ def make_pdf(*pages: str) -> bytes:
 
 
 def _page(index: int, text: str, font: int) -> tuple[str, str]:
-    """The objects of the ``index``-th page, showing ``text`` in the font object ``font``: the
-    page and its content stream."""
     stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET"
     page = (
         f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * index} 0 R "
@@ -27,7 +21,6 @@ def _page(index: int, text: str, font: int) -> tuple[str, str]:
 
 
 def _assemble(objects: list[str]) -> bytes:
-    """The PDF holding ``objects``, numbered from 1, with its cross-reference table."""
     body = b"%PDF-1.4\n"
     offsets = []
     for number, content in enumerate(objects, start=1):

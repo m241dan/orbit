@@ -1,6 +1,3 @@
-"""A stand-in for the store the server keeps its batches in, and the batch files and summaries
-the batch tests are made of."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -16,32 +13,26 @@ STAGES = (
 
 
 def spec(name: str = "bug-sweep", *repos: str) -> BatchSpec:
-    """The batch ``name`` over ``repos``, ``/code/one`` and ``/code/two`` unless given, in
-    :data:`STAGES`."""
     return BatchSpec(name=name, repos=repos or ("/code/one", "/code/two"), stages=STAGES)
 
 
 def progress(
     repo: str, state: RepoState = "queued", reason: str = "", stage: int = 0, phase: int = 0
 ) -> RepoProgress:
-    """How far a batch has got in ``repo``: at ``stage`` and ``phase``, in ``state`` for
-    ``reason``, and not served yet."""
     return RepoProgress(
         repo=repo, workspace_id=None, stage=stage, state=state, reason=reason, phase=phase
     )
 
 
 def summary(name: str = "bug-sweep", *repos: RepoProgress) -> BatchSummary:
-    """The running batch ``name``, in :data:`STAGES`, at ``repos``."""
     entries = tuple(entry.repo for entry in repos)
     return BatchSummary(name=name, spec=spec(name, *entries), state="running", repos=repos)
 
 
 class FakeBatchStore:
     """Batches kept in memory, by name, in the order first saved, counting how often they're
-    ``listed``; saves and deletes fail while ``save_fails`` says why, only saves of the batches
-    ``fails_for`` picks if it's set, and listing them while ``list_fails`` says so, as a store
-    that can't be read."""
+    ``listed``. Saves and deletes fail while ``save_fails`` says why, only those of the batches
+    ``fails_for`` picks if it's set, and listing fails while ``list_fails``."""
 
     def __init__(self, *batches: BatchSummary, list_fails: bool = False) -> None:
         self.kept = {batch.name: batch for batch in batches}
@@ -90,9 +81,9 @@ class GatedBatchStore(FakeBatchStore):
 
 
 class HeldFailureStore(FakeBatchStore):
-    """A :class:`FakeBatchStore` whose next save ``held`` picks, once it's set, waits for
-    ``gate``, with ``holding`` set meanwhile, then calls ``on_release`` and fails, ``held``
-    forgotten; each save kept is noted in ``saved`` by its first repository's state."""
+    """A :class:`FakeBatchStore` whose next save ``held`` picks, once it's set, waits for ``gate``
+    with ``holding`` set, then calls ``on_release`` and fails; each save kept is noted in ``saved``
+    by its first repository's state."""
 
     def __init__(self) -> None:
         super().__init__()

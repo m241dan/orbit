@@ -1,5 +1,3 @@
-"""Fakes for a session keeper: the contents it saves and what it publishes."""
-
 from dataclasses import replace
 
 from orbit.agent.application.keeper import Contents, SessionKeeper
@@ -23,8 +21,6 @@ WITHOUT_TASK = replace(EMPTY, changed=TaskRows(removed=frozenset({TASK.id})))
 
 
 class Published:
-    """Collects what a keeper publishes."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 

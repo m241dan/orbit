@@ -1,15 +1,8 @@
-"""Stand-in for the ``claude`` CLI, driven by a JSON scenario file.
-
-Usage: python fake_claude.py SCENARIO.json [claude args...]
-
-The scenario is ``{"stdout": [str, ...], "stderr": str, "exit": int, "hang": bool, "spawn": bool}``.
-With ``"exit_at_once": true`` it writes ``stderr`` and exits with ``exit`` before reading its
-stdin or recording the call, like a CLI rejecting its arguments. Otherwise each run appends
-``{"argv": [...], "stdin": str, "pid": int, "env": {...}, "tags": [...], "cwd": str}`` to
-``SCENARIO.json.calls``; ``env`` holds the variables in ``RECORDED_ENV`` that are set, and
-``tags`` the process tags it carries. With ``"spawn": true`` it first starts a sleeping child,
-like a command the agent ran, and records its pid as ``child``.
-"""
+"""Stand-in for the ``claude`` CLI, run as ``python fake_claude.py SCENARIO.json [claude args...]``,
+the scenario being ``{"stdout": [str, ...], "stderr": str, "exit": int, "hang": bool, "spawn": bool,
+"exit_at_once": bool}``. Unless ``exit_at_once``, each run appends its argv, stdin, pid, recorded
+environment, process tags and cwd to ``SCENARIO.json.calls``, with a sleeping ``child``'s pid when
+``spawn``."""
 
 import json
 import os
@@ -40,8 +33,6 @@ RECORDED_ENV = (
 
 
 def record_call(scenario_path: Path, spawn: bool) -> None:
-    """Append this run's call to the scenario's calls, first starting a sleeping child if
-    ``spawn``."""
     env = {name: os.environ[name] for name in RECORDED_ENV if name in os.environ}
     record = {
         "argv": sys.argv[2:],

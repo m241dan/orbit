@@ -1,5 +1,3 @@
-"""A container scanner recording the containers it's asked for and those it scans."""
-
 from orbit.agent.application.ports import ContainerScan, ProcessScanFailed
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 

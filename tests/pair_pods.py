@@ -1,9 +1,3 @@
-"""Paired sides whose integration checks run in a fake runtime's pods: each side's coder works in
-a tree that copies its work out under the side's own name and notes where it lands, its steps
-and the pod's run through a step runner answering by name, and the commands spawned in the pod
-answered as a test says, or held at their probes by a gate; coders that only finish; a sleep
-that doesn't wait; and a workspace's mail whose chosen tasks are sides of a working pair."""
-
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -51,10 +45,9 @@ STEP = "step 1 (npm test)"
 
 
 class SideTree(FakeTree):
-    """The coder's tree of the workspace ``workspace_id``, tracking a Dockerfile and a source
-    file, whose copies are named for it, each merge it makes appended to ``landings`` and
-    moving the base of the tree :attr:`moves`, if set, as another workspace's landing would;
-    commits brought back from aside, replayed, count as one more commit of its own."""
+    """The coder's tree of the workspace ``workspace_id``, whose copies are named for it, each merge
+    appended to ``landings`` and moving the base of the tree :attr:`moves`, if set, as another
+    workspace's landing would."""
 
     def __init__(self, workspace_id: str, landings: list[str]) -> None:
         super().__init__()
@@ -89,9 +82,6 @@ class SideTree(FakeTree):
 
 @dataclass(frozen=True)
 class PodSide:
-    """A workspace served, ``side``, with the ``tree`` its coder works in and the ``store`` its
-    sessions are kept in."""
-
     side: Side
     tree: SideTree
     store: FakeStore
@@ -104,19 +94,12 @@ def pod_side(
     landings: list[str],
     **options: Any,
 ) -> PodSide:
-    """The workspace ``workspace_id`` running its turns, its steps and its pairs' pods through
-    ``runtime``, its Lint check and integration steps through ``steps``, its merges noted in
-    ``landings``, its contracts' files under ``/state/contracts``, with the other ``options``
-    :func:`side` takes."""
     return pod_side_on(SideTree(workspace_id, landings), FakeStore(), runtime, steps, **options)
 
 
 def pod_side_on(
     tree: SideTree, store: FakeStore, runtime: FakeBuildRuntime, steps: PlacedSteps, **options: Any
 ) -> PodSide:
-    """The workspace ``tree`` is named for, its coder working in ``tree`` and its sessions kept
-    in ``store``, served as :func:`pod_side` serves it, as a restart serves it again on the
-    tree and store it had."""
     workspace_id = tree.workspace_id
     mirror = f"/state/mirrors/{workspace_id}.git"
 
@@ -156,7 +139,6 @@ def answering(*, ready: bool = True) -> Answers:
 
 
 def is_probe(spawned: Spawned) -> bool:
-    """Whether ``spawned`` asks whether a service is ready."""
     return spawned.command[0] == "sh"
 
 
@@ -194,9 +176,6 @@ class GatedProbes(FakeBuildRuntime):
 
 
 def finishes(summary: str, gate: asyncio.Event | None = None) -> Script:
-    """A coder that fetches its task and, once ``gate`` is set, if given, claims it done with
-    ``summary``."""
-
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
         if gate is not None:
@@ -208,7 +187,6 @@ def finishes(summary: str, gate: asyncio.Event | None = None) -> Script:
 
 
 async def no_wait(duration: timedelta) -> None:
-    """Wait out none of ``duration``, letting others run once."""
     await asyncio.sleep(0)
 
 
@@ -222,9 +200,8 @@ PARKED_CONTRACT = Contract("k1", "p1", 1, "GET /items.", {}, (), ())
 
 
 class PairedMail(WorkspacePairs):
-    """The mail of the workspace ``w1``, whose tasks ``paired``, and the fixes of them, as
-    ``find_fixed`` gives the task each fixes, are sides of a working pair; each task it's told
-    has its work parked is noted in :attr:`parked`."""
+    """The mail of the workspace ``w1``, whose tasks ``paired``, and their fixes, are sides of a
+    working pair; each task whose work it's told is parked is noted in :attr:`parked`."""
 
     def __init__(self, paired: set[str], find_fixed: Callable[[str], str | None]) -> None:
         super().__init__("w1", lambda: "s1", lambda: None, find_fixed)

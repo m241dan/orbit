@@ -1,6 +1,3 @@
-"""A control plane serving the workspaces frontends add, over a real store and git, as ``orbit
-serve`` does, for the tests that clone and purge them."""
-
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -27,14 +24,11 @@ def serving(
     flags: Backend = FLAGS,
     user: UserConfig = NO_USER_CONFIG,
 ) -> ControlPlane:
-    """A control plane serving no workspace yet, cloning into ``clones``, its workspaces' hosts
-    made as ``flags`` ask over the ``user`` config."""
     runtime = build_habitat_runtime(user.habitats)
     return ControlPlane(workspaces=_workspaces(stack, flags, store, user, runtime, clones))
 
 
 async def until(connection: SessionConnection, kind: type[Event]) -> list[Event]:
-    """What's queued for ``connection`` up to the first event of ``kind``."""
     events: list[Event] = []
 
     def arrived() -> bool:

@@ -1,6 +1,3 @@
-"""A schedule's clock a test moves by hand: its sleeps move the time on, up to where the test
-lets it go, and wait there until the test lets it go further."""
-
 import asyncio
 from datetime import UTC, datetime, timedelta, tzinfo
 
@@ -25,13 +22,11 @@ class FakeScheduleClock:
 
     @property
     def schedule_clock(self) -> ScheduleClock:
-        """The clock as schedules take it."""
         return ScheduleClock(now=lambda: self.now, sleep=self.sleep, zone=self.zone)
 
     async def sleep(self, duration: timedelta) -> None:
-        """Move the time on by ``duration``, waiting wherever the test hasn't let it go past; a
-        test moving :attr:`now` meanwhile, as a machine waking from sleep finds it moved, moves
-        the end of the sleep with it."""
+        """Move the time on by ``duration``, waiting wherever the test hasn't let it go past; a test
+        moving :attr:`now` meanwhile moves the end of the sleep with it."""
         self.sleeps.append(duration)
         remaining = duration
         while self.now + remaining > self._limit:

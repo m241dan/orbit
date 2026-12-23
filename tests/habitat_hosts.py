@@ -1,7 +1,3 @@
-"""Workspace hosts opening with habitats on, building through the stand-ins of
-``tests.habitat_fakes``, what they publish as their habitats are detected and built, and the
-habitat builder's tasks they queue, their habitats' detection and their sessions' state."""
-
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -42,8 +38,6 @@ TRACKED = ("Dockerfile", "uv.lock", "pyproject.toml", "src/main.py")
 
 
 def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
-    """A tree whose base commit, and every commit not otherwise tracked, tracks ``files``, set
-    up with ``setup``."""
     tree = FakeTree()
     tree.tracked[tree.base] = list(files)
     tree.setup = setup
@@ -51,8 +45,6 @@ def tree_tracking(*files: str, setup: Setup | None = SETUP) -> FakeTree:
 
 
 def proven_store() -> FakeStore:
-    """A store keeping ``w1``'s habitat, from its root Dockerfile, proven on :data:`SLICE_ID`,
-    as a host that builds none needs one to run its coders' work."""
     store = FakeStore()
     origin = HabitatOrigin("repository", "Dockerfile", None)
     store.habitat_kept = replace(
@@ -69,11 +61,6 @@ def opening(
     tree: FakeTree | None = None,
     **parts: Any,
 ) -> tuple[WorkspaceHost, FakeStore, FakeCheckouts]:
-    """The workspace ``w1`` opening with habitats on, building with ``runtime`` and proving
-    with ``steps`` and ``checks``, its agents working in ``tree``, by default one tracking
-    :data:`TRACKED`, and playing the ``scripts`` ``parts`` may give; the other ``parts`` go to
-    its host, its ``store`` and ``checkouts`` fresh ones unless they give them. Its store and
-    checkouts come with it."""
     scripts: tuple[Script, ...] = parts.pop("scripts", ())
     given = parts.pop("store", None)
     kept_in: FakeStore = given if given is not None else FakeStore()
@@ -94,8 +81,6 @@ def opening(
 
 
 async def built(session: WorkspaceHost) -> list[Event]:
-    """The events ``session`` publishes as a frontend attaches, its habitat is detected and
-    built."""
     events = await until_marked(session)
     await eventually(lambda: not habitat_detecting_of(session).running, poll=0)
     await eventually(lambda: not habitat_building(session), poll=0)
@@ -103,24 +88,18 @@ async def built(session: WorkspaceHost) -> list[Event]:
 
 
 def states(events: Sequence[Event]) -> list[str]:
-    """The states of the habitat each ``HabitatChanged`` among ``events`` gives, in order."""
     return [event.state for event in events if isinstance(event, HabitatChanged)]
 
 
 def builder_tasks(session: WorkspaceHost) -> list[TaskState]:
-    """The habitat builder's tasks on ``session``'s board, in board order."""
     return [state for state in session._board.tasks if state.task.role == HABITAT_BUILDER]
 
 
 def detection_of(session: WorkspaceHost) -> HabitatDetection:
-    """What detects ``session``'s habitat, and owns its record.
-
-    Fails the test if the session detects no habitat."""
     detection = session._habitat
     assert detection is not None, "the session detects no habitat"
     return detection
 
 
 def state_of(session: WorkspaceHost) -> SessionStateChanged:
-    """The state of ``session``'s open session as connections are sent it now."""
     return session._states.current()[session._keeper.id]

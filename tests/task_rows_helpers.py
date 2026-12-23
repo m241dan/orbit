@@ -1,6 +1,3 @@
-"""A session's task rows: applying changes to them, as the store applies them, and reading a
-record back with them."""
-
 import json
 from collections.abc import Sequence
 from typing import Any
@@ -17,8 +14,6 @@ from orbit.protocol import TaskState
 
 
 def rows_applied(tasks: Sequence[TaskState], changes: TaskRows) -> tuple[TaskState, ...]:
-    """``tasks``, as rows at their places in run order, with ``changes`` written, moved and
-    removed, back in run order."""
     rows = {state.id: TaskRow(index, state) for index, state in enumerate(tasks)}
     kept = {task_id: row for task_id, row in rows.items() if task_id not in changes.removed}
     moved = {
@@ -30,12 +25,10 @@ def rows_applied(tasks: Sequence[TaskState], changes: TaskRows) -> tuple[TaskSta
 
 
 def reread(record: SessionRecord) -> SessionRecord | Unreadable:
-    """``record`` as it reads back once saved, apart from its tasks' rows."""
     return parse_record(record_json(record), [task_json(state) for state in record.tasks])
 
 
 def held_fields(record: SessionRecord) -> dict[str, Any]:
-    """``record``'s JSON fields with its tasks among them."""
     data = json.loads(record_json(record))
     assert isinstance(data, dict)
     return data | {"tasks": [json.loads(task_json(state)) for state in record.tasks]}

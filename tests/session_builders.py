@@ -1,5 +1,3 @@
-"""Builders for saved sessions and the hosts that switch between them."""
-
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -41,7 +39,6 @@ EARLIER = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)
 
 
 def saved(session_id: str, *tasks: TaskState, **fields: Any) -> SessionRecord:
-    """A record saved as ``session_id`` holding ``tasks``; ``fields`` override the rest."""
     record = SessionRecord(
         id=session_id, name=session_id, created=EARLIER, last_active=YESTERDAY, tasks=tasks
     )
@@ -49,7 +46,6 @@ def saved(session_id: str, *tasks: TaskState, **fields: Any) -> SessionRecord:
 
 
 def on_claude(handle: str) -> SavedConversation:
-    """The conversation ``handle`` as a session saves one Claude ran."""
     return SavedConversation(runtime=CLAUDE, handle=handle)
 
 
@@ -66,10 +62,6 @@ def switching(
     tree: FakeTree | None = None,
     **session: Any,
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store``, as ``session-1`` then ``session-2`` and so on, whose tasks
-    run through agents playing ``scripts``, reviewing them if ``reviews``, in ``tree`` (a new
-    :class:`FakeTree` unless given), on the habitat path, as
-    :func:`~tests.agent_fakes.session_for`'s are; ``session`` goes to :class:`HostParts`."""
     tree = (tree or FakeTree()) if reviews else None
     checks, host_options = split_checking(session)
     on_path, housed = split_on_habitat_path({**host_options, "store": store, "tree": tree})
@@ -90,7 +82,6 @@ def messages(kind: type[Notice] | type[ErrorOccurred], events: list[Event]) -> l
 
 
 async def opened(session: WorkspaceHost, command: ActivateSession | NewSession) -> list[Event]:
-    """The events from sending ``command`` until its session is opened, and its notes."""
     await send(session, command)
     return await until_marked(session)
 
@@ -100,8 +91,6 @@ START_DRAFT = "start-draft"
 
 
 def drafting_at_start(store: FakeStore, picking: bool = True) -> WorkspaceHost:
-    """A session, for the user to pick if ``picking``, whose workspace adds a coder's draft as
-    it opens, through a ``session_started`` trigger."""
     draft = Trigger(on="session_started", role=CODER, prompt="Fix the setup.", draft=True)
     session, _ = switching(
         store,
@@ -114,7 +103,6 @@ def drafting_at_start(store: FakeStore, picking: bool = True) -> WorkspaceHost:
 
 
 def drafted() -> Stop:
-    """Stops at the first change of the board that holds a draft."""
     return Stop(
         "drafted",
         lambda e: isinstance(e, TasksChanged) and any(t.status == "draft" for t in e.tasks),
@@ -126,15 +114,11 @@ OPEN = "session-1"
 
 
 def store_logging(*logged: EventEnvelope) -> FakeStore:
-    """A store whose log holds ``logged``."""
     store = FakeStore()
     store.logged = list(logged)
     return store
 
 
 def review_count_json(count: int, last_super_commit: str | None = None) -> str:
-    """``count`` commits since the last super review, and that review's ``last_super_commit``
-    if given, as an older orbit's ``reviews.json`` text, for :func:`parse_review_count` to read
-    back."""
     last = {} if last_super_commit is None else {"last_super_commit": last_super_commit}
     return json.dumps({"since_super": count} | last)

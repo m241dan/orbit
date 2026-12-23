@@ -1,6 +1,3 @@
-"""A control plane running batches over workspaces a fake source serves, each with agents whose
-planner answers every message, and the helpers that watch the batches move."""
-
 import asyncio
 import itertools
 from collections.abc import AsyncIterator, Callable, Collection, Sequence
@@ -66,11 +63,6 @@ def batch_host(
     elsewhere: frozenset[str] = frozenset(),
     lock: RepositoryLock | None = None,
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, with agents
-    whose planner answers :data:`TURNS` messages, its sessions numbered ``<name>-1``,
-    ``<name>-2`` and so on and kept in a store of its own holding the sessions ``saved``,
-    those ``elsewhere`` open in another orbit, read-only if another ``owner`` owns it, its
-    repository's ``lock`` tried every :data:`LOCK_RETRY` to take it over, and its launcher."""
     store = FakeStore(workspace_id=name)
     store.saved.extend(saved)
     store.elsewhere.update(elsewhere)
@@ -96,8 +88,6 @@ def batch_host(
 
 
 def coderless_host(name: str) -> WorkspaceHost:
-    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, whose coder role
-    is disabled, so it refuses every task for it."""
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
     agent_options, host_options = split_on_habitat_path(
         {"root": f"/src/{name}", "workspace_id": name, "roles": roles}
@@ -116,8 +106,8 @@ def coderless_host(name: str) -> WorkspaceHost:
 
 
 class AgentSource(FakeSource):
-    """A :class:`FakeSource` whose workspaces are :func:`batch_host`\\ s, each launcher noted by
-    its workspace id in ``launchers``."""
+    """A :class:`FakeSource` serving :func:`batch_host` workspaces, each launcher noted by its
+    workspace id in ``launchers``."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -266,11 +256,9 @@ class EndedSpans(NoTelemetry):
     def start(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
     ) -> NotedSpan:
-        """A span called ``name``, with ``attributes``, noted as it ends."""
         return NotedSpan(name, self.ended, dict(attributes or {}))
 
     def outcomes(self, name: str) -> list[AttributeValue | None]:
-        """The ``orbit.batch.outcome`` of each span called ``name`` ended so far, in order."""
         return [
             attributes.get("orbit.batch.outcome")
             for ended, attributes in self.ended
@@ -288,7 +276,6 @@ class HeldSleeps:
         self._woken = asyncio.Event()
 
     async def sleep(self, duration: timedelta) -> None:
-        """Note ``duration``, then wait until :meth:`wake` is called."""
         self.slept.append(duration)
         self.asleep.set()
         await self._woken.wait()
@@ -303,10 +290,9 @@ class HeldSleeps:
 
 
 class Running:
-    """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
-    ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
-    hears every change to the batches, each noted in ``seen``, and every batch finishing, each
-    noted in ``finished``, as :meth:`until` reads them; the batch runner sleeps with
+    """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces ``source``
+    adds, whose watching connection, once begun, notes every batch change in ``seen`` and every
+    batch finishing in ``finished``, as :meth:`until` reads them. The batch runner sleeps with
     ``sleep``, if given, or else through ``sleeps``, never on the event loop's clock."""
 
     def __init__(
@@ -331,13 +317,11 @@ class Running:
         self.finished: list[BatchFinished] = []
 
     async def begin(self) -> None:
-        """Start the control plane, running the batches kept, and greet the watcher."""
         await self.plane.start()
         self._watcher = await welcomed(self.plane)
 
     @property
     def runner(self) -> BatchRunner:
-        """What runs the batches kept."""
         runner = self.plane._runner
         assert runner is not None, "A plane keeping batches runs them."
         return runner
@@ -348,11 +332,9 @@ class Running:
         return self._watcher
 
     async def start(self, spec: BatchSpec) -> None:
-        """Start the batch ``spec``."""
         await say(self.watcher, "start", StartBatch(spec=spec))
 
     async def ask(self, command: Command) -> CommandAccepted | CommandRefused:
-        """The outcome of ``command``, sent on a connection of its own."""
         connection = await welcomed(self.plane)
         await say(connection, "ask", command)
         outcome = next(
@@ -376,8 +358,6 @@ class Running:
                 return batch
 
     def _note(self, event: Event, name: str) -> BatchSummary | None:
-        """The batch ``name`` as ``event`` changes it, noted in ``seen``, if it's a
-        ``BatchChanged`` holding it; a ``BatchFinished`` is noted in ``finished``."""
         if isinstance(event, BatchFinished):
             self.finished.append(event)
         if not isinstance(event, BatchChanged) or event.batch.name != name:
@@ -460,19 +440,15 @@ class Running:
         return held
 
     def host(self, workspace_id: str) -> WorkspaceHost:
-        """The host serving ``workspace_id``."""
         return next(host for host in self.plane.hosts if host.workspace_id == workspace_id)
 
     async def end_auto(
         self, workspace_id: str, outcome: str = "done", phases: int = 1, summary: str = ""
     ) -> None:
-        """Have the open session of ``workspace_id`` say auto ended its goal with ``outcome``
-        after ``phases`` phases, as ``summary`` says."""
         event = AutoEnded(outcome=outcome, phases=phases, summary=summary)
         await self.host(workspace_id).outbox.put(event)
 
     async def entry(self, workspace_id: str) -> WorkspaceEntry:
-        """The catalog's entry for ``workspace_id``, as a new connection is greeted with."""
         connection = self.plane.connect()
         await say(connection, "hello", HELLO)
         catalog = payloads(taken(connection))[-1]
@@ -481,8 +457,6 @@ class Running:
         return next(entry for entry in catalog.workspaces if entry.id == workspace_id)
 
     async def snapshot(self, workspace_id: str) -> Snapshot:
-        """The snapshot of the open session of ``workspace_id``, as a new connection attaching
-        is greeted with."""
         connection = self.plane.connect()
         await say(connection, "hello", HELLO)
         await say(connection, "attach", attach_to(self.host(workspace_id)))
@@ -497,18 +471,15 @@ class Running:
 
 
 async def runs_work(host: WorkspaceHost) -> bool:
-    """Whether the open session of ``host`` runs work."""
     entry = await host.entry()
     return any(session.active and session.state == "running" for session in entry.sessions)
 
 
 async def launched(launcher: ScriptedLauncher, count: int = 1) -> None:
-    """Wait until ``launcher`` launched ``count`` agents."""
     while len(launcher.launches) < count:
         await pause_for(0.01, why="polls the launcher, which tells no one")
 
 
 async def logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
-    """Wait until ``message`` is logged."""
     while message not in caplog.messages:
         await pause_for(0.01, why="polls the log, which tells no one")

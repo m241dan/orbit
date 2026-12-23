@@ -1,6 +1,3 @@
-"""Test certificates: a private CA and the server and client certificates it signs, written as
-PEM files."""
-
 import ipaddress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -30,8 +27,6 @@ _CA_USAGE = x509.KeyUsage(
 
 @dataclass(frozen=True)
 class Ca:
-    """A CA, its certificate at ``path``, that signs with ``key``."""
-
     path: Path
     certificate: x509.Certificate
     key: ec.EllipticCurvePrivateKey
@@ -39,26 +34,21 @@ class Ca:
 
 @dataclass(frozen=True)
 class ServerFiles:
-    """A server or client certificate at ``cert`` and its private key at ``key``."""
-
     cert: Path
     key: Path
 
 
 def _name(common_name: str) -> x509.Name:
-    """The name with ``common_name`` alone."""
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
 
 
 def _pem(path: Path, data: bytes) -> Path:
-    """``path``, with ``data`` written to it readable by its owner alone."""
     path.write_bytes(data)
     path.chmod(0o600)
     return path
 
 
 def _key_pem(key: ec.EllipticCurvePrivateKey) -> bytes:
-    """``key`` as unencrypted PEM."""
     return key.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
@@ -67,8 +57,6 @@ def _key_pem(key: ec.EllipticCurvePrivateKey) -> bytes:
 
 
 def make_ca(directory: Path) -> Ca:
-    """A CA valid for a year from yesterday, its certificate written to ``ca.pem`` in
-    ``directory``."""
     key = ec.generate_private_key(ec.SECP256R1())
     now = datetime.now(UTC)
     certificate = (
@@ -89,7 +77,6 @@ def make_ca(directory: Path) -> Ca:
 
 
 def _alternative_name(host: str) -> x509.GeneralName:
-    """``host`` as a subject alternative name: an address, else a DNS name."""
     try:
         return x509.IPAddress(ipaddress.ip_address(host))
     except ValueError:
@@ -103,9 +90,6 @@ def make_server(
     valid_for: timedelta = 90 * DAY,
     hosts: tuple[str, ...] = ("localhost", "127.0.0.1"),
 ) -> ServerFiles:
-    """A certificate for ``hosts`` that ``ca`` signs, valid from ``valid_from`` after now for
-    ``valid_for``, written with its key to ``server.pem`` and ``server-key.pem`` in
-    ``directory``."""
     key = ec.generate_private_key(ec.SECP256R1())
     start = datetime.now(UTC) + valid_from
     builder = (
@@ -129,8 +113,6 @@ def make_server(
 
 
 def make_client(ca: Ca, directory: Path, name: str = "laptop") -> ServerFiles:
-    """A client certificate for ``name`` that ``ca`` signs, valid for 90 days from yesterday,
-    written with its key to ``<name>.pem`` and ``<name>-key.pem`` in ``directory``."""
     key = ec.generate_private_key(ec.SECP256R1())
     start = datetime.now(UTC) - DAY
     certificate = (
@@ -151,12 +133,9 @@ def make_client(ca: Ca, directory: Path, name: str = "laptop") -> ServerFiles:
 
 
 def other_key(directory: Path) -> Path:
-    """A private key no certificate is made for, written to ``other-key.pem`` in
-    ``directory``."""
     return _pem(directory / "other-key.pem", _key_pem(ec.generate_private_key(ec.SECP256R1())))
 
 
 @pytest.fixture
 def ca(tmp_path: Path) -> Ca:
-    """A certificate authority in ``tmp_path``."""
     return make_ca(tmp_path)

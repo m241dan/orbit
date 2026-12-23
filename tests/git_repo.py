@@ -1,5 +1,3 @@
-"""Real throwaway git repositories for the tests that run git itself."""
-
 import atexit
 import functools
 import os
@@ -16,13 +14,11 @@ _rmtree = shutil.rmtree
 
 
 def git(cwd: Path, *args: str) -> str:
-    """What git prints running ``args`` in ``cwd``, stripped; raises if it fails."""
     result = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
     return result.stdout.strip()
 
 
 def commit_file(cwd: Path, name: str, text: str, message: str) -> None:
-    """Write ``text`` to ``name`` in ``cwd`` and commit it with ``message``."""
     (cwd / name).write_text(text)
     git(cwd, "add", name)
     git(cwd, "commit", "-q", "-m", message)
@@ -30,10 +26,6 @@ def commit_file(cwd: Path, name: str, text: str, message: str) -> None:
 
 @functools.cache
 def _templates() -> Path:
-    """A directory, removed as the process exits, holding the ``.git`` of a repository on
-    ``main`` with its own git identity, as ``empty``, and of one with a commit of ``a.txt``
-    besides, as ``started``. Copying one stands in for the git commands that made it, which
-    hundreds of tests would each run."""
     templates = Path(tempfile.mkdtemp(prefix="orbit-git-templates-"))
     atexit.register(_rmtree, templates, ignore_errors=True)
     root = templates / "work"
@@ -48,7 +40,6 @@ def _templates() -> Path:
 
 
 def init_repo(root: Path) -> Path:
-    """``root``, made a repository on ``main`` with its own git identity."""
     root.mkdir(exist_ok=True)
     shutil.copytree(_templates() / "empty", root / ".git")
     return root
@@ -56,7 +47,6 @@ def init_repo(root: Path) -> Path:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A repository with its own git identity and one commit, of ``a.txt``."""
     root = tmp_path / "repo"
     root.mkdir()
     shutil.copytree(_templates() / "started", root / ".git")
@@ -65,7 +55,6 @@ def repo(tmp_path: Path) -> Path:
 
 
 def bare_repository(tmp_path: Path, name: str = "proj.git") -> Path:
-    """A bare repository ``name`` in ``tmp_path`` with one commit, of ``a.txt``."""
     source = init_repo(tmp_path / "source")
     commit_file(source, "a.txt", "one\n", "start")
     bare = tmp_path / name
@@ -86,6 +75,5 @@ def rmtree_stopping_partway(path: str | os.PathLike[str]) -> None:
 
 
 async def started(pidfile: Path) -> int:
-    """The pid the slow SSH noted, once it has."""
     await eventually(lambda: pidfile.exists() and pidfile.read_text().strip())
     return int(pidfile.read_text())

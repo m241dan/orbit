@@ -1,8 +1,6 @@
-"""Snapshot files pinning program output byte for byte, regenerated only on purpose.
-
-When help text or a tool's description changes deliberately, regenerate the snapshots with
-``ORBIT_REGENERATE_SNAPSHOTS=1 uv run pytest tests/test_cli_help.py tests/test_mcp_host.py``
-and commit the files it writes."""
+"""Snapshot files pinning program output byte for byte. Regenerate them on purpose with
+``ORBIT_REGENERATE_SNAPSHOTS=1 uv run pytest tests/test_cli_help.py tests/test_mcp_host.py`` and
+commit the files it writes."""
 
 import os
 from pathlib import Path
@@ -22,8 +20,6 @@ STALE = (
 
 
 def check_snapshot(name: str, actual: str) -> None:
-    """Fail unless ``actual`` is byte for byte the snapshot file ``name``, or write it there when
-    regenerating."""
     path = SNAPSHOTS / name
     if os.environ.get(REGENERATE) == "1":
         path.parent.mkdir(parents=True, exist_ok=True)

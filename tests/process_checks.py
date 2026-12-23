@@ -1,5 +1,3 @@
-"""Checking on processes the code under test started."""
-
 import asyncio
 import contextlib
 from collections.abc import Iterator, Mapping
@@ -11,8 +9,6 @@ from orbit.agent.external.processes import process_alive
 
 
 def _zombie(pid: int) -> bool:
-    """Whether process ``pid`` has exited and only awaits reaping; an unreadable state counts
-    as not."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
@@ -21,9 +17,8 @@ def _zombie(pid: int) -> bool:
 
 
 async def gone(pid: int) -> bool:
-    """Whether process ``pid`` has exited within a few seconds. An orphan the code killed is
-    only reaped once its new parent gets to it, which can take longer under load, so a zombie
-    counts as gone."""
+    """Whether process ``pid`` has exited within a few seconds, a zombie counting as gone, as an
+    orphan is only reaped once its new parent gets to it."""
     for _ in range(100):
         if not process_alive(pid) or _zombie(pid):
             return True
@@ -47,7 +42,6 @@ shell ``/bin/sh`` is."""
 
 
 def drop_shell_variables(env: Mapping[str, str]) -> dict[str, str]:
-    """``env`` without the variables a shell adds."""
     return {name: value for name, value in env.items() if name not in SHELL_VARIABLES}
 
 
@@ -57,9 +51,8 @@ OWN_SCORE = Path("/proc/self/oom_score_adj")
 
 @contextlib.contextmanager
 def ordinary_score() -> Iterator[None]:
-    """Give this process the ordinary OOM killer score adjustment, 0, for the block, so a
-    program it starts reads 1000 only if it was marked first to kill; this process may have
-    inherited 1000 from an orbit that started it. Skips the test where the score can't be
+    """Give this process the ordinary OOM killer score adjustment, 0, for the block, as it may have
+    inherited 1000 from an orbit that started it; skips the test where the score can't be
     lowered."""
     before = OWN_SCORE.read_text()
     try:

@@ -1,17 +1,8 @@
 """Stand-in for the ``claude`` CLI inside a run's container, installed as
-``/opt/orbit-tools/bin/claude`` in a test tools image, beside ``claude-probe.json``, a JSON list of
-the host paths a run must not see.
-
-It reads its MCP URL and headers from the ``--mcp-config`` Orbit passes, its role's tools from
-``--allowedTools`` and its prompt from stdin, and speaks just enough of Claude Code's stream-json
-output (as ``tests/fake_claude.py``'s scenarios do) for Orbit to read the turn. Every run first
-reports a probe as a message, ``probe: {...}``: its container's hostname, its uid, its working
-directory, which of the paths it must not see it sees, every ``orbit.db`` it finds, and whether
-it can write its working directory. Then, with the coder's tools, it gets its task through the
-gateway, writes ``agent-wrote.txt``, leaves ``sleep 600`` running in the background and completes
-the task; with a reviewer's, it gets its task and completes it with nothing found; otherwise, as
-the planner, it only connects.
-"""
+``/opt/orbit-tools/bin/claude`` beside ``claude-probe.json``, the host paths a run must not see.
+Each run first reports what it sees as a ``probe: {...}`` message; then as the coder it gets its
+task, writes ``agent-wrote.txt``, leaves ``sleep 600`` running and completes the task, as a reviewer
+it completes its task with nothing found, and as the planner it only connects."""
 
 import json
 import os
@@ -37,17 +28,14 @@ CALL_WAIT = 900
 
 
 def emit(message: Mapping[str, Any]) -> None:
-    """Print ``message`` as a stream-json line, at once."""
     print(json.dumps({**message, "session_id": SESSION}), flush=True)
 
 
 def say(text: str) -> None:
-    """Print an assistant message saying ``text``."""
     emit({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
 
 
 def walk_databases() -> list[str]:
-    """Every ``orbit.db`` under ``/`` outside :data:`SKIPPED`."""
     return [
         os.path.join(directory, "orbit.db")
         for directory, subdirectories, files in os.walk("/")
@@ -56,7 +44,6 @@ def walk_databases() -> list[str]:
 
 
 def can_write(directory: str) -> bool:
-    """Whether a file can be written in ``directory``, removed again if it was."""
     probe = Path(directory) / ".orbit-probe"
     try:
         probe.write_text("probe\n")
@@ -67,7 +54,6 @@ def can_write(directory: str) -> bool:
 
 
 def probe() -> dict[str, Any]:
-    """What this run sees from inside its container."""
     hidden = json.loads(Path(__file__).with_name("claude-probe.json").read_text())
     return {
         "host": socket.gethostname(),
@@ -80,12 +66,10 @@ def probe() -> dict[str, Any]:
 
 
 def read_option(args: list[str], name: str) -> str:
-    """The value given after ``name`` in ``args``."""
     return args[args.index(name) + 1]
 
 
 def read_answers(reply: Any) -> Iterator[dict[str, Any]]:
-    """The JSON-RPC messages in ``reply``, a JSON body or an event stream."""
     body = reply.read().decode()
     if not reply.headers.get("Content-Type", "").startswith("text/event-stream"):
         yield json.loads(body)
@@ -96,8 +80,6 @@ def read_answers(reply: Any) -> Iterator[dict[str, Any]]:
 
 
 class Orbit:
-    """Orbit's MCP server at ``url``, asked with ``headers``."""
-
     def __init__(self, url: str, headers: Mapping[str, str]) -> None:
         self.url = url
         self.headers = {
@@ -108,7 +90,6 @@ class Orbit:
         self.next_id = 1
 
     def post(self, message: Mapping[str, Any]) -> Any:
-        """Post ``message``, noting the session the server opens."""
         request = urllib.request.Request(self.url, json.dumps(message).encode(), self.headers)
         reply = urllib.request.urlopen(request, timeout=CALL_WAIT)
         if session := reply.headers.get("mcp-session-id"):
@@ -116,7 +97,6 @@ class Orbit:
         return reply
 
     def ask(self, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
-        """The result of ``method`` asked with ``params``."""
         asked = self.next_id
         self.next_id += 1
         reply = self.post({"jsonrpc": "2.0", "id": asked, "method": method, "params": params})
@@ -124,7 +104,6 @@ class Orbit:
         return dict(answer["result"])
 
     def connect(self) -> None:
-        """Open a session with the server."""
         client = {"name": "contained-claude", "version": "1"}
         self.ask(
             "initialize",
@@ -146,7 +125,6 @@ class Orbit:
 
 
 def work_as_coder(orbit: Orbit) -> None:
-    """Get the task, write :data:`WROTE`, leave a sleep running and complete the task."""
     orbit.call("get_task", {})
     Path(WROTE).write_text("written in the habitat\n")
     subprocess.run(["sh", "-c", "sleep 600 >/dev/null 2>&1 &"], check=True)
