@@ -1,15 +1,11 @@
-/** A terminal's SGR escapes become styled runs of text, and every other escape is dropped. */
-
 import { ANSI_COLOURS, type Ink, PLAIN_INK, parseAnsi, stripEscapes } from "./ansi";
 
 const ESC = "\u001b";
 
-/** The colour `index` names among the 16. */
 function findColour(index: number): string {
   return ANSI_COLOURS[index] as string;
 }
 
-/** `ink` with `fields` changed. */
 function makeInk(fields: Partial<Ink>): Ink {
   return { ...PLAIN_INK, ...fields };
 }

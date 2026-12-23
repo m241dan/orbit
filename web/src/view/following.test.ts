@@ -1,5 +1,3 @@
-/** Following the latest output, and bringing the marked entry into view. */
-
 import { isAtTop, revealedTop } from "./following";
 
 test("only a list scrolled no way down is at its top", () => {

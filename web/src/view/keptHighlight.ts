@@ -1,13 +1,6 @@
 /**
- * Where a list's highlight goes when its rows change, for the session picker, the explorer and
- * the batches.
- */
-
-/**
- * Where the highlight on row `highlighted` of rows listing the keys `shown`, then a last row such
- * as `New session`, goes once the rows list the keys `keys` instead: on the key it was on, or,
- * once that's gone, on the row where it was, kept within the keys; on the last row if it was
- * there, or once no key is left.
+ * The rows end with one past the keys, such as `New session`. A highlight whose key is gone stays
+ * on its row, kept within the keys; on the last row once no key is left.
  */
 export function keptHighlight(
   shown: readonly string[],

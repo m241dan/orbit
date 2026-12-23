@@ -1,5 +1,3 @@
-/** The settings chips' and pickers' rules. */
-
 import {
   DEPTH_OPTIONS,
   describeSettings,

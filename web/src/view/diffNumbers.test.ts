@@ -1,5 +1,3 @@
-/** An edit's diff is numbered by where its new lines are found in the edited file. */
-
 import { diffNumbers, editedSnippet } from "./diffNumbers";
 import { EDIT_SEPARATOR, lineDiff } from "./diffs";
 

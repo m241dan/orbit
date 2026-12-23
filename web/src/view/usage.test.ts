@@ -1,5 +1,3 @@
-/** How tokens and cost read. */
-
 import { addUsage, costText, isSpent, NO_COST, tokenText, totalTokens, usageLabel } from "./usage";
 
 test.each([

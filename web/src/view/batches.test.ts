@@ -1,5 +1,3 @@
-/** The batches in words: their rows, their repositories', what they hold and ask. */
-
 import type { BatchSummary, RepoProgress } from "../protocol";
 import {
   ATTENTION_STATES,
@@ -43,7 +41,6 @@ const STAGES = [
 
 type State = RepoProgress["state"];
 
-/** How far a batch has got in `repo`: in `state`, at `stage` and `phase`, served as `workspace`. */
 function makeProgress(
   repo: string,
   state: State = "queued",
@@ -52,7 +49,6 @@ function makeProgress(
   return { repo, state, reason, stage, phase, workspace_id: workspace };
 }
 
-/** The batch `name`, in `state`, over `repos`, with its hub at `hub`, if any. */
 function batch(
   repos: RepoProgress[],
   {
@@ -65,7 +61,6 @@ function batch(
   return { name, state, repos, spec };
 }
 
-/** Repositories in each of `states`, as many as each says. */
 function makeCounted(states: Partial<Record<State, number>>): RepoProgress[] {
   return Object.entries(states).flatMap(([state, count]) =>
     Array.from({ length: count }, (_, index) =>
@@ -206,7 +201,6 @@ test("the batch page counts those done, then running, waiting with queued, stuck
   ]);
 });
 
-/** A batch over a repository in each state the chips sort, `org/api-gateway` the stuck one. */
 const SORTED = batch([
   makeProgress("org/done", "done"),
   makeProgress("org/running", "running"),
@@ -216,7 +210,6 @@ const SORTED = batch([
   makeProgress("org/web", "failed"),
 ]);
 
-/** The entries of the repositories of `SORTED` that `filter` keeps, among `workspaces`. */
 function keep(filter: Partial<typeof NO_FILTER>, workspaces = [W1]): string[] {
   return filterRepos(SORTED, { ...NO_FILTER, ...filter }, workspaces).map((each) => each.repo);
 }

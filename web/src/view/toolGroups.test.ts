@@ -1,18 +1,13 @@
-/** Tool calls gathered into one group per run of calls by one agent. */
-
 import type { ToolCall } from "./toolCalls";
 import { findHoldingGroup, type Grouped, groupToolCalls, orderAsDrawn } from "./toolGroups";
 
-/** The next id an entry made here takes. */
 let nextId = 0;
 
-/** A message by `agent`. */
 function makeMessage(agent: string | null = "agent-3"): Grouped {
   nextId += 1;
   return { id: nextId, agent, call: null };
 }
 
-/** A call to `name` by `agent`, as `status` says, a tool call unless `kind` says it's a request. */
 function called(
   name: string,
   agent: string | null = "agent-3",
@@ -32,12 +27,10 @@ function called(
   return { id: nextId, agent, call };
 }
 
-/** A request to orbit's `name` by agent-3, as `status` says. */
 function asked(name: string, status: ToolCall["status"] = "running"): Grouped {
   return called(name, "agent-3", status, "request");
 }
 
-/** What each run of `entries` shows: a group's head, or `entry` for an entry alone. */
 function sumUp(entries: readonly Grouped[]): string[] {
   return groupToolCalls(entries).map((run) =>
     run.kind === "group" ? `${run.summary.calls}: ${run.summary.tools}` : "entry",

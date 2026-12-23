@@ -1,5 +1,3 @@
-/** The verification panel's rules: the steps, a running one's time and a failed set's output. */
-
 import type { StepState } from "../protocol";
 import {
   findViewCount,
@@ -21,13 +19,11 @@ import {
   wordRunTitle,
 } from "./panels";
 
-/** Steps named `Unit tests`, `Lint`, … in order, each of the `statuses` given. */
 function report(...statuses: StepStatus[]): StepState[] {
   const names = ["Unit tests", "Lint", "Types", "Docs", "Build", "Size", "Bench"];
   return statuses.map((status, index) => ({ name: names[index] ?? "", status }));
 }
 
-/** The verification once `steps` come at `now`, after `previous`. */
 function reported(
   steps: StepState[],
   now: number,
@@ -36,7 +32,6 @@ function reported(
   return followVerification(previous, { steps }, now);
 }
 
-/** Each of `verification`'s step lines at `now`: its status, name, and duration, if any. */
 function shown(verification: Verification, now: number): string[] {
   return listStepLines(verification, now).map(({ status, name, duration }) =>
     [`${status} ${name}`, ...(duration === null ? [] : [duration])].join(" · "),

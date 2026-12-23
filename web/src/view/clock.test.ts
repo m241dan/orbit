@@ -1,5 +1,3 @@
-/** The web's clock: formatters built once per zone and format, offsets and the time words. */
-
 import { expect, test } from "vitest";
 import {
   clockTime,

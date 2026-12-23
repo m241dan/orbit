@@ -1,5 +1,3 @@
-/** The task list's rules: rows, the details line, waits, lanes, following and the why modal. */
-
 import type { Activity, FindingState, MergeHold, TaskState } from "../protocol";
 import {
   ACTIVE_STATUSES,
@@ -36,12 +34,10 @@ import {
   wordTaskMenu,
 } from "./tasks";
 
-/** Task `id` of `prompt`, as `extra` says beyond. */
 function task(id: string, prompt = "go", extra: Partial<TaskState> = {}): TaskState {
   return { id, task: { prompt }, ...extra };
 }
 
-/** `NO_NOTES`, but as `notes` say. */
 function noted(notes: Partial<RowNotes>): RowNotes {
   return { ...NO_NOTES, ...notes };
 }
@@ -162,7 +158,6 @@ test.each<[string, TaskState, Partial<RowNotes>, string]>([
   expect(describeDetails(state, noted(notes))).toMatch(new RegExp(`${escapeRegExp(ending)}$`));
 });
 
-/** `text`, its regular expression's special characters escaped. */
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -204,7 +199,6 @@ test.each<[string[], Partial<RowNotes>, string]>([
   expect(describeDetails(state, noted(notes))).toBe(`default · read + web${said}`);
 });
 
-/** A task run on `t1` while it waits for a coder, `busy` coders busy. */
 function waitingForCoder(busy: number | null): Activity[] {
   return [
     { kind: "task_run", task_id: "t1" },
@@ -371,7 +365,6 @@ test("the title says when the list is held and the lane it's narrowed to", () =>
   expect(titleTaskList("held", "review")).toBe("Task list · held · review");
 });
 
-/** A hold on merges by the set or lens `set`, a blocking finding's when `finding` is given. */
 function hold(set: string, finding?: string): MergeHold {
   return { set, commit: "1a2b3c4d5e", reason: "failed", ...(finding ? { finding } : {}) };
 }
@@ -463,7 +456,6 @@ test("the why modal names the task by its id and says why in full", () => {
   expect(describeReason(task("1"))).toBe("");
 });
 
-/** Review task `id` of `role`, completed, reviewing task 7, having reported `findings`. */
 function reviewOf7(id: string, role: string, findings: readonly FindingState[]): TaskState {
   return {
     id,

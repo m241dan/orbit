@@ -1,5 +1,3 @@
-/** The theme choice: read from storage, cycled by the Theme button, and the theme it shows. */
-
 import {
   labelThemeChoice,
   pickTheme,

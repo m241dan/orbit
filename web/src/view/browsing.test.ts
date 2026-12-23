@@ -1,5 +1,3 @@
-/** Moving through the conversation: activating it, its marks per tab, collapsing and hiding. */
-
 import {
   activate,
   type Browsed,
@@ -22,7 +20,6 @@ import {
   toggleGroup,
 } from "./browsing";
 
-/** An entry `id` showing `text`, with `fields` set. */
 function makeEntry(id: number, text = "one", fields: Partial<Browsed> = {}): Browsed {
   return {
     id,
@@ -38,7 +35,6 @@ function makeEntry(id: number, text = "one", fields: Partial<Browsed> = {}): Bro
 
 const shown = [makeEntry(1), makeEntry(2), makeEntry(3)];
 
-/** Browsing active, marking the entry `id` of All. */
 function marking(id: number): Browsing {
   return markEntry(NO_BROWSING, null, id);
 }

@@ -1,5 +1,3 @@
-/** The conversation's turns: final answers, rule timings, and what an agent's exit draws. */
-
 import type { AgentExited, TurnFinished } from "../protocol";
 import {
   exitAgent,

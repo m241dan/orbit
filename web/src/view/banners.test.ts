@@ -1,5 +1,3 @@
-/** The banners over the composer, and the order they show in. */
-
 import { BANNER_TONES, listBanners } from "./banners";
 
 const NONE = { link: null, halt: null, viewing: null, paused: null };

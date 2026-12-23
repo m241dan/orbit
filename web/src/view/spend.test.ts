@@ -1,5 +1,3 @@
-/** What the session spent, by window: a role's corner, the session's, and the breakdown by role. */
-
 import { describeRoleCorner, describeSpending, NO_SPENDING } from "./spend";
 
 const ROLE_SPENT = { planner: { cost_usd: 0.42 }, experimenter: { cost_usd: 1.1 } };

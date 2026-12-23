@@ -1,5 +1,3 @@
-/** The rules ending turns and agents' runs: their times and tokens, and what an exit draws. */
-
 import type { AgentExited, TurnFinished, Usage } from "../protocol";
 import { durationText, exitRule, resetEntry, turnRuleEntry, usageText } from "./rules";
 import type { EntryKind, Shown } from "./transcript";
@@ -12,7 +10,6 @@ function exited(reason: AgentExited["reason"]): AgentExited {
   return { type: "agent_exited", agent_id: "agent-3", reason };
 }
 
-/** A rule of `kind` reading `words`, then its `tokens` apart, if any. */
 function showRuled(words: string, kind: EntryKind = "rule", tokens: string | null = null): Shown {
   const text = tokens === null ? words : `${words} · ${tokens}`;
   return { text, kind, parts: { part: "rule", words, tokens } };

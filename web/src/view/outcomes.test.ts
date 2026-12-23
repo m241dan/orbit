@@ -1,5 +1,3 @@
-/** What awaits the outcomes of the commands sent. */
-
 import { awaiting, NO_OUTCOMES, SUPERSEDED, settleOutcome } from "./outcomes";
 
 test("settling a command gives what awaited it, once", () => {

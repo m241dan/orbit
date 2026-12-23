@@ -1,5 +1,3 @@
-/** The reports in words: rows, a report shown, the delete's confirmation, the highlight. */
-
 import {
   confirmDeleteReport,
   keepReportHighlight,

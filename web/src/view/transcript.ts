@@ -1,8 +1,3 @@
-/**
- * What each piece of a conversation reads as: the kinds entries are styled as, their text, who
- * speaks them, and how a long prompt collapses.
- */
-
 import type {
   AgentReply,
   AgentStarted,
@@ -21,7 +16,6 @@ import type { ShownStatus } from "./status";
 import { countNoun } from "./wording";
 import { ordinal } from "./workspaces";
 
-/** How an entry is styled. */
 export type EntryKind =
   | "user"
   | "prompt"
@@ -34,15 +28,8 @@ export type EntryKind =
   | "rule"
   | "error_rule";
 
-/** A notice's tone: plain, a warning, or an error. */
 export type NoticeTone = "plain" | "warn" | "error";
 
-/**
- * What an entry is drawn from beside its text: a notice's `words`, its text without the glyph
- * leading it, the `status` its icon shows, if any, and its `tone`; a rule's `words` and the
- * `tokens` its turn read and wrote, if it says; a task header's `title`; or the chips of the
- * `files` a prompt of yours carried, `name · size`.
- */
 export type EntryParts =
   | {
       readonly part: "notice";
@@ -54,42 +41,32 @@ export type EntryParts =
   | { readonly part: "header"; readonly title: string }
   | { readonly part: "files"; readonly files: readonly string[] };
 
-/** An entry's `text`, the `kind` it's styled as, and the `parts` it's drawn from, if any. */
 export interface Shown {
   readonly text: string;
   readonly kind: EntryKind;
   readonly parts: EntryParts | null;
 }
 
-/** An entry of `kind` showing `text`, drawn from no parts. */
 export function showPlain(text: string, kind: EntryKind): Shown {
   return { text, kind, parts: null };
 }
 
-/** How a notice looks: the `glyph` its text leads with, the `status` its icon shows, its `tone`. */
 export interface NoticeLook {
   readonly glyph?: string;
   readonly status?: ShownStatus;
   readonly tone?: NoticeTone;
 }
 
-/**
- * A notice of `kind` reading `words`, after the glyph `look` gives, if any, its icon showing
- * `look`'s status, if any, in `look`'s tone, else an error's for an error, else plain.
- */
 export function showNotice(kind: EntryKind, words: string, look: NoticeLook = {}): Shown {
   const { glyph, status = null, tone = kind === "error" ? "error" : "plain" } = look;
   const text = glyph === undefined ? words : `${glyph} ${words}`;
   return { text, kind, parts: { part: "notice", words, status, tone } };
 }
 
-/** The planner's role, whose agent's entries, and the user's prompts to it, name no speaker. */
 export const PLANNER = "planner";
 
-/** The most lines a prompt of the user's starts expanded with. */
 export const PROMPT_LINES_SHOWN = 15;
 
-/** `text`'s lines, split only at newlines; none for empty text, nor after a last newline. */
 export function textLines(text: string): string[] {
   if (text === "") {
     return [];
@@ -98,10 +75,6 @@ export function textLines(text: string): string[] {
   return body.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
-/**
- * Whether an entry of `kind` showing `text` starts collapsed: tool output of several lines,
- * being long and rarely read, or a prompt of over 15 lines.
- */
 export function startsCollapsed(kind: EntryKind, text: string): boolean {
   if (kind === "prompt") {
     return hasMoreLinesThan(text, PROMPT_LINES_SHOWN);
@@ -109,10 +82,6 @@ export function startsCollapsed(kind: EntryKind, text: string): boolean {
   return kind === "tool" && text.includes("\n");
 }
 
-/**
- * Whether `text`, from `from` on, has over `limit` lines: at least `limit` newlines, counted only
- * until there are that many.
- */
 function hasMoreLinesThan(text: string, limit: number, from = 0): boolean {
   if (limit === 0) {
     return true;
@@ -121,30 +90,17 @@ function hasMoreLinesThan(text: string, limit: number, from = 0): boolean {
   return newline !== -1 && hasMoreLinesThan(text, limit - 1, newline + 1);
 }
 
-/**
- * What choosing an entry does: a tool call or request is inspected, anything else is collapsed
- * or expanded.
- */
 export type EntryAction = "toggle" | "inspect";
 
-/**
- * Whether an entry chosen to `action` showing `text` can collapse and expand: one of several
- * lines, but a tool call or request, which is inspected instead.
- */
 export function isCollapsible(action: EntryAction, text: string): boolean {
   return action === "toggle" && text.includes("\n");
 }
 
-/** `text` collapsed to its first line and how many lines follow: `first (+3 lines)`. */
 export function collapsedLabel(text: string): string {
   const [first = "", ...rest] = text.split("\n");
   return `${first} (+${countNoun(rest.length, "line")})`;
 }
 
-/**
- * Who `agent`'s entries are spoken by, its role being `roles`' if it names one: the agent, but
- * none for the planner's agent, the user's prompts to the planner, and entries of no agent.
- */
 export function nameSpeaker(
   agent: string | null,
   roles: Readonly<Record<string, string>>,
@@ -155,26 +111,21 @@ export function nameSpeaker(
   return agent;
 }
 
-/** `text` prefixed by `agent`'s id, so agents can be told apart; else as it is. */
 function labelAgent(text: string, agent: string | null): string {
   return agent === null ? text : `${agent}: ${text}`;
 }
 
-/** The output of a tool call whose start wasn't shown, labelled with its agent; a notice if failed. */
 export function outputEntry(event: ToolCallFinished): Shown {
   const text = labelAgent(event.output, event.agent_id ?? null);
   return event.is_error === true ? showNotice("error", text) : showPlain(text, "tool");
 }
 
-/** `event`'s error message, labelled with its agent. */
 export function errorEntry(event: ErrorOccurred): Shown {
   return showNotice("error", labelAgent(event.message, event.agent_id ?? null));
 }
 
-/** Lines of a failed startup check's output the conversation quotes. */
 const STARTUP_TAIL_LINES = 20;
 
-/** How the startup check went: passed, or which step failed, its output's end and the draft. */
 function startupEntry(event: StartupChecked): Shown {
   if (event.passed) {
     return showNotice("verify", "Startup check passed", { glyph: "✅", status: "passed" });
@@ -192,7 +143,6 @@ function startupEntry(event: StartupChecked): Shown {
   );
 }
 
-/** What came of merging a task's work. */
 export function mergedEntry(event: TaskMerged): Shown {
   if (event.result === "merged") {
     return showNotice("verify", "Merged into the base branch.", {
@@ -206,7 +156,6 @@ export function mergedEntry(event: TaskMerged): Shown {
   });
 }
 
-/** Events shown as one entry each: agents' activity, notices, the startup check, lost events. */
 export type AgentNote =
   | AgentStarted
   | TaskGaveUp
@@ -242,37 +191,24 @@ const NOTES: Notes = {
     }),
 };
 
-/** `event`, an agent's activity, a notice, the startup check or lost events, as its entry. */
 export function activityEntry(event: AgentNote): Shown {
   const note = NOTES[event.type] as (event: AgentNote) => Shown;
   return note(event);
 }
 
-/** The most lines of a consultant's reply its entry shows. */
 const REPLY_LINES_SHOWN = 3;
 
-/**
- * The first line of the message a consultation asked, `title`; the generated types leave the
- * field out, as their generator drops properties named so.
- */
+/** The generated types leave out `title`, as their generator drops properties named so. */
 export function titleConsultation(event: ConsultationAsked | ConsultationAnswered): string {
   const { title } = event as { readonly title?: unknown };
   return typeof title === "string" ? title : "";
 }
 
-/**
- * A consultation asked of the role `consultant`, titled `title`, with its place in line while
- * it's `position` 2 or later.
- */
 export function askedEntry(consultant: string, title: string, position: number): Shown {
   const waiting = position > 1 ? ` (${ordinal(position)} in line)` : "";
   return showNotice("agent", `Asked ${consultant}: ${title}${waiting}`, { glyph: "→" });
 }
 
-/**
- * `event`'s answer: a header counting its reply's lines, then its first three; or, interrupted,
- * a line saying why.
- */
 export function answeredEntry(event: ConsultationAnswered): Shown {
   const who = event.consultant.slice(0, 1).toUpperCase() + event.consultant.slice(1);
   const title = titleConsultation(event);

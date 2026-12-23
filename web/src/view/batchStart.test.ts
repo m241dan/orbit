@@ -1,5 +1,3 @@
-/** Starting a batch from files chosen in the browser: which file is which, and what they give. */
-
 import type { ReadSpec } from "./batchFile";
 import {
   CHOOSE_NOTE,
@@ -24,12 +22,10 @@ done = "Mapped."
 `;
 const BATCH_FILE: ChosenFile = { name: "sweep.toml", text: BATCH };
 
-/** The repository list `repos.txt`, listing `entries`. */
 function list(...entries: string[]): ChosenFile {
   return { name: "repos.txt", text: `${entries.join("\n")}\n` };
 }
 
-/** The spec `bug-sweep` over `repos`. */
 function makeSpec(...repos: string[]): ReadSpec {
   return {
     name: "bug-sweep",

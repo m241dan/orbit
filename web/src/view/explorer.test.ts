@@ -1,5 +1,3 @@
-/** What the explorer's rows say, which show, and the paths listing or adding one sends. */
-
 import type { DirectoryEntry, DirectoryListing } from "../protocol";
 import {
   completePath,

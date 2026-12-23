@@ -1,5 +1,3 @@
-/** The agents pane: its rows, tracked from the Snapshot and the agent events, how each reads, and the review line. */
-
 import type { AgentContainer, EventEnvelope, RunningAgent } from "../protocol";
 import {
   type AgentRow,
@@ -17,12 +15,10 @@ import { costText } from "./usage";
 
 type Payload = EventEnvelope["payload"];
 
-/** The rows `payloads` leave, tracked one after another from `rows`. */
 function trackAll(rows: readonly AgentRow[], ...payloads: Payload[]): readonly AgentRow[] {
   return payloads.reduce(trackAgents, rows);
 }
 
-/** A row of agent `agentId` in `role` on task `taskId`, with no open calls and no cost. */
 function row(agentId: string, role: string, taskId: string): AgentRow {
   return { agentId, role, taskId, openCalls: [], spent: {}, container: null };
 }

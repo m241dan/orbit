@@ -1,21 +1,10 @@
-/**
- * Best-effort line numbers for the diff of an edit: found in the snippet of the edited file
- * that its result shows, never a number that may be wrong. A removed line is numbered too, by
- * its place in the old file, but only in a single edit: a multi-edit's edits may lie anywhere
- * in the file and the snippet shows it after every edit, so any of them may have moved the
- * lines another removed.
- */
-
 import { EDIT_SEPARATOR } from "./diffs";
 import { textLines } from "./transcript";
 
-/** A line of Claude Code's numbered output: its line number, an arrow or a tab, then the line. */
 export const NUMBERED_LINE = /^ *(\d+)(?:→|\t)([^\n]*)$/;
 
-/** Lines of a file by their numbers, in order. */
 type Snippet = readonly (readonly [number, string])[];
 
-/** The numbered lines of the edited file that an edit's `output` shows, with their numbers. */
 export function editedSnippet(output: string): [number, string][] {
   return textLines(output).flatMap((line) => {
     const match = NUMBERED_LINE.exec(line);
@@ -23,10 +12,6 @@ export function editedSnippet(output: string): [number, string][] {
   });
 }
 
-/**
- * An edit of a diff: its `lines`, the line number its first line is at if it's sure, `start`,
- * and the number of each of its lines, as `diffNumbers` gives them.
- */
 export interface NumberedEdit {
   readonly lines: readonly string[];
   readonly start: number | null;
@@ -34,9 +19,8 @@ export interface NumberedEdit {
 }
 
 /**
- * Each edit of `lines`, the diff a call to the tool `name` made, split at their separators and
- * numbered as its `output` shows them: a removed line's in the old file, the others' in the new;
- * `null` for a multi-edit's removed lines and those it can't be sure of.
+ * A removed line is numbered in the old file, the others in the new; `null` for lines it can't
+ * be sure of, and for a multi-edit's removed lines, which its other edits may have moved.
  */
 export function numberEdits(
   name: string,
@@ -60,11 +44,6 @@ export function numberEdits(
   });
 }
 
-/**
- * The line number of each of `lines`, the diff a call to the tool `name` made, as its `output`
- * shows them: a removed line's in the old file, the others' in the new; `null` for the lines
- * between edits, a multi-edit's removed lines and those it can't be sure of.
- */
 export function diffNumbers(
   name: string,
   lines: readonly string[],
@@ -75,7 +54,6 @@ export function diffNumbers(
   );
 }
 
-/** The `numbers` of `edit`'s lines, with its removed lines' left out as `null`. */
 function forgetRemoved(
   edit: readonly string[],
   numbers: readonly (number | null)[],
@@ -83,14 +61,12 @@ function forgetRemoved(
   return numbers.map((number, index) => ((edit[index] as string).startsWith("-") ? null : number));
 }
 
-/** The diffs of each edit in `lines`, split at their separators. */
 function splitEdits(lines: readonly string[]): string[][] {
   const cuts = lines.flatMap((line, index) => (line === EDIT_SEPARATOR ? [index] : []));
   const ends = [...cuts, lines.length];
   return [0, ...cuts.map((cut) => cut + 1)].map((start, index) => lines.slice(start, ends[index]));
 }
 
-/** The line number at which the `fresh` lines fit in `snippet`, if they do in just one place. */
 function findStart(snippet: Snippet, fresh: readonly string[]): number | null {
   const starts = snippet.flatMap(([number], index) =>
     isFound(snippet.slice(index), fresh) ? [number] : [],
@@ -98,7 +74,6 @@ function findStart(snippet: Snippet, fresh: readonly string[]): number | null {
   return fresh.length > 0 && starts.length === 1 ? (starts[0] as number) : null;
 }
 
-/** Whether the `fresh` lines fit the start of `snippet`, numbered one after another. */
 function isFound(snippet: Snippet, fresh: readonly string[]): boolean {
   if (snippet.length < fresh.length) {
     return false;
@@ -109,10 +84,6 @@ function isFound(snippet: Snippet, fresh: readonly string[]): boolean {
     .every(([number, line], offset) => number === first + offset && fits(line, offset, fresh));
 }
 
-/**
- * Whether the `fresh` line at `offset` could be in the file's `line`: an edit's text may start
- * and end mid-line, so the first may be a line's tail and the last its head.
- */
 function fits(line: string, offset: number, fresh: readonly string[]): boolean {
   const part = fresh[offset] as string;
   if (fresh.length === 1) {
@@ -127,10 +98,6 @@ function fits(line: string, offset: number, fresh: readonly string[]): boolean {
   return line === part;
 }
 
-/**
- * The numbers of `lines`, counting from `start`: the removed ones among the old file's lines, the
- * rest among the new file's; all `null` without it.
- */
 function numbered(lines: readonly string[], start: number | null): (number | null)[] {
   if (start === null) {
     return lines.map(() => null);

@@ -1,7 +1,3 @@
-/**
- * Notes on a task's run: its header, its verification results and its merge.
- */
-
 import type {
   StepState,
   TaskMerged,
@@ -14,7 +10,6 @@ import type {
 import { findById } from "../state/ids";
 import { mergedEntry, type Shown, showNotice } from "./transcript";
 
-/** Events noted as a task runs: its header, verification results and merge. */
 export type TaskProgress =
   | TaskStarted
   | VerificationStarted
@@ -30,15 +25,10 @@ const SKIP_REASONS: Readonly<Record<VerificationSkipped["reason"], string>> = {
   no_matching_steps: "no step checks the files changed",
 };
 
-/** The name of step `step` of `steps`, or its number when `steps` don't hold it. */
 function stepName(steps: readonly StepState[], step: number): string {
   return steps[step]?.name ?? `step ${step + 1}`;
 }
 
-/**
- * A task's header, in bold and the accent colour: its id and prompt, titled by its prompt, or its
- * id alone, untitled, for a task the list doesn't hold.
- */
 function taskStartedEntry(event: TaskStarted, tasks: readonly TaskState[]): Shown {
   const state = findById(tasks, event.task_id);
   if (state === null) {
@@ -48,7 +38,6 @@ function taskStartedEntry(event: TaskStarted, tasks: readonly TaskState[]): Show
   return { text: `Task ${state.id}: ${title}`, kind: "user", parts: { part: "header", title } };
 }
 
-/** `event` as its entry, the task named as `tasks` list it, the step as `steps` name it. */
 export function progressEntry(
   event: TaskProgress,
   tasks: readonly TaskState[],
@@ -71,10 +60,6 @@ export function progressEntry(
   }
 }
 
-/**
- * A verification step's result, the step named as `steps` name it: reused, passed or failed; a
- * reused step never reads as a fresh pass.
- */
 function verificationFinishedEntry(
   event: VerificationFinished,
   steps: readonly StepState[],

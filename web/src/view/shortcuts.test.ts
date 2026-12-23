@@ -1,6 +1,4 @@
 // @vitest-environment node
-/** The shortcut sheet's groups, holding every key of the keys table, and their filter. */
-
 import { bindAppKeys } from "../control/app-keys";
 import { type AppEvent, INITIAL_STATE } from "../state/app";
 import { listTableKeys, readFromRoot } from "../testing/keys-table";
@@ -12,12 +10,10 @@ import {
   splitShortcutColumns,
 } from "./shortcuts";
 
-/** The descriptions of the entries in `groups`, in order. */
 function listDescriptions(groups: ReturnType<typeof filterShortcutGroups>): string[] {
   return groups.flatMap((group) => group.entries.map((shortcut) => shortcut.description));
 }
 
-/** Every key the entries of the sheet's groups name. */
 function listSheetKeys(): Set<string> {
   return new Set(
     listShortcutGroups().flatMap((group) => group.entries.flatMap((shortcut) => shortcut.keys)),
@@ -88,12 +84,10 @@ test("filtering by nothing keeps every group", () => {
   expect(filterShortcutGroups(listShortcutGroups(), "")).toEqual(listShortcutGroups());
 });
 
-/** The number of entries in `groups`. */
 function countEntries(groups: readonly ShortcutGroup[]): number {
   return groups.reduce((total, group) => total + group.entries.length, 0);
 }
 
-/** Whether `columns` hold each of `groups` once, in order, each column a contiguous run. */
 function isSplitInOrder(
   groups: readonly ShortcutGroup[],
   columns: readonly (readonly ShortcutGroup[])[],
@@ -144,7 +138,6 @@ test("splitting no groups gives three empty columns", () => {
   expect(splitShortcutColumns([])).toEqual([[], [], []]);
 });
 
-/** A group titled `title` holding `size` entries. */
 function makeGroup(title: string, size: number): ShortcutGroup {
   return {
     title,

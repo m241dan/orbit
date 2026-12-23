@@ -1,5 +1,3 @@
-/** Reading a batch file and its repository list, as `tests/test_batch_files.py` reads them. */
-
 import {
   type BatchFileError,
   classifyEntry,
@@ -11,7 +9,6 @@ import {
   type ReadSpec,
 } from "./batchFile";
 
-/** Text that makes smol-toml fail as no TOML does, with an error of its own. */
 const BREAKING = "breaks the parser";
 
 vi.mock("smol-toml", async (importActual) => {
@@ -38,7 +35,6 @@ handoff = "Add {repo} to the shared bundle from this summary: {summary}"
 const REPOS = "/code/one\n\n# a comment\n/code/two\n";
 const STAGE = { title: "Analyse", goal: "Survey it.", done: "Surveyed.", handoff: null };
 
-/** The messages of `result`, which must refuse a batch that's TOML. */
 function messages(result: ReadSpec | string | BatchFileError): readonly string[] {
   if (typeof result === "string" || !("problems" in result)) {
     throw new Error("Not refused.");
@@ -47,7 +43,6 @@ function messages(result: ReadSpec | string | BatchFileError): readonly string[]
   return result.problems;
 }
 
-/** A spec named `sweep` over `/code/one`, with `fields` in place of its own. */
 function makeSpec(fields: Partial<ReadSpec>): ReadSpec {
   return { name: "sweep", repos: ["/code/one"], parallel: 4, hub: null, stages: [], ...fields };
 }

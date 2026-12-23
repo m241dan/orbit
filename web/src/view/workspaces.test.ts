@@ -1,8 +1,3 @@
-/**
- * What the workspace picker's rows say, the clones, adding and removing, and the conversation
- * window's title.
- */
-
 import type { Activity, AgentRef, SessionSummary, WorkspaceCloning } from "../protocol";
 import {
   addCommand,

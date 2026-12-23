@@ -1,5 +1,3 @@
-/** Which window h/j/k/l reach from each window. */
-
 import { neighbors } from "./windows";
 
 test.each([

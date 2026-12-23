@@ -1,10 +1,7 @@
-/** Which tasks can be edited, as `orbit.protocol.edits` decides it. */
-
 import type { TaskState } from "../protocol";
 import { findEditRefusal, isOrbitReview } from "./edits";
 import type { TaskStatus } from "./tasks";
 
-/** Task `id` standing at `status`, as `extra` says beyond. */
 function task(id: string, status?: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, ...(status === undefined ? {} : { status }), task: { prompt: "go" }, ...extra };
 }

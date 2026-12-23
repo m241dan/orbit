@@ -1,5 +1,3 @@
-/** Tool calls and requests to orbit, summed up in a line. */
-
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import {
   callLine,
@@ -360,7 +358,6 @@ test.each<[ToolCall, ReturnType<typeof readCallResult>]>([
   expect(readCallResult(shown)).toEqual(result);
 });
 
-/** A request to orbit's `complete_task`, as `status` says, with orbit's `reply`. */
 function request(status: ToolCall["status"], reply = ""): ToolCall {
   return { ...call("complete_task", status, reply), kind: "request" };
 }

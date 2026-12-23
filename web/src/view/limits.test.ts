@@ -1,5 +1,3 @@
-/** The usage panel's rules: the latest report's limits and their status. */
-
 import type { UsageChanged, UsageLimit } from "../protocol";
 import {
   describeReset,
@@ -10,17 +8,13 @@ import {
   type UsageShown,
 } from "./limits";
 
-/** Four hours behind UTC. */
 const ZONE = "Etc/GMT+4";
-/** 9:00am on Oct 16 2026 in `ZONE`. */
 const NOW = Date.parse("2026-10-16T13:00:00Z");
 
-/** What the panel shows of a report with `limits` and `fields`, alone. */
 function shown(limits: UsageLimit[] = [], fields: Partial<UsageChanged> = {}): UsageShown {
   return readUsage({ type: "usage_changed", limits, ...fields }, NOW, ZONE);
 }
 
-/** The label, use and reset time of each row the panel shows of a report with `limits` and `fields`. */
 function headers(limits: UsageLimit[], fields: Partial<UsageChanged> = {}): string[][] {
   return shown(limits, fields).rows.map((row) => [row.label, row.used, row.resets]);
 }

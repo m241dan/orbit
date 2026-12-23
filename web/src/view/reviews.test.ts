@@ -1,8 +1,3 @@
-/**
- * The Reviews tab's groups: by the tasks reviewed or by origin, how far each has got, the words of
- * their heads, and their findings.
- */
-
 import type { FindingState, TaskState } from "../protocol";
 import {
   countReviewGroups,
@@ -24,7 +19,6 @@ import { listRows } from "./taskTabs";
 
 const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks: [] };
 
-/** Review task `id` of `origin`, if said, at `status`, fixing the task `fixes`, if any. */
 function review(
   id: string,
   origin: string | undefined,
@@ -41,17 +35,14 @@ function review(
   };
 }
 
-/** The rows of `tasks`, each with its task. */
 function rows(...tasks: TaskState[]): ListedRow[] {
   return listRows(tasks, CONTEXT);
 }
 
-/** The groups of `tasks`, the session's, by the Reviews tab's rules. */
 function groupTasks(...tasks: TaskState[]): ReviewGroup[] {
   return listReviewGroups(rows(...tasks), tasks);
 }
 
-/** Each group's origin, its rows' ids, its count, how many run and its state. */
 function describeGroups(groups: readonly ReviewGroup[]) {
   return groups.map(({ origin, rows, count, running, state }) => ({
     origin,
@@ -181,7 +172,6 @@ test.each<[TaskStatus, ReviewGroupState, string]>([
   expect(findGroupStatus(group as ReviewGroup)).toBe(icon);
 });
 
-/** Lens review task `id` of `role` at `status`, reviewing `reviewed`, reporting `findings`. */
 function makeLens(
   id: string,
   role: string,
@@ -198,12 +188,10 @@ function makeLens(
   };
 }
 
-/** The merge pass `id` at `status` of the review of `reviewed`. */
 function makeMergePass(id: string, status: TaskStatus, reviewed: string[]): TaskState {
   return { ...review(id, "merge-pass", status), reviewed };
 }
 
-/** The six lens roles, in the strip's order. */
 const ROLES = [
   "fit-reviewer",
   "bugs-reviewer",
@@ -213,14 +201,12 @@ const ROLES = [
   "performance-reviewer",
 ];
 
-/** Six lens tasks reviewing `reviewed`, numbered from `first`, at `statuses` in turn. */
 function makeSixLenses(first: number, reviewed: string[], statuses: TaskStatus[]): TaskState[] {
   return ROLES.map((role, index) =>
     makeLens(`${first + index}`, role, statuses[index] ?? "completed", reviewed),
   );
 }
 
-/** Each group's key and its rows' ids. */
 function describeKeys(groups: readonly ReviewGroup[]) {
   return groups.map(({ key, rows }) => ({ key, ids: rows.map((row) => row.id) }));
 }
@@ -367,7 +353,6 @@ test("a reviewed group's strip is its first reviewed task's, and an origin group
   expect(origin?.strip).toBeNull();
 });
 
-/** A finding with the fields of `fields`, the rest a non-blocking, undecided security one. */
 function makeFinding(fields: Partial<FindingState>): FindingState {
   return { id: "F1", title: "Bucket refills backwards", lens: "security-reviewer", ...fields };
 }
@@ -429,7 +414,6 @@ test("listGroupFindings gives none for a group whose tasks name no findings", ()
   expect(listGroupFindings(group as ReviewGroup)).toEqual([]);
 });
 
-/** A group of two fit-review tasks, `1` done and `2` at `status`. */
 function groupOfTwo(status: TaskStatus): ReviewGroup {
   const [group] = groupTasks(
     review("1", "fit-review", "completed"),
@@ -534,7 +518,6 @@ test.each<[number, string]>([
   expect(wordGroupDisclosure(group)).toBe(expected);
 });
 
-/** Each row of `groups`' id with its title and tag. */
 function describeTitles(groups: readonly ReviewGroup[]) {
   return groups.flatMap((group) => group.rows.map(({ id, title, tag }) => ({ id, title, tag })));
 }

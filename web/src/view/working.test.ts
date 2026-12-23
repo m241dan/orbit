@@ -1,5 +1,3 @@
-/** The working row's state and lines: who runs, which calls, and how each line reads. */
-
 import type { AgentRequest, Snapshot, ToolCallStarted } from "../protocol";
 import { startToolCall } from "./toolCalls";
 import { turnKey } from "./turns";
@@ -17,7 +15,6 @@ import {
 
 const ROLES = { "agent-1": "planner", "agent-2": "coder", "agent-3": "coder" };
 
-/** The running turns `turns` start, by turn key: each its agent's, turn and start in seconds. */
 function startTurns(
   ...turns: (readonly [agent: string | null, turn: string, seconds: number])[]
 ): Readonly<Record<string, number>> {
@@ -26,7 +23,6 @@ function startTurns(
   );
 }
 
-/** `agent`'s call `call` running Bash, or its request to orbit's `request` tool, since `seconds`. */
 function calling(
   agent: string | null,
   call: string,
@@ -50,7 +46,6 @@ function calling(
   };
 }
 
-/** A snapshot with coders `agents` running, and its `planner` live, mid-turn if `planning`. */
 function snapshot(agents: string[], planner: string | null = null, planning = false): Snapshot {
   const coders = agents.map((agent) => ({ agent_id: agent, role: "coder", task_id: "1" }));
   const planners = planner === null ? [] : [{ agent_id: planner, role: "planner", task_id: "" }];
@@ -61,7 +56,6 @@ function snapshot(agents: string[], planner: string | null = null, planning = fa
   } as unknown as Snapshot;
 }
 
-/** The parts of `running`'s line at `seconds`, after its running icon, joined by `|`. */
 function lineText(running: WorkingAgent, label: string, seconds: number): string {
   const { who, call, more, callClock, turnClock } = workingLine(running, label, seconds * 1000);
   return [who, call, more, callClock, turnClock].join("|");

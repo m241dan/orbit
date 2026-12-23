@@ -1,5 +1,3 @@
-/** Notes on a task's run: the status, tone and title each carries beside its text. */
-
 import type { StepState, TaskState } from "../protocol";
 import { progressEntry, type TaskProgress } from "./progress";
 import type { Shown } from "./transcript";
@@ -8,7 +6,6 @@ const TASKS = [{ id: "8", status: "running", task: { prompt: "Wire it" } } as Ta
 
 const STEPS = [{ name: "Lint" } as StepState];
 
-/** `event` as its entry, the task and step named as `TASKS` and `STEPS` list them. */
 function noted(event: TaskProgress): Shown {
   return progressEntry(event, TASKS, STEPS);
 }

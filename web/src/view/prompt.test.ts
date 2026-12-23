@@ -1,5 +1,3 @@
-/** The prompt's words: whom it talks to, its title and placeholder, and what sending does. */
-
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import {
   buildSubmission,

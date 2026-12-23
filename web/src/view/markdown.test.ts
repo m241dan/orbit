@@ -1,5 +1,3 @@
-/** How a message's markdown tree is read before it's drawn. */
-
 import type { Nodes } from "mdast";
 import { htmlAsText } from "./markdown";
 

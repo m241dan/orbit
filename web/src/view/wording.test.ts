@@ -1,5 +1,3 @@
-/** The wording many views share: a word's form for a count, a count with its noun, a list, a cut, a commit. */
-
 import { countNoun, cutText, joinInWords, shortenCommit, wordByCount } from "./wording";
 
 test.each([

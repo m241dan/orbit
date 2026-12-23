@@ -1,42 +1,30 @@
-/** The shortcut sheet's list: every key of `docs/web/keys.md`'s table, by group, and its filter. */
-
-/** The title of the sheet `?` opens. */
 export const SHORTCUTS_TITLE = "Keyboard shortcuts";
 
-/** The label of the sheet's close button. */
 export const CLOSE_SHORTCUTS_LABEL = "Close";
 
-/** What the sheet says under its title. */
 export const SHORTCUTS_NOTE =
   "Browsers keep ctrl+t, ctrl+w and ctrl+n, so those keys are alt+t, alt+w and alt+n here.";
 
-/** The composer note's hint at the sheet: the words `before` and `after` the `key` that opens it. */
 export const SHORTCUTS_HINT = { before: "Press", key: "?", after: "for shortcuts" } as const;
 
-/** The label of the sheet's filter box, and its placeholder. */
 export const SHORTCUTS_FILTER_LABEL = "Filter…";
 
-/** What the sheet says when its filter keeps no key. */
 export const NO_SHORTCUTS = "No key matches.";
 
-/** A key the sheet lists: its keys, as the keys table names them, and what they do. */
 export interface ShortcutEntry {
   readonly keys: readonly string[];
   readonly description: string;
 }
 
-/** A group of keys on the sheet, under its title. */
 export interface ShortcutGroup {
   readonly title: string;
   readonly entries: readonly ShortcutEntry[];
 }
 
-/** An entry for `keys`, written as one string of names split by spaces, doing `description`. */
 function entry(keys: string, description: string): ShortcutEntry {
   return { keys: keys.split(" "), description };
 }
 
-/** The moves of a list or a pane: `j`, `down`, `k` and `up`. */
 const MOVES = "j down k up";
 
 const GROUPS: readonly ShortcutGroup[] = [
@@ -181,25 +169,16 @@ const GROUPS: readonly ShortcutGroup[] = [
   },
 ];
 
-/**
- * The groups of the shortcut sheet: Moving, Running, Settings and lists, Conversation, Flow,
- * Detail pane, Task list, Agents, Pickers, Batches, Reports and Dialogs, each key of
- * `docs/web/keys.md`'s table among them, and `?` itself.
- */
+/** Each key of `docs/web/keys.md`'s table is among them, and `?` itself. */
 export function listShortcutGroups(): readonly ShortcutGroup[] {
   return GROUPS;
 }
 
-/** Whether `shortcut`'s keys or description contain `text`, lower-cased. */
 function isMatching(shortcut: ShortcutEntry, text: string): boolean {
   const named = [...shortcut.keys, shortcut.description].map((part) => part.toLowerCase());
   return named.some((part) => part.includes(text));
 }
 
-/**
- * The `groups` keeping only the entries whose key or description contains `text`, whatever its
- * case, and none of the groups left empty.
- */
 export function filterShortcutGroups(
   groups: readonly ShortcutGroup[],
   text: string,
@@ -213,15 +192,11 @@ export function filterShortcutGroups(
     .filter((group) => group.entries.length > 0);
 }
 
-/** The number of columns the sheet lays its groups in. */
 const COLUMNS = 3;
 
 /**
- * The `groups` split into the sheet's three columns, in order, each column a contiguous run of
- * whole groups, balanced by entry count: a group goes to the column its middle entry falls in
- * when the entries are laid end to end and cut in three, but never further right than its own
- * place, so a few groups fill the first columns, nor more than one column right of the group
- * before it, so no column before a filled one is left empty.
+ * Balanced by entry count: a group goes to the column its middle entry falls in, but never right
+ * of its own place, nor more than one column right of the group before, so no column is skipped.
  */
 export function splitShortcutColumns(groups: readonly ShortcutGroup[]): ShortcutGroup[][] {
   const sizes = groups.map((group) => group.entries.length);

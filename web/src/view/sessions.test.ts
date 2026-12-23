@@ -1,5 +1,3 @@
-/** What the session picker lists, what its rows say, and what picking one sends. */
-
 import type { Activity, SessionSummary } from "../protocol";
 import { clockTime, localTime } from "./clock";
 import { keptHighlight } from "./keptHighlight";
@@ -53,7 +51,6 @@ function row(summary: SessionSummary, extra: Partial<SessionRow> = {}): SessionR
   return { kind: "session", summary, attached: false, resume: false, ...extra };
 }
 
-/** What `rows` say: each session's label, and `New session` for its row. */
 function labels(rows: readonly PickerRow[]): string[] {
   return rows.map((each) => (each.kind === "session" ? sessionLabel(each, UTC) : "New session"));
 }
@@ -553,7 +550,6 @@ test.each<[number, string, string]>([
   expect(wordRunPill(agents)).toEqual({ words, title });
 });
 
-/** Noon UTC on December 9th, 2026, as `Date.now()` gives it. */
 const NOON = Date.parse("2026-12-09T12:00:00Z");
 
 test.each([
@@ -575,7 +571,6 @@ test("a session with no time it was last active, or one that can't be read, has 
   expect(wordAge("bogus", NOON, UTC)).toBeNull();
 });
 
-/** Noon UTC on January 10th, 2027, a few days into a new year. */
 const NEW_YEAR_NOON = Date.parse("2027-01-10T12:00:00Z");
 
 test("a session's date takes its year from the time zone, not from UTC, at a year boundary", () => {

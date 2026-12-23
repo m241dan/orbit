@@ -1,5 +1,3 @@
-/** The confirmations asked before resetting a role and releasing the merge hold. */
-
 import {
   confirmRelease,
   confirmReset,

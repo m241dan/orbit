@@ -1,5 +1,3 @@
-/** What the nav lists of the app's state, and its avatars and batch rows: initials, hues, counts and progress bars. */
-
 import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
 import {
   type AppState,
@@ -39,7 +37,6 @@ const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idl
 const OLD: SessionSummary = { id: "s2", name: "old", last_active: "2026-11-28T12:00:00Z" };
 const LOCKED: SessionSummary = { id: "s3", name: "theirs", locked: true };
 
-/** The workspace `id`, labelled `label`, holding `sessions`. */
 function makeWorkspace(id: string, label: string, sessions: readonly SessionSummary[]): Workspace {
   return {
     id,
@@ -53,7 +50,6 @@ function makeWorkspace(id: string, label: string, sessions: readonly SessionSumm
   };
 }
 
-/** The app on w1, `mine`, holding `MAIN`, `OLD` and `LOCKED`, beside w2, `web`, viewing `viewed`. */
 function makeState(viewed: string | null): AppState {
   return {
     ...INITIAL_STATE,
@@ -194,7 +190,6 @@ test("with the workspace picker open on no batch, the nav marks no batch viewed"
   expect(lists.batches.map(({ viewed }) => viewed)).toEqual([false, false]);
 });
 
-/** A batch over repositories in `states`. */
 function makeBatch(states: readonly RepoProgress["state"][]): BatchSummary {
   return {
     name: "sweep",

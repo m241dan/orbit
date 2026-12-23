@@ -1,5 +1,3 @@
-/** The task editor's rules. */
-
 import type { AgentEntry, TaskState } from "../protocol";
 import {
   applyRoleDefaults,

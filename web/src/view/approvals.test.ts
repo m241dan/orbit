@@ -1,5 +1,3 @@
-/** The consultations and agents' calls held for approval: their wording, choices and queue. */
-
 import type { ApprovalRequested, ToolCallHeld } from "../protocol";
 import {
   APPROVAL_TITLE,

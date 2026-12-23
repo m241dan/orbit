@@ -1,5 +1,3 @@
-/** What pieces of a conversation read as. */
-
 import type { AgentNote } from "./transcript";
 import {
   activityEntry,

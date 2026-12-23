@@ -1,5 +1,3 @@
-/** The lens strip under a reviewed task's row, and where a fix filed for a finding came from. */
-
 import type { FindingState, TaskState } from "../protocol";
 import {
   buildIndexedStrip,
@@ -24,7 +22,6 @@ const LENS_ROLES: readonly string[] = [
   "performance-reviewer",
 ];
 
-/** Task 7, the coder's, landed. */
 const TASK_7: TaskState = {
   id: "7",
   status: "completed",
@@ -32,9 +29,6 @@ const TASK_7: TaskState = {
   task: { prompt: "Add" },
 };
 
-/**
- * The review task `id` of `role`, reviewing `reviewed`, at `status`, having reported `findings`.
- */
 function lens(
   id: string,
   role: string,
@@ -52,7 +46,6 @@ function lens(
   };
 }
 
-/** The merge pass `id` over `reviewed`, at `status`. */
 function mergePass(id: string, status: TaskStatus, reviewed: readonly string[] = ["7"]): TaskState {
   return {
     id,
@@ -64,7 +57,6 @@ function mergePass(id: string, status: TaskStatus, reviewed: readonly string[] =
   };
 }
 
-/** Finding `id`, blocking or not, with `outcome` and the task filed for it, if any. */
 function makeFinding(
   id: string,
   blocking: boolean,
@@ -74,19 +66,16 @@ function makeFinding(
   return { id, title: `Finding ${id}`, lens: "bugs-reviewer", blocking, outcome, task };
 }
 
-/** Six lens tasks reviewing 7, completed with no findings, all but `role`, which is `task`. */
 function makeLensesWith(role: string, task: (id: string) => TaskState): TaskState[] {
   return LENS_ROLES.map((each, index) =>
     each === role ? task(`r${index}`) : lens(`r${index}`, each),
   );
 }
 
-/** The strip of task 7 among `tasks`, which a test expects there is. */
 function stripOf7(tasks: readonly TaskState[]): LensStrip {
   return buildLensStrip("7", [TASK_7, ...tasks]) as LensStrip;
 }
 
-/** The looks of `strip`'s lens squares, letter by letter. */
 function listLooks(strip: LensStrip): string {
   return strip.squares.map((square) => `${square.letter}:${square.look}`).join(" ");
 }

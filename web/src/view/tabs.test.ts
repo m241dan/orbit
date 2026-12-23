@@ -1,5 +1,3 @@
-/** The conversation's tabs: the strip, where entries go, who speaks, marks and moving between. */
-
 import type { TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
@@ -35,18 +33,15 @@ import {
 
 const SHIPPED: Layout = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
 
-/** An agent `id` in `role`, started by a trigger of the tab `tab`, if any. */
 function agent(id: string, agentRole: string, tab: string | null = null): Seated {
   return { agent_id: id, role: agentRole, tab };
 }
 
-/** The seating once each of `agents` started, in order, with `layout`'s tabs pinned. */
 function seatInOrder(layout: Layout, ...agents: Seated[]): Seating {
   const pinned = pinnedKeys(layout);
   return agents.reduce((seating, each) => seatAgent(seating, each, pinned), NO_SEATING);
 }
 
-/** The names of the strip `layout` and `seating` give, with `busy` lanes and `unread` tabs. */
 function labels(
   layout: Layout,
   seating: Seating = NO_SEATING,
@@ -106,7 +101,6 @@ test("the triggers' tabs are each named once, in order, and their roles found", 
   expect(isTriggerTab(null)).toBe(false);
 });
 
-/** A task in `taskRole` from `origin`. */
 function task(taskRole: string | undefined, origin: string): TaskState {
   const spec = taskRole === undefined ? { prompt: "p" } : { prompt: "p", role: taskRole };
   return { id: "t1", origin, task: spec } as unknown as TaskState;
@@ -334,7 +328,6 @@ test("unread tabs gain those of new output but All's, the one shown and those al
   expect(markUnread(unread, [null, "coder"], null)).toBe(unread);
 });
 
-/** An entry under `tab`, thinking in `turn` if given, shown as `scope` says. */
 function filed(tab: string | null, turn: string | null = null, scope: Scope = "all") {
   return { tab, turn, scope };
 }

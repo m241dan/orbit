@@ -1,5 +1,3 @@
-/** The role hues and initials: the same hue for the same name, always one `orbit.css` has. */
-
 import { findRoleInitial, pickRoleHue, ROLE_HUES } from "./roles";
 
 test("a role's hue is the same on every call, and one of the role hues", () => {
@@ -33,7 +31,6 @@ test("a role's avatar shows its name's first letter, upper case, and nothing for
   expect(findRoleInitial("")).toBe("");
 });
 
-/** Orbit's built-in roles, as `orbit.agent.external.instructions`' `roles.toml` names them. */
 const BUILT_IN_ROLES = [
   "planner",
   "experimenter",

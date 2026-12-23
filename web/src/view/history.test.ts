@@ -1,5 +1,3 @@
-/** Paging back through the session viewed: asking for earlier pages, and what each answer makes. */
-
 import type { HistoryPage, Snapshot } from "../protocol";
 import {
   askEarlier,
@@ -18,7 +16,6 @@ import {
   wordNoEarlier,
 } from "./history";
 
-/** A Snapshot of s1 whose transcript's events have the seqs `seqs`. */
 function snapshot(...seqs: number[]): Snapshot {
   const transcript = seqs.map((seq) => ({
     seq,
@@ -39,10 +36,6 @@ function snapshot(...seqs: number[]): Snapshot {
   } as unknown as Snapshot;
 }
 
-/**
- * The page of `session` whose events have the seqs `seqs`, with `more` before them, saying
- * whether earlier events were `trimmed`.
- */
 function page(more: boolean, seqs: number[], session = "s1", trimmed = false): HistoryPage {
   const events = seqs.map((seq) => ({ seq, session, payload: { type: "notice", text: "hi" } }));
   return { type: "history_page", session, more, trimmed, events } as HistoryPage;
@@ -50,7 +43,6 @@ function page(more: boolean, seqs: number[], session = "s1", trimmed = false): H
 
 const more: Paging = { kind: "more", session: "s1", oldest: 7 };
 
-/** Paging once the last page, saying earlier events were trimmed, has come. */
 const trimmed = receivePage(askEarlier(more), page(false, [3], "s1", true)) as Paging;
 
 test("a snapshot's transcript pages back from its oldest event, and an empty one doesn't", () => {

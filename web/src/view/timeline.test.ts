@@ -1,5 +1,3 @@
-/** How each entry looks in the reading column: its look, headings, notices, rules and cards. */
-
 import type { TaskState } from "../protocol";
 import { DEFAULT_ROLE } from "./tasks";
 import {
@@ -38,7 +36,6 @@ test.each([
   },
 );
 
-/** A message spoken by `speaker`, by `agent`. */
 function said(speaker: string | null, agent: string | null = speaker): Headed {
   return { kind: "assistant", speaker, agent, action: "toggle", task: null };
 }
@@ -205,7 +202,6 @@ test("a rule sets its parts' tokens apart, and shows its text alone without a ru
 
 const STATE = { id: "8", status: "running", task: { prompt: "Wire it" } } as TaskState;
 
-/** The parts of a task header titled `title`. */
 function makeHeader(title: string): EntryParts {
   return { part: "header", title };
 }
@@ -258,7 +254,6 @@ test("a header's task is found among the tasks, and nothing for other entries", 
   expect(findHeadedTask({ task: null }, [STATE])).toBeNull();
 });
 
-/** A request to orbit's `get_task`, still waiting for orbit's reply. */
 const ASKING: ToolCall = {
   callId: "q1",
   name: "get_task",

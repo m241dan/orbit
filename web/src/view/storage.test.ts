@@ -1,5 +1,3 @@
-/** The halt's wording: its title, its hint, and what its banner says of the write that failed. */
-
 import { HALT_HINT, HALT_TITLE, haltStatus } from "./storage";
 
 const EVENT_LOG =

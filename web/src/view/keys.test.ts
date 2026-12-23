@@ -1,5 +1,4 @@
 // @vitest-environment node
-/** Keyed titles: words ending with the keys doing them. */
 
 import { wordKeyedTitle } from "./keys";
 

@@ -1,5 +1,3 @@
-/** The detail pane shows each call in the form that suits its tool, and says what y copies. */
-
 import { INITIAL_STATE } from "../state/app";
 import type { Entry } from "../state/conversation";
 import { ANSI_COLOURS, PLAIN_INK } from "./ansi";
@@ -23,7 +21,6 @@ import {
 import { EDIT_SEPARATOR } from "./diffs";
 import type { ToolCall } from "./toolCalls";
 
-/** A finished call to the tool `name` with `args`, its output `output`, with `fields` set. */
 function call(
   name: string,
   args: Record<string, unknown>,
@@ -42,19 +39,16 @@ function call(
   };
 }
 
-/** Each row as text: `—` for a rule, else its spans' text joined. */
 function texts(rows: readonly Row[]): string[] {
   return rows.map((row) =>
     row.kind === "rule" ? "—" : row.spans.map((each) => each.text).join(""),
   );
 }
 
-/** Each row's tones: `rule` for a rule, else its spans' tones. */
 function tones(rows: readonly Row[]): string[][] {
   return rows.map((row) => (row.kind === "rule" ? ["rule"] : row.spans.map((each) => each.tone)));
 }
 
-/** `count` numbered lines, `1→line 1` on. */
 function lines(count: number): string {
   return Array.from({ length: count }, (_, index) => `line ${index + 1}`).join("\n");
 }
@@ -85,7 +79,6 @@ test.each([
   expect(wordDetailMaker(agent, task)).toBe(words);
 });
 
-/** The app with `agent-3` on task 8 in the agents pane, its role the coder's. */
 const MAKING = {
   ...INITIAL_STATE,
   agentsPane: {
@@ -97,7 +90,6 @@ const MAKING = {
   conversation: { ...INITIAL_STATE.conversation, roles: { "agent-3": "coder" } },
 };
 
-/** An entry of a call made by `agent`. */
 function makeEntry(agent: string | null): Entry {
   return {
     id: 1,
@@ -152,7 +144,6 @@ test("Read shows the path, then the numbered lines and what follows", () => {
   expect(tones(detailBody(read))[2]?.[0]).toBe("dim");
 });
 
-/** Each row's highlight.js classes, of all its spans, without repeats. */
 function collectClasses(rows: readonly Row[]): string[][] {
   return rows.map((row) =>
     row.kind === "rule" ? [] : [...new Set(row.spans.flatMap((each) => each.classes ?? []))],

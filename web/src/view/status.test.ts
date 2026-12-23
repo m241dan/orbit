@@ -1,5 +1,3 @@
-/** How each task's and step's status looks as an icon, and the word naming it. */
-
 import { findStatusLook, type ShownStatus, type StatusShown } from "./status";
 
 test.each<[ShownStatus, StatusShown]>([

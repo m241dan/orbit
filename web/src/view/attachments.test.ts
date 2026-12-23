@@ -1,8 +1,3 @@
-/**
- * The composer's attachments: which may be added and why one is refused, as the cases Python's
- * tests share say, and their words.
- */
-
 import cases from "../link/attachments.cases.json";
 import {
   checkAttaching,

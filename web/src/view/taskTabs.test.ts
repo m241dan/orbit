@@ -1,5 +1,3 @@
-/** The task list's tabs: which rows Work and Reviews show, and which indent as fixes. */
-
 import type { TaskState } from "../protocol";
 import type { ListedRow, TaskStatus } from "./tasks";
 import {
@@ -18,7 +16,6 @@ import {
 
 const CONTEXT = { agents: [], waits: [], waitingToMerge: [], mappedSkills: [], tasks: [] };
 
-/** Task `id`, queued as `queued`, if said, fixing the task `fixes`, if any. */
 function task(id: string, queued?: "task" | "review", fixes?: string): TaskState {
   return {
     id,
@@ -28,12 +25,10 @@ function task(id: string, queued?: "task" | "review", fixes?: string): TaskState
   };
 }
 
-/** The rows of `tasks`, each with its task. */
 function rows(...tasks: TaskState[]): ListedRow[] {
   return listRows(tasks, CONTEXT);
 }
 
-/** Each of `shown` rows' id, after `> ` if it indents as a fix. */
 function listOutline(shown: readonly { readonly id: string; readonly fix: boolean }[]): string[] {
   return shown.map((row) => (row.fix ? `> ${row.id}` : row.id));
 }
@@ -128,19 +123,16 @@ test("a tab's keys move through its tasks in the order its groups draw their row
   expect(orderTabTasks(listed, "work").map((each) => each.id)).toEqual(["6"]);
 });
 
-/** Task `id` of `status`. */
 function buildTask(id: string, status: TaskStatus): TaskState {
   return { id, task: { prompt: `Task ${id}` }, status };
 }
 
-/** Each stage of the pipeline of `tasks`, `waiting` to merge, as `1 Coding`, `*` if active. */
 function listStages(tasks: readonly TaskState[], waiting: readonly string[] = []): string[] {
   return countPipeline(tasks, waiting).map(
     ({ label, count, tone }) => `${count} ${label}${tone === "active" ? " *" : ""}`,
   );
 }
 
-/** The tone of each stage of the pipeline of `tasks`, `waiting` to merge, by its label. */
 function listTones(
   tasks: readonly TaskState[],
   waiting: readonly string[] = [],
