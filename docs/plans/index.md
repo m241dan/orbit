@@ -1,5 +1,6 @@
 # Plans
 
+- [Code without comments requirements](00090-refactor-code-without-comments.md): the skills tell agents to write code without comments, a docstring only for program output or a contract, and the correct solution rather than a shortcut with a note, then the code's comments are removed area by area.
 - [Smoke test log line requirements](00089-feature-smoke-test-log-line.md): a smoke test of orbit's planning and landing, adding a line to the log.
 - [Images and compose requirements](00088-feature-images-and-compose.md): Habitat Builder step 11, a minimal orbit image, an orbit-runner beside it holding Podman, the bootstrap image, the test Podman moved to the runner, the allow-list as the default network, and no host mode left: every agent and check runs in a habitat.
 - [Knowledge review every 200 commits requirements](00087-feature-knowledge-review-every-200.md): Orbit's own knowledge review fires every 200 commits instead of 10.
