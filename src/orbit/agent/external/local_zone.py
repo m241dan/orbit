@@ -1,19 +1,12 @@
-"""The machine's local time zone, as the C library tells it, daylight saving included, which the
-``schedule`` triggers' cron expressions are read in."""
-
 from datetime import UTC, datetime, timedelta, tzinfo
 
 _DAY = timedelta(days=1)
-"""How far either side of a local time to look for the offsets that may hold at it: the clocks
-change at most once in so short a time."""
 
 
 class LocalZone(tzinfo):
-    """The machine's local time zone: each instant's offset is the one the C library gives it,
-    as ``TZ`` or the system's setting says, so it follows daylight saving, unlike the fixed
-    offset ``datetime.astimezone()`` gives a time. A local time the clocks repeat, or skip,
-    takes its offset by its ``fold``, as :mod:`zoneinfo`'s zones do (PEP 495): the offset before
-    the change, or with ``fold=1`` the one after."""
+    """The machine's local time zone, following daylight saving as the C library gives it. A
+    local time the clocks repeat or skip takes the offset before the change, or with ``fold=1``
+    the one after, as :mod:`zoneinfo`'s zones do."""
 
     def utcoffset(self, dt: datetime | None) -> timedelta:
         if dt is None:
@@ -38,14 +31,10 @@ class LocalZone(tzinfo):
 
 
 def _offset_at(instant: datetime) -> timedelta:
-    """The offset the C library gives ``instant``, a naive UTC time."""
     return instant.replace(tzinfo=UTC).astimezone().utcoffset() or timedelta()
 
 
 def _offset_of(wall: datetime, fold: int) -> timedelta:
-    """The offset of ``wall``, a naive local time: of the offsets in force a day either side,
-    the one that places it, or, if both or neither do, as the clocks repeat or skip it, the
-    one before the change, or with ``fold`` the one after."""
     before, after = _offset_at(wall - _DAY), _offset_at(wall + _DAY)
     placing = [offset for offset in (before, after) if _offset_at(wall - offset) == offset]
     if len(placing) == 1:

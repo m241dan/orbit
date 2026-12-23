@@ -1,23 +1,3 @@
-"""Agent launcher backed by Kiro's ACP server (``kiro-cli acp``).
-
-Each turn runs ``kiro-cli acp --agent-engine v3`` as a Kiro agent of its own, whose config,
-written just before it starts and removed once it ends however it ends, connects it to orbit's MCP
-server alone, tells it orbit's rules and its role's instructions, and gives it the orbit tools its
-role is granted and the access its workspace level and web access allow. Orbit talks to it over
-the Agent Client Protocol: it initializes the connection, opens a new session in the agent's
-config, or loads the session a conversation carries on and moves it to that config, waits for
-Kiro to report orbit's MCP server connected, so a prompt never spends credits on an agent that
-can't reach orbit, and then prompts it, translating Kiro's notifications into
-protocol events until the prompt's result or error ends the turn. Once it has, the process is
-stopped rather than left to exit on its own, which Kiro takes seconds to do. A turn cancelled
-mid-prompt first tells Kiro with ``session/cancel`` and gives it :data:`CANCEL_GRACE` to end the
-prompt; cancelled before the prompt, Kiro is stopped at once.
-
-Kiro says when its model takes no effort; a notice says so of an agent given one anyway, once per
-role in each session. A permission Kiro asks for, which the connection refuses, is recorded on the
-current span.
-"""
-
 import asyncio
 import contextlib
 import time
@@ -75,16 +55,11 @@ CLIENT_CAPABILITIES: dict[str, Any] = {
     "terminal": False,
 }
 MCP_WAIT = timedelta(seconds=30)
-"""How long a turn waits for Kiro to report orbit's MCP server connected before giving up."""
 CANCEL_GRACE = timedelta(seconds=5)
-"""How long a cancelled turn gives Kiro to end its prompt before the process is stopped."""
 SETTLED_MCP_STATES: tuple[McpState, ...] = ("connected", "failed")
 PERMISSION_METHOD = "session/request_permission"
 DEFAULT_MODEL = "auto"
-"""The model Kiro picks when given none."""
 DESCRIPTION = RuntimeDescription("Kiro", "kiro-cli")
-"""What Kiro is, the same for every launch: its CLI, ``kiro-cli``, of which the ACP agent engine
-V3 needs 2.32.0 or later."""
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 _PROBED_ATTACHMENT_KINDS: frozenset[AttachmentKind] = frozenset({"text"})
@@ -108,20 +83,15 @@ AGENT_RULES = (
 
 
 def build_session_params(cwd: str, name: str, effort: Effort | None) -> dict[str, Any]:
-    """The ``session/new`` params opening a session in ``cwd`` as the Kiro agent ``name``, with
-    no MCP servers but the config's, at ``effort`` when it's given."""
     kiro = {"modeId": name, **({"effortLevel": effort} if effort else {})}
     return {"cwd": cwd, "mcpServers": [], "_meta": {"kiro": kiro}}
 
 
 def build_kiro_env() -> dict[str, str]:
-    """The environment Kiro runs with in its container: nothing of orbit's, as
-    :func:`build_agent_env` says, its token being in its config."""
     return build_agent_env({})
 
 
 def read_tool_title(request: dict[str, Any]) -> str:
-    """The title of the tool a permission ``request`` asks about, or empty when it gives none."""
     params = request.get("params")
     call = params.get("toolCall") if isinstance(params, dict) else None
     title = call.get("title") if isinstance(call, dict) else None
@@ -130,9 +100,6 @@ def read_tool_title(request: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class _Kiro:
-    """How agents run on Kiro: as ``command``, started by ``spawner``, with their configs among
-    ``files``, the notices of a model ignoring an agent's effort given by ``note_effort``."""
-
     command: tuple[str, ...]
     spawner: Spawner
     files: KiroAgentFiles
@@ -140,11 +107,6 @@ class _Kiro:
 
 
 class KiroAcpRunner(Conversations):
-    """Runs agents as Kiro sessions over ACP, connected to orbit, with ``kiro-cli acp`` run as
-    ``command`` and started by ``spawner``, each agent with its config among ``files``,
-    ``~/.kiro/agents``' by default. Its full model ids are those ``full_model_ids`` takes, and
-    ``description`` says what it is."""
-
     capabilities = CAPABILITIES
     orbit_tools = name_orbit_tools(kiro_tool_name)
     full_model_ids = FULL_MODEL_IDS
@@ -164,28 +126,24 @@ class KiroAcpRunner(Conversations):
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
         """A runner whose agents start through ``wiring``'s spawner, having swept away the
-        configs crashed runs left behind, as of the time ``wiring``'s clock tells, before any of
-        its agents starts. Kiro's agents send no telemetry of their own to a collector, so
-        ``wiring``'s is let be."""
+        configs crashed runs left behind before any of its agents starts."""
         runner = cls(spawner=wiring.spawner)
         runner.sweep(wiring.clock())
         return runner
 
     def _note_effort(self, use: EffortUse) -> list[Event]:
-        """The notice that ``use``'s model ignores its effort, if it's due, noting it told."""
         notes = note_ignored_effort(self._effort_told, use)
         self._effort_told = notes.told
         return list(notes.notices)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """Run the agent as a new Kiro session connected to orbit, as ``launch`` says."""
         async for event in _Turn(self._kiro, launch, launch.agent.id).run():
             yield event
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """A turn of the agent's conversation, carrying on the Kiro session it remembers, or
-        starting one it remembers from then on. A session Kiro has no saved conversation for
-        raises ResumeFailed before the prompt."""
+        """A turn of the agent's conversation, carrying on the Kiro session it remembers. Raises
+        :class:`ResumeFailed` before the prompt when Kiro has no saved conversation for that
+        session."""
         agent_id = launch.agent.id
         turn = _Turn(self._kiro, launch, turn_id, self.conversation(agent_id))
         try:
@@ -195,24 +153,17 @@ class KiroAcpRunner(Conversations):
             self.remember(agent_id, turn.session_id)
 
     def failure(self, message: str) -> Failure | None:
-        """The failure Kiro's error ``message`` tells, as :func:`kiro_failure` says."""
         return kiro_failure(message)
 
     def build_home_files(self, launch: LaunchPlan) -> dict[str, str]:
-        """The home files of the container ``launch``'s agent runs in: its config, under the
-        name :func:`name_contained_config` gives it, which its turn runs as."""
         config = build_kiro_acp_agent_config(AGENT_RULES, launch)
         return build_kiro_home_files(name_contained_config(launch.agent.id), config)
 
     def sweep(self, now: datetime) -> None:
-        """Remove the configs crashed runs left behind over a day before ``now``."""
         self._kiro.files.sweep(now)
 
 
 class _Exchange:
-    """The ACP ``connection`` to Kiro as ``launch``'s agent, its notifications translated by
-    ``translation`` into the agent's events."""
-
     def __init__(
         self, connection: AcpConnection, translation: KiroAcpTranslation, launch: AgentLaunch
     ) -> None:
@@ -221,12 +172,9 @@ class _Exchange:
         self.launch = launch
 
     def send(self, method: str, params: dict[str, Any]) -> asyncio.Task[dict[str, Any]]:
-        """The request ``method`` with ``params``, under way."""
         return asyncio.create_task(self.connection.request(method, params))
 
     async def ask(self, method: str, params: dict[str, Any]) -> tuple[dict[str, Any], list[Event]]:
-        """The result of the request ``method`` with ``params``, and the events of the
-        notifications that arrived meanwhile."""
         pending = self.send(method, params)
         events = [event async for event in self.stream(pending)]
         return await pending, events
@@ -235,7 +183,7 @@ class _Exchange:
         self, pending: asyncio.Future[Any], until: Callable[[], bool] = lambda: False
     ) -> AsyncIterator[Event]:
         """The events of the notifications that arrive until ``pending`` settles, or ``until``
-        holds, stopping ``pending`` if this ends first."""
+        holds, cancelling ``pending`` if this fails or is cancelled first."""
         messages = self.connection.read_messages()
         try:
             while (
@@ -249,11 +197,8 @@ class _Exchange:
 
     async def settle_mcp(self) -> list[Event]:
         """The events of the notifications that arrive until Kiro reports orbit's MCP server
-        connected or failed, for up to :data:`MCP_WAIT`.
-
-        Raises RuntimeError, naming the server's URL, unless it connects within the wait, before
-        Kiro's output ends.
-        """
+        connected or failed, for up to :data:`MCP_WAIT`. Raises ``RuntimeError`` unless it
+        connects within the wait."""
         deadline = asyncio.create_task(sleep_for(MCP_WAIT))
         try:
             events = [event async for event in self.stream(deadline, self._is_mcp_settled)]
@@ -264,8 +209,6 @@ class _Exchange:
         return events
 
     def read(self, message: dict[str, Any]) -> list[Event]:
-        """The events Kiro's ``message`` completes, as the agent's, recording a permission it
-        was refused on the current span."""
         if message.get("method") == PERMISSION_METHOD:
             current_span().set_attributes(
                 {AttributeKey.PERMISSION_REJECTED: read_tool_title(message)}
@@ -273,24 +216,18 @@ class _Exchange:
         return [self.own(event) for event in self.translation.feed(message)]
 
     def own(self, event: Event) -> Event:
-        """``event``, as the agent's."""
         return event.model_copy(update={"agent_id": self.launch.agent.id})
 
     def _is_mcp_settled(self) -> bool:
-        """Whether Kiro has reported orbit's MCP server connected or failed."""
         return self.translation.mcp_state in SETTLED_MCP_STATES
 
 
 def _read_outcome(future: asyncio.Future[Any]) -> None:
-    """Mark the settled ``future``'s error retrieved, if it has one."""
     if not future.cancelled():
         future.exception()
 
 
 class _Turn:
-    """One run of Kiro, as ``kiro`` runs it, as ``launch``'s agent, in turn ``turn_id``: the
-    session ``resumed`` carried on, or a new one, noting its id, prompted once."""
-
     def __init__(
         self, kiro: _Kiro, launch: AgentLaunch, turn_id: str, resumed: str | None = None
     ) -> None:
@@ -301,8 +238,7 @@ class _Turn:
         self.session_id: str | None = None
 
     async def run(self) -> AsyncIterator[Event]:
-        """Yield the turn's events, from :class:`TurnStarted` to the turn's end; raise the crash
-        error when Kiro's output ends early."""
+        """Yield the turn's events, raising the crash error when Kiro's output ends early."""
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
         name = name_contained_config(self._launch.agent.id)
         async with contextlib.AsyncExitStack() as stack:
@@ -331,7 +267,6 @@ class _Turn:
         return await started(stack, self._kiro.spawner, command, asyncio.subprocess.PIPE)
 
     async def _converse(self, exchange: _Exchange, name: str) -> AsyncIterator[Event]:
-        """The turn's events, over ``exchange``, in its session as the Kiro agent ``name``."""
         _, initialized = await exchange.ask(
             "initialize",
             {"protocolVersion": PROTOCOL_VERSION, "clientCapabilities": CLIENT_CAPABILITIES},
@@ -344,15 +279,11 @@ class _Turn:
             yield event
 
     async def _open(self, exchange: _Exchange, name: str) -> list[Event]:
-        """The events of opening the turn's session as the Kiro agent ``name``: the one it
-        resumes, or a new one."""
         if self._resumed is None:
             return await self._open_new(exchange, name)
         return await self._load(exchange, name, self._resumed)
 
     async def _open_new(self, exchange: _Exchange, name: str) -> list[Event]:
-        """The events of opening a new session as the Kiro agent ``name``, noting its id and
-        model."""
         params = build_session_params(self._launch.workdir, name, self._launch.settings.effort)
         result, events = await exchange.ask("session/new", params)
         exchange.translation.note_session(result)
@@ -361,13 +292,9 @@ class _Turn:
         return events
 
     async def _load(self, exchange: _Exchange, name: str, session_id: str) -> list[Event]:
-        """The events of loading the saved session ``session_id`` and moving it to the Kiro
-        agent ``name``, whose prompt, model and MCP token it then runs with, noting its model.
-        Kiro ignores a mode given on load.
-
-        Raises ResumeFailed when Kiro replays no history, as it makes an empty session for an id
-        it has no saved conversation for.
-        """
+        """The events of loading the saved session ``session_id`` and moving it to the Kiro agent
+        ``name``. Raises ResumeFailed when Kiro replays no history, as it makes an empty session
+        for an id it has no saved conversation for."""
         params = {"sessionId": session_id, "cwd": self._launch.workdir, "mcpServers": []}
         result, loaded = await exchange.ask("session/load", params)
         if not exchange.translation.replayed:
@@ -413,9 +340,6 @@ class _Turn:
         await waited_out(exchange.connection.cancel(session_id, prompting, CANCEL_GRACE))
 
     def _effort_notes(self, translation: KiroAcpTranslation) -> list[Event]:
-        """The note that the agent's model ignores its effort, if it has one and
-        ``translation`` shows the session's model takes none, unless its role was told so in its
-        session already."""
         use = EffortUse(
             self._launch.session_id,
             self._launch.agent.role,

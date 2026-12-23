@@ -1,14 +1,3 @@
-"""Kiro's ACP notifications, on its V3 engine, translated into orbit's events.
-
-``kiro-cli acp --agent-engine v3`` reports a turn in ``session/update`` notifications. Kiro
-streams the agent's answers, and its thoughts, in chunks, which are joined into whole messages;
-wraps each MCP call's arguments with the tool's id; replays a resumed session's history, marked as
-such, which is no part of the turn; and charges for a turn in credits, which its ``turn_completion``
-summary reports. The ``session/prompt`` result ends the turn, with Kiro's reason for stopping, or
-its error fails it. Kiro's ``_kiro/mcp/status`` notifications say how orbit's MCP server stands, and
-its config options which model the session runs and whether that model takes an effort.
-"""
-
 import json
 import math
 from collections.abc import Sequence
@@ -51,24 +40,17 @@ MODEL_OPTION = "model"
 ERROR_TYPE_KEYS = ("errorType", "retryErrorType")
 
 type McpState = Literal["unknown", "connecting", "connected", "failed"]
-"""How orbit's MCP server stands, as Kiro last reported it: ``unknown`` until it reports."""
 
 MCP_STATES: tuple[McpState, ...] = ("unknown", "connecting", "connected", "failed")
 
 
 @dataclass(frozen=True)
 class _Chunk:
-    """A piece of the agent's answer, or of its thoughts, as the update ``kind`` says."""
-
     kind: str
     text: str
 
 
 class KiroAcpTranslation:
-    """Turn ``turn_id``'s events from the notifications Kiro sends during a ``session/prompt``,
-    fed one at a time, and from the prompt's result or error, keeping Kiro's reason for stopping,
-    how orbit's MCP server stands, whether any update was replayed, and the session's model."""
-
     def __init__(self, turn_id: str) -> None:
         self.turn_id = turn_id
         self.stop_reason: str | None = None
@@ -81,14 +63,11 @@ class KiroAcpTranslation:
 
     @property
     def model(self) -> str | None:
-        """The id of the model the session runs, as Kiro last said, if it said."""
         current = self._model_config_option.get("currentValue")
         return current if isinstance(current, str) else None
 
     @property
     def ignores_effort(self) -> bool:
-        """Whether the session's model takes no effort, as its entry says with ``hasEffort:
-        false``; not when that's unknown."""
         entries = self._model_config_option.get("options")
         return any(
             isinstance(entry, dict)
@@ -98,14 +77,11 @@ class KiroAcpTranslation:
         )
 
     def note_session(self, result: dict[str, Any]) -> None:
-        """Note the model a ``session/new`` (or ``session/load``) ``result`` runs, from its
-        ``configOptions``."""
         self._note_config(result.get("configOptions"))
 
     def feed(self, message: dict[str, Any]) -> list[Event]:
-        """The events Kiro's ``message`` completes: none for a notification, or an update, of a
-        kind not known here, or for a replayed update. A known message missing what it should
-        hold raises RuntimeError."""
+        """The events Kiro's ``message`` completes. Raises ``RuntimeError`` when a known message
+        is missing what it should hold."""
         try:
             pieces = self._pieces(message)
         except KeyError, TypeError, AttributeError, ValueError:
@@ -115,9 +91,6 @@ class KiroAcpTranslation:
         return [event for piece in pieces for event in self._joined(piece)]
 
     def finish(self, result: dict[str, Any], elapsed: timedelta) -> list[Event]:
-        """The events the ``session/prompt`` ``result`` completes: the message held, if any,
-        then the turn's end, by Kiro's stop reason, costing the credits Kiro reported and taking
-        Kiro's duration, or else ``elapsed``."""
         stop_reason = result.get("stopReason")
         self.stop_reason = stop_reason if isinstance(stop_reason, str) else None
         reason = STOP_REASONS.get(self.stop_reason or "", "completed")
@@ -130,9 +103,6 @@ class KiroAcpTranslation:
         return [*self._release(), TurnFinished(turn_id=self.turn_id, reason=reason, usage=usage)]
 
     def fail(self, error: AcpError) -> list[Event]:
-        """The events the ``session/prompt``'s ``error`` completes: the message held, if any,
-        then the error, named by Kiro's message and the types it gives, then the turn's end in
-        error, costing the credits Kiro reported."""
         usage = Usage(credits=self._credits, duration_ms=self._kiro_duration_ms or 0)
         return [
             *self._release(),
@@ -141,8 +111,6 @@ class KiroAcpTranslation:
         ]
 
     def _joined(self, piece: Event | _Chunk) -> list[Event]:
-        """The events ``piece`` completes: none for a chunk continuing the message held, which
-        joins it; otherwise the message held, if any, then ``piece``, held if it's a chunk."""
         if isinstance(piece, _Chunk) and self._joining and piece.kind == self._joining.kind:
             self._joining = _Chunk(piece.kind, self._joining.text + piece.text)
             return []
@@ -153,8 +121,6 @@ class KiroAcpTranslation:
         return [*released, piece]
 
     def _release(self) -> list[Event]:
-        """The message held, if any, which is no longer held: reasoning when it joins thoughts,
-        an answer otherwise."""
         held, self._joining = self._joining, None
         if held is None:
             return []
@@ -163,9 +129,6 @@ class KiroAcpTranslation:
         return [AssistantMessage(turn_id=self.turn_id, text=held.text)]
 
     def _pieces(self, message: dict[str, Any]) -> Sequence[Event | _Chunk]:
-        """The events and chunks of Kiro's ``message``, noting the credits it reports: none of a
-        method other than ``session/update``, noting the MCP status a ``_kiro/mcp/status``
-        reports."""
         if message.get("method") == MCP_STATUS_METHOD:
             self._note_mcp_status((message.get("params") or {}).get("servers"))
             return []
@@ -174,8 +137,6 @@ class KiroAcpTranslation:
         return self._update_pieces(message["params"]["update"])
 
     def _update_pieces(self, update: dict[str, Any]) -> Sequence[Event | _Chunk]:
-        """The events and chunks of a session ``update``, noting what it reports: none for a
-        replayed one, which only notes the replay."""
         meta = _read_kiro_meta(update)
         if meta.get("replay") is True:
             self.replayed = True
@@ -192,16 +153,12 @@ class KiroAcpTranslation:
                 return _translate_update(self.turn_id, update)
 
     def _note_mcp_status(self, servers: object) -> None:
-        """Note the status of orbit's server among Kiro's ``servers``, if it's there with a
-        known status; a status not as expected tells nothing."""
         statuses = _list_orbit_statuses(servers)
         self.mcp_state = next(
             (status for status in statuses if status in MCP_STATES), self.mcp_state
         )
 
     def _note_display_error(self, meta: dict[str, Any]) -> None:
-        """Note orbit's server as failed when session info's ``meta`` shows an error connecting
-        to it."""
         error = meta.get("displayError") or {}
         if error.get("errorType") == MCP_CONNECTION_ERROR and f'"{ORBIT_SERVER}"' in str(
             error.get("message", "")
@@ -209,7 +166,6 @@ class KiroAcpTranslation:
             self.mcp_state = "failed"
 
     def _note_config(self, options: object) -> None:
-        """Note the model option among the config ``options``, if they hold one."""
         found = [
             option
             for option in (options if isinstance(options, list) else [])
@@ -219,8 +175,6 @@ class KiroAcpTranslation:
             self._model_config_option = found[0]
 
     def _note_summary(self, meta: dict[str, Any]) -> None:
-        """Note the credits, and the duration if given, of a ``turn_completion`` summary's
-        ``meta``; nothing of another kind of session info."""
         if meta.get("kind") != TURN_COMPLETION:
             return
         summaries = meta["promptTurnSummaries"]
@@ -235,7 +189,6 @@ class KiroAcpTranslation:
 
 
 def _list_orbit_statuses(servers: object) -> list[object]:
-    """The statuses Kiro's ``servers`` give orbit's server, in order."""
     return [
         server.get("status")
         for server in (servers if isinstance(servers, list) else [])
@@ -244,30 +197,23 @@ def _list_orbit_statuses(servers: object) -> list[object]:
 
 
 def describe_error(error: AcpError) -> str:
-    """Kiro's message for ``error``, followed by the types its ``data`` gives, in brackets, when
-    it gives any: ``Kiro could not load the available models. Please try again.
-    (ModelRegistryUnavailableError, SERVER_ERROR)``."""
     types = [error.data.get(key) for key in ERROR_TYPE_KEYS]
     named = [kind for kind in types if isinstance(kind, str) and kind]
     return f"{error.message} ({', '.join(named)})" if named else error.message
 
 
 def _read_kiro_meta(update: dict[str, Any]) -> dict[str, Any]:
-    """What Kiro adds to ``update`` under ``_meta.kiro``, if anything."""
     meta: dict[str, Any] = (update.get("_meta") or {}).get("kiro") or {}
     return meta
 
 
 def _parse_milliseconds(elapsed: object) -> int | None:
-    """The milliseconds a summary's ``elapsed`` time counts, if it is a count of them."""
     if isinstance(elapsed, bool) or not isinstance(elapsed, int) or elapsed < 0:
         return None
     return elapsed
 
 
 def _parse_credits(usage: object) -> float:
-    """The credits a summary's ``usage`` counts; a ValueError unless a finite, non-negative
-    number."""
     if isinstance(usage, bool) or not isinstance(usage, int | float):
         raise ValueError("credits are not a number")
     if not math.isfinite(usage) or usage < 0:
@@ -276,8 +222,6 @@ def _parse_credits(usage: object) -> float:
 
 
 def _translate_update(turn_id: str, update: dict[str, Any]) -> Sequence[Event | _Chunk]:
-    """The pieces a message, thought or tool-call ``update`` turns into: none of a kind not
-    known here, or for a chunk with no text."""
     match kind := update["sessionUpdate"]:
         case "agent_message_chunk" | "agent_thought_chunk":
             text = update["content"].get("text", "")
@@ -291,8 +235,6 @@ def _translate_update(turn_id: str, update: dict[str, Any]) -> Sequence[Event | 
 
 
 def _start_call(turn_id: str, update: dict[str, Any]) -> ToolCallStarted:
-    """The start of the tool call ``update`` announces, under Kiro's name for the tool (or the
-    call's title when it gives none), with the arguments the model chose."""
     name = _read_kiro_meta(update).get("toolName") or update["title"]
     arguments = {
         key: value
@@ -305,8 +247,6 @@ def _start_call(turn_id: str, update: dict[str, Any]) -> ToolCallStarted:
 
 
 def _extract_arguments(raw_input: dict[str, Any]) -> dict[str, Any]:
-    """The arguments in a call's ``raw_input``: those V3 wraps with an MCP tool's id, or else
-    the raw input itself."""
     wrapped = raw_input.get("arguments")
     if TOOL_ID_KEY in raw_input and isinstance(wrapped, dict):
         return wrapped
@@ -314,7 +254,6 @@ def _extract_arguments(raw_input: dict[str, Any]) -> dict[str, Any]:
 
 
 def _end_call(turn_id: str, update: dict[str, Any]) -> list[Event]:
-    """The end of the tool call ``update`` reports, if it ended: completed or failed."""
     status = update.get("status")
     if status not in ENDED_STATUSES:
         return []
@@ -330,8 +269,6 @@ def _end_call(turn_id: str, update: dict[str, Any]) -> list[Event]:
 
 
 def _tool_output(raw: dict[str, Any] | None) -> str:
-    """A tool's ``raw`` output as text: V3's ``message``, or else its ``Text`` items and the text
-    parts of its MCP results, a line each in order, or else its JSON; none when there is none."""
     if raw is None:
         return ""
     message = raw.get("message")
@@ -342,8 +279,6 @@ def _tool_output(raw: dict[str, Any] | None) -> str:
 
 
 def _list_results(raw: dict[str, Any]) -> list[object]:
-    """The results in a tool's ``raw`` output: each item's (a ``Text`` item as ``{"Text":
-    ...}``, a ``Json`` one as its MCP result), or else the output as one MCP result."""
     items = raw.get("items")
     if not isinstance(items, list):
         return [raw]
@@ -351,7 +286,6 @@ def _list_results(raw: dict[str, Any]) -> list[object]:
 
 
 def _extract_texts(value: object) -> list[str]:
-    """The texts of the result ``value``: a ``Text`` item's text, or an MCP result's text parts."""
     if not isinstance(value, dict):
         return []
     if isinstance(value.get("Text"), str):
@@ -363,13 +297,11 @@ def _extract_texts(value: object) -> list[str]:
 
 
 def _is_text_part(part: object) -> bool:
-    """Whether ``part`` of an MCP result's content is a text part with string text."""
     return (
         isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
     )
 
 
 def _reports_error(raw: dict[str, Any] | None) -> bool:
-    """Whether any MCP result in the tool's ``raw`` output is marked as an error."""
     values = _list_results(raw) if raw is not None else []
     return any(isinstance(value, dict) and value.get("isError") is True for value in values)

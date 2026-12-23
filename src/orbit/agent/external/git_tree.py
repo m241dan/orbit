@@ -1,17 +1,3 @@
-"""Git for the coder's tree: the work done in a tree, and the main repository's side of it.
-
-The functions work in whichever tree they're given, the coder's checkout being the one agents
-work in (``checkout_tree``). Its commits are merged into the branch that was checked out when
-orbit started, fast-forward only. Work is never deleted: changes left behind are stashed, and
-commits that can't be merged stay on ``orbit/coder``, but for those set aside, as a landing
-refused takes its commits off it, which stay under ``refs/orbit/set-aside/<commit>``.
-
-``GitCoderTree`` reads the main repository: its base branch, its history, and the
-copies made of it as worktrees in its git directory (``.git/orbit``). It also notes what an
-older orbit, whose coder worked in a worktree there and whose sets ran in snapshots there, left
-behind.
-"""
-
 import asyncio
 import contextlib
 import datetime
@@ -54,20 +40,14 @@ STASH_MESSAGE = "orbit: unverified work"
 IGNORE_HEADER = "# Created by orbit's verification checks:"
 SNAPSHOT_PREFIXES = ("snapshot-", "review-")
 COPIES_DIR = "copies"
-"""The folder in ``.git/orbit`` the copies are made in."""
 COPY_PREFIX = "copy-"
 LANDED_REF = "refs/orbit/habitat-proposal"
-"""The ref, in the main repository, a checkout's commit landed by ``land`` is kept under."""
 SET_ASIDE_REFS = "refs/orbit/set-aside"
-"""Where the tip of a branch whose commits were set aside is kept, under its commit's id."""
 
 
 async def run_setup(command: Sequence[str], cwd: Path) -> tuple[bool, str]:
-    """Run the setup ``command`` in ``cwd``; returns whether it succeeded and its combined
-    output.
-
-    Raises ``TreeFailed`` when it can't be started, such as in a directory that isn't there.
-    """
+    """Run the setup ``command`` in ``cwd`` and return whether it succeeded, with its combined
+    output. Raises ``TreeFailed`` when it can't be started."""
     try:
         returncode, output = await run_process(command, cwd)
     except OSError as error:
@@ -76,22 +56,14 @@ async def run_setup(command: Sequence[str], cwd: Path) -> tuple[bool, str]:
 
 
 async def run_setup_beside_orbit(setup: Setup, path: str) -> str | None:
-    """Run ``setup`` in the tree at ``path`` as a process of orbit's own; returns why it failed,
-    none once it's done.
-
-    Raises ``TreeFailed`` when it can't be started.
-    """
     ok, output = await run_setup(setup.command, Path(path))
     return None if ok else output
 
 
 BESIDE_ORBIT = SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit)
-"""Setups run as orbit's own processes, until a workspace's host says where its habitat runs
-them."""
 
 
 def _fingerprint(setup: Setup, path: Path) -> str:
-    """A digest of ``setup``'s command and its watched files in ``path``, missing ones included."""
     digest = hashlib.sha256(repr(setup.command).encode())
     for name in setup.watch:
         file = path / name
@@ -104,11 +76,6 @@ def _fingerprint(setup: Setup, path: Path) -> str:
 
 
 def _make_tree_dir(parent: Path, prefix: str, what: str) -> Path:
-    """A new, empty directory in ``parent`` for a ``what``, whose name starts with ``prefix``,
-    named so it can't collide with any other, from this process or another.
-
-    Raises ``TreeFailed`` when it can't be made.
-    """
     try:
         parent.mkdir(parents=True, exist_ok=True)
         return Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
@@ -117,11 +84,6 @@ def _make_tree_dir(parent: Path, prefix: str, what: str) -> Path:
 
 
 def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
-    """The ``what`` directories in ``parent``, whose names start with one of ``prefixes``, by
-    whoever made them; none when it's missing.
-
-    Raises ``TreeFailed`` when ``parent`` can't be listed.
-    """
     try:
         if not parent.is_dir():
             return set()
@@ -135,19 +97,12 @@ def _tree_dirs(parent: Path, prefixes: tuple[str, ...], what: str) -> set[Path]:
 async def try_git(
     cwd: Path, args: Sequence[str], env: Mapping[str, str] | None, feed: bytes | None = None
 ) -> GitResult:
-    """The raw result of ``git args`` in ``cwd``, reading ``feed``, if given, with the
-    variables in ``env``, if given, set over orbit's own environment, whether it failed or
-    not."""
     if env is None and feed is None:
         return await git(cwd, *args)
     return await git(cwd, *args, feed=feed, env=env)
 
 
 def _check_git(result: GitResult, args: Sequence[str]) -> GitResult:
-    """``result``, the result of ``git args``, when it succeeded.
-
-    Raises ``TreeFailed`` with git's message when it failed.
-    """
     if not result.ok:
         raise TreeFailed(f"git {args[0]} failed: {result.message}")
     return result
@@ -156,35 +111,27 @@ def _check_git(result: GitResult, args: Sequence[str]) -> GitResult:
 async def read_git(
     cwd: Path, *args: str, feed: bytes | None = None, env: Mapping[str, str] | None = None
 ) -> str:
-    """What ``git args`` prints to stdout in ``cwd``, reading ``feed``, if given, with the
-    variables in ``env``, if given.
-
-    Raises ``TreeFailed`` with git's message when it fails.
-    """
+    """What ``git args`` prints to stdout in ``cwd``. Raises ``TreeFailed`` with git's message
+    when it fails."""
     return _check_git(await try_git(cwd, args, env, feed), args).text
 
 
 async def read_git_lines(
     cwd: Path, *args: str, feed: bytes | None = None, env: Mapping[str, str] | None = None
 ) -> list[str]:
-    """The lines ``git args`` prints to stdout in ``cwd``, reading ``feed``, if given, with the
-    variables in ``env``, if given, but for blank ones.
-
-    Raises ``TreeFailed`` with git's message when it fails.
-    """
+    """The lines ``git args`` prints to stdout in ``cwd``, but for blank ones. Raises
+    ``TreeFailed`` with git's message when it fails."""
     return _split_lines(_check_git(await try_git(cwd, args, env, feed), args))
 
 
 def _split_lines(result: GitResult) -> list[str]:
-    """The lines ``result`` printed to stdout, but for blank ones."""
     return [line for line in result.output.decode(errors="replace").splitlines() if line.strip()]
 
 
 async def try_worktree(root: Path, common_dir: Path | None, *args: str) -> GitResult:
     """The result of ``git worktree args`` in ``root``, whether it failed or not, run one at a
-    time per repository under the lock for its shared git directory ``common_dir``, as git
-    fails on one while another lists or changes the registered worktrees; unlocked when
-    there's no ``common_dir``, so git fails and says why."""
+    time per repository under the lock for its shared git directory ``common_dir``, as git fails
+    on one while another lists or changes the registered worktrees."""
     if common_dir is None:
         return await git(root, "worktree", *args)
     async with find_worktree_lock(common_dir):
@@ -192,30 +139,23 @@ async def try_worktree(root: Path, common_dir: Path | None, *args: str) -> GitRe
 
 
 async def read_worktree_lines(root: Path, common_dir: Path | None, *args: str) -> list[str]:
-    """The lines ``git worktree args`` prints to stdout in ``root``, but for blank ones, run as
-    :func:`try_worktree` runs it.
-
-    Raises ``TreeFailed`` with git's message when it fails.
-    """
+    """The lines ``git worktree args`` prints to stdout in ``root``, but for blank ones, run one
+    at a time as :func:`try_worktree` runs it. Raises ``TreeFailed`` with git's message when it
+    fails."""
     result = await try_worktree(root, common_dir, *args)
     return _split_lines(_check_git(result, ("worktree", *args)))
 
 
 async def answer_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> GitResult:
     """The result of ``git args`` in ``cwd``, a command that exits 0 or 1 to answer a question.
-
-    Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell.
-    """
+    Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell."""
     result = await try_git(cwd, args, env)
     return result if result.status == 1 else _check_git(result, args)
 
 
 async def list_filter_drivers(cwd: Path, env: Mapping[str, str]) -> list[str]:
-    """The names of the filter drivers git's config defines in ``cwd``, git running with the
-    environment variables in ``env``.
-
-    Raises ``TreeFailed`` when git can't tell.
-    """
+    """The names of the filter drivers git's config defines in ``cwd``. Raises ``TreeFailed``
+    when git can't tell."""
     result = await answer_git(
         cwd, "config", "--name-only", "-z", "--get-regexp", r"^filter\.", env=env
     )
@@ -224,20 +164,15 @@ async def list_filter_drivers(cwd: Path, env: Mapping[str, str]) -> list[str]:
 
 
 async def ask_git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> bool:
-    """Git's answer to the yes-or-no question ``git args`` in ``cwd``: exit 0 for yes, 1 for
-    no.
-
-    Raises ``TreeFailed`` with git's message when it exits otherwise, unable to tell.
-    """
+    """Whether git answers the question ``git args`` in ``cwd`` with yes, exiting 0, rather than
+    no, exiting 1. Raises ``TreeFailed`` with git's message when it exits otherwise, unable to
+    tell."""
     return (await answer_git(cwd, *args, env=env)).ok
 
 
 async def find_commit(cwd: Path, revision: str, env: Mapping[str, str] | None = None) -> str | None:
-    """The commit ``revision`` names in the repository at ``cwd``, with the variables in
-    ``env``, if given; ``None`` when it names none, as for a missing ref.
-
-    Raises ``TreeFailed`` with git's message when git can't tell.
-    """
+    """The commit ``revision`` names in the repository at ``cwd``; ``None`` when it names none.
+    Raises ``TreeFailed`` with git's message when git can't tell."""
     result = await answer_git(
         cwd, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}", env=env
     )
@@ -245,24 +180,19 @@ async def find_commit(cwd: Path, revision: str, env: Mapping[str, str] | None = 
 
 
 async def find_checked_out(root: Path) -> str | None:
-    """The branch the checkout at ``root`` is on; ``None`` on a detached HEAD.
-
-    Raises ``TreeFailed`` with git's message when git can't tell.
-    """
+    """The branch the checkout at ``root`` is on; ``None`` on a detached HEAD. Raises
+    ``TreeFailed`` with git's message when git can't tell."""
     result = await answer_git(root, "symbolic-ref", "--short", "-q", "HEAD")
     return result.text if result.ok else None
 
 
 async def read_tip(root: Path, branch: str) -> str:
-    """The latest commit on ``branch`` in the repository at ``root``."""
     return await read_git(root, "rev-parse", f"refs/heads/{branch}")
 
 
 async def read_ancestry(
     cwd: Path, first: str, second: str, env: Mapping[str, str] | None = None
 ) -> tuple[bool, bool]:
-    """Whether ``first`` is an ancestor of ``second``, then whether ``second`` is of
-    ``first``, asked only when it isn't, as the merge rules need no more."""
     first_in_second = await ask_git(cwd, "merge-base", "--is-ancestor", first, second, env=env)
     second_in_first = not first_in_second and await ask_git(
         cwd, "merge-base", "--is-ancestor", second, first, env=env
@@ -271,7 +201,6 @@ async def read_ancestry(
 
 
 async def is_dirty(path: Path, env: Mapping[str, str] | None = None) -> bool:
-    """Whether the tree at ``path`` has changes not committed, untracked files included."""
     return bool(await read_git(path, "status", "--porcelain", env=env))
 
 
@@ -287,8 +216,6 @@ async def commit_all(path: Path, message: str, env: Mapping[str, str] | None = N
 
 
 async def list_untracked(path: Path, env: Mapping[str, str] | None = None) -> frozenset[str]:
-    """The files in the tree at ``path`` git neither tracks nor ignores, a new directory as
-    one entry."""
     listed = await read_git(
         path, "ls-files", "--others", "--exclude-standard", "--directory", env=env
     )
@@ -296,7 +223,6 @@ async def list_untracked(path: Path, env: Mapping[str, str] | None = None) -> fr
 
 
 async def put_aside(path: Path, env: Mapping[str, str] | None = None) -> None:
-    """Stash the changes in the tree at ``path``, untracked files included, if it has any."""
     if await is_dirty(path, env):
         when = datetime.datetime.now().isoformat(timespec="seconds")
         message = f"{STASH_MESSAGE} ({when})"
@@ -304,22 +230,17 @@ async def put_aside(path: Path, env: Mapping[str, str] | None = None) -> None:
 
 
 async def count_stashes(cwd: Path, env: Mapping[str, str] | None = None) -> int:
-    """The number of stashes of unverified work in the repository at ``cwd``."""
     stashes = await read_git(cwd, "stash", "list", "--format=%s", env=env)
     return sum(STASH_MESSAGE in line for line in stashes.splitlines())
 
 
 async def note_stashes(cwd: Path, env: Mapping[str, str] | None = None) -> str | None:
-    """The note on the stashes of unverified work in the repository at ``cwd``; none for
-    none."""
     return stashed_note(await count_stashes(cwd, env))
 
 
 async def catch_up(
     path: Path, base: str, base_name: str, env: Mapping[str, str] | None = None
 ) -> None:
-    """Bring the tree at ``path`` up to ``base``, the tip of the branch ``base_name``; not at
-    all when ``base`` is empty."""
     ancestry = await read_ancestry(path, base, "HEAD", env) if base else (False, False)
     match catch_up_plan(bool(base), *ancestry):
         case "fast-forward":
@@ -335,10 +256,10 @@ async def set_up_tree(
     write_stamp: Callable[[str], None],
     run: RunSetup,
 ) -> None:
-    """Run ``setup``, if there is one, with ``run`` in the tree at ``path``, unless the digest
-    ``read_stamp`` gives says it ran with the same command and watched files; then record it
-    with ``write_stamp``. Each is called in a thread, and raises ``TreeFailed`` when it can't
-    read or record the digest."""
+    """Run ``setup`` with ``run`` in the tree at ``path``, unless the digest ``read_stamp`` gives
+    shows it ran with the same command and watched files, then record it with ``write_stamp``.
+    Both are called in a thread, and raise ``TreeFailed`` when they can't read or record the
+    digest."""
     if setup is None:
         return
     digest = await asyncio.to_thread(_fingerprint, setup, path)
@@ -351,7 +272,6 @@ async def set_up_tree(
 
 
 def merge_without_moving(step: Literal["detached", "merged"]) -> Merge:
-    """The merge of a ``step`` that moves nothing: no base branch, or one that has the work."""
     if step == "merged":
         return Merge("merged")
     detail = f"There's no branch to merge into (detached HEAD); the work is on {BRANCH}."
@@ -360,8 +280,8 @@ def merge_without_moving(step: Literal["detached", "merged"]) -> Merge:
 
 async def advance_branch(root: Path, branch: str, base: str, coder: str, source: str) -> Merge:
     """Move ``branch``, at ``base`` in the repository at ``root``, up to ``coder``: by merging
-    ``source`` fast-forward only in the checkout when it's on ``branch``, ``blocked`` if that
-    fails, else by moving the branch, only if nobody else has."""
+    ``source`` fast-forward only when the checkout is on ``branch``, ``blocked`` if that fails,
+    else by moving the branch only if it's still at ``base``."""
     if await find_checked_out(root) == branch:
         merge = await git(root, "merge", "-q", "--ff-only", source)
         return Merge("merged") if merge.ok else Merge("blocked", merge.message)
@@ -371,9 +291,6 @@ async def advance_branch(root: Path, branch: str, base: str, coder: str, source:
 
 @dataclass(frozen=True)
 class Landing:
-    """A commit to land: ``commit``, fetched from the repository at ``source`` by ``refspec``,
-    git there running with ``env``."""
-
     source: Path
     refspec: str
     commit: str
@@ -381,9 +298,6 @@ class Landing:
 
 
 async def land_commit(root: Path, branch: str | None, landing: Landing) -> Merge:
-    """Fetch ``landing``'s commit into the repository at ``root`` and move ``branch`` up to it
-    as :func:`advance_branch` does, if it's a fast-forward from the branch's tip; ``blocked``
-    when the branch has moved past where the commit starts, ``detached`` without a branch."""
     if branch is None:
         return merge_without_moving("detached")
     await read_git(root, "fetch", "--quiet", str(landing.source), landing.refspec, env=landing.env)
@@ -398,8 +312,6 @@ async def land_commit(root: Path, branch: str | None, landing: Landing) -> Merge
 
 
 def note_kept(merge: Merge) -> Merge:
-    """``merge``, of a commit landed under :data:`LANDED_REF`, saying where the commit waits
-    unless it merged."""
     if merge.result == "merged":
         return merge
     return Merge(merge.result, f"{merge.detail} The commit waits on {LANDED_REF}.".lstrip())
@@ -408,11 +320,8 @@ def note_kept(merge: Merge) -> Merge:
 async def rebase_onto(
     path: Path, base: str, base_name: str, env: Mapping[str, str] | None = None
 ) -> Merge:
-    """Replay the work of the tree at ``path`` onto ``base``, the tip of the branch
-    ``base_name``; a conflict leaves it as it was.
-
-    Raises ``TreeFailed`` with git's own message when the rebase fails without one.
-    """
+    """Replay the work of the tree at ``path`` onto ``base``; a conflict leaves it as it was.
+    Raises ``TreeFailed`` with git's own message when the rebase fails without one."""
     try:
         rebase = await try_git(path, ("rebase", "-q", base), env)
         if rebase.ok:
@@ -431,10 +340,7 @@ async def set_commits_aside(
 ) -> SetAside:
     """Take the commits after ``start`` up to ``end`` off the tree at ``path``, its tip kept
     under :data:`SET_ASIDE_REFS`, replaying those after ``end`` onto ``start``, or taking them
-    off too if they don't replay cleanly.
-
-    Raises ``TreeFailed`` with git's message when git fails.
-    """
+    off too if they don't replay cleanly."""
     tip = await read_git(path, "rev-parse", "HEAD", env=env)
     ref = f"{SET_ASIDE_REFS}/{tip}"
     await read_git(path, "update-ref", ref, tip, env=env)
@@ -442,11 +348,6 @@ async def set_commits_aside(
 
 
 async def _replay_onto(path: Path, start: str, end: str, env: Mapping[str, str] | None) -> Replay:
-    """Replay the commits of the tree at ``path`` after ``end`` onto ``start``; if they don't
-    replay cleanly, leave the tree at ``start``.
-
-    Raises ``TreeFailed`` with git's message when git fails.
-    """
     try:
         rebase = await try_git(path, ("rebase", "-q", "--onto", start, end), env)
     finally:
@@ -460,9 +361,9 @@ async def _replay_onto(path: Path, start: str, end: str, env: Mapping[str, str] 
 async def replay_commits(
     path: Path, start: str, end: str, env: Mapping[str, str] | None = None
 ) -> Replay:
-    """Replay the commits after ``start`` up to ``end`` onto the tree at ``path``'s ``HEAD``,
-    a commit each, kept even if it comes out empty; if they don't replay cleanly, leave the
-    tree as it was and say they were dropped."""
+    """Replay the commits after ``start`` up to ``end`` onto the tree at ``path``'s ``HEAD``, a
+    commit each, kept even if it comes out empty; if they don't replay cleanly, the tree is left
+    as it was."""
     try:
         pick = await try_git(
             path, ("cherry-pick", "--keep-redundant-commits", f"{start}..{end}"), env
@@ -475,13 +376,10 @@ async def replay_commits(
 async def restore_commits(
     path: Path, start: str, end: str, env: Mapping[str, str] | None = None
 ) -> Restore:
-    """Bring the commits after ``start`` up to ``end`` back onto the tree at ``path``'s
-    ``HEAD``: replayed as :func:`replay_commits` does, if they replay cleanly; or else their
-    changes applied by a three-way merge, not committed, any conflicts marked in the files and
-    left for whoever works there; or, if git can't apply them either, the tree left as it was.
-
-    Raises ``TreeFailed`` with git's message when git can't tell their changes.
-    """
+    """Bring the commits after ``start`` up to ``end`` back onto the tree at ``path``'s ``HEAD``:
+    replayed if they replay cleanly, or else their changes applied by a three-way merge, not
+    committed, any conflicts marked in the files; or, if git can't apply them either, the tree
+    left as it was. Raises ``TreeFailed`` with git's message when git can't tell their changes."""
     if await replay_commits(path, start, end, env) == "replayed":
         return "replayed"
     shown = ("diff", "--binary", "--full-index", "--no-color", "--no-ext-diff", "--no-textconv")
@@ -495,25 +393,19 @@ async def restore_commits(
 
 
 async def _try_abort_pick(path: Path, env: Mapping[str, str] | None) -> None:
-    """Abort the cherry-pick in progress in ``path``, if there is one; git refuses, harmlessly,
-    when there's none."""
     await try_git(path, ("cherry-pick", "--abort"), env)
 
 
 async def _abort_rebase_shielded(path: Path, env: Mapping[str, str] | None) -> None:
-    """Abort the rebase in progress in ``path``, if there is one, finishing even when
-    cancelled, and ignoring failures so the error that stopped it is the one raised."""
     await shielded(asyncio.ensure_future(_try_abort_rebase(path, env)))
 
 
 async def _try_abort_rebase(path: Path, env: Mapping[str, str] | None) -> None:
-    """Abort the rebase in progress in ``path``, if there is one, ignoring failures."""
     with contextlib.suppress(TreeFailed):
         await abort_rebase(path, env)
 
 
 async def abort_rebase(path: Path, env: Mapping[str, str] | None = None) -> None:
-    """Abort the rebase in progress in ``path``, if there is one."""
     states = await read_git(
         path, "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply", env=env
     )
@@ -524,12 +416,6 @@ async def abort_rebase(path: Path, env: Mapping[str, str] | None = None) -> None
 
 
 class GitCoderTree:
-    """The main repository at ``root``, as the coder's tree reads it: its base branch, its
-    history, and the copies made of it.
-
-    ``setup`` runs in each copy, and is kept for the coder's tree to run; ``None`` skips it.
-    """
-
     def __init__(self, root: str, setup: Setup | None = None) -> None:
         self._root = Path(root)
         self.setup = setup
@@ -541,7 +427,6 @@ class GitCoderTree:
 
     @property
     def root(self) -> Path:
-        """The repository."""
         return self._root
 
     async def fix_base(self) -> str | None:
@@ -604,8 +489,6 @@ class GitCoderTree:
         return frozenset(path for entries in listed for path in entries)
 
     async def _list_entries(self, commit: str, paths: Sequence[str]) -> list[str]:
-        """The paths of the files, not directories, among ``paths`` that git tracks at
-        ``commit``; each entry is "<mode> <type> <id>\\t<path>"."""
         listed = await read_git(
             self._root, "ls-tree", "--full-tree", "-z", commit, "--", *paths, env=_LITERAL_PATHS
         )
@@ -651,17 +534,12 @@ class GitCoderTree:
         return sorted(str(path) for path in found - self._copies)
 
     async def _sha(self, commit: str) -> str:
-        """The full id of ``commit``.
-
-        Raises ``TreeFailed`` when it names no commit.
-        """
         sha = await find_commit(self._root, commit)
         if sha is None:
             raise TreeFailed(f"{commit!r} names no commit")
         return sha
 
     async def _set_up_copy(self, path: Path) -> None:
-        """Run the setup, if there is one, in the copy at ``path``."""
         if self.setup is None:
             return
         why = await self.setup_runners.copy(self.setup, str(path))
@@ -669,9 +547,8 @@ class GitCoderTree:
             raise TreeFailed(f"Setting up the copy at {path} failed: {why}")
 
     async def _new_tree_dir(self, parent: Path, prefix: str, what: str) -> Path:
-        """A new directory in ``parent`` for a ``what``, whose name starts with ``prefix``; when
-        cancelled, the one the thread goes on to make is removed before the cancellation is
-        raised."""
+        """A new directory in ``parent`` whose name starts with ``prefix``; when cancelled, the
+        one the thread goes on to make is removed before the cancellation is raised."""
         making = asyncio.ensure_future(asyncio.to_thread(_make_tree_dir, parent, prefix, what))
         try:
             return await shielded(making)
@@ -681,9 +558,8 @@ class GitCoderTree:
             raise
 
     async def _discard_copy(self, path: Path) -> None:
-        """Remove the half-made copy at ``path``, whether or not git registered it, even
-        locked as a killed ``git worktree add`` leaves it, ignoring failures so the error that
-        stopped it is the one raised."""
+        """Remove the half-made copy at ``path``, even locked as a killed ``git worktree add``
+        leaves it, ignoring failures so the error that stopped it is the one raised."""
         try:
             with contextlib.suppress(TreeFailed):
                 await self._try_worktree("remove", "--force", "--force", str(path))
@@ -712,26 +588,18 @@ class GitCoderTree:
         return unmerged_note(int(count), BRANCH, base)
 
     async def note_stale_snapshots(self) -> str | None:
-        """The note on the snapshots an older orbit left in the repository; none for none."""
         snapshots = await asyncio.to_thread(
             _tree_dirs, await self._snapshots_dir(), SNAPSHOT_PREFIXES, "snapshots"
         )
         return stale_snapshots_note(len(snapshots))
 
     async def _run_worktree(self, *args: str) -> str:
-        """What ``git worktree args`` prints to stdout, run one at a time per repository.
-
-        Raises ``TreeFailed`` with git's message when it fails.
-        """
         return _check_git(await self._try_worktree(*args), ("worktree", *args)).text
 
     async def _try_worktree(self, *args: str) -> GitResult:
-        """The result of ``git worktree args``, run one at a time per repository, as
-        :func:`try_worktree` runs it."""
         return await try_worktree(self._root, await self._common_dir(), *args)
 
     async def _common_dir(self) -> Path:
-        """The repository's shared git directory, found once."""
         if self._common is None:
             common = await find_git_common_dir(str(self._root))
             if common is None:
@@ -740,19 +608,15 @@ class GitCoderTree:
         return self._common
 
     async def _snapshots_dir(self) -> Path:
-        """Orbit's directory in the repository, where an older orbit's snapshots live."""
         return await self._common_dir() / ORBIT_DIR
 
     async def _copies_dir(self) -> Path:
-        """The folder the copies are made in."""
         return await self._snapshots_dir() / COPIES_DIR
 
     async def find_base_branch(self) -> str | None:
-        """The base branch: the one checked out when the tree started, or now, before it has."""
         return self._base if self._started else await find_checked_out(self._root)
 
     async def _base_ref(self) -> str:
-        """The ref of the base: the base branch, or ``HEAD`` while there's none."""
         base = await self.find_base_branch()
         return f"refs/heads/{base}" if base else "HEAD"
 
@@ -761,23 +625,18 @@ class GitCoderTree:
 
 
 def _listed_commit(line: str) -> Commit:
-    """The commit a line of ``git log --format='%H %s'`` lists."""
     commit_id, _, subject = line.partition(" ")
     return Commit(commit_id, subject)
 
 
 _LITERAL_PATHS = {"GIT_LITERAL_PATHSPECS": "1"}
-"""The environment git reads every path in as itself, never as a pattern."""
 
 _PATHS_PER_LISTING = 500
-"""The most paths one ``git ls-tree`` is asked of, keeping its command line short."""
 
 _CLEANUP_KEEPING_HASH_LINES = "--cleanup=whitespace"
 
 
 def _is_git_path(path: str) -> bool:
-    """Whether ``path`` is one git could list from the repository's root: relative,
-    normalized, inside it, and free of NULs."""
     return (
         "\0" not in path
         and posixpath.normpath(path) == path
@@ -786,24 +645,12 @@ def _is_git_path(path: str) -> bool:
 
 
 def _refuse_line_breaks(paths: Sequence[str]) -> None:
-    """Refuse ``paths`` if one holds a newline or carriage return, which ``git cat-file
-    --batch``, reading a name a line, would take as two names, or as one not there.
-
-    Raises ``TreeFailed`` naming the first that does.
-    """
     broken = next((path for path in paths if "\n" in path or "\r" in path), None)
     if broken is not None:
         raise TreeFailed(f"git cat-file can't read {broken!r}: its name holds a line break")
 
 
 def _read_blob(printed: BinaryIO, name: str) -> str:
-    """The text of the blob ``name``, its ends stripped, read from where ``printed``, what
-    ``git cat-file --batch`` printed, has got to: a line ``<sha> blob <size>``, that many bytes
-    and a newline.
-
-    Raises ``TreeFailed`` when git printed anything else for it, such as that it's missing or
-    a tree.
-    """
     header = printed.readline().rstrip(b"\n").decode(errors="replace")
     match header.split(" "):
         case [_, "blob", size] if size.isdigit():

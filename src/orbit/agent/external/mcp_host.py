@@ -1,19 +1,3 @@
-"""Orbit's MCP server: where agents' CLIs connect to fetch tasks and report back.
-
-It serves streamable HTTP on a random port on 127.0.0.1, inside the app's event loop; given an
-address to listen on as well, as with habitats enabled, it serves on that address on the same
-port for the runner's gateway, which sets ``Host`` to ``127.0.0.1:<port>``, so the SDK's check
-of ``Host`` still holds, and refuses a request reaching it there unless its bearer token is one
-orbit issued and hasn't revoked, as the check it's started with says. Each agent sends
-``Authorization: Bearer <token>``; every tool call goes to the handler with that token, which
-decides who is asking.
-
-A middleware, ``MCPServer``'s provisional ``middleware=`` hook, makes each agent's ``tools/list``
-its own: orbit's tools its role lacks are dropped, and the proxied tools of the MCP servers its
-role allows are added, as the lister says. A call to a proxied name goes to the handler as any
-call does, and its reply comes back as the tool's result; every other call reaches orbit's tools.
-"""
-
 import asyncio
 import secrets
 import socket
@@ -228,20 +212,16 @@ class PairTask(TypedDict):
 
 
 ToolCall = Callable[[Context, str, dict[str, Any]], Awaitable[str]]
-"""How a tool passes a call on: with its context, the tool's name and its arguments."""
 
 
 ARGUMENTS_NOT_AN_OBJECT = Reply("A tool's arguments are an object.", is_error=True)
 
 
 async def list_every_tool(token: str) -> ToolListing:
-    """Every one of orbit's tools and no proxied ones, whoever asks."""
     return ToolListing(ORBIT_TOOLS)
 
 
 def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> MCPServer:
-    """An MCP server whose tools pass each call, with the caller's token, to ``handler``, and
-    whose ``tools/list`` shows each caller the tools ``lister`` gives for its token."""
     server = MCPServer(
         "orbit", instructions=INSTRUCTIONS, middleware=[_build_proxy(handler, lister)]
     )
@@ -327,9 +307,6 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
 
 
 def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tools a paired task's coder sends the other side mail with and
-    reads what it sent with, passed to ``call``."""
-
     @server.tool(name=SEND_TO_PEER, structured_output=False, description=SEND_TO_PEER_DESCRIPTION)
     async def send_to_peer(text: str, ctx: Context) -> str:
         return await call(ctx, SEND_TO_PEER, {"text": text})
@@ -348,10 +325,6 @@ def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:
 
 
 def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tool the habitat builder proposes its habitat with, the one a coder
-    asks for what the habitat lacks with, the one fetching a web page and the one the planner
-    proposes a pair of tasks with, passed to ``call``."""
-
     @server.tool(name=FETCH_PAGE, structured_output=False, description=FETCH_PAGE_DESCRIPTION)
     async def fetch_page(url: str, ctx: Context) -> str:
         return await call(ctx, FETCH_PAGE, {"url": url})
@@ -418,9 +391,6 @@ def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
 
 
 def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tools reviews suggest tasks, report findings and dismiss them with,
-    passed to ``call``."""
-
     @server.tool(structured_output=False, description=SUGGEST_TASK_DESCRIPTION)
     async def suggest_task(
         title: str,
@@ -450,8 +420,6 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
 
 
 def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tools a role uses on its drafts, each passed to ``call``."""
-
     @server.tool(structured_output=False)
     async def list_drafts(ctx: Context) -> str:
         """List your drafts the user hasn't accepted yet: each one's id and title, in list
@@ -486,9 +454,6 @@ def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:
 
 
 def _build_proxy(handler: CallHandler, lister: ToolLister) -> ServerMiddleware[Any]:
-    """The middleware making each caller's ``tools/list`` what ``lister`` gives for its token,
-    and passing its calls to proxied names to ``handler``."""
-
     async def proxy(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
         token = bearer_token(getattr(ctx.request, "headers", None))
         params = ctx.params or {}
@@ -505,16 +470,12 @@ def _build_proxy(handler: CallHandler, lister: ToolLister) -> ServerMiddleware[A
 
 
 def _list_tools_reply(result: HandlerResult, listing: ToolListing) -> dict[str, Any]:
-    """The ``tools/list`` ``result`` with only the orbit tools ``listing`` names, and then its
-    proxied tools."""
     listed = ListToolsResult.model_validate(result).model_dump(by_alias=True, exclude_unset=True)
     orbit = [tool for tool in listed["tools"] if tool["name"] in listing.orbit]
     return {**listed, "tools": [*orbit, *map(_describe_tool, listing.proxied)]}
 
 
 def _describe_tool(tool: ProxiedTool) -> dict[str, Any]:
-    """``tool`` as ``tools/list`` gives it: by its proxied name, with the server's description
-    and input schema."""
     entry = McpTool(
         name=tool.name, description=tool.tool.description, input_schema=dict(tool.tool.input_schema)
     )
@@ -522,8 +483,6 @@ def _describe_tool(tool: ProxiedTool) -> dict[str, Any]:
 
 
 async def _proxy_call(handler: CallHandler, token: str, params: Mapping[str, Any]) -> Reply:
-    """``handler``'s answer to the call ``params`` give, from the agent with ``token``, refused
-    if its arguments aren't an object."""
     arguments = params.get("arguments") or {}
     if not isinstance(arguments, dict):
         return ARGUMENTS_NOT_AN_OBJECT
@@ -531,28 +490,17 @@ async def _proxy_call(handler: CallHandler, token: str, params: Mapping[str, Any
 
 
 WILDCARDS = frozenset({"0.0.0.0", "::"})
-"""The addresses that listen on every address, loopback among them."""
 
 UNISSUED_TOKEN = (
     "Orbit's MCP server takes requests from beyond loopback only with a token it issued."
 )
-"""The body of the 401 answering a request from beyond loopback without a bearer token orbit
-issued and hasn't revoked."""
 
 
 def is_never_issued(token: str) -> bool:
-    """Whether ``token`` was issued: never, for a host started without a check, which then
-    takes requests from loopback alone."""
     return False
 
 
 class McpHost:
-    """Serves orbit's MCP tools to agents until stopped: on ``127.0.0.1``, and, given
-    ``listen``, on that address too, on the same port, for the runner's gateway, where a
-    request whose bearer token the check it's started with doesn't accept is refused; given
-    ``reports``, it takes the refusals the gateway's proxy reports at :data:`REFUSED_PATH`,
-    with their token alone."""
-
     def __init__(self, listen: str | None = None, reports: RefusalReports | None = None) -> None:
         self.listen = listen
         self._reports = reports
@@ -565,13 +513,9 @@ class McpHost:
         lister: ToolLister = list_every_tool,
         is_issued: TokenCheck = is_never_issued,
     ) -> str:
-        """Start serving calls to ``handler``, listing each agent's tools as ``lister`` says and
-        taking requests from beyond loopback only with a token ``is_issued`` accepts; returns the
-        URL agents connect to.
-
-        Raises :class:`HostFailed` when its sockets can't be bound, naming the address and why,
-        or its server fails to start.
-        """
+        """Start serving calls to ``handler`` and return the URL agents connect to. Raises
+        :class:`HostFailed` when its sockets can't be bound, naming the address and why, or its
+        server fails to start."""
         try:
             sockets = _bind_sockets(self.listen)
         except OSError as error:
@@ -605,12 +549,6 @@ class McpHost:
 
 
 def _bind_sockets(listen: str | None) -> list[socket.socket]:
-    """The sockets the host serves on: ``127.0.0.1`` on a free port, and ``listen`` on the same
-    port when given; ``listen`` alone when it listens on every address, loopback among them, or
-    is ``127.0.0.1`` itself.
-
-    Raises ``OSError`` when one can't be bound, having closed any that was.
-    """
     if listen in WILDCARDS:
         return [_bind_one(listen, 0)]
     loopback = _bind_one(MCP_LOOPBACK, 0)
@@ -624,10 +562,6 @@ def _bind_sockets(listen: str | None) -> list[socket.socket]:
 
 
 def _bind_one(host: str, port: int) -> socket.socket:
-    """A socket bound to ``host`` on ``port``, a free one when 0; on ``::``, taking IPv4 too.
-
-    Raises ``OSError`` when it can't be bound, having closed it.
-    """
     sock = socket.socket(socket.AF_INET6) if ":" in host else socket.socket()
     try:
         if host == "::":
@@ -640,16 +574,11 @@ def _bind_one(host: str, port: int) -> socket.socket:
 
 
 def _close_all(sockets: list[socket.socket]) -> None:
-    """Close each of ``sockets``."""
     for sock in sockets:
         sock.close()
 
 
 def _guard_with_token(app: ASGIApp, is_issued: TokenCheck) -> ASGIApp:
-    """``app``, refusing with 401 a request that reached the host other than at loopback,
-    ``127.0.0.1`` or ``::1``, unless ``is_issued`` accepts its bearer token; which agent the
-    token is, is the handler's to judge."""
-
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and _is_unissued(scope, is_issued):
             refusal = PlainTextResponse(
@@ -663,23 +592,16 @@ def _guard_with_token(app: ASGIApp, is_issued: TokenCheck) -> ASGIApp:
 
 
 def _is_unissued(scope: Scope, is_issued: TokenCheck) -> bool:
-    """Whether the request ``scope`` describes reached the host other than at loopback without
-    a bearer token ``is_issued`` accepts."""
     server = scope.get("server") or ("", 0)
     return not is_mcp_loopback(server[0]) and not is_issued(bearer_token(Headers(scope=scope)))
 
 
 WRONG_REPORT_TOKEN = "A refusal report needs the token orbit gave the gateway."
-"""The body of the 401 answering a refusal report without the gateway's token."""
 
 UNREADABLE_REPORT = "A refusal report is a JSON object of client_address and host."
-"""The body of the 400 answering a refusal report that isn't one."""
 
 
 def _take_refused_hosts(app: ASGIApp, reports: RefusalReports) -> ASGIApp:
-    """``app``, but for requests for :data:`REFUSED_PATH`, which are the gateway's refusal
-    reports, taken as ``reports`` say."""
-
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"] != REFUSED_PATH:
             await app(scope, receive, send)
@@ -691,9 +613,6 @@ def _take_refused_hosts(app: ASGIApp, reports: RefusalReports) -> ASGIApp:
 
 
 async def _take_report(request: Request, reports: RefusalReports) -> Response:
-    """The answer to ``request``, a refusal report: 405 unless it's a ``POST``, 401 unless its
-    bearer token is ``reports``' own, 413 for a body longer than :data:`MAX_REPORT` bytes, 400
-    for one that isn't a report, and 204 once ``reports`` recorded it."""
     if request.method != "POST":
         return PlainTextResponse("Method Not Allowed", status_code=405, headers={"Allow": "POST"})
     given = bearer_token(request.headers).encode()
@@ -713,8 +632,6 @@ async def _take_report(request: Request, reports: RefusalReports) -> Response:
 
 
 async def _read_report(request: Request) -> bytes | None:
-    """``request``'s body; none once it's longer than :data:`MAX_REPORT` bytes, read no
-    further."""
     body = b""
     async for chunk in request.stream():
         body += chunk
@@ -724,8 +641,6 @@ async def _read_report(request: Request) -> bytes | None:
 
 
 def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tools that read the session's task list, each passed to ``call``."""
-
     @server.tool(structured_output=False)
     async def list_tasks(ctx: Context, page: int = 1) -> str:
         """The session's task list: unfinished tasks, then the 20 most recently finished;
