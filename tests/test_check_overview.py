@@ -1,6 +1,3 @@
-"""``overview``'s page checker, ``scripts/check_overview.py``: an overview page's size, title,
-required ids and network loads, checked on temporary pages."""
-
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -12,7 +9,6 @@ import pytest
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 
 SCRIPT = Path(str(SKILL_DIRECTORY / "overview" / "scripts" / "check_overview.py"))
-"""The page checker, as the ``overview`` skill ships it."""
 
 REQUIRED_IDS = (
     "overview-what",
@@ -24,13 +20,10 @@ REQUIRED_IDS = (
     "overview-nav",
     "overview-present",
 )
-"""The ids every overview page needs."""
 
 MAX_BYTES = 5_000_000
-"""The most bytes an overview page may hold."""
 
 type Main = Callable[[Sequence[str]], int]
-"""The checker's ``main``: the exit status for its command line."""
 
 
 def load_main() -> Main:
@@ -44,14 +37,11 @@ def load_main() -> Main:
 
 
 MAIN = load_main()
-"""The page checker's ``main``."""
 
 
 def make_page(
     head: str = "<title>Demo</title>", body: str = "", ids: Sequence[str] = REQUIRED_IDS
 ) -> str:
-    """A page with ``head`` in its head, an element for each of ``ids``, inline CSS and JS, a
-    link out, and ``body`` at the end of its body."""
     sections = "".join(f'<section id="{name}"><h2>{name}</h2></section>\n' for name in ids)
     return (
         "<!doctype html>\n<html><head>"
@@ -65,13 +55,11 @@ def make_page(
 
 
 def write_page(path: Path, text: str) -> Path:
-    """``path``, holding ``text``."""
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def check(path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
-    """The checker's exit status on ``path`` and the lines it prints."""
     status = MAIN(["check_overview.py", str(path)])
     return status, capsys.readouterr().out.splitlines()
 

@@ -1,8 +1,3 @@
-"""Running verification steps where the habitat says: each in a fresh container from the proven
-slice's digest, on the workspace's run network with the variables sending its traffic through the
-gateway's proxy, stopped once it ends, or refused while the habitat was never proven or there's no
-site, as in a plain directory."""
-
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -43,8 +38,6 @@ PROVEN = replace(
 
 @dataclass(frozen=True, eq=False)
 class EventSpan(NoSpan):
-    """A span noting the ``events`` recorded on it, each by its name with its attributes."""
-
     events: list[tuple[str, dict[str, AttributeValue]]] = field(default_factory=list)
 
     def event(self, name: str, attributes: Attributes | None = None) -> None:
@@ -52,8 +45,6 @@ class EventSpan(NoSpan):
 
 
 def images_of(runtime: FakeBuildRuntime, record: HabitatRecord | None = PROVEN) -> StepImages:
-    """Step images starting containers through ``runtime`` for the workspace ``w1``, as the
-    habitat ``record`` stands."""
     return StepImages(
         ContainerSite(RunSite(runtime), "w1", MIRROR, lambda: record, FakeCheckouts())
     )
@@ -189,11 +180,9 @@ async def test_refused_steps_fail_with_the_refusal_running_nothing() -> None:
 
 
 PROXIED = {"HTTPS_PROXY": "http://orbit-gateway-r1:3128", "NO_PROXY": "orbit-gateway-r1"}
-"""Variables sending a step's traffic through a gateway's proxy."""
 
 
 async def find_proxied_env() -> Mapping[str, str]:
-    """:data:`PROXIED`, as a site finds them."""
     return PROXIED
 
 

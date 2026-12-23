@@ -1,8 +1,3 @@
-"""Counting a batch's hub task while a set holds the hub's merges: a task that completes while
-held, its work waiting in the hub's tree, isn't counted till that work lands, landed, or fails to,
-failed, as the hub's snapshot says too once the runner starts again; each piece of stacked work
-that fails to land counts failed, however its session's state is told meanwhile."""
-
 import itertools
 from datetime import UTC, datetime
 
@@ -56,10 +51,6 @@ WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 def hub_host(
     store: FakeStore, tree: LandingTree, steps: SetSteps | None = None, coders: int = 1
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """The host of the workspace ``hub``, at ``/src/hub``, keeping its sessions in ``store`` and
-    landing its coders' work in ``tree``, its checks coming out as ``steps`` say, by default
-    its stress set, which holds merges, passing when run, and its launcher, whose ``coders``
-    each claim their task done."""
     checks = checking((LINT,), steps or SetSteps(stress=[True]))
     numbers = itertools.count(1)
     parts = {
@@ -87,23 +78,18 @@ def hub_host(
 def held_hub(
     tree: LandingTree, steps: SetSteps | None = None, coders: int = 1
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A :func:`hub_host` landing in ``tree``, checking as ``steps`` say, with ``coders``
-    coders, that restores a hold on merges, which its stress set lifts once run."""
     store = FakeStore()
     store.holds = (Hold("stress", "base", "Stress tests", FAILED, 1),)
     return hub_host(store, tree, steps, coders)
 
 
 def completed(hub: WorkspaceHost) -> bool:
-    """Whether the hub's task completed."""
     return any(task.status == "completed" for task in board_of(hub).tasks)
 
 
 async def held_batch(
     tree: LandingTree, steps: SetSteps | None = None
 ) -> tuple[Running, WorkspaceHost]:
-    """The batch runner and its hub, landing in ``tree``, checked as ``steps`` say, once the
-    batch's hub task completed while held."""
     hub, _ = held_hub(tree, steps)
     source = AgentSource()
     running = Running(source, hosts=(hub,))
@@ -122,8 +108,6 @@ async def held_batch(
 async def held_then_released(
     tree: LandingTree, steps: SetSteps | None = None
 ) -> tuple[BatchSummary, BatchSummary]:
-    """The batch as its hub task completed while held, and once the hold lifted and its work
-    landing in ``tree``, checked as ``steps`` say, was counted."""
     running, hub = await held_batch(tree, steps)
     sets, _ = parts_of(hub)
     held = running.store.kept["bug-sweep"]
@@ -171,8 +155,6 @@ async def test_a_held_hub_task_stays_uncounted_as_its_session_is_told_not_open()
 
 
 def check_state_after_merges(hub: WorkspaceHost) -> None:
-    """Have ``hub`` publish its state as soon as its work lane publishes each merge, as a
-    viewer attaching meanwhile would."""
     lane = work_lane_of(hub)
     assert lane is not None
     publish = lane._publish
@@ -186,7 +168,6 @@ def check_state_after_merges(hub: WorkspaceHost) -> None:
 
 
 def tasks_completed(hub: WorkspaceHost) -> int:
-    """How many of the hub's tasks completed."""
     return sum(task.status == "completed" for task in board_of(hub).tasks)
 
 
@@ -213,8 +194,6 @@ async def test_two_held_hub_tasks_whose_stacked_landing_conflicts_both_count_fai
 
 
 def saved_hub(done: TaskState, *events: Event, waiting: tuple[SavedWaiting, ...] = ()) -> FakeStore:
-    """A store holding the hub's batch session, saved with its task ``done``, the work
-    ``waiting`` for merges to resume, having logged ``events``, in order."""
     store = FakeStore()
     store.saved.append(
         SessionRecord(
@@ -235,8 +214,6 @@ def saved_hub(done: TaskState, *events: Event, waiting: tuple[SavedWaiting, ...]
 
 
 def handing_off(store: FakeStore, hub: WorkspaceHost | None = None) -> Running:
-    """The batch runner, its batch finished with its hub task ``1`` yet to land or fail, its
-    hub ``hub``, by default one whose sessions are kept in ``store``."""
     hub = hub or hub_host(store, LandingTree())[0]
     kept = BatchSummary(
         name="bug-sweep",

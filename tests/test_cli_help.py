@@ -1,5 +1,3 @@
-"""The CLI's help: every command, and each command's options, listed."""
-
 import os
 import re
 import subprocess
@@ -96,12 +94,9 @@ HELP_ENVIRONMENT: dict[str, str | None] = {
     "TTY_COMPATIBLE": None,
     "TTY_INTERACTIVE": None,
 }
-"""The environment every command's help renders in, so rich lays it out the same anywhere."""
 
 
 def list_command_paths(command: object, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
-    """The path of ``command`` and of every command below it, hidden ones included, sorted by
-    name at each level."""
     below = (
         [
             found
@@ -115,7 +110,6 @@ def list_command_paths(command: object, path: tuple[str, ...] = ()) -> list[tupl
 
 
 def render_help(path: tuple[str, ...]) -> str:
-    """The ``--help`` of the command at ``path``, under a header line naming it."""
     result = runner.invoke(app, [*path, "--help"], env=HELP_ENVIRONMENT)
     assert result.exit_code == 0, result.output
     return f"=== {' '.join(('orbit', *path))}\n{result.output}"
@@ -183,13 +177,9 @@ def test_help_shows_config_tables_in_brackets_literally(
 
 
 UNESCAPED_BRACKET = re.compile(r"(?<!\\)\[(?=[a-z\[])")
-"""A ``[`` that rich would read as the start of a style tag: unescaped, before a lowercase letter
-or another ``[``. ``[[skills]]`` escaped is ``[\\[skills]]``, whose first ``[`` comes before a
-backslash."""
 
 
 def find_command(command: object, path: tuple[str, ...]) -> TyperCommand | TyperGroup:
-    """The command at ``path`` below ``command``."""
     if not path:
         assert isinstance(command, TyperCommand | TyperGroup)
         return command
@@ -198,8 +188,6 @@ def find_command(command: object, path: tuple[str, ...]) -> TyperCommand | Typer
 
 
 def list_unescaped_helps(path: tuple[str, ...]) -> list[str]:
-    """The command at ``path`` and each of its parameters, named, whose help leaves a config
-    table's bracket unescaped."""
     command = find_command(typer.main.get_command(app), path)
     helps = [
         ("help", command.help),

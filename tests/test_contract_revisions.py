@@ -1,9 +1,3 @@
-"""A working pair's contract changed across two workspaces one control plane serves: a paired
-coder asks the owning planner for a change, which reaches it in a turn of its own and its owner
-as a notice; the planner's ``revise_contract`` makes the next version, each side told its diff
-once and briefed on it; and the revision reaching ``contract_revisions`` escalates the pair,
-giving both sides' tasks up and stopping their agents."""
-
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -81,14 +75,10 @@ V3: dict[str, Any] = {"text": "GET /items returns a page of 50."}
 V4: dict[str, Any] = {"text": "GET /items returns a page of 20."}
 BOTH = EscalationEnds("given_up", "given_up")
 BRIEF_GRACE = 0.01
-"""How long, in seconds, an agent that works on until it's stopped is given to exit."""
 
 
 @dataclass
 class Stages:
-    """What tells the scripts how far the pair has got: the provider has its task, the
-    contract was revised, and each side has seen the revision."""
-
     started: asyncio.Event = field(default_factory=asyncio.Event)
     revised: asyncio.Event = field(default_factory=asyncio.Event)
     api_seen: asyncio.Event = field(default_factory=asyncio.Event)
@@ -96,15 +86,11 @@ class Stages:
 
 
 async def hold() -> TurnEndReason:
-    """Wait until orbit stops the agent."""
     await asyncio.Event().wait()
     return "completed"
 
 
 def sees_revision(played: Played, stages: Stages, seen: asyncio.Event, call: Call) -> Script:
-    """The rest of a coder's script, once it has its task: once revised, it reports twice and
-    fetches its task again, then works on until stopped."""
-
     async def script(_: Call) -> TurnEndReason:
         calling = recording(played, call)
         await wait_for(stages.revised)
@@ -118,8 +104,6 @@ def sees_revision(played: Played, stages: Stages, seen: asyncio.Event, call: Cal
 
 
 def provides(played: Played, stages: Stages) -> Script:
-    """The provider's coder: it fetches its task, then sees the revision."""
-
     async def script(call: Call) -> TurnEndReason:
         await recording(played, call)("get_task")
         stages.started.set()
@@ -129,9 +113,6 @@ def provides(played: Played, stages: Stages) -> Script:
 
 
 def mails_then_provides(played: Played, stages: Stages) -> Script:
-    """The provider's coder: it fetches its task and mails the other side, then sees the
-    revision."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -143,9 +124,6 @@ def mails_then_provides(played: Played, stages: Stages) -> Script:
 
 
 def asks_for_change(played: Played, stages: Stages) -> Script:
-    """The consumer's coder: once the provider has its task, it asks for a change, then sees
-    the revision."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -158,9 +136,6 @@ def asks_for_change(played: Played, stages: Stages) -> Script:
 
 @dataclass
 class Planner:
-    """The owning planner's revisions: the ``replies`` to them, the ``prompts`` of its turns,
-    the ``launcher`` its turns run through and the ``store`` keeping the one pair."""
-
     replies: list[Reply]
     prompts: list[str]
     launcher: ScriptedLauncher
@@ -170,9 +145,6 @@ class Planner:
 def revises(
     planner: Planner, *contracts: dict[str, Any], then: Callable[[], None] = lambda: None
 ) -> Script:
-    """A ``planner``'s turn revising the one pair's contract to each of ``contracts`` in turn,
-    its prompt and its replies kept, doing ``then`` before it ends."""
-
     async def turn(call: Call) -> TurnEndReason:
         launches = planner.launcher.launches
         [*_, launch] = [each for each in launches if each.agent.role == PLANNER]
@@ -187,12 +159,10 @@ def revises(
 
 
 def logged(store: FakeStore) -> list[Event]:
-    """The events logged in ``store``."""
     return [envelope.payload for envelope in store.logged]
 
 
 def word_request(paired: Pairing) -> str:
-    """What the planner and its owner hear of the consumer's request."""
     pair = paired.pair
     return (
         f"The consumer side (task {pair.consumer.task_id} in workspace 'client') asks to change"
@@ -203,9 +173,6 @@ def word_request(paired: Pairing) -> str:
 
 @dataclass
 class Revising:
-    """A pair whose consumer asked for a change: the pair, both coders' calls, the planner's
-    revisions' replies and its prompts, and both workspaces' stores."""
-
     paired: Pairing
     api_played: Played
     client_played: Played
@@ -220,12 +187,6 @@ async def revising(
     provider: Callable[[Played, Stages], Script] = provides,
     **options: Any,
 ) -> Revising:
-    """``api``'s planner proposing a pair to ``client``, its coder playing ``provider``, the
-    consumer's coder asking for a change once both coders have their tasks, and the planner
-    revising the contract to :data:`V2` in the turn the request starts; then, for each of
-    ``later``, a turn revising it to each contract there, as the user asks; returned once both
-    coders have seen the first revision. The ``options`` go to both
-    sides."""
     stages, store = Stages(), FakePairStore()
     api_store, client_store = FakeStore(), FakeStore()
     api = side("api", store=api_store, **options)
@@ -249,12 +210,10 @@ async def revising(
 
 
 def of_kind[E: Event](store: FakeStore, kind: type[E]) -> list[E]:
-    """The events of ``kind`` logged in ``store``."""
     return [event for event in logged(store) if isinstance(event, kind)]
 
 
 def both(run: Revising) -> tuple[FakeStore, FakeStore]:
-    """The stores of ``run``'s two workspaces."""
     return (run.api_store, run.client_store)
 
 
@@ -314,7 +273,6 @@ async def test_both_workspaces_hear_of_the_revision() -> None:
 
 
 def coder_tasks(paired: Pairing) -> list[tuple[str, str]]:
-    """The status and full reason of each side's task, the provider's first."""
     pair = paired.pair
     sides = ((paired.api, pair.provider), (paired.client, pair.consumer))
     states = [board_of(each.host).get(ref.task_id) for each, ref in sides]
@@ -322,9 +280,6 @@ def coder_tasks(paired: Pairing) -> list[tuple[str, str]]:
 
 
 async def escalating() -> Revising:
-    """A pair revised to :data:`V2` as its consumer asked, then, as the user asks, to
-    :data:`V3`, then twice more, the first escalating it; returned once both sides' tasks are
-    given up."""
     run = await revising((V3, V4, V4), exit_grace=BRIEF_GRACE)
     paired = run.paired
     await say(paired.api_connection, "again", SendMessage(agent=PLANNER, text="Revise it."))
@@ -365,9 +320,6 @@ async def test_an_escalation_stops_both_sides_and_tells_both_workspaces() -> Non
 
 
 def revises_unknown_and_draft(replies: list[Reply], store: FakePairStore) -> Script:
-    """A planner's turn proposing a pair, then revising a pair there's none of, and then the
-    draft it proposed."""
-
     async def turn(call: Call) -> TurnEndReason:
         await proposes([])(call)
         replies.append(await call(REVISE_CONTRACT, pair_id="nope", text="New."))
@@ -414,9 +366,6 @@ async def test_the_other_sides_planner_cant_revise_the_pair() -> None:
 
 
 def claims_done_then_holds(played: Played, asked: asyncio.Event) -> Script:
-    """A coder that claims its work done once the other side has its task, then works on
-    until stopped."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -428,9 +377,6 @@ def claims_done_then_holds(played: Played, asked: asyncio.Event) -> Script:
 
 
 def asks_then_holds(played: Played, asked: asyncio.Event, steps: Steps) -> Script:
-    """A coder that asks for a change once the other side's verification has started, then
-    works on until stopped."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -486,14 +432,11 @@ async def test_a_side_orbit_is_verifying_as_the_pair_escalates_finishes_its_veri
 
 
 def _open(steps: Steps) -> None:
-    """Let ``steps``' held run go on."""
     assert steps.gate is not None
     steps.gate.set()
 
 
 def renews_while_unreadable(played: Played, store: FakePairStore) -> Script:
-    """A coder that reports progress while its pair can't be read, then gives up."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")
@@ -537,8 +480,6 @@ async def test_revising_where_no_control_plane_keeps_pairs_is_refused() -> None:
 def writing_contracts(
     store: FakeStore, failure: ContractFilesFailed | None = None
 ) -> tuple[Side, list[Contract]]:
-    """The workspace ``api``, in ``store``, its runs' mounts writing contracts' files into the
-    list returned, or raising ``failure``, if given."""
     written: list[Contract] = []
 
     async def write(contract: Contract) -> str:
@@ -581,8 +522,6 @@ async def test_contract_files_that_cant_be_written_are_reported() -> None:
 
 
 def asks_for_nothing(played: Played) -> Script:
-    """A coder that asks for a change without saying what, then gives up."""
-
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
         await calling("get_task")

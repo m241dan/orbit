@@ -1,9 +1,3 @@
-"""Starting a batch on a control plane: it's checked and kept in the store, told to every
-connection and listed in the Catalog, each repository queued but for one another unfinished batch
-has, or the batch of its name updated; a local orbit refuses it, as does a spec that breaks the
-rules, and a store that can't list them refuses it as internal while greetings go on without
-them."""
-
 import asyncio
 
 from orbit.agent.application.batches import Batches
@@ -28,17 +22,13 @@ from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
 
 QUEUED = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
-"""The batch :func:`spec` starts, as it's kept."""
 
 
 def serving(store: FakeBatchStore) -> ControlPlane:
-    """A control plane serving the workspace ``a`` from a fake source, keeping batches in
-    ``store``."""
     return ControlPlane([workspace("a")], workspaces=FakeSource(), parts=PlaneParts(batches=store))
 
 
 async def greeted_batches(plane: ControlPlane) -> tuple[BatchSummary, ...]:
-    """The batches the Catalog lists that greets a new connection to ``plane``."""
     connection = plane.connect()
     await say(connection, "hello", HELLO)
     catalog = payloads(taken(connection))[-1]
@@ -267,7 +257,6 @@ async def test_a_change_after_a_greeting_with_its_batches_is_told_alone() -> Non
 
 
 def types(told: list[Event]) -> list[str]:
-    """The type of each event ``told``, in order."""
     return [event.type for event in told]
 
 

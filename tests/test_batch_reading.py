@@ -1,6 +1,3 @@
-"""Reading a batch file and its repository list once for the CLI and any client: the list anchored
-at the batch file's directory, its entries at the list's, and why either can't be read."""
-
 from collections.abc import Callable
 
 from orbit.protocol.batches import BatchFileError, BatchSpec, read_batch
@@ -18,8 +15,6 @@ done = "Mapped."
 
 
 def read_from(files: dict[str, str | bytes]) -> Callable[[str], str]:
-    """A reader of ``files``' texts by path, failing as reading a file would."""
-
     def read_text(path: str) -> str:
         if path not in files:
             raise FileNotFoundError(2, "No such file or directory", path)

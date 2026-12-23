@@ -1,8 +1,3 @@
-"""What ``orbit init --update`` adds to a project file from the reference config: the keys a
-table it has doesn't mention, after the table's last line, and the tables it lacks, at the end
-under a dated line, never changing, moving or removing a line it had; and the lines ``orbit init
---roles`` adds, pointing each built-in role at its copy of its instructions."""
-
 import tomllib
 from datetime import date
 
@@ -67,7 +62,6 @@ MERGE_ADDED = Additions(keys={"[roles.coder]": ("merge",)})
 
 
 def updated(text: str, reference: str = REFERENCE) -> ConfigUpdate:
-    """``text`` updated from ``reference`` on :data:`TODAY`."""
     return update_text(text, reference, TODAY)
 
 
@@ -226,8 +220,6 @@ LATER_ADDED = Additions(tables=("runtime", "[triggers.each]", "[models.local]"))
 
 
 def later_updated(text: str) -> ConfigUpdate:
-    """``text`` updated on :data:`TODAY` from :data:`LATER_REFERENCE`, whose settings from the
-    line commenting out :data:`LATER` on are a later version's."""
     return update_text(text, LATER_REFERENCE, TODAY, later_heading=LATER)
 
 
@@ -318,7 +310,6 @@ SET_TABLES = "[roles.coder]\nmodel = 'opus'\n\n[roles.reviewer]\nmerge = false\n
 
 
 def with_instructions(text: str) -> InstructionsUpdate:
-    """``text`` with the lines ``orbit init --roles`` adds for :data:`ROLES` on :data:`TODAY`."""
     return add_instructions(text, ROLES_REFERENCE, ROLES, TODAY)
 
 
@@ -460,7 +451,6 @@ def test_without_the_heading_keys_go_after_the_lines_below_the_table() -> None:
 
 
 def _following_the_advice(text: str, header: str | None) -> dict[str, object]:
-    """``text`` read as TOML with :data:`CODER_LINE` uncommented, and ``header`` with it."""
     if header is not None:
         text = text.replace(f"# {header}\n", f"{header}\n")
     return tomllib.loads(text.replace(CODER_LINE, CODER_LINE.removeprefix("# ")))

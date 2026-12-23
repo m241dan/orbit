@@ -1,7 +1,3 @@
-"""``orbit certs list``: each certificate in ``certs`` in the config directory, with when it
-expires, the days left and its fingerprint, marking the client certificates ``[server]
-revoked`` lists."""
-
 import re
 import socket
 from pathlib import Path
@@ -35,7 +31,6 @@ def _fingerprint(path: Path) -> str:
 
 
 def _cells(result: Result) -> list[list[str]]:
-    """The columns of each line ``result`` printed, which two or more spaces part."""
     return [re.split(" {2,}", line) for line in result.stdout.splitlines()]
 
 
@@ -46,8 +41,6 @@ def _revoke(config_dir: Path, *fingerprints: str) -> None:
 
 @pytest.fixture
 def certs(config_dir: Path) -> CertsDir:
-    """The CA and server certificate ``orbit certs init`` made in ``config_dir``, and the client
-    certificate ``orbit certs client laptop`` made."""
     for args in (("init", "box"), ("client", "laptop")):
         result = _certs(config_dir, *args)
         assert result.exit_code == 0, result.output

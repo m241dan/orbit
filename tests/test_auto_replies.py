@@ -1,7 +1,3 @@
-"""At the auto depth, drafts the planner proposes as it hears the replies to its consultations
-are accepted and run, as a message turn's are, in a whole session; at another depth they stay
-drafts."""
-
 from collections.abc import Callable
 
 from orbit.protocol import (
@@ -36,7 +32,6 @@ CONSULTING = {
     PLANNER: ROLES[PLANNER].model_copy(update={"consults": (EXPERIMENTER,)}),
     EXPERIMENTER: EXPERIMENTER_ROLE,
 }
-"""The built-in roles, with a planner consulting an experimenter in its own lane."""
 
 
 async def consults(call: Call) -> TurnEndReason:
@@ -45,7 +40,6 @@ async def consults(call: Call) -> TurnEndReason:
 
 
 def planner_finished(count: int) -> Callable[[Event], bool]:
-    """Stops at the planner's ``count``-th TurnFinished."""
     seen: list[Event] = []
 
     def done(event: Event) -> bool:

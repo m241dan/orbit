@@ -57,18 +57,14 @@ from tests.agent_fakes import CLAUDE_MODELS, KIRO_MODELS, LIMITED_RUNTIME
 BUILT_IN_ROLES = read_built_in_roles()
 
 MODELS = {CLAUDE: CLAUDE_MODELS, KIRO: KIRO_MODELS}
-"""The models each runtime takes without a user config."""
 
 SKILLS = read_skill_library(str(Path(__file__).parent))
-"""The skills in effect in a workspace without skills of its own: the package's."""
 
 BUILT_IN_TRIGGERS = read_built_in_triggers()
-"""The triggers shipped with orbit, their prompts their templates' text."""
 
 DEFAULTS = OrbitConfig(
     roles=BUILT_IN_ROLES, triggers=BUILT_IN_TRIGGERS, models=MODELS, skill_library=SKILLS
 )
-"""The configuration in effect without a project file or a user config."""
 
 SHIPPED_SKILLS = {
     "code-style",
@@ -92,13 +88,11 @@ SHIPPED_SKILLS = {
     "review-knowledge",
     "overview",
 }
-"""The skills orbit ships."""
 
 CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
 )
-"""What says which models Claude Code takes, as orbit ships its aliases."""
 
 
 def write(root: Path, text: str) -> Path:
@@ -150,8 +144,6 @@ OUTSIDE = "skills.1.paths: paths are relative to the project root and stay insid
 
 
 def write_skills(root: Path, *entries: tuple[list[str], list[str]]) -> Path:
-    """The project file in ``root`` with a ``[[skills]]`` entry of each of ``entries``, its
-    paths and skills, with ``src`` a folder and ``noxfile.py`` a file in the project."""
     (root / "src").mkdir()
     (root / "noxfile.py").write_text("")
     tables = (
@@ -162,8 +154,6 @@ def write_skills(root: Path, *entries: tuple[list[str], list[str]]) -> Path:
 
 
 def mapping_refused(root: Path, path: Path, problem: str) -> None:
-    """Assert reading the configuration in ``root`` raises ``problem``, naming the project file
-    at ``path``."""
     with pytest.raises(ConfigError, match=f"^{re.escape(f'{path}: {problem}')}$"):
         read_config(str(root), root / "config")
 
@@ -200,7 +190,6 @@ def test_a_later_path_holding_a_nul_byte_names_its_entry(tmp_path: Path) -> None
 
 
 def project_linking_out(tmp_path: Path) -> Path:
-    """A project in ``tmp_path`` whose ``out`` links to a folder outside it, holding ``sub``."""
     root = tmp_path / "project"
     outside = tmp_path / "elsewhere"
     (outside / "sub").mkdir(parents=True)
@@ -513,7 +502,6 @@ PROOF_CHECKS = (
     "the habitat's proof runs the setup and the task checks now; delete this trigger from your"
     " config.toml."
 )
-"""What replaced the tables orbit no longer takes, as their removal says."""
 
 REMOVED_TABLES = {
     "roles.configurator": ('[roles.configurator]\nmodel = "sonnet"\n', PLANNER_SETS_UP),
@@ -528,8 +516,6 @@ REMOVED_TABLES = {
     "triggers.startup-check": ("[triggers.startup-check]\nenabled = false\n", PROOF_CHECKS),
     "triggers.startup-fix": ("[triggers.startup-fix]\ndraft = false\n", PROOF_CHECKS),
 }
-"""Each table orbit no longer takes, by the key it's named by, as a config file sets it, with
-what replaced it."""
 
 
 @pytest.mark.parametrize("key", list(REMOVED_TABLES))
@@ -558,7 +544,6 @@ TASK_CHECKS_RUN = (
     "every task runs the task checks, and the habitat's proof runs them when the habitat is"
     " built; delete this trigger from your config.toml."
 )
-"""What a trigger naming the task checks as its ``checks`` is told, as its removal says."""
 
 REMOVED_VALUES = [
     (
@@ -574,7 +559,6 @@ REMOVED_VALUES = [
         f'triggers.at-open.checks = "gate" was removed: {TASK_CHECKS_RUN}',
     ),
 ]
-"""A config file's trigger setting each value orbit no longer takes, and what it's told."""
 
 
 @pytest.mark.parametrize(("text", "message"), REMOVED_VALUES)
@@ -708,12 +692,9 @@ workspace = "snapshot"
 merge = false
 verify = false
 """
-"""A personal role whose instructions are in a file under the config directory."""
 
 
 def write_helper(config_dir: Path, text: str = HELPER) -> Path:
-    """The user config in ``config_dir`` defining the personal role ``helper`` as ``text``
-    says, with its instructions file."""
     path = write_user_config(config_dir, text)
     (config_dir / "roles").mkdir()
     (config_dir / "roles" / "helper.md").write_text("You help.\n", encoding="utf-8")
@@ -805,11 +786,9 @@ UNKNOWN_FOR_CODER = (
     "roles.coder.skills names pyton, which isn't a skill; the skills are"
     f" {', '.join(sorted(SHIPPED_SKILLS))}."
 )
-"""Why the coder naming the skill ``pyton`` is refused, listing orbit's skills."""
 
 
 def house_rules(root: Path) -> None:
-    """The project's own skill ``house-rules`` in the workspace at ``root``."""
     folder = root / ".orbit" / "skills" / "house-rules"
     folder.mkdir(parents=True)
     rules = "---\nname: house-rules\ndescription: Our rules.\n---\n\n# Rules\n"
@@ -1214,7 +1193,6 @@ ORBITS_OWN_STEPS = [
 ]
 
 WEB_PATHS = ("web/**", "schema/**")
-"""The paths a task must change for orbit's web steps to verify it."""
 
 
 ORBITS_BENCHMARKS = (
@@ -1254,12 +1232,8 @@ PYTHON_PATHS = (
     "web/package-lock.json",
     "web/src/link/**",
 )
-"""The paths a task must change for orbit's unit tests to verify it: every path but the
-web app's own, less what Python's tests read of it, the web app's docs and the log."""
 
 WEB_READ_PATHS = ("web/**", "docs/web/**", "docs/log.md")
-"""The paths a task must change for the two test files that read the web app's sources and
-every doc's links to verify it."""
 
 
 def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
@@ -1409,7 +1383,6 @@ def test_orbits_habitat_is_its_toolchain_stage(config_dir: Path) -> None:
 
 
 ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit")
-"""The skills orbit's own code is mapped to, its own two after the shipped ones."""
 
 
 def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -> None:

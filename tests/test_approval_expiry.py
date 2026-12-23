@@ -1,6 +1,3 @@
-"""When a request held for approval expires: an hour after the later of its hold and the last
-frontend leaving, and never while a frontend is connected."""
-
 from datetime import timedelta
 
 from orbit.agent.domain.approvals import expires_at

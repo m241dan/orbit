@@ -1,7 +1,3 @@
-"""``orbit overview`` started from the command line: handing the overview to the orbit serve
-running for its workspace, else running orbit here in a new session named overview, refused
-outside git, and exiting with the status its ending gives."""
-
 import logging
 import os
 import shutil
@@ -52,8 +48,6 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """The workspace ``orbit overview`` runs in, the current directory, a git repository that
-    tracks a docs bundle."""
     path = init_repo(tmp_path / "project")
     (path / "docs").mkdir()
     (path / "docs" / "index.md").write_text("# Project\n")
@@ -64,17 +58,12 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
 
 @pytest.fixture
 def bundleless(project: Path) -> Path:
-    """The workspace ``orbit overview`` runs in, without a docs bundle."""
     git(project, "rm", "-q", "-f", "docs/index.md")
     return project
 
 
 @dataclass
 class Joined:
-    """The orbit serve found running: whether it takes the token (``None`` turns it away), and
-    the connections ``orbit overview`` made to it, each a fake answering as ``connection``
-    does."""
-
     connection: FakeConnection
     answer: bool | None = True
     urls: list[str] = field(default_factory=list)
@@ -92,14 +81,11 @@ class Joined:
 
 
 def no_backend(*args: Any, **kwargs: Any) -> _InProcess:
-    """Fails the test: a backend was built here."""
     raise AssertionError("orbit overview ran a backend in-process")
 
 
 @pytest.fixture
 def joined(monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, token_file: Path) -> Joined:
-    """An orbit serve running for this account, serving the project, whose writer's work lands;
-    building a backend here fails the test."""
     run = answering(changed("running"), merged(), changed("completed"))
     fired = answering(changed("pending"))
     connection = FakeConnection(
@@ -167,22 +153,17 @@ def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
 
 @dataclass
 class Started:
-    """The backends ``orbit overview`` ran here: the flags each was asked for, whether it was to
-    pick a session, and the hosts built."""
-
     flags: list[Backend] = field(default_factory=list)
     picks: list[bool] = field(default_factory=list)
     hosts: list[WorkspaceHost] = field(default_factory=list)
 
 
 UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
-"""The loggers uvicorn configures as the MCP host's server starts."""
 
 
 def keep_uvicorn_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Put uvicorn's loggers back as they were after the test: the MCP host's server, started
-    under the CLI runner, points them at the runner's stderr, closed once the command ends, which
-    a later test's server would log to."""
+    """Put uvicorn's loggers back after the test: the MCP host's server points them at the CLI
+    runner's stderr, which closes once the command ends."""
     for name in UVICORN_LOGGERS:
         logger = logging.getLogger(name)
         monkeypatch.setattr(logger, "handlers", list(logger.handlers))
@@ -192,8 +173,6 @@ def keep_uvicorn_logging(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def started(monkeypatch: pytest.MonkeyPatch) -> Started:
-    """The backends ``orbit overview`` runs here, noted as they're built, uvicorn's loggers put
-    back after."""
     keep_uvicorn_logging(monkeypatch)
     seen = Started()
 
@@ -259,8 +238,6 @@ def test_convert_docs_with_no_bundle_is_a_usage_error() -> None:
 
 @dataclass
 class Asked:
-    """The runs ``orbit overview`` wrote the overview with, each ending in ``outcome``."""
-
     outcome: Outcome = field(default_factory=lambda: Written())
     runs: list[OverviewRun] = field(default_factory=list)
 
@@ -271,7 +248,6 @@ class Asked:
 
 @pytest.fixture
 def asked(monkeypatch: pytest.MonkeyPatch, started: Started) -> Asked:
-    """The runs ``orbit overview`` writes the overview with here, each written in place."""
     seen = Asked()
     monkeypatch.setattr("orbit.cli.overview.write_overview", seen.write_overview)
     return seen

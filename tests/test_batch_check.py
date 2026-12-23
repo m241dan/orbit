@@ -1,5 +1,3 @@
-"""The rules about a batch that need facts about the paths it names."""
-
 import pytest
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, list_named_paths

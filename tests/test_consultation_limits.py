@@ -1,7 +1,3 @@
-"""A role consulting past its hourly limit: the consultation is held and every frontend asked;
-allowed, it runs; allowed for the hour, the role consults freely meanwhile; denied, or expired
-after an hour with no frontend connected, the asker hears it was interrupted."""
-
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta
@@ -71,13 +67,11 @@ EXPERIMENTER_ROLE = ROLES[PLANNER].model_copy(
 )
 CONSULTING_PLANNER = ROLES[PLANNER].model_copy(update={"consults": (EXPERIMENTER,)})
 CONSULTING = {**ROLES, PLANNER: CONSULTING_PLANNER, EXPERIMENTER: EXPERIMENTER_ROLE}
-"""The built-in roles, with a planner consulting an experimenter in its own lane."""
 
 ASKED = "Asked the experimenter (consultation {}); its reply will arrive as a message."
 
 
 def limited(limit: int) -> dict[str, Role]:
-    """The roles of a planner that may consult the experimenter ``limit`` times an hour."""
     planner = CONSULTING_PLANNER.model_copy(update={"consult_limit_per_hour": limit})
     return {**CONSULTING, PLANNER: planner}
 
@@ -96,9 +90,6 @@ def held(number: int) -> Reply:
 
 
 def consulting(heard: list[Reply], gate: asyncio.Event, *after: str) -> Script:
-    """A turn consulting with "Check X" and "Check Y", then, once ``gate`` is set, with each of
-    ``after``, noting what it hears in ``heard``."""
-
     async def turn(call: Call) -> TurnEndReason:
         for message in ("Check X", "Check Y", *after):
             if message in after:
@@ -110,15 +101,12 @@ def consulting(heard: list[Reply], gate: asyncio.Event, *after: str) -> Script:
 
 
 def answering(number: int) -> Callable[[Event], bool]:
-    """Stops at consultation ``number``'s ConsultationAnswered."""
     return lambda e: isinstance(e, ConsultationAnswered) and e.consultation == number
 
 
 async def holding(
     *after: str, roles: dict[str, Role] = LIMITED
 ) -> tuple[WorkspaceHost, ScriptedLauncher, list[Reply], asyncio.Event]:
-    """A session whose planner consulted twice, the second past its limit, so it's held; its
-    turn consults with each of ``after`` once the gate returned is set."""
     heard: list[Reply] = []
     gate = asyncio.Event()
     session, _, launcher = session_for(roles=roles)
@@ -155,8 +143,6 @@ async def test_a_limit_of_0_holds_none() -> None:
 
 
 async def decided(decision: ApprovalDecision, *after: str) -> tuple[list[Event], list[Reply]]:
-    """The events from the user's ``decision`` on the held consultation 2 up to its answer,
-    and what the planner heard, consulting with ``after`` once it's decided."""
     session, _, heard, gate = await holding(*after)
     await send(session, DecideApproval(consultation=2, decision=decision))
     events = await events_until(session, answering(2))
@@ -306,9 +292,6 @@ async def test_one_held_as_storage_halts_expires_only_once_the_halt_lifts() -> N
 
 
 def asking(heard: list[Reply], consultant: str, *messages: str) -> Script:
-    """A turn consulting ``consultant`` with each of ``messages``, noting what it hears in
-    ``heard``."""
-
     async def turn(call: Call) -> TurnEndReason:
         for message in messages:
             heard.append(await call("consult", role=consultant, message=message))
@@ -323,22 +306,17 @@ MUTUAL = {
         update={"consults": (PLANNER,), "consult_limit_per_hour": 1}
     ),
 }
-"""A planner and an experimenter each consulting the other, once an hour."""
 
 
 def of_kind(events: list[Event], kind: type[ApprovalDecided]) -> list[ApprovalDecided]:
-    """The ``events`` of type ``kind``."""
     return [e for e in events if isinstance(e, kind)]
 
 
 def by(asker: str, asked: list[ApprovalRequested]) -> list[int]:
-    """The consultations in ``asked`` from the role ``asker``."""
     return [request.consultation for request in asked if request.asker == asker]
 
 
 async def holding_from_both() -> tuple[WorkspaceHost, list[ApprovalRequested]]:
-    """A session holding two consultations from the planner and one from the experimenter,
-    and what the user was asked about them."""
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=MUTUAL)
     launcher.planner_turns = [
@@ -384,15 +362,12 @@ async def test_allowing_once_leaves_the_askers_other_held_consultations_held() -
 
 
 def holding_host(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store``, as ``session-1`` and so on, whose planner may consult the
-    experimenter once an hour."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
     return build_host(roles=LIMITED, parts=parts)
 
 
 def second_turn_ends() -> Callable[[Event], bool]:
-    """Stops at the planner's second TurnFinished."""
     ended: list[Event] = []
 
     def done(event: Event) -> bool:
@@ -404,7 +379,6 @@ def second_turn_ends() -> Callable[[Event], bool]:
 
 
 async def holding_in(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store`` whose planner's consultation 2 is held, its turns over."""
     session, launcher = holding_host(store)
     launcher.planner_turns = [consulting([], asyncio.Event()), chats, chats, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
@@ -414,7 +388,6 @@ async def holding_in(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]
 
 
 def last_of(store: FakeStore, session_id: str) -> SessionRecord:
-    """The record of ``session_id`` last saved in ``store``."""
     return [record for record in store.saved if record.id == session_id][-1]
 
 
@@ -452,13 +425,10 @@ async def test_one_held_as_storage_halts_stays_held_to_decide_once_resumed() -> 
 
 
 def expiry_armed(session: WorkspaceHost) -> bool:
-    """Whether the session times its consultations held for approval to expire."""
     return session._seats._consultations.approvals._timer is not None
 
 
 async def halted_holding(store: FakeStore) -> WorkspaceHost:
-    """A session saved in ``store`` holding consultation 2, its storage halted, no frontend
-    connected."""
     session, _ = await holding_in(store)
     halt = halt_of(session)
     halt.fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
@@ -488,7 +458,6 @@ async def test_resuming_storage_as_the_session_closes_leaves_expiry_paused() -> 
 
 
 async def reopened(why: str, launcher: ScriptedLauncher) -> None:
-    """Checks the planner is told its consultation 2 was interrupted for ``why``."""
     told = f"The experimenter's consultation 'Check Y' was interrupted: {why}."
     await eventually(lambda: any(told in launch.prompt for launch in launcher.launches))
 
@@ -536,8 +505,6 @@ async def test_a_switch_that_fails_asks_about_the_one_held_again() -> None:
 
 
 async def cancelled_opening(session: WorkspaceHost, store: FakeStore) -> None:
-    """Cancel the session's switch to "other" as it takes that session's lock, checking the
-    switch is cancelled."""
     claiming = asyncio.Event()
 
     async def hang() -> None:

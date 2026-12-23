@@ -1,6 +1,3 @@
-"""``orbit certs client --bundle``: a client's certificate, its key and the CA in an owner-only
-tar, with the ``[remotes.<name>]`` lines that connect with them once unpacked on the client."""
-
 import stat
 import tarfile
 import tomllib
@@ -24,7 +21,6 @@ def _mode(path: Path) -> int:
 
 
 def _members(bundle: Path) -> dict[str, tuple[int, bytes]]:
-    """Each file in the tar ``bundle`` by name, in order: its mode and what's in it."""
     members: dict[str, tuple[int, bytes]] = {}
     with tarfile.open(bundle) as archive:
         for member in archive.getmembers():
@@ -35,14 +31,12 @@ def _members(bundle: Path) -> dict[str, tuple[int, bytes]]:
 
 
 def _remote(bundle: Path) -> dict[str, str]:
-    """The settings of the remote the ``remote.toml`` in ``bundle`` names."""
     [(_, remote)] = tomllib.loads(_members(bundle)["remote.toml"][1].decode())["remotes"].items()
     return dict(remote)
 
 
 @pytest.fixture
 def certs(config_dir: Path) -> CertsDir:
-    """The files of the CA and server certificate ``orbit certs init`` made in ``config_dir``."""
     result = _certs(config_dir, "init", "box")
     assert result.exit_code == 0, result.output
     return CertsDir(config_dir)
@@ -50,7 +44,6 @@ def certs(config_dir: Path) -> CertsDir:
 
 @pytest.fixture
 def bundle(tmp_path: Path) -> Path:
-    """Where the bundle goes."""
     return tmp_path / "laptop.tar"
 
 

@@ -23,20 +23,16 @@ WORDING_CONTRACT = "Shared wording imports no orbit package"
 
 
 def _contract(name: str) -> dict[str, Any]:
-    """The import-linter contract called ``name`` in pyproject.toml."""
     config = tomllib.loads(PYPROJECT.read_text())
     contracts: list[dict[str, Any]] = config["tool"]["importlinter"]["contracts"]
     return next(contract for contract in contracts if contract["name"] == name)
 
 
 def _forbids(patterns: list[str], module: str) -> bool:
-    """Whether one of import-linter's ``patterns`` names ``module``: ``*`` stands for one part
-    of a module's name and ``**`` for one or more."""
     return any(re.fullmatch(_pattern_regex(pattern), module) for pattern in patterns)
 
 
 def _pattern_regex(pattern: str) -> str:
-    """A regular expression for the module names that the import-linter ``pattern`` names."""
     parts = (
         {"*": r"[^.]+", "**": r"[^.]+(\.[^.]+)*"}.get(part, re.escape(part))
         for part in pattern.split(".")
@@ -53,7 +49,6 @@ def test_contract_patterns_name_modules_as_import_linter_does() -> None:
 
 
 def _imported(node: ast.AST) -> list[str]:
-    """What ``node`` imports, as dotted names, if it's an import."""
     if isinstance(node, ast.ImportFrom):
         return [f"{node.module}.{alias.name}" for alias in node.names]
     if isinstance(node, ast.Import):
@@ -62,7 +57,6 @@ def _imported(node: ast.AST) -> list[str]:
 
 
 def _test_module_imports(source: str) -> list[str]:
-    """What the Python ``source`` imports from test modules, as dotted names."""
     imported = [name for node in ast.walk(ast.parse(source)) for name in _imported(node)]
     return [name for name in imported if name.startswith("tests.test_")]
 
@@ -95,7 +89,6 @@ BACKEND_DOOR = "orbit.agent.api"
 
 
 def _backend_door_imports(source: str) -> list[str]:
-    """What the Python ``source`` imports through the CLI's door into the backend."""
     imported = [name for node in ast.walk(ast.parse(source)) for name in _imported(node)]
     return [
         name for name in imported if name == BACKEND_DOOR or name.startswith(f"{BACKEND_DOOR}.")
@@ -130,13 +123,9 @@ def test_imports_of_the_backend_door_are_found_however_they_are_written() -> Non
 
 
 FIXED_WAITS = ("pause_for", "block_for")
-"""The helpers of ``tests/waiting.py`` a test sleeps through for a set while, saying why in
-their ``why``."""
 
 
 def _sleep_seconds(call: ast.Call) -> object:
-    """What ``call`` passes ``asyncio.sleep`` or ``time.sleep`` as its seconds, if it calls one
-    of them with a literal."""
     match call:
         case ast.Call(
             func=ast.Attribute(value=ast.Name(id="asyncio" | "time"), attr="sleep"),
@@ -147,12 +136,10 @@ def _sleep_seconds(call: ast.Call) -> object:
 
 
 def _is_positive_number(value: object) -> bool:
-    """Whether ``value`` is a number, but not a bool, above zero."""
     return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
 
 
 def _called_name(call: ast.Call) -> str | None:
-    """The bare name ``call`` calls, if it calls one."""
     match call.func:
         case ast.Name(id=name):
             return name
@@ -160,7 +147,6 @@ def _called_name(call: ast.Call) -> str | None:
 
 
 def _has_reason(call: ast.Call) -> bool:
-    """Whether ``call`` passes its ``why`` a non-empty string literal."""
     return any(
         keyword.arg == "why"
         and isinstance(keyword.value, ast.Constant)
@@ -171,16 +157,12 @@ def _has_reason(call: ast.Call) -> bool:
 
 
 def _is_unexplained_fixed_sleep(call: ast.Call) -> bool:
-    """Whether ``call`` sleeps for a literal positive while without a helper that says why, or
-    calls such a helper without a reason."""
     if _called_name(call) in FIXED_WAITS:
         return not _has_reason(call)
     return _is_positive_number(_sleep_seconds(call))
 
 
 def _unexplained_fixed_sleeps(source: str) -> list[int]:
-    """The lines of the Python ``source`` that sleep for a positive number of seconds written
-    out as a literal, or through ``pause_for`` or ``block_for`` without a literal reason."""
     calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
     return sorted(call.lineno for call in calls if _is_unexplained_fixed_sleep(call))
 
@@ -223,16 +205,11 @@ def test_fixed_sleeps_are_found_however_they_are_written() -> None:
 
 WEB = TESTS.parent / "web"
 WEB_SOURCES = ("src", "bench")
-"""The web app's directories whose functions are held to verb names; its browser tests'
-helpers, in ``e2e/`` and ``e2e-stack/``, stay out."""
 WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
 WEB_OUTPUT = frozenset(
     {"node_modules", "coverage", "dist", ".e2e-dist", "test-results", "playwright-report"}
 )
-"""The web app's directories of packages, builds and reports, which no one writes by hand."""
 WEB_NAMES_KEPT: Mapping[str, str] = {}
-"""The web functions whose noun or past-tense names stay, each keyed by its file, relative to
-the web app, and name, as ``src/protocol/payload.ts:payloadOf``, with why the name stays."""
 NOUN_NAME = re.compile(
     r"(?:\bfunction\s+|\bconst\s+)(\w+(?:Of|After|Started|Finished|Exited))"
     r"(?:\s*[<(]|\s*=\s*(?:async\s*)?[(<])"
@@ -240,9 +217,6 @@ NOUN_NAME = re.compile(
 
 
 def _noun_name_keys(source: str, path: str) -> list[tuple[int, str]]:
-    """The lines and keys, as ``path:name``, of the functions the TypeScript or JavaScript
-    ``source`` at ``path``, relative to the web app, declares named as a noun (``…Of``) or an
-    event in the past tense (``…After``, ``…Started``)."""
     return [
         (number, f"{path}:{match[1]}")
         for number, line in enumerate(source.splitlines(), start=1)
@@ -251,14 +225,10 @@ def _noun_name_keys(source: str, path: str) -> list[tuple[int, str]]:
 
 
 def _unexplained_noun_names(source: str, path: str, kept: Collection[str]) -> list[int]:
-    """The lines of the web ``source`` at ``path`` that declare a function named as a noun or a
-    past event whose key the ``kept`` names don't list."""
     return [number for number, key in _noun_name_keys(source, path) if key not in kept]
 
 
 def _web_files(directory: Path) -> Iterator[Path]:
-    """The files under ``directory``, at any depth, outside the web app's output directories,
-    which are never entered."""
     for entry in directory.iterdir():
         if entry.is_dir() and not entry.is_symlink():
             yield from () if entry.name in WEB_OUTPUT else _web_files(entry)
@@ -267,7 +237,6 @@ def _web_files(directory: Path) -> Iterator[Path]:
 
 
 def _web_sources(root: Path = WEB) -> list[Path]:
-    """The source files of the web app at ``root`` whose functions are held to verb names."""
     return sorted(
         path
         for directory in WEB_SOURCES
@@ -286,8 +255,6 @@ def test_web_sources_skip_output_and_symlinked_directories(tmp_path: Path) -> No
 
 
 def _web_noun_name_keys() -> list[tuple[int, str]]:
-    """The lines and keys of the functions under the web app's checked directories named as a
-    noun or a past event."""
     return [
         found
         for path in _web_sources()
@@ -346,12 +313,10 @@ PYTHON_DIRECTIVES = (
     "pyright:",
     "isort:",
 )
-"""How a Python comment a tool reads begins, after its ``#``."""
 PYTHON_ENCODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
 
 
 def _is_python_directive(comment: tokenize.TokenInfo) -> bool:
-    """Whether ``comment`` is a shebang, an encoding line or a directive a tool reads."""
     line = comment.start[0]
     return (
         (line == 1 and comment.string.startswith("#!"))
@@ -361,7 +326,6 @@ def _is_python_directive(comment: tokenize.TokenInfo) -> bool:
 
 
 def _python_comments(source: str) -> list[int]:
-    """The lines of the Python ``source`` that carry a comment other than a tool's directive."""
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
     return [
         token.start[0]
@@ -371,7 +335,6 @@ def _python_comments(source: str) -> list[int]:
 
 
 def _python_sources() -> list[Path]:
-    """The Python files held to carry no comments."""
     return sorted(path for directory in PYTHON_SOURCES for path in (ROOT / directory).rglob("*.py"))
 
 
@@ -416,10 +379,8 @@ WEB_DIRECTIVES = (
     "v8 ignore",
     "c8 ignore",
 )
-"""How a web comment a tool reads begins, after its ``//`` or ``/*``."""
 TRIPLE_SLASH_REFERENCE = "/ <reference "
 JSX_SUFFIXES = frozenset({".tsx", ".jsx"})
-"""The suffixes of the web sources whose expressions may hold JSX."""
 SCRIPT_TOKEN = re.compile(
     r"""(?P<block>/\*.*?(?:\*/|\Z))
     |(?P<line>//[^\n]*)
@@ -435,24 +396,13 @@ SCRIPT_TOKEN = re.compile(
     |(?P<other>.)""",
     re.DOTALL | re.VERBOSE,
 )
-"""The tokens of TypeScript and JavaScript the comment scanner tells apart."""
 TEMPLATE_PART = re.compile(r"(?:\\.|[^`\\$]|\$(?!\{))*(?:`|\$\{|\Z)", re.DOTALL)
-"""A template literal's text up to its closing backtick or its next ``${``."""
 JSX_TEXT = re.compile(r"[^<{]*")
-"""A JSX element's text up to its next tag or ``{``."""
 JSX_TAG_START = re.compile(r"[A-Za-z_$>]")
-"""What follows the ``<`` of a JSX tag: its name, or the ``>`` of a fragment."""
 GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*(?:,|extends\b)")
-"""What follows the ``<`` of a generic's type parameters rather than a JSX tag: a name and
-then a ``,`` or an ``extends``."""
 ARROW_GENERIC_START = re.compile(r"[A-Za-z_$][\w$]*\s*>\s*(?=\()")
-"""What follows the ``<`` of a generic's type parameters or of a JSX tag whose text opens with
-a ``(``: a name and a ``>``, up to the ``(``."""
 ARROW_PARAMETERS_END = re.compile(r"\s*(?:=>|:)")
-"""What follows the ``)`` of an arrow function's parameters: its ``=>`` or its return type's
-``:``."""
 PAREN_STEPS = {"(": 1, ")": -1}
-"""How each parenthesis changes the depth of the parentheses open."""
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
 WORDS_BEFORE_EXPRESSION = frozenset(
     {
@@ -472,12 +422,10 @@ WORDS_BEFORE_EXPRESSION = frozenset(
         "do",
     }
 )
-"""The keywords after which a ``/`` opens a regular expression rather than divides."""
 STYLE_TOKEN = re.compile(
     r"""(?P<block>/\*.*?(?:\*/|\Z))|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|[^/'"]+|.""",
     re.DOTALL,
 )
-"""The tokens of CSS the comment scanner tells apart: comments, strings and the rest."""
 
 type ScriptDialect = Literal["script", "jsx"]
 type FrameKind = Literal["template", "children", "opening", "closing", "element"]
@@ -485,28 +433,18 @@ type FrameKind = Literal["template", "children", "opening", "closing", "element"
 
 @dataclass(frozen=True)
 class ScriptFrame:
-    """What the comment scanner stands inside, in ``kind``: a template literal's ``${``, a JSX
-    element's ``{`` child, a JSX opening or closing tag, or a JSX element's text; with the
-    plain braces open within it in ``depth``."""
-
     kind: FrameKind
     depth: int = 0
 
 
 @dataclass(frozen=True)
 class ScriptCursor:
-    """Where the comment scanner stands in a script: its ``position``, the frames it is inside,
-    innermost last, in ``frames``, and whether a ``/`` there opens a regular expression in
-    ``slash_opens_regex``."""
-
     position: int
     frames: tuple[ScriptFrame, ...] = ()
     slash_opens_regex: bool = True
 
 
 def _continue_template(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
-    """Where the scanner stands after a template literal's text from ``position``: past its
-    closing backtick, or inside its next ``${``."""
     part = TEMPLATE_PART.match(source, position)
     assert part is not None
     opens_expression = part.group().endswith("${")
@@ -518,16 +456,12 @@ def _continue_template(source: str, position: int, frames: tuple[ScriptFrame, ..
 
 
 def _continue_text(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
-    """Where the scanner stands after a JSX element's text from ``position``: at its next tag
-    or ``{``."""
     text = JSX_TEXT.match(source, position)
     assert text is not None
     return ScriptCursor(text.end(), frames)
 
 
 def _leave_tag(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> ScriptCursor:
-    """Where the scanner stands after a closing or self-closing JSX tag ending at ``position``:
-    in its parent element's text, or past a whole JSX expression."""
     match frames:
         case (*_, ScriptFrame("element")):
             return _continue_text(source, position, frames)
@@ -535,8 +469,6 @@ def _leave_tag(source: str, position: int, frames: tuple[ScriptFrame, ...]) -> S
 
 
 def _close_brace(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``}`` ending at ``end``: back in a template's text when
-    it closes a ``${``, or in a JSX element's text when it closes a child."""
     match cursor.frames:
         case (*outer, ScriptFrame("template", 0)):
             return _continue_template(source, end, tuple(outer))
@@ -550,8 +482,6 @@ def _close_brace(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
 
 
 def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``{`` ending at ``end``: inside a JSX child when it
-    opens one in an element's text."""
     match cursor.frames:
         case (*_, ScriptFrame("element")):
             return ScriptCursor(end, (*cursor.frames, ScriptFrame("children")))
@@ -561,8 +491,6 @@ def _open_brace(cursor: ScriptCursor, end: int) -> ScriptCursor:
 
 
 def _ends_arrow_parameters(source: str, position: int) -> bool:
-    """Whether the parentheses opening at ``position`` close before an arrow's ``=>`` or a
-    return type's ``:``."""
     depths = accumulate(PAREN_STEPS.get(char, 0) for char in source[position:])
     closing = next((index for index, depth in enumerate(depths) if depth == 0), None)
     return (
@@ -572,7 +500,6 @@ def _ends_arrow_parameters(source: str, position: int) -> bool:
 
 
 def _opens_generic(source: str, position: int) -> bool:
-    """Whether what follows a ``<`` at ``position`` is a generic's type parameters."""
     arrow = ARROW_GENERIC_START.match(source, position)
     return GENERIC_START.match(source, position) is not None or (
         arrow is not None and _ends_arrow_parameters(source, arrow.end())
@@ -580,8 +507,6 @@ def _opens_generic(source: str, position: int) -> bool:
 
 
 def _opens_jsx_tag(source: str, cursor: ScriptCursor, position: int) -> bool:
-    """Whether what follows a ``<`` at ``position`` is a JSX tag's name or a fragment's ``>``,
-    not a generic's type parameters, which never stand in an element's text."""
     in_text = bool(cursor.frames) and cursor.frames[-1].kind == "element"
     return JSX_TAG_START.match(source, position) is not None and (
         in_text or not _opens_generic(source, position)
@@ -589,8 +514,6 @@ def _opens_jsx_tag(source: str, cursor: ScriptCursor, position: int) -> bool:
 
 
 def _open_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``<`` ending at ``end``: inside the JSX tag it opens,
-    past the ``/`` of a closing tag, or past a comparison or a type's bracket."""
     match cursor.frames:
         case (*outer, ScriptFrame("element")) if source.startswith("/", end):
             return ScriptCursor(end + 1, (*outer, ScriptFrame("closing")), slash_opens_regex=False)
@@ -600,8 +523,6 @@ def _open_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
 
 
 def _close_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``>`` ending at ``end``: in the text of the JSX element
-    whose opening tag it ends, past a closing or self-closing tag, or past a comparison."""
     match cursor.frames:
         case (*outer, ScriptFrame("opening", 0)) if source[end - 2] != "/":
             return _continue_text(source, end, (*outer, ScriptFrame("element")))
@@ -613,8 +534,6 @@ def _close_tag(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
 def _read_angle(
     source: str, cursor: ScriptCursor, token: re.Match[str], dialect: ScriptDialect
 ) -> ScriptCursor:
-    """Where the scanner stands after the ``<`` or ``>`` ``token``, read as a JSX tag's bracket
-    in the ``jsx`` dialect."""
     if dialect == "script":
         return ScriptCursor(token.end(), cursor.frames)
     if token.group() == "<":
@@ -623,8 +542,6 @@ def _read_angle(
 
 
 def _read_slash(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
-    """Where the scanner stands after a ``/``: past a whole regular expression when one opens
-    there, or past the division sign."""
     regex = REGEX_LITERAL.match(source, cursor.position) if cursor.slash_opens_regex else None
     if regex is not None:
         return ScriptCursor(regex.end(), cursor.frames, slash_opens_regex=False)
@@ -634,7 +551,6 @@ def _read_slash(source: str, cursor: ScriptCursor, end: int) -> ScriptCursor:
 def _advance(
     source: str, cursor: ScriptCursor, token: re.Match[str], dialect: ScriptDialect
 ) -> ScriptCursor:
-    """Where the scanner stands after ``token``, read at ``cursor`` in ``dialect``."""
     end = token.end()
     match token.lastgroup:
         case "template":
@@ -651,7 +567,6 @@ def _advance(
 
 
 def _opens_regex_after(token: re.Match[str], cursor: ScriptCursor) -> bool:
-    """Whether a ``/`` after ``token`` opens a regular expression."""
     match token.lastgroup:
         case "block" | "line" | "space":
             return cursor.slash_opens_regex
@@ -663,9 +578,6 @@ def _opens_regex_after(token: re.Match[str], cursor: ScriptCursor) -> bool:
 
 
 def _script_comments(source: str, dialect: ScriptDialect) -> Iterator[re.Match[str]]:
-    """The comments of the TypeScript or JavaScript ``source``, past any shebang, with its
-    strings, template literals, regular expressions and, in the ``jsx`` dialect, JSX text
-    skipped."""
     cursor = ScriptCursor(source.find("\n") + 1 if source.startswith("#!") else 0)
     while cursor.position < len(source):
         token = SCRIPT_TOKEN.match(source, cursor.position)
@@ -676,25 +588,20 @@ def _script_comments(source: str, dialect: ScriptDialect) -> Iterator[re.Match[s
 
 
 def _style_comments(source: str) -> Iterator[re.Match[str]]:
-    """The comments of the CSS ``source``, with its strings skipped."""
     return (token for token in STYLE_TOKEN.finditer(source) if token.group("block"))
 
 
 def _is_web_directive(comment: str) -> bool:
-    """Whether ``comment`` is a documentation block or a directive a tool reads."""
     if comment.startswith("/*"):
         return (comment.startswith("/**") and comment != "/**/") or _is_tool_directive(comment)
     return comment[2:].startswith(TRIPLE_SLASH_REFERENCE) or _is_tool_directive(comment)
 
 
 def _is_tool_directive(comment: str) -> bool:
-    """Whether ``comment``'s text, past its ``//`` or ``/*``, begins as a tool's directive."""
     return comment[2:].strip().startswith(WEB_DIRECTIVES)
 
 
 def _web_comments(source: str, suffix: str) -> list[int]:
-    """The lines of the web ``source``, written in the language of ``suffix``, that open a
-    comment other than a documentation block or a tool's directive."""
     comments = (
         _style_comments(source)
         if suffix == ".css"
@@ -708,7 +615,6 @@ def _web_comments(source: str, suffix: str) -> list[int]:
 
 
 def _web_scanned_sources(root: Path = WEB) -> list[Path]:
-    """The hand-written TypeScript, JavaScript and CSS files of the web app at ``root``."""
     return sorted(path for path in _web_files(root) if path.suffix in WEB_SCANNED_SUFFIXES)
 
 
@@ -884,7 +790,6 @@ def test_only_external_adapters_and_the_cli_may_import_the_runner() -> None:
 
 
 def _top_level() -> set[str]:
-    """Orbit's top-level packages and modules, but the ``python -m orbit`` shim."""
     modules = pkgutil.iter_modules(orbit.__path__, prefix="orbit.")
     return {module.name for module in modules} - {"orbit.__main__"}
 
@@ -910,13 +815,9 @@ HAND_WRITTEN_JOIN = re.compile(
     r"""['"], ['"]\.join\(.*\} (and|or) \{"""
     r"""|['"] (and|or) ['"]\.join\("""
 )
-"""A line that joins words as "a, b and c" or "a, b or c", or as "a and b and c", by hand,
-rather than with orbit.wording."""
 
 
 def _hand_written_joins(source: str) -> list[int]:
-    """The lines of ``source`` that join words as "a, b and c" or "a, b or c", or as "a and b
-    and c", by hand."""
     return [
         number
         for number, line in enumerate(source.splitlines(), start=1)
@@ -952,8 +853,6 @@ def test_hand_written_joins_are_found_however_they_are_quoted() -> None:
 
 
 HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")
-"""A line that picks between wordings by whether a count is one, as ``"x" if n == 1 else
-"xs"``."""
 INFLECTING_PLURALS = frozenset(
     {
         ("agent/domain/activity.py", 'verb = "is" if len(roles) == 1 else "are"'),
@@ -970,24 +869,17 @@ INFLECTING_PLURALS = frozenset(
         ("wording.py", 'verb = "hasn\'t" if len(sets) == 1 else "haven\'t"'),
     }
 )
-"""The wordings picked by whether a count is one that also inflect a verb or pronoun, or drop
-the count, and so can't be orbit.wording's noun or counted: each a module and part of its
-line."""
 
 
 def _hand_written_plurals(source: str) -> list[str]:
-    """The lines of ``source`` that pick between wordings by whether a count is one."""
     return [line for line in source.splitlines() if HAND_WRITTEN_PLURAL.search(line)]
 
 
 def _is_allowed_plural(module: str, line: str) -> bool:
-    """Whether ``line`` of ``module`` is one of the inflecting plurals allowed."""
     return any(module == allowed and part in line for allowed, part in INFLECTING_PLURALS)
 
 
 def _source_plurals() -> list[tuple[str, str]]:
-    """Each module of orbit's source and each of its lines that picks between wordings by
-    whether a count is one."""
     return [
         (path.relative_to(SOURCE).as_posix(), line)
         for path in sorted(SOURCE.rglob("*.py"))
@@ -1033,14 +925,10 @@ def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
 
 
 UNIT_SUFFIXED = re.compile(r"[A-Z0-9_]+_(SECONDS|MS)")
-"""A constant's name carrying a unit of time, as ``POLL_SECONDS`` or ``WAIT_MS``."""
 UNIT_SUFFIXED_ALLOWED: frozenset[tuple[str, str]] = frozenset()
-"""The unit-suffixed constants that are plain numbers crossing a boundary, such as a config key
-or an environment variable another program reads: each a module and the constant's name."""
 
 
 def _assigned_names(statement: ast.stmt) -> list[str]:
-    """The plain names ``statement`` assigns to, if it's an assignment."""
     match statement:
         case ast.Assign(targets=targets):
             return [target.id for target in targets if isinstance(target, ast.Name)]
@@ -1051,7 +939,6 @@ def _assigned_names(statement: ast.stmt) -> list[str]:
 
 
 def _unit_suffixed_constants(source: str) -> list[str]:
-    """The module-level constants of ``source`` whose names carry a unit of time."""
     return [
         name
         for statement in ast.parse(source).body
@@ -1061,7 +948,6 @@ def _unit_suffixed_constants(source: str) -> list[str]:
 
 
 def _source_unit_suffixed_constants() -> list[tuple[str, str]]:
-    """Each module of orbit's source and each of its constants whose name carries a unit."""
     return [
         (path.relative_to(SOURCE).as_posix(), name)
         for path in sorted(SOURCE.rglob("*.py"))
@@ -1103,23 +989,17 @@ PRIVATE_IMPORTS_ALLOWED = frozenset(
         ("protocol/events.py", "orbit.protocol.models", "_Message"),
     }
 )
-"""The underscored names imported across modules on purpose: each the importing module, the
-module imported from and the name. ``_Message`` is the base of the protocol's wire models,
-shared by the protocol's own modules and kept private so no peer builds on it."""
 
 
 def _is_private(name: str) -> bool:
-    """Whether ``name`` is private to its module: underscored, but not a dunder."""
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
 def _is_orbit_import(node: ast.AST) -> TypeIs[ast.ImportFrom]:
-    """Whether ``node`` imports names from an orbit module."""
     return isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "orbit"
 
 
 def _private_imports(source: str) -> list[tuple[str, str]]:
-    """The modules and names of the underscored names that ``source`` imports from orbit."""
     return [
         (node.module or "", alias.name)
         for node in ast.walk(ast.parse(source))
@@ -1130,7 +1010,6 @@ def _private_imports(source: str) -> list[tuple[str, str]]:
 
 
 def _source_private_imports() -> list[tuple[str, str, str]]:
-    """Each module of orbit's source, and each module and underscored name it imports."""
     return [
         (path.relative_to(SOURCE).as_posix(), module, name)
         for path in sorted(SOURCE.rglob("*.py"))
@@ -1193,24 +1072,15 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
-"""The verbs a function's name may start with, and the baseline of the noun names orbit's
-functions had when the ratchet began, each keyed ``module:qualname``, which may only shrink."""
 NOUN_BASELINE_SIZE = 1505
-"""How many noun names the baseline lists; lower it as entries are removed, never raise it.
-Keying the baseline by ``module:qualname`` rather than bare name raised it once, and holding a
-name that ends in a result noun to a wording verb raised it again, to this."""
+"""How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
-"""What a predicate's name may start with instead of a verb."""
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
-"""What the names of the hooks Textual calls by name start with."""
 HOOK_NAMES = frozenset({"compose", "render", "main", "utcoffset", "dst", "tzname", "fromutc"})
-"""The names a framework or the standard library calls a function by, which orbit can't choose."""
 PROPERTY_DECORATORS = frozenset({"property", "cached_property", "setter", "deleter"})
-"""The decorators that make a function a property, whose name is a noun."""
 
 
 def _function_names_config() -> dict[str, list[str]]:
-    """The verbs, result nouns and noun baseline in ``function_names.toml``."""
     config: dict[str, list[str]] = tomllib.loads(FUNCTION_NAMES.read_text())
     return config
 
@@ -1228,7 +1098,6 @@ class Verbs:
 
 
 def _configured_verbs() -> Verbs:
-    """The verbs and result nouns ``function_names.toml`` lists."""
     config = _function_names_config()
     return Verbs(
         frozenset(config["verbs"]),
@@ -1238,7 +1107,6 @@ def _configured_verbs() -> Verbs:
 
 
 def _decorator_name(decorator: ast.expr) -> str:
-    """The last part of ``decorator``'s dotted name, as ``setter`` for ``@title.setter``."""
     match decorator:
         case ast.Name(id=name) | ast.Attribute(attr=name):
             return name
@@ -1246,8 +1114,6 @@ def _decorator_name(decorator: ast.expr) -> str:
 
 
 def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Whether ``function``'s name isn't orbit's to choose as a verb: a dunder method, a
-    property, or a hook a framework calls by name."""
     bare = function.name.lstrip("_")
     return (
         (function.name.startswith("__") and function.name.endswith("__"))
@@ -1260,8 +1126,6 @@ def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) ->
 def _qualified_functions(
     node: ast.AST, prefix: str
 ) -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
-    """The functions defined under ``node``, each with its qualified name, as ``Panel.rows``
-    for a method or ``build.picked`` for a function inside ``build``, after ``prefix``."""
     for child in ast.iter_child_nodes(node):
         match child:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
@@ -1274,8 +1138,6 @@ def _qualified_functions(
 
 
 def _chosen_function_names(source: str) -> set[str]:
-    """The qualified names of the functions the Python ``source`` defines whose names orbit
-    chooses."""
     return {
         qualname
         for qualname, node in _qualified_functions(ast.parse(source), "")
@@ -1284,21 +1146,14 @@ def _chosen_function_names(source: str) -> set[str]:
 
 
 def _module_function_names(source: str, module: str) -> set[str]:
-    """The keys, as ``module:qualname``, of the functions the Python ``source`` of ``module``
-    defines whose names orbit chooses."""
     return {f"{module}:{qualname}" for qualname in _chosen_function_names(source)}
 
 
 def _bare_name(key: str) -> str:
-    """The function's own name in ``key``, past its module and enclosing names, as ``listed``
-    for ``orbit.tui.view.frontend:Frontend.listed``."""
     return key.rpartition(":")[2].rpartition(".")[2]
 
 
 def _is_verb_named(name: str, verbs: Verbs) -> bool:
-    """Whether ``name``, past its leading underscores, asks a question, or starts with one of
-    ``verbs``' leading verbs and, when it ends with one of their result nouns, with one of
-    their wording verbs."""
     words = name.lstrip("_").split("_")
     names_a_result = len(words) > 1 and words[-1] in verbs.results
     return name.lstrip("_").startswith(QUESTION_PREFIXES) or (
@@ -1307,33 +1162,23 @@ def _is_verb_named(name: str, verbs: Verbs) -> bool:
 
 
 def _noun_names(names: set[str], verbs: Verbs) -> set[str]:
-    """The ones of ``names``, qualified or keyed, whose own names aren't named with one of
-    ``verbs`` nor ask a question."""
     return {name for name in names if not _is_verb_named(_bare_name(name), verbs)}
 
 
 def _misnamed(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
-    """The ones of ``names`` that aren't named with one of ``verbs``, nor ask a question, and
-    that the noun ``baseline`` doesn't list, in order."""
     return sorted(_noun_names(names, verbs) - baseline)
 
 
 def _stale(names: set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
-    """The noun names the ``baseline`` lists that aren't among the noun names of ``names``, as
-    ``verbs`` tell them, in order."""
     return sorted(baseline - _noun_names(names, verbs))
 
 
 def _module_name(path: Path) -> str:
-    """The dotted name of the module at ``path`` under ``src/orbit``, as ``orbit.tui`` for its
-    ``__init__.py``."""
     parts = path.relative_to(SOURCE.parent).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
 def _source_function_names() -> set[str]:
-    """The keys, as ``module:qualname``, of the functions under ``src/orbit`` whose names orbit
-    chooses."""
     return {
         key
         for path in SOURCE.rglob("*.py")
@@ -1388,9 +1233,7 @@ EXAMPLE_FUNCTIONS = (
     "    def picked() -> None: ...\n"
     "def _find_changed_from() -> None: ...\n"
 )
-"""Functions named every way the ratchet tells apart, three of them nouns."""
 EXAMPLE_VERBS = Verbs(frozenset({"label", "find"}))
-"""The verbs :data:`EXAMPLE_FUNCTIONS` may start with."""
 
 
 def test_a_newly_added_noun_named_function_fails_however_it_is_defined() -> None:
@@ -1422,8 +1265,6 @@ def test_a_baseline_key_whose_function_was_renamed_is_stale() -> None:
 RESULT_VERBS = Verbs(
     frozenset({"clone", "purge", "word"}), frozenset({"losses", "refusal"}), frozenset({"word"})
 )
-"""Verbs that tell ``clone_losses`` and ``purge_refusal``, whose first words read as verbs but
-which name their results, from ``word_clone_losses``."""
 
 
 def test_a_name_ending_in_a_result_noun_fails_unless_a_wording_verb_starts_it() -> None:
@@ -1445,38 +1286,28 @@ def test_a_one_word_name_that_is_also_a_result_noun_is_a_verb() -> None:
 
 
 WEB_NOUN_BASELINE_SIZE = 489
-"""How many noun names the web baseline, ``web_nouns`` in ``function_names.toml``, lists;
-lower it as entries are removed, never raise it. Keying the baseline by ``path:name`` rather
-than bare name set it once, to this."""
+"""How many noun names the web baseline lists; lower it as entries are removed, never raise
+it."""
 WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})
-"""What a web predicate's name may start with instead of a verb."""
 WEB_FUNCTION = re.compile(
     r"^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+(?P<declared>\w+)"
     r"|^(?:export\s+)?const\s+(?P<bound>\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?"
     r"(?:[(<]|function\b|\w+\s*=>)",
     re.MULTILINE,
 )
-"""A module-level function declaration, exported or not, or a module-level ``const`` bound to an
-arrow function or a function expression, the function perhaps on the next line."""
 HOOK_NAME = re.compile(r"use(?![a-z])")
-"""The start of a React hook's name, as ``useScroller``."""
 
 
 def _is_component_or_hook(name: str) -> bool:
-    """Whether the web function ``name`` is a React component's, in CapWords, or a hook's."""
     bare = name.lstrip("_")
     return bare[:1].isupper() or HOOK_NAME.match(bare) is not None
 
 
 def _leading_word(name: str) -> str:
-    """The first word of the camelCase ``name``, past its leading underscores, as ``detail`` for
-    ``detailTitle``."""
     return re.sub(r"[A-Z].*", "", name.lstrip("_"))
 
 
 def _web_functions(source: str) -> list[tuple[int, str]]:
-    """The lines and names of the module-level functions the TypeScript or JavaScript ``source``
-    declares whose names orbit chooses as verbs: not React components or hooks."""
     declared = [
         (source.count("\n", 0, match.start()) + 1, match["declared"] or match["bound"])
         for match in WEB_FUNCTION.finditer(source)
@@ -1485,8 +1316,6 @@ def _web_functions(source: str) -> list[tuple[int, str]]:
 
 
 def _web_noun_names(source: str, verbs: frozenset[str]) -> list[tuple[int, str]]:
-    """The lines and names of the module-level functions the web ``source`` declares whose first
-    word is none of ``verbs``, nor asks a question."""
     return [
         (number, name)
         for number, name in _web_functions(source)
@@ -1495,14 +1324,10 @@ def _web_noun_names(source: str, verbs: frozenset[str]) -> list[tuple[int, str]]
 
 
 def _web_noun_keys(source: str, path: str, verbs: frozenset[str]) -> list[tuple[int, str]]:
-    """The lines and keys, as ``path:name``, of the noun-named module-level functions the web
-    ``source`` at ``path``, relative to the web app, declares."""
     return [(number, f"{path}:{name}") for number, name in _web_noun_names(source, verbs)]
 
 
 def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
-    """The lines and keys, as ``path:name`` with ``path`` relative to the web app, of the
-    noun-named module-level functions under the web app's checked directories."""
     return [
         found
         for path in _web_sources()
@@ -1513,16 +1338,12 @@ def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
 def _web_misnamed(
     found: list[tuple[int, str]], baseline: set[str], kept: Collection[str]
 ) -> list[str]:
-    """The keys and lines of the ``found`` noun-named web functions whose keys neither the web
-    noun ``baseline`` nor the ``kept`` names list."""
     return [
         f"{key} (line {number})" for number, key in found if key not in baseline and key not in kept
     ]
 
 
 def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
-    """The keys of the web noun ``baseline`` that none of the ``found`` noun-named web functions
-    has."""
     return sorted(baseline - {key for _, key in found})
 
 
@@ -1545,8 +1366,6 @@ def test_the_web_noun_baseline_lists_only_noun_names_still_in_use() -> None:
 
 
 def _stale_kept(kept: Collection[str], named: Collection[str]) -> list[str]:
-    """The keys of the ``kept`` web names that none of the ``named`` functions, those either
-    names contract would report, has."""
     return sorted(set(kept) - set(named))
 
 
@@ -1587,9 +1406,7 @@ EXAMPLE_WEB_FUNCTIONS = (
     "  (state) => send(state, envelope);\n"
     "export default function main() {}\n"
 )
-"""Web functions declared every way the web ratchet tells apart, eight of them nouns."""
 EXAMPLE_WEB_VERBS = frozenset({"build", "send"})
-"""The verbs :data:`EXAMPLE_WEB_FUNCTIONS` may start with."""
 
 
 def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() -> None:
@@ -1634,7 +1451,6 @@ def test_a_web_name_kept_that_no_reported_function_has_is_stale() -> None:
 
 
 EXAMPLE_WEB_NOUN = "export function listed(): string[] {\n"
-"""A noun-named web function, declared alike in two modules."""
 
 
 def test_a_web_noun_name_baselined_in_one_file_still_fails_in_another() -> None:
@@ -1655,58 +1471,38 @@ def test_a_web_baseline_key_goes_stale_when_only_another_file_has_the_name() -> 
 
 
 WEB_UI = WEB / "src" / "ui"
-"""The web app's widgets, whose words live in ``src/view`` instead."""
 UI_ATTRIBUTE_LITERAL = re.compile(
     r"""\b(?:aria-label|title|placeholder)="""
     r"""(?:"[^"]*"|'[^']*'|\{\s*(?:"[^"]*"|'[^']*'|`(?P<template>[^`]*)`)\s*\})"""
 )
-"""An ``aria-label``, ``title`` or ``placeholder`` attribute given a string or template literal."""
 UI_TEXT_LITERAL = re.compile(r"[^<{]*")
-"""A run of JSX text inside an element: everything up to the next tag, closing tag or ``{…}``
-child, brackets, quotes, semicolons and equals signs included."""
 UI_CHILD_LITERAL = re.compile(
     r"""\{\s*(?P<text>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)\s*\}"""
 )
-"""A ``{…}`` child that is only one whole string or template literal, which shows its text as
-JSX text; the literal ends at its own closing quote."""
 TEMPLATE_PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
-"""A template literal's ``${…}`` placeholder."""
 LETTER = re.compile(r"[A-Za-z]")
-"""A letter, which makes a literal or a run of text hold words."""
 HTML_ENTITY = re.compile(r"&#?\w+;")
-"""An HTML entity such as ``&nbsp;``, whose letters are no words."""
 CODE_TOKEN = re.compile(
     r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[{}]"""
     r"""|(?<![\w.$\])])<(?=[A-Za-z>])""",
     re.DOTALL,
 )
-"""What TSX code is scanned by: comments and string literals, skipped whole, braces, and a
-``<`` that may start a JSX element, which a generic's ``<`` after a name never does."""
 TAG_NAME = re.compile(r"<(?:[A-Za-z][\w.:-]*)?")
-"""The start of a JSX tag, up to its name, or ``<`` alone for a fragment."""
 ATTRIBUTE_PART = re.compile(r"""\s+|[\w:.-]+=?|"[^"]*"|'[^']*'""")
-"""A piece of a JSX tag's attributes besides a ``{…}`` value: spaces, a name, or a string."""
 TAG_END = re.compile(r"\s*(?P<closing>/?)>")
-"""The end of a JSX tag, ``/>`` for one that closes itself."""
 
 type Scanned = tuple[int, list[int]]
-"""Where a scan ended in a TSX source, and the offsets of the words it found there."""
 
 
 def _has_literal_words(template: str | None) -> bool:
-    """Whether an attribute's literal holds words of its own: always for a string, and for a
-    ``template`` when a letter is left once its placeholders are taken out."""
     return template is None or LETTER.search(TEMPLATE_PLACEHOLDER.sub("", template)) is not None
 
 
 def _has_text_words(text: str) -> bool:
-    """Whether JSX ``text`` holds a letter once its entities and placeholders are taken out."""
     return LETTER.search(TEMPLATE_PLACEHOLDER.sub("", HTML_ENTITY.sub("", text))) is not None
 
 
 def _scan_code(source: str, start: int) -> Scanned:
-    """Scan the TSX ``source``'s code from ``start`` up to its first unmatched ``}``, and the
-    words in the JSX elements it holds."""
     found: list[int] = []
     position = start
     while token := CODE_TOKEN.search(source, position):
@@ -1718,7 +1514,6 @@ def _scan_code(source: str, start: int) -> Scanned:
 
 
 def _scan_token(source: str, token: re.Match[str]) -> Scanned:
-    """Scan past a token of code: a ``{…}`` block, a JSX element, or a comment or string."""
     if token.group() == "{":
         return _scan_code(source, token.end())
     if token.group() == "<":
@@ -1727,8 +1522,6 @@ def _scan_token(source: str, token: re.Match[str]) -> Scanned:
 
 
 def _scan_tag(source: str, start: int) -> tuple[int, list[int], re.Match[str] | None]:
-    """Scan the JSX tag at ``start``: where its attributes end, the words in elements its
-    ``{…}`` values hold, and its end, or ``None`` when it is no tag."""
     found: list[int] = []
     name = TAG_NAME.match(source, start)
     assert name is not None
@@ -1741,8 +1534,6 @@ def _scan_tag(source: str, start: int) -> tuple[int, list[int], re.Match[str] | 
 
 
 def _scan_element(source: str, start: int) -> Scanned:
-    """Scan the JSX element at ``start`` and the words in it, or step past a ``<`` that starts
-    no element."""
     position, found, end = _scan_tag(source, start)
     if end is None:
         return position, found
@@ -1753,8 +1544,6 @@ def _scan_element(source: str, start: int) -> Scanned:
 
 
 def _scan_children(source: str, start: int) -> Scanned:
-    """Scan an element's children from ``start`` up to and past its closing tag, and the words
-    in their text, literal children and elements."""
     found: list[int] = []
     position = start
     while position < len(source):
@@ -1769,13 +1558,11 @@ def _scan_children(source: str, start: int) -> Scanned:
 
 
 def _skip_closing_tag(source: str, start: int) -> int:
-    """Where the closing tag at ``start`` ends, or the source's end when it never does."""
     end = source.find(">", start)
     return len(source) if end < 0 else end + 1
 
 
 def _scan_child(source: str, start: int) -> Scanned:
-    """Scan the ``{…}`` child or element at ``start``, a literal child with words being found."""
     if start >= len(source):
         return start, []
     if source[start] == "<":
@@ -1787,7 +1574,6 @@ def _scan_child(source: str, start: int) -> Scanned:
 
 
 def _find_jsx_words(source: str) -> list[int]:
-    """The offsets in the TSX ``source`` of JSX text and literal children with words in them."""
     found: list[int] = []
     position = 0
     while position < len(source):
@@ -1797,8 +1583,6 @@ def _find_jsx_words(source: str) -> list[int]:
 
 
 def _find_ui_literals(source: str) -> list[int]:
-    """The lines of the TSX ``source`` that give an ``aria-label``, ``title`` or ``placeholder``
-    a literal with words in it, or hold JSX text or a literal child with words in it."""
     attributes = [
         match.start()
         for match in UI_ATTRIBUTE_LITERAL.finditer(source)
@@ -1882,8 +1666,6 @@ def test_a_widget_source_cut_short_is_still_scanned_to_its_end() -> None:
 
 
 TELEMETRY_VOCABULARY = "tracing/names.py"
-"""The module that writes telemetry's span names, record and event names and attribute keys,
-which every other module takes from it."""
 SQLITE_DATABASE_FILE = ("agent/external/sqlite_store.py", "orbit.db")
 RUNNER_ID_LABEL = ("agent/domain/containers.py", "orbit.runner")
 WORKSPACE_ID_LABEL = ("agent/domain/containers.py", "orbit.workspace")
@@ -1906,19 +1688,13 @@ NOT_TELEMETRY_NAMES = frozenset(
         *TURN_CONTAINER_LABELS,
     }
 )
-"""The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""
 TELEMETRY_NAME = re.compile(r"(?:orbit|gen_ai)\.[\w.]*|error\.type")
-"""A string naming a span, record or event of orbit's, or an attribute's key, OpenTelemetry's
-``gen_ai.`` keys and ``error.type`` included, or the start of one."""
 INSTRUMENT_FACTORIES = frozenset(
     {"create_counter", "create_histogram", "create_up_down_counter", "create_gauge", "register"}
 )
-"""The calls that create a metric instrument, whose name, their first argument, stays where the
-instrument is created rather than joining the vocabulary."""
 
 
 def _instrument_names(tree: ast.AST) -> set[int]:
-    """The ids of the string nodes in ``tree`` that name the metric instrument a call creates."""
     return {
         id(call.args[0])
         for call in ast.walk(tree)
@@ -1930,8 +1706,6 @@ def _instrument_names(tree: ast.AST) -> set[int]:
 
 
 def _telemetry_literals(source: str) -> list[str]:
-    """The span names, attribute keys and their starts that the Python ``source`` spells as
-    string literals, f-strings' parts included, leaving out metric instruments' names."""
     tree = ast.parse(source)
     instruments = _instrument_names(tree)
     return [
@@ -1945,8 +1719,6 @@ def _telemetry_literals(source: str) -> list[str]:
 
 
 def _telemetry_modules(root: Path) -> list[str]:
-    """The modules under ``root``, by their paths relative to it, that may write or read
-    telemetry's names: every one but the vocabulary itself."""
     return sorted(
         path.relative_to(root).as_posix()
         for path in root.rglob("*.py")
@@ -1955,8 +1727,6 @@ def _telemetry_modules(root: Path) -> list[str]:
 
 
 def _spelled_names(root: Path) -> list[str]:
-    """The telemetry names the modules under ``root`` spell as literals, each with its module,
-    leaving out :data:`NOT_TELEMETRY_NAMES`."""
     return [
         f"{module}: {literal}"
         for module in _telemetry_modules(root)
@@ -1983,12 +1753,9 @@ def test_a_telemetry_name_spelled_in_any_module_is_found(tmp_path: Path) -> None
 
 
 OUTCOME_VALUES = frozenset({"accepted", "refused"})
-"""The values of ``orbit.command.outcome``, which the metrics compare with only through
-``CommandOutcomeValue``."""
 
 
 def _outcome_literals(source: str) -> list[str]:
-    """The command outcome values the Python ``source`` compares with as string literals."""
     return [
         operand.value
         for node in ast.walk(ast.parse(source))
@@ -2045,14 +1812,9 @@ PLAIN_DOCSTRING_MODULES = (
 )
 UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who|That)\b")
 GERUND_OPENING = re.compile(r"[A-Z][a-z]*[aeiouy][a-z]*ing\b")
-"""A function docstring's opening gerund, a vowel before its "ing" so that "Bring" isn't one; a
-module's docstring may open with one, as it names a subject."""
 
 
 def _unplain_docstrings(source: str) -> list[int]:
-    """The lines of the docstrings in ``source`` that open with a backticked name, a question
-    word or "That", or in a function with a gerund, rather than "The …", "Whether …" or an
-    imperative."""
     documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     nodes = [node for node in ast.walk(ast.parse(source)) if isinstance(node, documented)]
     unplain = {
@@ -2065,7 +1827,6 @@ def _unplain_docstrings(source: str) -> list[int]:
 
 
 def _gerund_docstrings(nodes: Sequence[ast.AST]) -> set[int]:
-    """The lines of the docstrings of the functions among ``nodes`` that open with a gerund."""
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
     return {
         node.body[0].lineno
@@ -2075,7 +1836,6 @@ def _gerund_docstrings(nodes: Sequence[ast.AST]) -> set[int]:
 
 
 def _string_text(statement: ast.stmt) -> str:
-    """The text of ``statement`` if it's a bare string, as a docstring is, else nothing."""
     value = statement.value if isinstance(statement, ast.Expr) else None
     return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else ""
 
@@ -2123,8 +1883,6 @@ def test_a_module_docstring_may_open_with_a_gerund() -> None:
 
 DOMAIN = SOURCE / "agent" / "domain"
 INLINE_ARGUMENT_READ = re.compile(r"\barguments\.get\(")
-"""A line that reads a tool call's argument inline, rather than through
-``orbit.agent.domain.tool_arguments``."""
 INLINE_ARGUMENT_READS_ALLOWED = frozenset(
     {
         ("board.py", 'arguments.get("page", 1)'),
@@ -2136,19 +1894,13 @@ INLINE_ARGUMENT_READS_ALLOWED = frozenset(
         ("skills.py", 'arguments.get("skills")'),
     }
 )
-"""The domain's inline reads of tool arguments that aren't text, each read and checked by its
-own rule: a page number, finding ids, a severity, a report id, a shell command and skill names;
-each a module and part of its line."""
 
 
 def _inline_argument_reads(source: str) -> list[str]:
-    """The lines of ``source`` that read a tool call's argument inline."""
     return [line for line in source.splitlines() if INLINE_ARGUMENT_READ.search(line)]
 
 
 def _source_inline_argument_reads() -> list[tuple[str, str]]:
-    """Each module of the domain but ``tool_arguments`` and each of its lines that reads a tool
-    call's argument inline."""
     return [
         (path.relative_to(DOMAIN).as_posix(), line)
         for path in sorted(DOMAIN.rglob("*.py"))
@@ -2158,7 +1910,6 @@ def _source_inline_argument_reads() -> list[tuple[str, str]]:
 
 
 def _is_allowed_argument_read(module: str, line: str) -> bool:
-    """Whether ``line`` of ``module`` is one of the inline argument reads allowed."""
     return any(
         module == allowed and part in line for allowed, part in INLINE_ARGUMENT_READS_ALLOWED
     )
@@ -2201,7 +1952,6 @@ def test_an_inline_argument_read_is_allowed_only_in_its_own_module() -> None:
 
 
 def _is_change_callback(annotation: ast.expr | None) -> bool:
-    """Whether ``annotation`` is ``Callable[[], None]``, a callback told of a change."""
     match annotation:
         case ast.Subscript(
             value=ast.Name(id="Callable"),
@@ -2212,7 +1962,6 @@ def _is_change_callback(annotation: ast.expr | None) -> bool:
 
 
 def _is_lambda_none(value: ast.expr | None) -> bool:
-    """Whether ``value`` is ``lambda: None``."""
     match value:
         case ast.Lambda(args=ast.arguments(args=[]), body=ast.Constant(value=None)):
             return True
@@ -2220,7 +1969,6 @@ def _is_lambda_none(value: ast.expr | None) -> bool:
 
 
 def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast.expr, int]]:
-    """Each annotation in ``tree`` given a value or default, with that value and its line."""
     for node in ast.walk(tree):
         match node:
             case ast.AnnAssign(annotation=annotation, value=ast.expr() as value):
@@ -2243,8 +1991,6 @@ def _defaulted_annotations(tree: ast.AST) -> Iterator[tuple[ast.expr | None, ast
 
 
 def _lambda_none_change_callbacks(source: str) -> list[int]:
-    """The lines of the Python ``source`` that default a ``Callable[[], None]`` to
-    ``lambda: None`` rather than to ``orbit.execution.ignore_change``."""
     return sorted(
         line
         for annotation, value, line in _defaulted_annotations(ast.parse(source))

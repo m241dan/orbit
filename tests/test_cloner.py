@@ -1,7 +1,3 @@
-"""Cloning repositories into the clone directory with git itself: named for their URLs,
-reporting git's progress, never prompting, and leaving nothing behind when they fail or are
-cancelled."""
-
 import asyncio
 from pathlib import Path
 
@@ -17,8 +13,6 @@ from tests.process_checks import gone
 
 
 class Progress:
-    """The progress a clone reported."""
-
     def __init__(self) -> None:
         self.events: list[WorkspaceCloning] = []
 

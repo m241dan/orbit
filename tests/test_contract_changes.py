@@ -1,7 +1,3 @@
-"""The rules of a working pair's contract changes: a coder's request read, worded and kept for
-the planner, a ``revise_contract`` call read, whether it may revise, the version it makes or the
-escalation it meets, and how each is said."""
-
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -228,7 +224,6 @@ def test_a_revision_is_said_to_the_planner() -> None:
 
 
 def chain_of(*statuses: TaskStatus) -> tuple[TaskState, ...]:
-    """A side's task and its fixes, in run order, in ``statuses``."""
     task = TaskSpec(prompt="Add GET /items.")
     return tuple(
         TaskState(id=str(number), task=task, status=status)

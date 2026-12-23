@@ -1,7 +1,3 @@
-"""What the runners of agent CLIs share: starting a turn's CLI, following what it prints until it
-exits, a CLI exiting without finishing the turn crashing it, and the conversation each agent
-carries on."""
-
 import asyncio
 import contextlib
 import os
@@ -29,23 +25,16 @@ from tests.spawner_fakes import spawn_here
 
 HINT = "Is the CLI installed?"
 END = "end"
-"""What the CLIs below print to finish the turn."""
 READY = "import time; print('ready', flush=True); time.sleep(60)"
-"""A CLI that says it's ready, then runs until stopped."""
 LEAVES_STDERR_OPEN = (
     "import subprocess, sys; "
     "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)'], "
     "stdout=subprocess.DEVNULL); "
     f"print({END!r})"
 )
-"""A CLI that finishes the turn and exits, leaving a child holding its stderr, and its stderr
-alone: holding its stdout too, the turn's events would end only once the child had."""
 
 
 class HereSpawner:
-    """Starts each command here, in the directory its options name, as the runner would in the
-    container its place names."""
-
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
@@ -53,7 +42,6 @@ class HereSpawner:
 
 
 def python(tmp_path: Path, code: str) -> CliCommand:
-    """A CLI running the Python ``code`` in ``tmp_path``, in a container there."""
     return CliCommand(
         (sys.executable, "-c", code),
         dict(os.environ),
@@ -65,7 +53,6 @@ def python(tmp_path: Path, code: str) -> CliCommand:
 
 
 async def said(stdout: asyncio.StreamReader) -> AsyncIterator[Event]:
-    """What a CLI prints on ``stdout``: each line a message, but END, which finishes the turn."""
     async for raw in stdout:
         text = raw.decode().strip()
         if text == END:
@@ -75,12 +62,10 @@ async def said(stdout: asyncio.StreamReader) -> AsyncIterator[Event]:
 
 
 def crash(status: int, stderr: str) -> Crashed:
-    """The crash of a CLI named ``cli``."""
     return crashed("cli", status, stderr)
 
 
 async def turn(command: CliCommand) -> list[Event]:
-    """The events of a turn of ``command``'s CLI, run as the runners run theirs."""
     async with contextlib.AsyncExitStack() as stack:
         process = await started(stack, HereSpawner(), command, asyncio.subprocess.DEVNULL)
         return [event async for event in followed(process, said, crash)]
@@ -146,7 +131,6 @@ async def test_a_crash_carries_only_the_tail_of_a_stderr_longer_than_the_bound(
 
 
 def fed(data: bytes) -> asyncio.StreamReader:
-    """A reader that carries ``data``, then ends."""
     reader = asyncio.StreamReader()
     reader.feed_data(data)
     reader.feed_eof()
@@ -205,15 +189,12 @@ async def test_a_cli_started_with_its_stdin_piped_reads_what_its_sent(tmp_path: 
 
 
 class Running:
-    """A turn of the CLI ``command`` runs, noting its process and when it printed a line."""
-
     def __init__(self, command: CliCommand) -> None:
         self.command = command
         self.process: RunningProcess | None = None
         self.printed = asyncio.Event()
 
     async def run(self) -> None:
-        """Run the turn until the CLI exits or the turn is cancelled."""
         async with contextlib.AsyncExitStack() as stack:
             self.process = await started(
                 stack, HereSpawner(), self.command, asyncio.subprocess.DEVNULL
@@ -222,7 +203,6 @@ class Running:
                 pass
 
     async def _said(self, stdout: asyncio.StreamReader) -> AsyncIterator[Event]:
-        """What the CLI prints on ``stdout``, as :func:`said` reads it, noting that it did."""
         async for event in said(stdout):
             self.printed.set()
             yield event

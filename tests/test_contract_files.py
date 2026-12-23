@@ -1,6 +1,3 @@
-"""The files of each version of a pair's contract, written once into a temporary state
-directory, never over files already written, and refused when a path would leave it."""
-
 from pathlib import Path
 
 import pytest
@@ -15,17 +12,14 @@ FILES = {"api/openapi.yaml": "openapi: 3.1.0\n", "README.md": "é\n"}
 def make_contract(
     version: int = 1, files: dict[str, str] = FILES, contract_id: str = "c1"
 ) -> Contract:
-    """The ``version`` of the contract ``contract_id`` with ``files``."""
     return Contract(contract_id, "p1", version, "GET /items.", files, (), ())
 
 
 def contracts_in(state: Path) -> ContractFiles:
-    """The contracts' files kept in ``state``'s ``contracts``."""
     return ContractFiles(state / CONTRACTS_DIR)
 
 
 def read_tree(directory: Path) -> dict[str, str]:
-    """The files under ``directory``, by path relative to it."""
     return {
         str(path.relative_to(directory)): path.read_text(encoding="utf-8")
         for path in directory.rglob("*")

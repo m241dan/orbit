@@ -13,7 +13,6 @@ from orbit.protocol import TaskSpec
 
 
 def has_commit(messages: Sequence[str], task: TaskSpec, fixes: str | None = None) -> bool:
-    """Whether one of ``messages`` is the message ``task``'s work was committed with."""
     return has_commit_of_any(messages, ((task, fixes),))
 
 

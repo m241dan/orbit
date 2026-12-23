@@ -1,6 +1,3 @@
-"""Each frontend's ``orbit.connection`` span, from its WebSocket being accepted until it's closed,
-with its Hello, its attaching and detaching, and its closing as events."""
-
 import asyncio
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -49,9 +46,8 @@ type Recorded = list[tuple[str, Mapping[str, Any]]]
 async def traced_server(
     traced: Traced, *hosts: WorkspaceHost, workspaces: WorkspaceSource | None = None
 ) -> AsyncIterator[tuple[str, ControlPlaneServer]]:
-    """The URL of a server of a control plane serving ``hosts``, or a new one if none, from the
-    source ``workspaces``, if given, traced by ``traced``, and the server; stopped and closed
-    after."""
+    """The URL of a server of a control plane serving ``hosts``, traced by ``traced``, and the
+    server; stopped and closed after."""
     plane = ControlPlane(
         hosts or [host_for()],
         workspaces=workspaces,
@@ -83,7 +79,6 @@ async def received(websocket: ClientConnection) -> EventEnvelope:
 
 
 async def until(websocket: ClientConnection, kind: type[Event]) -> EventEnvelope:
-    """The first envelope ``websocket`` receives holding a ``kind``."""
     envelope = await received(websocket)
     while not isinstance(envelope.payload, kind):
         envelope = await received(websocket)
@@ -91,7 +86,6 @@ async def until(websocket: ClientConnection, kind: type[Event]) -> EventEnvelope
 
 
 async def hello(websocket: ClientConnection, client: str, since: int | None = None) -> Catalog:
-    """Say Hello on ``websocket`` as ``client``, from ``since``; the catalog it's welcomed with."""
     await say(
         websocket, "hello", Hello(client=client, protocol_version=PROTOCOL_VERSION, since=since)
     )
@@ -101,8 +95,6 @@ async def hello(websocket: ClientConnection, client: str, since: int | None = No
 
 
 async def attach(websocket: ClientConnection, catalog: Catalog, workspace: str) -> str:
-    """Attach ``websocket`` to the active session of ``workspace``, as ``catalog`` lists it;
-    returns the session's id."""
     [entry] = [entry for entry in catalog.workspaces if entry.id == workspace]
     [active] = [summary for summary in entry.sessions if summary.active]
     await say(websocket, f"attach-{workspace}", Attach(workspace=workspace, session=active.id))
@@ -119,7 +111,6 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 
 
 def events(span: ReadableSpan) -> Recorded:
-    """The events recorded on ``span``, with their attributes, in order."""
     return [(event.name, dict(event.attributes or {})) for event in span.events]
 
 

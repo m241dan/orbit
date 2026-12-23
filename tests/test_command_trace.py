@@ -1,6 +1,3 @@
-"""The ``orbit.command`` span each command is handled in: what it is, where it's for, who sent it
-and how it came out, under the span its envelope carries, if any, else starting its own trace."""
-
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
@@ -61,24 +58,20 @@ _TYPE = "orbit.command.type"
 
 
 def _plane(traced: Traced) -> ControlPlane:
-    """A control plane serving a host, both traced by ``traced``."""
     host, _, _ = session_for(telemetry=traced.telemetry)
     return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
 
 
 def _commands(traced: Traced, kind: str) -> list[ReadableSpan]:
-    """The command spans of the commands of type ``kind``, in the order they ended."""
     return [span for span in traced.spans(SpanName.COMMAND) if _attributes(span)[_TYPE] == kind]
 
 
 def _command(traced: Traced, kind: str) -> ReadableSpan:
-    """The one command span of a command of type ``kind``."""
     [span] = _commands(traced, kind)
     return span
 
 
 def _where(span: ReadableSpan) -> tuple[AttributeValue, AttributeValue]:
-    """The ids of the workspace and session the command ``span`` traces is recorded as for."""
     attributes = _attributes(span)
     return attributes["orbit.workspace.id"], attributes["orbit.session.id"]
 
@@ -88,7 +81,6 @@ def _attributes(span: ReadableSpan) -> dict[str, AttributeValue]:
 
 
 def _answer(sent: list[EventEnvelope], command_id: str) -> EventEnvelope:
-    """The envelope of the outcome of the command sent as ``command_id``."""
     outcomes = CommandAccepted | CommandRefused | Welcome
     [answer] = [
         envelope
@@ -365,9 +357,6 @@ async def test_a_command_for_no_workspace_naming_a_task_records_no_status() -> N
 async def _remove_in(
     traced: Traced, plane: ControlPlane, session: str | None
 ) -> dict[str, AttributeValue]:
-    """The command span's attributes of a ``RemoveTask`` of a pending task ``plane``'s host
-    adds to its open session, sent in an envelope for the workspace and ``session``, from a
-    connection only greeted, not attached."""
     pending = board_of(host_of(plane)).add(TASK)
     await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
     remove = RemoveTask(task_id=pending)

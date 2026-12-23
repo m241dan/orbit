@@ -1,5 +1,3 @@
-"""The session open in orbit is saved as it goes, once it's used, so a crash loses nothing."""
-
 import asyncio
 
 from orbit.agent.application.ports import StoreFailed
@@ -153,7 +151,6 @@ async def test_a_save_that_fails_halts_the_session_and_nothing_more_is_saved() -
 
 
 LENSES = (claims_done,) * len(SUPER_LENS_REVIEWERS)
-"""The scripts of one super review's lenses, each finding nothing."""
 
 
 async def test_the_review_state_and_the_repositorys_super_count_are_saved() -> None:
@@ -231,15 +228,11 @@ LEFTOVER = "Leftover work."
 
 
 def reviewed(store: FakeStore) -> WorkspaceHost:
-    """A session with reviews, saved in ``store``, whose tree has :data:`LEFTOVER` to report
-    last as a connection joins."""
     session, _, _ = session_for(tree=FakeTree(leftovers=(LEFTOVER,)), review=True, store=store)
     return session
 
 
 async def joined(session: WorkspaceHost) -> None:
-    """Have a new connection join ``session``, until it's been greeted to the end and the super
-    review count is loaded, if its background work starts to load it."""
     connection = connect(session)
     await connection.send(CommandEnvelope(command_id="join", payload=HELLO))
     await connection.send(CommandEnvelope(command_id="attach", payload=attach_to(session)))
@@ -337,8 +330,6 @@ async def test_a_join_while_the_super_count_cannot_be_saved_keeps_it_to_save_on_
 
 
 class MovingStore(FakeStore):
-    """A store whose count, as it's read, sees the planner of ``session`` count on to 9."""
-
     session: WorkspaceHost | None = None
 
     async def review_count(self) -> SuperReviewCount:

@@ -1,7 +1,3 @@
-"""Handing a batch's stage results to its hub on a control plane: each stage with a handoff that
-ends ``done`` adds a task to the hub's ``batch: <name>`` session and runs it, waiting while the
-hub is busy, held while the batch is stopped, and counted landed or failed as it ends."""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -55,8 +51,6 @@ WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 
 def hub_spec(*repos: str, handoffs: tuple[str | None, ...] = (HANDOFF, None)) -> BatchSpec:
-    """The batch ``bug-sweep`` over ``repos`` with the hub ``/src/hub``, in as many of
-    :data:`STAGES` as ``handoffs`` has, each handing off as it says."""
     stages = tuple(
         stage.model_copy(update={"handoff": handoff})
         for stage, handoff in zip(STAGES, handoffs, strict=False)
@@ -65,7 +59,6 @@ def hub_spec(*repos: str, handoffs: tuple[str | None, ...] = (HANDOFF, None)) ->
 
 
 async def started(running: Running, source: AgentSource, *workspaces: str) -> None:
-    """Wait until each repository of ``workspaces`` runs its stage, its planner launched."""
     await running.until(lambda batch: all(repo.state == "running" for repo in batch.repos))
     for workspace_id in workspaces:
         await asyncio.wait_for(launched(source.launchers[workspace_id]), 5)
@@ -218,9 +211,6 @@ def busy_until(launcher: ScriptedLauncher, gate: asyncio.Event) -> None:
 async def hold_opening(
     running: Running, source: AgentSource, hub: WorkspaceHost
 ) -> tuple[Session, HeldFrontend]:
-    """A user's connection, attached to ``hub`` while its open session runs work, and the
-    connection the batch ``bug-sweep``'s hub job makes, held once its ``AddWorkspace`` is sent,
-    the batch started over ``/src/one`` meanwhile and its repository running."""
     user = running.plane.connect()
     await say(user, "hello", HELLO)
     await say(user, "attach", attach_to(hub))
@@ -288,8 +278,6 @@ async def test_a_batch_deleted_while_its_hub_is_being_opened_leaves_a_new_one_fr
 
 
 async def _opens_batch_session(running: Running) -> bool:
-    """Whether the hub's open session is the batch ``bug-sweep``'s, as the catalog says, read
-    without attaching to it, which would publish its state."""
     entry = await running.entry("hub")
     return any(session.active and session.name == "batch: bug-sweep" for session in entry.sessions)
 
@@ -364,7 +352,6 @@ async def test_a_stopped_batch_holds_its_handoffs_and_resuming_adds_them() -> No
 
 
 async def _hub_session_open(running: Running) -> bool:
-    """Whether the hub's open session is the batch's."""
     entry = await running.entry("hub")
     return any(session.active and session.name == "batch: bug-sweep" for session in entry.sessions)
 

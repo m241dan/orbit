@@ -1,5 +1,3 @@
-"""Running tasks through agents: a fake host and scripted agents stand in for MCP and the CLI."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
@@ -99,7 +97,6 @@ from tests.waiting import eventually
 
 
 async def passes(call: Call) -> TurnEndReason:
-    """Fetches the task, claims it done, and checks the claim passed verification."""
     await call("get_task")
     reply = await call("complete_task", summary="added it")
     assert "passed" in reply.text
@@ -132,7 +129,6 @@ async def test_an_agent_gets_its_task_claims_done_and_passes() -> None:
 
 
 async def revoked(host: FakeHost, token: str = "token-1") -> bool:
-    """Whether ``token`` no longer authenticates with ``host``."""
     reply = await host.call(token, "get_task")
     return reply.is_error and "token" in reply.text
 
@@ -685,9 +681,6 @@ async def started(
     timeout_minutes: float | None = None,
     verification: Checking | None = None,
 ) -> tuple[AgentRun, asyncio.Task[Outcome]]:
-    """A run of a task in ``role``, timing out after ``timeout_minutes``, whose agent has
-    fetched its task and is working on it; the run publishes to ``publish`` and verifies with
-    ``verification``, or a step that passes."""
     fetched = asyncio.Event()
 
     async def works(call: Call) -> TurnEndReason:
@@ -714,8 +707,6 @@ async def started(
 
 
 async def cancelled_while_queued(role: str, tool: str, **arguments: Any) -> Reply:
-    """The reply to a call to ``tool`` that's queued for the run loop of a run in ``role``,
-    which is cancelled before the loop takes it."""
     agent_run, running = await started(role)
     call = asyncio.ensure_future(agent_run.handle(tool, arguments))
     await asyncio.sleep(0)
@@ -782,8 +773,6 @@ class HangingStep:
 async def checking_with(
     step: HangingStep, timeout_minutes: float | None = None
 ) -> tuple[asyncio.Task[Outcome], asyncio.Future[Reply]]:
-    """A coder's run, timing out after ``timeout_minutes``, and its agent's call to run a
-    check whose ``step`` is now running."""
     verification = checking((STEP,), step)
     agent_run, running = await started(
         "coder", timeout_minutes=timeout_minutes, verification=verification
@@ -969,8 +958,6 @@ async def test_concurrent_callers_start_the_host_once_and_share_its_url() -> Non
 
 
 class SpanSeeingHost(FakeHost):
-    """A host noting the span current as it starts, as uvicorn's serve task would run with."""
-
     def __init__(self) -> None:
         super().__init__()
         self.span: Span | None = None
@@ -1014,8 +1001,6 @@ async def test_stopping_after_a_failed_start_stops_nothing() -> None:
 
 
 class StoppedAsItFailsHost(FailingHost):
-    """A host whose failing start has ``desk`` stopped before the desk forgets the start."""
-
     def __init__(self) -> None:
         super().__init__()
         self.desk: AgentDesk | None = None
@@ -1054,8 +1039,6 @@ async def test_stopping_while_the_host_starts_cancels_the_start_and_stops_the_ho
 
 
 def run_on(host: FakeHost, events: list[Event]) -> tuple[AgentDesk, asyncio.Task[Outcome]]:
-    """A desk on ``host`` publishing to ``events``, and a coder's run on it."""
-
     async def publish(event: Event) -> None:
         events.append(event)
 
@@ -1097,8 +1080,6 @@ GIT_STATUS_FAILED = RuntimeError("git status failed")
 
 
 class BreakingWorkspace(FakeWorkspace):
-    """Reports ``states`` in turn as the tree's state, then fails as git might."""
-
     async def __call__(self, root: str) -> object:
         if not self.states:
             raise GIT_STATUS_FAILED
@@ -1110,8 +1091,6 @@ async def breaking_step(step: VerificationStep, root: str, place: ContainerPlace
 
 
 async def held_reply(tool: str, events: list[Event], **options: Any) -> Reply:
-    """The reply to the agent's call to ``tool``, made in a task of its own so it outlives
-    the agent, which is stopped once the run fails; ``events`` gets the session's events."""
     calls: list[asyncio.Future[Reply]] = []
 
     async def calls_once(call: Call) -> TurnEndReason:
@@ -1164,8 +1143,6 @@ async def test_a_call_orbit_fails_to_handle_is_answered_and_reported(
 
 
 def started_task() -> tuple[Tasks, str]:
-    """Tasks on a new board, publishing nowhere, and the id of a task started on it."""
-
     async def publish(event: Event) -> None:
         pass
 
@@ -1289,32 +1266,25 @@ async def test_the_running_agents_report_what_their_finished_turns_cost() -> Non
 
 
 def started_call(call_id: str, name: str, **arguments: Any) -> ToolCallStarted:
-    """The agent's call ``call_id`` to the tool ``name`` with ``arguments``, started."""
     return ToolCallStarted(
         turn_id="agent-1", agent_id="agent-1", call_id=call_id, name=name, arguments=arguments
     )
 
 
 def finished_call(call_id: str) -> ToolCallFinished:
-    """The agent's call ``call_id``, finished."""
     return ToolCallFinished(turn_id="agent-1", agent_id="agent-1", call_id=call_id, output="")
 
 
 CHECK_STARTED = started_call("check", "mcp__orbit__run_check", step="Unit tests")
-"""The agent's ``run_check`` of ``Unit tests``, started."""
 
 UNIT_TESTS_PENDING = (
     CheckEntry(call_id="check", step="Unit tests", number=0, position=0, started="clear"),
 )
-"""The window's entries after :data:`CHECK_STARTED`, its run not recorded."""
 
 
 async def run_streaming(
     *stream: Event, orbit_tools: OrbitToolNames | None = None, publish: Publish = ignore
 ) -> AgentRun:
-    """A coder's run, finished, whose agent's stream reports ``stream`` before it claims done,
-    its launcher naming Orbit's tools ``orbit_tools``, Claude's names when none, its events
-    published to ``publish``."""
     desk, launcher = build_desk(publish, claims_done)
     launcher.streams = [stream]
     if orbit_tools is not None:
@@ -1366,7 +1336,6 @@ async def test_get_task_and_report_progress_calls_leave_the_windows_entries() ->
 
 
 KIRO_NAMES = name_orbit_tools(lambda tool: f"@orbit/{tool}")
-"""Orbit's tools as a runtime naming them ``@orbit/<tool>`` reports them."""
 
 
 async def test_a_check_call_by_the_launchers_own_tool_name_leaves_a_pending_entry() -> None:

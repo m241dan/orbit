@@ -261,8 +261,6 @@ def test_next_runnable_takes_first_before_board_order_while_it_is_runnable() -> 
 
 
 def fix_after_an_error(fix_status: TaskStatus) -> tuple[TaskBoard, str, str]:
-    """A board whose first task ended in error, and whose second, unverified, has a fix that
-    ended in ``fix_status``; returns it, the first task's id and the fix's."""
     board = TaskBoard()
     first = board.add(ONE)
     second = board.add(TWO)
@@ -522,8 +520,6 @@ def test_a_suggestion_added_first_runs_next_in_its_batch_from_its_origin() -> No
 
 
 def suggest_next(board: TaskBoard, prompt: str) -> str:
-    """Add a suggestion prompted ``prompt`` next to ``board``, in a batch of review round 1
-    from the merge pass; returns its id."""
     return board.add_suggestion_next(TaskSpec(prompt=prompt), "batch-1", 1, "merge-pass")
 
 
@@ -890,8 +886,6 @@ def test_a_restored_task_keeps_its_proposer_or_none() -> None:
 
 
 def proposals() -> TaskBoard:
-    """A board with the planner's drafts 1 and 3, its accepted 2, the user's 4 and the
-    architect's draft 5."""
     board = TaskBoard()
     board.add_draft(TaskSpec(prompt="Add it\n\nAdd the flag."), "planner")
     board.accept(board.add_draft(ONE, "planner"))

@@ -1,6 +1,3 @@
-"""``orbit certs client``: a client certificate the CA signs, written to ``certs/clients`` in the
-config directory, with its fingerprint."""
-
 import re
 import stat
 from datetime import timedelta
@@ -46,7 +43,6 @@ def _contents(*paths: Path) -> dict[str, bytes]:
 
 @pytest.fixture
 def certs(config_dir: Path) -> CertsDir:
-    """The files of the CA and server certificate ``orbit certs init`` made in ``config_dir``."""
     result = _certs(config_dir, "init", "box")
     assert result.exit_code == 0, result.output
     return CertsDir(config_dir)

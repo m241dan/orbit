@@ -1,9 +1,3 @@
-"""Starting a batch on a server with a browsable root: each path it names, entry or hub, must
-be absolute and inside the root once ``..`` and symlinks are resolved, its repository's top
-level too, and the hub a repository, or the batch is refused as invalid, kept and told to no
-one; a ``file://`` entry's path must be inside the root too, and remote URLs are accepted
-as they are."""
-
 from pathlib import Path
 
 from orbit.agent.application.browsing import Browsing
@@ -18,8 +12,6 @@ from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
 
 
 def confined(root: Path, store: FakeBatchStore, source: FakeSource | None = None) -> ControlPlane:
-    """A control plane browsable within ``root``, keeping batches in ``store``, reading paths
-    from ``source``, a fake source unless given."""
     return ControlPlane(
         [workspace("a")],
         workspaces=source or FakeSource(),
@@ -29,12 +21,10 @@ def confined(root: Path, store: FakeBatchStore, source: FakeSource | None = None
 
 
 def batch(*repos: str, hub: str | None = None) -> BatchSpec:
-    """The batch ``bug-sweep`` over ``repos``, handing off to ``hub``, if given."""
     return BatchSpec(name="bug-sweep", repos=repos, stages=STAGES, hub=hub)
 
 
 async def started(plane: ControlPlane, spec: BatchSpec) -> list[Event]:
-    """What a connection to ``plane`` is told on starting ``spec``, once ``plane`` is closed."""
     connection = await welcomed(plane)
     await say(connection, "start", StartBatch(spec=spec))
     told = payloads(taken(connection))
@@ -43,7 +33,6 @@ async def started(plane: ControlPlane, spec: BatchSpec) -> list[Event]:
 
 
 def root_of(tmp_path: Path) -> Path:
-    """The browsable root in ``tmp_path``, with the directory ``one`` in it."""
     root = tmp_path / "root"
     (root / "one").mkdir(parents=True)
     return root.resolve()

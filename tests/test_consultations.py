@@ -1,8 +1,3 @@
-"""Consultations: a conversational role asks another through ``consult``, which answers in its
-own line, in order with the user's messages to it, and the reply reaches the asker as a message:
-at once if it's idle, after its turn and any message of the user's waiting otherwise, several
-together. A consulted turn runs in an ``orbit.consultation`` span linked to the asking turn."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 
@@ -76,7 +71,6 @@ EXPERIMENTER_ROLE = ROLES[PLANNER].model_copy(
 CONSULTING_PLANNER = ROLES[PLANNER].model_copy(update={"consults": (EXPERIMENTER,)})
 
 CONSULTING = {**ROLES, PLANNER: CONSULTING_PLANNER, EXPERIMENTER: EXPERIMENTER_ROLE}
-"""The built-in roles, with a planner consulting an experimenter in its own lane."""
 
 ASKED = "Asked the experimenter (consultation {}); its reply will arrive as a message."
 
@@ -84,9 +78,6 @@ ASKED = "Asked the experimenter (consultation {}); its reply will arrive as a me
 def consults(
     *messages: str, heard: list[Reply], gate: asyncio.Event | None = None, role: str = EXPERIMENTER
 ) -> Script:
-    """A turn consulting ``role`` with each of ``messages``, noting what it hears in ``heard``,
-    then waiting for ``gate``, if given."""
-
     async def turn(call: Call) -> TurnEndReason:
         for message in messages:
             heard.append(await call("consult", role=role, message=message))
@@ -110,7 +101,6 @@ async def fails(call: Call) -> TurnEndReason:
 
 
 def finished(agent_id: str, count: int) -> Callable[[Event], bool]:
-    """Stops at agent ``agent_id``'s ``count``-th TurnFinished."""
     seen: list[Event] = []
 
     def done(event: Event) -> bool:
@@ -122,7 +112,6 @@ def finished(agent_id: str, count: int) -> Callable[[Event], bool]:
 
 
 def answered(count: int) -> Callable[[Event], bool]:
-    """Stops at the ``count``-th ConsultationAnswered."""
     seen: list[Event] = []
 
     def done(event: Event) -> bool:
@@ -148,7 +137,6 @@ def reply(number: int, title: str, text: str) -> str:
 
 
 def prompts(launcher: ScriptedLauncher) -> list[tuple[str, str]]:
-    """Each launch's role and the prompt's last paragraph."""
     return [(launch.agent.role, launch.prompt) for launch in launcher.launches]
 
 
@@ -217,9 +205,6 @@ async def test_a_consultation_waits_second_in_line_while_its_consultant_answers_
 
 
 async def failing(*failures: tuple[str, Failure]) -> tuple[list[Event], str]:
-    """The events of a planner's turn consulting the experimenter, whose turn fails with
-    "The experiment broke.", up to the planner's turn hearing of it, and that turn's prompt; the
-    launcher tells each of ``failures``."""
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=CONSULTING)
     launcher.failures = dict(failures)
@@ -245,7 +230,6 @@ async def test_a_consulted_turn_stopped_by_the_usage_limit_names_it_and_the_runt
 
 
 async def refusal(roles: dict[str, Role], *messages: str, role: str = EXPERIMENTER) -> Reply:
-    """What the planner hears consulting ``role`` with ``messages`` among ``roles``."""
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=roles)
     launcher.planner_turns = [consults(*messages, heard=heard, role=role)]
@@ -336,15 +320,12 @@ async def test_the_consulted_turns_span_starts_a_trace_linked_to_the_asking_turn
 
 
 def links_to_all(span: ReadableSpan, targets: list[ReadableSpan]) -> bool:
-    """Whether ``span`` links to each of ``targets``, in order, and to nothing else."""
     return [link.context.span_id for link in span.links] == [
         target.context.span_id for target in targets if target.context is not None
     ]
 
 
 async def traced_replies(*messages: str, busy: bool) -> tuple[ReadableSpan, list[ReadableSpan]]:
-    """The planner's turn hearing the replies to its consultations with ``messages``, and the
-    consultations' spans; while ``busy``, its asking turn runs until every reply is given."""
     traced = Traced()
     heard: list[Reply] = []
     gate = asyncio.Event()
@@ -449,7 +430,6 @@ def interrupted(why: str, asker: str = PLANNER) -> ConsultationAnswered:
 
 
 def told(why: str) -> str:
-    """The message telling the planner its consultation was interrupted for ``why``."""
     return f"The experimenter's consultation 'Check X' was interrupted: {why}."
 
 
@@ -474,8 +454,6 @@ async def test_cancelling_the_consulted_turn_tells_the_asker_it_was_cancelled() 
 
 
 def consulting_host(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store``, as ``session-1`` and so on, whose planner consults the
-    experimenter."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
     return build_host(roles=CONSULTING, parts=parts)
@@ -485,8 +463,6 @@ PENDING = SavedConsultation(number=1, asker=PLANNER, consultant=EXPERIMENTER, ti
 
 
 async def asking(store: FakeStore, gate: asyncio.Event) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session saved in ``store`` whose planner consulted the experimenter, whose turn
-    waits for ``gate``."""
     heard: list[Reply] = []
     session, launcher = consulting_host(store)
     launcher.planner_turns = [consults("Check X", heard=heard), gated(gate), chats]
@@ -520,8 +496,6 @@ async def test_a_session_saved_with_a_consultation_tells_the_asker_orbit_restart
 async def halted_while_asking(
     store: FakeStore, *messages: str
 ) -> tuple[WorkspaceHost, ScriptedLauncher, list[Event]]:
-    """A session saved in ``store`` whose planner consulted the experimenter with each of
-    ``messages``, halted by storage as the first runs, then resumed; with the events of both."""
     session, launcher = consulting_host(store)
     launcher.planner_turns = [consults(*messages, heard=[]), gated(asyncio.Event()), chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
@@ -576,8 +550,6 @@ async def test_a_consultation_a_storage_halt_cancels_is_heard_only_once_the_halt
 
 
 async def traced_halt(*messages: str) -> tuple[ReadableSpan, list[ReadableSpan], ReadableSpan]:
-    """The planner's last turn, hearing its consultations with ``messages`` answered as cancelled by
-    a storage halt as the first runs, the consultations' spans, and the asking turn's span."""
     traced = Traced()
     session, _, launcher = session_for(
         roles=CONSULTING, store=FakeStore(), telemetry=traced.telemetry
@@ -632,8 +604,6 @@ async def test_a_switch_saves_the_consultations_left_pending_as_switched_away_fr
 async def pending_while(
     switch: Callable[[WorkspaceHost, FakeStore], Awaitable[None]],
 ) -> SessionRecord:
-    """The record last saved of the session open, consulting with a consultation pending as
-    ``switch`` tries to switch away from it."""
     store = store_with(saved("other"))
     roles = {
         **CONSULTING,
@@ -701,8 +671,6 @@ async def test_a_consultation_saved_for_a_role_without_a_seat_is_still_answered(
 async def consult(
     session: WorkspaceHost, launcher: ScriptedLauncher, *messages: str
 ) -> list[Reply]:
-    """What the planner hears consulting the experimenter with each of ``messages``, once every
-    reply has reached it."""
     heard: list[Reply] = []
     launcher.planner_turns = [consults(*messages, heard=heard), *[chats] * (len(messages) + 2)]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
@@ -750,9 +718,6 @@ CAUSED = {PLANNER: {EXPERIMENTER: EXPERIMENTER_SPENT}}
 
 
 async def consulted_spend(*errors: str, store: FakeStore | None = None) -> Snapshot:
-    """The snapshot, once the planner hears the consultation answered, of a session, saved in
-    ``store`` if given, whose planner's turn costing $0.40 consulted the experimenter, whose turn
-    costs $1.10; the turns end in ``errors``, in the order they end, and the session is closed."""
     heard: list[Reply] = []
     gate = asyncio.Event()
     session, _, launcher = session_for(roles=CONSULTING, store=store)
@@ -818,7 +783,6 @@ async def test_messaging_the_consultant_directly_counts_for_it_alone() -> None:
 
 
 ON_KIRO = SavedConversation(runtime="kiro", handle="conversation-k")
-"""A conversation saved from another runtime than the experimenter's role runs on, Claude."""
 
 
 async def test_a_role_whose_conversation_is_from_another_runtime_isnt_consulted() -> None:

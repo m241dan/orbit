@@ -1,8 +1,3 @@
-"""Whether containers waiting at the gate on containers' memory limits may start: while what the
-runner can give, less what the containers started hold, is enough, first come, first served, and
-one too big for the runner alone once nothing is held; a container asked for by one already
-holding limits borrows them, passing at once when they cover its own."""
-
 import pytest
 
 from orbit.agent.domain.memory import (
@@ -81,5 +76,4 @@ def test_a_container_passes_at_once_when_borrowing_covers_it_else_behind_the_lin
 
 
 def _mb(megabytes: int) -> Memory:
-    """``megabytes`` MB of memory, as the tables give them."""
     return convert_megabytes(megabytes)

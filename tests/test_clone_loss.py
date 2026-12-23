@@ -1,5 +1,3 @@
-"""What deleting a clone would lose, as git sees it."""
-
 import shutil
 from pathlib import Path
 
@@ -8,7 +6,6 @@ from tests.git_repo import bare_repository, commit_file, git
 
 
 def cloned(tmp_path: Path) -> Path:
-    """A clone, with its own git identity, of a bare repository with one commit."""
     clone = tmp_path / "clone"
     git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
     git(clone, "config", "user.name", "Test")
@@ -73,7 +70,6 @@ async def test_a_clone_git_cant_read_may_lose_anything(tmp_path: Path) -> None:
 
 
 def with_coder_tree(clone: Path) -> Path:
-    """The coder's tree in ``clone``, a worktree at its pushed commit, as orbit adds one."""
     coder = clone / ".git" / "orbit" / "coder"
     git(clone, "worktree", "add", "-q", "--detach", str(coder))
     return coder

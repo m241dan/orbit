@@ -1,6 +1,3 @@
-"""Check sets in the configuration: a step's set, the task checks every task runs, the sets'
-tables, the triggers that run them, and what's refused or noted at load."""
-
 from typing import Any
 
 import pytest
@@ -30,19 +27,14 @@ SLOW_CHECK = {"on": "commits", "checks": "slow"}
 
 
 def loaded(data: dict[str, Any]) -> OrbitConfig:
-    """The configuration a project file holding ``data`` makes over the package's roles and
-    triggers."""
     return load_layered(data, Package(ROLES, SHIPPED)).config
 
 
 def with_steps(*steps: dict[str, Any], **data: Any) -> OrbitConfig:
-    """The configuration of a project file with ``steps`` and ``data``, ``slow`` run every
-    landing unless ``data`` sets the triggers."""
     return loaded({"verification": {"steps": list(steps)}, "triggers": {"slow": SLOW_CHECK}} | data)
 
 
 def refusal(data: dict[str, Any]) -> str:
-    """Why a project file holding ``data`` is refused."""
     with pytest.raises(ConfigError) as raised:
         loaded(data)
     return str(raised.value)

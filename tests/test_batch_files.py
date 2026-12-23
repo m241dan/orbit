@@ -1,5 +1,3 @@
-"""Parsing a batch file and its repository list, and the rules about the batch alone."""
-
 import pytest
 
 from orbit.protocol.batches import (
@@ -201,7 +199,6 @@ def test_the_batch_session_is_named_for_the_batch() -> None:
 
 
 def _expand_user(path: str) -> str:
-    """``path`` with a leading ``~`` as the home ``/home/me``."""
     return "/home/me" + path[1:] if path.startswith("~") else path
 
 

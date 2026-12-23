@@ -1,5 +1,3 @@
-"""The rules of ``credentials.toml``: a flat table of strings, and the wording of refusals."""
-
 from orbit.agent.domain.credentials import (
     NonStringCredential,
     parse_credentials,

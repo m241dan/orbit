@@ -1,7 +1,3 @@
-"""The rules of starting a batch kept already again: its repositories appended, dropped while
-queued or kept once started, its settings and stages taken, stages only added at the end once a
-repository has passed one, and its state kept, finished or running again."""
-
 import pytest
 
 from orbit.agent.domain.batch_file import PathFacts

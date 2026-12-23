@@ -1,6 +1,3 @@
-"""What ``orbit batch status`` says of a server's batches: a line per batch with its counts, and
-a line per repository with its stage, state, reason and phase, without control characters."""
-
 from orbit.headless.batch_status import (
     NO_BATCHES,
     word_batch,

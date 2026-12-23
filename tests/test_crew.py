@@ -1,6 +1,3 @@
-"""A crew: many tasks, each forgotten as it ends, a failure ending only itself, all stopped and
-awaited together on close."""
-
 import asyncio
 
 from orbit.execution.crew import Crew
@@ -33,7 +30,6 @@ async def settle() -> None:
 
 
 def record_failures() -> list[BaseException]:
-    """The errors the event loop's exception handler is sent from now on."""
     failures: list[BaseException] = []
     asyncio.get_running_loop().set_exception_handler(
         lambda loop, context: failures.append(context["exception"])

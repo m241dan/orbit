@@ -1,8 +1,3 @@
-"""The rules every coder tree keeps on the files commits changed, on reading files at a commit
-and on its changes and commits beyond the base, checked on the fake the other tests use and on
-the real tree, the coder's checkout, alike, so that tests built on the fake hold for the real
-one."""
-
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +18,6 @@ TEXTS = {
     "docs/index.md": "# The bundle\n\nIts root.\n",
     "docs/c d\u00e9.md": "---\ntype: concept\ntitle: \u00c9t\u00e9\n---\n\n\nBody \u2014 here.\n",
 }
-"""Files to commit, by path: with blank lines, non-ASCII text and a space in a name."""
 
 
 @dataclass(frozen=True)
@@ -54,15 +48,12 @@ def fake_subject() -> Subject:
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 def checkout_tree(repo: Path, state: Path) -> CheckoutCoderTree:
-    """The checkout tree of the workspace ``ws1`` over ``repo``, its mirror and checkouts in
-    ``state``."""
     mirror = GitMirror(state, "ws1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     return CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "ws1")
@@ -128,7 +119,6 @@ async def git_holder(repo: Path, state: Path) -> Holder:
 
 @pytest.fixture(params=["fake", "git"])
 async def holder(request: pytest.FixtureRequest, repo: Path, state: Path) -> Holder:
-    """Each coder tree in turn, to hold work: the fake, and a real one over ``repo``."""
     if request.param == "fake":
         return await fake_holder()
     return await git_holder(repo, state)
@@ -136,7 +126,6 @@ async def holder(request: pytest.FixtureRequest, repo: Path, state: Path) -> Hol
 
 @pytest.fixture(params=["fake", "git"])
 def subject(request: pytest.FixtureRequest, repo: Path, state: Path) -> Subject:
-    """Each coder tree in turn: the fake, and a real one over the throwaway ``repo``."""
     if request.param == "fake":
         return fake_subject()
     return git_subject(repo, state)
@@ -212,7 +201,6 @@ async def test_find_tracked_of_no_paths_is_empty(subject: Subject) -> None:
 
 
 MESSAGES = ("Add A\n\nOrbit task:\n\nAdd A.", "Add B\n\nOrbit task:\n\nAdd B.")
-"""The whole messages of two commits."""
 
 
 async def test_a_clean_tree_at_its_base_has_no_changes_or_commits(holder: Holder) -> None:

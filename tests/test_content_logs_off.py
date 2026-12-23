@@ -1,7 +1,3 @@
-"""With telemetry keeping no log records, off or without content logs, publishing an event,
-handling a command or handing an agent its launch builds no record: no event is dumped, and no
-agent looked up."""
-
 from collections.abc import Iterator
 from typing import Any
 
@@ -63,7 +59,6 @@ class Unkept(NoTelemetry):
 
 @pytest.fixture(params=["off", "no logs"])
 def unkept(request: pytest.FixtureRequest) -> Iterator[Telemetry]:
-    """Telemetry that keeps no log records: turned off, or started without a log pipeline."""
     if request.param == "off":
         yield NoTelemetry()
         return

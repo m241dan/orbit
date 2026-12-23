@@ -1,6 +1,3 @@
-"""The rules of a batch's handoffs to its hub: the prompt a stage's handoff makes, when a stage's
-end queues it, how the queue is taken, and how the hub's tasks count as landed or failed."""
-
 import pytest
 
 from orbit.agent.domain.batches import (
@@ -35,8 +32,6 @@ HANDOFF = "Add {repo} at {path}: {summary}"
 
 
 def hubbed(*handoffs: str | None, state: BatchState = "running") -> BatchSummary:
-    """The batch ``bug-sweep`` over ``/code/one``, running its first stage, in ``state``, with
-    the hub ``/code/hub`` and :data:`STAGES` handing off as ``handoffs`` says, in order."""
     batch = summary("bug-sweep", progress("/code/one", "running"))
     stages = tuple(
         stage.model_copy(update={"handoff": handoff})

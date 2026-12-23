@@ -1,6 +1,3 @@
-"""Running work in the background: one piece of work at a time, a failure that escapes it passed
-on rather than raised, and nothing started once closed."""
-
 import asyncio
 import inspect
 from collections.abc import Coroutine
@@ -16,8 +13,6 @@ from tests.waiting import eventually
 
 
 class Crashes:
-    """A crash callback that records the failures passed to it."""
-
     def __init__(self) -> None:
         self.seen: list[Exception] = []
         self.passed = asyncio.Event()
@@ -49,7 +44,6 @@ LABEL: ContextVar[str] = ContextVar("label", default="unlabelled")
 
 
 def labelled(work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
-    """``work`` as a task that sees ``LABEL`` set to ``"labelled"``."""
     token = LABEL.set("labelled")
     try:
         return asyncio.create_task(work)

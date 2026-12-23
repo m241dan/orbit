@@ -1,6 +1,3 @@
-"""The triggers shipped with orbit, read from the triggers.toml and templates beside it, whose
-templates rendered from today's inputs are today's prompts."""
-
 from importlib.resources import files
 from pathlib import Path
 
@@ -39,15 +36,12 @@ TEMPLATES = read_template_files()
 
 
 def template(name: str) -> str:
-    """The text of the shipped trigger ``name``'s template."""
     prompt = SHIPPED[name].prompt
     assert prompt is not None
     return prompt
 
 
 def directory(tmp_path: Path, triggers: str, **templates: str) -> Path:
-    """A directory holding ``triggers`` as its ``triggers.toml`` and each of ``templates``, by
-    its file's name without ``.md``."""
     (tmp_path / "triggers.toml").write_text(triggers, encoding="utf-8")
     for name, text in templates.items():
         (tmp_path / f"{name}.md").write_text(text, encoding="utf-8")
@@ -55,23 +49,17 @@ def directory(tmp_path: Path, triggers: str, **templates: str) -> Path:
 
 
 LENSES = ("fit", "bugs", "tests", "logic", "security", "performance")
-"""The per-commit lenses, in the order their triggers and reviewers are shipped."""
 
 EVERY_BATCH = ("bugs", "tests")
-"""The lenses that review every batch, not only those whose findings they raised."""
 
 NARROW: tuple[GuardName, ...] = ("review-rounds", "raised-finding")
-"""The guards of a lens that reviews only the batches whose findings it raised."""
 
 CODE_LENSES = ("bugs", "tests", "logic", "security", "performance")
-"""The lenses that review only landings that change code, as ``code-changed`` guards them."""
 
 SUPER_LENSES = ("style-reviewer", "drift-reviewer", "scaling-reviewer")
-"""The super review's lens reviewers, in the order its triggers list them."""
 
 
 def lens_guards(lens: str) -> tuple[GuardName, ...]:
-    """The guards of ``lens``'s shipped trigger."""
     rounds: tuple[GuardName, ...] = ("review-rounds",) if lens in EVERY_BATCH else NARROW
     return (*rounds, "code-changed") if lens in CODE_LENSES else rounds
 
@@ -304,9 +292,6 @@ REVIEWS = {
         ),
     ),
 }
-"""Reviews of commits by what they're told: each job, the titles queued, what landed since, and
-the paragraphs of its lens's task before the diff, which holds no cap on suggestions, as a lens
-files none."""
 
 
 @pytest.mark.parametrize("lens", LENSES)
@@ -339,7 +324,6 @@ FINDINGS = (
     Finding("F1", "bugs-reviewer", "Off by one", "In parse(), the last line is lost.", "blocking"),
     Finding("F2", "tests-reviewer", "No test of the last line", "", "normal"),
 )
-"""Findings two lenses reported."""
 
 
 def test_the_merge_pass_template_renders_the_cap_lists_messages_and_findings() -> None:
@@ -407,8 +391,6 @@ SUPER_REVIEWS = {
         ),
     ),
 }
-"""Super reviews by what they're told: the titles queued, what landed since, and the paragraphs
-of the task, which holds no cap on suggestions, as a lens files none."""
 
 
 @pytest.mark.parametrize("case", list(SUPER_REVIEWS))

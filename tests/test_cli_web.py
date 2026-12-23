@@ -1,5 +1,3 @@
-"""``orbit web``: the web app served, its WebSockets relayed to the control plane it joins."""
-
 import asyncio
 import os
 import socket
@@ -31,9 +29,6 @@ runner = CliRunner()
 
 @dataclass
 class Relay:
-    """The relay ``orbit web`` started: the config it served, the upstream each opener was
-    built for, and the URL it says it serves on."""
-
     served: str = "http://127.0.0.1:8433/"
     configs: list[WebConfig] = field(default_factory=list)
     upstreams: list[tuple[str, Path | None, ssl.SSLContext | None]] = field(default_factory=list)
@@ -61,7 +56,6 @@ def recording(monkeypatch: pytest.MonkeyPatch) -> Relay:
 
 @pytest.fixture
 def assets(tmp_path: Path) -> Path:
-    """A directory holding a built web app."""
     path = tmp_path / "built"
     path.mkdir()
     (path / "index.html").write_text("<!doctype html><title>orbit</title>")
@@ -69,7 +63,6 @@ def assets(tmp_path: Path) -> Path:
 
 
 def web(assets: Path, *args: str) -> list[str]:
-    """The arguments of ``orbit web`` serving ``assets`` with ``args``."""
     return ["web", "--assets", str(assets), *args]
 
 
@@ -215,9 +208,6 @@ def test_a_client_certificate_is_shown_rather_than_the_token(
 
 @dataclass
 class Plane:
-    """What the control plane found here says of the token: takes it if ``answer``, can't be
-    reached if false, turns it away if ``None``, or refuses the handshake with ``refusal``."""
-
     answer: bool | None = True
     refusal: str | None = None
 
@@ -233,7 +223,6 @@ class Plane:
 
 @pytest.fixture
 def plane(monkeypatch: pytest.MonkeyPatch, state: Path) -> Plane:
-    """A control plane running on the state directory, as its run file says."""
     fake = Plane()
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
     RunFile(state).write(URL, os.getpid(), None)
@@ -329,8 +318,6 @@ def test_a_port_already_taken_exits_saying_it_cant_listen(assets: Path) -> None:
 
 @pytest.fixture
 def upstream() -> Iterator[str]:
-    """The URL of a stand-in control plane echoing every frame, on a thread of its own."""
-
     def echo(connection: ServerConnection) -> None:
         for message in connection:
             connection.send(message)
@@ -346,9 +333,6 @@ def upstream() -> Iterator[str]:
 
 
 def through_the_relay(echoed: list[str], talk: bool) -> object:
-    """A ``serve_web`` that serves for real until ready, then, if ``talk``, sends a frame
-    through the relay and notes in ``echoed`` what comes back, and stops."""
-
     async def serve_once(
         config: WebConfig, open_upstream: UpstreamOpener, ready: Callable[[str], None]
     ) -> None:

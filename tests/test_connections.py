@@ -1,5 +1,3 @@
-"""Several frontends sharing one session, each through a connection of its own."""
-
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -75,27 +73,22 @@ SMALL_LIMIT = 50
 
 
 async def everything(connection: SessionConnection) -> list[Event]:
-    """What reached ``connection``, once its stream has ended."""
     return [envelope.payload async for envelope in connection.events()]
 
 
 def welcomes(events: list[Event]) -> list[Welcome]:
-    """The ``Welcome``\\s among ``events``."""
     return [e for e in events if isinstance(e, Welcome)]
 
 
 def kinds(events: list[Event]) -> list[type[Event]]:
-    """The types of the catalogs and snapshots among ``events``, in order."""
     return [type(e) for e in events if isinstance(e, Catalog | Snapshot)]
 
 
 def notices(events: list[Event]) -> list[Notice]:
-    """The notices among ``events``."""
     return [e for e in events if isinstance(e, Notice)]
 
 
 def viewer_counts(events: list[Event]) -> list[int]:
-    """The viewers each session state change among ``events`` counts."""
     return [e.viewers for e in events if isinstance(e, SessionStateChanged)]
 
 
@@ -159,7 +152,6 @@ async def test_a_new_session_gives_every_connection_its_catalog_and_snapshot() -
 
 
 def catalog_names(events: list[Event]) -> list[list[str]]:
-    """The names of the sessions each catalog among ``events`` holds."""
     catalogs = [e for e in events if isinstance(e, Catalog)]
     return [[s.name for w in c.workspaces for s in w.sessions] for c in catalogs]
 
@@ -309,7 +301,6 @@ async def test_an_event_for_a_closed_connection_is_dropped() -> None:
 
 
 def greeting(events: list[Event]) -> list[Event]:
-    """The notices, usage and errors among ``events``, which only a greeting sends here."""
     return [e for e in events if isinstance(e, Notice | UsageChanged | ErrorOccurred)]
 
 
@@ -371,8 +362,7 @@ async def test_a_greetings_notices_are_not_logged() -> None:
 LIVE = Notice(message="live")
 
 
-def unchecked(connection: SessionConnection) -> None:
-    """Check nothing of ``connection``."""
+def unchecked(connection: SessionConnection) -> None: ...
 
 
 async def rejoined(
@@ -381,9 +371,6 @@ async def rejoined(
     live: Sequence[Event],
     check: Callable[[SessionConnection], None] = unchecked,
 ) -> SessionConnection:
-    """A connection to a session over ``store`` that has said Hello with ``since`` and attached
-    to the open session, the ``live`` events published while what it missed was being read,
-    after which it had ``check`` see the connection, before what it missed was returned."""
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     read = session.greeting.missed
 
@@ -403,7 +390,6 @@ async def rejoined(
 
 
 def after_catalog(envelopes: list[EventEnvelope]) -> list[EventEnvelope]:
-    """The envelopes after the first ``Catalog`` among ``envelopes``."""
     payloads = [envelope.payload for envelope in envelopes]
     return envelopes[[type(p) for p in payloads].index(Catalog) + 1 :]
 
@@ -450,13 +436,10 @@ async def test_a_connection_whose_held_events_overflow_is_closed_as_too_far_behi
 
 
 async def never_fetched() -> Catalog:
-    """The catalog of a connection that never says Hello."""
     raise AssertionError("A connection that never said Hello fetched the catalog.")
 
 
 def answered_by(session: WorkspaceHost, answer: Answer) -> SessionConnection:
-    """A connection in ``session``'s workspace from the start, whose commands ``answer``
-    handles."""
     handshake = HandshakeParts(never_fetched, lambda: None, lambda: 0)
     return SessionConnection(ConnectionParts(handshake, session.place, answer))
 

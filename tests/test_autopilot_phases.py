@@ -1,6 +1,3 @@
-"""The auto depth's phase rules: when the session going idle wakes the planner, says the goal
-is done or stops auto, and what the wake-up note and the done and stop notices say."""
-
 from typing import get_args
 
 import pytest
@@ -56,8 +53,6 @@ CHECK = (
 
 
 def task(task_id: str, status: TaskStatus, reason: str = "") -> TaskState:
-    """Task ``task_id``, titled ``Task <id>`` over a second line, at ``status``, ended for
-    ``reason``."""
     spec = TaskSpec(prompt=f"Task {task_id}\nIn detail.")
     return TaskState(id=task_id, task=spec, status=status, reason=reason)
 

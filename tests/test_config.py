@@ -317,12 +317,10 @@ def test_a_task_role_with_get_task_loads() -> None:
 
 
 def custom(**fields: object) -> dict[str, object]:
-    """A project file adding the role ``x``, told what to do, with ``fields``."""
     return {"roles": {"x": {"instructions": "Do it.", **fields}}}
 
 
 def talker(**fields: object) -> dict[str, object]:
-    """A project file adding the conversational role ``x`` in its own lane, with ``fields``."""
     conversational: dict[str, object] = {
         "conversation": True,
         "tools": {"orbit": ["propose_task"]},
@@ -530,14 +528,10 @@ def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
 
 
 LENSES = list(LENS_REVIEWERS)
-"""The per-commit lens reviewers' names, in order, as a lane's roles are listed."""
 
 SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
-"""The super review's lens reviewers' names, then the knowledge reviewer's, in order, as a
-lane's roles are listed."""
 
 BUT_DRIFT = ["reviewer", *LENSES, *SUPERS[:1], *SUPERS[2:]]
-"""The review roles but the drift reviewer, in order, as a lane's roles are listed."""
 
 
 @pytest.mark.parametrize(
@@ -607,10 +601,8 @@ TASK_CHECKS_RUN = (
     "every task runs the task checks, and the habitat's proof runs them when the habitat is"
     " built; delete this trigger from your config.toml."
 )
-"""What replaced the things orbit no longer takes, as their removal says."""
 
 ON_STARTUP_FAILURE = {"on": "startup_check_failed", "role": "coder", "prompt": "Fix {step}"}
-"""A project's own trigger on the event the startup check once raised."""
 
 REMOVED = [
     (
@@ -646,7 +638,6 @@ REMOVED = [
         f'triggers.at-open.checks = "gate" was removed: {TASK_CHECKS_RUN}',
     ),
 ]
-"""A project setting each table, event or checks orbit no longer takes, and what it's told."""
 
 
 @pytest.mark.parametrize(("data", "message"), REMOVED)
@@ -773,11 +764,9 @@ HELPER = {
     "merge": False,
     "verify": False,
 }
-"""A personal role's table: a helper in a lane of its own, on a snapshot."""
 
 
 def personal(**roles: object) -> UserRoles:
-    """The user roles of a user config defining ``roles`` whole."""
     return load_user_roles({"roles": roles}, USER, BUILT_IN_ROLES)
 
 
@@ -810,7 +799,6 @@ def test_the_projects_own_clash_beside_a_personal_role_is_the_projects() -> None
 
 
 MINE = {**HELPER, "depth": "product"}
-"""A personal role's table setting a depth, which only the planner may."""
 
 
 def test_a_user_config_giving_a_personal_role_a_depth_is_refused_naming_its_key() -> None:
@@ -932,13 +920,10 @@ def test_a_layered_config_records_where_each_roles_runtime_came_from() -> None:
 
 
 def on_lite(name: str, **fields: object) -> dict[str, object]:
-    """A project file putting role ``name`` on :data:`LIMITED_RUNTIME`, with ``fields``."""
     return {"roles": {name: {"runtime": LIMITED_RUNTIME, **fields}}}
 
 
 def refusal(data: dict[str, object], user: UserRoles = NO_USER_ROLES) -> str:
-    """Why the project file ``data`` is refused over the roles ``user`` sets, its roles held to
-    what :data:`KNOWN_RULES` say their runtimes can do."""
     with pytest.raises(ConfigError) as raised:
         load_config(data, BUILT_IN_ROLES, user, rules=KNOWN_RULES)
     return str(raised.value)
@@ -1022,7 +1007,6 @@ CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
 )
-"""What says which models Claude Code takes, as orbit ships its aliases."""
 
 
 def test_a_roles_model_its_runtime_doesnt_take_is_refused_listing_the_aliases() -> None:
@@ -1089,13 +1073,10 @@ url = "http://127.0.0.1:3010/mcp"
 [roles.coder.tools]
 mcp = [{ server = "github", tools = ["get_issue"] }]
 """
-"""A project declaring github and semgrep, with the coder allowed github's get_issue."""
 PROJECT_PATH = "/src/app/.orbit/config.toml"
 
 
 def with_servers(project: str, user: str = "") -> LayeredConfig:
-    """The configuration of the project file holding ``project`` over a user config holding
-    ``user``."""
     user_roles = load_user_roles(tomllib.loads(user), USER, BUILT_IN_ROLES)
     return load_layered(tomllib.loads(project), Package(BUILT_IN_ROLES), user_roles, PROJECT_PATH)
 
@@ -1360,7 +1341,6 @@ def test_a_role_consulting_itself_is_refused_once_without_a_cycle() -> None:
 
 
 def with_planner(data: dict[str, object], **fields: object) -> dict[str, object]:
-    """The project file ``data``, a role ``x``, also setting the planner's ``fields``."""
     roles = cast(dict[str, object], data["roles"])
     return {"roles": {**roles, "planner": fields}}
 

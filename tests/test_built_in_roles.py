@@ -1,5 +1,3 @@
-"""The built-in roles, read from the roles.toml and Markdown files shipped with orbit."""
-
 import re
 import tomllib
 from collections.abc import Collection
@@ -30,7 +28,6 @@ from orbit.protocol import (
 
 FOLDER = files("orbit.agent.external") / "instructions"
 ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
-"""The concept whose table lists the built-in roles."""
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
@@ -39,18 +36,13 @@ INSTRUCTION_FILES = {
     OVERVIEW_WRITER: "overview-writer.md",
     HABITAT_BUILDER: "habitat-builder.md",
 }
-"""The Markdown file each built-in role's instructions are in: its own, the per-commit lens
-reviewers' shared one, or the super review's lens reviewers' shared one, which the knowledge
-reviewer shares too."""
 ROLES_TOML = (FOLDER / "roles.toml").read_text(encoding="utf-8")
 
 REVIEW_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "suggest_task")
 MERGE_PASS_TOOLS = (*REVIEW_TOOLS, "dismiss_finding")
 LENS_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "report_finding")
 LENS_FILE = "lens-reviewer.md"
-"""The instructions file every per-commit lens reviewer shares."""
 SUPER_LENS_FILE = "super-lens-reviewer.md"
-"""The instructions file every lens reviewer of the super review shares."""
 DEPTH_FILES: dict[PlannerDepth, str] = {
     "technical": "planner-technical.md",
     "behaviour": "planner-behaviour.md",
@@ -58,7 +50,6 @@ DEPTH_FILES: dict[PlannerDepth, str] = {
     "auto": "planner-auto.md",
     "autonomous": "planner-autonomous.md",
 }
-"""The Markdown file each of the planner's depths is in, by depth."""
 REVIEWER_SKILLS = (
     "code-style",
     "security",
@@ -181,9 +172,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "skills": (),
     },
 }
-"""Each built-in role's fields but its instructions: those orbit has always had, where it
-works, which lane runs it, whether you talk to it, whether its work merges, no effort, and the
-skills its agents get."""
 
 LENS_SKILLS = {
     "fit-reviewer": ("code-style", "review-fit"),
@@ -193,10 +181,8 @@ LENS_SKILLS = {
     "security-reviewer": ("code-style", "security", "review-security"),
     "performance-reviewer": ("code-style", "review-performance"),
 }
-"""Each lens reviewer's skills: code-style and its lens, and security for the security lens."""
 
 BLOCKING_LENSES = frozenset({"bugs-reviewer", "security-reviewer"})
-"""The lens reviewers whose findings may block merges."""
 
 BUILT_IN_FIELDS |= {
     name: BUILT_IN_FIELDS["reviewer"]
@@ -214,8 +200,6 @@ SUPER_LENS_SKILLS = {
     "scaling-reviewer": ("code-style", "review-scaling"),
     "knowledge-reviewer": ("code-style", "review-knowledge"),
 }
-"""Each lens reviewer of the super review's skills, and the knowledge reviewer's: code-style and
-its lens."""
 
 BUILT_IN_FIELDS |= {
     name: BUILT_IN_FIELDS["fit-reviewer"] | {"model": "opus", "skills": skills}
@@ -227,8 +211,6 @@ BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
     "tools": BUILT_IN_FIELDS["coder"]["tools"]
     | {"orbit": ("get_task", "complete_task", "run_check", "report_progress", "give_up")},
 }
-"""The overview writer: a coder's settings and worktree, with the overview skill, and a coder's
-tools but ``needs_habitat``."""
 
 BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "tools": {
@@ -242,13 +224,9 @@ BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "workspace": "copy",
     "merge": False,
 }
-"""The habitat builder: a coder's skills and shell, in a throwaway copy in its own lane,
-proposing its habitat for orbit to build rather than verifying or merging."""
 
 
 def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] = ()) -> Path:
-    """``tmp_path`` holding ``roles_toml`` and the shipped Markdown files but those named in
-    ``leave_out``."""
     (tmp_path / "roles.toml").write_text(roles_toml, encoding="utf-8")
     for file in set(INSTRUCTION_FILES.values()) - set(leave_out):
         text = (FOLDER / file).read_text(encoding="utf-8")
@@ -257,8 +235,6 @@ def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] =
 
 
 def roles_doc_column(name: str, column: int) -> tuple[str, ...]:
-    """The names in backticks the roles concept's built-in roles table lists for the role
-    ``name`` in its ``column``, counting the role's own as 1."""
     row = next(
         line
         for line in ROLES_DOC.read_text(encoding="utf-8").splitlines()
@@ -450,7 +426,6 @@ PLANNER_ASKS_BEFORE_PROPOSING = (
 
 
 def planner_text() -> str:
-    """The planner's instructions with every run of whitespace made a single space."""
     return " ".join(read_built_in_roles()["planner"].instructions.split())
 
 
@@ -730,7 +705,6 @@ REVIEWER_RETIRED_PHRASES = (
 
 
 def reviewer_text() -> str:
-    """The reviewer's instructions with every run of whitespace made a single space."""
     return " ".join(read_built_in_roles()["reviewer"].instructions.split())
 
 
@@ -806,7 +780,6 @@ CODER_DEFERS_TEST_ISOLATION = (
 
 
 def role_text(name: str) -> str:
-    """The instructions of the role ``name`` with every run of whitespace made a single space."""
     return " ".join(read_built_in_roles()[name].instructions.split())
 
 
@@ -825,7 +798,6 @@ def test_a_super_lens_neither_files_tasks_nor_looks_through_every_lens(name: str
 
 
 def lens_text(name: str) -> str:
-    """The lens skill ``name``'s ``SKILL.md`` with every run of whitespace made a single space."""
     return " ".join((SKILL_DIRECTORY / name / "SKILL.md").read_text(encoding="utf-8").split())
 
 
@@ -880,7 +852,6 @@ BUGS_LENS_CHECKS_THE_BUNDLE = (
 
 
 def skill_file_text(skill: str, file: str) -> str:
-    """The file ``file`` of the skill ``skill`` with every run of whitespace made a single space."""
     return " ".join((SKILL_DIRECTORY / skill / file).read_text(encoding="utf-8").split())
 
 
@@ -907,9 +878,7 @@ FINDING_CONCEPTS = (
     " `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match."
     " When nothing matches, browse `docs/index.md` and the area indexes."
 )
-"""The recipe every agent that reads the docs bundle is given for finding concepts."""
 RETIRED_INDEX_FIRST = "found from `docs/index.md` and its area indexes"
-"""The phrase that sent agents to browse the bundle's indexes first."""
 
 
 @pytest.mark.parametrize("name", sorted(INSTRUCTION_FILES))
@@ -925,12 +894,9 @@ README_RULES = (
     "README updated",
     "its README,",
 )
-"""Phrases that told agents to read or update the README for the project's behaviour."""
 
 
 def shipped_texts() -> list[str]:
-    """Every shipped instruction file, skill's ``SKILL.md`` and ``code-style``'s ``writing.md``,
-    with every run of whitespace made a single space."""
     instructions = [path for path in FOLDER.iterdir() if path.name.endswith(".md")]
     skills = [SKILL_DIRECTORY / name / "SKILL.md" for name in skill_names()]
     paths = [*instructions, *skills, SKILL_DIRECTORY / "code-style" / "writing.md"]
@@ -953,7 +919,6 @@ HABITAT_BUILDER_FETCHES = (
     "the ones downloads redirect to included",
     "run as user 1000, not root, each in a fresh container",
 )
-"""What a habitat's build must do to get through the gateway's proxy and pass its proof."""
 
 
 def test_the_habitat_builder_is_told_how_builds_reach_the_network() -> None:

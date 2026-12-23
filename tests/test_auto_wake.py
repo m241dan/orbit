@@ -1,7 +1,3 @@
-"""The auto depth's phases in a whole session: once the tasks an auto turn accepted have landed
-and the session is idle, the planner hears what landed and what failed, once, and a planner that
-marks the goal done with ``finish_goal`` ends it with a notice and ``AutoEnded``."""
-
 import asyncio
 
 from orbit.agent.application.ports import Reply
@@ -44,23 +40,17 @@ from tests.session_builders import opened, saved, store_with, switching
 from tests.waiting import eventually
 
 PHASE_1 = "Phase 1 has finished. Landed: Add the flag; Document it."
-"""The start of the note waking the planner once both drafts of :func:`proposes_two` landed."""
 
 
 def planner_prompts(launcher: ScriptedLauncher) -> list[str]:
-    """The prompts of ``launcher``'s planner turns, in order."""
     return [launch.prompt for launch in launcher.launches if launch.agent.role == PLANNER]
 
 
 def woken(launcher: ScriptedLauncher) -> list[str]:
-    """The prompts of ``launcher``'s planner turns that woke it for a phase."""
     return [prompt for prompt in planner_prompts(launcher) if "has finished." in prompt]
 
 
 def finishes(replies: list[Reply], summary: str = "The flag works.") -> Script:
-    """A planner turn that marks the goal done with ``summary``, noting orbit's reply in
-    ``replies``."""
-
     async def script(call: Call) -> TurnEndReason:
         replies.append(await call("finish_goal", summary=summary))
         return "completed"
@@ -144,8 +134,6 @@ async def test_finish_goal_at_another_depth_is_refused() -> None:
 
 
 def armed_session(**autopilot: object) -> FakeStore:
-    """A store holding the session ``auth``, saved at the auto depth with tasks 3 and 4 pending
-    and the auto state ``autopilot``."""
     tasks = [
         TaskState(id=task_id, task=TaskSpec(prompt=f"Task {task_id}\n\nDo it."), status="pending")
         for task_id in ("3", "4")
@@ -188,7 +176,6 @@ async def test_switching_away_saves_the_phase_count_and_the_armed_tasks() -> Non
 
 
 def saved_goal(store: FakeStore) -> SavedAutopilot | None:
-    """The auto state the session ``auth`` was last saved with in ``store``."""
     return [record for record in store.saved if record.id == "auth"][-1].autopilot
 
 
@@ -204,9 +191,6 @@ async def test_quitting_mid_phase_saves_the_goal_as_it_is() -> None:
 
 
 async def ended_on_idle(store: FakeStore, *scripts: Script) -> None:
-    """Open the session ``auth`` in ``store``, run its tasks through agents playing
-    ``scripts`` until auto ends as the session goes idle, and close it with nothing else
-    happening."""
     session, _ = switching(store, *scripts, reviews=False)
     await opened(session, ActivateSession(session="auth"))
     await send(session, RunTasks())
@@ -215,7 +199,6 @@ async def ended_on_idle(store: FakeStore, *scripts: Script) -> None:
 
 
 async def auto_ends_after_reopening(store: FakeStore) -> list[AutoEnded]:
-    """The ``AutoEnded`` events once the session ``auth`` in ``store`` reopens and runs."""
     session, _ = switching(store, reviews=False)
     await opened(session, ActivateSession(session="auth"))
     await send(session, RunTasks())

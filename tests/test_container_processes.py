@@ -1,7 +1,3 @@
-"""Check reuse in a contained run: each turn's container scanned through the habitat runtime,
-every process in it, its baseline retaken at the turn's first tool call and compared at
-``complete_task``; a turn whose first call is foreign reuses nothing."""
-
 import asyncio
 from datetime import timedelta
 
@@ -18,14 +14,11 @@ from tests.loop_quiet import quiet_within
 from tests.runtime_fakes import FakeHabitatRuntime
 
 LOCAL_ENVIRONMENT = "digest:local"
-"""The environment check reuse records for a step run from the slice ``local``."""
 
 
 AGENT = frozenset({ProcessIdentity(pid=1, start_ticks=50), ProcessIdentity(pid=7, start_ticks=60)})
-"""The container's init, and the agent's runtime with its MCP servers, up by its first call."""
 
 STRAY = ProcessIdentity(pid=31, start_ticks=900)
-"""A process the agent started in the container and left running."""
 
 DONE = ToolCallStarted(
     turn_id="t",
@@ -34,20 +27,15 @@ DONE = ToolCallStarted(
     arguments={"summary": "done"},
     orbit_tool="complete_task",
 )
-"""The agent's ``complete_task`` call with the summary ``done``, started."""
 
 GET_TASK = ToolCallStarted(
     turn_id="t", call_id="get", name="mcp__orbit__get_task", arguments={}, orbit_tool="get_task"
 )
-"""The agent's ``get_task`` call, started."""
 
 BASH = ToolCallStarted(turn_id="t", call_id="bash", name="Bash", arguments={})
-"""The agent's call of Bash, not one of Orbit's tools, started."""
 
 
 def turn_window(runtime: FakeHabitatRuntime, *container_ids: str) -> RunWindow:
-    """A run's window whose turns scan the containers ``container_ids`` through ``runtime``,
-    the last one's turn started."""
     run_window = RunWindow()
     scan_container = make_container_scanner(runtime)
     for container_id in container_ids:
@@ -56,25 +44,18 @@ def turn_window(runtime: FakeHabitatRuntime, *container_ids: str) -> RunWindow:
 
 
 async def claim_reuse(run_window: RunWindow) -> Reuse | None:
-    """What a claim made by ``complete_task`` in the turn may count passes from, its start
-    reported."""
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
     return await run_window.find_reuse(ticket, LOCAL_ENVIRONMENT)
 
 
 async def reuse_after(*scans: ProcessScan) -> Reuse | None:
-    """What a claim may count passes from in a turn whose container ``c1`` is scanned as
-    ``scans`` say, at its first Orbit tool call and then at ``complete_task``."""
     run_window = turn_window(FakeHabitatRuntime(scans={"c1": scans}), "c1")
     await run_window.see_orbit_call()
     return await claim_reuse(run_window)
 
 
 async def held_on_own_start(runtime: FakeHabitatRuntime) -> tuple[RunWindow, CompletionTicket]:
-    """A run's window whose ``complete_task`` call, with the returned ticket, was reported in
-    its first turn, in container ``c1``, and whose second turn, in ``c2``, took its baseline at
-    an Orbit call whose own start isn't reported yet."""
     run_window = turn_window(runtime, "c1")
     ticket = run_window.admit_completion("done")
     run_window.see(DONE)
@@ -85,7 +66,6 @@ async def held_on_own_start(runtime: FakeHabitatRuntime) -> tuple[RunWindow, Com
 
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have a claim wait a moment for the starts it waits on."""
     monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 

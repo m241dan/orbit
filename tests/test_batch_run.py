@@ -1,7 +1,3 @@
-"""Starting a batch and reading the batches through a control plane, as ``orbit batch`` does:
-greeting it, then sending ``StartBatch`` or a command about a batch, or reading the Catalog, and
-failing with the reason when it refuses, its link fails or its events end."""
-
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
@@ -47,7 +43,6 @@ KEPT = summary("bug-sweep", progress("/code/one"))
 
 
 def greeting_with_batches(command_id: str) -> Sequence[Event]:
-    """Welcome, then a catalog listing :data:`KEPT`."""
     return (
         Welcome(command_id=command_id, server_version="1.0"),
         catalog().model_copy(update={"batches": (KEPT,)}),

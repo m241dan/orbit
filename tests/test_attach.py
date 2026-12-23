@@ -1,5 +1,3 @@
-"""Attaching connections to sessions: the open one, live, or a saved one as a read-only view."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -69,7 +67,6 @@ from tests.server_fakes import TASK
 from tests.waiting import eventually
 
 LATER = "later"
-"""The id of another saved session that isn't open."""
 
 NOT_ACTIVE_MESSAGE = (
     "Session 'old work' isn't the active session; 'today' is. Activate it to work in it."
@@ -94,7 +91,6 @@ async def test_attaching_to_a_saved_session_answers_with_its_read_only_view() ->
 
 
 async def attached_view(session: WorkspaceHost, viewer: SessionConnection) -> Snapshot:
-    """The read-only view of ``earlier`` that ``viewer`` gets for attaching to it."""
     await say(viewer, "attach", Attach(workspace=WORKSPACE, session=EARLIER))
     return snapshot_in(await received(viewer))
 
@@ -311,8 +307,6 @@ async def test_a_view_refuses_work_as_not_active_naming_both_sessions() -> None:
 
 
 async def halted_with_a_view(store: FakeStore) -> tuple[WorkspaceHost, SessionConnection]:
-    """A session over ``store``, halted as adding a task failed to save with "Disk full.", and a
-    connection viewing ``earlier`` that has read what the halt brought."""
     session = workspace(store)
     viewer = await viewing(session, "viewer")
     other = await joined(session, "other", read=True)
@@ -529,8 +523,6 @@ async def test_a_connection_attaching_while_its_session_is_deleted_views_the_ope
 
 
 async def attached_meanwhile(meanwhile: Command) -> tuple[SessionConnection, list[Event]]:
-    """A connection attaching to ``earlier`` while another sends ``meanwhile`` as the saved
-    sessions are listed for it, and what reached it."""
     store = stored()
     session = workspace(store)
     other = await joined(session, "other", read=True)
@@ -549,7 +541,6 @@ async def attached_meanwhile(meanwhile: Command) -> tuple[SessionConnection, lis
 
 
 def answer(events: list[Event]) -> CommandAccepted | CommandRefused:
-    """The answer to the command sent as ``attach`` among ``events``."""
     [answered] = [
         e
         for e in events
@@ -578,8 +569,6 @@ async def test_attaching_to_a_session_opened_while_it_is_read_attaches_live() ->
 
 
 async def attached_while_read(meanwhile: Command) -> tuple[SessionConnection, list[Snapshot]]:
-    """A connection attaching first to ``earlier`` while another sends ``meanwhile`` as its
-    transcript is read for the view, and the snapshots that reached it."""
     store = stored()
     session = workspace(store)
     other = await joined(session, "other", read=True)
@@ -630,9 +619,6 @@ async def test_a_viewed_session_gone_from_the_list_is_named_by_its_id() -> None:
 async def failed_change(
     store: FakeStore, command: RenameSession | DeleteSession, breaking: Callable[[], None]
 ) -> tuple[list[Event], list[Event], list[Event]]:
-    """What a connection viewing ``earlier`` in a session saved in ``store`` gets as it sends
-    ``command`` once ``breaking`` breaks the store, and then as it runs tasks, and what one
-    viewing the open session gets meanwhile."""
     session = workspace(store)
     viewer = await viewing(session, "viewer")
     watcher = await joined(session, "watcher", read=True)

@@ -1,6 +1,3 @@
-"""The ACP client: requests answered by their results or errors, notifications sent and received,
-responses routed by id, and the connection's end, driven by the ACP stand-in."""
-
 import asyncio
 import contextlib
 import json
@@ -34,33 +31,26 @@ NOT_JSON_FIRST = (
     "import os, sys; print('not json', flush=True); "
     "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
 )
-"""Prints a line that isn't JSON, then becomes the program its arguments name."""
 STDIN_CLOSED = (
     "import os, signal; os.close(0); "
     'print(\'{"jsonrpc": "2.0", "method": "closed", "params": {}}\', flush=True); '
     "signal.pause()"
 )
-"""Closes its stdin, says so in a notification, and waits with its stdout open."""
 STDIN_CLOSED_THEN_ASKS = (
     "import os, signal; os.close(0); "
     'print(\'{"jsonrpc": "2.0", "id": 1, "method": "session/request_permission"}\', flush=True); '
     'print(\'{"jsonrpc": "2.0", "method": "after", "params": {}}\', flush=True); '
     "signal.pause()"
 )
-"""Closes its stdin, asks for permission without params, then sends a notification
-and waits."""
 
 LOUD_FIRST = (
     "import os, sys; sys.stderr.write('x' * (1 << 20)); sys.stderr.flush(); "
     "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
 )
-"""Writes a mebibyte to stderr, past the 128 KiB a default stream limit reads of a pipe,
-then becomes the program its arguments name."""
 STDERR_TAIL = 64 * 1024
 
 
 def recorded(name: str) -> list[dict[str, Any]]:
-    """The lines of the fixture ``name``."""
     text = (FIXTURES / name).read_text()
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
@@ -77,15 +67,11 @@ def answered(message: dict[str, Any]) -> dict[str, Any]:
 async def connected(
     tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
 ) -> AsyncIterator[AcpConnection]:
-    """A connection to the ACP stand-in playing ``scenario``, run after ``prefix``."""
     async with running(tmp_path, prefix, **scenario) as (_, connection):
         yield connection
 
 
 class HereSpawner:
-    """Starts each command here, in the directory its options name, as the runner would in the
-    container its place names."""
-
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
@@ -96,8 +82,6 @@ class HereSpawner:
 async def running(
     tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
 ) -> AsyncIterator[tuple[RunningProcess, AcpConnection]]:
-    """The ACP stand-in's process playing ``scenario``, run after ``prefix``, and a connection
-    to it."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     command = CliCommand(
@@ -117,8 +101,6 @@ async def running(
 async def plain_process(
     tmp_path: Path, prefix: tuple[str, ...], stderr: int | None, messages: list[dict[str, Any]]
 ) -> asyncio.subprocess.Process:
-    """The ACP stand-in playing ``messages``, run after ``prefix``, with its stdin and stdout
-    piped, its stderr ``stderr``, and the default stream limit."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"messages": messages}))
     return await asyncio.create_subprocess_exec(
@@ -137,7 +119,6 @@ async def collected(connection: AcpConnection) -> list[dict[str, Any]]:
 
 
 def lines_of(transcript: list[dict[str, Any]], direction: str) -> list[dict[str, Any]]:
-    """The messages of ``transcript``'s lines going in ``direction``."""
     return [line["message"] for line in transcript if line["direction"] == direction]
 
 
@@ -280,13 +261,11 @@ async def test_an_agent_request_for_an_unknown_method_is_answered_method_not_fou
 
 
 def client_replies(scenario_path: Path) -> list[dict[str, Any]]:
-    """The replies to the agent's requests that the stand-in's last run received."""
     received = read_calls(scenario_path)[-1]["received"]
     return [m for m in received if "id" in m and "method" not in m]
 
 
 def first_with_method(messages: list[dict[str, Any]], method: str) -> dict[str, Any]:
-    """The first of ``messages`` whose method is ``method``."""
     return next(m for m in messages if m.get("method") == method)
 
 
@@ -367,7 +346,6 @@ def test_a_rejection_without_an_options_list_cancels() -> None:
 
 
 def received_methods(scenario_path: Path) -> list[object]:
-    """The methods of the messages the stand-in's runs of ``scenario_path`` have received."""
     return [m.get("method") for call in read_calls(scenario_path) for m in call["received"]]
 
 
@@ -459,8 +437,6 @@ async def test_leaving_the_connection_while_stderr_is_open_leaves_no_task_pendin
 
 
 async def prompted(tmp_path: Path, acp: AcpConnection) -> tuple[str, asyncio.Task[dict[str, Any]]]:
-    """The session ``cancel.jsonl`` opens, and its prompt, received by the stand-in and in
-    flight."""
     initialize, new, prompt = lines_of(recorded("cancel.jsonl"), "in")[:3]
     await acp.request(initialize["method"], initialize["params"])
     session = await acp.request(new["method"], new["params"])

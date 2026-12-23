@@ -1,7 +1,3 @@
-"""Which containers a runner takes for its own: the contract the stand-in ``podman`` of
-``tests/fake_podman.py`` keeps with a real test Podman, reached only when ``tests/real_podman.py``
-says the real-Podman tests run."""
-
 import asyncio
 import json
 import sys
@@ -19,26 +15,20 @@ from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman
 FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 
 STATS = "1 (sleep) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
-"""What the stand-in prints as the listing of a container's processes."""
 
 UNKNOWN = "f" * 64
-"""An id no container has."""
 
 WAIT = 20
-"""Seconds a command run in a container has, at most, to finish."""
 
 
 @dataclass(frozen=True)
 class Runners:
-    """Two runners on one Podman, ``own`` and ``other``, starting containers from ``spec``."""
-
     own: PodmanRunner
     other: PodmanRunner
     spec: ContainerSpec
 
 
 def make_spec(label: str) -> ContainerSpec:
-    """A spec for a debian container labelled ``orbit.test=<label>``."""
     return ContainerSpec(
         image=IMAGE,
         user="root",
@@ -51,7 +41,6 @@ def make_spec(label: str) -> ContainerSpec:
 
 
 def make_stand_in(tmp_path: Path) -> tuple[str, ...]:
-    """The stand-in ``podman``, with an empty store of containers."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"exec": {"stdout": STATS}}))
     Path(f"{scenario_path}.containers").write_text("[]")
@@ -78,7 +67,6 @@ async def runners(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
 
 
 async def refuse_everywhere(runner: PodmanRunner, container_id: str) -> None:
-    """Check ``runner`` refuses to run in, list the processes of, or stop ``container_id``."""
     with pytest.raises(ContainerRefused, match="isn't one of runner"):
         async with runner.exec(container_id, ["true"], "/", {}):
             pass  # pragma: no cover

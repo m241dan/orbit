@@ -1,5 +1,3 @@
-"""``orbit egress``: its options checked, and where it relays said."""
-
 import socket
 from pathlib import Path
 
@@ -13,18 +11,14 @@ runner = CliRunner()
 
 
 Served = tuple[int, Upstream, int | None, Path]
-"""What ``orbit egress`` served: its relay's port, its upstream, its proxy's port, if any, and
-its allow file."""
 
 
 @pytest.fixture
 def served(monkeypatch: pytest.MonkeyPatch) -> list[Served]:
-    """What ``orbit egress`` served, without serving it."""
     return serve_recorded(monkeypatch)
 
 
 def serve_recorded(monkeypatch: pytest.MonkeyPatch) -> list[Served]:
-    """What ``orbit egress`` serves, recorded once it's run, without serving it."""
     seen: list[Served] = []
 
     async def serve_gateway(

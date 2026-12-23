@@ -167,7 +167,6 @@ def test_exiting_while_working_counts_as_claiming_done() -> None:
 
 
 def habitat_builder() -> AgentTask:
-    """The work of an agent that ends its task by proposing, fetched."""
     agent_task = AgentTask(TaskSpec(prompt="Write the habitat."), Limits(), "proposal")
     agent_task.get_task()
     return agent_task
@@ -275,7 +274,6 @@ PHASE_STEPS: dict[Phase, Callable[[AgentTask], object]] = {
 
 
 def in_phase(phase: Phase) -> AgentTask:
-    """An agent's work brought to ``phase`` through the calls that reach it."""
     agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits())
     PHASE_STEPS[phase](agent_task)
     assert agent_task.phase == phase
@@ -426,8 +424,6 @@ def test_a_proposal_outside_work_is_refused_by_phase(phase: Phase, reply: str) -
 
 
 def proposing(max_proposals: int, retries: int) -> AgentTask:
-    """A task allowed ``max_proposals`` proposals, whose agent proposed after ``retries``
-    failed ones."""
     agent_task = working(Limits(max_proposals=max_proposals))
     for _ in range(retries):
         agent_task.propose()

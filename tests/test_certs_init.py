@@ -1,6 +1,3 @@
-"""``orbit certs init``: a private CA and a server certificate it signs, written to ``certs`` in
-the config directory, with the ``[server]`` lines that serve mutual TLS with them."""
-
 import ipaddress
 import socket
 import stat
@@ -159,7 +156,6 @@ def test_days_set_the_server_certificates_lifetime_alone(config_dir: Path) -> No
 
 
 def _server_lines(output: str) -> str:
-    """The ``[server]`` table in ``output``, up to the blank line after it."""
     table = output[output.index("[server]\n") :]
     return table[: table.index("\n\n") + 1]
 

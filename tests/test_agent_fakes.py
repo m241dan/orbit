@@ -1,6 +1,3 @@
-"""The test helpers in agent_fakes: gathering a session's events up to a given one, or until
-they settle."""
-
 import pytest
 
 from orbit.protocol import PLANNER, BusyChanged, SendMessage, SettingsChanged

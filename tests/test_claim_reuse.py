@@ -1,6 +1,3 @@
-"""What a claim's verification may count passes from: the check window once the stream reported
-the claim's ``complete_task`` start, within a bound, if the agent left no process running."""
-
 import asyncio
 from datetime import timedelta
 from functools import partial
@@ -44,7 +41,6 @@ from tests.claim_fakes import (
 from tests.waiting import eventually
 
 LOCAL_ENVIRONMENT = "digest:local"
-"""The environment check reuse records for a step run from the slice ``local``."""
 
 
 async def ignore(event: Event) -> None:
@@ -52,15 +48,12 @@ async def ignore(event: Event) -> None:
 
 
 def scanning(live: FakeLiveProcesses) -> ContainerScanner:
-    """A scanner of a turn's container, each scan the next ``live`` gives."""
     return lambda container_id: partial(live, container_id)
 
 
 async def reuses_of(
     script: FedScript, *results: bool, live: FakeLiveProcesses | None = None
 ) -> tuple[Reuse | None, ...]:
-    """What each verification of a coder's run, whose agent plays ``script``, may count passes
-    from, its step coming out as ``results`` say and its processes scanned by ``live``."""
     watch = Watch()
     host = FakeHost()
     launcher = FedLauncher(host, script, watch)
@@ -82,8 +75,6 @@ async def reuses_of(
 
 
 async def claims_after_its_start(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Runs the step, has its start and its ``complete_task``'s reported, claims the task done,
-    then starts a foreign call."""
     await call("get_task")
     feed(started("check", "run_check", step=STEP.name))
     await call("run_check", step=STEP.name)
@@ -94,7 +85,6 @@ async def claims_after_its_start(call: Call, feed: Feed, watch: Watch) -> TurnEn
 
 
 async def claims_before_its_start(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Claims the task done, and has its ``complete_task`` start reported once the run waits."""
     await call("get_task")
     claiming = asyncio.create_task(call("complete_task", summary="done"))
     await eventually(watch.waiting, poll=0)
@@ -104,7 +94,6 @@ async def claims_before_its_start(call: Call, feed: Feed, watch: Watch) -> TurnE
 
 
 async def claims_without_its_start(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Claims the task done, and has its ``complete_task`` start reported only once answered."""
     await call("get_task")
     await call("complete_task", summary="done")
     feed(completion())
@@ -113,7 +102,6 @@ async def claims_without_its_start(call: Call, feed: Feed, watch: Watch) -> Turn
 
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have a claim wait a moment for its ``complete_task`` start."""
     monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 
@@ -141,8 +129,6 @@ async def test_a_claim_whose_start_arrives_late_reuses_nothing() -> None:
 
 
 async def claims_twice(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Claims the task done with its start reported, then again, the second start reported only
-    once answered."""
     await call("get_task")
     feed(completion("done-1"))
     await call("complete_task", summary="done")
@@ -163,8 +149,6 @@ async def test_a_second_claim_waits_for_its_own_start() -> None:
 async def refuses_then_claims_without_its_start(
     call: Call, feed: Feed, watch: Watch
 ) -> TurnEndReason:
-    """Claims the task done before fetching it, that refused call's start reported, then fetches
-    it and claims it done, the claim's start reported only once answered."""
     feed(completion("early"))
     await call("complete_task", summary="done")
     await eventually(lambda: watch.reported(1), poll=0)
@@ -182,9 +166,6 @@ async def test_a_claim_after_a_refused_call_waits_for_its_own_start() -> None:
 async def refuses_then_claims_after_a_foreign_call(
     call: Call, feed: Feed, watch: Watch
 ) -> TurnEndReason:
-    """Claims the task done before fetching it, that refused call's start reported, then runs the
-    step and claims the task done, a foreign start and then the claim's reported once the run
-    waits."""
     feed(completion("early"))
     await call("complete_task", summary="done")
     await eventually(lambda: watch.reported(1), poll=0)
@@ -209,8 +190,6 @@ async def test_a_claim_after_a_refused_call_reuses_the_window_its_start_left() -
 
 
 async def claims_refused_while_verifying(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Claims the task done, claims it again while the first claim waits, both starts reported,
-    then claims it a third time, that start reported only once answered."""
     await call("get_task")
     claiming = asyncio.create_task(call("complete_task", summary="done"))
     await eventually(watch.waiting, poll=0)
@@ -235,9 +214,6 @@ async def test_a_call_refused_while_verifying_doesnt_let_the_next_claim_skip_its
 async def claims_after_a_rejected_call_without_its_start(
     call: Call, feed: Feed, watch: Watch
 ) -> TurnEndReason:
-    """Starts a ``complete_task`` call rejected for its arguments, then fetches the task, runs
-    the step after a foreign call, and claims the task done, the claim's start reported, after
-    another foreign call, only once answered."""
     feed(REJECTED)
     await eventually(lambda: watch.reported(1), poll=0)
     await call("get_task")
@@ -256,9 +232,6 @@ async def test_a_claim_after_a_rejected_call_waits_for_its_own_start() -> None:
 
 
 async def claims_after_a_rejected_call(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Starts a ``complete_task`` call rejected for its arguments, then fetches the task, runs
-    the step after a foreign call, and claims the task done, another foreign start and then the
-    claim's reported once the run waits."""
     feed(REJECTED)
     await eventually(lambda: watch.reported(1), poll=0)
     await call("get_task")
@@ -299,7 +272,6 @@ async def test_a_claim_without_a_known_baseline_reuses_nothing() -> None:
 
 
 async def exits(call: Call, feed: Feed, watch: Watch) -> TurnEndReason:
-    """Fetches the task and exits without claiming it done."""
     await call("get_task")
     feed(completion())
     return "completed"

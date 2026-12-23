@@ -1,6 +1,3 @@
-"""Check runs' slots shared across workspaces: taken first come, first served, held for a block
-and always given back, the memory gate passed once the slot is held."""
-
 import asyncio
 
 import pytest
@@ -14,7 +11,6 @@ from tests.waiting import eventually
 
 
 async def waiting(slots: CheckSlots, workspace: str, session: str = "s") -> asyncio.Task[bool]:
-    """A task taking a slot for ``workspace``'s ``session``, waiting in line by now."""
     task = asyncio.create_task(slots.acquire(workspace, session))
     await asyncio.sleep(0)
     assert slots.position(workspace, session) is not None

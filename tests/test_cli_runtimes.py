@@ -1,6 +1,3 @@
-"""The runtimes the CLI knows, and the launchers it builds for those a workspace's enabled roles
-run on, whatever is on orbit's own PATH."""
-
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,7 +25,6 @@ from tests.spawner_fakes import RecordingSpawner
 
 
 def on(runtime: str, *names: str) -> dict[str, Role]:
-    """The roles of :data:`ROLES`, those named ``names`` running on ``runtime``."""
     return {
         name: role.model_copy(update={"runtime": runtime}) if name in names else role
         for name, role in ROLES.items()
@@ -36,7 +32,6 @@ def on(runtime: str, *names: str) -> dict[str, Role]:
 
 
 def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
-    """``roles``, those named ``names`` disabled."""
     return {
         name: role.model_copy(update={"enabled": False}) if name in names else role
         for name, role in roles.items()
@@ -44,8 +39,6 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
 
 
 async def start_turn(launcher: AgentLauncher) -> None:
-    """Run one turn of :data:`AGENT_LAUNCH`'s agent on ``launcher``, whose spawner starts
-    nothing, so the turn fails to start."""
     with pytest.raises(RuntimeError, match=r"^Could not start "):
         [event async for event in launcher.run_agent(AGENT_LAUNCH)]
 

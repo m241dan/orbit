@@ -1,5 +1,3 @@
-"""``orbit runner``: its options checked, its Podman built, and where it listens said."""
-
 import os
 import socket
 from collections.abc import Callable, Sequence
@@ -23,8 +21,6 @@ runner = CliRunner()
 
 @dataclass
 class Runner:
-    """What ``orbit runner`` built: each Podman runner's arguments, and the sockets served."""
-
     built: list[tuple[tuple[str, ...], str, list[str]]] = field(default_factory=list)
     owner_ids: list[int] = field(default_factory=list)
     gateways: list[GatewaySettings] = field(default_factory=list)

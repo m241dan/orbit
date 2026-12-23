@@ -1,5 +1,3 @@
-"""Closing every part in turn: each is awaited, whatever happens to the ones before it."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 
@@ -11,8 +9,6 @@ from orbit.agent.application.closing import close_all
 def recording(
     done: list[str], name: str, failure: Exception | None = None
 ) -> Callable[[], Awaitable[None]]:
-    """A step that records ``name`` in ``done`` as it runs, then raises ``failure``, if any."""
-
     async def step() -> None:
         done.append(name)
         if failure is not None:

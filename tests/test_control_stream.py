@@ -1,7 +1,3 @@
-"""The control-plane stream: the connections watching it are told every agent running across
-the workspaces served and the usage totals, as they start watching and as those change; the
-others are told neither."""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -39,14 +35,11 @@ from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import FakeSource, agent_workspace, idle, payloads, welcomed
 
 NOW = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
-"""The time the control plane's clock tells."""
 
 MIDNIGHT = datetime(2026, 10, 22, tzinfo=UTC)
-"""When the day :data:`NOW` falls in began."""
 
 TURN = Usage(input_tokens=10, output_tokens=20, cost_usd=0.5, turns=1, duration_ms=900)
 COUNTED = Usage(input_tokens=10, output_tokens=20, cost_usd=0.5)
-"""What a turn costs, and what of it the totals count."""
 
 NO_TOTALS = UsageTotals(workspaces=(), total=UsageTotal(today=Usage(), lifetime=Usage()))
 WATCH = Watch(streams=(CONTROL_PLANE_STREAM,))
@@ -79,8 +72,6 @@ class TotalingLedger(FakeLedger):
 
 
 def workspace(name: str, ledger: FakeLedger | None = None, *usages: Usage) -> WorkspaceHost:
-    """The host of the workspace ``name``, whose tasks' agents claim them done, each turn
-    costing the next of ``usages``, recorded in ``ledger``."""
     claims = (claims_done for _ in range(3))
     host, launcher = agent_workspace(name, *claims, ledger=ledger, root=".")
     launcher.usages = [(usage,) for usage in usages]
@@ -92,7 +83,6 @@ def plane_of(*hosts: WorkspaceHost, ledger: FakeLedger | None = None) -> Control
 
 
 async def run_task(connection: SessionConnection) -> None:
-    """Have ``connection``'s workspace run a task to its end."""
     await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
     await say(connection, "run", RunTasks())
     await asyncio.wait_for(idle(connection), 5)
@@ -100,7 +90,6 @@ async def run_task(connection: SessionConnection) -> None:
 
 
 def told[T](connection: SessionConnection, kind: type[T]) -> list[T]:
-    """The events of type ``kind`` sent to ``connection`` since last taken."""
     return [event for event in payloads(taken(connection)) if isinstance(event, kind)]
 
 
@@ -336,16 +325,12 @@ class LedgerSource(FakeSource):
 
 
 def row(workspace_id: str) -> UsageRow:
-    """A turn's row in the workspace ``workspace_id``, costing :data:`COUNTED`."""
     return UsageRow(workspace_id, f"{workspace_id}-1", "coder", None, COUNTED, NOW)
 
 
 async def removing(
     remove: RemoveWorkspace, *, watching: bool = True
 ) -> tuple[list[UsageTotals], TotalingLedger, FakeSource]:
-    """The totals told to a watcher, if ``watching``, as another connection has ``remove`` run
-    on one of the workspaces ``a`` and ``b``, each with a turn's row recorded, and the ledger
-    and source it ran with."""
     ledger = TotalingLedger()
     ledger.rows = [row("a"), row("b")]
     source = LedgerSource(ledger)

@@ -1,6 +1,3 @@
-"""The rules of cloning a repository to serve it: what may be added and cloned, the directory a
-clone goes to, git's progress and what's said when a clone fails."""
-
 import pytest
 
 from orbit.agent.domain.clones import (

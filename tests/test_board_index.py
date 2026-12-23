@@ -1,5 +1,3 @@
-"""The board's lookup of tasks by id, kept in step with the run order through every change."""
-
 import random
 from collections.abc import Callable
 
@@ -15,8 +13,6 @@ Operation = Callable[[TaskBoard], object]
 
 
 def assert_found_in_order(board: TaskBoard) -> None:
-    """Assert each task on ``board`` is found, got and placed where run order has it, and that
-    an id off it is found nowhere."""
     for index, state in enumerate(board.tasks):
         assert board.position(state.id) == index
         assert board.get(state.id) == state
@@ -28,7 +24,6 @@ def assert_found_in_order(board: TaskBoard) -> None:
 
 
 def drafted(board: TaskBoard, count: int) -> list[str]:
-    """The ids of ``count`` drafts the planner proposed, added to ``board``."""
     return [board.add_draft(ONE, "planner") for _ in range(count)]
 
 
@@ -41,7 +36,6 @@ def last_id(board: TaskBoard) -> str:
 
 
 def move_last_draft_first(board: TaskBoard) -> None:
-    """Add two drafts to ``board`` and move the second before the first."""
     first, second = drafted(board, 2)
     board.move_draft(second, first, "planner")
 
@@ -99,22 +93,17 @@ def test_a_removed_tasks_fix_is_still_found_with_what_it_fixed_in_place() -> Non
 
 
 def add_fix(board: TaskBoard, model: list[str], choose: random.Random) -> None:
-    """Add to ``board`` a fix of a task ``choose`` picks, and the same to ``model``."""
     fixed = choose.choice(model)
     model.insert(model.index(fixed) + 1, board.add(ONE, fixes=fixed))
 
 
 def remove_one(board: TaskBoard, model: list[str], choose: random.Random) -> None:
-    """Take a task ``choose`` picks off ``board`` and out of ``model``."""
     removed = choose.choice(model)
     board.remove(removed)
     model.remove(removed)
 
 
 def change_at_random(board: TaskBoard, model: list[str], choose: random.Random) -> None:
-    """Make a change to ``board`` chosen by ``choose``, and the same to ``model``, its ids in run
-    order: adding at either end, adding a fix, or removing a task, the last two only once there
-    are tasks."""
     match choose.randrange(4) if model else choose.randrange(2):
         case 0:
             model.append(board.add(ONE))

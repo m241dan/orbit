@@ -1,6 +1,3 @@
-"""The cap on coders running at once across the workspaces a control plane serves: tasks take
-turns between workspaces, say where they wait, and always give their slot back."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -47,8 +44,6 @@ WITH_CUSTOM_ROLES = {
     "writer": Role(instructions="Write the docs."),
     "reader": Role(instructions="Read the code.", workspace="snapshot", verify=False),
 }
-"""The built-in roles, with ``surveyor`` and ``writer`` working in the worktree and ``reader`` on
-a snapshot, all in the work lane."""
 
 
 class Gates:
@@ -60,7 +55,6 @@ class Gates:
         self._gates: dict[str, asyncio.Event] = {}
 
     def script(self, name: str) -> Script:
-        """The run named ``name``."""
         gate = self._gates.setdefault(name, asyncio.Event())
 
         async def play(call: Call) -> TurnEndReason:
@@ -73,29 +67,24 @@ class Gates:
         return play
 
     def let(self, *names: str) -> None:
-        """Let the runs ``names`` end."""
         for name in names:
             self._gates[name].set()
 
     async def until_started(self, *names: str) -> None:
-        """Wait until the runs that started are ``names``, in order."""
         await eventually(lambda: self.started == list(names))
 
 
 def running(host: WorkspaceHost) -> Callable[[], bool]:
-    """Whether ``host`` runs tasks now."""
     return lambda: host.activity.tasks
 
 
 def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
-    """A control plane serving ``hosts``, running at most ``limit`` coders at once."""
     plane = ControlPlane(hosts)
     plane.cap_coders(limit)
     return plane
 
 
 async def runs(connection: SessionConnection, *tasks: TaskSpec) -> None:
-    """Have ``connection``'s workspace queue ``tasks`` and run them."""
     for n, task in enumerate(tasks):
         await say(connection, f"add-{n}", AddTask(task=task))
     await say(connection, "run", RunTasks())
@@ -106,8 +95,6 @@ def task(prompt: str = "Add a flag.", role: str = "coder") -> TaskSpec:
 
 
 def places_in_line(host: WorkspaceHost) -> list[int | None]:
-    """Where ``host``'s open session waits in line for a coder each time the line changes from
-    now on."""
     slots = host.coder_slots
     changed = slots.changed
     places: list[int | None] = []
@@ -121,7 +108,6 @@ def places_in_line(host: WorkspaceHost) -> list[int | None]:
 
 
 def states(connection: SessionConnection, session: str) -> list[SessionStateChanged]:
-    """The states of ``session`` sent to ``connection`` since last taken."""
     return [
         event
         for event in payloads(taken(connection))

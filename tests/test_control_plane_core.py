@@ -1,5 +1,3 @@
-"""The control plane over one workspace host: connections, the shared usage monitor, routing."""
-
 import asyncio
 
 import pytest
@@ -40,7 +38,6 @@ NOTE = Notice(message="From the host.")
 
 
 async def drained(connection: SessionConnection) -> list[Event]:
-    """What's left to reach ``connection``, once its stream ends."""
     return [envelope.payload async for envelope in connection.events()]
 
 
@@ -168,7 +165,6 @@ async def test_a_host_whose_close_is_cancelled_still_lets_go_of_its_lock_and_end
 
 
 def two_hosts() -> list[WorkspaceHost]:
-    """Hosts of two workspaces, ``a`` and ``b``."""
     return [host_for(workspace_id=name, store=FakeStore()) for name in "ab"]
 
 

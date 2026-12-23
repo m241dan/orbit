@@ -1,7 +1,3 @@
-"""Which names a server certificate holds: those it's made for once, then the local names it
-lacks; and which ``orbit certs server --keep`` reissues it for: those it holds, then the names
-given it lacks, or none when it holds them all."""
-
 import pytest
 
 from orbit.agent.domain.certificate_names import list_server_names, merge_names

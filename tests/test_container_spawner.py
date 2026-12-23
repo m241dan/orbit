@@ -1,5 +1,3 @@
-"""Tests of starting commands in containers through the habitat runtime."""
-
 import asyncio
 from dataclasses import replace
 

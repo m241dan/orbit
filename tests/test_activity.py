@@ -1,5 +1,3 @@
-"""Tests for what runs in a session, and the switch refusal it gives."""
-
 import pytest
 
 from orbit.agent.domain.activity import (
@@ -20,7 +18,6 @@ from orbit.protocol import PLANNER
 from orbit.protocol import Activity as Reported
 
 PLANNING = (PLANNER,)
-"""The planner answering, alone."""
 
 
 @pytest.mark.parametrize(

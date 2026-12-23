@@ -1,6 +1,3 @@
-"""The rules of starting a batch beside the batches kept: each repository queued once, and
-failed when a batch not finished, running or stopped, lists it, naming the earliest."""
-
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import list_held_paths, start_batch
 from orbit.protocol.batches import BatchState, BatchSummary

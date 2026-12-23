@@ -1,6 +1,3 @@
-"""When keeping a batch tells that it finished: once it becomes ``finished``, counting its
-repositories ``done``, ``stuck`` and ``failed``, and not while it's finished already."""
-
 from orbit.agent.domain.batches import find_finish
 from orbit.protocol import BatchFinished
 from orbit.protocol.batches import BatchState, BatchSummary
@@ -8,7 +5,6 @@ from tests.batch_fakes import progress, summary
 
 
 def batch(state: BatchState) -> BatchSummary:
-    """The batch ``bug-sweep`` in ``state``, with a repository done, two stuck and one failed."""
     repos = (
         progress("/code/one", "done"),
         progress("/code/two", "stuck"),

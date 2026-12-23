@@ -1,5 +1,3 @@
-"""What ``orbit config show`` reports: each setting in effect, with the layer it came from."""
-
 import re
 from dataclasses import replace
 from typing import Any
@@ -53,7 +51,6 @@ HELPER = {
     "merge": False,
     "verify": False,
 }
-"""A personal role's table: a helper in a lane of its own, on a snapshot."""
 SKILL_PATH = "/src/app/.orbit/skills/python/tests.md"
 PROJECT_SKILL = Layer("project", SKILL_PATH)
 
@@ -64,9 +61,6 @@ def sources(
     project_read: Data | None = None,
     user_read: Data | None = None,
 ) -> ConfigSources:
-    """The sources of the configuration a project file holding ``project`` and a user config
-    holding ``user`` make, read as ``project_read`` and ``user_read``, with the text of the
-    instructions files they name (each as written if ``None``)."""
     project, user = project or {}, user or {}
     user_roles = load_user_roles(user_read or user, USER, PACKAGE_ROLES)
     package = Package(PACKAGE_ROLES, PACKAGE_TRIGGERS)
@@ -84,18 +78,14 @@ def sources(
 
 
 def report(project: Data | None = None, user: Data | None = None) -> ConfigReport:
-    """What's reported of the configuration a project file holding ``project`` and a user
-    config holding ``user`` make, with no table of the user config's own."""
     return config_report(sources(project, user), {})
 
 
 def skill(name: str, files: dict[str, SkillFile]) -> Skill:
-    """The skill ``name`` of ``files``, by their paths."""
     return Skill(name=name, description=f"The {name} skill.", body="", files=files)
 
 
 def skill_file(text: str, layer: Layer = PACKAGE) -> SkillFile:
-    """A skill file from ``layer`` holding ``text``."""
     return SkillFile(text=text, layer=layer, location=layer.path or "package")
 
 
@@ -111,12 +101,9 @@ LIBRARY = SkillLibrary(
         "cpp": skill("cpp", {"scripts/run.sh": skill_file("run\n"), "SKILL.md": skill_file("")}),
     }
 )
-"""Two skills, given out of order, the python one with a file of the project's."""
 
 
 def with_skills(project: Data | None = None, library: SkillLibrary = LIBRARY) -> ConfigReport:
-    """What's reported of the configuration a project file holding ``project`` makes with the
-    skills of ``library``."""
     given = sources(project)
     config = given.config.model_copy(update={"skill_library": library})
     return config_report(replace(given, config=config), {})
@@ -522,10 +509,8 @@ MAP_LIBRARY = SkillLibrary(
         for name in ("python", "code-style", "cpp", "review-style", "application")
     }
 )
-"""Five skills, given out of order, for the skill map."""
 
 PYTHON = SkillMapping(paths=("src",), use=("python", "application"))
-"""The one ``[[skills]]`` entry the skill map's configuration has."""
 
 ANALYST = {
     "instructions": "You analyse.",
@@ -536,23 +521,17 @@ ANALYST = {
     "merge": False,
     "verify": False,
 }
-"""A project's own conversational role's table."""
 
 
 def lens_cells(cell: str) -> tuple[str, ...]:
-    """The per-commit lens reviewers' cells for a skill, each ``cell``."""
     return (cell,) * len(LENS_REVIEWERS)
 
 
 def super_cells(cell: str) -> tuple[str, ...]:
-    """The super review's lens reviewers' cells for a skill, and the knowledge reviewer's, each
-    ``cell``."""
     return (cell,) * (len(SUPER_LENS_REVIEWERS) + len(KNOWLEDGE_REVIEWERS))
 
 
 def mapped(project: Data | None = None) -> SkillMap:
-    """The skill map of the configuration a project file holding ``project`` makes, with the
-    skills of :data:`MAP_LIBRARY` and the one mapping :data:`PYTHON`."""
     config = sources(project).config
     return skill_map(config.model_copy(update={"skills": (PYTHON,), "skill_library": MAP_LIBRARY}))
 

@@ -1,6 +1,3 @@
-"""Orbit's environment layered over ``credentials.toml``: the environment wins, the file fills
-in what it lacks, and a refused file fails only the servers that needed it, saying why."""
-
 from pathlib import Path
 
 import pytest
@@ -23,7 +20,6 @@ UNSET = "GITHUB_TOKEN isn't set in orbit's environment or credentials.toml."
 
 
 def write_credentials(config_dir: Path, text: str, mode: int = 0o600) -> Path:
-    """``credentials.toml`` in ``config_dir``, holding ``text``, with ``mode``."""
     path = config_dir / "credentials.toml"
     path.write_text(text)
     path.chmod(mode)
@@ -31,10 +27,6 @@ def write_credentials(config_dir: Path, text: str, mode: int = 0o600) -> Path:
 
 
 class Started:
-    """A proxy of the GitHub server through a fake connector, its variables filled from orbit's
-    environment, ``environ``, over the credentials file in ``config_dir``, noting what it
-    publishes."""
-
     def __init__(self, config_dir: Path, environ: dict[str, str] | None = None) -> None:
         self.connector = FakeConnector()
         self.published: list[Event] = []
@@ -53,11 +45,9 @@ class Started:
 
     @property
     def tokens(self) -> list[str]:
-        """The token each start of the server was given, in order."""
         return [opened.env["TOKEN"] for opened in self.connector.opened]
 
     async def call(self) -> str:
-        """The answer to the coder's call to the server's ``get_issue``."""
         reply = await self.proxy.call(CODER, "github__get_issue", {"number": 1})
         return reply.text
 

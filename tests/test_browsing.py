@@ -1,7 +1,3 @@
-"""Browsing the server host's directories from a frontend: ``ListDirectory`` answered to the
-connection that asked alone, refused as the path calls for, confined to the browsable root, as
-``AddWorkspace`` is too; a local orbit refuses it."""
-
 from pathlib import Path
 
 from orbit.agent.application.browsing import Browsing
@@ -28,20 +24,16 @@ from tests.waiting import eventually
 
 
 def browsing(home: Path, root: Path | None = None) -> Browsing:
-    """Browsing the real filesystem from ``home``, confined to ``root`` if given."""
     return Browsing(DirectoryLister(), str(home), None if root is None else str(root))
 
 
 async def listed(plane: ControlPlane, path: str | None) -> list[Event]:
-    """What a new connection to ``plane`` that said Hello gets for listing ``path``."""
     connection = await welcomed(plane)
     await say(connection, "list", ListDirectory(path=path))
     return payloads(taken(connection))
 
 
 def tree(root: Path) -> None:
-    """``b``, a repository, ``a``, ``.hidden``, a file and ``l``, a symlink to ``a``, in
-    ``root``."""
     (root / "b" / ".git").mkdir(parents=True)
     (root / "a").mkdir()
     (root / ".hidden").mkdir()
@@ -116,15 +108,12 @@ async def test_no_path_lists_the_home_directory(tmp_path: Path) -> None:
 
 
 def latest(path: Path | None) -> FakeSource:
-    """Workspaces whose latest added is at ``path``, if any."""
     source = FakeSource()
     source.latest = None if path is None else str(path)
     return source
 
 
 async def starting_path(home: Path, source: FakeSource, root: Path | None = None) -> str:
-    """The directory listed for no path, browsing from ``home`` with ``source``'s
-    workspaces, confined to ``root`` if given."""
     plane = ControlPlane(workspaces=source, browsing=browsing(home, root))
     listing, _ = await listed(plane, None)
     await plane.close()
@@ -255,8 +244,6 @@ async def test_a_local_orbit_refuses_listing_directories() -> None:
 
 
 def fenced(tmp_path: Path) -> tuple[Path, Path]:
-    """A browsable root ``x`` and a directory ``y`` beside it, holding a repository, with a
-    symlink to ``y`` and a directory ``a`` inside ``x``."""
     x, y = tmp_path / "x", tmp_path / "y"
     (x / "a").mkdir(parents=True)
     (y / "repo").mkdir(parents=True)

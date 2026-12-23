@@ -1,7 +1,3 @@
-"""Cancelling and shielding: telling a task being cancelled, stopping a task or several,
-cancelling a task to read its outcome, and awaiting work that cancelling the awaiter doesn't
-cancel."""
-
 import asyncio
 from contextlib import suppress
 
@@ -19,7 +15,6 @@ from tests.stopping import SlowToStop, cancelled_while_stopping
 
 
 async def cancelling_once_cancelled(waiting: asyncio.Event) -> bool:
-    """Whether :func:`cancelling` says so in a task cancelled as it waits, once ``waiting``."""
     waiting.set()
     with suppress(asyncio.CancelledError):
         await asyncio.Event().wait()
@@ -79,7 +74,6 @@ async def test_stop_of_a_finished_task_does_nothing() -> None:
 
 
 async def failing_once_cancelled() -> None:
-    """Wait until cancelled, then fail."""
     try:
         await asyncio.Event().wait()
     except asyncio.CancelledError:
@@ -87,7 +81,6 @@ async def failing_once_cancelled() -> None:
 
 
 async def giving_3_once_cancelled() -> int:
-    """Wait until cancelled, then give 3."""
     with suppress(asyncio.CancelledError):
         await asyncio.Event().wait()
     return 3

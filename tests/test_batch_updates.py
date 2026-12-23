@@ -1,7 +1,3 @@
-"""Starting a running batch's name again on a control plane: the batch runner starts what the
-update adds, as many at once as its new ``parallel``, and a repository in a stage finishes the
-text it was sent, taking the new text at its next stage."""
-
 import asyncio
 
 from orbit.agent.domain.batch_file import PathFacts
@@ -13,7 +9,6 @@ from tests.waiting import pause_for
 
 
 def spec(*repos: str, parallel: int = 4, stages: tuple[StageSpec, ...] = STAGES) -> BatchSpec:
-    """The batch ``bug-sweep`` over ``repos``, ``parallel`` at once, in ``stages``."""
     return BatchSpec(name="bug-sweep", repos=repos, parallel=parallel, stages=stages)
 
 
@@ -26,7 +21,6 @@ def repos(batch: BatchSummary) -> list[str]:
 
 
 def message(stage: StageSpec) -> str:
-    """What the planner is given for ``stage``."""
     return f"{stage.goal}\n\nDefinition of done: {stage.done}"
 
 
@@ -48,7 +42,6 @@ class HeldFactsSource(AgentSource):
 
 
 async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
-    """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
     while len(source.launchers[workspace_id].launches) < count:
         await pause_for(0.01, why="polls the launcher, which tells no one")
 

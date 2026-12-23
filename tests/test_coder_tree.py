@@ -1,5 +1,3 @@
-"""The coder's tree's rules: how its work is merged, how it catches up, and its leftover notes."""
-
 import pytest
 
 from orbit.agent.domain.coder_tree import (

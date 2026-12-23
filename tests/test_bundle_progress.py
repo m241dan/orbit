@@ -1,8 +1,3 @@
-"""What ``orbit overview`` makes of bootstrapping the docs bundle: which drafts it accepts, when
-the planner's turn counts as ended, how each bundle task settles as its work lands, waits for a
-merge hold or leaves the list, as it is and through ``orbit overview``'s own events, and which
-agent Ctrl+C stops."""
-
 import pytest
 
 from orbit.headless.bundle_progress import (
@@ -62,19 +57,15 @@ from tests.overview_fakes import (
 )
 
 PLANNING_STATE = Planning(frozenset(), PLANNER_AGENT)
-"""The planner's bootstrap turn under way, its agent known."""
 
 
 def board(*tasks: TaskState, waiting: frozenset[str] = frozenset()) -> Board:
-    """The task list holding ``tasks``, the work of those ``waiting`` waiting for a merge hold."""
     return Board({task.id: task for task in tasks}, waiting)
 
 
 def finish_turn(
     planning: Planning, listed: Board, reason: TurnEndReason = "completed"
 ) -> BundleNext:
-    """What the planner's turn at ``planning`` ending for ``reason`` does, ``listed`` the task
-    list."""
     ended = TurnFinished(turn_id="turn-1", agent_id=PLANNER_AGENT, reason=reason)
     return take_bundle_event(planning, ended, listed)
 
@@ -229,17 +220,14 @@ def test_ctrl_c_before_the_planners_agent_is_known_sends_nothing() -> None:
 
 
 FIRE = FireTrigger(trigger=OVERVIEW)
-"""The overview trigger fired once the bundle is done."""
 
 UNLANDED_BUNDLE = (
     'The bundle task "Write the bundle-1 concept" stopped waiting on the merge hold without'
     " landing."
 )
-"""Why bootstrapping failed when bundle-1's work stopped waiting with no merge told."""
 
 
 def running_bundle() -> Overview:
-    """Where ``orbit overview`` stands while bundle-1, the one bundle task, runs."""
     task = bundle_task("bundle-1", "running")
     return Overview(
         REPOSITORY,
@@ -253,7 +241,6 @@ def running_bundle() -> Overview:
 
 
 HELD = (holding("bundle-1"), bundle_changed("bundle-1", "completed"))
-"""Bundle-1's work said to wait on a merge hold, then its task completing."""
 
 
 def test_a_bundle_task_completed_while_held_says_nothing_and_fires_nothing() -> None:

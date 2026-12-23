@@ -1,6 +1,3 @@
-"""Every event orbit publishes, sent whole as an ``orbit.event`` log record, but for those
-answering one connection, greetings and re-sends for a viewer."""
-
 import asyncio
 import json
 from collections.abc import Mapping
@@ -58,8 +55,6 @@ FAILED = ToolCallFinished(
 
 
 def traced_outbox(traced: Traced, facts: AgentFacts | None = CODER_FACTS) -> Outbox:
-    """An outbox of the workspace ``w1``, in the session ``a``, recording with ``traced``, its
-    agents' lookup finding ``facts`` for any agent."""
     outbox = outbox_for(lambda: "a", FakeStore())
     outbox.workspace = "w1"
     outbox.telemetry = traced.telemetry
@@ -72,14 +67,12 @@ def attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
 
 
 def of_type(traced: Traced, kind: str) -> list[ReadableLogRecord]:
-    """The ``orbit.event`` records of events of type ``kind``."""
     return [
         r for r in traced.records(RecordName.EVENT) if attributes(r)["orbit.event.type"] == kind
     ]
 
 
 def ids(span: ReadableSpan) -> tuple[int, int]:
-    """``span``'s trace and span id."""
     assert span.context is not None
     return span.context.trace_id, span.context.span_id
 
@@ -89,7 +82,6 @@ def record_ids(record: ReadableLogRecord) -> tuple[int | None, int | None]:
 
 
 def stamped(outbox: Outbox, event: Event) -> EventEnvelope:
-    """The envelope ``outbox`` stamps ``event`` in as it publishes it."""
     sent: list[EventEnvelope] = []
     outbox.deliver = sent.append
     outbox.put_nowait(event)
@@ -302,7 +294,6 @@ async def test_a_planners_event_is_a_record_under_its_turn_span_without_a_task()
 
 
 async def fetch_limits() -> UsageFetch:
-    """A usage report of :data:`LIMITS`."""
     return UsageReport(LIMITS)
 
 

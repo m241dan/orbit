@@ -1,6 +1,3 @@
-"""The check window's runs: each of an agent's run_check calls whose start the stream reported
-records how the step came out and the tree before and after it."""
-
 import asyncio
 
 from orbit.agent.application.agent_run import AgentRun
@@ -35,7 +32,6 @@ from tests.agent_fakes import (
 from tests.loop_quiet import quiet_within
 
 LOCAL_ENVIRONMENT = "digest:local"
-"""The environment check reuse records for a step run from the slice ``local``."""
 
 
 CHECK_STARTED = ToolCallStarted(
@@ -45,15 +41,11 @@ CHECK_STARTED = ToolCallStarted(
     name="mcp__orbit__run_check",
     arguments={"step": STEP.name},
 )
-"""The agent's ``run_check`` of :data:`STEP`, started."""
 
 KILLED = StepKilled("Killed")
 
 
 class WorkTree(FakeTree):
-    """A coder tree whose state is its tracked ``content`` and the files created in it that git
-    doesn't ignore, which steps may change."""
-
     def __init__(self) -> None:
         super().__init__()
         self.content = "original"
@@ -63,7 +55,6 @@ class WorkTree(FakeTree):
         return frozenset(self.created)
 
     async def fingerprint(self, root: str) -> object:
-        """The tree's state: its content and the created files git doesn't ignore."""
         ignored = set().union(*self.ignored)
         return (self.content, frozenset(self.created - ignored))
 
@@ -73,7 +64,6 @@ async def ignore(event: Event) -> None:
 
 
 async def checks_then_claims(call: Call) -> TurnEndReason:
-    """Fetches the task, runs :data:`STEP`, and claims the task done."""
     await call("get_task")
     await call("run_check", step=STEP.name)
     await call("complete_task", summary="done")
@@ -83,8 +73,6 @@ async def checks_then_claims(call: Call) -> TurnEndReason:
 async def window_after(
     verification: Verification, tree: FakeTree | None = None, *stream: Event
 ) -> CheckWindow:
-    """The check window of a coder's run, finished, verified by ``verification`` in ``tree``,
-    whose agent runs :data:`STEP` once after its stream reports ``stream``."""
     desk, launcher = build_desk(ignore, checks_then_claims, task_checks=(STEP,))
     launcher.streams = [stream]
     board = TaskBoard()
@@ -98,7 +86,6 @@ async def window_after(
 
 
 def recorded(window: CheckWindow) -> CheckRun:
-    """The run of the window's only entry."""
     [entry] = window.entries
     assert entry.run is not None
     return entry.run
@@ -196,7 +183,6 @@ TEST = VerificationStep(name="test", command=("pytest",))
 
 
 def started_check(call_id: str, step: VerificationStep) -> ToolCallStarted:
-    """The agent's ``run_check`` ``call_id`` of ``step``, started."""
     return ToolCallStarted(
         turn_id="agent-1",
         agent_id="agent-1",
@@ -211,7 +197,6 @@ BUILD_TEST_BUILD = (
     started_check("test", TEST),
     started_check("build-2", BUILD),
 )
-"""The starts of a ``build``, then a ``test``, then another ``build``."""
 
 
 class HangsFirstBuild:
@@ -254,8 +239,6 @@ def build_test_run(
     stream: tuple[Event, ...] = BUILD_TEST_BUILD,
     publish: Publish = ignore,
 ) -> AgentRun:
-    """A coder's run in ``tree`` whose agent plays ``script`` after its stream reports
-    ``stream``, its ``build`` and ``test`` steps run by ``runner``, publishing to ``publish``."""
     desk, launcher = build_desk(publish, script, task_checks=(BUILD, TEST))
     launcher.streams = [stream]
     board = TaskBoard()
@@ -268,20 +251,17 @@ def build_test_run(
 
 
 async def reusable(window: CheckWindow, tree: WorkTree) -> int:
-    """How many of ``build`` and ``test`` ``window`` lets verification count as passed now."""
     return count_reusable_steps(
         window, (BUILD, TEST), await tree.fingerprint("."), LOCAL_ENVIRONMENT
     )
 
 
 def builds_before_tests(window: CheckWindow) -> list[CheckEntry]:
-    """The ``build`` entries of ``window`` that started before its first ``test`` entry."""
     test = next(entry.position for entry in window.entries if entry.step == TEST.name)
     return [e for e in window.entries if e.step == BUILD.name and e.position < test]
 
 
 async def runs_tests_then_build(call: Call) -> None:
-    """Runs ``test``, then ``build``, and claims the task done."""
     await call("run_check", step=TEST.name)
     await call("run_check", step=BUILD.name)
     await call("complete_task", summary="done")
@@ -443,7 +423,6 @@ async def test_a_build_check_run_before_its_start_arrives_lands_on_its_own_entry
 
 
 NUMBERED = VerificationStep(name="1", command=("make",))
-"""A step whose name a non-string step argument would turn into if read as a string."""
 
 
 async def test_a_check_naming_a_non_string_step_is_refused_and_its_ticket_retired() -> None:

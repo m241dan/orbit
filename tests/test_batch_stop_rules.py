@@ -1,7 +1,3 @@
-"""The rules a batch is stopped, resumed, deleted and carried on after a restart by, and those
-that make a running repository stuck as its batch session leaves ``auto`` or stops being the
-open one."""
-
 import pytest
 
 from orbit.agent.domain.batches import (
@@ -191,8 +187,6 @@ def test_the_served_running_and_stuck_repositories_of_a_stopped_batch_are_noted(
 
 
 def entry(workspace_id: str, *names: str) -> WorkspaceEntry:
-    """The served workspace ``workspace_id``, keeping a session of each of ``names``, each its
-    id the name with its workspace's id before it."""
     sessions = tuple(SessionSummary(id=f"{workspace_id}/{name}", name=name) for name in names)
     return WorkspaceEntry(id=workspace_id, label=workspace_id, read_only=False, sessions=sessions)
 

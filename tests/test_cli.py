@@ -88,7 +88,6 @@ def restore_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 async def saved_sessions(state: Path, workspace: Path, *ids: str) -> None:
-    """Save sessions with ``ids`` for ``workspace`` in the store in ``state``."""
     store = await open_view(state, workspace)
     try:
         for session_id in ids:
@@ -210,7 +209,6 @@ def test_db_backup_while_another_orbit_has_the_database_open(state: Path, tmp_pa
 
 @pytest.fixture
 def directories(tmp_path: Path) -> Directories:
-    """A git repository to work in, with state and config directories beside it."""
     return Directories(init_repo(tmp_path / "project"), tmp_path / "state", tmp_path / "config")
 
 

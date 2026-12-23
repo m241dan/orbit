@@ -1,5 +1,3 @@
-"""What's said as a landing changes the project's config."""
-
 import pytest
 
 from orbit.agent.domain.checks import (

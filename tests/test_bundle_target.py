@@ -1,6 +1,3 @@
-"""Where ``orbit certs client`` writes a client's bundle, from ``--bundle``, ``--url`` and
-``--force``, or which refusal says why it can't."""
-
 import pytest
 
 from orbit.agent.domain.bundle_target import (

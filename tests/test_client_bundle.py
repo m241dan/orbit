@@ -1,6 +1,3 @@
-"""What ``orbit certs client --bundle`` puts in a client's bundle: the CA, the client's pair and
-the ``[remotes.<name>]`` lines that connect with them once unpacked on the client."""
-
 import tomllib
 
 import pytest

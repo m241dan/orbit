@@ -1,6 +1,3 @@
-"""The repository's CLAUDE.md: a pointer to the skill files that hold Orbit's conventions, each
-of which exists."""
-
 from pathlib import Path
 
 import pytest
@@ -14,7 +11,6 @@ SKILL_FILES = (
     ".orbit/skills/layers/SKILL.md",
     ".orbit/skills/orbit/SKILL.md",
 )
-"""The skill files CLAUDE.md tells a session to read, relative to the repository's root."""
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)

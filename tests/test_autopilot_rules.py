@@ -1,5 +1,3 @@
-"""The auto depth's rules: which drafts a turn that ended has accepted, and what's said of them."""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -34,10 +32,8 @@ from orbit.protocol import (
 )
 
 ARCHITECT = "architect"
-"""Another conversational role than the planner."""
 
 DRAFTS = frozenset({"4", "5"})
-"""The drafts on the board."""
 
 LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit"), "Claude")
 DOWN = RuntimeStop(KIRO, Failure("api_unavailable"), "Kiro")

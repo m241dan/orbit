@@ -1,6 +1,3 @@
-"""Each agent turn's ``orbit.agent.turn`` span, a child of its process's, current while the
-turn's events are published."""
-
 import asyncio
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
@@ -64,10 +61,6 @@ AGENT = Agent(id="agent-1", role=CODER, task_id="t", token="token-1")
 
 
 class TurnsLauncher(ScriptedLauncher):
-    """Each launch reports the turns ``turns`` lists, by id and how each ends, each started,
-    saying something and finished with :data:`USAGE`, the agent playing its script during the
-    first."""
-
     def __init__(self, host: FakeHost, turns: list[tuple[str, TurnEndReason]]) -> None:
         super().__init__(host, claims_done)
         self.turns = turns
@@ -99,7 +92,6 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
 def turns_session(
     telemetry: Telemetry, turns: list[tuple[str, TurnEndReason]]
 ) -> tuple[WorkspaceHost, TurnsLauncher]:
-    """A session whose coder reports ``turns``, traced by ``telemetry``."""
     launcher = TurnsLauncher(FakeHost(), turns)
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
     session, _, _ = session_for(
@@ -109,7 +101,6 @@ def turns_session(
 
 
 async def run_enveloped(session: WorkspaceHost) -> list[EventEnvelope]:
-    """Run a task in ``session`` and return the envelopes sent until it goes idle."""
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send(session, RunTasks())
     done = idle()
@@ -126,7 +117,6 @@ async def run_enveloped(session: WorkspaceHost) -> list[EventEnvelope]:
 
 
 def of_turn(sent: list[EventEnvelope], turn_id: str) -> list[EventEnvelope]:
-    """The envelopes of ``sent`` whose events belong to the turn ``turn_id``."""
     return [e for e in sent if getattr(e.payload, "turn_id", None) == turn_id]
 
 

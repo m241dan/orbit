@@ -1,6 +1,3 @@
-"""What deleting the coder's checkout would lose, as git sees it, against real throwaway
-repositories."""
-
 import shutil
 from pathlib import Path
 
@@ -14,14 +11,12 @@ from tests.git_repo import commit_file, git
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 async def coder_checkout(repo: Path, state: Path) -> Path:
-    """The coder's checkout of ``repo``'s ``main``, on ``orbit/coder``, made in ``state``."""
     checkouts = GitCheckouts(state, lambda workspace_id: GitMirror(state, workspace_id, str(repo)))
     return Path(await checkouts.make("ws1", "main", "coder", branch="orbit/coder"))
 

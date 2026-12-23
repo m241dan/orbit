@@ -1,6 +1,3 @@
-"""The check window: which tool calls clear it, how check runs are matched to their starts, and
-how many leading steps may be reused."""
-
 from dataclasses import replace
 
 import pytest
@@ -34,11 +31,9 @@ LINT_0 = CheckTicket("Lint", 0)
 
 
 LOCAL_ENVIRONMENT = "digest:local"
-"""The environment check reuse records for a step run from the slice ``local``."""
 
 
 def _run(step: str, result: CheckResult = "passed") -> CheckRun:
-    """A run of ``step`` on the host with ``result``, on an unchanged tree."""
     return CheckRun(
         step=step,
         command=("uv", "run", "pytest"),
@@ -314,8 +309,6 @@ def _step_run(
     command: tuple[str, ...] | None = None,
     environment: str = LOCAL_ENVIRONMENT,
 ) -> CheckRun:
-    """A run of the picked ``step`` with ``result`` on ``trees``, before and after, with its
-    configured command unless ``command`` is given, in ``environment``."""
     return CheckRun(
         step=step,
         command=COMMANDS.get(step, ("other",)) if command is None else command,
@@ -327,24 +320,20 @@ def _step_run(
 
 
 def _checked(window: CheckWindow, run: CheckRun) -> CheckWindow:
-    """The ``window`` after a ``run_check`` of ``run``'s step started and its ``run`` came back."""
     ticket = CheckTicket(run.step, window.starts.get(run.step, 0))
     started = record_call_start(window, f"c{window.position}", CheckCall(run.step))
     return record_check_run(started, ticket, run)
 
 
 def _window(*runs: CheckRun) -> CheckWindow:
-    """The window after each of ``runs`` ran in turn, from an empty one."""
     return _ran(EMPTY_WINDOW, *runs)
 
 
 def _ran(window: CheckWindow, *runs: CheckRun) -> CheckWindow:
-    """The ``window`` after each of ``runs`` ran in turn."""
     return _ran(_checked(window, runs[0]), *runs[1:]) if runs else window
 
 
 def _reusable(window: CheckWindow, tree_now: object = "t1") -> int:
-    """How many of A, B and C may be reused from ``window`` on ``tree_now`` on the host."""
     return count_reusable_steps(window, STEPS, tree_now, LOCAL_ENVIRONMENT)
 
 
@@ -446,8 +435,6 @@ def test_runs_of_steps_not_picked_do_not_block_reuse() -> None:
 
 
 def _window_after_a_foreign_started_run() -> CheckWindow:
-    """The window after A ran while a ``bash`` call was in flight, ``bash`` finished, and A, B
-    and C ran clear."""
     bash = record_call_start(EMPTY_WINDOW, "bash", ForeignCall())
     first = _checked(bash, _step_run("A"))
     return _ran(record_call_finish(first, "bash"), _step_run("A"), _step_run("B"), _step_run("C"))
@@ -575,7 +562,6 @@ def test_retiring_a_call_whose_entry_a_foreign_call_cleared_owes_nothing() -> No
 
 
 def _starts(window: CheckWindow, *kinds: CallKind) -> CheckWindow:
-    """The ``window`` after a call of each of ``kinds`` started in turn."""
     return (
         _starts(record_call_start(window, f"c{window.position}", kinds[0]), *kinds[1:])
         if kinds

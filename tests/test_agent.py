@@ -1,5 +1,3 @@
-"""The session's own business: settings, prompts to the planner, and the task list."""
-
 import sys
 from collections.abc import Sequence
 
@@ -78,12 +76,10 @@ async def fails(call: Call) -> TurnEndReason:
 
 
 async def collect_run(session: WorkspaceHost) -> list[Event]:
-    """Events until the planner goes idle, ignoring settings announcements and snapshots."""
     return await events_until(session, idle("planner"), skip=(SettingsChanged, Snapshot))
 
 
 def turns(events: list[Event]) -> list[Event]:
-    """The turns' starts and ends, and the busy notices around them."""
     kinds = TurnStarted | TurnFinished | BusyChanged | ErrorOccurred
     return [e for e in events if isinstance(e, kinds)]
 
@@ -118,8 +114,6 @@ async def test_agents_are_launched_for_the_hosts_workspace_in_its_open_session()
 
 
 def only_state_queued(session: WorkspaceHost) -> bool:
-    """Whether the session has nothing but changes of its state and what else answers its
-    greeting queued for its frontend."""
     return all(greeting_only(event) for event in queued(session))
 
 
@@ -218,7 +212,6 @@ async def test_a_turn_started_as_the_last_ends_is_not_reported_idle() -> None:
 
 
 RUN_IN_CONTAINERS = build_step_runner(ContainerSpawner(LocalRuntime()))
-"""Runs verification steps in the containers a local stand-in runtime starts."""
 
 
 def verified(
@@ -226,7 +219,6 @@ def verified(
     fallback_fixes: int = MAX_FALLBACK_FIXES,
     workspace: Workspace | None = None,
 ) -> Checking:
-    """The task checks ``steps``, run in containers."""
     return checking(tuple(steps), RUN_IN_CONTAINERS, workspace, fallback_fixes)
 
 
@@ -276,7 +268,6 @@ async def test_planner_turns_are_not_verified() -> None:
 
 
 def record_stops(monkeypatch: pytest.MonkeyPatch, failing: str = "") -> list[str]:
-    """The parts of a session in the order closing stops them; ``failing`` raises as it stops."""
     stopped: list[str] = []
     parts: dict[str, type] = {
         "usage": UsageMonitor,
@@ -298,7 +289,6 @@ def record_stops(monkeypatch: pytest.MonkeyPatch, failing: str = "") -> list[str
 
 
 def full_session() -> WorkspaceHost:
-    """A session with every part closing stops: usage, reviews and a planner."""
     session, _, _ = session_for(
         verification=checking((STEP,), Steps()),
         tree=FakeTree(),

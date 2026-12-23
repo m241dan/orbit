@@ -1,6 +1,3 @@
-"""``cpp``'s include checker, ``scripts/check_includes.py``: each C and C++ file's includes against
-the prefixes ``include-rules.toml`` allows its directory, run on temporary trees."""
-
 import re
 import subprocess
 import sys
@@ -14,13 +11,10 @@ import pytest
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 
 SCRIPT = Path(str(SKILL_DIRECTORY / "cpp" / "scripts" / "check_includes.py"))
-"""The include checker, as the ``cpp`` skill ships it."""
 
 RULES = '[rules]\n"src/domain" = ["proj/domain"]\n"src" = ["proj"]\n'
-"""Rules letting ``src/domain`` include ``proj/domain`` and the rest of ``src`` include ``proj``."""
 
 BUILD_GUIDE = Path(str(SKILL_DIRECTORY / "cpp" / "build.md"))
-"""``cpp``'s build guide, whose toml fence is the example include-rules.toml."""
 
 LIBRARY = {
     "src/domain/rules.cpp": "#include <vector>\n#include <myproj/domain/rules.hpp>\n",
@@ -29,10 +23,8 @@ LIBRARY = {
     "apps/main.cpp": "#include <asio/io_context.hpp>\n#include <myproj/application/serve.hpp>\n",
     "tests/rules_test.cpp": "#include <catch2/catch_all.hpp>\n#include <myproj/domain/rules.hpp>\n",
 }
-"""A library laid out as ``cpp``'s SKILL.md says, public headers in ``include/myproj/``."""
 
 type Main = Callable[[Sequence[str]], int]
-"""The checker's ``main``: the exit status for its command line."""
 
 
 def load_main() -> Main:
@@ -46,12 +38,9 @@ def load_main() -> Main:
 
 
 MAIN = load_main()
-"""The include checker's ``main``."""
 
 
 def make_tree(root: Path, files: Mapping[str, str], rules: str | None = RULES) -> Path:
-    """``root``, holding each of ``files`` by its path with its text, and ``rules`` as its
-    include-rules.toml unless it's None."""
     texts = {**files, "include-rules.toml": rules} if rules is not None else files
     for path, text in texts.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -60,15 +49,12 @@ def make_tree(root: Path, files: Mapping[str, str], rules: str | None = RULES) -
 
 
 def read_example_rules() -> str:
-    """The example include-rules.toml in ``build.md``'s toml fence."""
     fence = re.search(r"^( *)```toml\n(.*?)^\1```$", BUILD_GUIDE.read_text("utf-8"), re.M | re.S)
     assert fence is not None
     return textwrap.dedent(fence.group(2))
 
 
 def check(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
-    """The checker's exit status on ``root`` and the lines it prints, standard error's after
-    standard output's."""
     status = MAIN(["check_includes.py", str(root)])
     printed = capsys.readouterr()
     return status, (printed.out + printed.err).splitlines()

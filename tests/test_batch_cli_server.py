@@ -1,8 +1,3 @@
-"""``orbit batch start``, ``status``, ``stop``, ``resume`` and ``delete`` against the orbit serve
-running here: sending the batch checked here or the command about one, saying the batches it
-keeps, and exiting 1 when there's none running, it refuses, or it keeps no batch of the name
-asked."""
-
 import os
 import ssl
 from collections.abc import Sequence
@@ -62,7 +57,6 @@ KEPT = (
 
 @pytest.fixture
 def batch_file(tmp_path: Path) -> Path:
-    """A batch file of two stages over ``/code/one`` and ``/code/two``, which aren't there."""
     (tmp_path / "repos.txt").write_text("/code/one\n/code/two\n")
     path = tmp_path / "batch.toml"
     path.write_text(BATCH_FILE)
@@ -74,7 +68,6 @@ def _batch(*args: str) -> Result:
 
 
 def greeting(command_id: str) -> Sequence[Event]:
-    """Welcome, then a catalog listing the batches :data:`KEPT`."""
     return (
         Welcome(command_id=command_id, server_version="1.0"),
         catalog().model_copy(update={"batches": KEPT}),
@@ -82,7 +75,6 @@ def greeting(command_id: str) -> Sequence[Event]:
 
 
 def greeting_without_the_batch(command_id: str) -> Sequence[Event]:
-    """Welcome, then a catalog listing only the batch ``nightly`` of :data:`KEPT`."""
     return (
         Welcome(command_id=command_id, server_version="1.0"),
         catalog().model_copy(update={"batches": KEPT[1:]}),
@@ -91,9 +83,6 @@ def greeting_without_the_batch(command_id: str) -> Sequence[Event]:
 
 @dataclass
 class Joined:
-    """The orbit serve found running, answering as ``connection`` does, and the URLs
-    ``orbit batch`` joined."""
-
     connection: FakeConnection
     urls: list[str] = field(default_factory=list)
 
@@ -109,7 +98,6 @@ class Joined:
 
 @pytest.fixture
 def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
-    """An orbit serve running for this account, keeping :data:`KEPT` and accepting batches."""
     fake = Joined(FakeConnection({Hello: greeting}))
     monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
     monkeypatch.setattr("orbit.cli.batch.joined_client", fake.joined_client)

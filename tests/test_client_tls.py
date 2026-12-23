@@ -1,6 +1,3 @@
-"""A frontend's TLS: the control plane always verified, plaintext only on loopback, and each
-handshake that would fail the same way again reported with what's wrong and the fix."""
-
 import asyncio
 import ssl
 from collections.abc import AsyncIterator
@@ -52,8 +49,6 @@ def _settings(files: ServerFiles) -> ServerSettings:
 
 @asynccontextmanager
 async def tls_server(files: ServerFiles, port: int = 0) -> AsyncIterator[int]:
-    """A WebSocket server showing the certificate in ``files``, on ``port``, or any free one,
-    and its port."""
     context = _server_context(files)
 
     async def handle(connection: ServerConnection) -> None:
@@ -64,7 +59,6 @@ async def tls_server(files: ServerFiles, port: int = 0) -> AsyncIterator[int]:
 
 
 def _server_context(files: ServerFiles) -> ssl.SSLContext:
-    """A server's TLS context showing the certificate in ``files``."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(files.cert, files.key)
     return context
@@ -79,7 +73,6 @@ def _mtls(files: ServerFiles, ca: Ca, revoked: tuple[str, ...] = ()) -> ServerSe
 async def final_state(
     url: str, token_file: Path | None, context: ssl.SSLContext | None = None
 ) -> LinkState:
-    """The first state a session with ``url`` reports, once it has stopped trying."""
     session = WebSocketSession(url, token_file, ssl_context=context)
     states: asyncio.Queue[LinkState] = asyncio.Queue()
     session.watch(states.put_nowait)

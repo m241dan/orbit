@@ -1,6 +1,3 @@
-"""``orbit config show``: the configuration resolved for a workspace, each value with its layer,
-as text or JSON."""
-
 import json
 import re
 from pathlib import Path
@@ -27,23 +24,18 @@ from orbit.protocol import (
 runner = CliRunner()
 
 REVIEWER = (ROLE_DIRECTORY / "reviewer.md").read_text(encoding="utf-8").strip()
-"""The text of the built-in reviewer's instructions."""
 
 REVIEWER_LINES = len(REVIEWER.splitlines())
 
 LENS_TEMPLATE_LINES = len(
     (TRIGGER_DIRECTORY / "lens-review.md").read_text(encoding="utf-8").strip().splitlines()
 )
-"""How many lines the shipped lens review triggers' template has."""
 
 OVERVIEW_TEMPLATE = (TRIGGER_DIRECTORY / "overview.md").read_text(encoding="utf-8").strip()
-"""The text of the shipped overview trigger's template."""
 
 SHIPPED = Path(str(SKILL_DIRECTORY))
-"""The folder of the skills shipped with orbit, a folder each."""
 
 SKILL_NAMES = sorted(folder.name for folder in SHIPPED.iterdir() if folder.is_dir())
-"""The names of the skills shipped with orbit, in order."""
 
 TRIGGER_NAMES = (
     "fit-review",
@@ -60,10 +52,8 @@ TRIGGER_NAMES = (
     "super-fix-review",
     "overview",
 )
-"""The names of the triggers shipped with orbit, in order."""
 
 TESTS = "".join(f"Line {number}.\n" for number in range(1, 43))
-"""A skill file of 42 lines."""
 
 MAPPINGS = """
 [[skills]]
@@ -74,25 +64,20 @@ use = ["python"]
 paths = ["native"]
 use = ["cpp"]
 """
-"""Two ``[[skills]]`` entries, for paths :func:`mapped_paths` makes."""
 
 PYTHON_MAPPING = '[[skills]]\npaths = ["src"]\nuse = ["python", "application"]\n'
-"""One ``[[skills]]`` entry, for the ``src`` folder :func:`mapped_paths` makes."""
 
 LEGEND = """role: in the role's skills.
 task: when the task's list names it.
 reviewed task: when the reviewed task's list names it.
 mapped: in [[skills]]; always given, after the task's list.
 —: never given."""
-"""The lines under the skill map, a line per value of its cells."""
 
 SKILLS_ALONE = "--skills shows the whole map; it takes no key or --full.\n"
-"""What ``orbit config show --skills`` says, given a key or ``--full``."""
 
 
 @pytest.fixture(autouse=True)
 def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """A home directory of its own, apart from the config directory every test has."""
     path = tmp_path / "home"
     monkeypatch.setenv("HOME", str(path))
     return path
@@ -100,14 +85,12 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A workspace outside git, with no project file yet."""
     root = tmp_path / "project"
     root.mkdir()
     return root
 
 
 def project_file(root: Path, text: str) -> Path:
-    """The project file of the workspace at ``root``, holding ``text``."""
     path = root / ".orbit" / "config.toml"
     path.parent.mkdir()
     path.write_text(text)
@@ -115,7 +98,6 @@ def project_file(root: Path, text: str) -> Path:
 
 
 def user_file(config_dir: Path, text: str) -> Path:
-    """The user config in ``config_dir``, holding ``text``."""
     path = config_dir / "config.toml"
     path.parent.mkdir(parents=True)
     path.write_text(text)
@@ -123,13 +105,10 @@ def user_file(config_dir: Path, text: str) -> Path:
 
 
 def is_shipped(path: Path) -> bool:
-    """Whether ``path`` is a skill's file orbit ships: a file that isn't hidden or compiled."""
     return path.is_file() and not path.name.startswith(".") and "__pycache__" not in path.parts
 
 
 def shipped_files(name: str) -> dict[str, str]:
-    """The text of each file of the skill ``name`` orbit ships, by its path in the folder, in
-    order: not Python's compiled files, which orbit leaves out and a compiled checkout holds."""
     folder = SHIPPED / name
     paths = (path for path in folder.rglob("*") if is_shipped(path))
     texts = {
@@ -139,13 +118,11 @@ def shipped_files(name: str) -> dict[str, str]:
 
 
 def counted(text: str) -> str:
-    """How many lines ``text`` has, as ``orbit config show`` gives a skill file's value."""
     lines = len(text.splitlines())
     return f"({lines} line{'' if lines == 1 else 's'})"
 
 
 def listed(name: str) -> str:
-    """The lines ``orbit config show`` lists the files of the shipped skill ``name`` in."""
     return "\n".join(
         f"skill_files.{name}.{path} = {counted(text)}   package"
         for path, text in shipped_files(name).items()
@@ -153,8 +130,6 @@ def listed(name: str) -> str:
 
 
 def project_skill(root: Path, path: str, text: str) -> Path:
-    """The project's skill file at ``path`` in its ``.orbit/skills/`` in the workspace at
-    ``root``, holding ``text``."""
     file = root / ".orbit" / "skills" / path
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding="utf-8")
@@ -162,14 +137,12 @@ def project_skill(root: Path, path: str, text: str) -> Path:
 
 
 def mapped_paths(root: Path) -> None:
-    """The paths :data:`MAPPINGS` maps, made in the workspace at ``root``."""
     (root / "src").mkdir()
     (root / "native").mkdir()
     (root / "noxfile.py").write_text("")
 
 
 def show(project: Path, *args: str) -> Result:
-    """``orbit config show`` run on the workspace at ``project`` with ``args``."""
     return runner.invoke(app, ["config", "show", "-C", str(project), *args])
 
 
@@ -205,8 +178,6 @@ url = "http://127.0.0.1:3010/mcp"
 [roles.coder.tools]
 mcp = ["semgrep", { server = "github", tools = ["get_issue"] }]
 """
-"""A project declaring two MCP servers, the coder using all of one's tools and one of the
-other's."""
 
 
 def test_mcp_lists_each_servers_fields_in_a_group_with_their_layers(
@@ -648,7 +619,6 @@ workspace = "snapshot"
 merge = false
 verify = false
 """
-"""A role whose quoted name has a dot in it."""
 
 
 @pytest.mark.parametrize("problem", ["project", "user"])
@@ -691,8 +661,6 @@ def test_showing_writes_nothing(project: Path, tmp_path: Path) -> None:
 
 
 def map_rows(table: str) -> dict[str, dict[str, str]]:
-    """The cells of the skill map ``table`` prints, by skill and by role, read from its columns,
-    which at least two spaces part."""
     header, *rows = (re.split(r" {2,}", line) for line in table.splitlines())
     return {skill: dict(zip(header[1:], cells, strict=True)) for skill, *cells in rows}
 
@@ -842,7 +810,6 @@ ROLES_MAP = SkillMap(
         "python": {"planner": "mapped", "reviewer": "reviewed task"},
     },
 )
-"""A skill map of two roles and two skills."""
 
 
 def test_the_skill_map_prints_its_cells_in_columns_under_its_roles() -> None:

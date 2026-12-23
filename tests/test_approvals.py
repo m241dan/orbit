@@ -1,6 +1,3 @@
-"""The consultations held for approval: published as they're held, taken once, and expired,
-denied, after an hour with no frontend connected."""
-
 import asyncio
 from datetime import timedelta
 
@@ -34,8 +31,6 @@ class Clock:
 
 
 class Holding:
-    """Approvals over a :class:`Clock`, with what they posted and expired."""
-
     def __init__(self) -> None:
         self.clock = Clock()
         self.posted: list[Event] = []
@@ -183,8 +178,6 @@ class Gated(Holding):
 
 
 class Failing(Holding):
-    """Holding whose first expiry fails."""
-
     async def _expire(self, held: Held[ApprovalRequested, str]) -> None:
         self.expired.append(held)
         if len(self.expired) == 1:

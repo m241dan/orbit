@@ -1,6 +1,3 @@
-"""The rules every batch store keeps, checked on the fake the other tests use and on the real
-SQLite store alike, so that tests built on the fake hold for the real one."""
-
 import functools
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -15,7 +12,6 @@ from tests.batch_fakes import FakeBatchStore, progress, summary
 
 @pytest.fixture(params=["fake", "sqlite"])
 async def batch_store(request: pytest.FixtureRequest, state: Path) -> AsyncIterator[BatchStore]:
-    """Each store in turn: the fake, and a real one over a database in ``state``."""
     if request.param == "fake":
         yield FakeBatchStore()
         return
@@ -26,8 +22,6 @@ async def batch_store(request: pytest.FixtureRequest, state: Path) -> AsyncItera
 
 @pytest.fixture(params=["fake", "sqlite"])
 async def unreadable_store(request: pytest.FixtureRequest, state: Path) -> BatchStore:
-    """Each store in turn that can't be read: the fake listing fails in, and a closed real
-    one."""
     if request.param == "fake":
         return FakeBatchStore(list_fails=True)
     store = await SqliteStore.open(state)

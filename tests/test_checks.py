@@ -1,6 +1,3 @@
-"""Tests of running verification steps as processes, started through a spawner in the container
-each is given."""
-
 import asyncio
 import os
 import sys
@@ -27,10 +24,6 @@ from tests.waiting import eventually
 
 
 class HereSpawner:
-    """Starts each command here, as :class:`~tests.local_runtime.LocalRuntime` starts one in its
-    container: in the directory its options name, with their variables and this process's
-    ``PATH``."""
-
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
@@ -42,7 +35,6 @@ run_here = build_step_runner(HereSpawner())
 
 
 async def run_step(step: VerificationStep, root: str) -> StepOutcome:
-    """How ``step`` came out, run in ``root`` through :class:`HereSpawner`."""
     return await run_here(step, root, ContainerPlace("c1", root))
 
 

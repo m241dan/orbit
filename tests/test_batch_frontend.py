@@ -1,7 +1,3 @@
-"""Driving the control plane as a frontend, for the batch runner: greeting it, each command
-answered before the next, the catalog and the session viewed noted, the clones waited for, and
-the tasks changed noted, and a refused greeting or an ended connection failing as unanswered."""
-
 import asyncio
 from collections.abc import Sequence
 

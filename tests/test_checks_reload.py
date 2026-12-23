@@ -1,10 +1,3 @@
-"""Reading the checks again as a landing changes the project's config: task checks a landing adds
-verify the next task and run again at once, said; removed, the next task lands unverified, said;
-a config that can't be read, or that changed outside the checks, leaves them as they were; a
-landing that leaves the config alone doesn't read it; and work waiting under a hold on merges
-that lands as it lifts reads them again as any landing does; each landing records on its task's
-span whether the config changed, whether its checks were used and how many task checks it sets."""
-
 import asyncio
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -66,8 +59,6 @@ CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
 
 
 class Recording:
-    """Publishing that keeps every event."""
-
     def __init__(self) -> None:
         self.events: list[Event] = []
 
@@ -77,11 +68,6 @@ class Recording:
 
 @dataclass
 class Reloading:
-    """A work lane that reads its checks again with ``read`` as landings in ``tree`` change the
-    config, verified by ``verifier``, publishing to ``seen``, with the ids of its two tasks,
-    ``first`` and ``second``, the ``holds`` on its merges, none on unless put on, and the ``desk``
-    whose agents' checks are those in use."""
-
     lane: WorkLane
     verifier: Verifier
     seen: Recording
@@ -91,11 +77,9 @@ class Reloading:
     desk: AgentDesk
 
     async def run(self) -> None:
-        """Run both tasks to their end."""
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
 
     async def release(self) -> None:
-        """Lift the holds on merges by hand, and wait for the work waiting to land."""
         await self.holds.release()
         await eventually(lambda: not self.lane._releasing.running)
 
@@ -107,7 +91,6 @@ class Reloading:
 
 
 type Merges = Literal["unholdable", "holdable"]
-"""Whether a lane's merges can be held: only those of a lane with holds can."""
 
 
 def reloading(
@@ -117,8 +100,6 @@ def reloading(
     merges: Merges = "unholdable",
     traced: Traced | None = None,
 ) -> Reloading:
-    """A work lane on two tasks, each claimed done, as :class:`Reloading` says, given its holds
-    only if its ``merges`` are holdable, its tasks traced to ``traced`` if given."""
     seen = Recording()
     tasks = Tasks(TaskBoard(), seen)
     first = tasks.board.add(TaskSpec(prompt="Set up the checks."))
@@ -155,8 +136,7 @@ def reloading(
     return Reloading(lane, verifier, seen, first, second, holds, desk)
 
 
-def unrun(name: str, trigger: str) -> None:
-    """Run no set again: none holds merges here."""
+def unrun(name: str, trigger: str) -> None: ...
 
 
 async def test_task_checks_a_landing_adds_verify_the_next_task() -> None:
@@ -266,7 +246,6 @@ async def test_when_git_cannot_tell_whether_the_config_changed_the_checks_stay_s
 
 
 def task_span(traced: Traced, task_id: str) -> ReadableSpan:
-    """Task ``task_id``'s span."""
     [span] = [
         span
         for span in traced.spans("orbit.task")
@@ -276,7 +255,6 @@ def task_span(traced: Traced, task_id: str) -> ReadableSpan:
 
 
 def checks_attributes(traced: Traced, task_id: str) -> dict[str, Any]:
-    """The ``orbit.checks`` attributes of task ``task_id``'s span."""
     attributes = task_span(traced, task_id).attributes or {}
     return {name: value for name, value in attributes.items() if name.startswith("orbit.checks.")}
 
@@ -377,8 +355,6 @@ async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_chan
 
 
 async def held(lane: Reloading) -> None:
-    """Run ``lane``'s tasks under a blocking finding's hold on merges, their work left waiting,
-    then lift it by hand, landing that work."""
     await lane.holds.hold_finding(CRASH, "9", "batch-1")
     await lane.run()
     assert lane.lane.waiting_to_merge == (lane.first, lane.second)

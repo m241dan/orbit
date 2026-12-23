@@ -1,10 +1,3 @@
-"""Starting a project's ``.orbit/config.toml`` from the reference config: written where there's
-none, refused over one, and with ``"replace"`` replacing it after keeping it as a numbered backup;
-bringing one up to date with it, adding what it doesn't mention; copying the built-in roles'
-instructions beside it, with a commented-out line pointing each role at its copy; and copying
-orbit's skills into the project's ``.orbit/skills/``; and starting the user's own
-``config.toml`` from the user reference config, likewise, or only where there's none."""
-
 import os
 import re
 import stat
@@ -47,7 +40,6 @@ from orbit.protocol import BUILT_IN_ROLE_NAMES
 TODAY = date(2026, 10, 25)
 
 SKILLS_DESCRIPTION = Role.model_fields["skills"].description or ""
-"""The line describing a role's skills, uncommented."""
 
 ADDED = "# Added by orbit init --update on 2026-10-25: settings this file didn't mention."
 
@@ -77,7 +69,6 @@ merge = false
 
 
 def write(root: Path, text: str) -> Path:
-    """The project file of the workspace at ``root``, holding ``text``."""
     path = root / CONFIG_PATH
     path.parent.mkdir(parents=True)
     path.write_text(text)
@@ -150,18 +141,15 @@ def test_an_orbit_directory_that_is_a_file_raises(tmp_path: Path) -> None:
 
 
 def update(root: Path) -> UpdateResult:
-    """The project file of the workspace at ``root`` updated on :data:`TODAY`."""
     return update_config(root, today=lambda: TODAY)
 
 
 def block_starting(blocks: list[str], start: str) -> str:
-    """The one of ``blocks`` that starts with ``start``."""
     [found] = [block for block in blocks if block.startswith(start)]
     return found
 
 
 def fields_but_model(coder: str) -> list[str]:
-    """The lines of the reference's block ``coder`` under its header but those of its model."""
     _, *lines = coder.split("\n")
     pairs = zip(lines[::2], lines[1::2], strict=True)
     return [line for pair in pairs if not pair[1].startswith("# model") for line in pair]
@@ -191,7 +179,6 @@ def test_update_adds_a_roles_other_fields_after_its_line_and_the_other_tables_at
 
 
 LENSES = ("fit", "bugs", "tests", "logic", "security", "performance")
-"""The per-commit lenses, in the order their reviewers and triggers are shipped."""
 
 
 OTHER_ROLE_TABLES = tuple(
@@ -200,7 +187,6 @@ OTHER_ROLE_TABLES = tuple(
     for table in (f"[roles.{name}]", f"[roles.{name}.tools]")
     if table != "[roles.coder]"
 )
-"""The built-in roles' tables, each followed by its tools table, but the coder's own."""
 
 
 def test_update_says_what_it_added_where(tmp_path: Path) -> None:
@@ -292,8 +278,6 @@ LATER = f"# {LATER_HEADING}"
 
 
 def own_security_reviewer() -> str:
-    """The reference's settings of this version, the example role's table set with ``x`` as its
-    instructions."""
     current = render_reference().partition(LATER)[0]
     return current.replace("# [roles.license-reviewer]\n", "[roles.license-reviewer]\n").replace(
         '# instructions = "roles/license-reviewer.md"', 'instructions = "x"'
@@ -359,19 +343,15 @@ def test_update_raises_when_it_cant_read_the_file(tmp_path: Path) -> None:
 
 
 BUILT_IN = read_instruction_files()
-"""The Markdown file each built-in role's instructions are in, by role."""
 
 NAMES = tuple(BUILT_IN)
 
 
 def add(root: Path) -> RolesResult:
-    """The built-in roles' instructions added to the workspace at ``root`` on :data:`TODAY`."""
     return add_roles(root, today=lambda: TODAY)
 
 
 def copies(root: Path, *but: str) -> dict[str, Path]:
-    """Where each built-in role's instructions are copied in the workspace at ``root``, by role,
-    but those of the roles ``but`` names."""
     return {name: root / ".orbit" / "roles" / f"{name}.md" for name in NAMES if name not in but}
 
 
@@ -485,20 +465,16 @@ SKILLS = ".orbit/skills"
 
 
 def shipped_files(name: str) -> dict[str, str]:
-    """The text of each file of the skill ``name`` orbit ships, at any depth, by its path in the
-    folder."""
     entries = skill_paths(SKILL_DIRECTORY / name)
     return {path: entry.read_bytes().decode("utf-8") for path, entry in entries}
 
 
 def copied_files(folder: Path) -> dict[str, str]:
-    """The text of each file under ``folder``, at any depth, by its path relative to it."""
     files = (path for path in folder.rglob("*") if path.is_file())
     return {path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8") for path in files}
 
 
 def skill_file(directory: Path, path: str, text: str) -> Path:
-    """The file at ``path`` under ``directory``, made with its folders, holding ``text``."""
     file = directory / path
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding="utf-8")
@@ -697,7 +673,6 @@ def test_a_config_dir_that_is_a_file_raises_os_error(tmp_path: Path) -> None:
 
 
 def update_user(config_dir: Path) -> UpdateResult:
-    """The user config in ``config_dir`` updated on :data:`TODAY`."""
     return update_user_config(config_dir, today=lambda: TODAY)
 
 

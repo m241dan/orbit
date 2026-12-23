@@ -1,5 +1,3 @@
-"""The coder's tree in a mirror checkout, against real throwaway git repositories."""
-
 import os
 import subprocess
 from collections.abc import Awaitable, Callable
@@ -24,22 +22,18 @@ from tests.git_repo import commit_file, git, init_repo
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 def checkout_tree(repo: Path, state: Path, setup: Setup | None = None) -> CheckoutCoderTree:
-    """The checkout tree of the workspace ``ws1`` over ``repo``, built from its collaborators,
-    its mirror and checkouts in ``state``."""
     mirror = GitMirror(state, "ws1", str(repo))
     checkouts = GitCheckouts(state, lambda _: mirror)
     return CheckoutCoderTree(GitCoderTree(str(repo), setup), mirror, checkouts, "ws1")
 
 
 async def refuse_setup(setup: Setup, path: str) -> str | None:
-    """A setup runner whose every setup fails for want of a network."""
     return "no network"
 
 
@@ -52,7 +46,6 @@ def files_under(directory: Path) -> list[Path]:
 
 
 async def committed(tree: CoderTree, name: str, text: str, message: str) -> Path:
-    """The tree's path, prepared, once ``text`` is committed to ``name`` in it."""
     path = Path(await tree.prepare(keep=False))
     (path / name).write_text(text)
     assert await tree.commit(message)
@@ -741,14 +734,11 @@ async def test_history_reads_see_the_checkouts_work_once_prepare_rebased_it(
 
 
 HOOKS = ("pre-commit", "post-commit", "pre-rebase", "post-rewrite", "reference-transaction")
-"""The checkout's hooks that committing, stashing and rebasing would run, were they on."""
 
 TreeCall = Callable[[CheckoutCoderTree], Awaitable[object]]
-"""A call on the coder's checkout tree that runs git in the checkout."""
 
 
 def install_marker_hooks(hooks: Path, marker: Path) -> None:
-    """Install, in the hooks directory ``hooks``, each of ``HOOKS`` touching ``marker``."""
     hooks.mkdir(exist_ok=True)
     for name in HOOKS:
         hook = hooks / name
@@ -777,13 +767,9 @@ async def test_committing_stashing_and_rebasing_run_none_of_the_checkouts_hooks(
 
 
 Arrange = Callable[[CheckoutCoderTree, Path, Path, Path], Awaitable[TreeCall]]
-"""What sets the coder's checkout tree, over a repository with a checkout and state, up for a
-call, returning the call."""
 
 
 def hook_the_checkout_globally(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: Path) -> Path:
-    """The marker that the hooks and fsmonitor the user's global config sets, for the checkout
-    at ``path`` alone, touch when they run; the checkout's own config stays clean."""
     marker = tmp_path / "ran"
     hooks = tmp_path / "global-hooks"
     install_marker_hooks(hooks, marker)
@@ -940,8 +926,6 @@ async def test_catching_up_fetches_from_the_mirror_whatever_the_checkouts_origin
 
 
 def bump_submodule(repo: Path, library: Path, message: str) -> None:
-    """Commit ``message`` to ``library``, then a commit in ``repo`` moving its ``lib``
-    submodule to it."""
     commit_file(library, "lib.txt", f"{message}\n", message)
     git(repo / "lib", "fetch", "-q", "origin")
     git(repo / "lib", "checkout", "-q", "origin/main")
@@ -949,8 +933,6 @@ def bump_submodule(repo: Path, library: Path, message: str) -> None:
 
 
 def plant_module(path: Path, origin: Path) -> Path:
-    """The git dir of the checkout at ``path``'s ``lib`` submodule, planted with an origin
-    naming ``origin``."""
     module = path / ".git" / "modules" / "lib"
     git(path, "init", "-q", "--bare", str(module))
     git(module, "config", "remote.origin.url", str(origin))
@@ -961,9 +943,6 @@ def plant_module(path: Path, origin: Path) -> Path:
 async def arrange_planted_module(
     repo: Path, state: Path, tmp_path: Path
 ) -> tuple[CheckoutCoderTree, Path, Path]:
-    """The checkout tree over ``repo``, its path and its planted ``lib`` submodule's git dir,
-    once the checkout caught up with one bump of ``lib`` and ``repo`` made another, both of
-    which the planted origin has."""
     library = init_repo(tmp_path / "library")
     commit_file(library, "lib.txt", "one\n", "lib start")
     git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "lib")

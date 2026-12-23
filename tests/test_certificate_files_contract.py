@@ -1,7 +1,3 @@
-"""The rules the certificate files ``orbit certs`` keeps follow, checked on the fake the workflow
-tests use and on the real files in ``certs`` alike, so that tests built on the fake hold for the
-real ones."""
-
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +12,10 @@ type AnyFiles = CertificateFiles[Any]
 
 @pytest.fixture(params=["fake", "certs"])
 def files(request: pytest.FixtureRequest, tmp_path: Path) -> AnyFiles:
-    """Each kind of certificate files in turn, empty: the fake, and the real ones in
-    ``tmp_path``."""
     return FakeCerts(tmp_path) if request.param == "fake" else CertsDir(tmp_path)
 
 
 def _write_ca(files: AnyFiles) -> Any:
-    """A new CA, written to ``files``."""
     ca = files.make_ca("box", "ed25519")
     files.write_pair(files.ca, files.ca_key, ca)
     return ca

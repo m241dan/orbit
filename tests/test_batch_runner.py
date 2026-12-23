@@ -1,7 +1,3 @@
-"""Running a batch on a control plane: its repositories served as their turns come, at most
-``parallel`` at once, each stage given to the planner of its ``batch: <name>`` session at the
-``auto`` depth and moved on as auto ends, and the batch finished once each is settled."""
-
 import asyncio
 from datetime import UTC, datetime, timedelta
 
@@ -67,8 +63,6 @@ WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 
 def spec(*repos: str, parallel: int = 4, stages: int = 2) -> BatchSpec:
-    """The batch ``bug-sweep`` over ``repos``, ``parallel`` at once, in the first ``stages`` of
-    :data:`STAGES`."""
     return BatchSpec(name="bug-sweep", repos=repos, parallel=parallel, stages=STAGES[:stages])
 
 
@@ -81,7 +75,6 @@ def states(batch: BatchSummary) -> list[str]:
 
 
 def message(index: int) -> str:
-    """What the planner is given for stage ``index`` of :data:`STAGES`."""
     stage = STAGES[index]
     return f"{stage.goal}\n\nDefinition of done: {stage.done}"
 
@@ -138,7 +131,6 @@ async def test_the_batch_session_is_named_set_to_auto_and_its_planner_given_the_
 
 
 async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
-    """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
     while len(source.launchers[workspace_id].launches) < count:
         await pause_for(0.01, why="polls the launcher, which tells no one")
 
@@ -240,13 +232,11 @@ async def test_a_repository_waiting_for_another_orbit_runs_once_this_one_takes_o
 
 
 async def _busy(host: WorkspaceHost) -> bool:
-    """Whether the open session of ``host`` runs work."""
     entry = await host.entry()
     return any(session.active and session.state == "running" for session in entry.sessions)
 
 
 async def _offered(connection: Session) -> None:
-    """Wait until ``connection`` is offered the repository."""
     async for envelope in connection.events():
         if isinstance(envelope.payload, OwnershipOffered):
             return
@@ -357,8 +347,6 @@ async def test_a_stuck_repository_stays_stuck_when_another_session_of_its_worksp
 
 
 async def _switched(running: Running, switch: NewSession) -> Session:
-    """A user connection attached to the workspace ``one`` once its open session is idle,
-    having made ``switch`` there, open once it is."""
     host = running.host("one")
     await eventually_awaited(lambda: _idle(host))
     user = running.plane.connect()
@@ -370,18 +358,15 @@ async def _switched(running: Running, switch: NewSession) -> Session:
 
 
 async def _idle(host: WorkspaceHost) -> bool:
-    """Whether the open session of ``host`` is idle."""
     return not await _busy(host)
 
 
 async def _open_named(host: WorkspaceHost, name: str | None) -> bool:
-    """Whether the open session of ``host`` is named ``name``."""
     entry = await host.entry()
     return any(session.active and session.name == name for session in entry.sessions)
 
 
 async def _open_is(running: Running, session_id: str) -> bool:
-    """Whether the open session of the workspace ``one`` is ``session_id``."""
     entry = await running.host("one").entry()
     return any(session.active and session.id == session_id for session in entry.sessions)
 
@@ -525,8 +510,6 @@ async def test_the_last_repository_settling_tells_every_connection_once_the_batc
 
 
 def _find_finished_change(events: list[Event]) -> int:
-    """The index among ``events`` of the first ``BatchChanged`` with ``bug-sweep``
-    ``finished``."""
     return next(
         index
         for index, event in enumerate(events)
@@ -994,8 +977,6 @@ async def test_a_repository_freed_as_its_failed_start_ends_is_started_by_that_en
 
 
 async def _end_unsaved(running: Running, caplog: pytest.LogCaptureFixture, *outcomes: str) -> None:
-    """Have auto end the stage of ``one`` with each of ``outcomes``, in turn, while the store
-    fails to save, each failure logged before the next."""
     running.store.save_fails = "disk I/O error"
     for outcome in outcomes:
         caplog.clear()
@@ -1127,7 +1108,6 @@ async def test_a_failure_waiting_to_try_again_is_logged(
 
 
 async def _logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
-    """Wait until ``message`` is logged."""
     while message not in caplog.messages:
         await pause_for(0.01, why="polls the log, which tells no one")
 

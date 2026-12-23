@@ -1,6 +1,3 @@
-"""Joining a control plane: ``orbit web`` refuses unusable joinings,
-saying the same thing."""
-
 from pathlib import Path
 
 import pytest
@@ -14,7 +11,6 @@ runner = CliRunner()
 
 
 def web_stderr(tmp_path: Path, *args: str) -> tuple[int, str]:
-    """The exit status and stderr of ``orbit web`` given ``args``."""
     assets = tmp_path / "built"
     assets.mkdir(exist_ok=True)
     (assets / "index.html").write_text("<!doctype html><title>orbit</title>")

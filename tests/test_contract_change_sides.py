@@ -1,10 +1,3 @@
-"""``TaskPairs``' contract changes over sides made by hand: a request once the pair no longer
-works or with its owner not served, or not counted as mail, a revision naming no pair or with
-a contract that isn't valid, a version the store fails to keep with its count kept and told to
-neither side, the files of each version written on both sides, both sides' tasks given up as
-the pair escalates, or a side named not given up where it's not served or verifying, and the
-refusals where there are no pairs."""
-
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -45,8 +38,6 @@ REQUEST = ChangeRequest("Page the items.", "Too long.")
 
 
 async def kept(pair: TaskPair = PAIR) -> tuple[TaskPairs, FakePairStore, Served]:
-    """``api`` and ``client`` served by hand, keeping ``pair`` and its contract's first
-    version."""
     store, served = FakePairStore(), Served(HandSide("api"), HandSide("client"))
     await store.save_pair(pair)
     await store.save_contract(V1)

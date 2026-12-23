@@ -1,5 +1,3 @@
-"""``orbit status``: what a running control plane is doing, printed once, and how it exits."""
-
 import asyncio
 import json
 import os
@@ -61,29 +59,21 @@ runner = CliRunner()
 
 TODAY = Usage(input_tokens=1000, output_tokens=200, cost_usd=0.25)
 LIFETIME = Usage(input_tokens=5000, output_tokens=1000, cost_usd=1.5)
-"""What the turns in the workspace served cost today, and over its lifetime."""
 
 
 class SpentLedger(FakeLedger):
-    """A ledger whose totals give :data:`TODAY` and :data:`LIFETIME` spent in the workspace
-    ``a``."""
-
     async def totals(self, today_start: datetime) -> UsageTotalsData:
         return usage_totals({"a": TODAY}, {("a", "a-1"): LIFETIME}, {})
 
 
 @dataclass(frozen=True)
 class Busy:
-    """A control plane served at ``url``, its coder running the task ``task_id``."""
-
     url: str
     task_id: str
 
 
 @asynccontextmanager
 async def busy_plane() -> AsyncIterator[Busy]:
-    """A control plane serving the workspace ``a``, at ``/src/a``, its open session running a
-    task whose coder waits until the end, with :data:`TODAY` spent."""
     gate, started = asyncio.Event(), asyncio.Event()
 
     async def waits(call: Call) -> TurnEndReason:
@@ -256,8 +246,6 @@ def test_state_dir_cant_go_with_connect() -> None:
 
 
 type Step = Event | LinkState | ProtocolError | None
-"""What a scripted control plane does next: send an event, move the link to a state, send what
-can't be read as an event, or end the events."""
 
 
 class ScriptedSession:

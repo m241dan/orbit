@@ -1,6 +1,3 @@
-"""Every command the control plane handles, connection plumbing included, sent whole as an
-``orbit.command`` log record under its command span, with how it came out."""
-
 import json
 from collections.abc import Mapping
 from typing import Any
@@ -65,7 +62,6 @@ CREDENTIAL_URL = f"https://alice:{PASSWORD}@git.example.com/repo.git"
 
 
 def _plane(traced: Traced) -> ControlPlane:
-    """A control plane serving a host, both traced by ``traced``."""
     host, _, _ = session_for(telemetry=traced.telemetry)
     return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
 
@@ -75,7 +71,6 @@ def _attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
 
 
 def _record(traced: Traced, kind: str) -> ReadableLogRecord:
-    """The one ``orbit.command`` record of a command of type ``kind``."""
     [record] = [
         r
         for r in traced.records(RecordName.COMMAND)
@@ -85,7 +80,6 @@ def _record(traced: Traced, kind: str) -> ReadableLogRecord:
 
 
 def _span(traced: Traced, kind: str) -> ReadableSpan:
-    """The one command span of a command of type ``kind``."""
     [span] = [
         s
         for s in traced.spans(SpanName.COMMAND)
@@ -142,8 +136,6 @@ def test_an_accepted_command_informs_a_refused_one_warns_and_an_internal_failure
 def _trace_outcome(
     scope: CommandScope, outcome: CommandOutcome
 ) -> tuple[ReadableSpan, Mapping[str, Any]]:
-    """The command span and the record attributes of ``ACCEPT``, sent as ``scope`` says and
-    come out as ``outcome`` says."""
     traced = Traced()
     with command_span(traced.telemetry, ACCEPT, scope) as span:
         record_outcome(span, outcome)
@@ -153,12 +145,10 @@ def _trace_outcome(
 
 
 def _exception_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
-    """The attributes of the ``exception`` events on ``span``."""
     return [event.attributes or {} for event in span.events if event.name == "exception"]
 
 
 def _outcome_attributes(attributes: Mapping[str, Any]) -> dict[str, Any]:
-    """The outcome and code among ``attributes``, those present."""
     return {
         key: value
         for key, value in attributes.items()

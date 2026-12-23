@@ -1,7 +1,3 @@
-"""What a trigger's {checks} says is configured now: the task checks and setup as a list, or, with
-steps in named sets, the task checks, then each set with its steps, when its triggers run it and
-whether it holds merges; and when a trigger fires, in words."""
-
 import pytest
 
 from orbit.agent.domain.checks import (
@@ -24,7 +20,6 @@ PERF = CheckSet("perf", (BENCH,))
 
 
 def checks_trigger(checks: str, **fields: object) -> Trigger:
-    """A trigger running ``checks`` every 10 commits, with ``fields`` over that."""
     return Trigger.model_validate({"on": "commits", "every": 10, "checks": checks, **fields})
 
 
@@ -116,8 +111,6 @@ def test_when_a_trigger_fires_is_said_in_words(fields: dict[str, object], when: 
 
 
 def report_trigger(name: str = "slow", **when: str) -> Trigger:
-    """A ``set_finished`` trigger queuing a tests-reviewer task when set ``name`` finishes, with
-    ``when`` fields over that."""
     return Trigger(
         on="set_finished", role="tests-reviewer", prompt="Look", when={"set": name, **when}
     )

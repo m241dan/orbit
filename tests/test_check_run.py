@@ -1,7 +1,3 @@
-"""The check run of the sets' runs: its start and exit as a checker, its exit reason when
-cancelled, broken by git or finished, its steps' progress, and its setup and steps run in one
-hold of a check slot."""
-
 import asyncio
 
 import pytest
@@ -39,12 +35,9 @@ Found = Failure | Killed | None
 
 
 PLACE = ContainerPlace("c1", "/work")
-"""The container the run's steps are played in."""
 
 
 def placed(steps: StepRunner) -> RunStep:
-    """``steps``, each played in :data:`PLACE`."""
-
     async def run(step: VerificationStep, root: str) -> StepOutcome:
         return await steps(step, root, PLACE)
 
@@ -52,11 +45,6 @@ def placed(steps: StepRunner) -> RunStep:
 
 
 class Run:
-    """A check run of ``LINT`` and ``TESTS`` as agent ``check``, its steps played by ``steps``
-    in :data:`PLACE`,
-    holding a slot of ``slots``, recording what it publishes, the statuses it shows and what it
-    reports."""
-
     def __init__(self, steps: StepRunner, slots: CheckSlots | None = None) -> None:
         self.events: list[Event] = []
         self.shown: list[tuple[StepStatus, ...]] = []
@@ -76,8 +64,6 @@ class Run:
         self.reported.append(found)
 
     async def verify(self, setup: Setup | None = None) -> None:
-        """Run the check at ``/work``, set up with ``setup``, if given."""
-
         async def check() -> Found:
             return await self.run.verify("/work", setup)
 

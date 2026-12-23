@@ -1,6 +1,3 @@
-"""The auto depth's carried turns: how the drafts and the summary of planner turns a usage limit
-or an outage cut off are remembered while they carry on, and whether a carry-on is pending."""
-
 from collections.abc import Callable
 
 import pytest

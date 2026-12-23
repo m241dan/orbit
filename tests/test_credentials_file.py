@@ -1,6 +1,3 @@
-"""``credentials.toml`` in orbit's config directory, read afresh at each lookup: owner-only, a
-flat table of strings, and refused, saying why, otherwise."""
-
 from pathlib import Path
 
 import pytest
@@ -10,7 +7,6 @@ from orbit.agent.external.credentials_file import CredentialsFile
 
 
 def write_credentials(config_dir: Path, text: str, mode: int = 0o600) -> Path:
-    """``credentials.toml`` in ``config_dir``, holding ``text``, with ``mode``."""
     path = config_dir / "credentials.toml"
     path.write_text(text)
     path.chmod(mode)

@@ -1,9 +1,3 @@
-"""The gate on containers' memory limits: a container's limit is held while what the runner can
-give, less the limits held, is enough, the others waiting first come, first served, shown with
-the memory left and their limit, until a container is removed; a wait cancelled holds nothing,
-no limit or an unknown capacity waits for nothing, and a limit above the capacity runs alone; a
-check asked for by a task whose turn holds a limit borrows it rather than waiting behind it."""
-
 import asyncio
 from contextlib import AbstractAsyncContextManager
 
@@ -17,10 +11,8 @@ from tests.habitat_fakes import EventSpan
 from tests.waiting import eventually
 
 LIMIT = 4096
-"""Each container's memory limit, in MB."""
 
 CAPACITY_FAILURE = "the runner didn't answer"
-"""What a capacity that can't be found fails with."""
 
 
 class FakeCapacity:
@@ -33,7 +25,6 @@ class FakeCapacity:
         self.finds = 0
 
     async def find(self) -> Memory:
-        """The capacity, or a failure."""
         self.finds += 1
         if self.failing:
             raise RuntimeFailed(CAPACITY_FAILURE)
@@ -57,19 +48,16 @@ class Container:
             await self._removed.wait()
 
     def start(self) -> asyncio.Task[None]:
-        """Begin holding, in a task of its own, which this returns."""
         self.task = asyncio.create_task(self._live())
         return self.task
 
     async def remove(self) -> None:
-        """End the hold, waiting until it has."""
         self._removed.set()
         assert self.task is not None
         await asyncio.wait_for(self.task, 5)
 
 
 async def started(memory: ContainerMemory, asker: str, megabytes: int | None = LIMIT) -> Container:
-    """A container that holds ``megabytes`` at ``memory``, once it does."""
     container = Container(memory, asker, megabytes)
     container.start()
     await asyncio.wait_for(container.started.wait(), 5)
@@ -77,7 +65,6 @@ async def started(memory: ContainerMemory, asker: str, megabytes: int | None = L
 
 
 async def waiting(memory: ContainerMemory, asker: str, megabytes: int = LIMIT) -> Container:
-    """A container waiting at ``memory`` for ``megabytes``, once it waits."""
     container = Container(memory, asker, megabytes)
     container.start()
     await eventually(lambda: asker in [wait.task_id for wait in memory.find_waits("a", "s")])
@@ -85,17 +72,14 @@ async def waiting(memory: ContainerMemory, asker: str, megabytes: int = LIMIT) -
 
 
 def wait_of(asker: str, free: int, needed: int = LIMIT) -> MemoryWait:
-    """The wait shown for ``asker``, with ``free`` MB left and ``needed`` MB its limit."""
     return MemoryWait(asker, convert_megabytes(free), convert_megabytes(needed))
 
 
 def _mb(megabytes: int | None) -> Memory | None:
-    """``megabytes`` MB of memory; none for no limit."""
     return None if megabytes is None else convert_megabytes(megabytes)
 
 
 async def cancelled(container: Container) -> None:
-    """Cancel ``container``'s task and wait until it has ended."""
     assert container.task is not None
     container.task.cancel()
     with pytest.raises(asyncio.CancelledError):

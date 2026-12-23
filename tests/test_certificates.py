@@ -1,6 +1,3 @@
-"""orbit's own CA, the server and client certificates it signs, and the files in ``certs`` in the
-config directory that hold them."""
-
 import asyncio
 import ipaddress
 import re
@@ -699,8 +696,6 @@ def test_without_certs_no_certificates_are_listed(tmp_path: Path) -> None:
 
 
 def _without_names(attribute: x509.NameAttribute[str]) -> x509.Certificate:
-    """A certificate holding no names, of the subject with ``attribute`` alone, that signs
-    itself."""
     key = ed25519.Ed25519PrivateKey.generate()
     subject = x509.Name([attribute])
     return (
@@ -757,7 +752,6 @@ def test_a_file_listed_that_isnt_a_certificate_is_refused_naming_it(
 
 
 async def _welcomed(url: str, context: ssl.SSLContext) -> bool:
-    """Whether a frontend showing no token over ``context`` is welcomed at ``url``."""
     hello = CommandEnvelope(
         command_id="hello", payload=Hello(client="tests", protocol_version=PROTOCOL_VERSION)
     )
@@ -768,8 +762,6 @@ async def _welcomed(url: str, context: ssl.SSLContext) -> bool:
 
 
 def _mtls_files(certs: CertsDir, key_type: KeyType) -> ServerSettings:
-    """The settings serving mutual TLS with a CA, a server certificate for ``localhost`` and a
-    certificate for the client ``laptop``, of ``key_type`` keys, written to ``certs``."""
     ca, ca_key = make_ca("box", key_type)
     server, server_key = issue_server(ca, ca_key, ["box"], key_type)
     client, client_key = issue_client(ca, ca_key, "laptop", key_type)

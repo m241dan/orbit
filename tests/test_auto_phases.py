@@ -1,8 +1,3 @@
-"""The auto depth's phases carried out: the session going idle with the tasks an auto turn
-accepted ended wakes the planner once, with what landed and what failed, until it marks the goal
-done or auto stops a runaway run, with fakes for the work commands, the work lane and the
-planner."""
-
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import get_args
@@ -53,8 +48,6 @@ CHECK = (
 
 @dataclass
 class FakeLane:
-    """The work lane, never running nor paused."""
-
     running: bool = False
     paused: None = None
 
@@ -77,10 +70,6 @@ class FakeSeat:
 
 @dataclass
 class Phases:
-    """An autopilot on ``board``, the planner at the last of ``depth``, the events it ``posted``
-    and ``announced``, and the notes the planner was woken with, in ``woken``, by its
-    ``seat``."""
-
     autopilot: Autopilot
     board: TaskBoard
     depth: list[PlannerDepth]
@@ -90,54 +79,40 @@ class Phases:
     seat: FakeSeat
 
     async def end(self, *proposed: str, done: str | None = None) -> None:
-        """End a completed planner turn that proposed the drafts ``proposed``, marking the goal
-        done with ``done`` if given."""
         await self.autopilot.turn_ended(EndedTurn(PLANNER, "completed", proposed, done=done))
         self.seat.pending = False
 
     async def cut_off(self, *proposed: str, done: str | None = None) -> None:
-        """End a planner turn that proposed the drafts ``proposed``, marking the goal done with
-        ``done`` if given, cut off by the usage limit, so it waits to carry on."""
         turn = EndedTurn(PLANNER, "error", proposed, stop=LIMITED, done=done)
         await self.autopilot.turn_ended(turn)
         self.seat.pending = False
 
     def finish(self, *task_ids: str, status: TaskStatus = "completed", reason: str = "") -> None:
-        """End the tasks ``task_ids`` at ``status`` for ``reason``."""
         for task_id in task_ids:
             self.board.finish(task_id, status, NOW, reason)
 
     async def run_phase(self, status: TaskStatus = "completed") -> None:
-        """Have a completed planner turn propose a new draft, end its task at ``status``, and
-        note the session idle."""
         task_id = self.board.add_draft(TaskSpec(prompt="More\n\nDo it."), PLANNER)
         await self.end(task_id)
         self.finish(task_id, status=status)
         self.autopilot.note_idle()
 
     def ended(self) -> list[Event]:
-        """The ``AutoEnded`` events announced."""
         return [event for event in self.announced if isinstance(event, AutoEnded)]
 
     def notices(self) -> list[str]:
-        """The notices announced."""
         return [event.message for event in self.announced if isinstance(event, Notice)]
 
     def posted_ends(self) -> list[Event]:
-        """The ``AutoEnded`` events posted."""
         return [event for event in self.posted if isinstance(event, AutoEnded)]
 
 
-async def no_wait(duration: timedelta) -> None:
-    """Waits no time at all."""
+async def no_wait(duration: timedelta) -> None: ...
 
 
 def phases(
     depth: PlannerDepth = "auto", pause: LimitPause | None = None, saves: list[None] | None = None
 ) -> Phases:
-    """An autopilot with the planner at ``depth``, on a board with five of its drafts, titled
-    ``Task <n>``, its waits timed by ``pause``, or by the real clock if none is given, noting
-    each save of the session in ``saves``."""
     board = TaskBoard()
     for number in range(1, 6):
         board.add_draft(TaskSpec(prompt=f"Task {number}\n\nDo it."), PLANNER)
@@ -389,8 +364,6 @@ async def test_stopping_the_work_saves_the_session() -> None:
 
 
 def reopened(goal: Goal, carried: CarriedTurns = NO_CARRIED) -> Phases:
-    """An autopilot whose session reopened with ``goal`` and ``carried`` saved, the tasks it
-    armed that are on its board accepted and pending."""
     run = phases()
     for task_id in goal.armed:
         if task_id in {state.id for state in run.board.tasks}:

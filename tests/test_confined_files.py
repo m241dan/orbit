@@ -1,7 +1,3 @@
-"""Files under a directory read and written through descriptors: missing directories made, a
-symlink or something other than a file or directory on the way refused, a symlink swapped in
-after the directory is open never followed, and writes whole or not at all."""
-
 import os
 from pathlib import Path
 

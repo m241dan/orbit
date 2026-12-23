@@ -1,7 +1,3 @@
-"""Reading the checks again in a session as a landing changes the project's config: task checks
-it changes verify the next task; a set it adds runs when its trigger fires; and the hold of a set
-it removes is released."""
-
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
@@ -28,16 +24,13 @@ TESTS = VerificationStep("Tests", ("pytest",))
 
 
 async def closed(session: WorkspaceHost, seen: Seen) -> None:
-    """Stop gathering ``session``'s events, then close it."""
     seen.close()
     await session.close()
 
 
 REPORTING_STRESS = CheckSet("stress", STRESS.steps)
-"""The set stress, reporting its failures rather than holding merges."""
 
 ON_LANDING = {**NO_REVIEW, "stress-on-landing": Trigger(on="task_landed", checks="stress")}
-"""The triggers, with one running the set stress as each task lands."""
 
 
 async def test_a_set_a_landing_adds_runs_when_its_trigger_fires() -> None:

@@ -1,8 +1,3 @@
-"""The cap on check runs going at once across the workspaces a control plane serves: a task's
-verification, an agent's ``run_check`` and a named set's run wait their turn, a session's
-verification says where, and its place leaves the line when the run is cancelled or the session is
-switched away from."""
-
 import asyncio
 import itertools
 from typing import Any
@@ -43,9 +38,6 @@ from tests.waiting import eventually
 
 
 def checked_workspace(name: str, steps: Steps, *scripts: Script, **options: Any) -> WorkspaceHost:
-    """The host of the workspace ``name``, whose tasks run through agents playing ``scripts``
-    and are verified by ``STEP``, played by ``steps``, its sessions ``<name>-1``, ``<name>-2``
-    and so on; ``options`` go to :func:`agents_for`, such as ``tree`` or ``sets``."""
     ids = itertools.count(1)
     parts = {
         "workspace": f"/src/{name}",
@@ -73,20 +65,17 @@ def gated(*results: bool) -> tuple[Steps, asyncio.Event]:
 
 
 def capped(limit: int, *hosts: WorkspaceHost) -> ControlPlane:
-    """A control plane serving ``hosts``, running at most ``limit`` check runs at once."""
     plane = ControlPlane(hosts)
     plane.cap_checks(limit)
     return plane
 
 
 async def runs(connection: SessionConnection) -> None:
-    """Have ``connection``'s workspace queue a task and run it."""
     await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
     await say(connection, "run", RunTasks())
 
 
 def states(connection: SessionConnection, session: str) -> list[SessionStateChanged]:
-    """The states of ``session`` sent to ``connection`` since last taken."""
     return [
         event
         for event in payloads(taken(connection))
@@ -95,7 +84,6 @@ def states(connection: SessionConnection, session: str) -> list[SessionStateChan
 
 
 async def checks_first(call: Call) -> TurnEndReason:
-    """Fetches the task, runs ``STEP`` on its own, then claims the task done."""
     await call("get_task")
     await call("run_check", step=STEP.name)
     await call("complete_task", summary="done")
@@ -103,19 +91,16 @@ async def checks_first(call: Call) -> TurnEndReason:
 
 
 def waits_first(host: WorkspaceHost) -> bool:
-    """Whether ``host``'s session's checks wait first in line, for its first task."""
     task_id = board_of(host).tasks[0].id
     return host.activity.waiting_for_checks == (CheckPlace(task_id, 1),)
 
 
 def waiting_first(host: WorkspaceHost) -> Activity:
-    """The wait told while ``host``'s first task's checks wait first in line, behind one."""
     task_id = board_of(host).tasks[0].id
     return Activity(kind="waiting_for_checks", task_id=task_id, position=1, busy=1)
 
 
 async def verifying_in_a(plane: ControlPlane, a: WorkspaceHost) -> SessionConnection:
-    """Run a task in ``a`` until its verification holds the only check run's slot."""
     in_a = await joined(plane, host=a)
     await runs(in_a)
     await eventually(lambda: checks_running(plane) == 1)
@@ -228,11 +213,8 @@ async def test_removing_a_workspace_drops_its_place_in_line() -> None:
 
 
 SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
-"""A named set of one step, Soak."""
 
 RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
-"""A trigger running :data:`SLOW` as it's fired by hand, configured under a built-in trigger's
-name, ``overview``, as only those fire by hand."""
 
 
 async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs() -> None:

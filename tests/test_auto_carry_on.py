@@ -1,9 +1,3 @@
-"""An auto planner turn cut off by a usage limit carries on by itself in a whole session: it
-waits until the reset, carries on in the same conversation, and its drafts are accepted and run
-once the turn carrying on completes, unless the planner's conversation is reset, its turn or the
-work is cancelled, it's messaged, its depth leaves ``auto`` or the session is switched meanwhile.
-An outage it's cut off by waits on the backoff the runs share."""
-
 import asyncio
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
@@ -54,7 +48,6 @@ SHARING = {
     **ROLES,
     EXPERIMENTER: ROLES[PLANNER].model_copy(update={"instructions": "You experiment."}),
 }
-"""The built-in roles, with an experimenter taking its turns in the planner's lane."""
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 
@@ -86,18 +79,14 @@ def notes(events: list[Event]) -> list[str]:
 
 
 def said(message: str) -> Callable[[Event], bool]:
-    """Whether an event is the notice ``message``."""
     return lambda event: isinstance(event, Notice) and event.message == message
 
 
 def planner_launches(launcher: ScriptedLauncher) -> int:
-    """How many of ``launcher``'s launches were the planner's turns."""
     return sum(launch.agent.role == PLANNER for launch in launcher.launches)
 
 
 def fails(launcher: ScriptedLauncher, message: str) -> Script:
-    """A script whose turn ends in error with ``message``, as the CLI reports it."""
-
     async def script(call: Call) -> TurnEndReason:
         launcher.turn_errors.append(message)
         return "error"
@@ -108,9 +97,6 @@ def fails(launcher: ScriptedLauncher, message: str) -> Script:
 async def cut_off(
     clock: Clock, roles: Mapping[str, Role] = ROLES
 ) -> tuple[WorkspaceHost, ScriptedLauncher, list[Event]]:
-    """A session with agents in ``roles`` whose auto planner turn proposed two drafts and was
-    cut off by the usage limit, waiting to carry on at :data:`RESET` on ``clock``, its launcher
-    and its events."""
     session, _, launcher = session_for(claims_done, claims_done, pause=clock.pause, roles=roles)
     launcher.failures[LIMIT] = Failure("usage_limit", resets_at=RESET)
     launcher.planner_turns = [proposes_two, chats]

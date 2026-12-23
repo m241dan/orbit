@@ -1,9 +1,3 @@
-"""Blocking findings holding merges in a session: a merge pass filing a blocking task holds them,
-its fix runs first, in a batch of its own, and lands while the work behind it waits; the review
-of that batch by the raising lens lifts the hold, files the next fix, or, past the fixes allowed
-or with no review to check it, leaves the user to step in; and a blocking task with no blocking
-finding among its findings is refused."""
-
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -56,7 +50,6 @@ MERGE_TOOLS = (GET_TASK, COMPLETE_TASK, REPORT_PROGRESS, GIVE_UP, SUGGEST_TASK, 
 
 
 def lens(blocking: bool) -> Role:
-    """A lens role in the review lane, reporting findings, blocking ones if ``blocking``."""
     return Role(
         instructions="Report what you find.",
         verify=False,
@@ -73,12 +66,9 @@ ROLES_WITH_LENSES = {
     TESTS: lens(blocking=False),
     REVIEWER: with_orbit_tools(ROLES[REVIEWER], MERGE_TOOLS),
 }
-"""The built-in roles, with a bugs lens, which may report blocking findings, a tests lens, and a
-reviewer that merges their findings."""
 
 
 def lens_trigger(role: str, **options: Any) -> Trigger:
-    """A trigger queuing ``role``'s look at each commit ``review-rounds`` finds due."""
     prompt = f"Look at {{commit}} as {role}."
     return Trigger(on="task_landed", role=role, prompt=prompt, guards=("review-rounds",), **options)
 
@@ -98,11 +88,8 @@ LENS_TRIGGERS = {
         when={"findings": "some"},
     ),
 }
-"""A bugs and a tests lens reviewing each commit and batch, and a merge pass on their
-findings."""
 
 Act = Callable[[Call], Awaitable[None]]
-"""What an agent does with its task once it has fetched it, before it claims it done."""
 
 
 class Cast:
@@ -134,14 +121,10 @@ def finds(*findings: tuple[str, str], gate: asyncio.Event | None = None) -> Act:
     return act
 
 
-async def works(call: Call) -> None:
-    """A coder doing its task."""
+async def works(call: Call) -> None: ...
 
 
 def files(*filings: tuple[str, str, str], replies: list[Reply] | None = None) -> Script:
-    """A merge pass filing ``filings``, each a title, the one finding it files and its
-    severity, recording orbit's replies in ``replies``, if given."""
-
     async def merge(call: Call) -> TurnEndReason:
         await call("get_task")
         for title, finding, severity in filings:
@@ -160,16 +143,12 @@ def files(*filings: tuple[str, str, str], replies: list[Reply] | None = None) ->
 
 
 def status(session: WorkspaceHost, task_id: str) -> str:
-    """Task ``task_id``'s status in ``session``."""
     return board_of(session).get(task_id).status
 
 
 def held_session(
     cast: Cast, *merges: Script, fallback_fixes: int = 3, **options: Any
 ) -> WorkspaceHost:
-    """A session whose sets hold no merges, reviewing what lands by lens, its agents played by
-    ``cast`` and its merge passes by ``merges``, its findings' holds queuing ``fallback_fixes``
-    fixes each; ``options`` go to :func:`session_for`."""
     defaults: dict[str, Any] = {
         "roles": ROLES_WITH_LENSES,
         "triggers": LENS_TRIGGERS,
@@ -194,19 +173,16 @@ VIEW = MergeHold(set=BUGS_REVIEWER, commit="c1", reason="blocking finding", find
 
 
 def titled(session: WorkspaceHost, title: str) -> list[TaskState]:
-    """The tasks on ``session``'s board titled ``title``."""
     return [state for state in board_of(session).tasks if state.task.prompt.startswith(title)]
 
 
 def waiting(session: WorkspaceHost) -> tuple[str, ...]:
-    """The tasks whose work waits for the holds in ``session``."""
     work = work_lane_of(session)
     assert work is not None
     return work.waiting_to_merge
 
 
 async def run(session: WorkspaceHost, seen: Seen) -> None:
-    """Start ``session`` on one task, "Add A.", until a blocking finding holds merges."""
     await start(session, "Add A.")
     await eventually(lambda: HELD in seen.notices())
 

@@ -1,10 +1,3 @@
-"""``orbit init``: the reference config written to a workspace's ``.orbit/config.toml``, an
-existing one refused, ``--update`` adding to it what it doesn't mention, ``--force`` replacing it
-after keeping numbered backups, ``--roles`` copying the built-in roles' instructions beside it
-with a commented-out line pointing each role at its copy, and ``--skill`` copying orbit's skills
-into ``.orbit/skills/``; and ``--user`` writing the user reference config to your own
-``config.toml``, refusing an existing one unless ``--force``."""
-
 import re
 import stat
 import tomllib
@@ -34,16 +27,12 @@ NAMES = tuple(read_instruction_files())
 
 
 def switches(*names: str) -> str:
-    """What ``--roles`` says uncommenting the line does for the roles ``names`` names, whose
-    headers are set."""
     return (
         f"Uncommenting a role's instructions line switches that role to its copy: {headers(names)}."
     )
 
 
 def headers_too(*names: str) -> str:
-    """What ``--roles`` says uncommenting the line does for the roles ``names`` names, whose
-    headers are commented out."""
     return (
         "Uncommenting a role's commented-out header as well as its instructions line switches"
         f" that role to its copy: {headers(names)}."
@@ -51,20 +40,17 @@ def headers_too(*names: str) -> str:
 
 
 def headers(names: tuple[str, ...]) -> str:
-    """The headers of the roles ``names`` names, as ``--roles`` lists them."""
     return ", ".join(f"[roles.{name}]" for name in names)
 
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """An empty workspace outside git."""
     root = tmp_path / "project"
     root.mkdir()
     return root
 
 
 def init(project: Path, *args: str) -> Result:
-    """``orbit init`` run on the workspace at ``project`` with ``args``."""
     return runner.invoke(app, ["init", "-C", str(project), *args])
 
 
@@ -226,12 +212,10 @@ def test_update_of_a_file_that_cant_be_read_exits_with_status_2(project: Path) -
 
 
 def copied(*names: str) -> list[str]:
-    """What ``--roles`` says of copying the instructions of the roles ``names`` names."""
     return [f"Copied the {name}'s instructions to .orbit/roles/{name}.md." for name in names]
 
 
 def written_config(project: Path, text: str) -> Path:
-    """The project file of the workspace at ``project``, holding ``text``."""
     path = project / ".orbit" / "config.toml"
     path.parent.mkdir()
     path.write_text(text)
@@ -433,15 +417,11 @@ def test_roles_after_an_update_say_what_the_update_did(project: Path) -> None:
 
 
 def shipped_skill(name: str) -> dict[str, str]:
-    """The text of each file of the skill ``name`` orbit ships, at any depth, by its path in the
-    folder."""
     entries = skill_paths(SKILL_DIRECTORY / name)
     return {path: entry.read_bytes().decode("utf-8") for path, entry in entries}
 
 
 def skill_copy(project: Path, name: str) -> dict[str, str]:
-    """The text of each file of the workspace at ``project``'s copy of the skill ``name``, at any
-    depth, by its path in the folder."""
     folder = project / ".orbit" / "skills" / name
     files = (path for path in folder.rglob("*") if path.is_file())
     return {path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8") for path in files}
@@ -562,7 +542,6 @@ USER_REFERENCE = render_user_reference()
 
 
 def init_user(*args: str, env: dict[str, str] | None = None) -> Result:
-    """``orbit init --user`` run with ``args``, in ``env``'s environment over the current."""
     return runner.invoke(app, ["init", "--user", *args], env=env)
 
 

@@ -1,7 +1,3 @@
-"""Stopping, resuming and deleting a batch on a control plane, carrying the batches on as it
-starts again, and the repositories made stuck as their batch session leaves ``auto`` or their
-workspace stops being served."""
-
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -86,12 +82,10 @@ ACCEPTED = CommandAccepted(command_id="ask")
 
 
 def spec(*repos: str, parallel: int = 4) -> BatchSpec:
-    """The batch ``bug-sweep`` over ``repos``, ``parallel`` at once, in :data:`STAGES`."""
     return BatchSpec(name="bug-sweep", repos=repos, parallel=parallel, stages=STAGES)
 
 
 def kept(*repos: RepoProgress, state: BatchState, name: str = "bug-sweep") -> BatchSummary:
-    """The batch ``name`` over ``repos``, in ``state``, as a store kept it."""
     batch_spec = spec(*(repo.repo for repo in repos)).model_copy(update={"name": name})
     return BatchSummary(name=name, spec=batch_spec, state=state, repos=repos)
 
@@ -119,7 +113,6 @@ def states(batch: BatchSummary) -> list[str]:
 
 
 def message(index: int) -> str:
-    """What the planner is given for stage ``index`` of :data:`STAGES`."""
     stage = STAGES[index]
     return f"{stage.goal}\n\nDefinition of done: {stage.done}"
 
@@ -129,17 +122,14 @@ def refused(code: str, text: str) -> CommandRefused:
 
 
 def arm(host: WorkspaceHost) -> None:
-    """Have ``host``'s auto wake-up armed, waiting for a task."""
     host._autopilot.restore(AutoState(Goal(armed=("t1",)), NO_CARRIED))
 
 
 def armed(host: WorkspaceHost) -> tuple[str, ...]:
-    """The tasks ``host``'s auto wake-up waits for."""
     return host._autopilot.state.goal.armed
 
 
 def held(host: WorkspaceHost) -> GoalHold:
-    """Until when ``host``'s auto wake-up arms nothing for the tasks accepted."""
     return host._autopilot.state.goal.hold
 
 
@@ -148,7 +138,6 @@ async def idle(host: WorkspaceHost) -> bool:
 
 
 async def running_two_of_five(source: GatedSource) -> Running:
-    """A control plane running five repositories, two at once, both planners busy."""
     running = Running(source)
     await running.begin()
     names = ("one", "two", "three", "four", "five")
@@ -374,20 +363,16 @@ class DraftingSource(GatedSource):
 
 
 def planner_prompts(source: AgentSource, workspace_id: str) -> list[str]:
-    """The prompts of the planner turns in ``workspace_id``, in order."""
     launches = source.launchers[workspace_id].launches
     return [launch.prompt for launch in launches if launch.agent.role == PLANNER]
 
 
 async def landed(running: Running, workspace_id: str, count: int) -> bool:
-    """Whether ``count`` tasks have landed in the open session of ``workspace_id``."""
     snapshot = await running.snapshot(workspace_id)
     return [task.status for task in snapshot.tasks] == ["completed"] * count
 
 
 async def stopped_mid_turn(source: DraftingSource) -> Running:
-    """A control plane running a batch over ``one``, stopped as its planner's first turn ran,
-    which then proposed two drafts, accepted and landed."""
     running = Running(source)
     await running.begin()
     await running.start(spec("/src/one"))
@@ -872,7 +857,6 @@ async def test_a_restart_carries_on_running_batches_and_leaves_stopped_ones() ->
 
 
 async def _has_launched(source: AgentSource, *names: str) -> bool:
-    """Whether the planner of each workspace ``names`` has been launched."""
     return all(name in source.launchers and source.launchers[name].launches for name in names)
 
 
@@ -911,9 +895,6 @@ async def test_a_restarted_running_repository_that_cant_be_added_fails() -> None
 
 
 async def restarted_over(*kept_batches: BatchSummary) -> tuple[Running, SessionConnection]:
-    """A control plane started again over ``kept_batches``, serving ``one``, which keeps the
-    batch session ``saved`` of ``bug-sweep``, and a user's connection that has made it the open
-    session there."""
     saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
     host, _ = batch_host("one", saved=(saved,))
     running = Running(AgentSource(), FakeBatchStore(*kept_batches), hosts=(host,))
@@ -1082,7 +1063,6 @@ async def test_a_batch_started_again_after_a_delete_isnt_moved_by_the_old_batch_
 
 
 async def greeted_batches(running: Running) -> tuple[BatchSummary, ...]:
-    """The batches the Catalog lists that greets a new connection to ``running``'s plane."""
     connection = running.plane.connect()
     await say(connection, "hello", HELLO)
     catalog = payloads(taken(connection))[-1]

@@ -1,6 +1,3 @@
-"""Where a batch kept again goes among the batches kept: in place of the batch of its name, or
-after them all, as the store keeps them; and what's left once one is deleted."""
-
 from orbit.protocol.batches import drop_batch, put_batch
 from tests.batch_fakes import progress, summary
 

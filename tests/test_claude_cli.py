@@ -295,9 +295,6 @@ def test_translate_rejects_messages_missing_what_they_should_hold(
 
 
 class HereSpawner:
-    """Starts each command here, in the directory its options name, as the runner would in the
-    container its place names."""
-
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> contextlib.AbstractAsyncContextManager[RunningProcess]:
@@ -307,8 +304,6 @@ class HereSpawner:
 def make_runner(
     tmp_path: Path, endpoint: str | None = None, **scenario: Any
 ) -> tuple[ClaudeCliRunner, Path]:
-    """A runner of the fake CLI playing ``scenario``, its agents sending their telemetry to the
-    collector at ``endpoint`` over OTLP/gRPC, if given, and where its calls are recorded."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     command = (sys.executable, str(FAKE_CLAUDE), str(scenario_path))
@@ -336,7 +331,6 @@ STREAM = ["-p", "--output-format", "stream-json", "--verbose"]
 async def run(
     runner: ClaudeCliRunner, prompt: str, settings: Settings | None = None
 ) -> list[Event]:
-    """One turn, ``t``, of AGENT's conversation through ``runner``."""
     launch = AgentLaunch(
         AGENT,
         URL,
@@ -353,7 +347,6 @@ async def run(
 
 
 def own_args(call: dict[str, Any]) -> list[str]:
-    """The flags a call was given before those connecting it to orbit."""
     argv: list[str] = call["argv"]
     return argv[: argv.index("--mcp-config")]
 
@@ -655,8 +648,6 @@ async def test_runner_reports_missing_cli(tmp_path: Path) -> None:
 
 
 def spawning_launch(cwd: Path, place: ContainerPlace | None = None) -> AgentLaunch:
-    """A launch of AGENT in ``cwd``, tagged ``tag-9``, in ``place``, by default a container
-    whose directory is ``cwd``."""
     housed = place or ContainerPlace("c1", str(cwd))
     return replace(LAUNCH, prompt="hi", cwd=str(cwd), process_tag="tag-9", place=housed)
 
@@ -895,7 +886,6 @@ async def test_write_agents_can_edit_their_tree_but_not_run_commands(tmp_path: P
 
 
 ORBIT_ALLOWED = ("mcp__orbit__get_task", "mcp__orbit__complete_task")
-"""Orbit's tools, as an agent of a role granted get_task and complete_task is allowed them."""
 
 ORBIT_DENIED = (
     "mcp__orbit__run_check",
@@ -927,7 +917,6 @@ ORBIT_DENIED = (
     "mcp__orbit__check_peer",
     "mcp__orbit__request_contract_change",
 )
-"""Orbit's other tools, which that agent is denied."""
 
 READING = ("Read", "Glob", "Grep")
 WRITING = ("Edit", "Write", "NotebookEdit")
@@ -1206,7 +1195,6 @@ LAUNCH = AgentLaunch(
 
 @pytest.fixture
 def untelemetered(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An environment for orbit setting none of the variables agents' telemetry takes."""
     for name in (*TELEMETRY_VARIABLES, *HEADER_VARIABLES, *TRACE_VARIABLES, *CONTENT_VARIABLES):
         monkeypatch.delenv(name, raising=False)
 

@@ -1,7 +1,3 @@
-"""Each agent's ``orbit.agent.process`` span, under what it works for, with each of its calls to
-orbit an ``orbit.agent.request`` child and each verification step a call runs an
-``orbit.verify.step`` child of that call's span."""
-
 import asyncio
 import contextvars
 from collections.abc import Mapping, Sequence
@@ -73,10 +69,6 @@ LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 
 
 class ServerHost(FakeHost):
-    """A host handling each call in the context it started in, as an MCP server handles its
-    requests, rather than in the agent's, on a port of its own, so its contained turns'
-    gateway can relay to it."""
-
     def __init__(self) -> None:
         super().__init__()
         self._context = contextvars.Context()
@@ -107,30 +99,23 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
 
 
 def in_order(spans: Sequence[ReadableSpan]) -> list[ReadableSpan]:
-    """``spans``, in the order they started."""
     return sorted(spans, key=lambda span: span.start_time or 0)
 
 
 def requests(traced: Traced) -> list[ReadableSpan]:
-    """The calls' spans, in the order the calls were made."""
     return in_order(traced.spans(SpanName.AGENT_REQUEST))
 
 
 def tools(spans: Sequence[ReadableSpan]) -> list[str]:
-    """The tools called in ``spans``, calls' spans, in order."""
     return [attributes(span)["orbit.agent.tool"] for span in spans]
 
 
 def steps_under(traced: Traced, request: ReadableSpan) -> list[Mapping[str, Any]]:
-    """The attributes of the step spans that are children of ``request``, in order."""
     steps = in_order(traced.spans(SpanName.VERIFY_STEP))
     return [dict(attributes(step)) for step in steps if child_of(step, request)]
 
 
 def traced_session(traced: Traced, *scripts: Script, **options: Any) -> WorkspaceHost:
-    """A session whose agents play ``scripts``, traced by ``traced``, reaching orbit through a
-    host that handles their calls as an MCP server does; ``options`` go to
-    :func:`session_for`."""
     session, _, _ = session_for(*scripts, telemetry=traced.telemetry, host=ServerHost(), **options)
     return session
 
@@ -409,8 +394,6 @@ async def test_a_stopped_agents_token_is_forgotten() -> None:
 
 
 async def stopped_while_checking(traced: Traced, script: Script, steps: Steps) -> list[Event]:
-    """The events from stopping a task, traced by ``traced``, whose agent plays ``script``, once
-    the step ``steps`` runs is running, until the session goes idle."""
     session = traced_session(traced, script, verification=checking((STEP,), steps))
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
@@ -459,8 +442,6 @@ async def test_a_step_the_runs_end_cuts_short_is_a_span_with_no_result() -> None
 def traced_plane(
     traced: Traced, *scripts: Script, **options: Any
 ) -> tuple[ControlPlane, ScriptedLauncher]:
-    """A control plane serving a host whose agents play ``scripts``, both traced by
-    ``traced``, and the launcher playing them; ``options`` go to :func:`session_for`."""
     host, _, launcher = session_for(
         *scripts, telemetry=traced.telemetry, host=ServerHost(), **options
     )

@@ -1,5 +1,3 @@
-"""``orbit batch init`` and ``orbit batch check``, and the paths they read on this machine."""
-
 from pathlib import Path
 
 from typer.testing import CliRunner, Result

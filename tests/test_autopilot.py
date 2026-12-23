@@ -1,7 +1,3 @@
-"""The auto depth carried out: a completed planner turn's drafts are accepted and run, through
-the work commands, and one a usage limit or an outage cut off carries on once it's waited, with
-fakes for the work commands, the work lane, the planner and the clock."""
-
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -43,23 +39,18 @@ from tests.autopilot_fakes import autopilot_parts
 from tests.task_clocks import NOW
 
 PROPOSED = ("4", "5")
-"""The drafts the turn proposed; draft 3 is from an earlier turn."""
 
 HALTED_MESSAGE = "The session is halted."
 
 DISABLED_MESSAGE = "The coder role is disabled."
 
 START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
-"""When the fake clock starts."""
 
 RESET = datetime(2026, 10, 21, 18, 0, tzinfo=UTC)
-"""When the usage limit resets."""
 
 LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit", resets_at=RESET), "Claude")
-"""Claude's usage limit, which resets at :data:`RESET`."""
 
 DOWN = RuntimeStop(CLAUDE, Failure("api_unavailable"), "Claude")
-"""Claude's API not answering."""
 
 OVERLOADED = "API Error: 529 overloaded_error"
 
@@ -99,18 +90,15 @@ async def settled() -> None:
 
 @dataclass
 class FakeLane:
-    """The work lane: whether its run is ``running``, and why it's ``paused``, if it is."""
-
     running: bool = False
     paused: Paused | None = None
 
 
 @dataclass
 class FakeCommands:
-    """The work commands on ``board``: accepting a draft accepts it on the board, and running
-    the tasks is noted in ``runs`` and answered with ``disposition``, unless ``refusal`` refuses
-    it; accepting a draft among ``refused`` is refused as it says, and accepting one among
-    ``meanwhile`` has the user do what it says as the accept is awaited."""
+    """Accepts drafts on ``board`` and notes runs in ``runs``, answered with ``disposition``
+    unless ``refusal`` refuses them; a draft among ``refused`` is refused as it says, and one
+    among ``meanwhile`` has the user do what it says as its accept is awaited."""
 
     board: TaskBoard
     disposition: Disposition = HANDLED
@@ -167,8 +155,6 @@ class FakeSeat:
 
 @dataclass
 class Piloted:
-    """An autopilot, the fakes it works with, and the events it posted."""
-
     autopilot: Autopilot
     board: TaskBoard
     commands: FakeCommands
@@ -182,30 +168,23 @@ class Piloted:
     seat: FakeSeat
 
     def statuses(self) -> dict[str, str]:
-        """Each task's status, by id."""
         return {state.id: state.status for state in self.board.tasks}
 
     def notices(self) -> list[str]:
-        """The notices posted, in order."""
         return [event.message for event in self.posted if isinstance(event, Notice)]
 
     async def end(self, reason: TurnEndReason = "completed", role: str = PLANNER) -> None:
-        """End a turn of ``role``'s on Claude for ``reason`` that proposed :data:`PROPOSED`."""
         await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED, runtime=CLAUDE))
 
     async def cut_off(
         self, stop: RuntimeStop = LIMITED, proposed: tuple[str, ...] = PROPOSED, role: str = PLANNER
     ) -> None:
-        """End a turn of ``role``'s that proposed ``proposed`` in error, cut off by ``stop``, and
-        let any wait it starts get as far as its sleep."""
         turn = EndedTurn(role, "error", proposed, stop, OVERLOADED)
         await self.autopilot.turn_ended(turn)
         await settled()
 
 
 def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Piloted:
-    """An autopilot with the planner at ``depth`` and the work lane as ``lane`` says, on a board
-    with five of the planner's drafts."""
     board = TaskBoard()
     for number in range(1, 6):
         board.add_draft(TaskSpec(prompt=f"Do {number}."), PLANNER)
@@ -384,7 +363,6 @@ async def test_a_depth_changed_away_from_auto_before_the_turn_ends_accepts_nothi
 
 
 LIMIT_NOTE = carry_on_note(LIMITED)
-"""What the planner hears as it carries on after the usage limit."""
 
 
 async def test_a_turn_cut_off_by_the_usage_limit_carries_on_at_the_reset() -> None:
@@ -490,8 +468,6 @@ async def test_a_planner_turn_failing_while_it_waits_ends_the_wait() -> None:
 
 
 async def queue_carry_on(pilot: Piloted) -> None:
-    """Cut the planner off with an outage, its drafts 4 and 5, then, as its replies turn runs,
-    move the clock past the resume time, so the carry-on turn waits in its line."""
     pilot.board.add_draft(TaskSpec(prompt="Do 6."), PLANNER)
     await pilot.cut_off(DOWN)
     pilot.seat.busy = True
@@ -675,9 +651,6 @@ async def test_closing_drops_the_wait_and_starts_none_after() -> None:
 
 
 async def halt_with_carry_on_queued(pilot: Piloted) -> None:
-    """Have a completed planner turn accept task 1, then cut the planner off with drafts 4 and 5
-    and, as another turn holds its lane, move the clock past the reset, so the carry-on turn
-    waits in its line."""
     await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("1",)))
     await pilot.cut_off()
     pilot.seat.busy = True

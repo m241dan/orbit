@@ -1,7 +1,3 @@
-"""What ``orbit certs list`` shows of each certificate in ``certs``: its kind, its name and a
-server's names, when it expires, the days left and its fingerprint, marked when it has expired,
-expires soon or is revoked."""
-
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 

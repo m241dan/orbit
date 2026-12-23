@@ -1,5 +1,3 @@
-"""The bootstrap slices, each built once and remembered by its bootstrap image."""
-
 import asyncio
 
 import pytest

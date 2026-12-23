@@ -1,10 +1,3 @@
-"""Orbit's own reviews told by their booking in the review lane rather than by their role: a
-task a ``commits`` trigger queued, of any role, can't be edited and holds back
-``suggestions-pending`` while it waits, and a ``reviewer``'s task from a trigger that books no
-review, a draft included, can be edited and holds back nothing; in a session as it runs, and in
-one read back from a save. Such a task of another role ends its batch as it ends, however it
-does, in the work lane or the review lane, as a review does, unless it's left to run again."""
-
 import asyncio
 from collections.abc import Callable
 from datetime import timedelta
@@ -64,13 +57,9 @@ LOOK = "look"
 AUDITS = Trigger(
     on="commits", role=CODER, prompt="Audit at {commit}.", every=1, when={"origin": "manual"}
 )
-"""A project's ``commits`` trigger queuing a coder's audit after each of the user's commits,
-booked as a review of the whole codebase."""
 
 
 def looks(draft: bool = False) -> Trigger:
-    """A project's trigger queuing a reviewer's look after each coder task finishes, unless one
-    is still to run, booking no review; a draft if ``draft``."""
     return Trigger(
         on="task_finished",
         role=REVIEWER,
@@ -82,14 +71,11 @@ def looks(draft: bool = False) -> Trigger:
 
 
 def triggers_with(super_reviews: int, **own: Trigger) -> dict[str, Trigger]:
-    """The shipped triggers without the review, the super review due every ``super_reviews`` of
-    the user's commits, with the project's ``own``."""
     off = TRIGGERS["review"].model_copy(update={"enabled": False})
     return {**super_every(super_reviews), "review": off, **own}
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
-    """Each of ``tasks``' role, origin and what it was queued as."""
     return [(state.task.role, state.origin, state.queued_as) for state in tasks]
 
 
@@ -110,32 +96,25 @@ def refusals(events: list[Event]) -> list[CommandRefused]:
 
 
 def any_refused(events: list[Event]) -> bool:
-    """Whether a command was refused in ``events``."""
     return bool(refusals(events))
 
 
 def latest_board(events: list[Event]) -> tuple[TaskState, ...]:
-    """The tasks last published in ``events``, or none if none were."""
     return board(events) if any(isinstance(e, TasksChanged) for e in events) else ()
 
 
 def super_reviews(events: list[Event]) -> bool:
-    """Whether the last board in ``events`` has a super review's lens task on it."""
     return any(state.task.role in SUPER_LENS_REVIEWERS for state in latest_board(events))
 
 
 LENSES = (claims_done,) * len(SUPER_LENS_REVIEWERS)
-"""The scripts of one super review's lenses, each finding nothing."""
 
 LENS_TASKS = [(role, SUPER_REVIEW, "review") for role in SUPER_LENS_REVIEWERS]
-"""Each of a super review's lens tasks' role, origin and what it was queued as."""
 
 
 async def super_review_queued(
     session: WorkspaceHost, gate: asyncio.Event, events: list[Event]
 ) -> list[Event]:
-    """``events``, and those of ``session`` until it's done, once a super review is queued while
-    the reviewer held by ``gate`` looks, which ``gate`` then lets finish."""
     collecting = asyncio.ensure_future(settle(session, events))
     await eventually(lambda: super_reviews(events))
     gate.set()
@@ -197,7 +176,6 @@ async def test_a_reviewer_task_from_a_trigger_booking_no_review_holds_back_nothi
 
 
 def draft_waits(events: list[Event]) -> bool:
-    """Whether the last board in ``events`` has the look's draft after the finished task."""
     return [state.status for state in latest_board(events)] == ["completed", "draft"]
 
 
@@ -240,18 +218,12 @@ AUDITOR_IN = {
     }
     for lane in ("work", "review")
 }
-"""The built-in roles, with an ``auditor``, which may suggest tasks as a reviewer may, working
-in a snapshot, in the work lane or in the review lane, by lane."""
 
 AUDITOR_AUDITS = AUDITS.model_copy(update={"role": AUDITOR})
-"""A project's ``commits`` trigger queuing an auditor's audit after each of the user's
-commits."""
 
 LANES = pytest.mark.parametrize("lane", ["work", "review"])
-"""Each lane the auditor may be in."""
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
-"""Claude Code's words for its usage limit."""
 
 
 def auditing(
@@ -261,10 +233,6 @@ def auditing(
     errors: list[str] | None = None,
     **triggers: Trigger,
 ) -> WorkspaceHost:
-    """A session auditing each of the user's commits with an auditor in ``lane``, its tasks
-    played by ``scripts`` and its reviews by ``reviewers``, the error each turn reports taken
-    from ``errors``, if given, with the ``triggers`` besides the audit; a usage limit's pause in
-    it is over at once."""
     session, _, launcher = session_for(
         *scripts,
         reviewers=reviewers,
@@ -279,17 +247,14 @@ def auditing(
     return session
 
 
-async def no_wait(duration: timedelta) -> None:
-    """Waits no time at all."""
+async def no_wait(duration: timedelta) -> None: ...
 
 
 def open_batches(events: list[Event]) -> list[int]:
-    """The batches each review status in ``events`` says are open, in order."""
     return [event.open_batches for event in events if isinstance(event, ReviewStatus)]
 
 
 def titled(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None, str]]:
-    """Each of ``tasks``' role, origin, batch and title."""
     return [(t.task.role, t.origin, t.batch, t.task.prompt.split("\n")[0]) for t in tasks]
 
 
@@ -340,9 +305,6 @@ async def test_a_booked_task_of_another_role_suggesting_nothing_closes_its_batch
 
 
 def reports(error: str, errors: list[str]) -> Script:
-    """An agent whose turn reports ``error``, put among ``errors``, the turn errors its launcher
-    reports, as it ends in error."""
-
     async def errs(call: Call) -> TurnEndReason:
         errors.append(error)
         return "error"
@@ -389,7 +351,6 @@ async def test_a_booked_task_of_another_role_stopped_by_you_closes_its_batch(lan
 
 
 def all_completed(count: int) -> Callable[[list[Event]], bool]:
-    """Stops once the last board in the events has ``count`` tasks, all completed."""
     return lambda events: [t.status for t in latest_board(events)] == ["completed"] * count
 
 
@@ -458,14 +419,12 @@ AUDITED = (
     TaskState(id="1", task=TaskSpec(prompt="One.")),
     TaskState(id="2", task=TaskSpec(prompt="Audit at c0."), origin=AUDIT, queued_as="review"),
 )
-"""A board saved with the user's task to run, then the audit of the codebase at ``c0``."""
 
 AUDITING = LaneSnapshot(
     planner=PlannerSnapshot(next_batch=2, batches={"batch-1": BatchSnapshot(round=1, cap=10)}),
     jobs={"2": ReviewJob(commits=("c0",), round=1, batch=None, whole=True)},
     batches={"2": "batch-1"},
 )
-"""The review lane of :data:`AUDITED`, the audit booked as a review of the whole codebase."""
 
 LOOKING = (
     TaskState(id="1", task=TaskSpec(prompt="One.")),
@@ -474,12 +433,9 @@ LOOKING = (
         id="3", task=TaskSpec(prompt="Look again.", role=REVIEWER), status="draft", origin=LOOK
     ),
 )
-"""A board saved with the user's task to run, then a look, and a look's draft, from a trigger
-that books no review."""
 
 
 def read_back(*tasks: TaskState, reviews: LaneSnapshot | None = None) -> SessionRecord:
-    """The session ``auth``, saved with ``tasks`` and ``reviews``, as it's read back."""
     record = reread(saved("auth", *tasks, reviews=reviews))
     assert isinstance(record, SessionRecord)
     return record
@@ -488,9 +444,6 @@ def read_back(*tasks: TaskState, reviews: LaneSnapshot | None = None) -> Session
 async def opening(
     record: SessionRecord, *scripts: Script, reviewers: tuple[Script, ...] = ()
 ) -> tuple[WorkspaceHost, list[Event]]:
-    """A session that opened ``record``, its super review due on each of the user's commits,
-    its tasks played by ``scripts`` and its reviews by ``reviewers``, and the events from
-    opening it."""
     session, _, _ = session_for(
         *scripts,
         reviewers=reviewers,
@@ -540,7 +493,6 @@ CLOSER = TaskSpec(prompt="Look closer.", role=REVIEWER)
 
 
 def looks_closer(events: list[Event]) -> bool:
-    """Whether the last board in ``events`` has a task edited to :data:`CLOSER`."""
     return any(state.task == CLOSER for state in latest_board(events))
 
 

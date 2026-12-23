@@ -1,6 +1,3 @@
-"""Whether a landing changes code: a changed path under a mapped path, with a code extension, or
-named as a dependency or build manifest, at any depth."""
-
 from collections.abc import Sequence
 
 import pytest
@@ -8,7 +5,6 @@ import pytest
 from orbit.agent.domain.code_changes import MANIFEST_NAMES, changes_code
 
 MAPPED = ("src", "tests")
-"""The paths a project's ``[[skills]]`` map, as Orbit's own do."""
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,3 @@
-"""What ``orbit batch`` makes of the control plane's events: the catalog its greeting waits for,
-the answer to its ``StartBatch`` and the update the server counted, refusals of its own commands
-only, the changes to a batch it follows, and links failing for good."""
-
 from orbit.headless.batch_progress import (
     CLOSED,
     HELLO_ID,
@@ -39,7 +35,6 @@ COUNTS = BatchUpdate(added=1, dropped=2, kept=3)
 
 
 def refused(command_id: str, message: str = "No.") -> CommandRefused:
-    """A refusal, coded busy, of the command sent as ``command_id``, saying ``message``."""
     return CommandRefused(command_id=command_id, code=BUSY, message=message)
 
 

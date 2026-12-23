@@ -1,5 +1,3 @@
-"""The control plane's server over a real WebSocket on loopback, as a frontend uses it."""
-
 import asyncio
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -104,8 +102,6 @@ async def say(websocket: ClientConnection, command_id: str, command: Command) ->
 
 
 async def hello(websocket: ClientConnection, client: str = "tests") -> list[Event]:
-    """Say Hello on ``websocket`` as ``client``, then attach to the active session of the first
-    workspace its catalog lists; what it received, up to the Attach's acceptance."""
     await say(websocket, "hello", Hello(client=client, protocol_version=PROTOCOL_VERSION))
     greeting = await until(websocket, Catalog)
     catalog = greeting[-1]
@@ -123,7 +119,6 @@ async def received(websocket: ClientConnection) -> Event:
 
 
 async def until[E: Event](websocket: ClientConnection, kind: type[E]) -> list[Event]:
-    """What ``websocket`` received, up to and including the first ``kind``."""
     events = [await received(websocket)]
     while not isinstance(events[-1], kind):
         events.append(await received(websocket))
@@ -131,7 +126,6 @@ async def until[E: Event](websocket: ClientConnection, kind: type[E]) -> list[Ev
 
 
 async def closed(websocket: ClientConnection) -> tuple[int | None, str | None]:
-    """The code and reason ``websocket`` was closed with, once the server closes it."""
     with pytest.raises(ConnectionClosed):
         while True:
             await asyncio.wait_for(websocket.recv(), 5)
@@ -359,8 +353,6 @@ async def test_a_server_that_fails_to_start_is_reported(monkeypatch: pytest.Monk
 
 
 class Sockets:
-    """Stands in for the socket module, keeping each server socket it makes."""
-
     AF_INET = socket.AF_INET
     AF_INET6 = socket.AF_INET6
 
@@ -512,8 +504,6 @@ class Upgrade:
 
 
 class Counted:
-    """A session that counts the connections made to it, traced by ``telemetry``."""
-
     def __init__(self, telemetry: Telemetry | None = None) -> None:
         self.session = ControlPlane([host_for()])
         self.connections = 0

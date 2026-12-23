@@ -1,6 +1,3 @@
-"""Activating sessions: making a saved one, or a new one, the workspace's open session, which
-the activating connection then views live while the others keep viewing what they viewed."""
-
 import asyncio
 from dataclasses import dataclass
 
@@ -43,8 +40,6 @@ from tests.waiting import eventually
 
 
 async def used(session: WorkspaceHost, name: str) -> SessionConnection:
-    """A connection to ``session`` that has added a task to the open session, so it's saved,
-    and read what that brought."""
     connection = await joined(session, name, read=True)
     await say(connection, "add", AddTask(task=TASK))
     await received(connection)
@@ -256,10 +251,6 @@ async def test_a_left_session_that_cant_be_read_back_sends_its_viewers_no_view()
 
 @dataclass(frozen=True)
 class Meanwhile:
-    """Two connections activating: the ``first``, which activated ``earlier``, with the
-    ``events`` that reached it, and the ``second``, which activated another session while that
-    switch was under way, with what it ``saw``; the ``store`` the sessions are saved in."""
-
     first: SessionConnection
     events: list[Event]
     second: SessionConnection
@@ -268,8 +259,6 @@ class Meanwhile:
 
 
 async def activated_meanwhile(session_id: str, once_switched: bool = False) -> Meanwhile:
-    """Two connections, the second activating the session ``session_id`` while the first's
-    switch to ``earlier`` was under way, before ``earlier`` was open unless ``once_switched``."""
     store = stored()
     store.saved.append(SessionRecord(id="later", name="later work", created=WHEN, last_active=WHEN))
     session = workspace(store)
@@ -367,10 +356,6 @@ async def test_a_viewer_attaching_elsewhere_meanwhile_gets_no_view_of_the_sessio
 
 @dataclass(frozen=True)
 class Managed:
-    """What ``seen`` reached the connection that renamed or deleted ``earlier`` while another
-    opened it, the ``store`` the sessions are saved in, whether ``earlier`` was still
-    ``locked`` once both were done, and the name of the session then open, ``open_name``."""
-
     seen: list[Event]
     store: FakeStore
     locked: bool
@@ -378,8 +363,6 @@ class Managed:
 
 
 async def managed_meanwhile(command: RenameSession | DeleteSession) -> Managed:
-    """Two connections, the second sending ``command`` about ``earlier`` while the first's
-    switch to ``earlier`` was taking its lock."""
     store = stored()
     session = workspace(store)
     first = await used(session, "first")

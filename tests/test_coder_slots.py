@@ -1,5 +1,3 @@
-"""Coders' slots shared across workspaces: taken first come, first served, and always given back."""
-
 import asyncio
 
 import pytest
@@ -8,8 +6,6 @@ from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 
 
 class Changes:
-    """Counts the times the line changed."""
-
     def __init__(self) -> None:
         self.count = 0
 
@@ -18,7 +14,6 @@ class Changes:
 
 
 async def waiting(slots: CoderSlots, workspace: str, session: str = "s") -> asyncio.Task[bool]:
-    """A task taking a slot for ``workspace``'s ``session``, waiting in line by now."""
     task = asyncio.create_task(slots.acquire(workspace, session))
     await asyncio.sleep(0)
     assert slots.position(workspace, session) is not None

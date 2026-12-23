@@ -1,6 +1,3 @@
-"""Throttling a habitat build's progress: at most one line each 500 ms, the latest held back
-meanwhile, and a phase's last line sent as it ends."""
-
 from datetime import UTC, datetime, timedelta
 
 from orbit.agent.domain.build_progress import (

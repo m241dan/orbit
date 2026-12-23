@@ -1,7 +1,3 @@
-"""A seat per conversational role: a project's own conversational role, beside the planner,
-answers in its own lane, keeps its own conversation and settings across saves and resets, and is
-messaged, reset and stopped by name."""
-
 import asyncio
 
 import pytest
@@ -66,54 +62,44 @@ from tests.waiting import eventually
 
 ARCHITECT = "architect"
 DESIGN = "design"
-"""A project's own conversational role, and the lane it answers in."""
 
 ARCHITECT_ROLE = ROLES[PLANNER].model_copy(update={"instructions": "You design.", "lane": DESIGN})
 
 TALKING = {**ROLES, ARCHITECT: ARCHITECT_ROLE}
-"""The built-in roles and the architect."""
 
 CRITIC = "critic"
 CRITIC_ROLE = ARCHITECT_ROLE.model_copy(update={"instructions": "You critique."})
 
 SHARING = {**TALKING, CRITIC: CRITIC_ROLE}
-"""The built-in roles, the architect and a critic answering in the architect's lane."""
 
 IN_THE_MUTED_PLANNERS_LANE = {
     **ROLES,
     PLANNER: ROLES[PLANNER].model_copy(update={"enabled": False}),
     ARCHITECT: ARCHITECT_ROLE.model_copy(update={"lane": "planner"}),
 }
-"""The built-in roles with the planner disabled, and the architect answering in its lane."""
 
 ARCHITECT_ANSWERING = "The architect is already answering."
-"""What a message is refused with while the architect answers in its lane."""
 
 
 def talking(
     store: FakeStore | None = None, roles: dict[str, Role] | None = None
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose agents have ``roles``, :data:`TALKING` unless given, saved in ``store``,
-    if given, as ``session-1`` then ``session-2`` and so on."""
     ids = iter(f"session-{n}" for n in range(1, 100))
     parts = {"store": store, "clock": Ticks(), "new_id": lambda: next(ids)}
     return build_host(roles=TALKING if roles is None else roles, parts=parts)
 
 
 async def talk(session: WorkspaceHost, agent: str, lane: str) -> list[Event]:
-    """The events from messaging ``agent`` until its ``lane`` goes idle."""
     await send(session, SendMessage(agent=agent, text="Hello."))
     return await events_until(session, idle(lane))
 
 
 async def refusal_of(session: WorkspaceHost, command: Command) -> Event:
-    """What ``command``, sent to ``session``, is refused with."""
     await send(session, command)
     return (await events_until(session, of_type(CommandRefused)))[-1]
 
 
 async def catalog_of(host: WorkspaceHost) -> Catalog:
-    """The catalog a connection to a control plane serving ``host`` gets after its Hello."""
     plane = ControlPlane([host])
     connection = plane.connect()
     await say(connection, "hello", HELLO)
@@ -398,18 +384,14 @@ async def test_the_conversations_of_roles_without_a_seat_are_saved_back() -> Non
 
 
 FAKE = "fake"
-"""A second runtime, which the architect moves to."""
 
 MOVED_ARCHITECT = (
     "The architect's saved conversation is from claude, and it now runs on fake; "
     "reset the architect to start one on fake."
 )
-"""What a message to the architect is refused with while its saved conversation is Claude's."""
 
 
 def moved(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher, ScriptedLauncher]:
-    """A session saved in ``store`` whose architect runs on :data:`FAKE`, with the launchers of
-    Claude and of :data:`FAKE`."""
     host = FakeHost()
     fake = ScriptedLauncher(host)
     roles = {**TALKING, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"runtime": FAKE})}

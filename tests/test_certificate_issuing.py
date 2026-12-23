@@ -1,7 +1,3 @@
-"""The workflows of ``orbit certs``: init, renewing the server certificate, issuing a client's,
-each setting the old files aside before writing the new ones, key before certificate, and
-listing them."""
-
 from dataclasses import replace
 from pathlib import Path
 
@@ -31,7 +27,6 @@ LOCAL = ("localhost", "127.0.0.1")
 
 
 INIT = InitRequest("box", ["box"], "ed25519", 30, False)
-"""A CA of ``box`` and a server certificate for it, not replacing a CA there is."""
 
 
 def _server(*names: str, keep: bool = False) -> ServerRequest:
@@ -50,7 +45,6 @@ def _no_port() -> int:
 
 @pytest.fixture
 def certs() -> FakeCerts:
-    """Files holding a CA and a server certificate for ``box``."""
     files = FakeCerts(CONFIG)
     assert isinstance(init_certificates(files, INIT), Issued)
     files.writes.clear()

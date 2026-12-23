@@ -1,5 +1,3 @@
-"""Loading one section of a user config file, whichever section it is."""
-
 import pytest
 from pydantic import BaseModel, ConfigDict
 
@@ -7,8 +5,6 @@ from orbit.agent.domain.config_errors import ConfigError, load_section
 
 
 class Limits(BaseModel):
-    """A section's settings, for these tests."""
-
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     size: int = 3

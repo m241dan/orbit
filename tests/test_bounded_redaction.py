@@ -1,7 +1,3 @@
-"""Preparing a string far longer than its limit: only a head and a tail slice are redacted, at
-edges no secret can straddle, so the result is the cut full redaction gives but for the size the
-marker names."""
-
 import re
 
 import pytest
@@ -20,44 +16,33 @@ FILLER = "lorem ipsum dolor sit amet, consectetur\n"
 KNOWN = "s3cr3t value, with spaces 42"
 SECRETS = {KNOWN: "otlp-header"}
 SHRINKING = ("q" * 200 + ". ") * 100
-"""Known secrets with an edge after each, redacting to a fourteenth of their length."""
 MARKER = re.compile(r"\n… [^\n]* cut by orbit's log_field_kb …\n")
 
 
 def _unmarked(text: object) -> str:
-    """``text``, a prepared string, with its cut marker's size left out."""
     assert isinstance(text, str)
     return MARKER.sub("\n… cut …\n", text)
 
 
 def _fully_prepared(text: str, secrets: dict[str, str]) -> str:
-    """``text`` redacted whole and then cut, as preparing it did before slices."""
     return cut_text(redact_text(text, secrets), LIMIT_BYTES, "log_field_kb")
 
 
 def _filled(length: int) -> str:
-    """``length`` characters of prose."""
     return (FILLER * (length // len(FILLER) + 1))[:length]
 
 
 SHIFT = 128
 SHORTENER = "G" * (_EDGE_MARGIN + len("[redacted:otlp-header]") + SHIFT)
-"""A known secret this long, redacted to its 22-character marker, shortens a slice it starts or
-ends by ``SHIFT`` more than ``_EDGE_MARGIN``, so the half of the slice kept reaches ``SHIFT``
-past the first edge that would have done."""
 STRADDLE_SECRETS = {KNOWN: "otlp-header", SHORTENER: "otlp-header"}
 BEARER = "Authorization: Bearer" + " " * 40 + "eyJhbGciOi.payload.sig"
 SK_ANT = " sk-ant-api03-" + "k" * 40 + " "
 PRIVATE_KEY = "-----BEGIN RSA PRIVATE KEY-----" + "\nMIIEowIBAAKCAQEA" * 40
 URL = " https://alice:" + "p" * 40 + "@git.example.com/repo.git "
 SPLIT_URL = " https://alice:" + "p" * 200 + ",;" + "q" * 200 + "@git.example.com/repo.git "
-"""A URL whose password's comma and semicolon are the only edges for ``SHIFT`` characters
-either side."""
 
 
 def _straddling(secret: str, at: int, edge: str) -> str:
-    """``LENGTH`` characters of prose shortened at the ``edge`` end, with the boundary of the
-    half kept falling at character ``at`` of ``secret``."""
     if edge == "head":
         start = REACH + SHIFT - at
         return SHORTENER + _filled(start - len(SHORTENER)) + secret + _filled(LENGTH - start)
@@ -150,8 +135,6 @@ def test_is_edge_refuses_a_comma_or_semicolon_only_inside_a_url_userinfo(
 
 
 LONG_PASSWORD = "p" * (_EDGE_SEARCH + 900) + "," + "q" * (_EDGE_SEARCH + 900)
-"""A password running past ``_EDGE_SEARCH`` on both sides of its comma, so the ``://`` and the
-``@`` both lie beyond the edge search's reach."""
 LONG_URL = " https://alice:" + LONG_PASSWORD + "@git.example.com/repo.git "
 
 
@@ -286,8 +269,6 @@ _PROPERTY_SECRETS = {
 
 
 def _joined_runs(drawn: bytes) -> str:
-    """The runs ``drawn`` names, joined: each pair of bytes picks a piece and how many times,
-    from 1 to 30, it repeats."""
     return "".join(
         _PIECES[piece % len(_PIECES)] * (count % 30 + 1)
         for piece, count in zip(drawn[::2], drawn[1::2], strict=False)
@@ -295,8 +276,6 @@ def _joined_runs(drawn: bytes) -> str:
 
 
 _SIDES = st.binary(min_size=100, max_size=401).map(_joined_runs)
-"""From 50 to 200 runs a side, drawn as bytes, which Hypothesis generates far faster than a list
-of tuples; an odd byte at the end names no run."""
 
 
 @_PROPERTY_SETTINGS

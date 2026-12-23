@@ -1,5 +1,3 @@
-"""The WebSocket session a frontend talks to a control plane in another process through."""
-
 import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -66,7 +64,6 @@ UNWATCH = CommandEnvelope(command_id="unwatch", payload=Watch())
 
 @pytest.fixture(autouse=True)
 def in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Run each test in its own directory, where ``TOKEN_FILE`` is written."""
     monkeypatch.chdir(tmp_path)
 
 
@@ -107,7 +104,6 @@ class FakePlane:
 
 @asynccontextmanager
 async def plane(port: int = 0) -> AsyncIterator[tuple[FakePlane, str]]:
-    """A fake control plane and its URL, on ``port``, or any free one."""
     fake = FakePlane()
     server: Server
     async with serve(fake.handle, "127.0.0.1", port, process_request=fake.check) as server:
@@ -116,8 +112,6 @@ async def plane(port: int = 0) -> AsyncIterator[tuple[FakePlane, str]]:
 
 
 class States:
-    """The states a session's link moved to, each set as it arrives."""
-
     def __init__(self) -> None:
         self.seen: list[LinkState] = []
         self._changed = asyncio.Event()
@@ -127,7 +121,6 @@ class States:
         self._changed.set()
 
     async def until(self, kind: type[LinkState]) -> LinkState:
-        """The first state of ``kind`` seen, once it is."""
         async with asyncio.timeout(5):
             while not any(isinstance(state, kind) for state in self.seen):
                 self._changed.clear()
@@ -154,8 +147,6 @@ async def next_event(events: AsyncIterator[EventEnvelope]) -> EventEnvelope:
 
 
 def snapshot(seq: int, active: bool, session: str = "earlier", workspace: str | None = "w1") -> str:
-    """A Snapshot of the session ``session`` of the workspace ``workspace``, the open one if
-    ``active``, else a view."""
     shown = Snapshot(
         session=SessionSummary(id=session, name=session.title()),
         settings=Settings(),
@@ -172,7 +163,6 @@ def snapshot(seq: int, active: bool, session: str = "earlier", workspace: str | 
 
 
 def answer(seq: int, command: CommandEnvelope, refused: bool = False) -> str:
-    """The answer to ``command``: refused, if ``refused``, else accepted."""
     answered: CommandAccepted | CommandRefused = CommandAccepted(command_id=command.command_id)
     if refused:
         answered = CommandRefused(command_id=command.command_id, code=UNKNOWN, message="Gone.")
@@ -182,7 +172,6 @@ def answer(seq: int, command: CommandEnvelope, refused: bool = False) -> str:
 async def drop_after(
     connection: ServerConnection, events: AsyncIterator[EventEnvelope], *frames: str
 ) -> None:
-    """Send ``frames`` on ``connection``, wait for the client to take each, then drop it."""
     for frame in frames:
         await connection.send(frame)
         await next_event(events)
@@ -192,8 +181,6 @@ async def drop_after(
 async def reconnecting(
     fake: FakePlane, session: WebSocketSession
 ) -> tuple[ServerConnection, list[CommandEnvelope]]:
-    """The next connection the client makes and the commands it greets with, up to ``RUN``,
-    sent once the first arrives."""
     connection = await fake.connection()
     greeting = [await fake.command()]
     await session.send(RUN)
@@ -206,7 +193,6 @@ async def reconnecting(
 async def viewing() -> AsyncIterator[
     tuple[FakePlane, WebSocketSession, AsyncIterator[EventEnvelope], ServerConnection]
 ]:
-    """A client that said Hello and attached to ``earlier``, a view, on its connection."""
     async with plane() as (fake, url):
         session, _ = client(url)
         events = session.events()
@@ -328,8 +314,6 @@ async def test_a_lost_connection_waits_the_backoff_before_reconnecting() -> None
 
 @dataclass(frozen=True)
 class CountingBackoff(Backoff):
-    """A backoff that records how many failures in a row each wait it gives is for."""
-
     asked: list[int] = field(default_factory=list)
 
     def delay(self, failures: int, chance: float) -> float:
@@ -387,7 +371,6 @@ async def test_a_link_lost_before_the_view_is_shown_again_attaches_on_the_next()
 
 
 def attaching(session: str, workspace: str = "w1") -> CommandEnvelope:
-    """The last Attach sent again, for the session ``session`` of the workspace ``workspace``."""
     return ATTACH.model_copy(update={"payload": Attach(workspace=workspace, session=session)})
 
 
@@ -642,7 +625,6 @@ class Gate:
         self.opened = asyncio.Event()
 
     def hold(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Have each connection the client opens from now hold its frames until opened."""
         real = open_connection
 
         async def opening(*args: Any, **kwargs: Any) -> ClientConnection | None:
@@ -925,12 +907,10 @@ async def test_closing_cancelled_while_connecting_stops_is_cancelled_and_ends_th
 
 
 class Broken(Exception):
-    """A failure the session doesn't expect."""
+    pass
 
 
 def break_on(kind: type[LinkState]) -> Callable[[LinkState], None]:
-    """A watcher that raises :class:`Broken` on a state of ``kind``."""
-
     def changed(state: LinkState) -> None:
         if isinstance(state, kind):
             raise Broken(type(state).__name__)

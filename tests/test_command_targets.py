@@ -1,5 +1,3 @@
-"""What a command targets and what it decides, as its ``orbit.command`` span records them."""
-
 import pytest
 
 from orbit.agent.domain.command_targets import (

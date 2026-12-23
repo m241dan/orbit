@@ -1,6 +1,3 @@
-"""The hourly limit on a role's consultations: counted over a rolling hour, lifted by 0, and waived
-for an hour by the user."""
-
 from orbit.agent.domain.consult_limits import HOUR, ConsultCount
 
 

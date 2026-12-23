@@ -1,7 +1,3 @@
-"""The rules a running batch moves on by: which repositories start next, where each stands after
-auto ends a stage, when the batch is finished, how a repository's batch session is opened, and
-the words its stages and reasons are given in."""
-
 import pytest
 
 from orbit.agent.domain.batch_file import PathFacts
