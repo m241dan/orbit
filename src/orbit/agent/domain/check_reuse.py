@@ -1,6 +1,3 @@
-"""The check window: an agent's tool calls since its last foreign call, with the check runs Orbit
-made for it, from which verification may count the agent's final passes as its own."""
-
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, assert_never
@@ -17,47 +14,33 @@ from orbit.agent.domain.verification import VerificationStep
 
 @dataclass(frozen=True)
 class ForeignCall:
-    """A call that clears the window: any but Orbit's ``run_check``, ``get_task``,
-    ``report_progress`` and ``complete_task``."""
+    pass
 
 
 @dataclass(frozen=True)
 class CheckCall:
-    """A ``run_check`` call, of the step named ``step``."""
-
     step: str
 
 
 @dataclass(frozen=True)
 class SafeCall:
-    """A ``get_task`` or ``report_progress`` call, which leaves the window as it is."""
+    pass
 
 
 @dataclass(frozen=True)
 class CompletionCall:
-    """A ``complete_task`` call with ``summary``, which neither clears the window nor counts as a
-    run; ``None`` when it carries no string summary, as a call rejected for its arguments before
-    it reaches Orbit does."""
-
     summary: str | None
 
 
 CallKind = ForeignCall | CheckCall | SafeCall | CompletionCall
-"""What a tool call is to the window."""
 
 CheckResult = Literal["passed", "failed"]
-"""How a check run came out."""
 
 ForeignState = Literal["clear", "foreign_in_flight"]
-"""Whether a foreign call was in flight when a check started."""
 
 
 @dataclass(frozen=True)
 class CheckRun:
-    """A run of the step named ``step``: its ``command``, its ``result``, the fingerprints of the
-    tree before and after it, ``tree_before`` and ``tree_after`` (``None`` when the tree couldn't
-    be fingerprinted), and the ``environment`` it ran in."""
-
     step: str
     command: tuple[str, ...]
     result: CheckResult
@@ -68,9 +51,8 @@ class CheckRun:
 
 @dataclass(frozen=True)
 class CheckTicket:
-    """A ``run_check`` call of ``step`` as Orbit received it, the ``number``-th of that step in
-    the run, counting from 0, which pairs it with the ``number``-th start of ``step`` the stream
-    reports."""
+    """The ``number``-th ``run_check`` call of ``step`` Orbit received, counting from 0, which
+    pairs it with the ``number``-th start of ``step`` the stream reports."""
 
     step: str
     number: int
@@ -78,10 +60,8 @@ class CheckTicket:
 
 @dataclass(frozen=True)
 class CompletionTicket:
-    """A ``complete_task`` call with ``summary`` as Orbit received it, the ``number``-th with that
-    summary in the run, counting from 0, which pairs it with the ``number``-th ``complete_task``
-    start with that summary the stream reports. A call rejected for its arguments never reaches
-    Orbit, and carries no string summary, so its start pairs with no call Orbit received."""
+    """The ``number``-th ``complete_task`` call with ``summary`` Orbit received, counting from
+    0, which pairs it with the ``number``-th such start the stream reports."""
 
     summary: str | None
     number: int
@@ -89,10 +69,6 @@ class CompletionTicket:
 
 @dataclass(frozen=True)
 class CheckEntry:
-    """A ``run_check`` call in the window: its ``call_id``, its ``step``, the ``number``-th start
-    of that step in the run, the ``position`` of its start in the stream, whether a foreign call
-    was in flight when it ``started``, and its ``run``, none until its result is recorded."""
-
     call_id: str
     step: str
     number: int
@@ -103,18 +79,8 @@ class CheckEntry:
 
 @dataclass(frozen=True)
 class CheckWindow:
-    """An agent's tool calls since its last foreign call: ``position`` is the stream position of
-    the next call's start; ``in_flight`` holds the ids of the foreign calls in flight; and
-    ``entries`` holds the check entries, in the order they started. Over the whole run, ``starts``
-    counts, by step, the check starts the stream reported; ``calls`` counts, by step, the
-    ``run_check`` calls Orbit received; ``owed`` holds the tickets of calls retired before the
-    stream reported their start; ``held`` holds, by ticket, the runs Orbit recorded before the
-    stream reported their call's start; ``completions`` counts, by summary, the ``complete_task``
-    starts the stream reported; and ``claims`` counts, by summary, the ``complete_task`` calls
-    Orbit received.
-
-    Owed tickets and held runs outlast foreign calls: the start of their call can still arrive,
-    and only its own start, the one of its step and number, consumes them."""
+    """The ``owed`` tickets and ``held`` runs outlast foreign calls, as only the start of their
+    own call, of its step and number, consumes them."""
 
     position: int
     in_flight: frozenset[str]
@@ -128,21 +94,15 @@ class CheckWindow:
 
 
 EMPTY_WINDOW = CheckWindow(position=0, in_flight=frozenset(), entries=())
-"""The window of a run with no calls yet."""
 
 
 @dataclass(frozen=True)
 class Reuse:
-    """What verification may count passes from: the agent's check ``window`` as it stood once its
-    claim's ``complete_task`` start arrived, and the ``environment`` verification runs in."""
-
     window: CheckWindow
     environment: str
 
 
 def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> CallKind:
-    """The kind of the call with ``arguments`` to the tool Orbit names ``orbit_tool``; a call to
-    any other of Orbit's tools, or to a tool that isn't Orbit's (``None``), is foreign."""
     if orbit_tool == RUN_CHECK:
         return CheckCall(read_check_step(arguments))
     if orbit_tool in (GET_TASK, REPORT_PROGRESS):
@@ -153,21 +113,14 @@ def classify_call(orbit_tool: str | None, arguments: Mapping[str, object]) -> Ca
 
 
 def read_check_step(arguments: Mapping[str, Any]) -> str:
-    """The step a ``run_check`` call with ``arguments`` names, empty when it names none."""
     return read_string(arguments, "step") or ""
 
 
 def read_summary(arguments: Mapping[str, Any]) -> str | None:
-    """The summary a ``complete_task`` call with ``arguments`` gives, ``None`` when it gives no
-    string."""
     return read_string(arguments, "summary")
 
 
 def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> CheckWindow:
-    """The ``window`` after the call ``call_id`` of ``kind`` started: a foreign call clears the
-    entries and joins those in flight, a check call adds a pending entry for its step unless its
-    call was already retired, a completion call is counted by its summary, and every start
-    advances the position."""
     advanced = replace(window, position=window.position + 1)
     match kind:
         case ForeignCall():
@@ -186,9 +139,6 @@ def record_call_start(window: CheckWindow, call_id: str, kind: CallKind) -> Chec
 def _start_check(
     window: CheckWindow, advanced: CheckWindow, call_id: str, step: str
 ) -> CheckWindow:
-    """The ``advanced`` ``window`` after the check call ``call_id`` of ``step`` started: its start
-    counted, and an entry added for it, with its run if Orbit already recorded one, or, when its
-    call was retired, its ticket paid."""
     ticket = CheckTicket(step, window.starts.get(step, 0))
     counted = replace(advanced, starts={**window.starts, step: ticket.number + 1})
     if ticket in window.owed:
@@ -206,8 +156,6 @@ def _start_check(
 
 
 def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, CheckTicket]:
-    """The ``window`` with Orbit's receipt of a ``run_check`` call of ``step`` counted, and that
-    call's ticket."""
     ticket = CheckTicket(step, window.calls.get(step, 0))
     return replace(window, calls={**window.calls, step: ticket.number + 1}), ticket
 
@@ -215,39 +163,29 @@ def admit_check_call(window: CheckWindow, step: str) -> tuple[CheckWindow, Check
 def admit_completion_call(
     window: CheckWindow, summary: str | None
 ) -> tuple[CheckWindow, CompletionTicket]:
-    """The ``window`` with Orbit's receipt of a ``complete_task`` call with ``summary`` counted,
-    and that call's ticket."""
     ticket = CompletionTicket(summary, window.claims.get(summary, 0))
     return replace(window, claims={**window.claims, summary: ticket.number + 1}), ticket
 
 
 def is_completion_reported(window: CheckWindow, ticket: CompletionTicket) -> bool:
-    """Whether the stream has reported the start of the ``complete_task`` call with ``ticket``."""
     return window.completions.get(ticket.summary, 0) > ticket.number
 
 
 def _is_check_reported(window: CheckWindow, ticket: CheckTicket) -> bool:
-    """Whether the stream has reported the start of the ``run_check`` call with ``ticket``."""
     return window.starts.get(ticket.step, 0) > ticket.number
 
 
 def _is_entry_of(entry: CheckEntry, ticket: CheckTicket) -> bool:
-    """Whether ``entry`` is the one of the ``run_check`` call with ``ticket``."""
     return (entry.step, entry.number) == (ticket.step, ticket.number)
 
 
 def record_call_finish(window: CheckWindow, call_id: str) -> CheckWindow:
-    """The ``window`` after the call ``call_id`` finished, no longer in flight; a call not in
-    flight leaves it as it was."""
     if call_id not in window.in_flight:
         return window
     return replace(window, in_flight=window.in_flight - {call_id})
 
 
 def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) -> CheckWindow:
-    """The ``window`` with ``run`` attached to the entry of the call with ``ticket``, or as it was
-    when a foreign call cleared that entry; when the stream hasn't reported that call's start
-    yet, the ``window`` holding ``run`` for ``ticket``, so its start adds its entry with the run."""
     if not _is_check_reported(window, ticket):
         return replace(window, held={**window.held, ticket: run})
     entries = tuple(
@@ -258,9 +196,6 @@ def record_check_run(window: CheckWindow, ticket: CheckTicket, run: CheckRun) ->
 
 
 def retire_check_call(window: CheckWindow, ticket: CheckTicket) -> CheckWindow:
-    """The ``window`` without the entry of the call with ``ticket``, a ``run_check`` that won't
-    run its step, so no later run attaches to it; when the stream hasn't reported that call's
-    start yet, the ``window`` owing ``ticket``, so its start adds no entry."""
     if not _is_check_reported(window, ticket):
         return replace(window, owed=window.owed | {ticket})
     return replace(
@@ -271,9 +206,6 @@ def retire_check_call(window: CheckWindow, ticket: CheckTicket) -> CheckWindow:
 
 @dataclass(frozen=True)
 class _Conditions:
-    """What a reusable run must match now: the fingerprint of the tree, ``tree_now``, and the
-    ``environment`` verification runs in."""
-
     tree_now: object
     environment: str
 
@@ -281,9 +213,8 @@ class _Conditions:
 def count_reusable_steps(
     window: CheckWindow, picked: Sequence[VerificationStep], tree_now: object, environment: str
 ) -> int:
-    """How many leading steps of ``picked``, the steps verification would run in config order,
-    may count as passed without running, from the runs in ``window`` on the tree ``tree_now`` in
-    ``environment``; none while a foreign call is in flight."""
+    """The number of leading steps of ``picked``, which must be in the order verification runs
+    them, that may count as passed without running; none while a foreign call is in flight."""
     if window.in_flight:
         return 0
     return _count_leading(window.entries, picked, _Conditions(tree_now, environment), None)
@@ -295,9 +226,6 @@ def _count_leading(
     conditions: _Conditions,
     after: int | None,
 ) -> int:
-    """How many leading steps of ``picked`` have a reusable run in ``entries``, each started
-    after the previous one's, the first after position ``after`` (``None`` for the first step of
-    all)."""
     if not picked:
         return 0
     position = _find_reusable(entries, picked[0], conditions, after)
@@ -312,9 +240,6 @@ def _find_reusable(
     conditions: _Conditions,
     after: int | None,
 ) -> int | None:
-    """The position of the earliest entry of ``step`` whose run may be reused, started after
-    ``after`` (or, for the first step, with no foreign call in flight), if any; none when a run
-    of ``step`` failed."""
     runs = _find_runs(entries, step.name)
     if any(run.result == "failed" for _, run in runs):
         return None
@@ -329,13 +254,10 @@ def _find_reusable(
 
 
 def _find_runs(entries: tuple[CheckEntry, ...], step: str) -> list[tuple[CheckEntry, CheckRun]]:
-    """The entries of ``step`` that have a run, each with its run, in the order they started."""
     return [(entry, entry.run) for entry in entries if entry.step == step and entry.run is not None]
 
 
 def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) -> bool:
-    """Whether ``run`` passed with ``step``'s command in the ``conditions``' environment, leaving
-    the tree as it is now."""
     return (
         run.result == "passed"
         and run.command == step.command
@@ -345,12 +267,9 @@ def _is_sound(run: CheckRun, step: VerificationStep, conditions: _Conditions) ->
 
 
 def _is_same_tree(run: CheckRun, tree_now: object) -> bool:
-    """Whether ``run``'s trees before and after are both ``tree_now``, all fingerprinted."""
     trees = (run.tree_before, run.tree_after, tree_now)
     return None not in trees and run.tree_before == run.tree_after == tree_now
 
 
 def _is_in_order(entry: CheckEntry, after: int | None) -> bool:
-    """Whether ``entry`` started after position ``after``, or, with no ``after``, with no foreign
-    call in flight."""
     return entry.started == "clear" if after is None else entry.position > after

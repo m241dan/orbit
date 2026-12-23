@@ -1,6 +1,3 @@
-"""The catalog of what exists: the workspaces served and their sessions, the agents' roles, the
-triggers and the lanes."""
-
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from orbit.agent.domain.refusals import Refused
@@ -57,7 +54,6 @@ ROLE_LABELS = {
     OVERVIEW_WRITER: "Overview writer",
     HABITAT_BUILDER: "Habitat builder",
 }
-"""The built-in roles' labels; a custom role is labelled by its name."""
 
 TRIGGERS = (
     TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),
@@ -65,28 +61,19 @@ TRIGGERS = (
     TriggerEntry(name=KNOWLEDGE_SWEEP, label="Knowledge sweep", manual=True),
     TriggerEntry(name=OVERVIEW, label="Update overview", manual=True),
 )
-"""The built-in triggers, which the user can fire by hand."""
 
 TRIGGER_NAMES = tuple(trigger.name for trigger in TRIGGERS)
-"""The built-in triggers' names."""
 
 BUILT_INS = {trigger.name: trigger for trigger in TRIGGERS}
-"""The built-in triggers' entries, by name."""
 
 BUILT_IN_LABELS = {trigger.name: trigger.label for trigger in TRIGGERS}
-"""The built-in triggers' labels, by name."""
 
 NO_WORKSPACE_LABEL = "default"
-"""The workspace's label outside a repository."""
 
 
 def agent_entry(
     name: str, role: Role, conversational: bool, personal: bool, usage_known: bool = True
 ) -> AgentEntry:
-    """The catalog's entry for the agents of ``role``, named ``name``, ``conversational`` if the
-    user can message them, ``personal`` if it's defined whole in the user config, with its lane,
-    the defaults of its tasks' settings, its runtime and skills, and whether their usage is
-    known (``usage_known``)."""
     return AgentEntry(
         name=name,
         label=ROLE_LABELS.get(name, name),
@@ -109,9 +96,6 @@ def agent_entries(
     personal: Iterable[str],
     usage_unknown: Iterable[str] = (),
 ) -> tuple[AgentEntry, ...]:
-    """The catalog's entries for the agents of ``roles``, by name, those in ``conversational``
-    ones the user can message, those in ``personal`` personal and those in ``usage_unknown``
-    ones whose usage is unknown."""
     talking, own, unknown = frozenset(conversational), frozenset(personal), frozenset(usage_unknown)
     return tuple(
         agent_entry(name, role, name in talking, name in own, name not in unknown)
@@ -120,7 +104,6 @@ def agent_entries(
 
 
 def mapped_skills(mappings: Iterable[SkillMapping]) -> tuple[str, ...]:
-    """The skills the ``[[skills]]`` ``mappings`` use, in order, each once."""
     return tuple(dict.fromkeys(name for mapping in mappings for name in mapping.use))
 
 
@@ -132,10 +115,8 @@ def workspace_entry(
     managed: bool = False,
     live: Iterable[SessionStateChanged] = (),
 ) -> WorkspaceEntry:
-    """The catalog's entry for the ``workspace``, its id, then the name and path of its
-    directory, if it has one, holding ``sessions``, those ``live`` is about in those states,
-    ``read_only`` if another orbit owns its repository, ``managed`` if it's a clone orbit
-    made."""
+    """The catalog's entry for ``workspace``: its id, then the name and path of its directory,
+    if it has one."""
     workspace_id, name, path = workspace
     label = name or NO_WORKSPACE_LABEL
     states = {state.session: state for state in live}
@@ -154,9 +135,8 @@ def workspace_entry(
 
 
 def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) -> tuple[str, ...]:
-    """The names of the triggers the user can fire: the built-in ones, then each of a
-    workspace's ``triggers``, by name, in order, with ``manual = true``, among them that fire by
-    hand with the enabled roles among ``roles``."""
+    """The names of the triggers the user can fire: the built-in ones, then the workspace's own
+    with ``manual = true``, in order."""
     enabled = enabled_roles(roles)
     own = (name for name, trigger in triggers.items() if trigger.manual)
     return tuple(
@@ -169,14 +149,8 @@ def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) ->
 def check_trigger_roles(
     triggers: Mapping[str, Trigger], roles: Mapping[str, Role], name: str
 ) -> None:
-    """Refuse firing the trigger ``name`` by hand if it's a built-in one or one with
-    ``manual = true`` that raises ``manual``, not a review's, as
-    :func:`~orbit.agent.domain.triggers.is_review_trigger` says, enabled among a workspace's
-    ``triggers``, whose roles are all disabled among ``roles``; any other is left to be refused
-    as unknown.
-
-    Raises :class:`Refused`, coded ``not_configured``, naming the roles.
-    """
+    """Raises :class:`Refused`, coded ``not_configured``, when the trigger ``name``, fired by
+    hand, queues tasks only for disabled roles; an unknown trigger is left to be refused later."""
     trigger = triggers.get(name)
     if (
         trigger is None
@@ -189,15 +163,12 @@ def check_trigger_roles(
 
 
 def _has_only_disabled_roles(trigger: Trigger, roles: Mapping[str, Role]) -> bool:
-    """Whether ``trigger`` is enabled and queues tasks only for roles disabled among
-    ``roles``."""
     disabled = disabled_roles(roles)
     queues = bool(trigger.roles) and all(role in disabled for role in trigger.roles)
     return trigger.enabled and queues
 
 
 def word_disabled_roles(names: Sequence[str]) -> str:
-    """Why a trigger queuing only for the roles ``names`` is refused: they're disabled."""
     roles = join_in_words(names)
     noun, verb = ("role", "is") if len(names) == 1 else ("roles", "are")
     return f"The {roles} {noun} {verb} disabled in this project's config."
@@ -206,12 +177,8 @@ def word_disabled_roles(names: Sequence[str]) -> str:
 def trigger_entries(
     triggers: Mapping[str, Trigger], roles: Mapping[str, Role]
 ) -> tuple[TriggerEntry, ...]:
-    """The catalog's entries for a workspace's ``triggers``, by name, with its agents' ``roles``:
-    each trigger that's enabled and queues a task for a role that isn't disabled, in order, with
-    its tab and roles, then each trigger the user can fire there but isn't among them, such as
-    one running a named set. An entry is ``manual`` if it's a built-in trigger, or one with
-    ``manual = true``, that its trigger lets fire by hand there, as :func:`trigger_names` says,
-    and labelled as the built-in one is, else as its trigger is, else by its name."""
+    """The catalog's entries for ``triggers``: those queuing a task for an enabled role, in
+    order, then the rest the user can fire."""
     fireable = trigger_names(triggers, roles)
     listed = _listed_triggers(triggers, disabled_roles(roles))
     rest = (_find_unlisted_entry(name, triggers[name]) for name in fireable if name not in listed)
@@ -224,8 +191,6 @@ def trigger_entries(
 def _listed_triggers(
     triggers: Mapping[str, Trigger], disabled: Collection[str]
 ) -> dict[str, Trigger]:
-    """The ``triggers`` the catalog lists, by name, in order: those enabled that queue a task for
-    a role not among the ``disabled``."""
     return {
         name: trigger
         for name, trigger in triggers.items()
@@ -234,14 +199,10 @@ def _listed_triggers(
 
 
 def _find_unlisted_entry(name: str, trigger: Trigger) -> TriggerEntry:
-    """The catalog's entry for ``trigger``, named ``name``, which the user can fire but which
-    queues no task for an enabled role: the built-in one's, else its own, ``manual``."""
     return BUILT_INS.get(name) or _trigger_entry(name, trigger, True)
 
 
 def _trigger_entry(name: str, trigger: Trigger, manual: bool) -> TriggerEntry:
-    """The catalog's entry for ``trigger``, named ``name``, ``manual`` if the user can fire
-    it."""
     label = BUILT_IN_LABELS.get(name) or trigger.label or name
     return TriggerEntry(name=name, label=label, manual=manual, tab=trigger.tab, roles=trigger.roles)
 
@@ -253,11 +214,8 @@ def catalog(
     lanes: Iterable[str],
     conversational: Iterable[str],
 ) -> Catalog:
-    """The catalog of the ``workspaces`` served, with agents in ``roles``, each given with its
-    name, whether it's personal and whether its agents' usage is known, and named once, as the
-    first of that name is, those among them in ``conversational`` ones the user can message, the
-    ``triggers``, each named once, as the first of that name is, and ``lanes``, each listed
-    once."""
+    """The catalog of the ``workspaces`` served; of the ``roles`` and ``triggers`` sharing a name,
+    the first is kept."""
     named: dict[str, TriggerEntry] = {}
     for trigger in triggers:
         named.setdefault(trigger.name, trigger)

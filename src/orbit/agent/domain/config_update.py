@@ -1,8 +1,3 @@
-"""What ``orbit init --update`` adds to a project's ``.orbit/config.toml`` from the reference
-config: each setting the reference has that the file doesn't mention, set or commented out; and
-what ``orbit init --roles`` adds: a commented-out line pointing each built-in role at its copy of
-its instructions. Neither changes, moves or removes any of the file's lines."""
-
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -17,10 +12,8 @@ from tomlkit.exceptions import TOMLKitError
 from orbit.agent.domain.config_errors import ConfigError
 
 ADDED_NOTE = "# Added by orbit init --update on {date}: settings this file didn't mention."
-"""The line the tables a file lacks are appended under, with the day they're added."""
 
 FOR_EXAMPLE = "For example:"
-"""What ends the line describing each of the reference config's examples, just above it."""
 
 _HEADER = re.compile(r"\s*(?:#\s*)?(\[\[?)\s*([\w\-.\"' ]+?)\s*\]\]?\s*(?:#.*)?")
 _COMMENTED_KEY = re.compile(r"\s*#\s*([\w-]+)\s*[=:]")
@@ -31,10 +24,9 @@ _QUOTES = ('"""', "'''")
 
 @dataclass(frozen=True)
 class Additions:
-    """What an update added to a file: ``keys``, by the header of the table they were added to
-    (empty for the top level), and what it appended at the end (``tables``), in order: each table
-    appended whole, by header, and each key of a later version's appended on its own, by
-    name."""
+    """What an update added: ``keys``, by the header of their table, empty for the top level, and
+    ``tables``, in order, each table appended whole by header and each later version's key
+    appended on its own by name."""
 
     keys: dict[str, tuple[str, ...]] = field(default_factory=dict)
     tables: tuple[str, ...] = ()
@@ -42,19 +34,15 @@ class Additions:
 
 @dataclass(frozen=True)
 class ConfigUpdate:
-    """A file's ``text`` once updated, and the ``additions`` that made it."""
-
     text: str
     additions: Additions
 
 
 @dataclass(frozen=True)
 class InstructionLines:
-    """The built-in roles, by name, that ``orbit init --roles`` gave the line pointing at their
-    copies of their instructions: in their tables, under a set header (``added``) or a
-    commented-out one (``commented``), or with their tables appended whole, commented out
-    (``appended``); and those lacking it that it gave none, their tables being set only inline
-    or by dotted keys (``inline``)."""
+    """The built-in roles ``orbit init --roles`` gave its line: under a set header (``added``), a
+    commented-out one (``commented``) or in their tables appended whole (``appended``); and those it
+    gave none, their tables set only inline or by dotted keys (``inline``)."""
 
     added: tuple[str, ...] = ()
     commented: tuple[str, ...] = ()
@@ -63,23 +51,16 @@ class InstructionLines:
 
     @property
     def under_commented_headers(self) -> tuple[str, ...]:
-        """The roles given the line under a commented-out header, which uncommenting the line
-        alone wouldn't switch: those ``commented``, then those ``appended``."""
         return self.commented + self.appended
 
 
 @dataclass(frozen=True)
 class InstructionsUpdate:
-    """A file's ``text`` once ``orbit init --roles`` added to it, and the ``lines`` it added."""
-
     text: str
     lines: InstructionLines
 
 
 class _Placement(Enum):
-    """Where ``orbit init --roles`` gives a role the line pointing it at its copy of its
-    instructions."""
-
     ADDED = auto()
     COMMENTED = auto()
     APPENDED = auto()
@@ -87,8 +68,6 @@ class _Placement(Enum):
 
 
 class _Kind(Enum):
-    """What a line of a TOML file is, as an update reads it."""
-
     BLANK = auto()
     HEADER = auto()
     COMMENTED_KEY = auto()
@@ -98,8 +77,6 @@ class _Kind(Enum):
 
 @dataclass(frozen=True)
 class _Line:
-    """A line's ``text``, its ``kind``, and the header or key it names, if it's one."""
-
     text: str
     kind: _Kind
     name: str = ""
@@ -107,24 +84,17 @@ class _Line:
 
 @dataclass(frozen=True)
 class _Region:
-    """The lines of the table under ``header``, empty for the top level: from ``start``, the
-    first of its header and the comments just above it, to ``end``, as :func:`_end` places
-    it."""
-
     header: str
     start: int
     end: int
 
     @property
     def table(self) -> str:
-        """The table's dotted name, empty for the top level."""
         return self.header.strip("[]")
 
 
 @dataclass(frozen=True)
 class _Insertion:
-    """The ``keys`` added to the table under ``header``, as ``lines``, before the line ``at``."""
-
     at: int
     header: str
     keys: tuple[str, ...]
@@ -133,10 +103,6 @@ class _Insertion:
 
 @dataclass(frozen=True)
 class _Part:
-    """What an update adds to a file from a part of the reference: the keys it adds to the
-    file's tables (``insertions``), the ``sections`` it appends at the end, and what they add
-    (``appended``): each table, by header, and each key appended on its own, by name."""
-
     insertions: list[_Insertion]
     sections: list[list[str]]
     appended: list[str]
@@ -144,20 +110,14 @@ class _Part:
 
 @dataclass(frozen=True)
 class _File:
-    """A file as an update reads it: what TOML reads in it (``data``), its ``lines``, and the
-    ``regions`` of its tables, set or commented out."""
-
     data: dict[str, Any]
     lines: list[_Line]
     regions: list[_Region]
 
     def has(self, table: str) -> bool:
-        """Whether the file has ``table``, set or under a commented header."""
         return _set_keys(self.data, table) is not None or self.end(table) is not None
 
     def gives(self, table: str, key: str) -> bool:
-        """Whether the file sets ``key`` in ``table`` or has it commented out under its header
-        with a value, as ``# key = …``, rather than a note such as ``# key: unset``."""
         if key in (_set_keys(self.data, table) or set()):
             return True
         return any(
@@ -168,52 +128,39 @@ class _File:
         )
 
     def mentions(self, table: str) -> set[str]:
-        """The keys of ``table`` the file sets or has commented out under its header."""
         commented = {
             line.name for line in self._lines_of(table) if line.kind is _Kind.COMMENTED_KEY
         }
         return commented | (_set_keys(self.data, table) or set())
 
     def mentions_anywhere(self, key: str) -> bool:
-        """Whether the file sets ``key`` or has it commented out in any of its tables or at its
-        top level."""
         return any(key in self.mentions(region.table) for region in self.regions)
 
     def end(self, table: str) -> int | None:
-        """Where keys added to ``table`` go: the end of its last region; none if it has none,
-        being set only inline or by dotted keys."""
         region = self._last_region(table)
         return None if region is None else region.end
 
     def role_region(self, table: str) -> _Region | None:
-        """The region a role's line goes in for ``table``: its last under a set header if the
-        file sets the table, none if it sets it only inline or by dotted keys; otherwise its
-        last region, under a commented-out header, if it has one."""
         regions = self._regions_of(table)
         if _set_keys(self.data, table) is not None:
             regions = list(filter(self._set_header, regions))
         return regions[-1] if regions else None
 
     def _regions_of(self, table: str) -> list[_Region]:
-        """``table``'s regions, in order."""
         return [region for region in self.regions if region.table == table]
 
     def _set_header(self, region: _Region) -> bool:
-        """Whether ``region``'s header is set rather than commented out."""
         return not _commented_out(self.header_of(region))
 
     def header_of(self, region: _Region) -> _Line:
-        """``region``'s header line."""
         lines = self.lines[region.start : region.end]
         return next(line for line in lines if line.kind is _Kind.HEADER)
 
     def _last_region(self, table: str) -> _Region | None:
-        """``table``'s last region; none if it has none."""
         regions = [region for region in self.regions if region.table == table]
         return regions[-1] if regions else None
 
     def _lines_of(self, table: str) -> list[_Line]:
-        """The lines of ``table``'s regions."""
         return [
             line
             for region in self.regions
@@ -225,20 +172,9 @@ class _File:
 def update_text(
     text: str, reference: str, today: date, later_heading: str | None = None
 ) -> ConfigUpdate:
-    """``text``, a project file, with what ``reference`` has that it doesn't mention, as
-    ``orbit init --update`` adds it on ``today``.
-
-    A table counts as there if it's set or its header is commented out, and a key if it's set
-    or commented out under its table, as ``# key = …`` or ``# key: …``. A key missing from a
-    table that's there is added, under the comments describing it in ``reference``, after the
-    table's last line; each whole table missing is appended at the end, as ``reference`` has
-    it, all under one :data:`ADDED_NOTE`. Every line of ``text`` stays as it was, in order.
-
-    With ``later_heading``, the settings of ``reference`` from the line commenting it out on are
-    a later version's, belonging to no table before it. Those appended go after the others,
-    under that line, and a key ahead of their tables is never added to a table: it's appended
-    on its own unless ``text`` mentions it anywhere. In ``text`` too, a table's last line comes
-    before the line commenting it out, so keys added to the table go above it.
+    """``text``, a project file, with each setting ``reference`` has that it doesn't mention added
+    as ``orbit init --update`` adds it on ``today``, every line of ``text`` staying as it was, in
+    order.
 
     Raises :class:`ConfigError` if ``text`` isn't valid TOML.
     """
@@ -252,14 +188,12 @@ def update_text(
 
 
 def instructions_copy(name: str) -> str:
-    """Where ``orbit init --roles`` copies built-in role ``name``'s instructions, relative to the
-    project file's directory."""
+    """The path ``orbit init --roles`` copies built-in role ``name``'s instructions to, relative to
+    the project file's directory."""
     return f"roles/{name}.md"
 
 
 def instructions_setting(name: str) -> str:
-    """The setting pointing built-in role ``name`` at its copy of its instructions (see
-    :func:`instructions_copy`), as ``orbit init --roles`` adds it commented out."""
     return f'instructions = "{instructions_copy(name)}"'
 
 
@@ -271,17 +205,8 @@ def add_instructions(
     later_heading: str | None = None,
 ) -> InstructionsUpdate:
     """``text``, a project file, with :func:`instructions_setting` commented out for each of the
-    built-in ``roles`` whose table neither sets its instructions nor has them commented out with
-    a value, as ``orbit init --roles`` adds it on ``today``.
-
-    A table counts as there if it's set or its header is commented out, as for
-    :func:`update_text`; the line follows its last line. Each role whose table isn't there gets
-    the table appended at the end, as ``reference`` has it with the line after its last, all
-    under one :data:`ADDED_NOTE`. With ``later_heading``, a table's last line comes before the
-    line commenting it out, as for :func:`update_text`. A role whose table has no header of its
-    own, being set only inline or by dotted keys, gets no line. Every line of ``text`` stays as
-    it was, in order. The lines it reports say whether each role's line is under a set header or
-    a commented-out one, the tables appended counting as commented out, and which roles got none.
+    built-in ``roles`` whose table doesn't give its instructions, every line of ``text`` staying as
+    it was, in order.
 
     Raises :class:`ConfigError` if ``text`` isn't valid TOML.
     """
@@ -297,8 +222,6 @@ def add_instructions(
 
 
 def _read(text: str, heading: str | None = None) -> _File:
-    """``text`` as an update reads it, the comment that's ``heading`` ending the region before
-    it. Raises :class:`ConfigError` if it isn't valid TOML."""
     try:
         data = tomlkit.parse(text).unwrap()
     except TOMLKitError as exc:
@@ -308,8 +231,6 @@ def _read(text: str, heading: str | None = None) -> _File:
 
 
 def _set_keys(data: dict[str, Any], table: str) -> set[str] | None:
-    """The keys ``data`` sets in ``table``, in any of its tables if it's an array of them; none
-    if ``data`` sets nothing there."""
     value: Any = data
     for part in table.split(".") if table else ():
         if not isinstance(value, dict) or part not in value:
@@ -319,14 +240,11 @@ def _set_keys(data: dict[str, Any], table: str) -> set[str] | None:
 
 
 def _keys_of(value: Any) -> set[str]:
-    """The keys of ``value``, a table, or of each table in it, an array."""
     tables = value if isinstance(value, list) else [value]
     return {key for table in tables if isinstance(table, dict) for key in table}
 
 
 def _scanned(text: str) -> list[_Line]:
-    """The lines of ``text``, each with its kind; those inside a multi-line string are its
-    value."""
     lines: list[_Line] = []
     quotes: str | None = None
     for line_text in text.removesuffix("\n").split("\n") if text else ():
@@ -341,7 +259,6 @@ def _scanned(text: str) -> list[_Line]:
 
 
 def _line(text: str) -> _Line:
-    """The line ``text``, outside any multi-line string."""
     if not text.strip():
         return _Line(text, _Kind.BLANK)
     if header := _HEADER.fullmatch(text):
@@ -352,23 +269,18 @@ def _line(text: str) -> _Line:
 
 
 def _header(match: re.Match[str]) -> str:
-    """The header ``match`` matched, as ``[name]``, or ``[[name]]`` for an array of tables,
-    without its spacing, quotes or comment."""
     brackets = match[1]
     name = ".".join(part.strip().strip("\"'") for part in match[2].split("."))
     return f"{brackets}{name}{brackets.replace('[', ']')}"
 
 
 def _opened(line: _Line) -> str | None:
-    """The quotes of the multi-line string ``line`` leaves open, if it does."""
     if line.kind is not _Kind.SETTING:
         return None
     return next((quotes for quotes in _QUOTES if line.text.count(quotes) % 2), None)
 
 
 def _split(lines: list[_Line], heading: str | None) -> tuple[list[_Line], list[_Line]]:
-    """``lines`` before the comment that's ``heading``, and those from it on; all of them, and
-    none, without ``heading`` or such a comment."""
     if heading is None:
         return lines, []
     at = next(
@@ -379,8 +291,6 @@ def _split(lines: list[_Line], heading: str | None) -> tuple[list[_Line], list[_
 
 
 def _part(file: _File, lines: Sequence[_Line], regions: Sequence[_Region]) -> _Part:
-    """What an update adds to ``file`` from the ``regions`` of ``lines``: the keys of each of
-    their tables it has that it doesn't mention, and each table it lacks, whole."""
     appended = [region for region in regions if not file.has(region.table)]
     return _Part(
         _insertions(file, lines, regions),
@@ -390,10 +300,6 @@ def _part(file: _File, lines: Sequence[_Line], regions: Sequence[_Region]) -> _P
 
 
 def _later_part(file: _File, lines: Sequence[_Line]) -> _Part:
-    """What an update adds to ``file`` from ``lines``, a later version's settings, the first
-    being their heading: what :func:`_part` adds from their tables, after each key ahead of the
-    tables that ``file`` doesn't mention anywhere, appended on its own as it belongs to no table;
-    what's appended goes under the heading."""
     if not lines:
         return _Part([], [], [])
     heading, *settings = lines
@@ -411,7 +317,6 @@ def _later_part(file: _File, lines: Sequence[_Line]) -> _Part:
 
 
 def _joined(first: _Part, second: _Part) -> _Part:
-    """What ``first`` adds, then what ``second`` does."""
     return _Part(
         first.insertions + second.insertions,
         first.sections + second.sections,
@@ -420,8 +325,6 @@ def _joined(first: _Part, second: _Part) -> _Part:
 
 
 def _regions(lines: Sequence[_Line], heading: str | None = None) -> list[_Region]:
-    """The top level's region of ``lines``, then each table's, in order; with ``heading``, each
-    comment that's it starts a region of no table, under :data:`_LATER_VERSION_REGION`."""
     headers = [index for index, line in enumerate(lines) if _starts_region(line, heading)]
     starts = [0, *(_comments_above(lines, index) for index in headers)]
     bounds = zip(starts, [*starts[1:], len(lines)], strict=True)
@@ -433,24 +336,18 @@ def _regions(lines: Sequence[_Line], heading: str | None = None) -> list[_Region
 
 
 def _name(line: _Line) -> str:
-    """The name of the region ``line`` starts: its header's, or :data:`_LATER_VERSION_REGION`
-    for a heading."""
     return line.name or _LATER_VERSION_REGION
 
 
 def _starts_region(line: _Line, heading: str | None) -> bool:
-    """Whether ``line`` is a header or the comment that's ``heading``."""
     return line.kind is _Kind.HEADER or (heading is not None and _is_heading(line, heading))
 
 
 def _is_heading(line: _Line, heading: str) -> bool:
-    """Whether ``line`` is the comment that's ``heading``."""
     return line.kind is _Kind.COMMENT and line.text == f"# {heading}"
 
 
 def _comments_above(lines: Sequence[_Line], index: int) -> int:
-    """The first of the comments just above the line at ``index``, or ``index`` if there are
-    none."""
     start = index
     while start > 0 and lines[start - 1].kind is _Kind.COMMENT:
         start -= 1
@@ -458,9 +355,6 @@ def _comments_above(lines: Sequence[_Line], index: int) -> int:
 
 
 def _end(lines: Sequence[_Line], start: int, stop: int) -> int:
-    """Where the region of ``lines`` from ``start`` to ``stop`` ends: after its last header or
-    setting, set or commented out, or the comments going on from it with no blank line between;
-    comments at its ``start``, opening the file, count as going on from it."""
     end = start
     for index in range(start, stop):
         kind = lines[index].kind
@@ -474,14 +368,10 @@ def _end(lines: Sequence[_Line], start: int, stop: int) -> int:
 def _insertions(
     file: _File, reference: Sequence[_Line], regions: Sequence[_Region]
 ) -> list[_Insertion]:
-    """The keys of each of the ``regions`` of the ``reference`` that ``file`` doesn't mention,
-    as :func:`_insertion` adds them."""
     return [found for region in regions if (found := _insertion(file, reference, region))]
 
 
 def _insertion(file: _File, reference: Sequence[_Line], region: _Region) -> _Insertion | None:
-    """The keys of ``region`` of the ``reference`` that ``file`` doesn't mention, added after
-    the end of its table; none if there are none, or if the table has no region there."""
     at = file.end(region.table)
     if at is None:
         return None
@@ -496,8 +386,6 @@ def _insertion(file: _File, reference: Sequence[_Line], region: _Region) -> _Ins
 
 
 def _described(lines: Sequence[_Line], region: _Region) -> dict[str, tuple[str, ...]]:
-    """Each key commented out in ``region`` of ``lines``, with the comments just above it that
-    describe it, then its own line."""
     return {
         lines[index].name: tuple(
             line.text for line in lines[_comments_above(lines, index) : index + 1]
@@ -508,8 +396,6 @@ def _described(lines: Sequence[_Line], region: _Region) -> dict[str, tuple[str, 
 
 
 def _inserted(lines: Sequence[_Line], insertions: Sequence[_Insertion]) -> list[str]:
-    """The text of ``lines`` with each of ``insertions``' lines before the line it's at, apart
-    from it by a blank line unless it's blank."""
     blocks = {insertion.at: insertion.lines for insertion in insertions}
     text: list[str] = []
     for index, line in enumerate(lines):
@@ -520,14 +406,10 @@ def _inserted(lines: Sequence[_Line], insertions: Sequence[_Insertion]) -> list[
 
 
 def _section(lines: Sequence[_Line], region: _Region) -> list[str]:
-    """The text of ``region`` of ``lines``."""
     return [line.text for line in lines[region.start : region.end]]
 
 
 def _appended(text: list[str], sections: Sequence[Sequence[str]], today: date) -> list[str]:
-    """``text`` followed by the lines of the ``sections``, if there are any, under
-    :data:`ADDED_NOTE` for ``today``, apart from ``text`` and from each other by a blank
-    line."""
     if not sections:
         return text
     note = ADDED_NOTE.format(date=today.isoformat())
@@ -536,32 +418,24 @@ def _appended(text: list[str], sections: Sequence[Sequence[str]], today: date) -
 
 
 def _apart(text: Sequence[str]) -> list[str]:
-    """The blank line that keeps what follows ``text`` apart from it, unless ``text`` is empty
-    or ends with one."""
     return [""] if text and text[-1].strip() else []
 
 
 def _additions(part: _Part) -> Additions:
-    """What ``part`` adds to a file."""
     return Additions(
         {insertion.header: insertion.keys for insertion in part.insertions}, tuple(part.appended)
     )
 
 
 def _role_table(name: str) -> str:
-    """Role ``name``'s table's dotted name."""
     return f"roles.{name}"
 
 
 def _lacking_instructions(file: _File, roles: Sequence[str]) -> list[str]:
-    """The ``roles`` whose tables in ``file`` neither set their instructions nor have them
-    commented out with a value."""
     return [name for name in roles if not file.gives(_role_table(name), "instructions")]
 
 
 def _instruction_lines(file: _File, roles: Sequence[str]) -> InstructionLines:
-    """Where each of the ``roles``, lacking instructions in ``file``, is given the line pointing
-    it at its copy of them, as :func:`_placement` places it."""
     placements = {name: _placement(file, _role_table(name)) for name in roles}
     return InstructionLines(
         added=_placed(placements, _Placement.ADDED),
@@ -572,9 +446,6 @@ def _instruction_lines(file: _File, roles: Sequence[str]) -> InstructionLines:
 
 
 def _placement(file: _File, table: str) -> _Placement:
-    """Where a role whose table is ``table`` is given its line: appended with the table if
-    ``file`` lacks it; nowhere if the table is set without a set header of its own; otherwise in
-    its :meth:`_File.role_region`, under its header, set or commented out."""
     if not file.has(table):
         return _Placement.APPENDED
     region = file.role_region(table)
@@ -585,24 +456,18 @@ def _placement(file: _File, table: str) -> _Placement:
 
 
 def _placed(placements: dict[str, _Placement], placement: _Placement) -> tuple[str, ...]:
-    """The roles ``placements`` gives ``placement``, in order."""
     return tuple(name for name, placed in placements.items() if placed is placement)
 
 
 def _commented_out(line: _Line) -> bool:
-    """Whether ``line`` is commented out."""
     return line.text.lstrip().startswith("#")
 
 
 def _instruction_insertions(file: _File, roles: Sequence[str]) -> dict[str, _Insertion]:
-    """The line pointing each of the ``roles`` at its copy of its instructions, after the end of
-    its table's :meth:`_File.role_region`, by role; none for a role whose table has none."""
     return {name: found for name in roles if (found := _instruction_insertion(file, name))}
 
 
 def _instruction_insertion(file: _File, name: str) -> _Insertion | None:
-    """The line pointing role ``name`` at its copy of its instructions, after the end of its
-    table's :meth:`_File.role_region`; none if it has none."""
     table = _role_table(name)
     region = file.role_region(table)
     if region is None:
@@ -611,8 +476,6 @@ def _instruction_insertion(file: _File, name: str) -> _Insertion | None:
 
 
 def _role_sections(reference: Sequence[_Line], roles: Sequence[str]) -> list[list[str]]:
-    """Each of the ``roles``' tables as the ``reference`` has it, which has one for each, with
-    the line pointing it at its copy of its instructions after its last line."""
     regions = {region.table: region for region in _regions(reference)}
     return [
         [*_section(reference, regions[_role_table(name)]), _instructions_line(name)]
@@ -621,5 +484,4 @@ def _role_sections(reference: Sequence[_Line], roles: Sequence[str]) -> list[lis
 
 
 def _instructions_line(name: str) -> str:
-    """The line pointing role ``name`` at its copy of its instructions, commented out."""
     return f"# {instructions_setting(name)}"
