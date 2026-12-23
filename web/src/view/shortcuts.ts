@@ -31,7 +31,6 @@ const GROUPS: readonly ShortcutGroup[] = [
   {
     title: "Moving",
     entries: [
-      entry("h j k l", "Move between areas"),
       entry("i", "Type a message"),
       entry("tab shift+tab", "Next / previous tab"),
       entry("alt+t", "Conversational roles"),

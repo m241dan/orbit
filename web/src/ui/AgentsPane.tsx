@@ -23,14 +23,12 @@ export const AgentsPane = memo(function AgentsPane({
   rows,
   subtitle,
   highlighted,
-  selected,
   active,
   actions,
 }: {
   readonly rows: readonly AgentRow[];
   readonly subtitle: string;
   readonly highlighted: string | null;
-  readonly selected: boolean;
   readonly active: boolean;
   readonly actions: AgentsActions;
 }) {
@@ -45,10 +43,9 @@ export const AgentsPane = memo(function AgentsPane({
       actions.onRow(row.getAttribute("data-agent") as string);
     }
   };
-  const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the pane's keys are bound on the page.
-    <section className={`card agents${outline}`} aria-labelledby={titleId} onClick={clicked}>
+    <section className="card agents" aria-labelledby={titleId} onClick={clicked}>
       <div className="card-head">
         <h2 id={titleId}>{AGENTS_TITLE}</h2>
         {subtitle === "" ? null : <span className="sub pane-subtitle">{subtitle}</span>}

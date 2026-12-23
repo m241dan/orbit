@@ -1,4 +1,4 @@
-import type { CentreView } from "../windows";
+import type { CentreView } from "../../state/flow";
 import { countNoun, wordByCount } from "../wording";
 import type { FlowWindow } from "./window";
 

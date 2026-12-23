@@ -1356,11 +1356,6 @@ fieldset.views button {
   min-width: 0;
 }
 
-.card.selected > .card-head,
-.card.active > .card-head {
-  color: var(--accent);
-}
-
 .chip.file .ico {
   width: 12px;
   height: 12px;

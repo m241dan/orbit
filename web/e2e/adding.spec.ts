@@ -24,7 +24,17 @@ const PROJECTS: DirectoryListing = {
 const URL = "https://github.com/x/y";
 
 test("the explorer browses into a directory and back, shows hidden ones, adds it, and a URL's clone row turns into its workspace", {
-  tag: ["@key:enter", "@key:alt+w", "@key:j", "@key:a", "@key:esc", "@key:/", "@key:.", "@key:h"],
+  tag: [
+    "@key:enter",
+    "@key:alt+w",
+    "@key:j",
+    "@key:a",
+    "@key:esc",
+    "@key:/",
+    "@key:.",
+    "@key:h",
+    "@key:l",
+  ],
 }, async ({ page }) => {
   const plane = await viewServed(page, {
     ...servedWith(),
@@ -59,7 +69,7 @@ test("the explorer browses into a directory and back, shows hidden ones, adds it
 
   await page.keyboard.press("h");
   await expect(explorer.getByRole("heading", { name: "/srv", exact: true })).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("l");
   await expect(explorer.getByRole("heading", { name: "/srv/projects" })).toBeVisible();
   await expect(explorer.getByRole("listitem").first()).toContainText("⎇ app");
   await page.keyboard.press("a");

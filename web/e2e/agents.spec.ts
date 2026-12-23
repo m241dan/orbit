@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-test("l, j and j reach the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", {
-  tag: ["@key:enter", "@key:l", "@key:j", "@key:c"],
+test("a click selects the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", {
+  tag: ["@key:enter", "@key:j", "@key:c"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   const agents = page.getByRole("region", { name: "Agents" });
@@ -15,13 +15,9 @@ test("l, j and j reach the agents pane, enter, j and c cancel the second agent, 
   await expect(rows.nth(0)).toContainText("agent-1 coder · task 7 · working");
   await expect(rows.nth(1)).toContainText("agent-2 reviewer · task 8 · working");
 
-  await page.keyboard.press("l");
-  await page.keyboard.press("j");
-  await page.keyboard.press("j");
-  await expect(agents).toHaveClass(/selected/);
+  await agents.getByRole("heading", { name: "Agents" }).click();
   await page.keyboard.press("Enter");
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
-  await expect(agents).toHaveClass(/active/);
   await page.keyboard.press("j");
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("c");

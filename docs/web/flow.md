@@ -420,9 +420,8 @@ the filter drops, a task that isn't Work, or one older than the waterfall keeps,
 
 ## Keys
 
-Flow is a window in the conversation's place for `h`/`j`/`k`/`l` (`web/src/view/windows.ts`): `l`
-from Flow selects the task list, and `h` from the sidebar's windows comes back to Flow (see
-[Moving between windows](keys.md#moving-between-windows)). A click on Flow selects it. While it's
+Flow is a window in the conversation's place (see
+[The window selected](keys.md#the-window-selected)). A click on Flow selects it. While it's
 selected, and not while typing (`FlowControl` in `web/src/control/flow-keys.ts`):
 
 - `1`, `2` and `3` show Orbital, Metro and Trace.

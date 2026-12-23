@@ -23,9 +23,7 @@ function rendered(rows: readonly Row[] = []): {
     onCopy: () => {},
     onClose: () => {},
   };
-  const pane = render(
-    <Inspector shown={shown} shows={null} selected={false} active={false} actions={actions} />,
-  );
+  const pane = render(<Inspector shown={shown} shows={null} actions={actions} />);
   return { pane, scrollers };
 }
 

@@ -29,7 +29,6 @@ export const FlowView = memo(function FlowView({
   drawing,
   empty,
   chosen,
-  selected,
   look,
   actions,
 }: {
@@ -39,15 +38,14 @@ export const FlowView = memo(function FlowView({
   readonly drawing: FlowDrawing;
   readonly empty: boolean;
   readonly chosen: string | null;
-  readonly selected: boolean;
   readonly look: FlowLook;
   readonly actions: FlowActions;
 }) {
   const dimmed = look === "dimmed";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Flow's keys are bound on the page.
-    // biome-ignore lint/a11y/noStaticElementInteractions: a click selects Flow, as h/j/k/l do.
-    <div className={`flow-view${selected ? " selected" : ""}`} onClick={actions.onSelect}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: a click selects Flow.
+    <div className="flow-view" onClick={actions.onSelect}>
       <div className="flow-tools">
         <FlowTabs tab={tab} onTab={actions.onTab} />
         <FlowFilters filter={filter} onFilter={actions.onFilter} />

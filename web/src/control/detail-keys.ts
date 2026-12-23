@@ -65,20 +65,18 @@ export class DetailPaneControl {
     }
     const copy = { key: COPY_DETAIL_KEY, run: () => this.copy(state), description: "Copy" };
     if (state.selected === "conversation") {
-      return [copy, ...this.#fromConversation(state)];
+      return [copy, ...this.#fromConversation()];
     }
     return [copy, ...this.#onPane(state.detail.focus === "active")];
   }
 
-  #fromConversation(state: AppState): Binding[] {
+  #fromConversation(): Binding[] {
     const dispatch = this.#deps.dispatch;
-    const keys: Binding[] = [
+    return [
       { key: "J", run: () => this.scroll(1) },
       { key: "K", run: () => this.scroll(-1) },
       { key: "tab", run: () => dispatch({ kind: "detailActivated" }), description: "Detail" },
     ];
-    const select = { key: "j", run: this.select };
-    return state.browsing.focus === "active" ? keys : [...keys, select];
   }
 
   #onPane(active: boolean): Binding[] {
@@ -90,7 +88,6 @@ export class DetailPaneControl {
     }
     return [
       { key: "enter", run: () => dispatch({ kind: "detailActivated" }), description: "Scroll" },
-      { key: "k", run: () => dispatch({ kind: "windowSelected", window: "conversation" }) },
       { key: CLOSE_DETAIL_KEY, run: escaped, description: "Close" },
     ];
   }

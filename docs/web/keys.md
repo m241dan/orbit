@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, with alt standing in where browsers keep a ctrl key, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the test holding every key of the table to a browser journey.
+description: The keys the web app binds, with alt standing in where browsers keep a ctrl key, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, alt+v switching to Flow and Flow's 1/2/3, j/k and enter, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, the window selected by a click, i or tab, the keys a window active leaves, the ? sheet listing every key by group, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the test holding every key of the table to a browser journey.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -13,7 +13,6 @@ covers:
   - web/src/control/task-keys.ts
   - web/src/control/agent-keys.ts
   - web/src/control/task-editor.ts
-  - web/src/control/window-keys.ts
   - web/src/control/run-keys.ts
   - web/src/control/trigger-keys.ts
   - web/src/control/spending-keys.ts
@@ -24,7 +23,6 @@ covers:
   - web/src/control/report-keys.ts
   - web/src/control/batch.ts
   - web/src/control/batchStart.ts
-  - web/src/view/windows.ts
   - web/src/control/app-keys.ts
   - web/src/control/nav-keys.ts
   - web/e2e/navRail.spec.ts
@@ -137,7 +135,6 @@ browser journey that presses it.
 | `n`, `esc` | the takeover modal | Stay read-only, sending `TakeOwnership(take=false)` |
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
 | `esc` | prompt selected, even while typing | Stop typing |
-| `h` `j` `k` `l` | viewing a session, no picker open, no window active, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
 | `alt+v` | viewing a session, no modal or picker open, not while typing | Show [Flow](flow.md) in the conversation's place; again, the conversation |
 | `1` / `2` / `3` | Flow selected, not while typing | Show Flow's Orbital, Metro or Trace tab |
 | `j` / `k` | Flow selected, not while typing | Select the next or previous task of the tab shown, highlighting it in the task list, on its tab, or the tab's summary item, `landed` (see [Selection](flow.md#selection)) |
@@ -189,8 +186,8 @@ are bound, over the approval modal or any other. While the [approval modal](appr
 confirm or any other modal, and `esc` doesn't answer it. While a held request's card shows
 without the modal, its `a`, `h` (on a consultation) and `d` come first among the page's keys,
 over the windows', lists' and conversation's that share them, wherever the focus is but not
-while typing; every other key keeps working, so on a held call, which offers no `h`, `h` still
-moves between windows. While the
+while typing; every other key keeps working, so on a held call, which offers no `h`, `h` does
+nothing. While the
 [takeover modal](read-only.md#taking-over-the-repository) shows, only its own keys are bound, over
 a confirm or any modal after it, and so while the offer to make the session viewed the active one
 shows. While the modal saying why a task ended
@@ -204,53 +201,32 @@ through the browser's own focus and radio buttons, and the editor's own handler 
 [The web app's task editor](task-editor.md#keys)). A click on a task's row on the active list, or its `⋯`
 menu, edits, accepts and removes it with the mouse (see [On the active list](task-list.md#on-the-active-list)).
 
-## Moving between windows
+## The window selected
 
-The app has a selected window, whose keys work, its focus shown without a ring round it: the
-right panel's cards, the task list, the verification steps and the agents pane, turn their head the
-accent colour while selected or active, the task list and agents pane showing their highlighted row too once
-active, as the mockups show it; the detail pane's inspector turns its head the accent colour; the
-conversation and Flow mark their highlighted entry or item; the prompt keeps its ring. The windows
-are the conversation,
-which starts selected, its [detail pane](detail-pane.md) while it's open, the
-[prompt](prompt.md), and the [task list](task-list.md) over the
-[verification steps](panels.md#verification-steps) over the [agents pane](agents-pane.md) in the
-sidebar. The detail pane is an inspector filling the right panel's column while it's open, but
-the keys treat it as sitting between the conversation and the prompt. A click
-selects a window.
-`h`/`j`/`k`/`l` move between them (`web/src/view/windows.ts`), the conversation's column on the left and the sidebar on the right:
-`j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
-`k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
-from the conversation selects the task list, and `h` from the task list goes back to the
-conversation; `l` from the prompt and `j` from the task list select the verification steps,
-from which `h` selects the prompt, `k` the task list and `j` the agents pane, from which `k` goes
-back and `h` selects the prompt. The verification steps, selected, bind no keys of their own, so
-`enter` and `esc` there do nothing. While `ctrl+b` hides the sidebar,
-`h`/`j`/`k`/`l` skip the task list, the verification steps and the agents pane, and hiding it with
-one of them selected selects the conversation. They skip them too while the detail pane is open,
-since its inspector covers them, so `l` from the conversation, the pane or the prompt is an edge,
-and the sidebar's keys, such as the task list's `enter`, `x` and `a`, can't act unseen; the pane
-opens only from the conversation, so none of them is selected as it opens. The right panel's tab
-shown leaves out the sidebar's windows it doesn't show, as the hidden sidebar's are: Reviews shows
-no verification steps or agents pane, so `j` from the task list skips them to the prompt; Checks
-shows no task list, so `l` from the conversation selects the verification steps. A move to a
-window the tab doesn't show goes on to the next one down the sidebar, then the prompt, and is an
-edge if that's where it started; switching to a tab that hides the window selected selects the
-conversation (see [The web app's panels](panels.md)). While a window is active, the conversation, its
-detail pane, the task list or the agents pane, its own keys take over:
-`h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
-is `t` but in the active conversation, so `j` and `k` move the mark in the active conversation,
-scroll the active pane and move the active list's and the active agents pane's highlight, and
-`esc` leaves first (`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for the detail pane, which
-closes, selecting the conversation.
+The app has a selected window, whose keys work. The windows are the conversation, which starts
+selected, its [detail pane](detail-pane.md) while it's open, the [prompt](prompt.md), and the
+[task list](task-list.md), the [verification steps](panels.md#verification-steps) and the
+[agents pane](agents-pane.md) in the sidebar. A click selects a window, `i` selects the prompt,
+and `tab` from the conversation selects and activates the open detail pane; no key moves from one
+window to another. Nothing draws which window is selected: the conversation and Flow mark their
+highlighted entry or item, and the task list and agents pane their highlighted row once active.
+The verification steps, selected, bind no keys of their own, so `enter` and `esc` there do nothing.
+Hiding the sidebar with `ctrl+b` while one of its windows is selected selects the conversation,
+and switching the right panel to a tab that doesn't show the window selected does too (see
+[The web app's panels](panels.md)). While the detail pane is open its inspector covers the
+sidebar, and the pane opens only from the conversation, so none of the sidebar's windows is
+selected while it shows and their keys, such as the task list's `enter`, `x` and `a`, can't act
+unseen. While a window is active, the conversation, its detail pane, the task list or the agents
+pane, its own keys take over: `tab`, `shift+tab` and `u` aren't bound, and nor is `t` but in the
+active conversation, so `j` and `k` move the mark in the active conversation, scroll the active
+pane and move the active list's and the active agents pane's highlight, and `esc` leaves first
+(`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for
+the detail pane, which closes, selecting the conversation.
 
-While [Flow](flow.md) shows, it's a window in the conversation's place: a move to the
-conversation, its detail pane or the prompt reaches Flow, so `l` from Flow selects the task list
-and `h` from the task list, the verification steps or the agents pane comes back to Flow, and
-hiding the sidebar, or a tab hiding the window selected, selects Flow. With Flow selected, its own
-`j`/`k` step its selection rather than move between windows; `h` and `l` still move. The
-conversation's, the detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows,
-since none of them shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
+While [Flow](flow.md) shows, it's a window in the conversation's place: a click selects it, and
+hiding the sidebar, or a tab hiding the window selected, selects Flow. The conversation's, the
+detail pane's, the prompt's and the tabs' keys aren't bound while Flow shows, since none of them
+shows (`listViewingLayers` in `web/src/control/key-layers.ts`).
 
 ## What the browser keeps
 
@@ -309,8 +285,7 @@ workspace picker open, only its keys (the explorer's while it's open over the pi
 otherwise, while a request is held, its card's keys first, then, viewing a session and showing
 the conversation, the detail pane's, the conversation's, the task list's, the agents pane's and the prompt's, or, while
 [Flow](flow.md) shows, Flow's, the task list's and the agents pane's, then, on a workspace showing the conversation (not Flow), the tabs' (while a window is active, only `alt+t`,
-and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
-between windows, then running and stopping and firing triggers, then, viewing a session, the
+and `t` in the active conversation), then, viewing a session with no window active, `u`, then running and stopping and firing triggers, then, viewing a session, the
 settings pickers' and `ctrl+k`, then `alt+b`, collapsing the nav to its rail
 (`web/src/control/nav-keys.ts`), then the app's. Only
 `listKeyLayers` decides that a picker, the place or a window active shuts a layer out; each controller checks only

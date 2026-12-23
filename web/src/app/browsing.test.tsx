@@ -288,14 +288,6 @@ test("clicking an entry marks it, and clicking its marker collapses it", () => {
   expect(within(items()[2] as HTMLElement).getByRole("button").textContent).toBe("first (+1 line)");
 });
 
-test("the conversation is outlined as the window selected", () => {
-  viewing();
-
-  fireEvent.click(conversation());
-
-  expect(conversation().className).toBe("conversation selected");
-});
-
 test("k on the first entry asks for the history before it, and shows that it loads", () => {
   const socket = viewing(notice("one"), notice("two"));
   press("Enter");

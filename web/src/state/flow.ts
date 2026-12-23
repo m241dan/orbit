@@ -4,10 +4,10 @@ import type { Metro } from "../view/flow/metro";
 import type { Orbital } from "../view/flow/orbital";
 import type { Trace } from "../view/flow/trace";
 import type { FlowWindow } from "../view/flow/window";
-import type { CentreView } from "../view/windows";
 
 export type { FlowWindow } from "../view/flow/window";
-export type { CentreView } from "../view/windows";
+
+export type CentreView = "conversation" | "flow";
 
 export type FoldShow = "selected" | "open";
 

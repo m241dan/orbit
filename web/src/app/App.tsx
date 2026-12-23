@@ -1156,7 +1156,6 @@ function FlowBox({
       drawing={drawing}
       empty={listed.length === 0}
       chosen={findFlowItem(state)}
-      selected={state.selected === "flow"}
       look={findFlowLook(state.link)}
       actions={actions}
     />
@@ -1209,7 +1208,6 @@ function Sidebar({
         verification={state.conversation.verification}
         run={wordRunTitle(state.conversation.verification, listed)}
         clock={clock}
-        selected={state.selected === "steps"}
         onSelect={selectSteps}
       />
     ),
@@ -1261,7 +1259,6 @@ function AgentsBox({
       rows={rows}
       subtitle={reviewLine(state.review)}
       highlighted={highlighted}
-      selected={selected}
       active={selected && focus === "active"}
       actions={actions}
     />
@@ -1324,8 +1321,6 @@ function TaskListBox({
       note={taskList.note}
       marked={findMarkedTaskRow(state)}
       follows={follows}
-      selected={state.selected === "tasks"}
-      active={state.selected === "tasks" && taskList.focus === "active"}
       actions={actions}
     />
   );
@@ -1370,7 +1365,6 @@ function ConversationBox({
       key={conversation.generation}
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
-      selected={state.selected === "conversation"}
       entries={conversation.entries}
       tasks={conversation.tasks}
       tabs={strip}
@@ -1429,7 +1423,6 @@ function PromptBox({
       files={state.prompt.files}
       attachRefusal={refuseAttaching(seat.name)}
       note={state.prompt.note}
-      selected={state.selected === "prompt"}
       seat={seat}
       settings={findSettingsLine(state)}
       menu={findOpenMenu(state, settings)}
@@ -1468,14 +1461,11 @@ function InspectorBox({
     }),
     [detail],
   );
-  const selected = state.selected === "detail";
   return (
     <OpenInspector
       call={entry?.call ?? null}
       maker={findMaker(state, entry)}
       note={pane.note}
-      selected={selected}
-      active={selected && pane.focus === "active"}
       actions={actions}
     />
   );
@@ -1489,15 +1479,11 @@ function OpenInspector({
   call,
   maker,
   note,
-  selected,
-  active,
   actions,
 }: {
   readonly call: ToolCall | null;
   readonly maker: Maker;
   readonly note: string | null;
-  readonly selected: boolean;
-  readonly active: boolean;
   readonly actions: InspectorActions;
 }) {
   const { agent, task, role } = maker;
@@ -1509,15 +1495,7 @@ function OpenInspector({
     () => ({ label, head, maker: wordDetailMaker(agent, task), role, diff, rows, note }),
     [label, head, agent, task, role, diff, rows, note],
   );
-  return (
-    <Inspector
-      shown={shown}
-      shows={call?.callId ?? null}
-      selected={selected}
-      active={active}
-      actions={actions}
-    />
-  );
+  return <Inspector shown={shown} shows={call?.callId ?? null} actions={actions} />;
 }
 
 interface Controllers {

@@ -77,7 +77,7 @@ The code types are those of the `application` skill (see [Code types](code-types
   return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
   `nameKey`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
   `findBinding`) they bind; the conversation's tab keys (`bindTabKeys` in
-  `src/control/tab-keys.ts`), moving between windows (`bindWindowKeys` in `src/control/window-keys.ts`), and the app's own keys
+  `src/control/tab-keys.ts`), and the app's own keys
   and when it watches the control-plane stream (`bindAppKeys` and `isWatching` in
   `src/control/app-keys.ts`), apart from either picker; which of those layers are live and in
   what order, a picker open or no session viewed shutting layers out there alone, so each
@@ -278,8 +278,7 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
   from the conversation;
 - `prompt`: send a prompt, cleared once accepted, kept when refused, `shift+enter` doing nothing;
 - `reconnecting`: reconnect from the last `seq`, and stop on a refused token;
-- `windows`: reopen the pickers by key, leaving `ctrl+w`, `ctrl+t` and `ctrl+c` to the browser,
-  and move among the sidebar's windows and back to the prompt with `h`/`j`/`k`/`l`;
+- `windows`: reopen the pickers by key, leaving `ctrl+w`, `ctrl+t` and `ctrl+c` to the browser;
 - `tasks`: move through the task list, read why a task failed, and hide the sidebar with
   `ctrl+b`, which the browser is kept from acting on, and narrow the list by lane with `L`;
 - `editing`: add a task with the keyboard, edit it by a click on the active list, accept it and

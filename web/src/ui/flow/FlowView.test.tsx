@@ -32,7 +32,6 @@ function show(window: FlowWindow, onWindow: (window: FlowWindow) => void = () =>
       drawing={{ tab: "metro", metro }}
       empty={true}
       chosen={null}
-      selected={false}
       look="live"
       actions={actions}
     />,

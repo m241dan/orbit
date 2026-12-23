@@ -566,17 +566,13 @@ test("the paging's note shows above the timeline", () => {
   expect(screen.getByRole("status").textContent).toBe("Loading earlier messages…");
 });
 
-test("a click on the window selects it, and the window selected is outlined", () => {
+test("a click on the window selects it", () => {
   const onSelect = vi.fn();
-  const view = render(<Conversation name="today" entries={[]} onSelect={onSelect} />);
-  const region = screen.getByRole("region");
-  expect(region.className).toBe("conversation");
+  render(<Conversation name="today" entries={[]} onSelect={onSelect} />);
 
-  fireEvent.click(region);
-  view.rerender(<Conversation name="today" entries={[]} selected={true} />);
+  fireEvent.click(screen.getByRole("region"));
 
   expect(onSelect).toHaveBeenCalledOnce();
-  expect(region.className).toBe("conversation selected");
 });
 
 test("a click outside any entry marks nothing", () => {

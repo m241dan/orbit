@@ -25,8 +25,6 @@ function renderList(tab: TaskTab) {
         note={null}
         marked={null}
         follows={null}
-        selected={false}
-        active={false}
         actions={ACTIONS}
       />
     </div>,

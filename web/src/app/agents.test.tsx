@@ -81,8 +81,14 @@ function pane(): HTMLElement {
   return screen.getByRole("region", { name: "Agents" });
 }
 
-function findSteps(): HTMLElement {
-  return screen.getByRole("region", { name: "Verification steps" });
+function selectPane(): void {
+  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
+}
+
+function findHighlighted(): string[] {
+  return [...pane().querySelectorAll('[aria-current="true"]')].map(
+    (row) => row.getAttribute("data-agent") ?? "",
+  );
 }
 
 function lines(): string[] {
@@ -163,57 +169,11 @@ test("another session's agent events leave the pane as it is", () => {
   expect(lines()).toEqual(["No agents running"]);
 });
 
-test("h, j, k and l reach the pane, past the verification steps", () => {
-  viewing();
-
-  press("l", "j");
-  expect(findSteps().className).toBe("card verification selected");
-  press("j");
-  expect(pane().className).toBe("card agents selected");
-  expect(findSteps().className).toBe("card verification");
-  press("k");
-  expect(pane().className).toBe("card agents");
-  expect(findSteps().className).toBe("card verification selected");
-  press("k");
-  expect(document.querySelector(".task-list.selected")).not.toBeNull();
-  press("j", "j", "h");
-  expect(pane().className).toBe("card agents");
-  expect(document.querySelector(".composer.selected")).not.toBeNull();
-});
-
-test("l from the prompt selects the verification steps, whose h goes back to it", () => {
-  viewing();
-
-  press("i", "Escape", "l");
-  expect(findSteps().className).toBe("card verification selected");
-  expect(document.querySelector(".composer.selected")).toBeNull();
-  press("Enter", "Escape");
-  expect(findSteps().className).toBe("card verification selected");
-  press("h");
-  expect(document.querySelector(".composer.selected")).not.toBeNull();
-});
-
-test("clicking the verification steps selects them, and ctrl+b skips and leaves them", () => {
-  viewing();
-
-  fireEvent.click(within(findSteps()).getByRole("heading", { name: "Verification" }));
-  expect(findSteps().className).toBe("card verification selected");
-  hideOrShowSidebar();
-  expect(screen.queryByRole("region", { name: "Verification steps" })).toBeNull();
-  expect(document.querySelector(".conversation.selected")).not.toBeNull();
-  press("j", "l");
-  expect(document.querySelector(".composer.selected")).not.toBeNull();
-  hideOrShowSidebar();
-  press("l");
-  expect(findSteps().className).toBe("card verification selected");
-});
-
 test("enter, j, c sends CancelAgent for the second agent, and a refusal shows its reason", () => {
   const socket = viewing();
 
-  press("l", "j", "j", "enter");
-  expect(pane().className).toBe("card agents active");
-  press("j");
+  selectPane();
+  press("enter", "j");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
   expect(second.getAttribute("aria-current")).toBe("true");
   press("c");
@@ -234,7 +194,7 @@ test("enter, j, c sends CancelAgent for the second agent, and a refusal shows it
     "agent-2 isn't running",
   );
   press("Escape");
-  expect(pane().className).toBe("card agents selected");
+  expect(findHighlighted()).toEqual([]);
 });
 
 test("a row's cancel button sends CancelAgent as c does, and clicking a row highlights it", () => {
@@ -244,39 +204,53 @@ test("a row's cancel button sends CancelAgent as c does, and clicking a row high
   expect(cancel.getAttribute("title")).toBe("Cancel (c)");
   fireEvent.click(cancel);
   expect(sent(socket)).toEqual([{ type: "cancel_agent", agent_id: "agent-1" }]);
-  expect(pane().className).toBe("card agents");
+  expect(findHighlighted()).toEqual([]);
 
   fireEvent.click(within(pane()).getByText("agent-2"));
-  expect(pane().className).toBe("card agents active");
   const second = within(pane()).getAllByRole("listitem")[1] as HTMLElement;
   expect(second.getAttribute("aria-current")).toBe("true");
 });
 
-test("clicking the pane outside its rows selects it, and ctrl+b leaves it", () => {
+test("clicking the pane outside its rows selects it, so enter activates it on its first row", () => {
   viewing();
 
-  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
-  expect(pane().className).toBe("card agents selected");
-  hideOrShowSidebar();
-  expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
-  expect(document.querySelector(".conversation.selected")).not.toBeNull();
+  selectPane();
+  press("enter");
+
+  expect(findHighlighted()).toEqual(["agent-1"]);
 });
 
-test("clicking the task list leaves the active pane, so j, j reselects it inactive", () => {
+test("clicking the task list leaves the active pane, so a click comes back to it inactive", () => {
   viewing();
 
-  press("l", "j", "j", "enter");
+  selectPane();
+  press("enter");
   fireEvent.click(screen.getByRole("heading", { name: "Work" }));
-  press("j", "j");
-  expect(pane().className).toBe("card agents selected");
+  selectPane();
+
+  expect(findHighlighted()).toEqual([]);
 });
 
 test("hiding the sidebar leaves the active pane, so it comes back inactive", () => {
   viewing();
 
-  press("l", "j", "j", "enter");
+  selectPane();
+  press("enter");
   hideOrShowSidebar();
   hideOrShowSidebar();
-  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
-  expect(pane().className).toBe("card agents selected");
+  selectPane();
+
+  expect(findHighlighted()).toEqual([]);
+});
+
+test("hiding the sidebar leaves the selected pane, so enter doesn't activate it once shown", () => {
+  viewing();
+
+  selectPane();
+  hideOrShowSidebar();
+  expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+  hideOrShowSidebar();
+  press("enter");
+
+  expect(findHighlighted()).toEqual([]);
 });

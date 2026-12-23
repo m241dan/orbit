@@ -57,14 +57,10 @@ export interface InspectorActions {
 export const Inspector = memo(function Inspector({
   shown,
   shows,
-  selected,
-  active,
   actions,
 }: {
   readonly shown: InspectorShown;
   readonly shows: string | null;
-  readonly selected: boolean;
-  readonly active: boolean;
   readonly actions: InspectorActions;
 }) {
   const { onPane, onSelect } = actions;
@@ -80,10 +76,9 @@ export const Inspector = memo(function Inspector({
   useLayoutEffect(() => {
     (body.current as HTMLDivElement).scrollTop = 0;
   }, [shows]);
-  const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the pane's keys are bound on the page.
-    <section className={`panel inspector${outline}`} aria-label={shown.label} onClick={onSelect}>
+    <section className="panel inspector" aria-label={shown.label} onClick={onSelect}>
       <InspectorHead head={shown.head} actions={actions} />
       <div className="panel-body inspector-body" ref={attached}>
         <MakerLine shown={shown} />

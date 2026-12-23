@@ -8,8 +8,8 @@ declare global {
   }
 }
 
-test("l selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", {
-  tag: ["@key:enter", "@key:l", "@key:j", "@key:f", "@key:esc", "@key:ctrl+b"],
+test("a click selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", {
+  tag: ["@key:enter", "@key:j", "@key:f", "@key:esc", "@key:ctrl+b"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
@@ -32,7 +32,7 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
   await expect(rows.nth(0)).toContainText("7 Add a flag");
   await expect(rows.nth(2)).toContainText("↳ Unit tests failed");
 
-  await page.keyboard.press("l");
+  await list.getByRole("heading", { name: "Work" }).click();
   await page.keyboard.press("Enter");
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("j");
@@ -62,7 +62,7 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
 });
 
 test("L narrows the active task list to each lane in turn, then shows every task again", {
-  tag: ["@key:enter", "@key:l", "@key:L"],
+  tag: ["@key:enter", "@key:L"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
@@ -73,10 +73,11 @@ test("L narrows the active task list to each lane in turn, then shows every task
       { id: "9", status: "pending", task: { prompt: "Fix the parser" } },
     ],
   });
-  const rows = page.getByRole("region", { name: /^Task list/ }).getByRole("listitem");
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(3);
 
-  await page.keyboard.press("l");
+  await list.getByRole("heading", { name: "Work" }).click();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Shift+L");
   await expect(rows).toHaveCount(1);

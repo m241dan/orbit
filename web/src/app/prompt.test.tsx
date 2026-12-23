@@ -128,15 +128,12 @@ function showTab(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-function selected(): string[] {
-  const windows: [string, Element | null][] = [
-    ["conversation", screen.getByRole("region", { name: /^Conversation/ })],
-    ["detail", screen.queryByRole("region", { name: /^Detail/ })],
-    ["prompt", box().closest(".composer")],
-    ["steps", screen.queryByRole("region", { name: "Verification steps" })],
-    ["tasks", screen.queryByRole("region", { name: /^Task list/ })],
-  ];
-  return windows.flatMap(([name, window]) => (window?.matches(".selected") ? [name] : []));
+function canSendFromPage(socket: Socket): boolean {
+  act(() => {
+    fireEvent.change(box(), { target: { value: "from the page" } });
+  });
+  press("Enter");
+  return messages(socket).some(([, text]) => text === "from the page");
 }
 
 test("enter on the planner's tab sends the prompt to the planner", () => {
@@ -567,8 +564,8 @@ test("the title says read-only while another orbit owns the repository", () => {
   expect(title()).toBe("Prompt · planner · read-only");
 });
 
-test("i focuses the prompt and esc stops typing", () => {
-  viewing();
+test("i focuses the prompt and esc stops typing, leaving it selected", () => {
+  const socket = viewing();
 
   press("i");
   const focused = document.activeElement === box();
@@ -576,37 +573,23 @@ test("i focuses the prompt and esc stops typing", () => {
 
   expect(focused).toBe(true);
   expect(document.activeElement).toBe(document.body);
-  expect(selected()).toEqual(["prompt"]);
+  expect(canSendFromPage(socket)).toBe(true);
 });
 
 test("focusing the box selects the prompt", () => {
-  viewing();
+  const socket = viewing();
 
   act(() => {
     fireEvent.focus(box());
   });
 
-  expect(selected()).toEqual(["prompt"]);
+  expect(canSendFromPage(socket)).toBe(true);
 });
 
-test("j from the conversation selects the prompt, and k goes back", () => {
-  viewing();
+test("with the conversation selected, enter on the page doesn't send the prompt", () => {
+  const socket = viewing();
 
-  press("j");
-  const below = selected();
-  press("k");
-
-  expect([below, selected()]).toEqual([["prompt"], ["conversation"]]);
-});
-
-test("from the prompt h reaches no window, and l the verification steps", () => {
-  viewing();
-  press("j");
-
-  press("h");
-  expect(selected()).toEqual(["prompt"]);
-  press("l");
-  expect(selected()).toEqual(["steps"]);
+  expect(canSendFromPage(socket)).toBe(false);
 });
 
 const call = {
@@ -618,44 +601,13 @@ const call = {
   arguments: { command: "ls" },
 };
 
-test("with the detail pane open, j and k move through the pane", () => {
-  viewing({}, {}, call);
-  press("Enter");
-  press("Enter");
-  press("Tab");
-  press("Escape");
-
-  press("j");
-  const fromPane = selected();
-  press("k");
-  const fromPrompt = selected();
-  press("j");
-
-  expect([fromPane, fromPrompt, selected()]).toEqual([["prompt"], ["conversation"], ["detail"]]);
-});
-
-test("with the detail pane open, l from the pane or the prompt skips the sidebar it covers", () => {
-  viewing({}, {}, call);
-  press("Enter");
-  press("Enter");
-  press("Tab");
-  press("Escape");
-
-  press("l");
-  expect(selected()).toEqual(["detail"]);
-  expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
-  press("j");
-  press("l");
-  expect(selected()).toEqual(["prompt"]);
-});
-
 test("the pane's keys go with the prompt selected", () => {
   viewing({}, {}, call);
   press("Enter");
   press("Enter");
   press("Tab");
   press("Escape");
-  press("j");
+  press("i");
 
   press("Escape", {}, box());
 
@@ -664,11 +616,12 @@ test("the pane's keys go with the prompt selected", () => {
 
 test("a new Snapshot keeps the prompt selected", () => {
   const socket = viewing();
-  press("j");
+  press("i");
+  press("Escape", {}, box());
 
   snapshot(socket);
 
-  expect(selected()).toEqual(["prompt"]);
+  expect(canSendFromPage(socket)).toBe(true);
 });
 
 function findSheet(): HTMLElement | null {

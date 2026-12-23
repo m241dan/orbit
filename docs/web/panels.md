@@ -41,12 +41,11 @@ bar's amber pill names them (see
 [Merge holds](#merge-holds)). Each card
 follows the session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the
 sidebar.
-The verification steps are a window, between the task list and the agents pane:
-`h`/`j`/`k`/`l` reach them and a click selects them, turning their head the accent colour, though
-they have no keys of their own (see [Moving between windows](keys.md#moving-between-windows)). The
-other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them.
-A tab that doesn't show a window leaves it out of the moves, and switching to such a tab while
-it's selected selects the conversation (`listPanelWindows`). The rules are
+The verification steps are a window, between the task list and the agents pane: a click selects
+them, though they have no keys of their own (see
+[The window selected](keys.md#the-window-selected)). The other panels aren't windows: a click
+doesn't select them. Switching to a tab that doesn't show the window selected selects the
+conversation (`listPanelWindows`). The rules are
 `web/src/view/panels.ts`, and the panels
 `web/src/ui/Panels.tsx`.
 

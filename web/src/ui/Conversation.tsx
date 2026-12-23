@@ -36,6 +36,23 @@ export interface ConversationActions {
   readonly onTop?: () => void;
 }
 
+type ConversationProps = {
+  readonly name: string;
+  readonly readOnly?: boolean;
+  readonly entries: readonly Entry[];
+  readonly tasks?: readonly TaskState[];
+  readonly tabs?: readonly Tab[];
+  readonly active?: string | null;
+  readonly thinking?: Thinking;
+  readonly browsing?: Browsing;
+  readonly note?: string | null;
+  readonly working?: Working;
+  readonly roles?: Readonly<Record<string, string>>;
+  readonly clock?: Clock;
+  readonly corner?: string;
+  readonly decision?: Decision | null;
+} & ConversationActions;
+
 /**
  * Rendered again only when its props change, so typing in the prompt doesn't lay out its timeline
  * again.
@@ -45,7 +62,6 @@ export const Conversation = memo(ConversationWindow);
 function ConversationWindow({
   name,
   readOnly = false,
-  selected = false,
   entries,
   tasks = [],
   tabs = [],
@@ -59,23 +75,7 @@ function ConversationWindow({
   corner = "",
   decision = null,
   ...actions
-}: {
-  readonly name: string;
-  readonly readOnly?: boolean;
-  readonly selected?: boolean;
-  readonly entries: readonly Entry[];
-  readonly tasks?: readonly TaskState[];
-  readonly tabs?: readonly Tab[];
-  readonly active?: string | null;
-  readonly thinking?: Thinking;
-  readonly browsing?: Browsing;
-  readonly note?: string | null;
-  readonly working?: Working;
-  readonly roles?: Readonly<Record<string, string>>;
-  readonly clock?: Clock;
-  readonly corner?: string;
-  readonly decision?: Decision | null;
-} & ConversationActions) {
+}: ConversationProps) {
   const titleId = useId();
   const tab = findShownTab(tabs, active);
   const key = tab.key;
@@ -83,11 +83,7 @@ function ConversationWindow({
   const label = key === null ? null : tab.name;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
-    <section
-      className={selected ? "conversation selected" : "conversation"}
-      aria-labelledby={titleId}
-      onClick={onSelect}
-    >
+    <section className="conversation" aria-labelledby={titleId} onClick={onSelect}>
       <h2 id={titleId}>{conversationTitle(name, readOnly, label, thinking)}</h2>
       {tabs.length === 0 ? null : (
         <TabStrip tabs={tabs} active={key} held={countHeld(decision)} onTab={onTab} />

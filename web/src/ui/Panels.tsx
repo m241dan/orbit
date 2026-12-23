@@ -36,13 +36,11 @@ export function VerificationPanel({
   verification,
   run,
   clock,
-  selected,
   onSelect,
 }: {
   readonly verification: Verification;
   readonly run: string;
   readonly clock: Clock;
-  readonly selected: boolean;
   readonly onSelect: () => void;
 }) {
   useTicking(clock, verification.running !== null, TICK_MS);
@@ -54,7 +52,7 @@ export function VerificationPanel({
     <Panel
       title={VERIFICATION_HEAD}
       label={VERIFICATION_TITLE}
-      className={`verification${selected ? " selected" : ""}`}
+      className="verification"
       head={run === "" ? null : <span className="sub">{run}</span>}
       onClick={onSelect}
     >

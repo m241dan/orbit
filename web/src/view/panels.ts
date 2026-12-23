@@ -3,7 +3,6 @@ import { durationText } from "./rules";
 import { listTitles, listWaitingToMerge, type TitledTask } from "./tasks";
 import { TAB_HEADS, type TaskTab } from "./taskTabs";
 import { textLines } from "./transcript";
-import type { SidebarWindow } from "./windows";
 import { shortenCommit } from "./wording";
 
 export type StepStatus = NonNullable<StepState["status"]>;
@@ -55,14 +54,18 @@ export function listPanelCards(view: PanelView): readonly PanelCard[] {
   return VIEW_CARDS[view];
 }
 
-const SIDEBAR_WINDOWS: ReadonlySet<PanelCard> = new Set<SidebarWindow>([
-  "tasks",
-  "steps",
-  "agents",
-]);
+export type SidebarWindow = "tasks" | "steps" | "agents";
+
+export type Sidebar = "shown" | "hidden";
+
+const SIDEBAR_WINDOWS: ReadonlySet<string> = new Set<SidebarWindow>(["tasks", "steps", "agents"]);
+
+export function isSidebarWindow(window: string): window is SidebarWindow {
+  return SIDEBAR_WINDOWS.has(window);
+}
 
 export function listPanelWindows(view: PanelView): readonly SidebarWindow[] {
-  return VIEW_CARDS[view].filter((card): card is SidebarWindow => SIDEBAR_WINDOWS.has(card));
+  return VIEW_CARDS[view].filter(isSidebarWindow);
 }
 
 export const MERGE_HOLDS_TITLE = "Merge holds";

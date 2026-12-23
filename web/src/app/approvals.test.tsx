@@ -434,17 +434,17 @@ test("two held show one card with +1 more and a count of 2 on All, then the seco
   expect(findModal(APPROVAL_TITLE)).toBeNull();
 });
 
-test("while a call's card shows alone, h still moves between windows", () => {
-  const socket = viewing({}, seeInViewAt(1));
-  for (const key of ["i", "Escape", "l"]) {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key });
-  }
-  expect(document.querySelector(".composer.selected")).toBeNull();
+test("while a call's card shows alone, h leaves the selected pane selected", () => {
+  const agents = [{ agent_id: "agent-1", role: "coder", task_id: "7" }];
+  const socket = viewing({ agents }, seeInViewAt(1));
+  const pane = screen.getByRole("region", { name: "Agents" });
+  fireEvent.click(within(pane).getByRole("heading", { name: "Agents" }));
   receive(socket, holdCall(1));
 
   press("h");
+  press("Enter");
 
-  expect(document.querySelector(".composer.selected")).not.toBeNull();
+  expect(within(pane).getByRole("listitem").getAttribute("aria-current")).toBe("true");
   expect(listDecisions(socket)).toEqual([]);
 });
 

@@ -38,8 +38,8 @@ while it follows the latest output, scrolls to show the card as it arrives.
 
 While the card shows without the modal, its `a`, `h` (on a consultation only) and `d` decide it
 wherever the focus is, but not while typing, over the windows', lists' and conversation's keys that
-share them; every other key keeps working, so on a held call, which offers no `h`, `h` still moves
-between windows (see [The web app's keys](keys.md)).
+share them; every other key keeps working, so on a held call, which offers no `h`, `h` does
+nothing (see [The web app's keys](keys.md)).
 
 ## The modal as the fallback
 

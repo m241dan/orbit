@@ -7,8 +7,8 @@ const TASKS: TaskState[] = [
   { id: "12", status: "draft", task: { prompt: "Tidy the docs" } },
 ];
 
-test("a task added with the keyboard alone appears once sent, edits by a click, a accepts and x removes", {
-  tag: ["@key:enter", "@key:l", "@key:j", "@key:tab", "@key:down", "@key:k", "@key:a", "@key:x"],
+test("a task added with the keyboard from the clicked list appears once sent, edits by a click, a accepts and x removes", {
+  tag: ["@key:enter", "@key:j", "@key:tab", "@key:down", "@key:k", "@key:a", "@key:x"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
@@ -22,7 +22,7 @@ test("a task added with the keyboard alone appears once sent, edits by a click, 
   const newTask = list.getByRole("button", { name: "New task" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
 
-  await page.keyboard.press("l");
+  await list.getByRole("heading", { name: "Work" }).click();
   await page.keyboard.press("Enter");
   await page.keyboard.press("j");
   await page.keyboard.press("j");

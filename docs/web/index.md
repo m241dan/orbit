@@ -45,7 +45,7 @@
   banners.
 - [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
   what each is doing and has cost, kept current by the Snapshot and the agent events, reached with
-  `h`/`j`/`k`/`l`, and cancelling an agent's work with `c` or its row's button.
+  a click, and cancelling an agent's work with `c` or its row's button.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
   `alt+n` and `ctrl+f`, their buttons in the top bar, its `⋯` menu and the panel header, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
@@ -70,6 +70,6 @@
   workspaces they hide, starting one from a batch file, the batch view of one batch's
   repositories, stopping, resuming and deleting it with `s`, `S`, `r` and `x` or its buttons,
   opening a repository's batch session, and the toast every tab shows as a batch finishes.
-- [The web app's keys](keys.md): the keys bound, Flow's among them, moving between windows with `h`/`j`/`k`/`l`, the `?` sheet
+- [The web app's keys](keys.md): the keys bound, Flow's among them, the window selected by a click, the `?` sheet
   listing every key by group, how a key pressed is named and bound, the `alt` keys in place of
   those browsers keep, and the tests holding the table to the shortcut sheet and the browser journeys.

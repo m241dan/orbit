@@ -148,18 +148,6 @@ test("alt+v while typing in the prompt switches nothing", () => {
   expect(findFlow()).toBeNull();
 });
 
-test("l selects the task list from Flow, and h comes back to it", () => {
-  viewing();
-  press("v", true);
-  const flow = () => (findFlow() as HTMLElement).parentElement as HTMLElement;
-
-  expect(flow().className).toBe("flow-view selected");
-  press("l");
-  expect(flow().className).toBe("flow-view");
-  press("h");
-  expect(flow().className).toBe("flow-view selected");
-});
-
 test("in Flow, 3 picks Trace and 1 Orbital, Metro first, each tab naming its key", () => {
   viewing();
   press("v", true);

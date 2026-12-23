@@ -219,12 +219,12 @@ lines has a caret turned down. Like any entry of several lines, it collapses and
 
 ## Moving through it
 
-The conversation is a window the app can select, its focus shown on its marked entry rather than
-by a ring round the column, as the mockups show it; clicking it selects it. It starts selected, and its
-[detail pane](detail-pane.md) and the [prompt](prompt.md) are windows of their own, which
-`h`/`j`/`k`/`l` move between, with the sidebar's windows, the [task list](task-list.md), the
-[verification steps](panels.md#verification-steps) and the [agents pane](agents-pane.md), on
-their right, in the order [The web app's keys](keys.md#moving-between-windows) gives. Its keys work while it's selected and no picker is open, kept in
+The conversation is a window the app can select, its focus shown on its marked entry, as the
+mockups show it; clicking it selects it. It starts selected, and its
+[detail pane](detail-pane.md), the [prompt](prompt.md) and the sidebar's windows, the
+[task list](task-list.md), the [verification steps](panels.md#verification-steps) and the
+[agents pane](agents-pane.md), are windows of their own (see
+[The window selected](keys.md#the-window-selected)). Its keys work while it's selected and no picker is open, kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
 - `enter` activates it, marking the latest entry with the accent bar down its left side

@@ -64,8 +64,6 @@ export const TaskList = memo(function TaskList({
   note,
   marked,
   follows,
-  selected,
-  active,
   actions,
 }: {
   readonly tab: TaskTab;
@@ -76,8 +74,6 @@ export const TaskList = memo(function TaskList({
   readonly note: string | null;
   readonly marked: string | null;
   readonly follows: string | null;
-  readonly selected: boolean;
-  readonly active: boolean;
   readonly actions: TaskListActions;
 }) {
   const list = useRef<HTMLElement>(null);
@@ -93,10 +89,9 @@ export const TaskList = memo(function TaskList({
   useScrollIntent(body, intent, actions.onHold);
   useHeldByScroll(body, followed, intent, actions.onHold);
   const clicked = (event: { readonly target: EventTarget }) => tellClick(event.target, actions);
-  const outline = active ? " active" : selected ? " selected" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's keys are bound on the page.
-    <section className={`card task-list${outline}`} aria-label={title} onClick={clicked}>
+    <section className="card task-list" onClick={clicked} aria-label={title}>
       <TaskListHead head={TAB_HEADS[tab]} sub={sub} />
       <TaskListBody
         tab={tab}

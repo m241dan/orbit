@@ -383,13 +383,14 @@ test("tab selects the pane, where j and k scroll it and esc leaves it open", () 
   openOnLatest();
 
   press("Tab");
-  expect(shownPane().className).toBe("panel inspector active");
   press("j");
   press("j");
   press("k");
   expect(paneBody().scrollTop).toBe(16);
   press("Escape");
-  expect(shownPane().className).toBe("panel inspector selected");
+  press("j");
+  expect(pane()).not.toBeNull();
+  expect(paneBody().scrollTop).toBe(16);
 });
 
 test("on the pane left, enter activates it again, and esc closes it", () => {
@@ -399,26 +400,40 @@ test("on the pane left, enter activates it again, and esc closes it", () => {
   press("Escape");
 
   press("Enter");
-  expect(shownPane().className).toBe("panel inspector active");
+  press("j");
+  expect(paneBody().scrollTop).toBe(16);
   press("Escape");
   press("Escape");
   expect(pane()).toBeNull();
-  expect(screen.getByRole("region", { name: /^Conversation/ }).className).toContain("selected");
 });
 
-test("k from the pane goes back to the conversation, and j selects the pane again", () => {
+test("k on the pane left doesn't go back to the conversation", () => {
   viewing([calling("Bash", { command: "ls" }), output("a")]);
   openOnLatest();
   press("Tab");
   press("Escape");
 
   press("k");
-  expect(shownPane().className).toBe("panel inspector");
+  press("Enter");
   press("j");
-  expect(shownPane().className).toBe("panel inspector selected");
+
+  expect(paneBody().scrollTop).toBe(16);
 });
 
-test("l from the pane or the conversation skips the task list the pane covers, whose keys don't act", () => {
+test("j from the conversation selected beside the open pane doesn't select the pane", () => {
+  viewing([calling("Bash", { command: "ls" }), output("a")]);
+  openOnLatest();
+  press("Tab");
+  press("Escape");
+  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+
+  press("j");
+  press("J");
+
+  expect(paneBody().scrollTop).toBe(16);
+});
+
+test("l, x and a on the pane left act on neither the pane nor the task list it covers", () => {
   const { socket } = viewing([calling("Bash", { command: "ls" }), output("a")]);
   receive(socket, {
     type: "tasks_changed",
@@ -432,18 +447,12 @@ test("l from the pane or the conversation skips the task list the pane covers, w
   for (const key of ["l", "x", "a"]) {
     press(key);
   }
-  expect(shownPane().className).toBe("panel inspector selected");
-  for (const key of ["k", "l", "x", "a"]) {
-    press(key);
-  }
 
-  expect(screen.getByRole("region", { name: /^Conversation/ }).className).toContain("selected");
   expect(socket().commands()).toHaveLength(sent);
   expect(screen.queryByRole("region", { name: /^Task list/ })).toBeNull();
-  press("Escape");
-  press("Escape");
-  expect(pane()).toBeNull();
-  expect(screen.getByRole("region", { name: /^Task list/ }).className).not.toContain("selected");
+  press("Enter");
+  press("j");
+  expect(paneBody().scrollTop).toBe(16);
 });
 
 test("esc from the conversation closes the pane; again, leaves", () => {
@@ -495,7 +504,9 @@ test("a click on a call opens the pane, a click on the pane selects it, and its 
     "true",
   );
   fireEvent.click(paneBody());
-  expect(shownPane().className).toBe("panel inspector selected");
+  press("Enter");
+  press("j");
+  expect(paneBody().scrollTop).toBe(16);
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
   expect(pane()).toBeNull();
 });

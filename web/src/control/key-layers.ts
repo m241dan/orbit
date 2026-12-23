@@ -13,7 +13,6 @@ import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { findShownSessions } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
-import { bindWindowKeys } from "./window-keys";
 
 interface StateKeys {
   keys(state: AppState): readonly Binding[];
@@ -73,9 +72,7 @@ function listPageLayers(
     ...(findHeld(state) === null ? [] : [controllers.approvals.keys(state)]),
     ...(viewing ? listViewingLayers(state, controllers) : []),
     ...(tabs ? [bindTabKeys(dispatch, active)] : []),
-    ...(viewing && active === null
-      ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)]
-      : []),
+    ...(viewing && active === null ? [controllers.spending.keys(state)] : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),

@@ -63,7 +63,6 @@ export function Prompt({
   files,
   attachRefusal,
   note,
-  selected,
   seat,
   settings,
   menu,
@@ -79,7 +78,6 @@ export function Prompt({
   readonly files: readonly PromptFile[];
   readonly attachRefusal: string | null;
   readonly note: string | null;
-  readonly selected: boolean;
   readonly seat: Seat;
   readonly settings: readonly LinePart[] | null;
   readonly menu: OpenMenu | null;
@@ -110,7 +108,7 @@ export function Prompt({
       onDrop={onDrop}
     >
       {banners}
-      <div className={`composer${selected ? " selected" : ""}`}>
+      <div className="composer">
         <FileChips files={files} onRemove={actions.onRemove} />
         <textarea
           id={boxId}

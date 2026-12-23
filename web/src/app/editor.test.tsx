@@ -151,7 +151,7 @@ function field(label: string): HTMLInputElement {
 
 /** `esc` first leaves an active list, as a click on the active list edits the row. */
 function highlight(id: string): void {
-  if (taskList().classList.contains("active")) {
+  if (taskList().querySelector('[aria-current="true"]') !== null) {
     press("Escape");
   }
   act(() => {

@@ -392,11 +392,6 @@ aside.panel > .panel-head {
   flex: 1;
 }
 
-.inspector.selected > .panel-head,
-.inspector.active > .panel-head {
-  color: var(--accent);
-}
-
 .inspector-body {
   flex: 1;
   min-height: 0;
@@ -446,11 +441,6 @@ aside.panel > .panel-head {
 
 .composer-wrap {
   flex: none;
-}
-
-.composer.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .composer textarea {

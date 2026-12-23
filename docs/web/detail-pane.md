@@ -89,19 +89,15 @@ marks, so it follows the mark as `j`/`k` move it, showing a dim `No details for 
 entries, and starts at the top for each call it shows, keeping its place as the same call updates. Its
 head, diff and rows are built again only when its call changes (`OpenInspector` in
 `web/src/app/App.tsx` memoises them on the call, and `Inspector` is a `React.memo`), so events
-elsewhere while it's open don't rebuild a large edit's diff. Selected or active, its head turns the
-accent colour, as it has no rows to show focus on.
+elsewhere while it's open don't rebuild a large edit's diff.
 
 - From the conversation, `J`/`K` scroll the open pane a line at a time, and `tab` selects and
-  activates it, in place of showing the next tab; `j` selects it while the conversation isn't
-  active.
+  activates it, in place of showing the next tab.
 - On the active pane, `j`/`k` scroll it, and `esc` leaves it, still selected and open, still
   following the conversation's mark.
-- On the pane selected but not active, `enter` activates it again, `k` goes back to the
-  conversation, `j` selects the [prompt](prompt.md), and `esc` closes it. `l` does nothing: the
-  pane covers the [task list](task-list.md) and the rest of the sidebar, so `h`/`j`/`k`/`l` skip
-  their windows while it's open, as they do while `ctrl+b` hides the sidebar. A click on the pane
-  selects it.
+- On the pane selected but not active, `enter` activates it again and `esc` closes it. The pane
+  covers the [task list](task-list.md) and the rest of the sidebar while it's open. A click on the
+  pane selects it, and a click on the conversation goes back to it.
 - `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
   with nothing active lets go of its mark, which closes the pane too.
 - Switching tabs closes it, and so does a new Snapshot. Whenever it closes while it's selected,

@@ -375,25 +375,6 @@ test("the tab picked survives a new Snapshot", () => {
   expect(listRegions()).toEqual(["Verification steps", "Merge holds"]);
 });
 
-test("on Checks, l from the conversation selects the verification steps", () => {
-  viewing();
-  pickView("Checks");
-
-  fireEvent.keyDown(document.body, { key: "l" });
-
-  expect(panel("Verification steps").classList).toContain("selected");
-});
-
-test("on Reviews, j from the task list skips to the prompt", () => {
-  viewing();
-  pickView("Reviews");
-
-  fireEvent.keyDown(document.body, { key: "l" });
-  fireEvent.keyDown(document.body, { key: "j" });
-
-  expect(document.querySelector(".composer.selected")).not.toBeNull();
-});
-
 const REVIEWS = [
   {
     id: "1",
@@ -476,7 +457,7 @@ test("on Reviews, a click on a group's disclosure shows its rows, and another on
 test("on Reviews, j from the last row of the first group highlights the first of the second", () => {
   viewing({ tasks: REVIEWS.map((review) => ({ ...review, status: "pending" })) });
   pickView("Reviews");
-  fireEvent.keyDown(document.body, { key: "l" });
+  fireEvent.click(panel("Task list"));
   fireEvent.keyDown(document.body, { key: "Enter" });
   const highlighted = () =>
     document.querySelector('[aria-current="true"]')?.getAttribute("data-task");
@@ -486,4 +467,21 @@ test("on Reviews, j from the last row of the first group highlights the first of
   fireEvent.keyDown(document.body, { key: "j" });
 
   expect(highlighted()).toBe("2");
+});
+
+test("a click on the verification steps selects them, taking enter from the task list", () => {
+  viewing({ tasks: [{ id: "7", status: "running", task: { prompt: "Fix the parser" } }] });
+  const list = screen.getByRole("region", { name: /^Task list/ });
+  const highlighted = () =>
+    within(list)
+      .queryAllByRole("listitem")
+      .filter((row) => row.getAttribute("aria-current") === "true");
+
+  fireEvent.click(within(list).getByRole("heading", { name: "Work" }));
+  fireEvent.click(
+    within(panel("Verification steps")).getByRole("heading", { name: "Verification" }),
+  );
+  fireEvent.keyDown(document.body, { key: "Enter" });
+
+  expect(highlighted()).toEqual([]);
 });

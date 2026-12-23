@@ -4,7 +4,6 @@ import { NOWHERE } from "../state/place";
 import { openTaskEditor } from "../state/taskEditor";
 import type { Binding } from "./bindings";
 import { type KeyControllers, listKeyLayers } from "./key-layers";
-import { bindWindowKeys } from "./window-keys";
 
 const URL = "wss://cp/";
 
@@ -73,7 +72,6 @@ test("with no picker open, the detail pane's keys come first and the app's last"
     ["flow"],
     TABS,
     ["spending"],
-    bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
     ["run"],
     ["triggers"],
     ["settings"],
@@ -81,6 +79,22 @@ test("with no picker open, the detail pane's keys come first and the app's last"
     ["navRail"],
     APP,
   ]);
+});
+
+function pageKeysIn(state: AppState): string[] {
+  return keysIn(state).flat();
+}
+
+test.each<[string, AppState]>([
+  ["the conversation selected", { ...VIEWING, selected: "conversation" }],
+  [
+    "the conversation selected beside the open detail pane",
+    { ...VIEWING, selected: "conversation", detail: { kind: "open", focus: "left", note: null } },
+  ],
+  ["Flow selected", { ...VIEWING, selected: "flow", flow: { ...VIEWING.flow, view: "flow" } }],
+  ["the task list selected", { ...VIEWING, selected: "tasks" }],
+])("with %s, the page binds none of h, j, k and l to move between panes", (_, state) => {
+  expect(pageKeysIn(state).filter((key) => ["h", "j", "k", "l"].includes(key))).toEqual([]);
 });
 
 const ACTIVE_TASKS: AppState = {
@@ -104,7 +118,7 @@ test.each<[string, AppState, string[]]>([
   ],
   ["the conversation", ACTIVE_CONVERSATION, ["alt+t", "t"]],
 ])(
-  "with %s active, only alt+t of the tabs' keys, t in the conversation, is bound, and neither u nor h/j/k/l",
+  "with %s active, only alt+t of the tabs' keys, t in the conversation, is bound, and not u",
   (_, state, tabs) => {
     expect(keysIn(state)).toEqual([
       ["detail"],
@@ -142,7 +156,6 @@ test("showing Flow, its keys come first, then the sidebar's, and the conversatio
     ["tasks"],
     ["agents"],
     ["spending"],
-    bindWindowKeys(state, () => {}).map(({ key }) => key),
     ["run"],
     ["triggers"],
     ["settings"],
@@ -193,7 +206,6 @@ test.each<[string, AppState, string[][]]>([
       ["prompt"],
       ["flow"],
       ["spending"],
-      bindWindowKeys({ ...VIEWING, serverVersion: null }, () => {}).map(({ key }) => key),
       ["run"],
       ["triggers"],
       ["settings"],

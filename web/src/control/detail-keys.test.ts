@@ -91,3 +91,19 @@ test("the keys the inspector's Copy and close buttons name are the ones the pane
     ]),
   );
 });
+
+test("from the conversation, j doesn't select the open pane", () => {
+  const { control } = scrolling();
+
+  expect(control.keys(openPane("conversation", false)).map(({ key }) => key)).not.toContain("j");
+});
+
+test("from the selected pane, k doesn't select the conversation", () => {
+  const { control } = scrolling();
+
+  expect(control.keys(openPane("detail", false)).map(({ key }) => key)).toEqual([
+    "y",
+    "enter",
+    "esc",
+  ]);
+});

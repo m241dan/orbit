@@ -83,7 +83,14 @@ import {
   reopenPaging,
 } from "../view/history";
 import { keptHighlight } from "../view/keptHighlight";
-import { findViewTab, listPanelWindows, type PanelView } from "../view/panels";
+import {
+  findViewTab,
+  isSidebarWindow,
+  listPanelWindows,
+  type PanelView,
+  type Sidebar,
+  type SidebarWindow,
+} from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
   type ActivationOffer,
@@ -132,13 +139,6 @@ import type { ToolCall } from "../view/toolCalls";
 import { findHoldingGroup, groupToolCalls, orderAsDrawn, type ToolGroup } from "../view/toolGroups";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
-import {
-  type CentreView,
-  isSidebarWindow,
-  type Sidebar,
-  type SidebarWindow,
-  type WindowName,
-} from "../view/windows";
 import {
   type Added,
   activeSession,
@@ -213,6 +213,7 @@ import {
   writeField,
 } from "./explorer";
 import {
+  type CentreView,
   type Flow,
   type FlowWindow,
   type FoldShow,
@@ -413,7 +414,9 @@ export type Asking = "nothing" | "lost" | "stopped";
 
 export type Page = "live" | "disconnected";
 
-export type { Sidebar, WindowName } from "../view/windows";
+export type { Sidebar } from "../view/panels";
+
+export type WindowName = "conversation" | "detail" | "prompt" | "flow" | SidebarWindow;
 
 export type DetailPane =
   | { readonly kind: "closed" }

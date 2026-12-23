@@ -102,6 +102,10 @@ function taskList(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Task list/ });
 }
 
+function selectTaskList(): void {
+  fireEvent.click(within(taskList() as HTMLElement).getAllByRole("heading")[0] as HTMLElement);
+}
+
 function rows(): HTMLElement[] {
   return within(taskList() as HTMLElement).getAllByRole("listitem");
 }
@@ -246,7 +250,7 @@ test("the task list is headed Work, noting the task it follows, then that it's h
   expect(findHead()).toEqual(["Work", "following #12"]);
   expect(title()).toBe("Task list");
 
-  press("l");
+  selectTaskList();
   press("Enter");
   press("Escape");
 
@@ -278,7 +282,7 @@ test("following brings the running task into view, with the row above it", () =>
 test("enter, j and esc hold the list; a new running task doesn't move it; esc again follows", () => {
   const socket = viewing([...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")]);
   const list = laidOut();
-  press("l");
+  selectTaskList();
   press("Enter");
   expect(highlighted()).toBe("12");
   press("j");
@@ -303,7 +307,7 @@ const SAID = { type: "assistant_message", agent_id: "agent-3", turn_id: "t1", te
 test("j and k on the active list scroll the highlighted row into view", () => {
   viewing(MANY);
   const list = laidOut();
-  press("l");
+  selectTaskList();
   press("Enter");
 
   for (const _ of [1, 2, 3, 4]) {
@@ -321,7 +325,7 @@ test("j and k on the active list scroll the highlighted row into view", () => {
 test("a held, active list scrolled away from its highlight stays put as the tasks change", () => {
   const socket = viewing(MANY);
   const list = laidOut();
-  press("l");
+  selectTaskList();
   press("Enter");
   list.scrollTop = 200;
 
@@ -371,7 +375,7 @@ test("a transcript event that changes no task builds no rows and lays none out",
 test("y in the why modal copies the task's reason and details, a toast saying so", async () => {
   const written: string[] = [];
   viewing(TASKS, {}, { writeText: async (text) => void written.push(text) });
-  press("l");
+  selectTaskList();
   press("Enter");
   press("j");
   press("j");
@@ -388,7 +392,7 @@ test("y in the why modal copies the task's reason and details, a toast saying so
 
 test("f on a failed task opens a modal naming it, with its full reason; esc closes it", () => {
   viewing();
-  press("l");
+  selectTaskList();
   press("Enter");
   press("j");
   press("j");
@@ -416,7 +420,7 @@ test("an unverified task's why? highlights its row and opens why it failed; a do
     task("9", "Check it", "unverified", { reason: "Unit tests failed" }),
   ]);
   expect(within(row("7")).queryByRole("button", { name: "why?" })).toBeNull();
-  press("l");
+  selectTaskList();
   press("Enter");
 
   fireEvent.click(within(row("9")).getByRole("button", { name: "why?" }));
@@ -428,7 +432,7 @@ test("an unverified task's why? highlights its row and opens why it failed; a do
 
 test("L narrows the list to each lane its tasks run in, then shows them all again", () => {
   viewing();
-  press("l");
+  selectTaskList();
   press("Enter");
 
   press("L");
@@ -439,30 +443,17 @@ test("L narrows the list to each lane its tasks run in, then shows them all agai
   expect(rows()).toHaveLength(4);
 });
 
-test("ctrl+b hides the sidebar, and l from the conversation then skips it", () => {
-  viewing();
-  const conversation = () => screen.getByRole("region", { name: /^Conversation/ });
-
-  press("b", true);
-  expect(taskList()).toBeNull();
-  press("l");
-  expect(conversation().classList).toContain("selected");
-
-  press("b", true);
-  press("l");
-  expect(taskList()?.classList).toContain("selected");
-});
-
 test("a row clicked takes the highlight, holding the list, and a click elsewhere selects it", () => {
   viewing();
 
   fireEvent.click(within(row("7")).getByText("Add a flag"));
   expect(highlighted()).toBe("7");
-  expect(taskList()?.classList).toContain("active");
   expect(title()).toBe("Task list · held");
   fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+  expect(highlighted()).toBeNull();
   fireEvent.click(screen.getByRole("heading", { name: "Work" }));
-  expect(taskList()?.classList).toContain("selected");
+  press("Enter");
+  expect(highlighted()).toBe("12");
 });
 
 test("the title names the sets holding merges, and the waiting task says so", () => {
@@ -702,7 +693,7 @@ test("Reviews by click shows only the review row, which j and enter act on", () 
   fireEvent.click(findPanelTab("Reviews 1"));
   expect(within(taskList() as HTMLElement).queryAllByRole("listitem")).toEqual([]);
   expect(findHead()[0]).toBe("Reviews");
-  press("l");
+  selectTaskList();
   press("Enter");
   press("j");
   expect(rows().map((each) => each.dataset.task)).toEqual(["9"]);
@@ -874,7 +865,7 @@ test("j moves across the rows of every Reviews group in the order drawn, opening
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
   fireEvent.click(findPanelTab("Reviews 2"));
-  press("l");
+  selectTaskList();
   press("Enter");
   const first = highlighted();
 
@@ -895,7 +886,7 @@ test("a Reviews group clicked closed stays closed when the list is left and acti
     task("s1", "Super review", "pending", { origin: "super-review", queued_as: "review" }),
   ]);
   fireEvent.click(findPanelTab("Reviews 2"));
-  press("l");
+  selectTaskList();
   press("Enter");
   press("j");
   const card = within(taskList() as HTMLElement).getByRole("group", { name: "Review of #7" });
@@ -904,10 +895,9 @@ test("a Reviews group clicked closed stays closed when the list is left and acti
   expect(disclosure().getAttribute("aria-expanded")).toBe("false");
 
   fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
-  expect(taskList()?.classList).not.toContain("active");
+  expect(highlighted()).toBeNull();
   fireEvent.click(screen.getByRole("heading", { name: "Reviews" }));
   press("Enter");
-  expect(taskList()?.classList).toContain("active");
 
   expect(disclosure().getAttribute("aria-expanded")).toBe("false");
   press("j");
