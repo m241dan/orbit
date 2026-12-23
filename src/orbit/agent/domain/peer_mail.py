@@ -1,6 +1,3 @@
-"""A paired task's side of its pair: the brief its coder gets with the contract, the mail it
-sends the other side and reads, and the line telling it mail waits."""
-
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -25,20 +22,14 @@ from orbit.protocol import PeerMessageSent
 from orbit.wording import counted
 
 NO_MAIL = "No peer messages."
-"""What ``check_peer`` says when no message waits."""
 
 NO_TEXT = "send_to_peer needs a text to send."
-"""The refusal of a ``send_to_peer`` call with no text."""
 
 PAIR_GONE = "Your task's pair no longer works, so the message wasn't sent."
-"""The refusal of mail sent once the sender's pair stopped working."""
 
 
 @dataclass(frozen=True)
 class Pairing:
-    """The task ``task``'s place in the working pair ``pair``: its ``side``, and its pair's
-    contract at its latest version, ``contract``."""
-
     pair: TaskPair
     task: TaskRef
     side: PairSideName
@@ -46,8 +37,6 @@ class Pairing:
 
 
 def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pairing | None:
-    """``task``'s place in ``pair``, bound by ``contract``, while the pair works; none for no
-    pair or one that doesn't work."""
     if not is_working(pair):
         return None
     return Pairing(pair, task, name_side(pair, task), contract)
@@ -56,9 +45,6 @@ def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pa
 def find_first_fixed(
     task_id: str, find_fixed: Callable[[str], str | None], seen: frozenset[str] = frozenset()
 ) -> str:
-    """The task that task ``task_id``'s chain of fixes started from, as ``find_fixed`` gives
-    the task each one fixes: ``task_id`` itself if it fixes none. A chain that loops back
-    stops at the task it would revisit."""
     fixed = find_fixed(task_id)
     if fixed is None or fixed in seen:
         return task_id
@@ -66,8 +52,6 @@ def find_first_fixed(
 
 
 def word_pair_brief(contract: Contract, side: PairSideName) -> str:
-    """The section of a paired coder's brief on its pair: the ``contract``'s text and version,
-    where its files are, the peer tools, and how to use them, as the ``side`` it works on."""
     lands = "lands first" if side == "provider" else "lands after the provider's"
     return (
         f"This task is the {side} side of a pair with a task in another workspace; its work"
@@ -83,8 +67,6 @@ def word_pair_brief(contract: Contract, side: PairSideName) -> str:
 
 
 def read_peer_text(arguments: Mapping[str, Any]) -> str | ArgumentsRefused:
-    """The text a ``send_to_peer`` call's ``arguments`` send; or its refusal, when it's
-    blank."""
     text = read_text(arguments, "text")
     return text if text.strip() else ArgumentsRefused(NO_TEXT)
 
@@ -92,10 +74,6 @@ def read_peer_text(arguments: Mapping[str, Any]) -> str | ArgumentsRefused:
 def write_mail(
     pairing: Pairing, pair: TaskPair | None, text: str, message_id: str, sent_at: datetime
 ) -> tuple[PeerMessage, TaskPair] | ArgumentsRefused:
-    """The mail ``message_id`` saying ``text``, cut as :func:`cut_message` cuts it, from
-    ``pairing``'s task to the other side of ``pair``, its pair as just loaded, at ``sent_at``,
-    and the pair counting it; or :data:`PAIR_GONE` when there's no pair or it no longer
-    works."""
     if not is_working(pair):
         return ArgumentsRefused(PAIR_GONE)
     other = find_other_side(pair, pairing.task)
@@ -106,7 +84,6 @@ def write_mail(
 
 
 def describe_message(message: PeerMessage) -> PeerMessageSent:
-    """The event telling both of its pair's workspaces of ``message``."""
     return PeerMessageSent(
         id=message.id,
         pair_id=message.pair_id,
@@ -120,8 +97,6 @@ def describe_message(message: PeerMessage) -> PeerMessageSent:
 
 
 def word_sent(message: PeerMessage, text: str) -> str:
-    """The reply to the ``send_to_peer`` call that sent ``text`` as ``message``, saying if it
-    was cut."""
     cut = (
         f" It was over {PEER_MESSAGE_BYTES // 1024} KB, so only its start was kept."
         if message.text != text
@@ -131,26 +106,20 @@ def word_sent(message: PeerMessage, text: str) -> str:
 
 
 def word_mail(messages: Sequence[PeerMessage], pair: TaskPair) -> str:
-    """The reply to ``check_peer``: each of ``messages``, of ``pair``, oldest first, with when
-    and from which side it was sent; :data:`NO_MAIL` for none."""
     if not messages:
         return NO_MAIL
     return "\n\n".join(_word_message(message, pair) for message in messages)
 
 
 def _word_message(message: PeerMessage, pair: TaskPair) -> str:
-    """``message``, of ``pair``, headed with when and from which side it was sent."""
     side = name_side(pair, message.from_task)
     when = message.sent_at.strftime("%Y-%m-%d %H:%M:%S %Z").rstrip()
     return f"From the {side} side, at {when}:\n{message.text}"
 
 
 def word_mail_waiting(count: int) -> str:
-    """The line telling a paired agent ``count`` peer messages wait for its task."""
     return f"{counted(count, 'peer message')} waiting: call check_peer."
 
 
 def add_mail_waiting(text: str, count: int) -> str:
-    """``text``, a tool's reply, ending with :func:`word_mail_waiting` when ``count`` peer
-    messages wait; as it is when none do."""
     return text if count == 0 else f"{text}\n\n{word_mail_waiting(count)}"
