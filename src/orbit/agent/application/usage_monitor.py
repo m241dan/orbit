@@ -1,6 +1,3 @@
-"""The usage monitor: fetches the subscription's usage limits in the background on a schedule,
-and again when an agent's turn ends if a refresh is due, publishing each outcome."""
-
 import asyncio
 import time
 from collections.abc import Callable
@@ -26,13 +23,9 @@ Clock = Callable[[], float]
 """Seconds on a clock that only goes forward."""
 
 Now = Callable[[], datetime]
-"""The time now."""
 
 
 class UsageMonitor:
-    """Fetches usage from ``source`` until closed, publishing every outcome, the last limits
-    kept, with ``publish``. ``clock`` times the fetches and ``now`` dates retries."""
-
     def __init__(
         self,
         source: UsageSource,
@@ -54,15 +47,12 @@ class UsageMonitor:
 
     @property
     def latest(self) -> UsageChanged | None:
-        """What the last fetch published; none before the first."""
         return self._latest
 
     def start(self) -> None:
         self._background.start(self._run())
 
     def nudge(self) -> None:
-        """Fetch again now, if no fetch is in progress and a refresh is due: a minute after the
-        last fetch started, or once a rate limit's retry time has passed."""
         if self._fetching or self._last is None:
             return
         fetched_at, outcome = self._last
@@ -86,7 +76,6 @@ class UsageMonitor:
             await self._wait(next_delay(outcome))
 
     async def _fetch(self) -> UsageFetch:
-        """The source's outcome, a failure in it being one where usage is unavailable."""
         self._fetching = True
         fetched_at = self._clock()
         self._wake.clear()
@@ -101,6 +90,5 @@ class UsageMonitor:
         return outcome
 
     async def _wait(self, delay: timedelta) -> None:
-        """Wait ``delay``, or until nudged."""
         with suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), delay.total_seconds())

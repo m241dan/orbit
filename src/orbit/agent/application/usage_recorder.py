@@ -1,5 +1,3 @@
-"""Recording what each finished turn cost, in the background, so publishing never waits on it."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -13,16 +11,12 @@ from orbit.agent.domain.usage_totals import UsageRow, counted
 from orbit.protocol import Usage
 
 
-def _unheard() -> None:
-    """Tell no one a row was written."""
+def _ignore_recorded() -> None: ...
 
 
 class UsageRecorder:
-    """Records each finished turn's usage in ``ledger``, as a row timed by
-    ``clock``, writing in the background; a failure in the background is reported with
-    ``publish``. A row that can't be written halts the session through ``halt`` and is kept, with
-    those after it, to be written when the halt is retried; nothing is written while it's
-    halted. :attr:`recorded` is called after each row is written."""
+    """A row that can't be written halts the session and is kept, with those after it, to be
+    written when the halt is retried; nothing is written while it's halted."""
 
     write = FailedWrite.USAGE
 
@@ -33,11 +27,9 @@ class UsageRecorder:
         self._pending: list[UsageRow] = []
         self._writer = Background("usage", publish)
         self._writing = asyncio.Lock()
-        self.recorded: Callable[[], None] = _unheard
+        self.recorded: Callable[[], None] = _ignore_recorded
 
     def record(self, workspace_id: str, session_id: str, launch: LaunchPlan, usage: Usage) -> None:
-        """Record ``usage``, a finished turn's, in the session ``session_id`` of the workspace
-        ``workspace_id``, by the agent ``launch`` started, in its role and on its model."""
         model = launch.settings.model
         row = UsageRow(
             workspace_id, session_id, launch.agent.role, model, counted(usage), self._clock()
@@ -46,8 +38,6 @@ class UsageRecorder:
         self._writer.start(self._write_pending(self._ledger))
 
     async def _write_pending(self, ledger: UsageLedger) -> None:
-        """Write the rows not yet written, unless the session is halted, halting it if one
-        fails."""
         async with self._writing:
             await written(self._halt, self.write, lambda: self._write(ledger))
 
@@ -58,8 +48,6 @@ class UsageRecorder:
             return await self._write(self._ledger)
 
     async def _write(self, ledger: UsageLedger) -> StoreFailed | None:
-        """Write the rows not yet written, oldest first, until one fails, holding the lock to
-        write them; returns its error."""
         while self._pending:
             error = await outcome(ledger.record(self._pending[0]))
             if isinstance(error, StoreFailed):
