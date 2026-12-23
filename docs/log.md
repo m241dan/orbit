@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-23
+
+- smoke test
+- [Smoke test log line requirements](plans/00089-feature-smoke-test-log-line.md) records this smoke test.
+
 ## 2026-12-22
 
 - The docs describe this repository on its own terms, now that the terminal frontend lives in `orbit-tui` ([Architecture](development/architecture.md), [Code types](development/code-types.md), [The web app](web/index.md)). The docs of the TUI's own screens and code moved to that repository's `docs/tui/`: the batch view, the frontend's code, the agents pane, the conversation's tabs, the task editor, the task rows, the workspace picker, the explorer, the TUI's spans, and its session picker, usage panel, connecting, finding the server, storage halt and warnings; here, the area indexes point at the web app's docs for the same things. [Picking and switching sessions](sessions/session-picker.md) and [Fetching the usage limits](sessions/usage-panel.md) keep the backend's rules, and browsing the server's directories is in [the protocol's page](protocol/browsing.md) alone. The web app's docs no longer compare it with the TUI: each says what the app does, with the sections listing differences gone and their facts kept where they belong. Elsewhere a sentence about `orbit-tui chat` either names it as an outside client of the protocol or became one about any frontend, or about an orbit running its backend in-process; `ctrl+n` and `ctrl+t` read `alt+n` and `alt+t`, the web app's keys, and the README starts from `orbit serve` and `orbit web`. No `covers` entry names a file of `src/orbit/tui` any more, and `tests/test_docs_links.py` now fails on a `covers` entry, path or glob, that matches no file ([Developing orbit](development/setup.md)). Older entries of this log name those docs in plain text, each with a note of where it moved, in place of a link.

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from orbit.agent.application.ports import ContainerPlace, RunningProcess, Spawner, SpawnOptions
 from orbit.agent.external.processes import start_failure
+from orbit.execution.cancelling import stop
 from orbit.protocol import Event, TurnFinished
 
 # Tool results (e.g. whole files) arrive as single JSON lines; allow large ones.
@@ -162,7 +163,7 @@ async def followed(
             await stderr
             raise crash(status, tail.read())
     finally:
-        stderr.cancel()
+        await stop(stderr)
 
 
 def _pipes(
