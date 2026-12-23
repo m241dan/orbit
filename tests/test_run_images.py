@@ -1,6 +1,3 @@
-"""The image each role's run starts from, and the refusal of work before a repository's habitat
-is proven or in a plain directory."""
-
 from dataclasses import replace
 
 import pytest
@@ -36,13 +33,10 @@ from tests.agent_fakes import ROLES, find_no_refusal
 BOOTSTRAP = "sha256:bootstrap"
 DIGEST = "sha256:slice"
 NONE = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
-"""A habitat never built."""
 PROVEN = replace(NONE, state="proven", slice_digest=DIGEST)
 STALE = replace(PROVEN, state="stale")
 BROKEN = replace(PROVEN, state="broken", last_failure="Tests failed.")
-"""A habitat broken after it was proven."""
 BUILDER = Trigger(on="manual", role=(PLANNER, HABITAT_BUILDER), prompt="Write it.", manual=True)
-"""A trigger queuing only the exempt roles' tasks."""
 
 
 @pytest.mark.parametrize("role", [PLANNER, HABITAT_BUILDER])
@@ -86,7 +80,6 @@ def expect_refusal(
     workspace: WorkspaceKind,
     phase: DetectionPhase,
 ) -> WorkRefusal | None:
-    """The refusal the task's table says work of ``role`` gets with these inputs."""
     if workspace == "directory":
         return NOT_A_REPOSITORY
     if phase is DetectionPhase.NOT_STARTED or role in (PLANNER, HABITAT_BUILDER):
@@ -201,11 +194,9 @@ def test_each_role_starts_from_the_bootstrap_slice_or_the_slice_its_habitat_allo
 
 HABITAT = "sha256:habitat"
 BUILT = replace(PROVEN, habitat_digest=HABITAT)
-"""A habitat proven on its image and slice."""
 
 
 SUPERSEDED = "sha256:superseded"
-"""A slice a rebuild superseded that a run still starts its steps from."""
 
 
 @pytest.mark.parametrize(

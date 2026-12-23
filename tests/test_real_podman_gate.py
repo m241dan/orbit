@@ -1,6 +1,3 @@
-"""When the real-Podman tests run: only with all three of their variables set; and the
-user-namespace ones only with a fourth as well."""
-
 import os
 
 import pytest
@@ -20,10 +17,8 @@ ALL_SET = {
     "ORBIT_TEST_CONTAINER_HOST": "unix:///run/podman-test/podman.sock",
     "ORBIT_TEST_SCRATCH": "/scratch",
 }
-"""An environment giving every variable the real-Podman tests need."""
 
 VARIABLES = tuple(ALL_SET)
-"""The variables the real-Podman tests need."""
 
 
 def test_the_gate_is_on_when_all_three_variables_are_set() -> None:

@@ -1,6 +1,3 @@
-"""Who owns a repository: what its workspace lock says, and what a read-only orbit tells the
-user."""
-
 import pytest
 
 from orbit.agent.domain.ownership import (

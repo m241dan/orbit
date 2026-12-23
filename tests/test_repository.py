@@ -1,5 +1,3 @@
-"""Finding the repository a workspace is in, against real throwaway git repositories."""
-
 from pathlib import Path
 
 import pytest

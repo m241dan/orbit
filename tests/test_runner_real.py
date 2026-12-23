@@ -1,6 +1,3 @@
-"""The runner's server against a real test Podman, through its socket, running containers and
-building images; these run only when asked for, as ``tests/real_podman.py`` says."""
-
 import asyncio
 import base64
 import signal
@@ -103,18 +100,14 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
 
 
 TOOL = "#!/bin/sh\necho hello from the tools\n"
-"""The program the test's tools image holds at ``/opt/orbit-tools/bin/hello``."""
 
 WHO_AND_HOME = (
     'entry=$(getent passwd 1000); home=$(echo "$entry" | cut -d: -f6);'
     ' echo "$entry"; stat -c %u:%A "$home"'
 )
-"""A script printing uid 1000's passwd entry, and the owner and mode of that user's home."""
 
 
 def write_context(directory: Path, dockerfile: str, files: dict[str, str] | None = None) -> Path:
-    """``directory`` made a build context holding a Dockerfile ``dockerfile`` and ``files``,
-    each executable."""
     directory.mkdir()
     (directory / "Dockerfile").write_text(dockerfile)
     for name, text in (files or {}).items():
@@ -124,8 +117,7 @@ def write_context(directory: Path, dockerfile: str, files: dict[str, str] | None
 
 
 async def run_in(client: RunnerClient, spec: ContainerSpec, image: str, script: str) -> bytes:
-    """What ``script`` prints run by ``sh`` in a container of ``spec`` started from ``image``,
-    the container removed afterwards."""
+    """The container is removed afterwards."""
     container_id = (await client.start(replace(spec, image=image))).container_id
     try:
         async with client.spawn(container_id, ["sh", "-c", script], "/", {}) as process:
@@ -184,7 +176,6 @@ async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_10
 
 
 def strip_ids(image_ids: frozenset[str]) -> set[str]:
-    """``image_ids`` without the prefix an image id may carry."""
     return {image_id.removeprefix(IMAGE_ID_PREFIX) for image_id in image_ids}
 
 

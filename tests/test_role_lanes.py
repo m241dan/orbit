@@ -28,26 +28,18 @@ from orbit.wording import join_in_words
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
 LENSES = list(LENS_REVIEWERS)
-"""The per-commit lens reviewers' names, in order, as a lane's roles are listed."""
 SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
-"""The super review's lens reviewers' names, then the knowledge reviewer's, in order, as a
-lane's roles are listed."""
 BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer", *KNOWLEDGE_REVIEWERS]
-"""The review roles but the drift reviewer, in order, as a lane's roles are listed."""
 
 
 HELPER = Role(instructions="Help.", verify=False, lane=WORK_LANE, workspace="worktree")
-"""A project's own role working in the worktree, in the work lane beside the coder."""
 
 
 def with_helper(**fields: Any) -> dict[str, Role]:
-    """The built-in roles and :data:`HELPER`, named ``helper``, with the ``fields`` given
-    changed."""
     return {**BUILT_IN_ROLES, "helper": HELPER.model_copy(update=fields)}
 
 
 def with_roles(updates: dict[str, dict[str, Any]]) -> dict[str, Role]:
-    """The built-in roles, each named in ``updates`` with the fields it gives changed."""
     changed = {
         name: BUILT_IN_ROLES[name].model_copy(update=fields) for name, fields in updates.items()
     }
@@ -177,8 +169,6 @@ def test_without_an_enabled_merging_role_the_merging_lane_is_the_work_lane() -> 
 def with_review_roles(
     reviewer: dict[str, Any], lenses: dict[str, Any], supers: dict[str, Any]
 ) -> dict[str, Role]:
-    """The built-in roles, with the ``reviewer``'s fields, the per-commit ``lenses``' and the
-    super review's lenses', ``supers``, changed."""
     return with_roles(
         {
             "reviewer": reviewer,
@@ -205,7 +195,6 @@ def test_the_review_lane_is_the_reviewers_else_the_lenses_else_the_super_lenses(
 
 
 def consulting_roles(target: str, **coder: object) -> dict[str, Role]:
-    """The built-in roles, the planner consulting ``target`` and the coder updated by ``coder``."""
     planner = BUILT_IN_ROLES["planner"].model_copy(update={"consults": (target,)})
     updated = BUILT_IN_ROLES["coder"].model_copy(update=coder)
     return {**BUILT_IN_ROLES, "planner": planner, "coder": updated}

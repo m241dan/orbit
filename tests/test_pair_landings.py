@@ -1,13 +1,3 @@
-"""Paired tasks' landings across two workspaces one control plane serves: each side's verified
-work parks, held with reason ``pair-integration``, until both have parked; the integration
-check then runs in a pod of both sides' containers, starting the provider's service, waiting
-for it to be ready, and running the consumer's step; a pass lands the provider, then the
-consumer, its check run again if its base moved meanwhile; a failure gives both sides a fix and
-lands neither; an unpaired task lands while the pair is held; a landing refused while merges are
-held or the session is halted lands once they lift; and a consumer failing its recheck as it
-lands gets a fix, and lands alone once that parks it again, as does one whose work conflicts on
-the base the provider moved, its fix working on the conflict."""
-
 import asyncio
 from dataclasses import dataclass
 
@@ -68,10 +58,6 @@ from tests.waiting import eventually
 
 @dataclass
 class Pods:
-    """Two sides, ``api`` providing and ``client`` consuming, whose pods ``runtime`` runs, their
-    steps run by ``steps``, their merges noted in order in ``landings``, with their trees and
-    stores."""
-
     runtime: FakeBuildRuntime
     steps: PlacedSteps
     landings: list[str]
@@ -82,7 +68,6 @@ class Pods:
 
 
 HOLD = Hold("stress", "c4", "Stress tests", FAILED, 1)
-"""A hold on ``api``'s merges, its stress tests having failed."""
 
 
 async def paired_pods(
@@ -93,10 +78,6 @@ async def paired_pods(
     steps: PlacedSteps | None = None,
     held: bool = False,
 ) -> tuple[Pods, Pairing]:
-    """``api`` and ``client`` paired by ``api``'s planner, their coders playing the scripts
-    given, their pods' services answering ready unless not ``ready``, their steps run by
-    ``steps``, a fresh :class:`PlacedSteps` unless given, ``api``'s merges held by
-    :data:`HOLD` if ``held``, served by a plane that doesn't wait between asking."""
     runtime, landings = FakeBuildRuntime(), list[str]()
     steps = steps or PlacedSteps()
     runtime.answers = answering(ready=ready)
@@ -113,8 +94,6 @@ async def paired_pods(
 
 
 def pair_states(store: FakeStore) -> list[str]:
-    """The states of the ``PairChanged`` events logged in ``store``, in order, each once in a
-    row."""
     states = [e.payload.state for e in store.logged if isinstance(e.payload, PairChanged)]
     return [
         state for number, state in enumerate(states) if number == 0 or states[number - 1] != state
@@ -122,7 +101,6 @@ def pair_states(store: FakeStore) -> list[str]:
 
 
 def merged(store: FakeStore) -> list[str]:
-    """The ids of the tasks logged in ``store`` as merged, in order."""
     return [
         e.payload.task_id
         for e in store.logged
@@ -131,15 +109,11 @@ def merged(store: FakeStore) -> list[str]:
 
 
 def fix_prompts(paired: Pairing, side: str) -> list[str]:
-    """The prompts of the fixes on the board of ``side``, ``api`` or ``client``."""
     host = paired.api.host if side == "api" else paired.client.host
     return [state.task.prompt for state in board_of(host).tasks if state.fixes is not None]
 
 
 def mounts_own(spec: ContainerSpec, own: str, other: str, contract_dir: str) -> bool:
-    """Whether ``spec``, the container of the side ``own`` in a pod, on no network, mounts its
-    own copy as an overlay, its own mirror and ``contract_dir`` read-only, the latter at the
-    contract's target, and nothing of the side ``other``."""
     sources = {bind.source: bind for bind in spec.binds}
     contract = sources[contract_dir]
     found = (
@@ -153,8 +127,7 @@ def mounts_own(spec: ContainerSpec, own: str, other: str, contract_dir: str) -> 
 
 
 class PausedStep(PlacedSteps):
-    """Steps run as :class:`PlacedSteps` runs them, but the integration step, which sets
-    :attr:`reached` as it starts, waits for :attr:`go` first."""
+    """The integration step sets :attr:`reached` as it starts, then waits for :attr:`go`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -171,8 +144,8 @@ class PausedStep(PlacedSteps):
 
 
 class FailingRecheck(PlacedSteps):
-    """Steps run as :class:`PlacedSteps` runs them, but Lint fails once, the first time it runs
-    after ``api``'s work landed, as ``landings`` says, as a recheck after a rebase does."""
+    """Lint fails once, the first time it runs after ``api``'s work landed, as a recheck after a
+    rebase does."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -189,20 +162,16 @@ class FailingRecheck(PlacedSteps):
 
 
 def refused(store: FakeStore, notices: str) -> bool:
-    """Whether the pair whose changes ``store`` logs went back to working after it was landing,
-    and a notice saying ``notices`` was logged there."""
     told = [e.payload.message for e in store.logged if isinstance(e.payload, Notice)]
     return pair_states(store)[-2:] == ["landing", "working"] and any(notices in m for m in told)
 
 
 async def landed(paired: Pairing) -> None:
-    """Wait for ``paired``'s pair to land."""
     await eventually(lambda: paired.pair.state == "landed", timeout=WAIT)
 
 
 async def logged_landed(store: FakeStore) -> None:
-    """Wait for ``store`` to log its side's pair as landed: the pair lands before its sides'
-    hosts write the change to their logs."""
+    """The pair lands before its sides' hosts write the change to their logs."""
     await eventually(lambda: pair_states(store)[-1:] == ["landed"], timeout=WAIT)
 
 

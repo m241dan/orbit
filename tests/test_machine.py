@@ -1,6 +1,3 @@
-"""The machine line a trigger's {checks} tells: how many CPUs and how much memory there is, after
-a blank line when any of it is known."""
-
 import pytest
 
 from orbit.agent.domain.machine import Bytes, Machine, append_machine_line, describe_machine

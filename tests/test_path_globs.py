@@ -1,6 +1,3 @@
-"""Globs over git paths: ``*`` stays within one directory, and ``**`` crosses any number of
-them, none included."""
-
 from collections.abc import Sequence
 from fnmatch import fnmatchcase
 
@@ -11,29 +8,23 @@ from hypothesis import strategies as st
 from orbit.agent.domain.path_globs import is_any_matched, matches_path, sort_paths
 
 _GLOB_PARTS = st.one_of(st.just("**"), st.text(alphabet="ab0/*?[]!-.\\", max_size=6))
-"""Parts of a glob, a ``/`` among their characters making empty parts and more of them."""
 
 _GLOBS = st.lists(_GLOB_PARTS, min_size=1, max_size=4).map("/".join)
-"""Globs over :data:`_GLOB_PARTS`."""
 
 _PATHS = st.lists(st.text(alphabet="ab0.-[]", min_size=1, max_size=4), min_size=1, max_size=4).map(
     "/".join
 )
-"""Repository-relative git paths: non-empty parts joined by ``/``."""
 
 _PROPERTY_SETTINGS = settings(database=None)
-"""Hypothesis' default example count, with no saved examples carried between runs."""
 
 
 def match_by_parts(pattern: str, path: str) -> bool:
-    """Whether ``path`` matches ``pattern`` as the reference reads globs: split both at ``/``,
-    a part that's exactly ``**`` matches any number of path parts, and every other part one path
-    part by :func:`fnmatchcase`."""
+    """Match as the reference reads globs: split at ``/``, a part that's exactly ``**`` matches any
+    number of path parts, and every other part one path part by :func:`fnmatch.fnmatchcase`."""
     return _match_part_lists(pattern.split("/"), path.split("/"))
 
 
 def _match_part_lists(patterns: Sequence[str], parts: Sequence[str]) -> bool:
-    """Whether the path ``parts`` match the glob ``patterns``, part by part."""
     if not patterns:
         return not parts
     if patterns[0] == "**":

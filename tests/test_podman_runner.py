@@ -1,5 +1,3 @@
-"""The Podman adapter, against the stand-in ``podman`` of ``tests/fake_podman.py``."""
-
 import asyncio
 import json
 import os
@@ -64,14 +62,11 @@ FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
-"""A container ``ps`` lists carrying the runner's label."""
 
 
 def make_runner(
     tmp_path: Path, scenario: dict[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
 ) -> tuple[PodmanRunner, Path]:
-    """A runner whose Podman is the stand-in answering ``scenario``, binding from ``roots``,
-    its roots owned by ``owner_id``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
@@ -81,7 +76,6 @@ def make_runner(
 
 
 def calls(scenario_path: Path) -> list[dict[str, Any]]:
-    """The calls the stand-in recorded, oldest first; none when it never ran."""
     path = Path(f"{scenario_path}.calls")
     if not path.exists():
         return []
@@ -89,12 +83,10 @@ def calls(scenario_path: Path) -> list[dict[str, Any]]:
 
 
 def listing(*containers: dict[str, Any]) -> dict[str, Any]:
-    """The answer of a ``ps`` listing ``containers``."""
     return {"stdout": json.dumps(list(containers))}
 
 
 def make_spec(*binds: BindMount) -> ContainerSpec:
-    """A spec for a debian container with ``binds``."""
     return ContainerSpec(
         image="debian",
         user="root",
@@ -139,7 +131,6 @@ async def test_a_mapped_start_runs_with_the_maps_to_the_runners_owner(tmp_path: 
 
 
 def stdins(scenario_path: Path) -> list[dict[str, Any]]:
-    """The stdin of each ``exec`` the stand-in answered, oldest first."""
     path = Path(f"{scenario_path}.stdin")
     if not path.exists():
         return []
@@ -367,7 +358,6 @@ async def test_a_forwarded_signal_sent_to_the_process_is_delivered_in_the_contai
 
 
 def read_caught_signals(pid: int) -> set[int]:
-    """The numbers of the signals process ``pid`` catches, from its ``SigCgt`` mask."""
     status = Path(f"/proc/{pid}/status").read_text()
     [mask] = [line.split()[1] for line in status.splitlines() if line.startswith("SigCgt:")]
     return {number for number in range(1, 65) if int(mask, 16) >> (number - 1) & 1}
@@ -400,7 +390,6 @@ async def test_leaving_exec_with_the_command_running_kills_it_in_the_container(
 
 
 def group_running(group: int) -> bool:
-    """Whether process group ``group`` still has a process."""
     try:
         os.killpg(group, 0)
     except ProcessLookupError:
@@ -427,7 +416,6 @@ async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_cl
 
 
 def is_process_live(pid: int) -> bool:
-    """Whether process ``pid`` still runs."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -547,7 +535,6 @@ STATS = (
     "1 (catatonit) S 0 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
     "9 (sleep) S 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
 )
-"""What the listing script prints in a container running ``catatonit`` and ``sleep``."""
 
 
 async def test_processes_of_the_runners_container_are_parsed_from_its_stats(
@@ -660,22 +647,17 @@ async def test_exec_relays_stderr(tmp_path: Path) -> None:
 
 
 class Output:
-    """A build's output as handed to the runner's sink, chunk by chunk, in order."""
-
     def __init__(self) -> None:
         self.chunks: list[tuple[OutputStream, bytes]] = []
 
     async def take(self, stream: OutputStream, data: bytes) -> None:
-        """Record ``data``, a chunk of ``stream``."""
         self.chunks.append((stream, data))
 
     def read(self, stream: OutputStream) -> bytes:
-        """Everything ``stream`` gave."""
         return b"".join(data for name, data in self.chunks if name == stream)
 
 
 def make_context(root: Path) -> Path:
-    """A build context under ``root`` holding a Dockerfile."""
     context = root / "repo"
     context.mkdir(parents=True)
     (context / "Dockerfile").write_text("FROM debian\n")
@@ -683,7 +665,6 @@ def make_context(root: Path) -> Path:
 
 
 def option_value(argv: list[str], name: str) -> str:
-    """The value given to the option ``name`` in ``argv``."""
     return argv[argv.index(name) + 1]
 
 
@@ -817,10 +798,8 @@ STORE_RACE_ERROR = (
     "Error: checking if cached image exists from a previous build: "
     "getting top layer info: layer not known\n"
 )
-"""What Podman says of a build that met a layer another process removed."""
 
 STORE_RACE: dict[str, Any] = {"stderr": STORE_RACE_ERROR, "exit": 125}
-"""The stand-in's answer to a build that met a layer another process removed."""
 
 
 async def test_a_build_that_met_a_removed_layer_is_run_again_and_returns_its_image_id(
@@ -956,13 +935,10 @@ async def test_add_slice_refuses_an_image_that_could_be_read_as_an_option(tmp_pa
 
 
 def store_images(scenario_path: Path, *images: dict[str, Any]) -> None:
-    """Put ``images``, ``podman images`` entries, in the stand-in's store."""
     Path(f"{scenario_path}.images").write_text(json.dumps(list(images)))
 
 
 def own_image(image_id: str, created: int) -> dict[str, Any]:
-    """A ``podman images`` entry for the runner's image ``image_id`` of workspace ``w1``,
-    created at ``created``."""
     labels = {RUNNER_LABEL: RUNNER_ID, WORKSPACE_LABEL: "w1"}
     return {"Id": image_id, "Labels": labels, "Created": created}
 
@@ -1051,11 +1027,9 @@ async def test_images_printing_what_isnt_a_list_of_images_fails(tmp_path: Path) 
 
 
 OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
-"""A pod ``pod ps`` lists carrying the runner's label."""
 
 
 def pod_listing(*pods: dict[str, Any]) -> dict[str, Any]:
-    """The answer of a ``pod ps`` listing ``pods``."""
     return {"stdout": json.dumps(list(pods))}
 
 

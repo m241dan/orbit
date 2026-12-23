@@ -1,5 +1,3 @@
-"""Asking a control plane whether it takes a frontend's token."""
-
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,8 +12,6 @@ from tests.server_fakes import TOKEN
 
 @asynccontextmanager
 async def plane(status: int | None = None) -> AsyncIterator[str]:
-    """The URL of a control plane that takes only ``TOKEN``, turning even that away with
-    ``status`` if it's given."""
 
     def check(connection: ServerConnection, request: Request) -> Response | None:
         if status is not None:

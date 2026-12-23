@@ -1,7 +1,3 @@
-"""The reference config: every setting a project can change, commented out at its default with
-what it does, generated from orbit's models and the built-in roles and triggers, and committed to
-the package."""
-
 import re
 import runpy
 import sys
@@ -54,56 +50,42 @@ REFERENCE = render_reference()
 
 
 def lines() -> list[str]:
-    """The reference's lines."""
     return REFERENCE.splitlines()
 
 
 def blocks(text: str) -> list[str]:
-    """``text``'s blocks, apart from each other by a blank line."""
     return text.split("\n\n")
 
 
 def current() -> str:
-    """The reference's settings this version of orbit has: those before the later-version
-    heading."""
     return REFERENCE.partition(LATER)[0]
 
 
 def later() -> str:
-    """The reference's settings for a later version of orbit: those after its heading."""
     return REFERENCE.partition(LATER)[2]
 
 
 def limits_roles_and_triggers() -> str:
-    """The reference's blocks of limits, roles and triggers: those before the later-version
-    heading but the examples of verification steps, their sets, setup, habitat, skills by path, MCP
-    servers and a role's MCP servers."""
     return "\n\n".join(
         block for block in blocks(current()) if not EXAMPLE_HEADERS & set(block.splitlines())
     )
 
 
 def uncommented(text: str) -> str:
-    """``text`` with one leading ``# `` stripped from each key line: each table header, and
-    each key with its value."""
     return "\n".join(
         line.removeprefix("# ") if KEY_LINE.match(line) else line for line in text.splitlines()
     )
 
 
 def loaded(text: str) -> dict[str, Any]:
-    """The TOML ``text`` is once its key lines are uncommented."""
     return tomllib.loads(uncommented(text))
 
 
 def load(data: dict[str, Any]) -> OrbitConfig:
-    """The configuration a project file holding ``data`` makes over the package's roles and
-    triggers."""
     return load_layered(data, PACKAGE).config
 
 
 def table(name: str, section: str = "roles") -> list[str]:
-    """The lines of the table ``name`` in ``section``, a role's by default, from its header."""
     return next(
         block.splitlines()
         for block in blocks(REFERENCE)
@@ -112,7 +94,6 @@ def table(name: str, section: str = "roles") -> list[str]:
 
 
 def tools_table(name: str) -> list[str]:
-    """The lines of built-in role ``name``'s tools table, from the line describing it."""
     return next(
         block.splitlines()
         for block in blocks(REFERENCE)
@@ -121,22 +102,18 @@ def tools_table(name: str) -> list[str]:
 
 
 OWN_FIELDS = [key for key in Role.model_fields if key not in ROLE_TABLES]
-"""A role's fields that aren't tables of their own, in order."""
 
 
 def trigger_table(name: str) -> list[str]:
-    """The lines of shipped trigger ``name``'s table, from its header."""
     return table(name, "triggers")
 
 
 def named(line: str) -> str | None:
-    """The key ``line`` gives a value or says is unset, if it's one that does."""
     match = NAMED_KEY.match(line)
     return match[1] if match else None
 
 
 def described(key: str, table_lines: list[str]) -> str:
-    """The line above ``key``'s among ``table_lines``."""
     index = next(i for i, line in enumerate(table_lines) if named(line) == key)
     return table_lines[index - 1]
 
@@ -471,7 +448,6 @@ def test_a_roles_runtime_is_among_its_fields_rather_than_a_later_versions() -> N
 
 
 OLD_TOOLS_LINE = re.compile(r"^(# )?(tool_access = |tools = \[)", re.MULTILINE)
-"""A line, set or commented out, giving a role's tools the old way."""
 ROOT = Path(__file__).parent.parent
 STANDING_CONFIGS = (
     COMMITTED,
@@ -482,8 +458,6 @@ STANDING_CONFIGS = (
     ROOT / "docs" / "runtimes" / "role-tools.md",
     ROOT / "docs" / "runtimes" / "mcp-servers.md",
 )
-"""The configs orbit ships or keeps that give roles' tools: the reference, the built-in roles,
-orbit's own file, and the examples in the README and the docs."""
 
 
 @pytest.mark.parametrize("path", STANDING_CONFIGS, ids=lambda path: path.name)

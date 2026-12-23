@@ -1,7 +1,3 @@
-"""The rules of a ``propose_paired_task`` call: its arguments read or refused, the workspaces its
-contract names resolved, where a side's habitat stands, the pair it starts, and how its outcome
-and refusals are said."""
-
 from dataclasses import replace
 from typing import Any
 

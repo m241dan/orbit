@@ -1,7 +1,3 @@
-"""Restoring the workspaces an earlier server flagged served, in the backend alone: one whose
-directory is gone or that can't be served is skipped with a warning, one served already isn't
-served twice, and a store failing as the flags are read leaves every flag as it was."""
-
 import asyncio
 import shutil
 from collections.abc import Callable, Iterator
@@ -31,7 +27,6 @@ from tests.store_views import database
 def build_no_host(
     workspace: ServedWorkspace, config: OrbitConfig
 ) -> Callable[[OpenedStore], WorkspaceHost]:
-    """What would build the host of ``workspace``; serving it from the start builds none."""
 
     def build(opened: OpenedStore) -> WorkspaceHost:
         raise AssertionError(f"No host of {workspace.root} is built.")
@@ -41,14 +36,13 @@ def build_no_host(
 
 @pytest.fixture
 def opened(state: Path) -> Iterator[SqliteStore]:
-    """A store in ``state``, opened and closed outside any event loop, as a server's is."""
+    """The store is opened and closed outside any event loop, as a server's is."""
     store = asyncio.run(SqliteStore.open(state))
     yield store
     asyncio.run(store.close())
 
 
 def make_workspaces(store: SqliteStore, tmp_path: Path) -> ServedWorkspaces:
-    """The workspaces a server serves from ``store``, without a user config or a worktree."""
     configuring = Configuring(tmp_path / "config", worktree=False)
     return ServedWorkspaces(
         store, build_no_host, Cloner(tmp_path / "clones"), configuring=configuring
@@ -57,19 +51,17 @@ def make_workspaces(store: SqliteStore, tmp_path: Path) -> ServedWorkspaces:
 
 @pytest.fixture
 def source(opened: SqliteStore, tmp_path: Path) -> Iterator[ServedWorkspaces]:
-    """The workspaces this server serves, their locks let go after the test."""
+    """The workspaces' locks are let go after the test."""
     served = make_workspaces(opened, tmp_path)
     yield served
     served.let_go()
 
 
 def make_directories(tmp_path: Path, *names: str) -> list[Path]:
-    """A new git repository in ``tmp_path`` for each of ``names``."""
     return [init_repo(tmp_path / name) for name in names]
 
 
 def flag_earlier(store: SqliteStore, tmp_path: Path, *roots: Path) -> None:
-    """Flag the workspaces at ``roots`` served in ``store``, as an earlier server did."""
     earlier = make_workspaces(store, tmp_path)
     for root in roots:
         earlier.served(root)
@@ -78,7 +70,6 @@ def flag_earlier(store: SqliteStore, tmp_path: Path, *roots: Path) -> None:
 
 
 def list_roots(restored: Restored) -> list[Path]:
-    """The directory of each workspace ``restored`` serves again."""
     return [workspace.root for workspace, _ in restored.served]
 
 

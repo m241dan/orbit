@@ -1,7 +1,3 @@
-"""A pair escalating while orbit verifies one side's work: that side is named verifying, and
-when its verification then fails, no fix of it is queued, as one would run unpaired; a notice
-says so instead. The same holds for a fix of a side's task, verifying as the pair escalates."""
-
 import asyncio
 
 from orbit.agent.application.ports import ContainerPlace, Reply
@@ -32,7 +28,6 @@ from tests.waiting import eventually
 
 
 def revises(replies: list[Reply], store: FakePairStore) -> Script:
-    """A planner's turn revising the one pair's contract, its reply kept in ``replies``."""
 
     async def turn(call: Call) -> TurnEndReason:
         [pair] = store.pairs.values()
@@ -82,8 +77,7 @@ async def test_a_side_verifying_as_its_pair_escalates_gets_no_fix_when_its_check
 
 
 class GatedAfter:
-    """A step runner passing runs to ``steps``, holding each run after the first ``free`` until
-    ``gate`` is set."""
+    """Holds each run after the first ``free`` until ``gate`` is set."""
 
     def __init__(self, steps: Steps, free: int) -> None:
         self.steps = steps

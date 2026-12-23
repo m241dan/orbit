@@ -1,7 +1,3 @@
-"""A project's own trigger fired by hand in a session: one with ``manual = true`` queues its
-task, raising ``manual`` for it, and is among the triggers a refusal names; one without it is
-refused as unknown."""
-
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -16,11 +12,9 @@ from tests.agent_fakes import TRIGGERS, board_of, events_until, refused, send, s
 BROWSER = Trigger(
     on="manual", role="coder", prompt="Run the browser tests", manual=True, label="Browser tests"
 )
-"""A project's trigger the user fires by hand, as ``Browser tests``."""
 
 
 async def fire(session: WorkspaceHost, name: str) -> list[Event]:
-    """Fire the trigger ``name`` in ``session``; the events until it's answered."""
     await send(session, FireTrigger(trigger=name))
     return await events_until(
         session, lambda event: isinstance(event, CommandAccepted | CommandRefused)

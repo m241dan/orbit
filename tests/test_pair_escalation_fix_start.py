@@ -1,7 +1,3 @@
-"""A fix of a paired side rechecks its pair as the lane starts it: a pair that escalated while
-the fix was being queued ends the fix given up before any agent starts, with a notice, while a
-fix of a side whose pair still works starts and runs."""
-
 import asyncio
 
 from orbit.agent.application.ports import Reply
@@ -17,7 +13,6 @@ from tests.waiting import eventually
 
 
 def revises(replies: list[Reply], store: PausedPairStore) -> Script:
-    """A planner's turn revising the one pair's contract, its reply kept in ``replies``."""
 
     async def turn(call: Call) -> TurnEndReason:
         [pair] = store.pairs.values()
@@ -28,7 +23,6 @@ def revises(replies: list[Reply], store: PausedPairStore) -> Script:
 
 
 async def accept_and_run(paired: Pairing) -> None:
-    """Have the client accept its side of ``paired``, and the api side run its task."""
     [theirs] = board_of(paired.client.host).tasks
     await outcome_of(paired.client_connection, AcceptTask(task_id=theirs.id))
     await eventually(lambda: paired.pair.state == "working")

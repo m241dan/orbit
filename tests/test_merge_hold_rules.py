@@ -1,7 +1,3 @@
-"""The rules of merge holds: what a set's failure does to the holds on, the fixes it queues up to
-the limit, lifting and restoring holds, the notices, the fix's prompt and title, and finding the
-commits of work that landed stacked."""
-
 import pytest
 
 from orbit.agent.domain.commits import Commit
@@ -205,7 +201,6 @@ def test_a_chain_of_fixes_starts_from_the_first_task_found() -> None:
 
 
 def history(*subjects: str) -> tuple[Commit, ...]:
-    """Commits with ``subjects``, oldest first, each going by its subject in lower case."""
     return tuple(Commit(subject.lower(), subject) for subject in subjects)
 
 

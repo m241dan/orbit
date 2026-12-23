@@ -1,6 +1,3 @@
-"""The models each runtime takes: its aliases, as the package's and the user config's tables
-give them, and its full ids, and what a model resolves to among them."""
-
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
@@ -26,7 +23,6 @@ CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
 )
-"""What says which models Claude Code takes, as orbit ships its aliases."""
 
 
 def test_an_alias_resolves_to_its_target() -> None:

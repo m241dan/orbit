@@ -1,6 +1,3 @@
-"""``fetch_page``'s rules: the URLs, redirects, addresses and pages it takes, how it words each
-refusal, and how it frames a page."""
-
 import pytest
 
 from orbit.agent.domain.habitat_settings import HabitatSettings

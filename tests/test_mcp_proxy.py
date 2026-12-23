@@ -1,7 +1,3 @@
-"""The rules of proxying external MCP servers' tools: the names agents see them by, which a role
-allows, the variables a server's environment is filled from, which calls wait for the user's
-approval, and the wording of refusals and notices."""
-
 import hashlib
 
 import pytest
@@ -39,7 +35,6 @@ CREATE_ISSUE = UpstreamTool("create_issue", None, {"type": "object"})
 
 
 def role(*mcp: object) -> Role:
-    """A task role whose agents may use the MCP servers ``mcp``, as a file gives them."""
     return Role(instructions="Work.", tools=RoleTools.model_validate({"mcp": mcp}))
 
 
@@ -108,7 +103,6 @@ def test_a_proxied_tool_is_found_by_its_proxied_name() -> None:
 
 
 def hashed(name: str, whole: str) -> str:
-    """``name`` ending in the short hash of ``whole``, as a colliding name is given."""
     return f"{name}-{hashlib.sha256(whole.encode()).hexdigest()[:HASH_LENGTH]}"
 
 

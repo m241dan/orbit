@@ -1,8 +1,3 @@
-"""A project's own ``commits`` trigger in a session: its task booked as a review of the whole
-codebase, whose suggestions take the trigger's name as their origin, as the super review's take
-``super-review``, so their landings don't count toward it; and its review, as any review orbit
-queued, can't be edited."""
-
 import asyncio
 from typing import Any
 
@@ -38,10 +33,6 @@ AUDIT = "audit"
 
 
 def with_audit(super_every: int | None = None, **fields: Any) -> dict[str, Trigger]:
-    """The triggers a project file makes that disables the review, sets the super review's
-    ``every`` to ``super_every``, if given, and adds ``audit``, a ``commits`` trigger queuing a
-    reviewer's task on every landing, which files its suggestions itself, with ``fields`` over
-    that."""
     audit = {"on": "commits", "role": REVIEWER, "prompt": "Audit at {commit}.", "every": 1}
     supers = {} if super_every is None else {SUPER_REVIEW: {"every": super_every}}
     project = {"review": {"enabled": False}, AUDIT: audit | fields, **supers}
@@ -51,8 +42,6 @@ def with_audit(super_every: int | None = None, **fields: Any) -> dict[str, Trigg
 
 
 def reviewing(*scripts: Any, triggers: dict[str, Trigger], reviewers: Any) -> WorkspaceHost:
-    """A session landing work in a tree and reviewing it, with ``triggers``, its tasks played by
-    ``scripts`` and its reviews by ``reviewers``."""
     session, _, _ = session_for(
         *scripts, reviewers=reviewers, tree=FakeTree(), review=True, triggers=triggers
     )
@@ -60,7 +49,6 @@ def reviewing(*scripts: Any, triggers: dict[str, Trigger], reviewers: Any) -> Wo
 
 
 def shown(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str | None]]:
-    """Each of ``tasks``' role, origin and batch."""
     return [(state.task.role, state.origin, state.batch) for state in tasks]
 
 

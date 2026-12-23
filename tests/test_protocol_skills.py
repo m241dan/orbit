@@ -1,6 +1,3 @@
-"""The rule of which skills an agent is given, which the server and its frontends share: its
-role's, then its task's, then the mapped ones, each once, where first named."""
-
 from orbit.protocol import given_skills
 
 

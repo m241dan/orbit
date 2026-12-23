@@ -1,6 +1,3 @@
-"""The rules telling a verification step that failed for want of a program from one that failed
-otherwise, and what a coder lacking it is taken to ask the habitat for."""
-
 import pytest
 
 from orbit.agent.domain.habitat_waits import (

@@ -1,5 +1,3 @@
-"""Roles at work: which tools an agent may call, whether it's verified, how long it may take."""
-
 import asyncio
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -37,8 +35,6 @@ from tests.agent_fakes import (
 
 
 async def review(session: WorkspaceHost) -> list[Event]:
-    """Queue a reviewer's task, which starts by itself in the review lane, and return the events
-    until that lane goes idle."""
     await send(session, AddTask(task=TaskSpec(prompt="Review", role="reviewer")))
     return await events_until(session, idle("review"))
 
@@ -59,7 +55,6 @@ async def test_an_agent_is_launched_with_its_roles_instructions_and_tools() -> N
 
 
 def on_fake(*names: str) -> dict[str, Role]:
-    """The roles of :data:`ROLES`, those named ``names`` running on the runtime ``fake``."""
     return {
         name: role.model_copy(update={"runtime": "fake"}) if name in names else role
         for name, role in ROLES.items()

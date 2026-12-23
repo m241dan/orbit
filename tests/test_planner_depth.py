@@ -1,7 +1,3 @@
-"""The planner's depth: the text of the depth in effect follows the planner's instructions in
-every turn's launch, whatever its instructions are, and no other role is told one; the session
-picks one over its role's, saving it, and the planner hears of a change with its next prompt."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -68,28 +64,22 @@ DEPTHS: Mapping[PlannerDepth, str] = {
     "auto": "## Depth: auto\n\nAsk only what done is.",
     "autonomous": "## Depth: autonomous\n\nAsk nothing.",
 }
-"""Stand-in texts for each of the planner's depths."""
 
 
 class Unanswered:
-    """A run that answers no call."""
-
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         raise AssertionError(f"{tool} wasn't expected")
 
 
-async def ignore(event: Event) -> None:
-    """Publish ``event`` nowhere."""
+async def ignore(event: Event) -> None: ...
 
 
 def planner_at(depth: PlannerDepth | None, **fields: object) -> dict[str, Role]:
-    """:data:`ROLES` with the planner at ``depth``, with ``fields`` changed too."""
     planner = ROLES[PLANNER].model_copy(update={"depth": depth, **fields})
     return {**ROLES, PLANNER: planner}
 
 
 async def planner_launch(roles: Mapping[str, Role] = ROLES) -> AgentLaunch:
-    """How the planner, in ``roles``, is launched for its first turn, told :data:`DEPTHS`."""
     session, _, launcher = session_for(roles=roles, planner_depths=DEPTHS)
     launcher.planner_turns = [chats]
     await plan(session, "Plan.")
@@ -126,7 +116,6 @@ async def test_the_shipped_depth_follows_the_planners_skills() -> None:
 
 
 async def reset(session: WorkspaceHost) -> list[Event]:
-    """The events from asking to reset the planner of ``session`` until it's reset."""
     await send(session, ResetConversation(agent=PLANNER))
     return await events_until(session, of_type(ConversationReset))
 
@@ -163,8 +152,6 @@ async def test_a_reviewer_is_told_no_depth() -> None:
 def picking_session(
     roles: Mapping[str, Role] | None = None, **options: Any
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose planner's role sets the technical depth, unless ``roles`` say otherwise,
-    told :data:`DEPTHS`, chatting through every turn; ``options`` go to :func:`session_for`."""
     session, _, launcher = session_for(
         roles=planner_at("technical") if roles is None else roles,
         planner_depths=DEPTHS,
@@ -175,13 +162,11 @@ def picking_session(
 
 
 async def pick(session: WorkspaceHost, depth: PlannerDepth | None) -> list[Event]:
-    """The events from picking ``depth`` for the planner of ``session`` until it's accepted."""
     await send(session, SetPlannerDepth(depth=depth))
     return await events_until(session, of_type(CommandAccepted))
 
 
 def prompts(launcher: ScriptedLauncher) -> list[str]:
-    """What each turn ``launcher`` launched was prompted with, but the first, in order."""
     return [launch.prompt for launch in launcher.launches[1:]]
 
 
@@ -272,8 +257,6 @@ async def test_changes_before_a_prompt_leave_one_note_from_the_depth_last_heard(
 
 
 def tell(session: WorkspaceHost, note: str) -> None:
-    """Have the planner of ``session`` hear ``note`` with its next prompt, as orbit tells it of
-    a record that moved."""
     session._seats.tell(note)
 
 
@@ -321,8 +304,6 @@ async def test_picking_no_depth_returns_to_the_roles_saying_which_it_is() -> Non
 
 
 def reported_depth(snapshot: Snapshot) -> tuple[PlannerDepth | None, PlannerDepth, PlannerDepth]:
-    """The planner's depth as ``snapshot`` reports it: the pick, the depth in effect, and its
-    role's."""
     return (
         snapshot.planner_depth,
         snapshot.planner_depth_in_effect,
@@ -356,8 +337,6 @@ async def test_the_snapshot_carries_the_roles_depth_as_a_reset_reads_it_again() 
 async def opened_after(
     record: SessionRecord, picks: tuple[PlannerDepth, ...]
 ) -> tuple[Snapshot, AgentLaunch]:
-    """The snapshot of a host whose planner's role sets the technical depth, that makes
-    ``picks`` and then opens ``record``, and how its planner is launched for the next turn."""
     session, launcher = picking_session(store=store_with(record), new_id=lambda: "new")
     for depth in picks:
         await pick(session, depth)
@@ -400,14 +379,12 @@ async def test_a_saved_sessions_view_shows_its_roles_depth_as_the_default() -> N
 
 
 async def viewing_events(session: WorkspaceHost) -> list[Event]:
-    """What a connection attaching to the saved session ``earlier`` of ``session`` reads."""
     connection = await joined(session, "viewer", read=True)
     await say(connection, "attach", Attach(workspace=WORKSPACE, session="earlier"))
     return await received(connection)
 
 
 async def reset_events(session: WorkspaceHost) -> list[Event]:
-    """The events from resetting the planner of ``session`` until the reset is accepted."""
     await send(session, ResetConversation(agent=PLANNER))
     return await events_until(session, of_type(CommandAccepted))
 
@@ -468,8 +445,6 @@ async def test_a_view_of_a_saved_session_refuses_a_depth_as_it_does_settings(
 
 
 async def saved_after(picks: tuple[PlannerDepth, ...], prompted: bool = True) -> SessionRecord:
-    """What a session at the behaviour depth saves after a prompt, if ``prompted``, then
-    ``picks``."""
     store = FakeStore()
     session, _ = picking_session(ROLES, store=store)
     if prompted:
@@ -481,8 +456,6 @@ async def saved_after(picks: tuple[PlannerDepth, ...], prompted: bool = True) ->
 
 
 async def prompt_restored(record: SessionRecord, picks: tuple[PlannerDepth, ...]) -> str:
-    """What the first prompt of a new host that opens ``record`` and then makes ``picks`` is,
-    after the note of its steps."""
     session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
     await opened(session, ActivateSession(session=record.id))
     for depth in picks:
@@ -514,14 +487,10 @@ async def test_a_change_after_a_restore_replaces_the_saved_depth_note_in_its_pla
 
 
 def reword_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
-    """The note of a change of the planner's depth from ``heard`` to ``depth``, worded otherwise
-    than :func:`word_depth_note` does."""
     return f"Depth: {heard} to {depth}."
 
 
 def reword_depth_notes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have every note of a change to the planner's depth worded otherwise from now on, as a
-    rewording after a session was saved would."""
     monkeypatch.setattr("orbit.agent.domain.depth_notes.word_depth_note", reword_depth_note)
 
 
@@ -562,17 +531,13 @@ async def test_a_restored_session_never_prompted_is_told_no_depth_change() -> No
 
 
 ON_KIRO = SavedConversation(runtime="kiro", handle="conversation-k")
-"""A conversation saved from another runtime than the planner's role runs on, Claude."""
 
 PICKED_AFTER = pytest.mark.parametrize(
     "depth", ["behaviour", "product", "technical"], ids=["the old one", "the same", "a third"]
 )
-"""Each depth picked after opening a session saved at product from behaviour."""
 
 
 async def noted_record(conversation: SavedConversation | None) -> SessionRecord:
-    """What a session at the behaviour depth saves after a prompt and a pick of product, with
-    notes around its depth note and ``conversation``, if any, as the planner's."""
     record = await saved_after(("product",))
     conversations = {} if conversation is None else {PLANNER: conversation}
     notes = ("First.", *record.planner_notes, "Last.")
@@ -580,8 +545,6 @@ async def noted_record(conversation: SavedConversation | None) -> SessionRecord:
 
 
 async def prompt_fresh(record: SessionRecord, depth: PlannerDepth) -> str:
-    """What the first prompt of a new host that opens ``record``, picks ``depth`` and, if its
-    conversation is from another runtime, resets it, is, after the note of its steps."""
     store = store_with(record)
     session, launcher = picking_session(ROLES, store=store, new_id=lambda: "new")
     await opened(session, ActivateSession(session=record.id))

@@ -1,6 +1,3 @@
-"""The memory available, read from ``/proc/meminfo``'s ``MemAvailable`` line, and whether a run
-waits at the memory gate."""
-
 from pathlib import Path
 
 import pytest
@@ -90,5 +87,4 @@ def test_free_memory_is_rounded_to_the_tenth_of_a_gb_it_is_shown_to(free: int, s
 
 
 def _in_bytes(count: int | None) -> Memory | None:
-    """``count`` bytes of memory; none for none."""
     return None if count is None else Memory(bytes=count)

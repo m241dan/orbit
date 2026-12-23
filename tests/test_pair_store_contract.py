@@ -1,6 +1,3 @@
-"""The rules every pair store keeps, checked on the fake the other tests use and on the real
-SQLite store alike, so that tests built on the fake hold for the real one."""
-
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -20,19 +17,16 @@ SENT_AT = datetime(2026, 12, 18, 9, 30, tzinfo=UTC)
 
 
 def mail(message_id: str, to_task: TaskRef) -> PeerMessage:
-    """The mail ``message_id`` of :data:`PAIR` to ``to_task`` from the other side."""
     from_task = PROVIDER if to_task == CONSUMER else CONSUMER
     return PeerMessage(message_id, "p1", from_task, to_task, "mail", message_id, SENT_AT)
 
 
 def version(number: int) -> Contract:
-    """The version ``number`` of :data:`PAIR`'s contract."""
     return Contract("c-p1", "p1", number, f"Version {number}.", {}, (), ())
 
 
 @pytest.fixture(params=["fake", "sqlite"])
 async def pair_store(request: pytest.FixtureRequest, state: Path) -> AsyncIterator[PairStore]:
-    """Each store in turn: the fake, and a real one over a database in ``state``."""
     if request.param == "fake":
         yield FakePairStore()
         return
@@ -88,9 +82,6 @@ async def test_a_counted_version_is_kept_with_its_pair_saved(pair_store: PairSto
 
 
 async def keep_pairs(pair_store: PairStore) -> tuple[TaskPair, TaskPair, TaskPair]:
-    """Keep three pairs in ``pair_store``, in order: one with ``api`` as provider and three
-    versions of its contract, one ``api`` only owns with two, and one ``api`` is the consumer
-    of with none; returned in that order."""
     provided = PAIR
     owned = TaskPair("p2", "api", TaskRef("web", "s1", "t2"), CONSUMER, "c-p2", "ready", 0, 0)
     consumed = TaskPair("p3", "web", TaskRef("web", "s1", "t3"), PROVIDER, "c-p3", "landed", 0, 0)

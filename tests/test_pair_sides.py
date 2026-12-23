@@ -1,8 +1,3 @@
-"""``TaskPairs`` over sides made by hand: an owner with no open session, a side no longer served
-as its pair is accepted or removed, a pair that isn't a draft, a draft already gone, also as
-its pair is checked before it's accepted, a side with no coder, and the other side's gates
-closing between the check and the accept, which still works the pair."""
-
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
@@ -37,9 +32,6 @@ PROPOSAL = {
 
 @dataclass
 class HandSide:
-    """A side made by hand: its board, the events it published, the roles whose lanes were
-    kicked, and why its work is refused, ``refusal``, none if it isn't."""
-
     workspace_id: str
     session_id: str = "s1"
     board: TaskBoard = field(default_factory=TaskBoard)
@@ -67,8 +59,6 @@ class HandSide:
 
 
 class Served:
-    """The sides served, by id; one ``closing`` has no open session."""
-
     def __init__(self, *sides: HandSide) -> None:
         self.sides = {side.workspace_id: side for side in sides}
         self.closing: set[str] = set()
@@ -81,7 +71,6 @@ class Served:
 
 
 async def proposed() -> tuple[TaskPairs, HeldPairStore, Served, PairProposed]:
-    """``api`` and ``client`` served by hand, with the pair ``api``'s planner proposed."""
     store, served = HeldPairStore(), Served(HandSide("api"), HandSide("client"))
     pairs = TaskPairs(store, served.find, iter(("p1", "c1")).__next__)
     made = await pairs.propose("api", PLANNER, PROPOSAL)
@@ -219,15 +208,12 @@ async def test_pairs_that_cant_be_read_are_described_as_none_saying_why() -> Non
 
 
 def disable_coder(side: HandSide) -> None:
-    """Disable ``side``'s coder."""
     side.roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
 
 
 async def accept_with_client_changed_meanwhile(
     change: Callable[[HandSide], None],
 ) -> tuple[TaskPairs, HeldPairStore, Served, PairProposed]:
-    """``api``'s draft of the pair checked and accepted, ``change`` made to ``client`` after the
-    check, while the pair is looked up to be worked."""
     pairs, store, served, made = await proposed()
     this_task = TaskRef("api", "s1", made.this_task)
     await pairs.check_accept(this_task)

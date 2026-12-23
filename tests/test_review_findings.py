@@ -1,7 +1,3 @@
-"""The rules of findings and reviews that keep a group: a finding as an agent reports it, why
-one is refused, how findings are numbered, when ``reviews_finished`` is due and a review is over,
-and the fields and variables ``reviews_finished`` gives."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -47,7 +43,6 @@ BUCKET = FindingReport("Bucket refills backwards", "refill() subtracts.", "block
 
 
 def reported(group: ReviewGroup, reporter: str, *reports: FindingReport) -> ReviewGroup:
-    """``group`` with each of ``reports`` from task 2, of ``reporter``, among its findings."""
     for report in reports:
         group, _ = with_finding(group, reporter, report, "2")
     return group

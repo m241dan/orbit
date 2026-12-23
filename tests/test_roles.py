@@ -49,7 +49,6 @@ BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
 
 
 def role_tables() -> dict[str, dict[str, Any]]:
-    """A ``roles.toml``'s tables for the built-in roles, each told its Markdown file."""
     return {name: {"instructions": f"{name}.md"} for name in BUILT_IN_ROLE_NAMES}
 
 
@@ -132,7 +131,6 @@ TALKER: dict[str, Any] = {
     "merge": False,
     "workspace": "snapshot",
 }
-"""A conversational role's fields."""
 
 
 @pytest.mark.parametrize("workspace", ["worktree", "snapshot", "checkout", "none"])
@@ -283,7 +281,7 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     "overview-writer": "shell",
     "habitat-builder": "shell",
 }
-"""Each shipped role's workspace level, as its tool access gave it before; every one has web."""
+"""As each shipped role's tool access gave it before; every one has web."""
 
 
 def test_the_shipped_levels_cover_every_built_in_role() -> None:
@@ -607,7 +605,6 @@ def test_a_servers_table_refuses_fields_it_doesnt_have() -> None:
 
 
 PLANNER_ROLE = Role(instructions="Plan.")
-"""A planner's role that sets no depth."""
 
 
 @pytest.mark.parametrize(

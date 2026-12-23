@@ -1,5 +1,3 @@
-"""Frontends browsing the workspace's reports: listing them, showing one and deleting one."""
-
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.reports import NewReport
 from orbit.protocol import (
@@ -22,7 +20,6 @@ MEMORY = NewReport("Memory", "Peaked at 2 GB.", "planner", "s0", START)
 
 
 def with_reports(store: FakeStore) -> FakeStore:
-    """``store``, keeping the reports Timings (1) and Memory (2)."""
     store.reports_kept = {1: TIMINGS, 2: MEMORY}
     return store
 

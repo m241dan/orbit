@@ -1,5 +1,3 @@
-"""The planner's seat: its turns, its conversation across switches and resets, and its close."""
-
 import asyncio
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext
@@ -69,9 +67,7 @@ EXITED = AgentExited(agent_id="agent-1", reason="finished")
 
 @dataclass
 class Seated:
-    """A seat, the events it publishes, and what it asked of its session, the turns it said
-    ``ended`` among them; each save in turn first does the first of ``saving`` left, as a switch
-    from another connection may."""
+    """Each save first does the next of ``saving`` left, as a switch from another connection may."""
 
     seat: PlannerSeat
     events: asyncio.Queue[Event]
@@ -82,14 +78,12 @@ class Seated:
     ended: list[EndedTurn] = field(default_factory=list)
 
     def published(self) -> list[Event]:
-        """The events published since last asked."""
         events: list[Event] = []
         while not self.events.empty():
             events.append(self.events.get_nowait())
         return events
 
     async def turn_ended(self) -> None:
-        """Wait for the planner's turn, and the report of its end, to finish."""
         turn = self.seat.turn
         assert turn is not None
         await asyncio.wait({turn})
@@ -98,16 +92,14 @@ class Seated:
 
 @dataclass(frozen=True)
 class Exits:
-    """How the first agents' exits go as they're published: the first ``replacing`` replace the
-    seat's planner, as a switch or reset does, and the first ``failed`` then fail to be
-    published."""
+    """The first ``replacing`` exits replace the seat's planner, as a switch or reset does, and the
+    first ``failed`` then fail to be published."""
 
     replacing: int = 0
     failed: int = 0
 
 
 QUIET_EXITS = Exits()
-"""Exits that all go as they should."""
 
 
 def seated(
@@ -117,9 +109,6 @@ def seated(
     exits: Exits = QUIET_EXITS,
     role: str = PLANNER,
 ) -> Seated:
-    """The seat of the planner, or the conversational ``role``, with agents in ``roles``,
-    whose planner role reads again with ``planner_role``, whose session halts as it's
-    saved if ``halts``, and whose first agents' exits go as ``exits`` says."""
     events: asyncio.Queue[Event] = asyncio.Queue()
     replacing, failed = exits.replacing, exits.failed
 
@@ -162,7 +151,6 @@ def seated(
 
 
 async def answered(seated: Seated) -> list[Event]:
-    """The events of a turn of the planner on a prompt, which plays ``chats``."""
     seated.launcher.planner_turns = [chats]
     await seated.seat.submit("Plan.", Settings())
     await seated.turn_ended()
@@ -281,7 +269,6 @@ async def test_without_a_planner_the_conversation_given_is_kept_to_save() -> Non
 
 
 ON_KIRO = SavedConversation(runtime="kiro", handle="conversation-k")
-"""A conversation saved from another runtime than the planner's role runs on, Claude."""
 
 
 async def test_a_conversation_from_another_runtime_is_kept_to_save_but_not_carried_on() -> None:
@@ -392,8 +379,7 @@ async def test_a_reset_starts_the_turns_in_its_line_but_a_carry_on_in_their_plac
 
 @dataclass
 class Sharing:
-    """The planner's seat and an experimenter's sharing its lane, the planner's every save
-    waiting for ``saved`` once it sets ``saving``, and the turns the planner said ``ended``."""
+    """Each of the planner's saves waits for ``saved`` once it sets ``saving``."""
 
     planner: PlannerSeat
     experimenter: PlannerSeat
@@ -404,8 +390,6 @@ class Sharing:
 
 
 def sharing() -> Sharing:
-    """The seats of the planner and an experimenter in its lane, the lane's freeing advancing
-    the planner's, as its session's lanes do."""
     roles = {**ROLES, EXPERIMENTER: ROLES[PLANNER]}
     events: asyncio.Queue[Event] = asyncio.Queue()
     desk, launcher = build_desk(events.put, roles=roles)
@@ -486,9 +470,6 @@ async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> No
 
 @dataclass
 class Attaching:
-    """What stores a message's one file, as text at ``path``, noting whether it was
-    ``discarded``."""
-
     path: str
     discarded: bool = False
 
@@ -629,7 +610,6 @@ async def test_closing_without_a_planner_does_nothing() -> None:
 
 ARCHITECT = "architect"
 ARCHITECTS = {**ROLES, ARCHITECT: ROLES[PLANNER].model_copy(update={"lane": "design"})}
-"""The roles, with an architect in conversation, answering in its own lane."""
 
 
 def test_a_seat_runs_its_turns_in_its_roles_lane_or_the_planners_without_one() -> None:

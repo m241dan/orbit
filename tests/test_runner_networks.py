@@ -1,6 +1,3 @@
-"""The runner's network and gateway rules: what it accepts, which networks it creates on which
-subnets, what it does to have its gateway ready, and when it removes a run network."""
-
 from ipaddress import IPv4Network
 
 import pytest
@@ -338,7 +335,6 @@ def test_a_removed_run_networks_slash_24_is_chosen_again_for_a_later_workspace()
 
 
 GATEWAY_USER = NetworkUser("gw", {RUNNER_LABEL: "r1", GATEWAY_LABEL: "http://orbit:1/mcp"})
-"""Runner ``r1``'s gateway on a run network."""
 
 
 @pytest.mark.parametrize(

@@ -1,8 +1,3 @@
-"""One outage backoff per runtime, whichever lane's agent finds its API not answering: outages on
-a runtime in the work lane and in a lane that starts by itself count in a row together, an agent
-on that runtime finishing its run in either lane or hitting its usage limit starts the backoff over
-for both, and each runtime's backoff is its own."""
-
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -38,24 +33,20 @@ from tests.agent_fakes import (
 from tests.lane_fakes import WITH_SECURITY, audit
 
 FAKE = "fake"
-"""A runtime other than Claude, played by a launcher of its own."""
 
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
 DRAFTER = Role(instructions="Draft it.", verify=False, runtime=FAKE)
-"""A role in the work lane, on the fake runtime."""
 
 SCANNER = Role(
     instructions="Scan the code.", verify=False, lane="security", workspace="snapshot", runtime=FAKE
 )
-"""A role in the ``security`` lane, on the fake runtime."""
 
 
 class Waits:
-    """A pause whose clock stands at :data:`START` and whose sleeps, noted in minutes, last until
-    cancelled."""
+    """The clock stands at :data:`START`; each sleep, noted in minutes, lasts until cancelled."""
 
     def __init__(self) -> None:
         self.minutes: list[float] = []
@@ -70,7 +61,6 @@ class Waits:
 
 
 def fails(launcher: ScriptedLauncher, message: str) -> Script:
-    """A script whose turn ends in error with ``message``, as the CLI reports it."""
 
     async def script(call: Call) -> TurnEndReason:
         launcher.turn_errors.append(message)
@@ -80,16 +70,12 @@ def fails(launcher: ScriptedLauncher, message: str) -> Script:
 
 
 def auditing(waits: Waits, **options: Any) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session with a ``security`` lane that starts by itself beside the work lane, every role
-    on Claude unless ``options`` give other ``roles``, timed by ``waits``; ``options`` go to
-    :func:`session_for`."""
     session, _, claude = session_for(pause=waits.pause, **{"roles": WITH_SECURITY, **options})
     return session, claude
 
 
 async def audited(session: WorkspaceHost, task: TaskSpec | None = None) -> list[Event]:
-    """Queue ``task``, or an audit if none is given, which the ``security`` lane starts by
-    itself, and its events until the lane is idle, with any pause it started waiting."""
+    """Return once the ``security`` lane is idle, with any pause it started waiting."""
     await send(session, AddTask(task=task or audit()))
     events = await events_until(session, idle("security"))
     await settled()
@@ -97,8 +83,7 @@ async def audited(session: WorkspaceHost, task: TaskSpec | None = None) -> list[
 
 
 async def ran(session: WorkspaceHost, *tasks: TaskSpec) -> list[Event]:
-    """Run ``tasks``, or those waiting if none are given, and their events until the work lane
-    is idle, with any pause it started waiting."""
+    """Return once the work lane is idle, with any pause it started waiting."""
     if tasks:
         events = await run(session, *tasks)
     else:
@@ -113,8 +98,6 @@ def notes(events: list[Event]) -> list[str]:
 
 
 def outage_note(minutes: int, name: str = "Claude") -> str:
-    """What's said of an outage on the runtime the notes call ``name`` that pauses it for
-    ``minutes``."""
     return outage_paused_note(START + timedelta(minutes=minutes), OVERLOADED, name)
 
 
@@ -224,9 +207,6 @@ async def test_an_outage_on_another_runtime_leaves_claudes_backoff_going() -> No
 
 
 def scanning(waits: Waits) -> tuple[WorkspaceHost, ScriptedLauncher, ScriptedLauncher]:
-    """A session as :func:`auditing` gives, timed by ``waits``, with a ``scanner`` on the fake
-    runtime in the ``security`` lane, whose agent finds its API not answering, and Claude's and
-    the fake runtime's launchers."""
     fake = ScriptedLauncher(FakeHost())
     fake.scripts.append(fails(fake, OVERLOADED))
     roles = {**WITH_SECURITY, "scanner": SCANNER}
@@ -235,8 +215,6 @@ def scanning(waits: Waits) -> tuple[WorkspaceHost, ScriptedLauncher, ScriptedLau
 
 
 async def paused_by_a_scan(session: WorkspaceHost) -> None:
-    """Have the work lane's run stop at Claude's outage and its wait cancelled, then a scan,
-    on the fake runtime, pause that runtime from the ``security`` lane."""
     await ran(session, TaskSpec(prompt="Code it."))
     await send(session, CancelTurn())
     await audited(session, TaskSpec(prompt="Scan it.", role="scanner"))

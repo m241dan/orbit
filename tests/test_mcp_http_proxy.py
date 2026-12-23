@@ -1,8 +1,3 @@
-"""Proxying a server at a URL to an agent whose role allows it, through the HTTP connector, to
-the HTTP stand-in on a loopback port: its tools listed and called with its headers filled from
-the credentials, a stopped server's failure noticed once and reconnected to once it's back, and
-a refusal of orbit's credentials."""
-
 from collections.abc import AsyncIterator
 
 import pytest
@@ -28,9 +23,8 @@ BEARER = {"Authorization": "Bearer $SEMGREP_TOKEN"}
 
 
 class Proxied:
-    """A proxy of semgrep, served by ``stand_in`` and sent ``headers``, ``Bearer $SEMGREP_TOKEN``
-    unless given, to the scanner, its token ``token`` in the credentials, noting the notices it
-    publishes."""
+    """Sends ``headers``, ``Bearer $SEMGREP_TOKEN`` unless given, to the scanner, and notes the
+    notices the proxy publishes."""
 
     def __init__(
         self, stand_in: HttpStandIn, token: str, headers: dict[str, str] | None = None
@@ -56,15 +50,13 @@ class Proxied:
 
 @pytest.fixture
 async def stand_in() -> AsyncIterator[HttpStandIn]:
-    """The stand-in, offering ``scan`` and requiring the token ``s3cret``, serving for the
-    test."""
     async with served(HttpStandIn((SCAN,), token="s3cret")) as serving:
         yield serving
 
 
 @pytest.fixture
 async def proxied(stand_in: HttpStandIn) -> AsyncIterator[Proxied]:
-    """A proxy of the stand-in, with the token it requires, closed after the test."""
+    """The proxy is closed after the test."""
     proxied = Proxied(stand_in, "s3cret")
     yield proxied
     await proxied.proxy.close()

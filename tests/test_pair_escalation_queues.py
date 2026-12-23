@@ -1,9 +1,3 @@
-"""A pair escalating while one side's coder runs and the other side's work waits in its lane: the
-running task is given up and its agent stopped, and the waiting fix is given up too, so it never
-starts unpaired, and the planner and both workspaces are told both were given up; a coder launched
-on a side's task that hasn't called orbit yet is stopped too, and a fix waiting for the habitat
-has its wait dropped, so the lane runs its next task."""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -63,12 +57,11 @@ WITHOUT_PEER_TOOLS = {
         tuple(tool for tool in ROLES[CODER].tools.orbit if tool not in PEER_TOOLS),
     ),
 }
-"""The built-in roles, the coder's granted no peer tools, so a coder launched on a side's task
-finds no pairing and is known as the pair's work only by its task."""
+"""The coder is granted no peer tools, so a coder launched on a side's task is known as the pair's
+work only by its task."""
 
 
 def holds(started: asyncio.Event) -> Script:
-    """A coder that fetches its task, then works on until orbit stops it."""
 
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -80,8 +73,6 @@ def holds(started: asyncio.Event) -> Script:
 
 
 def gated(started: asyncio.Event) -> Script:
-    """A coder that is launched, then waits before its first call to orbit until orbit stops
-    it."""
 
     async def script(call: Call) -> TurnEndReason:
         started.set()
@@ -93,14 +84,12 @@ def gated(started: asyncio.Event) -> Script:
 
 
 async def asks_habitat(call: Call) -> TurnEndReason:
-    """A coder that fetches its task and asks the habitat for a program."""
     await call("get_task")
     await call(NEEDS_HABITAT, needs=["protoc"], reason="It compiles .proto files.")
     return "completed"
 
 
 def revises(replies: list[Reply], store: FakePairStore) -> Script:
-    """A planner's turn revising the one pair's contract, its reply kept in ``replies``."""
 
     async def turn(call: Call) -> TurnEndReason:
         [pair] = store.pairs.values()
@@ -111,8 +100,6 @@ def revises(replies: list[Reply], store: FakePairStore) -> Script:
 
 
 def queue_fix(paired: Pairing) -> str:
-    """Leave the consumer's task unverified with a fix of it waiting in its lane; returns the
-    fix's id."""
     board = board_of(paired.client.host)
     task_id = paired.pair.consumer.task_id
     board.finish(task_id, "unverified", datetime(2026, 12, 18, tzinfo=UTC))
@@ -120,7 +107,6 @@ def queue_fix(paired: Pairing) -> str:
 
 
 def status_of(paired: Pairing, fix_id: str) -> list[tuple[str, str]]:
-    """The status and full reason of the provider's task and of the consumer's fix."""
     api, client = board_of(paired.api.host), board_of(paired.client.host)
     states = (api.get(paired.pair.provider.task_id), client.get(fix_id))
     return [(state.status, state.reason_detail) for state in states]

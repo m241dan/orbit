@@ -1,5 +1,3 @@
-"""The runner's registry logins: refused when others can read, write or swap them."""
-
 import stat
 
 import pytest
@@ -17,8 +15,6 @@ def build_path(
     file_mode: int = 0o600,
     file_owner: int = RUNNER,
 ) -> list[PathEntry]:
-    """The entries of ``/srv/shared/private/auth.json``, ``/srv/shared`` of ``shared_mode``
-    owned by ``shared_owner``, and the file of ``file_mode`` owned by ``file_owner``."""
     return [
         PathEntry("/", stat.S_IFDIR | 0o755, 0),
         PathEntry("/srv", stat.S_IFDIR | 0o755, 0),

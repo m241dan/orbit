@@ -1,8 +1,3 @@
-"""Releasing the holds on merges by hand: ``ReleaseHold`` lifts every hold with its notice and
-lands the work waiting, in order; it's refused while no hold is on; a set failing again after a
-release starts a new hold; and one sent while read-only is queued, then run on taking the
-repository over, on the holds the owner left."""
-
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import NOT_HELD, Hold, word_released
@@ -53,18 +48,14 @@ from tests.merge_hold_helpers import (
 from tests.waiting import eventually
 
 HOLD = Hold("stress", "c4", "Stress tests", FAILED, 1)
-"""A hold the owner of the repository keeps."""
 
 
 async def refusal_of(session: WorkspaceHost, command: Command) -> Event:
-    """What ``command``, sent to ``session``, is refused with."""
     await send(session, command)
     return (await events_until(session, of_type(CommandRefused)))[-1]
 
 
 async def read_only_on(store: FakeStore) -> WorkspaceHost:
-    """A session whose sets hold merges, read-only on a repository whose holds ``store`` keeps,
-    once it's offered the repository."""
     session, _, _ = session_for(
         verification=checking((LINT,), SetSteps()),
         sets=(STRESS,),
@@ -79,19 +70,16 @@ async def read_only_on(store: FakeStore) -> WorkspaceHost:
 
 
 async def queue_release(session: WorkspaceHost) -> None:
-    """Send ``session``, read-only, a ``ReleaseHold``, and wait until it's accepted as queued."""
     await send(session, ReleaseHold())
     await events_until(session, lambda event: event == QUEUED)
 
 
 async def take_over(session: WorkspaceHost) -> list[Event]:
-    """Have ``session`` take the repository over; returns the events until that's accepted."""
     await send(session, TakeOwnership(take=True))
     return await events_until(session, lambda event: event == ACCEPTED)
 
 
 def views_shown(holds: MergeHolds) -> list[tuple[MergeHold, ...]]:
-    """The holds on as frontends see them, each time ``holds`` tells it changed from now on."""
     shown: list[tuple[MergeHold, ...]] = []
     told = holds.changed
 
@@ -188,12 +176,10 @@ async def test_release_hold_sent_read_only_with_a_hold_on_is_queued_until_taking
 
 
 def release_before_handing_over(store: FakeStore) -> None:
-    """Have the owner of ``store`` release its hold before handing over."""
     store.holds = ()
 
 
 def hold_since_opening(store: FakeStore) -> None:
-    """Have the owner of ``store`` start :data:`HOLD` after this orbit opened."""
     store.holds = (HOLD,)
 
 

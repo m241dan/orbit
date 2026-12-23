@@ -1,6 +1,3 @@
-"""How a lane's task run ends when it fails: git, the host and saving the config each with an
-error of their own, and anything else as a bug."""
-
 import pytest
 
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
@@ -19,8 +16,6 @@ STOP = UserStop("Stopped by you")
 
 
 class Run:
-    """A task's run that fails with ``failure``, and the events its lane published."""
-
     def __init__(self, failure: Exception) -> None:
         self.failure = failure
         self.events: list[Event] = []
@@ -33,8 +28,6 @@ class Run:
 
 
 class UnstartableTasks(Tasks):
-    """Tasks whose start fails as the store's write does."""
-
     async def start(self, task_id: str) -> None:
         raise StorageFailed("The board couldn't be saved.", "orbit.db", "disk I/O error", KIND)
 
@@ -43,7 +36,6 @@ KIND = StorageErrorKind.UNKNOWN
 
 
 def board_with_task(tasks_type: type[Tasks], run: Run) -> tuple[Tasks, str]:
-    """``tasks_type`` on a new board publishing to ``run``, and a pending task's id on it."""
     tasks = tasks_type(TaskBoard(), run.publish)
     return tasks, tasks.board.add(TaskSpec(prompt="a"))
 
@@ -54,7 +46,6 @@ def ending(tasks: Tasks, task_id: str) -> tuple[str, str, str]:
 
 
 async def ended_by(failure: Exception) -> tuple[Run, tuple[str, str, str]]:
-    """The run failing with ``failure``, once its task has run to its end, and that end."""
     run = Run(failure)
     tasks, task_id = board_with_task(Tasks, run)
     await run_task_to_end(tasks, task_id, run, STOP, run.publish)

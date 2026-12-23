@@ -1,5 +1,3 @@
-"""The MCP host over real HTTP on localhost, called the way an agent's CLI calls it."""
-
 import asyncio
 import errno
 import json
@@ -29,8 +27,6 @@ OK = Reply("ok")
 
 
 class Sockets:
-    """Stands in for the socket module, keeping each socket it makes."""
-
     def __init__(self) -> None:
         self.made: list[socket.socket] = []
 
@@ -62,8 +58,8 @@ GET_ISSUE = ProxiedTool(
 
 
 class Lister:
-    """Lists each token's tools as ``listings`` say, by token, and every orbit tool for others,
-    noting the tokens asked for."""
+    """Lists each token's tools as ``listings`` say, and every orbit tool for others, noting the
+    tokens asked for."""
 
     def __init__(self, listings: dict[str, ToolListing]) -> None:
         self.listings = listings
@@ -566,8 +562,6 @@ INITIALIZE = {
 
 
 async def initialize(address: str, host: str, token: str | None = "tok-1") -> httpx2.Response:
-    """The host's answer to an ``initialize`` sent to ``address`` naming ``host`` as its
-    ``Host``, with ``token``, if any."""
     headers = {
         "Host": host,
         "Accept": "application/json, text/event-stream",
@@ -579,8 +573,6 @@ async def initialize(address: str, host: str, token: str | None = "tok-1") -> ht
 
 @asynccontextmanager
 async def listening(listen: str, issued: set[str] | None = None) -> AsyncIterator[int]:
-    """The port of a host listening on ``listen`` as well as on loopback, taking from beyond
-    loopback the tokens in ``issued``, by default ``tok-1`` alone."""
     tokens = {"tok-1"} if issued is None else issued
     host = McpHost(listen)
     url = await host.start(RecordingHandler(), is_issued=tokens.__contains__)
@@ -661,7 +653,6 @@ async def test_with_a_listen_address_loopback_still_takes_requests_without_a_tok
 
 
 def has_ipv6() -> bool:
-    """Whether this machine can bind ``::1``."""
     try:
         with socket.socket(socket.AF_INET6) as probe:
             probe.bind(("::1", 0))

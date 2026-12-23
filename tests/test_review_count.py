@@ -1,5 +1,3 @@
-"""Keeping the repository's super review count: read once, saved when it changes."""
-
 import asyncio
 
 from orbit.agent.application.keeper import NewSessions, SessionKeeper
@@ -13,15 +11,12 @@ from tests.keeper_fakes import EMPTY, WITH_TASK, Published, save
 
 
 def both_for(store: FakeStore) -> tuple[SessionKeeper, ReviewCount, FakeHalt]:
-    """A keeper and a review count over ``store``, telling the same halt of their failures."""
     halt = FakeHalt()
     keeper = SessionKeeper(store, Published(), halt, NewSessions(Ticks(), lambda: "session-1"))
     return keeper, ReviewCount(store, halt, Published()), halt
 
 
 async def loaded(store: FakeStore) -> tuple[SessionKeeper, ReviewCount, FakeHalt]:
-    """A keeper and a review count over ``store``, as :func:`both_for` makes them, the count
-    read."""
     keeper, count, halt = both_for(store)
     await count.load()
     return keeper, count, halt
@@ -175,7 +170,7 @@ async def test_a_count_read_after_a_failed_read_saves_as_usual() -> None:
 
 
 class SlowStore(FakeStore):
-    """A store whose count reads yield once before they're done, counted in ``reads``."""
+    """Each count read yields once before it's done, counted in ``reads``."""
 
     def __init__(self, count: int) -> None:
         super().__init__(count=count)
@@ -188,7 +183,6 @@ class SlowStore(FakeStore):
 
 
 def planner() -> ReviewPlanner:
-    """A review planner that hasn't counted on yet."""
     return ReviewPlanner(ReviewLimits())
 
 

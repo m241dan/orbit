@@ -1,5 +1,3 @@
-"""The code files a super review samples besides those changed since the last one."""
-
 import random
 from collections.abc import Mapping, Sequence
 
@@ -8,16 +6,13 @@ from orbit.agent.domain.review_sample import Draw, sample_files, with_sample
 
 TRACKED = ("src/a.py", "src/b.cpp", "docs/x.md", "uv.lock", "tests/t.py")
 NEVER: Mapping[str, int] = {}
-"""A record of no file sampled yet."""
 
 
 def first(paths: Sequence[str], size: int) -> list[str]:
-    """The first ``size`` of ``paths``: a choice tests can predict."""
     return list(paths[:size])
 
 
 def last(paths: Sequence[str], size: int) -> list[str]:
-    """The last ``size`` of ``paths``, in reverse: a choice tests can predict."""
     return list(paths[::-1][:size])
 
 
@@ -100,8 +95,6 @@ ABC = ("a.py", "b.py", "c.py")
 
 
 class Recording:
-    """A choice that takes the first of the paths it's given, recording each call."""
-
     def __init__(self) -> None:
         self.calls: list[tuple[list[str], int]] = []
 

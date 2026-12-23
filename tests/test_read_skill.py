@@ -1,6 +1,3 @@
-"""``read_skill``: what an agent, a task's or a conversation's, reads of the skills it was given,
-its role's and the project's mapped ones, and what it's refused."""
-
 import asyncio
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -19,8 +16,6 @@ from tests.telemetry_helpers import Traced
 
 
 def skill(name: str, *paths: str) -> Skill:
-    """The skill ``name``, with its SKILL.md and a file at each of ``paths``, each holding its
-    skill's name and its path."""
     files = {
         path: SkillFile(text=f"{name}'s {path}", layer=PACKAGE, location=f"/s/{name}/{path}")
         for path in sorted(("SKILL.md", *paths))
@@ -35,18 +30,13 @@ LIBRARY = SkillLibrary(
         "security": skill("security"),
     }
 )
-"""The skills a session's agents can be given."""
 
 PYTHON = (SkillMapping(paths=("src",), use=("python",)),)
-"""A project mapping its ``src`` to ``python``."""
 
 STYLE_FILES = "SKILL.md, naming.md, testing.md"
-"""code-style's files, sorted."""
 
 
 def reads(heard: list[Reply], *made: tuple[str, str]) -> Script:
-    """A coder's turn reading each skill's file ``made`` names, noting what it hears in
-    ``heard``."""
 
     async def turn(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -59,8 +49,6 @@ def reads(heard: list[Reply], *made: tuple[str, str]) -> Script:
 
 
 async def coder_hears(*made: tuple[str, str], **options: Any) -> list[Reply]:
-    """What a coder hears reading the skills' files ``made`` names, in a session given
-    :data:`LIBRARY` and ``options``."""
     heard: list[Reply] = []
     session, _, _ = session_for(reads(heard, *made), skill_library=LIBRARY, **options)
     await asyncio.wait_for(run(session), 5)
@@ -69,7 +57,6 @@ async def coder_hears(*made: tuple[str, str], **options: Any) -> list[Reply]:
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
-    """Stops at agent ``agent_id``'s first TurnFinished."""
     return lambda event: isinstance(event, TurnFinished) and event.agent_id == agent_id
 
 
@@ -133,8 +120,6 @@ async def test_a_call_without_arguments_asks_for_an_empty_skill() -> None:
 
 
 async def planner_hears(planner: Role, *made: tuple[str, str]) -> list[Reply]:
-    """What the planner, in the role ``planner``, hears reading the skills' files ``made``
-    names in a turn, in a session given :data:`LIBRARY` and :data:`PYTHON`."""
     heard: list[Reply] = []
 
     async def turn(call: Call) -> TurnEndReason:

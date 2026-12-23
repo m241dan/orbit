@@ -1,7 +1,3 @@
-"""``fetch_page`` as agents call it: the page framed as untrusted, refusals as errors, every call
-an ``orbit.fetch_page`` event naming its task, and the desk granting and answering it only while
-habitats are enabled."""
-
 from collections.abc import Collection
 from pathlib import Path
 from typing import Any
@@ -36,8 +32,6 @@ class Pages:
 
 
 class Unanswered:
-    """Answers no call to the run's own tools."""
-
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         raise AssertionError(f"{tool} reached the run")
 
@@ -53,8 +47,6 @@ def fetching(pages: Pages, **settings: object) -> PageFetching:
 async def call_traced(
     pages: PageFetching, url: str, task_id: str | None = "T7"
 ) -> tuple[Reply, dict[str, object]]:
-    """The reply to a ``fetch_page`` call for ``url`` made in a span, and its event's
-    attributes."""
     traced = Traced()
     with traced.telemetry.span("call") as span, use_span(span):
         reply = await build_fetch_page(pages, task_id)({"url": url})

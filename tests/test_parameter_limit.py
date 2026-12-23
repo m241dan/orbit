@@ -1,5 +1,3 @@
-"""The limit of five parameters on every function in ``src`` and ``tests``."""
-
 import ast
 import io
 import re
@@ -8,10 +6,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-"""The repository's root."""
 
 LIMIT = 5
-"""The most parameters a function may take."""
 
 ENTRY = Path("src/orbit/cli")
 """The CLI's package, whose commands the marker may forgive their parameter count."""
@@ -24,25 +20,18 @@ MCP_TOOLS = Path("src/orbit/agent/external/mcp_host.py")
 and the caller's context, as a parameter of its function."""
 
 FORGIVES = re.compile(r"#\s*#lizard forgives\(parameter_count\):\s*\S")
-"""A comment forgiving a function its parameter count, with a reason after the colon."""
 
 BOUND = (["self"], ["cls"])
-"""A method's first parameter, as a list of its one name, when it's bound to its instance or
-class and so not counted."""
 
 SIX = "def command(\n    {marker}\n    a, b, c, d, e, f,\n) -> None:\n    pass\n"
-"""A six-parameter function whose signature's second line holds ``marker``."""
 
 REASON = "# #lizard forgives(parameter_count): Typer takes each option as a parameter."
-"""The marker forgiving a function its parameter count, with its reason."""
 
 type Function = ast.FunctionDef | ast.AsyncFunctionDef
 """A function or method, sync or async."""
 
 
 def _functions(node: ast.AST, in_class: bool = False) -> Iterator[tuple[Function, bool]]:
-    """Every function under ``node``, nested ones included, each with whether it's a method:
-    defined in a class's body, as ``in_class`` says ``node``'s children are."""
     for child in ast.iter_child_nodes(node):
         if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
             yield child, in_class
@@ -52,8 +41,6 @@ def _functions(node: ast.AST, in_class: bool = False) -> Iterator[tuple[Function
 
 
 def _parameter_count(function: Function, method: bool) -> int:
-    """How many parameters ``function`` takes: positional-only, regular and keyword-only ones,
-    ``*args`` and ``**kwargs``, but no bare ``*``, nor a ``method``'s ``self`` or ``cls``."""
     arguments = function.args
     positional = [*arguments.posonlyargs, *arguments.args]
     bound = 1 if method and [first.arg for first in positional[:1]] in BOUND else 0
@@ -62,16 +49,12 @@ def _parameter_count(function: Function, method: bool) -> int:
 
 
 def _signature_lines(function: Function) -> set[int]:
-    """The lines of ``function``'s signature, from its ``def`` through its last parameter or its
-    return annotation."""
     parts = [*ast.walk(function.args), *([function.returns] if function.returns else [])]
     ends = [part.end_lineno or 0 for part in parts if isinstance(part, ast.arg | ast.expr)]
     return set(range(function.lineno, max([function.lineno, *ends]) + 1))
 
 
 def _forgiven_lines(source: str) -> set[int]:
-    """The lines of ``source`` with a comment forgiving a function its parameter count, with a
-    reason."""
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
     return {
         token.start[0]
@@ -81,15 +64,10 @@ def _forgiven_lines(source: str) -> set[int]:
 
 
 def _may_be_forgiven(relative: Path) -> bool:
-    """Whether the module at ``relative`` holds Entry code, a CLI command or the ``python -m``
-    shim, or the MCP host's tools, whose functions the marker may forgive."""
     return relative.is_relative_to(ENTRY) or relative in (MAIN, MCP_TOOLS)
 
 
 def _offenders(root: Path, path: Path) -> list[str]:
-    """The functions in the module at ``path`` taking more than :data:`LIMIT` parameters, each
-    as ``path:line name (n parameters)``, its path relative to ``root``; those an Entry module's
-    marker forgives on their signature are left out."""
     source = path.read_text()
     relative = path.relative_to(root)
     forgiven = _forgiven_lines(source) if _may_be_forgiven(relative) else set()
@@ -105,7 +83,6 @@ def _offenders(root: Path, path: Path) -> list[str]:
 
 
 def _offenders_in(tmp_path: Path, relative: str, source: str) -> list[str]:
-    """The functions past the limit in ``source``, written at ``relative`` under ``tmp_path``."""
     path = tmp_path / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source)

@@ -1,6 +1,3 @@
-"""Tests of the runner's rules: which container specs and image builds it accepts, the Podman
-arguments it builds from them, and the agent slice's Dockerfile."""
-
 import os
 import posixpath
 import shutil
@@ -91,7 +88,6 @@ from orbit.agent.domain.runner_rules import (
 from orbit.agent.domain.stray_processes import ProcessIdentity
 
 ROOTS = ("/scratch/checkouts",)
-"""The runner's one root."""
 
 SPEC = ContainerSpec(
     image="docker.io/library/debian:bookworm-slim",
@@ -102,26 +98,21 @@ SPEC = ContainerSpec(
     memory=None,
     labels={},
 )
-"""A spec with no binds, variables, limits or labels, on no network."""
 
 _PROPERTY_SETTINGS = settings(database=None)
-"""Hypothesis' default example count, with no saved examples carried between runs."""
 
 
 def bind_spec(source: str, target: str = "/work/repo") -> ContainerSpec:
-    """:data:`SPEC` with one writable bind of ``source`` at ``target``."""
     return replace(SPEC, binds=(BindMount(source, target, "writable"),))
 
 
 def own_sources(spec: ContainerSpec) -> dict[str, str]:
-    """Each of ``spec``'s bind sources as its own real path."""
     return {bind.source: bind.source for bind in spec.binds}
 
 
 def check_own_sources(
     spec: ContainerSpec, roots: tuple[str, ...] = ROOTS
 ) -> RunnerAccepted | RunnerRefused:
-    """How ``spec`` is checked against ``roots`` when each source is its own real path."""
     return check_spec(spec, roots, own_sources(spec), "local")
 
 
@@ -376,7 +367,6 @@ MAPS_FOR_ROOT = (
     "--gidmap",
     "1001:1001:64536",
 )
-"""The map arguments of a mapped container whose runner's roots belong to its root."""
 
 
 def test_build_run_arguments_runs_a_mapped_spec_as_1000_mapped_to_an_owner_of_0() -> None:
@@ -452,7 +442,6 @@ def test_build_id_maps_maps_1000_to_the_owner_and_the_rest_around_it(
 
 
 def expand_ids(maps: tuple[IdMap, ...]) -> tuple[list[int], list[int]]:
-    """Every container id and every host id ``maps`` use, each as often as they use it."""
     return (
         [id_map.container + offset for id_map in maps for offset in range(id_map.size)],
         [id_map.host + offset for id_map in maps for offset in range(id_map.size)],
@@ -471,13 +460,10 @@ def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: i
 
 
 _WORDS = st.text(alphabet="ab0-_=:,./ host", max_size=8)
-"""Short strings, among them option-like and separator-holding ones."""
 
 _NAMES = st.text(alphabet="ab0-_=:,./ host", min_size=1, max_size=8)
-"""Such strings of at least one character, as an accepted image or name has."""
 
 _MODES: st.SearchStrategy[MountMode] = st.sampled_from(["read-only", "writable", "overlay"])
-"""Every mount mode."""
 
 _BINDS = st.builds(
     BindMount,
@@ -485,7 +471,6 @@ _BINDS = st.builds(
     target=_WORDS.map(lambda word: f"/{word}"),
     mode=_MODES,
 )
-"""Binds under the runner's root, at generated targets."""
 
 _SPECS = st.builds(
     ContainerSpec,
@@ -498,7 +483,6 @@ _SPECS = st.builds(
     labels=st.dictionaries(_NAMES, _WORDS, max_size=3),
     identity=st.sampled_from(["image", "mapped"]),
 )
-"""Container specs, many of which the runner accepts."""
 
 _FORBIDDEN_ARGUMENTS = frozenset(
     {
@@ -510,7 +494,6 @@ _FORBIDDEN_ARGUMENTS = frozenset(
         "--network=host",
     }
 )
-"""Podman arguments the runner must never give."""
 
 
 @_PROPERTY_SETTINGS
@@ -645,7 +628,6 @@ def test_the_signal_delivered_reaches_the_pid_the_wrapped_command_recorded(
 
 
 _PS = ("ps", "--all", "--format", "json")
-"""The arguments every listing starts with."""
 
 
 @pytest.mark.parametrize(
@@ -753,11 +735,9 @@ def test_build_image_list_arguments_refuses_an_empty_workspace() -> None:
 
 
 OWN = {RUNNER_LABEL: "r1", WORKSPACE_LABEL: "w1"}
-"""The labels of runner ``r1``'s images of the workspace ``w1``."""
 
 
 def pruned(*image_ids: str) -> tuple[RemovableImage, ...]:
-    """The removals of ``image_ids`` that prune the images each was built on."""
     return tuple(RemovableImage(image_id, Parents.PRUNED) for image_id in image_ids)
 
 
@@ -886,8 +866,6 @@ def test_read_image_removal_counts_an_image_gone_already_as_removed_and_no_other
 
 
 def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
-    """A ``/proc/<pid>/stat`` line for the process ``pid`` named ``name``, started at
-    ``start_ticks``."""
     before = " ".join(["S", *(["0"] * 18)])
     return f"{pid} ({name}) {before} {start_ticks} 1000 200"
 
@@ -941,8 +919,7 @@ def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
 
 
 def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
-    """The shell ``command`` with its program found on ``PATH``, skipping the test when it
-    isn't there."""
+    """Skip the test when ``command``'s program isn't on ``PATH``."""
     program = shutil.which(command[0])
     if program is None:
         pytest.skip(f"{command[0]} isn't on PATH, so the listing can't be tried under it")
@@ -981,14 +958,11 @@ BUILD = BuildSpec(
     target=None,
     labels={},
 )
-"""A build of a context inside the runner's root, with no target or labels."""
 
 
 def check_own_build(
     spec: BuildSpec, roots: tuple[str, ...] = ROOTS, real_dockerfile: str = ""
 ) -> RunnerAccepted | RunnerRefused:
-    """How ``spec`` is checked against ``roots`` when its context is its own real path, and its
-    Dockerfile ``real_dockerfile`` or, when that's empty, where it says."""
     return check_image_build(
         spec,
         roots,
@@ -1120,12 +1094,10 @@ _BUILDS = st.builds(
     target=st.none() | _WORDS,
     labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
 )
-"""Builds under the runner's root, many of which the runner accepts."""
 
 _FORBIDDEN_BUILD_ARGUMENTS = frozenset(
     {"--privileged", "--security-opt", "--volume", "-v", "--secret", "--network", "--cap-add"}
 )
-"""Podman build arguments the runner must never give."""
 
 
 @_PROPERTY_SETTINGS
@@ -1228,7 +1200,6 @@ STORE_RACE = (
     b"Error: checking if cached image exists from a previous build: getting top layer info: "
     b"layer not known\n"
 )
-"""The stderr of a build that met a layer another process removed."""
 
 
 @pytest.mark.parametrize(
@@ -1273,8 +1244,6 @@ def test_build_slice_dockerfile_restores_the_images_own_default_user() -> None:
 
 
 def _refuse_labels(labels: dict[str, str]) -> tuple[str, ...]:
-    """The reasons each of the four requests that carry ``labels`` is refused for: a spec, a
-    list, a build and a slice."""
     refusals = (
         check_own_sources(replace(SPEC, labels=labels)),
         build_list_arguments(labels, "r1"),
@@ -1427,12 +1396,11 @@ _FAKE_OWNERS = {
     "/usr": 0,
     "/usr/lib": 0,
 }
-"""The owners the fake ``stat`` answers with, by path."""
 
 
 def _write_fake_tools(bin_dir: Path, record: Path) -> None:
-    """Write a fake ``stat``, answering ``-c %u -- <path>`` from :data:`_FAKE_OWNERS`, and a
-    fake ``chown``, appending its arguments as a line to ``record``, into ``bin_dir``."""
+    """The fake ``stat`` answers ``-c %u -- <path>`` from :data:`_FAKE_OWNERS`, and the fake
+    ``chown`` appends its arguments as a line to ``record``."""
     owners = "".join(f"  '{path}') echo {uid};;\n" for path, uid in _FAKE_OWNERS.items())
     tools = {
         "stat": f'#!/bin/sh\ncase "$4" in\n{owners}  *) exit 1;;\nesac\n',
@@ -1487,8 +1455,6 @@ def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_d
 def check_own_pod(
     specs: tuple[ContainerSpec, ...], labels: dict[str, str] | None = None
 ) -> RunnerAccepted | RunnerRefused:
-    """How a pod of ``specs`` labelled ``labels`` is checked against :data:`ROOTS` when each
-    source is its own real path."""
     sources = {source: real for spec in specs for source, real in own_sources(spec).items()}
     return check_pod(specs, labels or {}, ROOTS, sources, "local")
 

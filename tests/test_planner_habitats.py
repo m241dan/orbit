@@ -1,9 +1,3 @@
-"""The planner's conversation with habitats enabled: it works in a fresh checkout of the base,
-which never has the uploads, so the files a turn carries are named where it reads them, even
-when the uploads folder is first made after its place, and its place binds the uploads folder,
-which another conversational role's doesn't; a role working in
-a copy works in a writable checkout kept for the conversation, not in the session's copies."""
-
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,9 +35,6 @@ SPEC = AttachedPath(".orbit/uploads/2026-12-14-spec.md", "text")
 
 
 class RecordingMounts(RunMounts):
-    """Run mounts that record each place they make in :attr:`places`, their checkouts made by
-    :attr:`checkouts` and their uploads folder found by ``uploads``."""
-
     def __init__(self, uploads: MakeUploads) -> None:
         self.checkouts = FakeCheckouts()
         super().__init__("ws1", self.checkouts, "/state/mirrors/ws1.git", uploads)
@@ -58,16 +49,12 @@ class RecordingMounts(RunMounts):
             yield place
 
 
-async def unheard(event: Event) -> None:
-    """Publish nothing."""
+async def unheard(event: Event) -> None: ...
 
 
 def chat_with_habitats(
     root: Path, role: str = PLANNER, turns: int = 1, **options: Any
 ) -> tuple[PlannerChat, ScriptedLauncher, RecordingMounts]:
-    """A chat with the conversational ``role`` over the checkout ``root``, with habitats
-    enabled, playing ``turns`` turns, and the launcher and mounts it uses, which make the
-    uploads folder in ``root`` as orbit does; the ``options`` go to :func:`build_desk`."""
     mounts = RecordingMounts(lambda: make_uploads(str(root)))
     desk, launcher = build_desk(
         unheard, roles=ROLES_WITH_ARCHITECT, root=str(root), mounts=mounts, **options
@@ -78,14 +65,11 @@ def chat_with_habitats(
 
 
 def find_on_machine(place: RunPlace, named: str) -> Path:
-    """Where the file a turn in ``place`` reads at ``named``, in its uploads folder as its
-    container mounts it, is on the machine: in the folder that bind's source names."""
     [uploads] = [bind for bind in place.binds if bind.target == UPLOADS_TARGET]
     return Path(uploads.source, Path(named).relative_to(UPLOADS_TARGET))
 
 
 def attached_path(prompt: str) -> str:
-    """The path the first ``Attached:`` line of ``prompt`` names."""
     line = prompt.splitlines()[0]
     assert line.startswith("Attached: ")
     return line.removeprefix("Attached: ").rsplit(" (", 1)[0]
@@ -105,8 +89,6 @@ async def test_with_habitats_the_planners_attached_paths_exist_where_its_contain
 
 
 def store_spec(root: Path) -> None:
-    """Store :data:`SPEC` in the uploads folder of the checkout ``root``, as an upload does,
-    making the folder if it's missing."""
     stored = root / SPEC.path
     stored.parent.mkdir(parents=True, exist_ok=True)
     stored.write_text("# Spec")

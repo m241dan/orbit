@@ -1,6 +1,3 @@
-"""Reading the checks a project's config sets, as a landing that changes it has them read again:
-its task checks, named sets, setup and triggers, or why the file can't be read."""
-
 import re
 from pathlib import Path
 
@@ -41,7 +38,6 @@ MUTATION = VerificationStep("Mutation", ("mutmut", "run"), "mutation")
 
 
 def write(root: Path, text: str) -> Path:
-    """``text`` written as the config in ``root``; returns its path."""
     path = root / CONFIG_PATH
     path.parent.mkdir(parents=True)
     path.write_text(text)

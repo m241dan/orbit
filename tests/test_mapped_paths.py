@@ -1,6 +1,3 @@
-"""The project's mapped code: the paths its ``[[skills]]`` map, and which files are code under
-them."""
-
 from collections.abc import Sequence
 
 import pytest

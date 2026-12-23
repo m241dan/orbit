@@ -1,6 +1,3 @@
-"""Orbit's MCP host taking the refusals the gateway's proxy reports, at ``/egress/refused``,
-with the token orbit gave the gateway alone, each recorded as the run at its address."""
-
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -28,8 +25,6 @@ async def answer_nothing(token: str, tool: str, arguments: dict[str, Any]) -> Re
 
 @asynccontextmanager
 async def reporting(traced: Traced) -> AsyncIterator[str]:
-    """The refusal URL of a host listening on ``127.0.0.2`` too, recording with ``traced`` the
-    refusals of a turn of task ``T7`` at :data:`ADDRESS`."""
     addresses = RunAddresses()
     labels = {WORKSPACE_LABEL: "w1", TASK_LABEL: "T7", ROLE_LABEL: "coder"}
     addresses.note(StartedContainer("c1", ADDRESS), labels)

@@ -1,6 +1,3 @@
-"""Racing: the next item of an async iterator, unless a pending future settles first, and work
-run unless other work ends first."""
-
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
@@ -11,8 +8,8 @@ from orbit.execution.racing import Finished, Interrupted, read_next_before, run_
 
 
 class Items:
-    """Items handed over one at a time through ``queue``; ``reading`` is set once a read waits
-    for one, and ``hops`` extra loop steps pass between an item's arrival and its delivery."""
+    """``reading`` is set once a read waits for an item, and ``hops`` extra loop steps pass between
+    an item's arrival and its delivery."""
 
     def __init__(self, hops: int = 0) -> None:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
@@ -31,12 +28,10 @@ class Items:
 
 
 def never() -> asyncio.Future[Any]:
-    """A future that never settles."""
     return asyncio.get_running_loop().create_future()
 
 
 def only_this_task_runs() -> bool:
-    """Whether the task running now is the only one."""
     return asyncio.all_tasks() == {asyncio.current_task()}
 
 
@@ -97,8 +92,8 @@ async def test_cancelling_the_caller_stops_the_read() -> None:
 
 
 class Racer:
-    """Work that waits until ``go`` is set, then returns ``result``; ``started`` is set once it
-    runs, and ``stopped`` once it is cancelled."""
+    """Waits until ``go`` is set, then returns ``result``; ``started`` is set once it runs, and
+    ``stopped`` once it's cancelled."""
 
     def __init__(self, result: str) -> None:
         self.result = result

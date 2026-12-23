@@ -1,9 +1,3 @@
-"""A paired task's verified work in its workspace's work lane: committed and parked off the
-coder's tree, holding only that task, so the next task lands without it; brought back onto the
-tree to land on the pair's word, to move onto a base that moved, or for a fix of it to work on,
-its conflicts left in the tree for the fix, and kept parked if it can't come back; refused while
-the session is halted or merges are held, and kept parked when it conflicts or doesn't merge."""
-
 import asyncio
 from dataclasses import dataclass, field
 
@@ -44,8 +38,6 @@ from tests.waiting import eventually
 
 @dataclass
 class Recording:
-    """Publishing that keeps every event."""
-
     events: list[Event] = field(default_factory=list)
 
     async def __call__(self, event: Event) -> None:
@@ -53,24 +45,18 @@ class Recording:
 
 
 class Unmerging(HistoryTree):
-    """A tree whose merges into the base fail, as git might."""
-
     async def integrate(self) -> Merge:
         raise TreeFailed("git merge failed")
 
 
 class Unchanging(HistoryTree):
-    """A tree whose tasks change nothing, so there's nothing to commit."""
-
     async def commit(self, message: str) -> bool:
         return False
 
 
 @dataclass
 class Parking:
-    """A work lane whose first task, of ``task_ids``, is a side of a pair, its tasks each
-    claimed done in ``tree``, with ``mail`` saying which are paired, publishing to ``seen``,
-    and ``halted`` while set."""
+    """The lane is halted while ``halted`` is set."""
 
     lane: WorkLane
     tasks: Tasks
@@ -82,15 +68,12 @@ class Parking:
 
     @property
     def paired(self) -> str:
-        """The paired task."""
         return self.task_ids[0]
 
     async def run(self) -> None:
-        """Run the tasks to their end."""
         assert await asyncio.wait_for(self.lane.run(), 5) == "finished"
 
     def merged(self) -> list[str]:
-        """The tasks told of as merged, in order."""
         merges = (event for event in self.seen.events if isinstance(event, TaskMerged))
         return [merge.task_id for merge in merges if merge.result == "merged"]
 
@@ -98,10 +81,6 @@ class Parking:
 def parking(
     *changes: tuple[str, ...], tree: HistoryTree | None = None, held: bool = False
 ) -> Parking:
-    """A lane whose tasks' work each changes the files of one of ``changes``, in turn, in
-    ``tree``, a :class:`HistoryTree` unless given, its first task paired, its merges held
-    while the holds kept are unread if ``held``, with one more claim of done than tasks, for a
-    fix."""
     seen, halted = Recording(), [False]
     history = tree or HistoryTree(*changes)
     tasks = Tasks(TaskBoard(), seen)

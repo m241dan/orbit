@@ -1,7 +1,3 @@
-"""A host's one run site, end to end: with habitats on, its turns', checks' and proofs'
-containers carry the same orbit id and memory limit, and hold their images in one set; with
-habitats off, there's no site and steps run on the host."""
-
 import asyncio
 from collections.abc import Sequence
 
@@ -28,12 +24,10 @@ LIMITED = HabitatSettings(tools_image=ON.tools_image, memory_mb=2048)
 
 
 async def no_uploads() -> str | None:
-    """No uploads folder."""
     return None
 
 
 async def checks_and_claims_done(call: Call) -> TurnEndReason:
-    """A coder that fetches its task, runs Lint on its own, then claims the task done."""
     await call("get_task")
     await call("run_check", step=LINT.name)
     await call("complete_task", summary="Add a flag")
@@ -43,9 +37,6 @@ async def checks_and_claims_done(call: Call) -> TurnEndReason:
 def hosting(
     runtime: FakeBuildRuntime, steps: PlacedSteps, habitats: HabitatSettings
 ) -> WorkspaceHost:
-    """The workspace ``w1``, served by the orbit :data:`ORBIT_ID` with ``habitats``, building
-    with ``runtime`` and running its turns, played by a coder running Lint, and its checks,
-    played by ``steps``, in containers of the same ``runtime`` while habitats are on."""
     slices = BootstrapSlices(runtime, habitats.tools_image, {WORKSPACE_LABEL: WORKSPACE})
     session, _, _ = session_for(
         checks_and_claims_done,
@@ -65,14 +56,11 @@ def hosting(
 
 
 def count_turns(specs: Sequence[ContainerSpec]) -> int:
-    """How many of ``specs`` are a task's turns' containers."""
     return sum(TASK_LABEL in spec.labels for spec in specs)
 
 
 def run_site_of(session: WorkspaceHost) -> RunSite:
-    """``session``'s run site.
-
-    Fails the test if it has none."""
+    """Fail the test if ``session`` has no run site."""
     site = session._run_site
     assert site is not None, "the session has no run site"
     return site

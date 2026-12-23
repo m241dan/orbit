@@ -1,6 +1,3 @@
-"""The memory a runner can give containers: the tightest ``memory.max`` of its own cgroup v2 and
-the cgroups above it, else the machine's ``MemTotal``."""
-
 from pathlib import Path
 
 import pytest
@@ -99,12 +96,10 @@ def test_the_mem_total_is_the_machines_memory_in_mb(meminfo: str, megabytes: int
 
 
 def _mb(megabytes: int | None) -> Memory | None:
-    """``megabytes`` MB of memory, as the tables give them; none for none."""
     return None if megabytes is None else convert_megabytes(megabytes)
 
 
 def write(root: Path, path: str, text: str) -> None:
-    """Write ``text`` at ``path`` under ``root``, making its directories."""
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text)

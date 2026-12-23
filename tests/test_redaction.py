@@ -1,7 +1,3 @@
-"""Redaction and cutting for telemetry text: known secrets and secret patterns redacted, long
-text cut to its head and tail, both applied to every string in a JSON-able body, and a log record
-too large to send replaced by a small one."""
-
 import json
 import time
 from dataclasses import dataclass, field
@@ -549,22 +545,16 @@ def test_prepare_body_leaves_a_bearer_value_outside_an_authorization_header(body
 
 @dataclass(frozen=True)
 class _Credentials:
-    """A value whose repr holds a key."""
-
     key: str
 
 
 @dataclass(frozen=True)
 class _Request:
-    """A value holding bytes and text."""
-
     raw: bytes
     note: str
 
 
 class _Opaque:
-    """An object whose ``str`` holds a key."""
-
     def __str__(self) -> str:
         return "Opaque(sk-" + "a" * 30 + ")"
 
@@ -624,16 +614,12 @@ def test_prepare_body_redacts_a_key_in_a_dataclass_field() -> None:
 
 @dataclass
 class _Client:
-    """A value hiding its token from its repr."""
-
     url: str
     token: str = field(repr=False)
 
 
 @dataclass
 class _Node:
-    """A value that may refer back to itself."""
-
     name: str
     parent: _Node | None = None
 

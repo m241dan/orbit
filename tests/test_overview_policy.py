@@ -1,6 +1,3 @@
-"""What ``orbit overview`` may do with what it was asked: which options conflict, how it
-bootstraps the docs bundle, and which hand-offs to the orbit running here it refuses."""
-
 import pytest
 
 from orbit.headless.bundle_progress import Bundling

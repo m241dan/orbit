@@ -44,7 +44,6 @@ def test_each_role_on_a_runtime_this_version_doesnt_know_is_a_runtime_problem() 
 
 
 def lite(**fields: Any) -> dict[str, Role]:
-    """The role ``x`` on :data:`LIMITED_RUNTIME`, with ``fields``."""
     return {"x": Role(instructions="Do x.", runtime=LIMITED_RUNTIME, **fields)}
 
 
@@ -55,11 +54,9 @@ TALKER: dict[str, Any] = {
     "merge": False,
     "workspace": "snapshot",
 }
-"""A conversational role's fields."""
 
 
 def talking(level: WorkspaceLevel, *, web: bool) -> dict[str, Any]:
-    """A conversational role's fields, with the workspace ``level`` and ``web`` access."""
     return TALKER | {"tools": RoleTools(orbit=(PROPOSE_TASK,), workspace=level, web=web)}
 
 
@@ -204,11 +201,9 @@ CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
 )
-"""What says which models Claude Code takes, as orbit ships its aliases."""
 
 
 def on_claude(**fields: Any) -> dict[str, Role]:
-    """The role ``x`` on Claude Code, with ``fields``."""
     return {"x": Role(instructions="Do x.", **fields)}
 
 

@@ -1,9 +1,3 @@
-"""Landing the work that waited for merges to resume, in a session: a hold lifting while a fix runs
-lands the work beneath with it; work whose commits a rebase dropped landed nothing; a task that
-committed nothing leaves nothing waiting; and once released, work that conflicts, or fails its
-recheck after a rebase, is told of as ended without landing, each piece's merge before any state
-that no longer shows it waiting."""
-
 import asyncio
 from dataclasses import replace
 from typing import Any
@@ -45,17 +39,15 @@ from tests.waiting import eventually
 KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
 
 KEPT_WITH_NO_FIX_TO_QUEUE = replace(KEPT, fixes=3)
-""":data:`KEPT`, past the fixes it may queue, so no fix is queued for the hold by itself."""
 
 
 def pass_by_hand_while_the_fix_runs(sets: SetRuns) -> None:
-    """Run the stress set by hand, as if the user fixed it; the fix still runs."""
     sets.run("stress", "by-hand")
 
 
 class SquashingTree(LandingTree):
-    """A tree whose landings leave only the landing task's own commit, as a rebase drops the
-    commits of the work beneath it left empty."""
+    """Each landing leaves only the landing task's own commit, as a rebase drops the commits of the
+    work beneath it left empty."""
 
     async def list_commits(self, start: str, end: str) -> list[Commit]:
         commits = await super().list_commits(start, end)
@@ -65,8 +57,6 @@ class SquashingTree(LandingTree):
 def restored(
     scripts: tuple[Script, ...] = (claims_done,), **options: Any
 ) -> tuple[WorkspaceHost, SetSteps, Seen]:
-    """A session restoring the hold :data:`KEPT`, whose stress set passes when run, its agents
-    playing ``scripts``, with ``options`` over the default, and the events it publishes."""
     store = FakeStore()
     store.holds = (KEPT,)
     steps = SetSteps(stress=[True])
@@ -82,7 +72,6 @@ def restored(
 
 
 async def waiting_in(session: WorkspaceHost) -> None:
-    """Run a task once the hold is restored, until its work waits."""
     _, holds = parts_of(session)
     await eventually(lambda: holds.held)
     await start(session, "Add A.")
@@ -120,7 +109,6 @@ async def test_a_hold_lifting_as_a_fix_runs_lands_the_work_beneath_with_it() -> 
 
 
 def waiting(session: WorkspaceHost) -> tuple[str, ...]:
-    """The ids of the tasks whose work waits in the session's tree."""
     lane = work_lane_of(session)
     assert lane is not None
     return lane.waiting_to_merge
@@ -246,8 +234,6 @@ async def test_released_work_failing_its_recheck_after_a_rebase_landed_nothing()
 
 
 def check_state_after_merges(session: WorkspaceHost) -> None:
-    """Have the session publish its state as soon as its work lane publishes each merge, as a
-    viewer attaching meanwhile would."""
     lane = work_lane_of(session)
     assert lane is not None
     publish = lane._publish
@@ -261,8 +247,6 @@ def check_state_after_merges(session: WorkspaceHost) -> None:
 
 
 def released_before_merged(events: list[Event], task_ids: set[str]) -> set[str]:
-    """The tasks among ``task_ids`` that a state in ``events`` showed no longer waiting, once
-    one had, before their merge was told of."""
     return {
         task_id
         for index, event in enumerate(events)
@@ -273,7 +257,6 @@ def released_before_merged(events: list[Event], task_ids: set[str]) -> set[str]:
 
 
 def is_shown_waiting(events: list[Event], task_id: str) -> bool:
-    """Whether a state in ``events`` showed task ``task_id``'s work waiting."""
     return any(
         isinstance(event, SessionStateChanged) and task_id in event.waiting_to_merge
         for event in events
@@ -281,7 +264,6 @@ def is_shown_waiting(events: list[Event], task_id: str) -> bool:
 
 
 def is_merged(events: list[Event], task_id: str) -> bool:
-    """Whether ``events`` told of task ``task_id``'s merge."""
     return any(isinstance(event, TaskMerged) and event.task_id == task_id for event in events)
 
 

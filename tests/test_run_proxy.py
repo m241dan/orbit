@@ -1,6 +1,3 @@
-"""The variables sending a contained run's traffic through the gateway's proxy, naming the
-mirrors in ``mirrors-only``, and keeping each runtime quiet."""
-
 import pytest
 
 from orbit.agent.domain.habitat_settings import HabitatSettings, NetworkMode

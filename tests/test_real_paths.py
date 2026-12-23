@@ -1,6 +1,3 @@
-"""A file stated at its real path with every directory up it, and the errors of one that can't
-be stated."""
-
 import os
 import stat
 from pathlib import Path

@@ -1,6 +1,3 @@
-"""A served workspace's agents housed in its habitat as the CLI wires them: their run site's
-containers limited to the memory ``[habitats] memory_mb`` says."""
-
 from contextlib import ExitStack
 from pathlib import Path
 

@@ -1,7 +1,3 @@
-"""The rule of which tasks can be edited, which the server and its frontends share: not while a
-task runs, and never a review orbit queued itself, a task it queued as a review, whatever its
-role."""
-
 import pytest
 
 from orbit.protocol import (
@@ -26,7 +22,6 @@ from orbit.protocol import (
 )
 
 AUDIT = "audit"
-"""A project's own trigger, such as a ``commits`` one queuing a reviewer's task."""
 
 RUNNING = EditRefusal(code=BUSY, message="Task '3' can't be edited while it runs.")
 REVIEW = EditRefusal(code=INVALID, message="Reviews can't be edited; remove it instead.")
@@ -49,7 +44,6 @@ def test_a_running_review_is_refused_as_running() -> None:
 
 
 AUDITOR = "auditor"
-"""A role of a project's own, outside the review roles."""
 
 
 @pytest.mark.parametrize("role", [*sorted(REVIEW_ROLES), CODER, AUDITOR])

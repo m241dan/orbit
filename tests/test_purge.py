@@ -1,8 +1,3 @@
-"""Purging a workspace, the one use case ``orbit db forget`` and a server removing a workspace
-with ``purge`` share: refused, deleting nothing, if it isn't registered, another orbit holds it
-or its clone's work would be lost; else stopped, its files deleted, then its records, then, with
-habitats on, its images and its run network, a failure of which leaves the purge standing."""
-
 from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 
@@ -21,8 +16,7 @@ CLONE = RegisteredWorkspace("w", "/clones/proj", served=False, managed=True)
 
 
 class StepRuntime(FakeBuildRuntime):
-    """A habitat runtime noting each removal of images and of a run network in ``steps``,
-    failing to remove images as ``remove_failure`` says, if it does."""
+    """Fails to remove images as ``remove_failure`` says, noting each removal in ``steps``."""
 
     def __init__(self, steps: list[str], remove_failure: str | None = None) -> None:
         super().__init__(remove_failure=remove_failure)
@@ -38,10 +32,8 @@ class StepRuntime(FakeBuildRuntime):
 
 
 class FakePurging:
-    """Purging the ``workspace`` registered, if any, at its path or id, held by another orbit
-    as ``holder`` says, if one does, losing what ``lost`` says, failing to remove its clone as
-    ``clone_fails`` says and its uploads as ``uploads_fail`` says, if it does, its images in
-    ``runtime`` if habitats are on; each step is noted in ``steps``, in order."""
+    """Each scripted failure (``holder``, ``lost``, ``clone_fails``, ``uploads_fail``) is met as it
+    says, and each step is noted in ``steps``, in order."""
 
     def __init__(self, workspace: RegisteredWorkspace | None = PROJECT) -> None:
         self.workspace = workspace

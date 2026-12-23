@@ -1,8 +1,3 @@
-"""The review lane's slots: up to ``review_slots`` of its tasks run at once, picked in board order
-as a slot frees up; cancelling one leaves the others running, stopping the lane stops them all, a
-runtime's pause leaves the task it stopped pending and starts no other on that runtime, a
-read-only orbit starts none, and one slot runs them strictly one after another."""
-
 import asyncio
 from collections.abc import Callable
 
@@ -22,8 +17,6 @@ LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
 
 class Pauses(Unpausable):
-    """Pauses the runtime of a task that hit its limit, as :attr:`paused` names."""
-
     def __init__(self) -> None:
         self.paused: str | None = None
 
@@ -33,9 +26,8 @@ class Pauses(Unpausable):
 
 
 class Held:
-    """Agents that each, once they have their task, wait to be let go, then claim it done: the
-    agent launched ``n``-th waits for ``gates[n]``; :attr:`started` counts those waiting or
-    let go."""
+    """The agent launched ``n``-th waits for ``gates[n]`` once it has its task, then claims it done;
+    :attr:`started` counts those waiting or let go."""
 
     def __init__(self, count: int) -> None:
         self.gates = tuple(asyncio.Event() for _ in range(count))
@@ -56,7 +48,6 @@ class Held:
 
 
 async def errs(call: Call) -> TurnEndReason:
-    """An agent whose turn ends in error at once."""
     return "error"
 
 
@@ -66,9 +57,7 @@ async def counted(count: Callable[[], int], expected: int) -> None:
 
 
 class Slots:
-    """A review lane with ``slots`` slots on a board of ``count`` lens reviews, whose agents
-    play ``scripts``, starting none while :attr:`read_only`, and pausing the runtime of a task
-    that hits its limit in :attr:`pauses`; :attr:`stopped` is set whenever it stops."""
+    """Starts no agent while :attr:`read_only`; :attr:`stopped` is set whenever the lane stops."""
 
     def __init__(self, slots: int, count: int, *scripts: Script) -> None:
         self.read_only = False
@@ -86,18 +75,14 @@ class Slots:
         self.stopped = asyncio.Event()
         self.lane.on_stopped(self.stopped.set)
 
-    async def publish(self, event: Event) -> None:
-        """Publishes nothing."""
+    async def publish(self, event: Event) -> None: ...
 
-    async def nothing(self) -> None:
-        """Wakes nothing."""
+    async def nothing(self) -> None: ...
 
     def with_status(self, status: TaskStatus) -> list[str]:
-        """The tasks with ``status``, in board order."""
         return [t.id for t in self.tasks.board.tasks if t.status == status]
 
     async def ran(self) -> None:
-        """Kick the lane and wait until it stops."""
         self.stopped.clear()
         self.lane.kick()
         await asyncio.wait_for(self.stopped.wait(), 5)

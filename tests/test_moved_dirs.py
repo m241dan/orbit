@@ -1,5 +1,3 @@
-"""Tests for making directories under a hidden name beside them, and deleting them moved aside."""
-
 import asyncio
 import shutil
 from pathlib import Path
@@ -101,7 +99,6 @@ def test_a_tombstone_is_hidden_beside_its_directory(tmp_path: Path) -> None:
 
 
 async def write_file(building: Path) -> None:
-    """Build a directory holding one file."""
     (building / "a.txt").write_text("a")
 
 

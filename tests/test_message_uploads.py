@@ -1,6 +1,3 @@
-"""Messages to the planner carrying files: checked, stored in the workspace's uploads directory
-before the turn starts, and named in the turn's prompt and in the message as sent."""
-
 import asyncio
 import base64
 import re
@@ -52,7 +49,6 @@ from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 TODAY = "2026-10-17"
-"""The UTC day the sessions' clock, starting at ``START``, says files arrive on."""
 
 SPEC = b"# Spec\n\nBuild the thing.\n"
 
@@ -60,7 +56,6 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
 
 
 def attachment(name: str, data: bytes, media_type: str = "text/markdown") -> Attachment:
-    """An attachment of ``name`` carrying ``data`` in base64."""
     return Attachment(name=name, media_type=media_type, content=base64.b64encode(data).decode())
 
 
@@ -69,27 +64,22 @@ def message(*files: Attachment, agent: str = PLANNER, text: str = "Plan this.") 
 
 
 def uploads_in(root: Path) -> list[str]:
-    """The names of the files stored in ``root``'s uploads directory, sorted; none without
-    one."""
     folder = root / ".orbit" / "uploads"
     return sorted(path.name for path in folder.iterdir()) if folder.exists() else []
 
 
 def planner_session(root: Path, turns: int = 1) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session in ``root`` whose planner chats for ``turns`` turns."""
     session, _, launcher = session_for(root=str(root))
     launcher.planner_turns = [chats] * turns
     return session, launcher
 
 
 async def answered(session: WorkspaceHost, command: SendMessage) -> list[Event]:
-    """The events ``session`` sends as it takes ``command`` and the planner answers it."""
     await send(session, command)
     return await until_idle(session, None)
 
 
 async def refusal(session: WorkspaceHost | ControlPlane, command: SendMessage) -> CommandRefused:
-    """The refusal of ``command`` by ``session``."""
     await send(session, command)
     events = await events_until(session, lambda e: isinstance(e, CommandRefused))
     last = events[-1]
@@ -170,8 +160,7 @@ async def test_files_to_another_role_are_refused_and_nothing_is_stored(tmp_path:
 
 
 async def refused_files(root: Path, *files: Attachment) -> CommandRefused:
-    """The refusal of a message to the planner carrying ``files``, in a session in ``root``,
-    having checked that nothing was stored or launched."""
+    """Check that nothing was stored or launched."""
     session, launcher = planner_session(root)
     found = await refusal(session, message(*files))
     assert uploads_in(root) == []
@@ -209,8 +198,6 @@ async def test_content_that_isnt_base64_is_refused_by_name(tmp_path: Path) -> No
 
 
 class BrokenUploads:
-    """Uploads whose every store fails, keeping nothing."""
-
     async def store(self, uploads: Sequence[Upload], day: date) -> tuple[StoredUpload, ...]:
         raise UploadFailed("Couldn't store the attachments in /work: disk full")
 
@@ -227,18 +214,13 @@ async def test_files_that_cant_be_stored_refuse_the_message_and_free_the_prompt(
 
 
 NO_TELEMETRY = NoTelemetry()
-"""Telemetry recording nothing."""
 
 IN_THE_PLANNERS_LANE = {**ROLES, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"lane": "planner"})}
-"""The built-in roles and the architect, answering in the planner's lane."""
 
 
 async def busy_refusal(
     root: Path, uploads: Uploads | None = None, telemetry: Telemetry = NO_TELEMETRY
 ) -> CommandRefused:
-    """The refusal of a message with a file to the planner, in a session in ``root`` storing
-    with ``uploads``, if given, as the architect answers in the planner's lane, through a
-    control plane tracing with ``telemetry``."""
     stores = FileUploads(str(root)) if uploads is None else uploads
     host, _, launcher = session_for(
         root=str(root), roles=IN_THE_PLANNERS_LANE, uploads=stores, telemetry=telemetry
@@ -264,14 +246,11 @@ async def test_a_message_while_another_role_answers_in_the_lane_is_refused_stori
 
 
 class UnremovableUploads(FileUploads):
-    """Uploads stored in a directory, from which none can be removed."""
-
     async def remove(self, stored: Sequence[StoredUpload]) -> None:
         raise UploadFailed("Couldn't remove the attachments in /work: read-only")
 
 
 def refused_message_span(traced: Traced) -> ReadableSpan:
-    """The span of the one ``SendMessage`` command ``traced`` saw refused."""
     [span] = [
         span
         for span in traced.spans(SpanName.COMMAND)
@@ -305,8 +284,6 @@ async def test_a_pdf_for_claude_code_is_stored_alone_and_named_as_a_pdf(tmp_path
 
 
 def kiro_session(root: Path) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session in ``root`` whose planner runs on Kiro, reading attached text only, and chats
-    for a turn."""
     kiro = ScriptedLauncher(FakeHost())
     kiro.capabilities = replace(EVERYTHING, attachments=frozenset({"text"}))
     kiro.planner_turns = [chats]

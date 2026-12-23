@@ -1,7 +1,3 @@
-"""``TaskPairs`` sending peer mail over sides made by hand: a message kept with its count in one
-write, so a store that fails keeps and tells neither, and two sides sending at once both
-counted."""
-
 import asyncio
 from datetime import UTC, datetime
 from itertools import count
@@ -25,8 +21,6 @@ NOW = datetime(2026, 12, 18, tzinfo=UTC)
 
 
 async def serving(store: FakePairStore) -> tuple[TaskPairs, Served]:
-    """``api`` and ``client`` served by hand, with ``store`` keeping :data:`PAIR` and its
-    contract's first version, each message given an id of its own."""
     await store.save_pair(PAIR)
     await store.save_contract(V1)
     served = Served(HandSide("api"), HandSide("client"))

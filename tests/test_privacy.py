@@ -1,6 +1,3 @@
-"""Whether a secret file and the directories above it keep other users out, by the rules every
-secret orbit reads goes by, and how a path that doesn't is worded."""
-
 import stat
 
 import pytest

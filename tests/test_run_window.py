@@ -1,6 +1,3 @@
-"""One run's check window: admitting calls, recording and retiring their runs, the baseline of
-the agent's processes, and what a claim's verification may count passes from."""
-
 import asyncio
 from datetime import timedelta
 from functools import partial
@@ -22,7 +19,6 @@ from tests.claim_fakes import BUILD, RUNTIME, FakeLiveProcesses
 from tests.waiting import eventually, pause_for
 
 LOCAL_ENVIRONMENT = "digest:local"
-"""The environment check reuse records for a step run from the slice ``local``."""
 
 
 LINT = CheckRun(
@@ -33,36 +29,26 @@ LINT = CheckRun(
     tree_after="tree",
     environment=LOCAL_ENVIRONMENT,
 )
-"""A passing run of ``Lint`` on an unchanged tree."""
 
 
 def started(call_id: str, tool: str, **arguments: object) -> ToolCallStarted:
-    """The agent's call ``call_id`` of ``tool``, not one of Orbit's, with ``arguments``,
-    started."""
     return ToolCallStarted(turn_id="t", call_id=call_id, name=tool, arguments=dict(arguments))
 
 
 def orbit_started(call_id: str, orbit_tool: str, **arguments: object) -> ToolCallStarted:
-    """The agent's call ``call_id`` of Orbit's ``orbit_tool`` with ``arguments``, started and
-    marked as Orbit's."""
     return started(call_id, f"mcp__orbit__{orbit_tool}", **arguments).model_copy(
         update={"orbit_tool": orbit_tool}
     )
 
 
 def lint_started(call_id: str = "lint") -> ToolCallStarted:
-    """The agent's ``run_check`` call ``call_id`` of ``Lint``, started."""
     return orbit_started(call_id, "run_check", step="Lint")
 
 
 DONE = orbit_started("done", "complete_task", summary="done")
-"""The agent's ``complete_task`` call with the summary ``done``, started."""
 
 
 class CountingLiveProcesses(FakeLiveProcesses):
-    """Live processes as :class:`FakeLiveProcesses` scans them, recording the containers scanned,
-    by the tag each scan is made for."""
-
     def __init__(self, *scans: ProcessScan) -> None:
         super().__init__(*scans)
         self.tags: list[str] = []
@@ -73,8 +59,6 @@ class CountingLiveProcesses(FakeLiveProcesses):
 
 
 def in_turn(live: FakeLiveProcesses, container: str = "c1") -> RunWindow:
-    """A run's window whose turn has started in the container ``container``, its processes
-    scanned by ``live``."""
     run_window = RunWindow()
     run_window.start_turn(partial(live, container))
     return run_window
@@ -82,12 +66,10 @@ def in_turn(live: FakeLiveProcesses, container: str = "c1") -> RunWindow:
 
 @pytest.fixture
 def short_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have a claim wait a moment for its ``complete_task`` start."""
     monkeypatch.setattr(run_window_module, "COMPLETION_WAIT", timedelta(seconds=0.05))
 
 
 async def baselined(*scans: ProcessScan) -> RunWindow:
-    """A run's window whose baseline was taken, its processes scanned as ``scans`` say."""
     run_window = in_turn(FakeLiveProcesses(*scans))
     await run_window.take_baseline()
     return run_window

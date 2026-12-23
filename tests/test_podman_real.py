@@ -1,7 +1,3 @@
-"""The Podman adapter against a real test Podman; these run only when asked for, as
-``tests/real_podman.py`` says, and those starting mapped containers only when user-namespaced
-containers are asked for too."""
-
 import asyncio
 import signal
 import uuid
@@ -33,15 +29,13 @@ WAIT = 20
 """Seconds a command run in a test container has, at most, to finish."""
 
 LIST_COMMANDS = "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done"
-"""A script printing the command line of every process in the container, one a line."""
 
 STARTUP = 5
-"""Seconds, longer than any lag in starting a command, that a command left before it started
-is watched for, to see it never starts."""
+"""Seconds, longer than any lag in starting a command, that a command left before it started is
+watched for, to see it never starts."""
 
 
 def make_spec(run: PodmanRun, binds: Sequence[BindMount] = ()) -> ContainerSpec:
-    """A spec for a debian container labelled as ``run``'s, with ``binds``."""
     return ContainerSpec(
         image=IMAGE,
         user="root",
@@ -54,13 +48,11 @@ def make_spec(run: PodmanRun, binds: Sequence[BindMount] = ()) -> ContainerSpec:
 
 
 def bind(source: Path, mode: MountMode) -> BindMount:
-    """``source`` bound at ``/work`` as ``mode`` says."""
     return BindMount(str(source), "/work", mode)
 
 
 @pytest.fixture
 def runner_id() -> str:
-    """An id no other test's runner has."""
     return f"test{uuid.uuid4().hex}"
 
 
@@ -68,8 +60,7 @@ def runner_id() -> str:
 async def runner(
     test_podman: PodmanRun, scratch_dir: Path, runner_id: str
 ) -> AsyncIterator[PodmanRunner]:
-    """A runner of its own on the test Podman, binding from ``scratch_dir``, whose containers
-    are removed when the test ends."""
+    """The runner's containers are removed when the test ends."""
     own = PodmanRunner(test_podman.podman, runner_id, [str(scratch_dir)])
     try:
         yield own
@@ -84,7 +75,6 @@ async def run_in(
     stdin: bytes = b"",
     env: Mapping[str, str] | None = None,
 ) -> tuple[bytes, int | None]:
-    """What ``command`` run in ``container_id`` prints given ``stdin``, and its exit status."""
     async with runner.exec(container_id, command, "/", env or {}) as process:
         output, _ = await asyncio.wait_for(process.communicate(stdin), WAIT)
     return output, process.returncode
@@ -124,18 +114,15 @@ async def test_a_signal_sent_to_the_process_ends_the_command(
 
 
 async def list_commands(runner: PodmanRunner, container_id: str) -> bytes:
-    """The command lines of every process in ``container_id``, one a line."""
     output, _ = await run_in(runner, container_id, ["sh", "-c", LIST_COMMANDS])
     return output
 
 
 async def sleep_listed(runner: PodmanRunner, container_id: str) -> bool:
-    """Whether ``sleep 60`` runs in ``container_id``."""
     return b"sleep 60" in await list_commands(runner, container_id)
 
 
 async def sleep_gone(runner: PodmanRunner, container_id: str) -> bool:
-    """Whether ``sleep 60`` no longer runs in ``container_id``."""
     return not await sleep_listed(runner, container_id)
 
 
@@ -253,20 +240,16 @@ async def test_home_files_are_written_into_the_started_container(
 
 
 AGENT_HOME = "/home/orbit-agent"
-"""The home of the uid 1000 user of :func:`agent_image`, as the agent slice makes it."""
 
 
-async def discard_output(stream: OutputStream, chunk: bytes) -> None:
-    """Take a build's output and keep none of it."""
+async def discard_output(stream: OutputStream, chunk: bytes) -> None: ...
 
 
 @pytest.fixture
 async def agent_image(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> AsyncIterator[str]:
-    """The id of an image built from debian's with a uid 1000 user owning its home, as the
-    agent slice leaves a habitat image, and nothing of ``~/.claude``, ``~/.kiro`` or
-    ``~/.local``; removed when the test ends."""
+    """The image is removed when the test ends."""
     context = scratch_dir / "agent-image"
     context.mkdir()
     (context / "Dockerfile").write_text(
@@ -281,8 +264,7 @@ async def agent_image(
 
 
 def make_state_binds(root: Path, runtime: str) -> tuple[BindMount, ...]:
-    """``runtime``'s state binds into :data:`AGENT_HOME` from an identity root at ``root``,
-    having made every source they bind from, as ``IdentityHomes.prepare`` does."""
+    """Make every source the binds bind from, as ``IdentityHomes.prepare`` does."""
     layout = find_state_layout(runtime)
     state = root / runtime
     for directory in layout.directories:
@@ -295,8 +277,6 @@ def make_state_binds(root: Path, runtime: str) -> tuple[BindMount, ...]:
 def make_mapped_spec(
     run: PodmanRun, image: str, binds: Sequence[BindMount], home_files: Mapping[str, str]
 ) -> ContainerSpec:
-    """A mapped spec for a container from ``image`` labelled as ``run``'s, with ``binds`` and
-    ``home_files``."""
     return replace(
         make_spec(run, binds), image=image, identity="mapped", home_files=dict(home_files)
     )
@@ -344,11 +324,9 @@ SERVE = (
     " while (my $client = $server->accept) { print $client qq(hello from the pod\\n);"
     " close $client }"
 )
-"""A Perl server, as the debian image has no other, answering each connection on
-``localhost:8080`` with a line, which prints ``ready`` once it listens."""
+"""A Perl server, as the debian image has no other, which prints ``ready`` once it listens."""
 
 REACH = 'exec 3<>"/dev/tcp/$0/$1" && cat <&3'
-"""A Bash script printing what the server at the address ``$0`` and port ``$1`` sends."""
 
 
 async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outside(
@@ -390,22 +368,17 @@ async def test_prune_removes_the_unlabelled_pod_holding_labelled_containers(
 
 
 TURN = f"{AGENT_HOME}/.claude/projects/turn"
-"""Where :data:`WRITE_TURN` writes, through Claude's state bind of its projects."""
 
 WRITE_TURN = ["sh", "-c", f"echo kept > {TURN}"]
-"""A command writing a line through Claude's state bind of its projects."""
 
 
 async def run_in_each(
     runner: PodmanRunner, container_ids: Sequence[str], command: Sequence[str]
 ) -> list[tuple[bytes, int | None]]:
-    """What ``command`` run in each of ``container_ids``, in turn, prints, and its exit
-    status."""
     return [await run_in(runner, container_id, command) for container_id in container_ids]
 
 
 def find_owner(path: Path) -> tuple[int, int]:
-    """The uid and gid owning ``path``."""
     status = path.stat()
     return status.st_uid, status.st_gid
 
@@ -413,9 +386,6 @@ def find_owner(path: Path) -> tuple[int, int]:
 async def write_turn_alone(
     runner: PodmanRunner, test_podman: PodmanRun, root: Path, agent_image: str
 ) -> tuple[int, int]:
-    """The uid and gid owning the file a lone mapped container from ``agent_image``, its
-    Claude state bound from the identity root ``root``, writes through :data:`WRITE_TURN`,
-    having stopped the container."""
     binds = make_state_binds(root, CLAUDE)
     spec = make_mapped_spec(test_podman, agent_image, binds, build_claude_home_files())
     container_id = (await runner.start(spec)).container_id

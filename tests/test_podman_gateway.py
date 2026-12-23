@@ -1,6 +1,3 @@
-"""The Podman adapter's networks and gateway, against the stand-in ``podman`` of
-``tests/fake_podman.py``: readying the gateway, and removing a workspace's run network."""
-
 import asyncio
 import json
 import sys
@@ -61,7 +58,6 @@ PODMAN_DEFAULT = {"name": "podman", "subnets": [{"subnet": "10.88.0.0/16"}]}
 def gateway(
     upstream: str = UPSTREAM, state: str = "running", networks: tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    """A gateway container as ``ps`` lists it."""
     return {
         "Id": "gw",
         "Image": IMAGE,
@@ -74,8 +70,6 @@ def gateway(
 def make_runner(
     tmp_path: Path, scenario: dict[str, Any], image: str | None = IMAGE
 ) -> tuple[PodmanRunner, Path]:
-    """A runner whose Podman is the stand-in answering ``scenario``, with the gateway image
-    ``image``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
@@ -85,7 +79,6 @@ def make_runner(
 
 
 def argvs(scenario_path: Path) -> list[list[str]]:
-    """The arguments of each call the stand-in recorded, oldest first."""
     path = Path(f"{scenario_path}.calls")
     if not path.exists():
         return []
@@ -93,7 +86,6 @@ def argvs(scenario_path: Path) -> list[list[str]]:
 
 
 def find_indexes(calls: list[list[str]], matches: Callable[[list[str]], bool]) -> list[int]:
-    """The positions in ``calls`` of the calls ``matches`` picks."""
     return [index for index, call in enumerate(calls) if matches(call)]
 
 
@@ -115,7 +107,6 @@ GATEWAY_PS = [
 
 
 def run_gateway(*networks: str) -> list[str]:
-    """The arguments that start the gateway on ``networks``."""
     return [
         "run",
         "--detach",
@@ -143,7 +134,6 @@ def run_gateway(*networks: str) -> list[str]:
 
 
 WRITE_ALLOW = list(build_allow_write_arguments(RUNNER_ID))
-"""The arguments that write the gateway's allow file."""
 
 
 async def test_a_first_gateway_creates_both_networks_and_starts_on_them(tmp_path: Path) -> None:
@@ -418,7 +408,6 @@ async def test_a_start_on_a_run_network_joins_it_alone(tmp_path: Path) -> None:
 
 
 RUN_SPEC = ContainerSpec("debian", "root", (), {}, RunNetwork("w1"), None, {})
-"""A container on workspace ``w1``'s run network."""
 
 
 async def test_a_start_on_a_run_network_answers_its_address_there(tmp_path: Path) -> None:
@@ -452,7 +441,6 @@ async def test_a_start_whose_address_podman_cant_read_removes_the_container(
 
 
 def allow_files(scenario_path: Path) -> list[dict[str, Any]]:
-    """The allow files the runner wrote into the gateway, oldest first."""
     path = Path(f"{scenario_path}.stdin")
     if not path.exists():
         return []
@@ -463,7 +451,6 @@ def allow_files(scenario_path: Path) -> list[dict[str, Any]]:
 LISTED = GatewayTarget(
     "orbit", 18779, "w1", EgressList(frozenset({"api.anthropic.com", "pypi.org"})), "tok"
 )
-"""A gateway asked for with a list and a report token."""
 
 
 async def test_the_allow_file_carries_each_run_networks_list_and_the_token(
@@ -570,7 +557,6 @@ async def test_a_start_naming_a_run_network_no_workspace_names_is_refused(tmp_pa
 
 
 USERS_PS = ["ps", "--all", "--format", "json", "--filter", "network=orbit-run-r1-w1"]
-"""The arguments that list the containers on workspace ``w1``'s run network."""
 
 RUN_CONTAINER = {
     "Id": "run1",
@@ -579,7 +565,6 @@ RUN_CONTAINER = {
     "State": "running",
     "Networks": ["orbit-run-r1-w1"],
 }
-"""A run container on workspace ``w1``'s run network."""
 
 
 async def test_removing_a_run_network_disconnects_the_gateway_first(tmp_path: Path) -> None:

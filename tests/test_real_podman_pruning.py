@@ -1,5 +1,3 @@
-"""Which containers the real-Podman tests prune: only those a crashed run left."""
-
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -8,14 +6,11 @@ import pytest
 from tests.real_podman import CRASHED_RUN_AGE, TEST_LABEL, choose_crashed
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
-"""The time pruning runs at in these tests."""
 
 RUN_ID = "this-run"
-"""The id of the run doing the pruning."""
 
 
 def make_container(labels: dict[str, str] | None, age: timedelta) -> dict[str, Any]:
-    """A ``podman ps`` JSON entry with ``labels``, created ``age`` before ``NOW``."""
     return {"Id": "c1", "Labels": labels, "Created": int((NOW - age).timestamp())}
 
 

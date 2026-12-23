@@ -1,6 +1,3 @@
-"""Amounts of memory: one unit type that counts bytes, made from and read back in MB, ordered
-and added, so no arithmetic mixes MB with bytes."""
-
 import pytest
 
 from orbit.agent.domain.memory import NO_MEMORY, Memory, convert_kibibytes, convert_megabytes

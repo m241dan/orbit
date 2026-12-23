@@ -1,5 +1,3 @@
-"""The run file saying where a running ``orbit serve`` is."""
-
 import json
 import os
 import stat

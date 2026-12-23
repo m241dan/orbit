@@ -1,6 +1,3 @@
-"""The lookups the server and its frontends share: the workspace with an id, a workspace's session
-of a name, and the batch session of a batch's repository."""
-
 import pytest
 
 from orbit.protocol import SessionSummary, WorkspaceEntry, find_session_named, find_workspace

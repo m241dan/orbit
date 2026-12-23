@@ -1,7 +1,3 @@
-"""The review lane forgetting what it booked once nothing needs it: a closed batch's reviews done
-for good are dropped, while those a hold on merges still needs, or cut short and so kept from
-running again, stay."""
-
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import FindingHold
@@ -21,9 +17,7 @@ from tests.merge_hold_helpers import SetSteps
 
 TESTS = "tests-reviewer"
 CHECKED = FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "4", "batch-2")
-"""A hold whose fix, task 4 in batch-2, task 5 reviewed by its lens."""
 UNCHECKED = FindingHold(TESTS, "c1", "Add the test", "6", "batch-7")
-"""A hold whose fix, task 6 in batch-7, no review by its lens was booked for."""
 UNCHECKED_LEFT = FindingHold(TESTS, "c1", "Add the test", "6", None)
 FIX_REVIEW = ReviewJob(commits=("c2",), round=1, batch="batch-2", reviewed=("4",))
 COMMIT_REVIEW = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
@@ -50,8 +44,6 @@ BOOKED = LaneSnapshot(
 
 
 async def held_lane(*holds: FindingHold) -> tuple[WorkspaceHost, ReviewLane]:
-    """A session holding merges for ``holds``, its lane and board as :data:`BOOKED` and
-    :data:`BOARD` say, every batch closed, once a task booked nowhere ended."""
     store = FakeStore()
     store.holds = holds
     verification = checking((LINT,), SetSteps())

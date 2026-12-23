@@ -1,5 +1,3 @@
-"""Catching a reconnecting frontend up on the events it missed: when it can, and what it gets."""
-
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -255,7 +253,6 @@ def notices(first: int, end: int) -> list[EventEnvelope]:
 
 
 async def rejoin(session: WorkspaceHost, since: int | None, attach: str = OPEN) -> None:
-    """Greet ``session`` with ``since``, then attach to its session ``attach``."""
     hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, since=since)
     await frontend(session).send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
     attaching = attach_to(session, attach)
@@ -265,8 +262,6 @@ async def rejoin(session: WorkspaceHost, since: int | None, attach: str = OPEN) 
 async def reconnected(
     store: FakeStore | None, since: int | None, attach: str = OPEN
 ) -> list[EventEnvelope]:
-    """What a session over ``store`` sends a frontend greeting it with ``since``, then
-    attaching to its session ``attach``."""
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, workspace="/work")
     await rejoin(session, since, attach)
     await session.close()
@@ -274,7 +269,6 @@ async def reconnected(
 
 
 GREETING_NOTE = Notice(message=NO_STEPS_NOTE)
-"""The note that there are no steps, which the greeting of a host given no verification sends."""
 
 
 def kinds(sent: list[EventEnvelope]) -> list[type]:
@@ -384,8 +378,6 @@ async def test_a_frontend_whose_missed_events_cant_be_read_gets_a_snapshot() -> 
 async def greeted(
     plane: ControlPlane, host: WorkspaceHost, since: int | None
 ) -> list[EventEnvelope]:
-    """What a new connection to ``plane`` gets for its Hello giving ``since`` and, when it gives
-    one, its Attach to ``host``'s open session."""
     connection = plane.connect()
     hello = Hello(client="orbit-tests", protocol_version=PROTOCOL_VERSION, since=since)
     await connection.send(CommandEnvelope(command_id=HELLO_ID, payload=hello))
@@ -396,7 +388,6 @@ async def greeted(
 
 
 def highest_logged(state: Path) -> int:
-    """The highest ``seq`` the store in ``state`` logged, kept or forgotten since."""
     with database(state) as connection:
         (seq,) = connection.execute(
             """SELECT max(coalesce((SELECT max(seq) FROM events), 0),
@@ -406,9 +397,6 @@ def highest_logged(state: Path) -> int:
 
 
 async def ran_unlogged(state: Path, workspace: Path) -> int:
-    """The highest ``seq`` an orbit over a store in ``state`` handed out, having logged an event
-    and then stamped the control plane's own, never logged, for frontends saying Hello, after
-    which it closed."""
     store = await open_view(state, workspace)
     first = host_for(store=store, clock=Ticks(), new_id=lambda: "session-1")
     await publish(first, Notice(message="logged"))
@@ -421,7 +409,6 @@ async def ran_unlogged(state: Path, workspace: Path) -> int:
 
 
 async def restarted(state: Path, workspace: Path) -> tuple[OwnView, WorkspaceHost, ControlPlane]:
-    """An orbit over the store in ``state`` opened again, its open session new."""
     store = await open_view(state, workspace)
     host = host_for(store=store, clock=Ticks(), new_id=lambda: "session-2")
     return store, host, served(host)

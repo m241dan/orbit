@@ -1,5 +1,3 @@
-"""The runner's wire: what its lines may hold, and how frames are carried."""
-
 import pytest
 from pydantic import ValidationError
 

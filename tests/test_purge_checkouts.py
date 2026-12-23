@@ -1,7 +1,3 @@
-"""Purging a workspace's mirror and checkouts from orbit's state directory, as ``orbit db forget``
-does: deleted with the rest of what orbit keeps of it, before its records, unless the coder's
-checkout holds work that hasn't landed; the user's repository untouched."""
-
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -27,20 +23,16 @@ from tests.git_repo import bare_repository, commit_file, git
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 async def registered(store: SqliteStore, repo: Path) -> str:
-    """The id of the workspace at ``repo``, registered in ``store``."""
     return (await WorkspaceRegistry(store).find_or_register(str(repo))).workspace_id
 
 
 async def coder_checkout(repo: Path, state: Path, workspace_id: str) -> Path:
-    """The coder's checkout of ``repo``'s ``main``, on ``orbit/coder``, made in ``state`` from
-    the mirror of the workspace ``workspace_id``."""
     checkouts = GitCheckouts(state, lambda key: GitMirror(state, key, str(repo)))
     return Path(await checkouts.make(workspace_id, "main", "coder", branch="orbit/coder"))
 
@@ -103,7 +95,6 @@ async def test_a_coder_checkout_holding_unlanded_work_refuses_the_purge_deleting
 
 
 async def managed_clone(store: SqliteStore, tmp_path: Path) -> tuple[Path, str]:
-    """A clone of a bare repository, registered in ``store`` as one orbit made, and its id."""
     clone = tmp_path / "clones" / "proj"
     git(tmp_path, "clone", "-q", str(bare_repository(tmp_path)), str(clone))
     registry = WorkspaceRegistry(store)

@@ -1,6 +1,3 @@
-"""A paired task's side of its pair: its place found, its brief's section on the contract, the
-mail it sends cut and counted, the mail it reads worded, and the line saying mail waits."""
-
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -34,13 +31,10 @@ CONTRACT = Contract("c1", "p1", 2, "GET /items returns a page.", {}, (), ())
 
 
 def make_pair(state: PairState = "working") -> TaskPair:
-    """A pair of :data:`PROVIDER` and :data:`CONSUMER` in ``state``, one message used."""
     return TaskPair("p1", "api", PROVIDER, CONSUMER, "c1", state, 1, 0)
 
 
 def make_message(from_task: TaskRef, to_task: TaskRef, text: str) -> PeerMessage:
-    """The mail ``m1`` of ``p1`` from ``from_task`` to ``to_task`` saying ``text``, sent at
-    :data:`SENT_AT`."""
     return PeerMessage("m1", "p1", from_task, to_task, "mail", text, SENT_AT)
 
 

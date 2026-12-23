@@ -1,7 +1,3 @@
-"""Fetching pages for ``fetch_page`` with httpx, through a stand-in transport and resolver: each
-URL and redirect checked, the connection made to the address checked, HTML as Markdown, at most
-2 MB read, and every refusal saying why."""
-
 import asyncio
 import socket
 from collections.abc import Callable, Mapping, Sequence
@@ -15,14 +11,13 @@ from orbit.agent.domain.page_fetching import MAX_PAGE_BYTES, FetchedPage
 from orbit.agent.external.page_fetcher import HttpxPageFetcher
 
 PUBLIC = "93.184.215.14"
-"""The public address the stand-in resolver gives every host it isn't told of."""
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
 class Resolver:
-    """Resolves each host to the addresses ``hosts`` give it, else to :data:`PUBLIC`, noting
-    every host it's asked."""
+    """Resolves each host to the addresses ``hosts`` give it, else to :data:`PUBLIC`, noting every
+    host it's asked."""
 
     def __init__(self, hosts: Mapping[str, Sequence[str]] | None = None) -> None:
         self.hosts = dict(hosts or {})
@@ -42,8 +37,7 @@ def redirect(location: str, **headers: str) -> httpx.Response:
 
 
 class Site:
-    """A stand-in web: answers each request by its ``Host`` and path, as ``pages`` say, noting
-    every request."""
+    """Answers each request by its ``Host`` and path, as ``pages`` say, noting every request."""
 
     def __init__(self, pages: Mapping[str, httpx.Response]) -> None:
         self.pages = pages
@@ -218,7 +212,6 @@ async def test_a_redirect_to_loopback_is_refused_there() -> None:
 
 
 def hops(count: int) -> dict[str, httpx.Response]:
-    """A site redirecting ``count`` times, from ``/0`` on, to a page."""
     chain = {f"a.example/{hop}": redirect(f"/{hop + 1}") for hop in range(count)}
     return {**chain, f"a.example/{count}": html("end")}
 

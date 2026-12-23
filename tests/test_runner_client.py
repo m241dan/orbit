@@ -1,7 +1,3 @@
-"""The runner's client over a real Unix socket, against ``serve_runner`` with its
-``PodmanRunner`` running the stand-in ``podman`` of ``tests/fake_podman.py``, or against a
-stand-in runner answering what a real one never would."""
-
 import asyncio
 import json
 import signal
@@ -80,7 +76,6 @@ FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
-"""A container ``ps`` lists carrying the runner's label."""
 
 SPEC = ContainerSpec(
     image="debian",
@@ -91,15 +86,11 @@ SPEC = ContainerSpec(
     memory=None,
     labels={},
 )
-"""A spec the runner accepts."""
 
 
 def make_runner(
     tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
 ) -> tuple[PodmanRunner, Path]:
-    """A runner whose Podman is the stand-in answering ``scenario``, ``ps`` listing its own
-    container unless the scenario says otherwise, binding from ``roots``, its roots owned by
-    ``owner_id``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(OWN), **scenario}))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
@@ -109,12 +100,10 @@ def make_runner(
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
-    """The answer of a ``ps`` listing ``containers``."""
     return {"stdout": json.dumps(list(containers))}
 
 
 def calls(scenario_path: Path) -> list[list[str]]:
-    """The arguments of the calls the stand-in recorded, oldest first."""
     path = Path(f"{scenario_path}.calls")
     if not path.exists():
         return []
@@ -122,20 +111,16 @@ def calls(scenario_path: Path) -> list[list[str]]:
 
 
 def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
-    """The ``build`` calls the stand-in recorded, oldest first, each with its Dockerfile's
-    text."""
     path = Path(f"{scenario_path}.calls")
     records = [json.loads(line) for line in path.read_text().splitlines()]
     return [record for record in records if record["argv"][0] == "build"]
 
 
 def is_started(scenario_path: Path) -> bool:
-    """Whether the stand-in has started a command in the container."""
     return any(a[:2] == ["exec", "--interactive"] for a in calls(scenario_path))
 
 
 def is_kill(arguments: list[str]) -> bool:
-    """Whether ``arguments`` deliver SIGKILL to a command in the container."""
     return arguments[:2] == ["exec", "own"] and str(signal.SIGKILL.value) in arguments
 
 
@@ -650,8 +635,7 @@ async def test_spawning_where_nothing_listens_fails_naming_the_path(tmp_path: Pa
 
 @asynccontextmanager
 async def answering(socket_path: Path, answer: bytes) -> AsyncIterator[None]:
-    """A stand-in runner on ``socket_path`` that reads each request's first line, sends
-    ``answer`` and closes the connection."""
+    """Reads each request's first line, sends ``answer`` and closes the connection."""
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readline()
@@ -710,8 +694,8 @@ async def test_a_session_ending_without_an_exit_status_fails_its_wait(
 
 @asynccontextmanager
 async def recording(socket_path: Path) -> AsyncIterator[list[ClientFrame]]:
-    """A stand-in runner on ``socket_path`` that records the frames an ``exec`` session sends
-    until its stdin closes, then exits with status 0."""
+    """Records the frames an ``exec`` session sends until its stdin closes, then exits with status
+    0."""
     frames: list[ClientFrame] = []
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -770,25 +754,20 @@ async def test_a_signal_the_runner_doesnt_forward_is_refused_before_sending(
 
 
 FLOOD = bytes(range(256)) * (CHUNK // 256)
-"""One frame's worth of output a chatty stand-in sends again and again."""
 
 FLOODS = 64
-"""How many frames of ``FLOOD`` it sends: far more than the client's bound and the socket's
-buffers hold together."""
+"""Far more frames than the client's bound and the socket's buffers hold together."""
 
 HELD_BACK = 0.2
-"""How long, in seconds, a flood is watched to see it held back: several times what sending it
-all takes when the caller reads."""
+"""How long, in seconds, a flood is watched to see it held back: several times what sending it all
+takes when the caller reads."""
 
 
 class Flooding:
-    """A stand-in runner's progress sending ``FLOODS`` frames of ``FLOOD`` to its client."""
-
     def __init__(self) -> None:
         self.sent = 0
 
     async def is_done(self) -> bool:
-        """Whether every frame went out."""
         return self.sent == FLOODS
 
 
@@ -796,10 +775,8 @@ class Flooding:
 async def flooding(
     socket_path: Path, kind: type[StdoutFrame | StderrFrame] = StdoutFrame
 ) -> AsyncIterator[Flooding]:
-    """A stand-in runner on ``socket_path`` that answers an ``exec`` with ``FLOODS`` frames of
-    ``FLOOD`` of ``kind``, on stdout by default, draining after each, then exits with status 3;
-    it aborts the connection, as a killed command's session ends, once the client ends its
-    side."""
+    """Drains after each frame, then exits with status 3; it aborts the connection, as a killed
+    command's session ends, once the client ends its side."""
     flood = Flooding()
 
     def make_frame() -> StdoutFrame | StderrFrame:
@@ -919,7 +896,6 @@ async def test_leaving_the_block_right_after_reading_held_back_output_ends_promp
 
 
 LONG_LINE = b"x" * 2048 + b"\n"
-"""A line twice as long as the small limit the tests give the client."""
 
 
 async def test_a_line_longer_than_the_clients_limit_fails_to_read(tmp_path: Path) -> None:
@@ -976,42 +952,31 @@ async def test_a_line_longer_than_the_default_limit_reads_whole_within_the_spawn
 
 
 class Dropping(asyncio.WriteTransport):
-    """A transport dropping whatever is written to it, for a process whose stdin no one
-    reads."""
-
     def __init__(self) -> None:
         super().__init__()
         self._closing = False
 
-    def write(self, data: bytes | bytearray | memoryview[int]) -> None:
-        """Drop ``data``."""
+    def write(self, data: bytes | bytearray | memoryview[int]) -> None: ...
 
-    def write_eof(self) -> None:
-        """Do nothing."""
+    def write_eof(self) -> None: ...
 
     def is_closing(self) -> bool:
-        """Whether it was closed."""
         return self._closing
 
     def close(self) -> None:
-        """Mark it closed."""
         self._closing = True
 
 
 class Counting(asyncio.StreamReader):
-    """A stream of frames counting the lines read from it."""
-
     def __init__(self) -> None:
         super().__init__(MAX_LINE)
         self.taken = 0
 
     async def readline(self) -> bytes:
-        """The next line, counted."""
         self.taken += 1
         return await super().readline()
 
     async def is_past(self, count: int) -> bool:
-        """Whether more than ``count`` lines were read."""
         return self.taken > count
 
 
@@ -1047,7 +1012,6 @@ def test_both_kinds_of_process_are_running_processes() -> None:
 
 
 def make_build_root(tmp_path: Path) -> Path:
-    """A root holding the build context ``repo`` with a Dockerfile."""
     root = tmp_path / "root"
     (root / "repo").mkdir(parents=True)
     (root / "repo" / "Dockerfile").write_text("FROM debian\n")
@@ -1155,7 +1119,6 @@ async def test_add_slice_returns_the_slices_image_id(tmp_path: Path) -> None:
 
 
 def build_frames(*chunks: bytes | StdoutFrame | StderrFrame) -> bytes:
-    """The frames carrying ``chunks``, a bare chunk on stdout, then a ``built`` frame."""
     return b"".join(
         [
             *(
@@ -1219,7 +1182,6 @@ async def test_a_build_ending_without_its_image_id_fails(
 
 
 OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
-"""A pod ``pod ps`` lists carrying the runner's label."""
 
 
 async def test_start_pod_returns_the_pod_and_carries_each_spec_into_it(tmp_path: Path) -> None:

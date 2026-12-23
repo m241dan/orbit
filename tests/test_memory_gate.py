@@ -1,7 +1,3 @@
-"""The memory gate a coder or a check run passes before it starts: it lets runs through while
-enough memory is free, or no gate or reading is set, and otherwise holds them, reading again
-every 5 seconds with no timeout, until there's enough or their wait is dropped or cancelled."""
-
 import asyncio
 from datetime import timedelta
 
@@ -15,14 +11,12 @@ FIVE_SECONDS = timedelta(seconds=5)
 
 
 def gate_over(memory: FakeMemory, clock: MovedClock, needed: int | None = 2 * GB) -> MemoryGate:
-    """A gate reading ``memory``, sleeping on ``clock``, needing ``needed`` bytes free."""
     gate = MemoryGate(memory.read, clock.sleep)
     gate.set_needed(None if needed is None else Memory(bytes=needed))
     return gate
 
 
 async def slept(clock: MovedClock, count: int) -> None:
-    """Wait until ``clock`` has been asked for ``count`` sleeps."""
     await eventually(lambda: len(clock.slept) == count)
 
 
@@ -166,14 +160,12 @@ async def test_lifting_the_gate_hides_the_waits_and_lets_them_pass_at_the_next_r
 
 
 async def waiting(gate: MemoryGate, count: int) -> list[asyncio.Task[bool]]:
-    """``count`` runs of workspace ``a``'s session waiting at ``gate``, asked for by ``t0`` on."""
     runs = [asyncio.create_task(gate.wait("a", "a-1", f"t{index}")) for index in range(count)]
     await eventually(lambda: len(gate.find_waits("a", "a-1")) == count)
     return runs
 
 
 async def stopped(runs: list[asyncio.Task[bool]]) -> None:
-    """Cancel ``runs`` and wait for them to end."""
     for run in runs:
         run.cancel()
     await asyncio.gather(*runs, return_exceptions=True)
@@ -283,7 +275,7 @@ async def test_a_reading_that_fails_ends_every_wait_with_its_error() -> None:
     readings = iter((GB, GB))
 
     def read() -> Memory | None:
-        """``GB`` for each run's first reading, then failing."""
+        """Answer ``GB`` for each run's first reading, then fail."""
         found = next(readings, None)
         if found is None:
             raise OSError("meminfo vanished")

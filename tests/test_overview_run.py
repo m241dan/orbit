@@ -1,8 +1,3 @@
-"""Writing the overview through a control plane, as ``orbit overview`` does, against a fake
-connection: greeting it, firing the overview trigger in the session it views and starting the
-run, saying each step and pause, and ending as the writer's task ends, its work lands or doesn't,
-the trigger is refused, the link fails, or the user interrupts it."""
-
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
@@ -56,10 +51,8 @@ from tests.overview_fakes import (
 from tests.waiting import eventually
 
 STARTED = AgentStarted(agent_id=AGENT, role=OVERVIEW_WRITER, task_id=TASK)
-"""The overview writer's agent starting on its task."""
 
 QUEUED = answering(changed("pending"))
-"""What firing the overview trigger tells: its writer's task queued, then the command accepted."""
 
 
 async def test_work_that_lands_says_each_step_and_where_it_landed_and_exits_0() -> None:
@@ -145,8 +138,6 @@ async def test_an_interrupt_stops_the_writers_agent_and_exits_130() -> None:
 
 
 def queue_and_pause(command_id: str) -> Sequence[Event]:
-    """What firing the overview trigger tells on a busy orbit: its writer's task queued, the
-    command accepted, then the run paused, so the task stays pending."""
     return (changed("pending"), *accept(command_id), paused(PAUSED_FOR_USAGE_LIMIT))
 
 
@@ -202,8 +193,6 @@ async def test_the_events_ending_before_the_task_does_fails() -> None:
 
 
 class UnreadableEvents:
-    """Events whose first can't be read."""
-
     def __aiter__(self) -> UnreadableEvents:
         return self
 
@@ -212,8 +201,6 @@ class UnreadableEvents:
 
 
 class UnreadableConnection(FakeConnection):
-    """A connection whose events end in one that can't be read."""
-
     def events(self) -> AsyncIterator[EventEnvelope]:
         return UnreadableEvents()
 
@@ -223,8 +210,6 @@ async def test_an_event_that_cant_be_read_ends_the_events_and_fails() -> None:
 
 
 class DownConnection(FakeConnection):
-    """A connection whose link is down for every command but ``Hello``."""
-
     async def send(self, envelope: CommandEnvelope, /) -> None:
         if not isinstance(envelope.payload, Hello):
             raise NotConnected()

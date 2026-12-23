@@ -1,6 +1,3 @@
-"""Opening the most recently active saved session in place of the new one, as ``orbit serve``
-does at startup."""
-
 from datetime import timedelta
 
 from tests.agent_fakes import FakeStore

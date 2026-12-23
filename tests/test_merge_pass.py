@@ -1,6 +1,3 @@
-"""What a merge pass decides of its review's findings: the suggestions and dismissals it makes,
-what's refused, and what becomes of the findings as it, and the tasks it filed, end."""
-
 from dataclasses import replace
 from typing import Any
 
@@ -36,7 +33,6 @@ JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
 
 
 def finding(number: int) -> Finding:
-    """Finding ``F<number>``, undecided."""
     return Finding(f"F{number}", "bugs-reviewer", f"Issue {number}", "", "normal")
 
 
@@ -48,7 +44,6 @@ GROUP = ReviewGroup(
     stage="merging",
     merges=("4",),
 )
-"""A review whose lenses reported F1 to F3, merged by task 4."""
 
 
 def outcomes(group: ReviewGroup) -> list[tuple[str, str, str | None, str | None]]:
@@ -128,7 +123,6 @@ BLOCKING_GROUP = replace(
         finding(3),
     ),
 )
-"""A review whose lenses reported F1 to F3, F2 blocking, from the security lens."""
 
 
 def test_filing_as_blocking_needs_a_blocking_finding_among_those_named() -> None:

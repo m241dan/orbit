@@ -1,5 +1,3 @@
-"""When reviews happen and what they may suggest: rounds, batches, the breaker and caps."""
-
 from collections.abc import Callable, Sequence
 from dataclasses import fields
 
@@ -83,7 +81,6 @@ def test_a_review_opens_a_batch_its_suggestions_join_one_round_on() -> None:
 
 
 def filled(reviews: ReviewPlanner, *tasks: str) -> str:
-    """A batch whose review suggested ``tasks`` and ended."""
     batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, batch=None))
     for task in tasks:
         reviews.added(batch, task)
@@ -574,7 +571,6 @@ def test_the_knowledge_count_is_restored_with_the_super_review_count() -> None:
 
 
 def concepts_of(*paths: str) -> tuple[Concept, ...]:
-    """A concept at each of ``paths``, covering nothing."""
     return tuple(Concept(path, "concept", path, None, ()) for path in paths)
 
 
@@ -604,7 +600,6 @@ UNCOUNTED = SuperReviewCount()
 
 
 def sampling(size: int, count: SuperReviewCount = UNCOUNTED) -> ReviewPlanner:
-    """A planner whose super reviews sample ``size`` files, counting on from ``count``."""
     reviews = ReviewPlanner(ReviewLimits(super_sample=size))
     reviews.super_count = count
     return reviews
@@ -613,7 +608,6 @@ def sampling(size: int, count: SuperReviewCount = UNCOUNTED) -> ReviewPlanner:
 def sampled_by_next(
     reviews: ReviewPlanner, choose: Choose, tracked: Sequence[str] = ABC
 ) -> tuple[str, ...]:
-    """What the next super review ``reviews`` queues samples of ``tracked``, with ``choose``."""
     reviews.start_super_review("abc")
     return reviews.sample(tracked, (), (), choose)
 
@@ -811,8 +805,6 @@ def test_reopening_a_task_outside_any_open_batch_changes_nothing() -> None:
 
 
 def busy() -> ReviewPlanner:
-    """A planner part way through a session: paused, one batch closed, one waiting for a task
-    and one still filling, having remembered one suggestion."""
     reviews = planner(rounds=1, cap=2)
     done = filled(reviews, "2")
     reviews.landed(state("2", origin="review", batch=done), "c2")
@@ -931,12 +923,10 @@ def test_a_super_review_is_from_super_review() -> None:
 
 
 def skilled(task_id: str, *skills: str) -> TaskState:
-    """Task ``task_id``, which landed a commit, naming ``skills``."""
     return TaskState(id=task_id, task=TaskSpec(prompt="x", skills=skills), status="completed")
 
 
 def lookup(*tasks: TaskState) -> Callable[[str], TaskState | None]:
-    """What finds each of ``tasks`` by its id, as a board does, and nothing else."""
     return {state.id: state for state in tasks}.get
 
 
@@ -993,8 +983,6 @@ def test_the_pause_notice_names_the_rounds_limit() -> None:
 
 
 def reviewing_while(fires: list[bool]) -> ReviewPlanner:
-    """A planner pausing after round 1, whose reviews of commits can be queued while the last of
-    ``fires`` says a trigger guarded by ``review-rounds`` can fire."""
     return ReviewPlanner(ReviewLimits(rounds=1), lambda: fires[-1])
 
 
@@ -1023,7 +1011,6 @@ COMMIT_JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
 
 
 def finding(finding_id: str, role: str, task: str | None) -> Finding:
-    """Finding ``finding_id``, which ``role`` raised, filed in ``task``, if any."""
     outcome: FindingOutcome = "dismissed" if task is None else "filed"
     return Finding(finding_id, role, "Title", "Body", "normal", outcome=outcome, task=task)
 
@@ -1037,17 +1024,13 @@ RAISED = ReviewGroup(
         finding("F4", "tests-reviewer", "6"),
     ),
 )
-"""A commit's review whose fit and bugs lenses' findings were filed into task 5, the tests
-lens's into task 6, and whose logic lens's finding was dismissed."""
 
 
 def batch_job(reviewed: tuple[str, ...], missing: tuple[str, ...] = ()) -> ReviewJob:
-    """The review of batch-1, whose tasks ``reviewed`` landed and ``missing`` didn't."""
     return ReviewJob(("c2",), 1, "batch-1", missing, reviewed=reviewed)
 
 
 def fixing(task_id: str, fixes: str) -> TaskState:
-    """Task ``task_id``, a fix of task ``fixes``."""
     return state(task_id, batch="batch-1").model_copy(update={"fixes": fixes})
 
 
@@ -1077,7 +1060,6 @@ def test_a_commit_review_has_no_roles_raising_its_findings() -> None:
 
 
 def batched(task_id: str, batch: str | None) -> TaskState:
-    """Task ``task_id``, pending in ``batch``, if any."""
     return TaskState(id=task_id, task=TaskSpec(prompt="x"), batch=batch)
 
 

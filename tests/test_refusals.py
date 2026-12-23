@@ -1,6 +1,3 @@
-"""Refusals of a name that isn't among the choices, naming the choices, and what's said of
-errors: why each happened, and the reports of those nothing expected."""
-
 from orbit.agent.domain.refusals import Refused, failed_to, reason, stopped_on, unknown
 from orbit.protocol import BUSY, UNKNOWN
 

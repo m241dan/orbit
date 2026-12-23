@@ -1,6 +1,3 @@
-"""The rules of a clone that the server and its frontends share: what looks like a URL, the name
-a clone is given and how a clone's failure is told."""
-
 import pytest
 
 from orbit.protocol import clone_failure_message, clone_name, looks_like_url

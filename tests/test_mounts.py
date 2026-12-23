@@ -1,7 +1,3 @@
-"""The mounts a run's role workspace chooses: the coder's checkout writable, a checkout at the
-commit read-only or writable, none, the planner's uploads beside them, and a paired task's
-contract; and the binds of an identity's runtime state."""
-
 import pytest
 
 from orbit.agent.domain.containers import BindMount

@@ -1,7 +1,3 @@
-"""A paired side's work parked across a restart: the session saves it, the control plane
-reopened on the same stores parks it again, and once the other side parks the pair integrates
-and both sides land; and a plane reopening pairs its store can't read records it on its span."""
-
 from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.ports import ReadFailed

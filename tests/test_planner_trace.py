@@ -1,6 +1,3 @@
-"""Each planner turn's ``orbit.planner.turn`` span: a child of the ``SendMessage`` command that
-asked for it, with its model, what it cost, the drafts it proposed and how it ended."""
-
 import asyncio
 from collections.abc import Mapping
 from typing import Any
@@ -49,7 +46,6 @@ from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 ON_OPUS = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"model": "opus"})}
-"""The roles, with the planner's on Opus."""
 
 TURN_COST = Usage(
     input_tokens=10,
@@ -75,21 +71,17 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
 def traced_plane(
     traced: Traced, *turns: Script, roles: Mapping[str, Role] = ON_OPUS
 ) -> tuple[ControlPlane, ScriptedLauncher]:
-    """A control plane serving a host whose planner plays ``turns`` with ``roles``, both traced
-    by ``traced``, and the launcher playing them."""
     host, _, launcher = session_for(telemetry=traced.telemetry, roles=roles)
     launcher.planner_turns = list(turns)
     return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry)), launcher
 
 
 async def planned(plane: ControlPlane) -> None:
-    """Prompt ``plane``'s planner and wait for its turn to end."""
     await send(plane, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(plane, idle("planner"))
 
 
 def messages(traced: Traced) -> list[ReadableSpan]:
-    """The spans of the ``SendMessage`` commands handled."""
     commands = traced.spans(SpanName.COMMAND)
     return [span for span in commands if attributes(span)["orbit.command.type"] == "send_message"]
 
@@ -231,7 +223,6 @@ async def test_a_turn_cancelled_again_as_it_ends_still_ends_cancelled() -> None:
 
 
 def started_turn(model: str | None) -> Mapping[str, Any]:
-    """The attributes the span of a planner turn on ``model``, if known, starts with."""
     traced = Traced()
     tracing = PlannerTracing(traced.telemetry, "workspace", lambda: "session")
 

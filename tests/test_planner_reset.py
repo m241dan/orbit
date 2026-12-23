@@ -1,6 +1,3 @@
-"""Resetting the planner: its conversation ends, so the next prompt starts a fresh one, and its
-role is read again from the project's config."""
-
 from dataclasses import replace
 
 from orbit.agent.application.planner_seat import (
@@ -61,26 +58,21 @@ NEW_ROLE = with_orbit_tools(ROLES["planner"], ("propose_task",), instructions="P
 
 
 async def reset(session: WorkspaceHost) -> list[Event]:
-    """The events from asking to reset the planner until it's reset."""
     await send(session, ResetConversation(agent=PLANNER))
     return await events_until(session, of_type(ConversationReset))
 
 
 async def refusal(session: WorkspaceHost) -> Event:
-    """What asking to reset the planner is answered with, when it's refused, past the greeting's
-    note that there are no steps."""
     await send(session, ResetConversation(agent=PLANNER))
     answered = Stop("refused", lambda e: isinstance(e, CommandRefused | Notice) and not greeting(e))
     return (await events_until(session, answered))[-1]
 
 
 def greeting(event: Event) -> bool:
-    """Whether ``event`` is the greeting's note that there are no steps."""
     return event == Notice(message=NO_STEPS_NOTE)
 
 
 async def planned_twice(launcher: ScriptedLauncher, session: WorkspaceHost) -> None:
-    """Prompt the planner, reset it, and prompt it again."""
     launcher.planner_turns = [chats, chats]
     await plan(session, "Plan.")
     await reset(session)
@@ -233,10 +225,8 @@ async def test_only_the_planners_conversation_can_be_reset() -> None:
 
 
 FAST = replace(CLAUDE_MODELS, aliases={**CLAUDE_MODELS.aliases, "fast": "claude-haiku-5-5"})
-"""Claude Code's models, with the alias ``fast`` a user config adds."""
 
 ON_FAST = ROLES["planner"].model_copy(update={"model": "fast"})
-"""The planner's role on the model ``fast``."""
 
 
 async def test_a_reread_role_on_an_alias_added_since_startup_is_kept_out() -> None:

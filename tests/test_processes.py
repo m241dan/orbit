@@ -79,14 +79,14 @@ async def test_cancelling_kills_the_child(tmp_path: Path) -> None:
 
 
 async def recorded_line(path: Path) -> str:
-    """The line written to ``path``, once it's whole."""
+    """Wait until the line written to ``path`` is whole, and return it."""
     await eventually(lambda: path.exists() and path.read_text().endswith("\n"))
     return path.read_text()
 
 
 async def cancelled_grandchild(tmp_path: Path, script: str) -> int:
-    """The pid of the grandchild ``script`` records in ``$PID_FILE``, once ``run_process``
-    running it under ``sh`` has been cancelled."""
+    """Return the pid ``script`` records in ``$PID_FILE`` once ``run_process`` running it under
+    ``sh`` has been cancelled."""
     pid_file = tmp_path / "pid"
     env = {**os.environ, "PID_FILE": str(pid_file)}
     task = asyncio.create_task(run_process(("sh", "-c", script), tmp_path, env=env))
@@ -131,8 +131,8 @@ async def test_a_block_leaving_the_program_running_stops_it(tmp_path: Path) -> N
 
 
 async def started_grandchild(tmp_path: Path, stop: GroupStop) -> int:
-    """The pid of the ``sleep`` a ``sh`` started under ``spawned`` with ``stop`` backgrounds
-    without holding its pipes, once the block has ended normally after ``sh`` exited."""
+    """Return the pid of the ``sleep`` ``sh`` backgrounds once the block has ended normally after
+    ``sh`` exited."""
     pid_file = tmp_path / "pid"
     env = {**os.environ, "PID_FILE": str(pid_file)}
     script = 'sleep 30 > /dev/null 2>&1 & echo $! > "$PID_FILE"'
@@ -177,9 +177,8 @@ async def test_a_group_ignoring_sigterm_is_killed_after_the_grace(
 def gated_start(
     monkeypatch: pytest.MonkeyPatch, gate: asyncio.Event, *, fails: bool
 ) -> asyncio.Event:
-    """Make starting a program hold until ``gate`` is set, as a busy loop can, after the
-    program is running; then fail with ``FileNotFoundError`` if ``fails``. Returns the event
-    set once a start is held."""
+    """Hold each start until ``gate`` is set, after the program is running, then fail with
+    ``FileNotFoundError`` if ``fails``; the event returned is set once a start is held."""
     start = asyncio.create_subprocess_exec
     held = asyncio.Event()
 
@@ -409,7 +408,6 @@ async def open_what_the_loop_opens_once(cwd: Path) -> None:
 
 
 def open_descriptors() -> list[str]:
-    """The descriptors this process has open."""
     return sorted(os.listdir("/proc/self/fd"))
 
 
@@ -731,8 +729,7 @@ async def test_a_given_tag_is_carried_and_what_it_started_is_killed(tmp_path: Pa
 
 
 def write_environ(proc: Path, pid: int, environ: bytes | None) -> None:
-    """Show process ``pid`` under ``proc``, with ``environ`` as its environment, or with none
-    to read when it's ``None``, as for another user's process."""
+    """``environ`` of ``None`` leaves nothing to read, as for another user's process."""
     (proc / str(pid)).mkdir(parents=True)
     if environ is not None:
         (proc / str(pid) / "environ").write_bytes(environ)

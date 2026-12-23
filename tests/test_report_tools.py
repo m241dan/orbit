@@ -1,5 +1,3 @@
-"""The report tools: what agents whose role grants them save, list and read, per workspace."""
-
 from collections.abc import Callable
 from typing import Any
 
@@ -33,7 +31,6 @@ from tests.agent_fakes import (
 
 
 def finished(agent_id: str) -> Callable[[Event], bool]:
-    """Stops at agent ``agent_id``'s first TurnFinished."""
     return lambda event: isinstance(event, TurnFinished) and event.agent_id == agent_id
 
 
@@ -44,11 +41,9 @@ READING_CODER = with_orbit_tools(
     ROLES[CODER], (*ROLES[CODER].tools.orbit, "list_reports", "read_report")
 )
 REPORTING = {**ROLES, PLANNER: REPORTING_PLANNER, CODER: READING_CODER}
-"""The built-in roles, with a planner granted the report tools and a coder reading them."""
 
 
 def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
-    """A turn making each call in ``made``, noting what it hears in ``heard``."""
 
     async def turn(call: Call) -> TurnEndReason:
         for tool, arguments in made:
@@ -59,8 +54,6 @@ def calls(heard: list[Reply], *made: tuple[str, dict[str, Any]]) -> Script:
 
 
 async def planner_hears(store: FakeStore, *made: tuple[str, dict[str, Any]]) -> list[Reply]:
-    """What a planner granted the report tools hears making the calls ``made`` in a session
-    saved in ``store``."""
     heard: list[Reply] = []
     session, _, launcher = session_for(roles=REPORTING, store=store)
     launcher.planner_turns = [calls(heard, *made)]

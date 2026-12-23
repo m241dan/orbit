@@ -1,13 +1,3 @@
-"""Pauses per runtime: a usage limit pauses the tasks of the runtime whose agent hit it, until the
-reset its failure states, else the reset its runtime's usage shows, else the retry, and an
-outage's backoff is its runtime's own. The work lane keeps its order and waits; the review lane
-runs its tasks on other runtimes meanwhile, and those it skipped once the pause ends. A review
-whose agent hits its runtime's limit pauses that runtime just as the work lane's would, and runs
-again once the pause ends; while one pause is in force, another runtime's is skipped instead.
-
-The fake runtime's launcher shares the session's host, which serves on a port of its own so its
-contained turns' gateway can relay to it."""
-
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -74,22 +64,18 @@ from tests.agent_fakes import (
 from tests.connection_helpers import quiet, until
 
 FAKE = "fake"
-"""A runtime other than Claude, played by a launcher of its own."""
 
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
 
 QUOTA = "Quota spent"
-"""The fake runtime's words for its usage limit."""
 
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 DRAFTER = Role(instructions="Draft it.", verify=False, runtime=FAKE)
-"""A role in the work lane, on the fake runtime."""
 
 
 class Waits:
-    """A pause whose clock stands at :data:`START` and whose sleeps, noted, last until
-    released."""
+    """The clock stands at :data:`START`, and each sleep, noted, lasts until released."""
 
     def __init__(self) -> None:
         self.slept: list[timedelta] = []
@@ -111,9 +97,6 @@ async def errs(call: Call) -> TurnEndReason:
 def limited(
     fake: ScriptedLauncher, waits: Waits, *scripts: Script, **options: Any
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose roles on the fake runtime run through ``fake`` and whose roles on Claude
-    run through the launcher returned, its first agent hitting Claude's usage limit, then
-    playing ``scripts``, timed by ``waits``; ``options`` go to :func:`session_for`."""
     session, _, claude = session_for(
         errs, *scripts, host=fake.host, launchers={FAKE: fake}, pause=waits.pause, **options
     )
@@ -134,7 +117,6 @@ def notes(events: list[Event]) -> list[str]:
 
 
 def paused(event: Event) -> bool:
-    """Whether ``event`` is a state change saying the run is paused."""
     return isinstance(event, SessionStateChanged) and event.paused_until is not None
 
 
@@ -245,21 +227,17 @@ async def test_an_agent_on_another_runtime_finishing_leaves_claudes_backoff_goin
 def reviewing(
     waits: Waits, *reviewers: Script, **options: Any
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose reviews run through ``reviewers``, its work lane idle, timed by
-    ``waits``, with the launcher playing Claude; ``options`` go to :func:`session_for`."""
     every: dict[str, Any] = {"tree": FakeTree(), "review": True, "pause": waits.pause}
     session, _, claude = session_for(reviewers=reviewers, **every, **options)
     return session, claude
 
 
 async def review(session: WorkspaceHost, *roles: str) -> None:
-    """Queue a review in each of ``roles``."""
     for role in roles:
         await send(session, AddTask(task=TaskSpec(prompt="Review it.", role=role)))
 
 
 def last_pause(events: list[Event]) -> SessionStateChanged:
-    """The last state change among ``events`` saying a runtime is paused."""
     state = [e for e in events if paused(e)][-1]
     assert isinstance(state, SessionStateChanged)
     return state
@@ -409,9 +387,6 @@ async def test_a_second_runtime_hitting_its_limit_keeps_the_first_pause_and_wait
 def paused_by_a_review(
     waits: Waits, fake: ScriptedLauncher, *scripts: Script, **more: Any
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose drafter runs through ``fake`` and whose coder plays ``scripts`` on
-    Claude, its first review hitting Claude's usage limit, timed by ``waits``; ``more`` go to
-    :func:`session_for`."""
     every: dict[str, Any] = {"tree": FakeTree(), "review": True, "pause": waits.pause, **more}
     roles = {**ROLES, "drafter": DRAFTER}
     options: dict[str, Any] = {"host": fake.host, "launchers": {FAKE: fake}, "roles": roles}
@@ -422,7 +397,6 @@ def paused_by_a_review(
 
 
 async def wake_in_the_pause(session: WorkspaceHost, task: TaskSpec) -> None:
-    """Pause Claude with a review, then queue ``task`` and wake the work lane meanwhile."""
     await review(session, REVIEWER)
     await until(session, paused)
     await events_until(session, idle("review"))
@@ -521,7 +495,6 @@ async def test_a_lanes_pause_ending_while_halted_starts_the_work_once_the_halt_l
 
 
 def paused_on(runtime: str) -> Stop:
-    """Stops when a state change says ``runtime`` is paused."""
     return Stop(
         f"paused_on({runtime!r})",
         lambda e: paused(e) and isinstance(e, SessionStateChanged) and e.paused_runtime == runtime,
@@ -553,8 +526,7 @@ async def test_the_work_lanes_own_limit_replaces_a_reviews_pause_and_restarts_th
 
 
 async def review_through(session: WorkspaceHost, claude: ScriptedLauncher, *errors: str) -> None:
-    """Queue a review whose agents find ``errors`` in turn on Claude, and wait until one ends
-    its run without any."""
+    """Return once every error in ``errors`` was met and the review lane is idle."""
     claude.turn_errors.extend(errors)
     await review(session, REVIEWER)
     await events_until(session, lambda e: not claude.turn_errors and idle("review")(e))

@@ -1,6 +1,3 @@
-"""Moving records with the moves kept in the store: each move kept so a task that still names
-the old path follows it, the store's failures reported or halting the session."""
-
 from collections.abc import Collection
 
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
@@ -22,9 +19,6 @@ def listing(path: str) -> Collection[str]:
 
 
 class Moves:
-    """Record moves over a board holding :data:`LATER`, with what they publish, tell the planner
-    and halt for."""
-
     def __init__(self, store: FakeStore) -> None:
         self.events: list[Event] = []
         self.notes: list[str] = []
@@ -38,7 +32,6 @@ class Moves:
         self.events.append(event)
 
     async def move(self) -> str:
-        """Move the records the task names; its prompt then."""
         await self.moves.move(self.task_id, "/tree")
         return self.tasks.board.get(self.task_id).task.prompt
 

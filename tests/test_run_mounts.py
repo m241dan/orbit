@@ -1,9 +1,3 @@
-"""Role workspaces while habitats are enabled, against real throwaway repositories: each a
-checkout of the workspace's mirror bound at its own path, with the mirror bound read-only, a
-run's own checkout dropped after it, however it ends; or none, working in an empty workroom among
-the checkouts, bound at ``/work`` and dropped after it the same way; a paired task's contract's
-files written once and bound read-only."""
-
 import asyncio
 import os
 from pathlib import Path
@@ -34,17 +28,12 @@ from tests.habitat_fakes import FakeCheckouts, uploads_at
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An identity for commits in checkouts, which a repository's own config doesn't reach."""
     for name in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{name}_NAME", "Orbit")
         monkeypatch.setenv(f"GIT_{name}_EMAIL", "orbit@example.com")
 
 
 class Habitats:
-    """A desk over ``repo`` with habitats enabled: the coder's tree and the runs' checkouts made
-    from the workspace ``ws1``'s mirror in ``state``, temporary directories that record what was
-    made and removed, and the events published."""
-
     def __init__(self, repo: Path, state: Path) -> None:
         mirror = GitMirror(state, "ws1", str(repo))
         checkouts = GitCheckouts(state, lambda _: mirror)
@@ -73,7 +62,6 @@ def habitats(repo: Path, state: Path) -> Habitats:
 
 
 async def entered(where: Workspace, habitats: Habitats) -> RunPlace:
-    """The place a run whose role works ``where`` works in, while it runs."""
     async with place_for(where, habitats.desk) as place:
         return place
 
@@ -221,7 +209,6 @@ async def test_a_workroom_left_under_a_runs_name_is_replaced_by_an_empty_one(
 
 
 async def planners_place(habitats: Habitats) -> RunPlace:
-    """The place the planner's conversation works in, while it runs."""
     async with place_for("checkout", habitats.desk, mounts_for="conversational-planner") as place:
         return place
 
@@ -267,7 +254,6 @@ async def test_the_planner_binds_no_uploads_through_a_symlinked_orbit_folder(
 
 
 CONTRACT = Contract("c1", "p1", 2, "GET /items.", {"api/openapi.yaml": "openapi: 3.1.0\n"}, (), ())
-"""A pair's contract, at its second version."""
 
 
 async def test_a_paired_runs_contract_files_are_written_and_bound_read_only(
@@ -309,8 +295,7 @@ async def test_each_run_gets_a_checkout_of_its_own(habitats: Habitats) -> None:
 
 
 class GatedDrops(FakeCheckouts):
-    """Checkouts whose drops each set :attr:`dropping` and wait for :attr:`gate` before they
-    drop."""
+    """Each drop sets :attr:`dropping` and waits for :attr:`gate`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -324,8 +309,6 @@ class GatedDrops(FakeCheckouts):
 
 
 class Faked:
-    """A desk with habitats enabled whose checkouts are ``checkouts``, over a fake tree."""
-
     def __init__(
         self, checkouts: FakeCheckouts, uploads: str | None = "/src/app/.orbit/uploads"
     ) -> None:

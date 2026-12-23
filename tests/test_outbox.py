@@ -1,5 +1,3 @@
-"""The outbox the session publishes into, stamping each event as it's put in."""
-
 import pytest
 
 from orbit.agent.application.outbox import SEQ_BLOCK, HistoryRead, Outbox, Seqs
@@ -15,7 +13,7 @@ TWO = Notice(message="two")
 
 
 class Open:
-    """The session an outbox reads as open, changed by setting ``id``."""
+    """The session read as open changes when ``id`` is set."""
 
     def __init__(self) -> None:
         self.id = "a"
@@ -189,8 +187,6 @@ async def test_catching_up_never_counts_down() -> None:
 
 
 class Unread(FakeStore):
-    """A log whose highest ``seq`` can't be read now."""
-
     async def latest_seq(self) -> int:
         raise ReadFailed("database is locked")
 
@@ -309,8 +305,6 @@ async def test_an_outbox_reopened_on_a_log_counts_on_past_the_seqs_reserved() ->
 
 
 class CountedTrims(FakeStore):
-    """A log that counts how often it's asked whether a session's log was trimmed."""
-
     def __init__(self) -> None:
         super().__init__()
         self.trimmed_asked = 0
@@ -321,7 +315,6 @@ class CountedTrims(FakeStore):
 
 
 def logged(*seqs: int) -> tuple[EventEnvelope, ...]:
-    """The notices with ``seqs`` logged in the session ``a``."""
     return tuple(EventEnvelope(seq=seq, session="a", payload=ONE) for seq in seqs)
 
 

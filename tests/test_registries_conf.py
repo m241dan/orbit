@@ -1,6 +1,3 @@
-"""The runner's ``registries.conf.d`` drop-in, rendered from ``[images]``, and ``[images]``'
-validation."""
-
 import tomllib
 
 import pytest

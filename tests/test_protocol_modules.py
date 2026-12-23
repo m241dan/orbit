@@ -7,7 +7,6 @@ from orbit.protocol.models import _Message
 
 
 def _messages(module: ModuleType) -> set[type[_Message]]:
-    """The message classes ``module`` defines that have a ``type`` field."""
     return {
         value
         for value in vars(module).values()
@@ -19,7 +18,6 @@ def _messages(module: ModuleType) -> set[type[_Message]]:
 
 
 def _members(union: Any) -> set[type[_Message]]:
-    """The message classes in the discriminated ``union``."""
     return set(get_args(get_args(union)[0]))
 
 

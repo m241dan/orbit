@@ -1,6 +1,3 @@
-"""The rule of whether a project has a docs bundle, which the backend and ``orbit overview``
-share: whether git tracks its index."""
-
 from orbit.protocol import BUNDLE_INDEX, has_bundle
 
 

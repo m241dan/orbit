@@ -1,5 +1,3 @@
-"""The kinds, limits and wording of attachments, which frontends and the control plane share."""
-
 import pytest
 
 from orbit.protocol.attachments import (

@@ -1,5 +1,3 @@
-"""The planner's own lane: its turns run alongside task runs."""
-
 import asyncio
 
 from orbit.agent.application.ports import Reply

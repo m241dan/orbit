@@ -13,7 +13,6 @@ def hogs_the_loop() -> None:
 
 
 def watchdog(log: io.StringIO) -> LoopWatchdog:
-    """A watchdog on the running loop and this thread, writing to ``log``."""
     return LoopWatchdog(asyncio.get_running_loop(), threading.get_ident(), "ui", log, 0.1)
 
 
@@ -61,8 +60,7 @@ async def test_profiled_writes_a_profile_and_a_blocked_log(tmp_path: Path) -> No
     assert (directory / "backend-blocked.log").read_text() == ""
 
 
-def backend_work() -> None:
-    """A function only the backend thread runs."""
+def backend_work() -> None: ...
 
 
 async def run_profiled_backend(directory: Path) -> None:

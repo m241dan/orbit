@@ -1,7 +1,3 @@
-"""Keeping the holds on merges: a holding set's failure holds them, with its notice and a fix at
-the front of the queue; passing lifts the hold; a fix found through its chain; holds kept in the
-store, restored without the sets removed, and a failing save halting the session."""
-
 import asyncio
 from collections.abc import Mapping
 
@@ -37,9 +33,8 @@ HELD = Hold("stress", "c4", "Stress tests", "2 failed", 1)
 
 
 class Holds:
-    """Holds of the sets ``holding`` merges, stress and soak unless given, over ``store``, each
-    queuing ``limit`` fixes, recording what they publish, kick, run again, change and
-    release."""
+    """Each hold queues ``limit`` fixes, recording what it publishes, kicks, runs again, changes and
+    releases."""
 
     def __init__(
         self,

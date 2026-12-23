@@ -1,7 +1,3 @@
-"""The control plane under mutual TLS: a client certificate the client CA signed is the identity,
-without a token, one whose fingerprint is revoked is turned away, and every route but the health
-checks turns away a client that showed none."""
-
 import asyncio
 import hashlib
 import ssl
@@ -56,7 +52,6 @@ def _der(files: ServerFiles) -> bytes:
 
 
 def _context(ca: Ca, client: ServerFiles | None) -> ssl.SSLContext:
-    """A context trusting ``ca``, showing the certificate in ``client`` if given."""
     context = ssl.create_default_context(cafile=ca.path)
     if client is not None:
         context.load_cert_chain(client.cert, client.key)
@@ -67,7 +62,6 @@ def _context(ca: Ca, client: ServerFiles | None) -> ssl.SSLContext:
 async def serving(
     settings: ServerSettings, lines: Lines, revoked: list[str] | None = None
 ) -> AsyncIterator[tuple[str, ControlPlaneServer]]:
-    """The URL of a server serving as ``settings`` say, telling ``lines``, and the server."""
     served = ControlPlane([host_for()])
     async with serving_plane(served, served.close, settings, token=lambda: "", say=lines) as (
         url,
@@ -79,7 +73,6 @@ async def serving(
 
 
 async def _welcomed(url: str, context: ssl.SSLContext) -> bool:
-    """Whether a frontend showing no token over ``context`` is welcomed at ``url``."""
     async with connect(url, ssl=context, proxy=None) as websocket:
         await websocket.send(encode(HELLO))
         envelope = decode_event(str(await asyncio.wait_for(websocket.recv(), 5)))
@@ -166,7 +159,6 @@ async def test_an_upgrade_the_websocket_handshake_refuses_is_answered_400(
 
 
 def _status_without_certificate(client: TestClient, route: BaseRoute) -> int:
-    """The status ``client``, showing no certificate, is answered with at ``route``."""
     if isinstance(route, WebSocketRoute):
         with pytest.raises(WebSocketDenialResponse) as denied, client.websocket_connect(route.path):
             pass
@@ -247,8 +239,6 @@ def test_a_request_to_another_path_without_a_certificate_is_turned_away_with_401
 
 
 class _Uncertified:
-    """A WebSocket that showed no certificate, as the certificate gate lets none through."""
-
     def __init__(self) -> None:
         self.scope: dict[str, object] = {"type": "websocket", "extensions": {}}
         self.denied: list[Response] = []

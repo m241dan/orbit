@@ -1,5 +1,3 @@
-"""The rules for reports: what may be saved, and how the tools list and read them."""
-
 from datetime import UTC, datetime
 from typing import Any
 

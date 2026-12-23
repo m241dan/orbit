@@ -1,11 +1,3 @@
-"""Merges held in a session while a set that holds them fails: the notice and a fix first; work
-finishing meanwhile verified but waiting, unreviewed; the fix landing with the work beneath it;
-the set run again, passing to lift the hold and land the rest, or failing until the fixes run out;
-two sets holding at once; a hold kept across a restart, and the work waiting under it, which lands
-and is reviewed once it lifts, as it does on opening where none is left, and on a halt lifting
-only once the holds kept are read; the work waiting kept with the session a switch leaves; the
-holds read again on taking the repository over; and none without a set that holds them."""
-
 import asyncio
 from typing import Any
 
@@ -123,8 +115,6 @@ async def test_held_work_waits_unreviewed_lands_beneath_the_fix_and_the_rest_onc
 
 
 async def run_fix(session: WorkspaceHost, fixes: int) -> None:
-    """Run the fix queued, the ``fixes``th, once it's on the board and the lane is idle, until
-    it completes."""
     board = board_of(session)
     await eventually(lambda: len(board.tasks) == fixes and not turns_of(session).running)
     await send(session, RunTasks())
@@ -238,8 +228,6 @@ KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
 
 
 def held_session(store: FakeStore, tree: LandingTree, **options: Any) -> WorkspaceHost:
-    """A session saved in ``store``, working in ``tree``, whose coder's tasks claim done and
-    whose stress set holds merges, passing when run, with ``options`` over the default."""
     defaults: dict[str, Any] = {
         "verification": checking((LINT,), SetSteps(stress=[True])),
         "sets": (STRESS,),
@@ -252,8 +240,6 @@ def held_session(store: FakeStore, tree: LandingTree, **options: Any) -> Workspa
 
 
 async def left_waiting(store: FakeStore, tree: LandingTree) -> None:
-    """Run two tasks in a session holding the hold :data:`KEPT`, saved in ``store``, until
-    their work waits in ``tree``, then close it."""
     store.holds = (KEPT,)
     session = held_session(store, tree)
     _, holds = parts_of(session)
@@ -266,8 +252,6 @@ async def left_waiting(store: FakeStore, tree: LandingTree) -> None:
 
 
 async def reopened(store: FakeStore, tree: LandingTree, **options: Any) -> WorkspaceHost:
-    """The session saved in ``store`` opened again in a new one, as a restart does, working in
-    ``tree``, with ``options`` as :func:`held_session` takes them."""
     session = held_session(store, tree, new_id=lambda: "session-2", **options)
     await session.open_latest()
     return session
@@ -299,7 +283,6 @@ async def test_work_waiting_across_a_restart_lands_and_is_reviewed_once_the_hold
 
 
 def lift_holds_elsewhere(store: FakeStore) -> None:
-    """Leave ``store`` with no hold, as if another orbit lifted them meanwhile."""
     store.holds = ()
 
 
@@ -317,8 +300,6 @@ async def test_work_waiting_across_a_restart_lands_as_the_holds_read_show_none_l
 
 
 async def halt(session: WorkspaceHost, store: FakeStore, seen: Seen) -> None:
-    """Halt ``session``, saved in ``store``, with a failing save, as ``seen`` sees it, and
-    have saves work again, ready to resume."""
     store.failure = "disk full"
     await send(session, AddTask(task=TASK))
     await eventually(lambda: any(storage_failed(event) for event in seen.events))
@@ -429,7 +410,6 @@ async def test_a_switch_keeps_the_work_waiting_with_the_session_left_until_it_op
 
 
 def lift_stress_and_hold_soak(store: FakeStore) -> None:
-    """Have the owner of ``store`` lift stress's hold and start soak's."""
     store.holds = (Hold("soak", "c7", "Soak", "1 failed"),)
 
 

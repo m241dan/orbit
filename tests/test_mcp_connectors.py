@@ -1,7 +1,3 @@
-"""Connecting to external MCP servers: the contract the stdio connector, which starts the
-stand-in server as a child process, the HTTP connector, which reaches the HTTP stand-in on a
-loopback port, and the fake connector all keep, then each connector's own behaviour."""
-
 import asyncio
 import json
 import os
@@ -39,33 +35,28 @@ type Connect = Callable[[Path, Mapping[str, str]], Awaitable[UpstreamSession]]
 
 
 def stand_in(*mode: str, timeout: int = 300) -> McpServer:
-    """The stand-in server, run by this Python, in ``mode`` if given, each request waiting at
-    most ``timeout`` seconds."""
     return McpServer(command=(sys.executable, "-I", STAND_IN, *mode), timeout_seconds=timeout)
 
 
 @pytest.fixture
 def brief_exit_grace(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A server whose connection dropped is given a tenth of a second to stop serving: for the
-    tests whose server stays up, which wait the whole grace out whatever it is."""
+    """Give a server whose connection dropped a tenth of a second to stop serving, for the tests
+    whose server stays up and so wait the whole grace out."""
     grace = timedelta(seconds=0.1)
     monkeypatch.setattr(mcp_client, "EXIT_GRACE", grace)
     monkeypatch.setattr(mcp_stdio, "EXIT_GRACE", grace)
 
 
 def stdio_connector() -> StdioConnector:
-    """The stdio connector, given this machine's ``PATH`` among :data:`ENVIRON`'s variables."""
     return StdioConnector({**ENVIRON, "PATH": _path()})
 
 
 def _path() -> str:
-    """This process's ``PATH``, which finds the programs the tests start."""
     return os.environ["PATH"]
 
 
 async def _transport(kind: str, stack: AsyncExitStack) -> tuple[McpConnector, McpServer]:
-    """The connector of ``kind`` and the stand-in it reaches, served until ``stack`` closes if
-    it's reached over HTTP."""
+    """The stand-in reached over HTTP is served until ``stack`` closes."""
     if kind == "stdio":
         return stdio_connector(), stand_in()
     if kind == "fake":
@@ -78,8 +69,7 @@ async def _transport(kind: str, stack: AsyncExitStack) -> tuple[McpConnector, Mc
 
 @asynccontextmanager
 async def connecting(kind: str) -> AsyncIterator[Connect]:
-    """Connects to the stand-in through the connector of ``kind``, closing every session as the
-    block ends."""
+    """Close every session as the block ends."""
     async with AsyncExitStack() as stack:
         connector, server = await _transport(kind, stack)
         sessions: list[UpstreamSession] = []
@@ -99,22 +89,18 @@ async def connecting(kind: str) -> AsyncIterator[Connect]:
 
 @pytest.fixture(params=["stdio", "http", "fake"])
 async def connect(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    """Connects to the stand-in through each connector, given variables or headers."""
     async with connecting(request.param) as opened:
         yield opened
 
 
 @pytest.fixture(params=["stdio", "fake"])
 async def start(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    """Connects to the stand-in through each connector that starts it, given variables."""
     async with connecting(request.param) as opened:
         yield opened
 
 
 @pytest.fixture(params=["http", "fake-url"])
 async def reach(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    """Connects to the stand-in through each connector that reaches it at a URL, given
-    headers."""
     async with connecting(request.param) as opened:
         yield opened
 
@@ -195,7 +181,6 @@ async def test_each_server_is_connected_to_the_way_its_reached(tmp_path: Path) -
 async def open_stand_in(
     server: McpServer, cwd: Path, env: Mapping[str, str] | None = None
 ) -> UpstreamSession:
-    """A session with ``server``, through the stdio connector, in ``cwd`` with ``env``."""
     return await stdio_connector().open(server, str(cwd), env or {}, {})
 
 
@@ -353,7 +338,6 @@ async def test_cancelling_a_start_stops_the_server(tmp_path: Path) -> None:
 
 
 async def open_http(server: McpServer, headers: Mapping[str, str] | None = None) -> UpstreamSession:
-    """A session with ``server``, through the HTTP connector, sending ``headers``."""
     return await HttpConnector().open(server, "/nowhere", {}, headers or {})
 
 

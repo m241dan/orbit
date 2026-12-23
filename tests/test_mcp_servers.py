@@ -1,6 +1,3 @@
-"""The external MCP servers a project declares: their model, the user config's overrides merged
-over them, and the checks against the roles that name them."""
-
 import tomllib
 from datetime import timedelta
 from typing import Any
@@ -31,18 +28,14 @@ SERVERS = {
 
 
 def merged(given: object, user: object = None) -> MergedServers:
-    """The servers ``given`` in the project file merge to under a user config overriding
-    ``user``, its ``[mcp]`` table, if given."""
     return merge_servers(given, PROJECT, UserRoles(USER, servers=user or {}))
 
 
 def role(*mcp: object) -> Role:
-    """A task role whose agents may use the MCP servers ``mcp``, as a file gives them."""
     return Role(instructions="Work.", tools=RoleTools.model_validate({"mcp": mcp}))
 
 
 def problems(error: ValidationError) -> list[str]:
-    """``error``'s messages, in order."""
     return [problem["msg"] for problem in error.errors()]
 
 
@@ -349,7 +342,6 @@ def test_the_projects_undeclared_servers_are_refused_ahead_of_the_users() -> Non
 
 
 def approving(approve: object) -> dict[str, McpServer]:
-    """The servers, github holding the calls ``approve`` says for approval."""
     return {**SERVERS, "github": McpServer.model_validate({**GITHUB, "approve": approve})}
 
 

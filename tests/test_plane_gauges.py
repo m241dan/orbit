@@ -1,8 +1,3 @@
-"""The control plane's live gauges, read through an in-memory metric reader as metrics are
-collected: the agents running by role and workspace, the tasks waiting for a coder's slot and
-those pending in each workspace's open session, the frontends connected, and the bytes each
-workspace's sessions' events take in the store."""
-
 import asyncio
 from collections.abc import Iterator
 from pathlib import Path
@@ -40,19 +35,17 @@ LOG_SIZE = "orbit.event_log.size"
 
 @pytest.fixture
 def traced() -> Iterator[Traced]:
-    """Telemetry recording metrics in memory, closed after the test."""
+    """The telemetry is closed after the test."""
     traced = Traced()
     yield traced
     traced.telemetry.close()
 
 
 def gauged(traced: Traced, *hosts: WorkspaceHost) -> ControlPlane:
-    """A control plane serving ``hosts``, registering its gauges with ``traced``'s."""
     return ControlPlane(hosts, parts=PlaneParts(gauges=traced.telemetry.gauges))
 
 
 def by_workspace_and_role(points: list[GaugePoint]) -> dict[tuple[object, object], float]:
-    """Each of ``points``' values, by its workspace and role."""
     return {
         (attributes["orbit.workspace.id"], attributes["orbit.role"]): value
         for attributes, value in points
@@ -60,17 +53,14 @@ def by_workspace_and_role(points: list[GaugePoint]) -> dict[tuple[object, object
 
 
 def none_running(*workspaces: str) -> dict[tuple[object, object], float]:
-    """0 for each built-in role in each of ``workspaces``."""
     return {(workspace, role): 0 for workspace in workspaces for role in ROLES}
 
 
 def in_workspace(workspace: str) -> dict[str, object]:
-    """The attributes of a point of the workspace ``workspace``."""
     return {"orbit.workspace.id": workspace}
 
 
 async def started(host: WorkspaceHost, agent_id: str, role: str) -> None:
-    """Have ``host`` publish that agent ``agent_id`` started in ``role``."""
     await host.outbox.put(AgentStarted(agent_id=agent_id, role=role, task_id=f"{agent_id}-task"))
 
 
@@ -118,7 +108,7 @@ async def test_an_agent_of_a_role_the_workspace_doesnt_configure_counts_while_it
 
 
 class Gate:
-    """Agents' runs that wait for the gate to open before claiming their tasks done."""
+    """Each run waits for the gate to open before claiming its task done."""
 
     def __init__(self) -> None:
         self.opened = asyncio.Event()
@@ -136,16 +126,12 @@ class Gate:
 
 
 async def runs(connection: SessionConnection, tasks: int) -> None:
-    """Have ``connection``'s workspace queue ``tasks`` tasks and run them."""
     for n in range(tasks):
         await say(connection, f"add-{n}", AddTask(task=TaskSpec(prompt=f"Task {n}.")))
     await say(connection, "run", RunTasks())
 
 
 class Queued:
-    """Three workspaces sharing a single coder: ``a`` runs the first of its two tasks, while
-    ``b`` and ``c`` each wait in line for the coder with a task of their own."""
-
     def __init__(self, traced: Traced) -> None:
         self.gate = Gate()
         self.hosts = [agent_workspace(name, *self._scripts(name))[0] for name in "abc"]
@@ -157,7 +143,7 @@ class Queued:
         return [self.gate.script() for _ in range(2 if name == "a" else 1)]
 
     async def start(self) -> None:
-        """Have each workspace run its tasks, ``a`` first, waiting till the others wait."""
+        """Return once ``b`` and ``c`` wait in line behind ``a``."""
         _, b, c = self.hosts
         self.connections = [await joined(self.plane, host=host) for host in self.hosts]
         await runs(self.connections[0], 2)
@@ -212,8 +198,6 @@ async def test_frontends_connected_counts_the_connections_welcomed(traced: Trace
 async def stored_host(
     store: SqliteStore, path: Path, earlier: list[EventEnvelope]
 ) -> WorkspaceHost:
-    """The host of the workspace at ``path``, registered in ``store``, whose earlier session
-    ``s0`` logged ``earlier``."""
     path.mkdir()
     registered = await WorkspaceRegistry(store).find_or_register(str(path))
     view = store.workspace_view(registered.workspace_id)
@@ -222,7 +206,6 @@ async def stored_host(
 
 
 def stored_sizes(state: Path) -> dict[str, int]:
-    """The bytes the logs of each workspace's sessions hold, by its id."""
     with database(state) as connection:
         rows = connection.execute("SELECT workspace_id, sum(size) FROM logs GROUP BY workspace_id")
         return {workspace: size for workspace, size in rows}

@@ -1,7 +1,3 @@
-"""Mapped containers against a real test Podman with the options user-namespaced containers
-need; these run only when asked for, as ``tests/real_podman.py`` says, and not in CI, whose
-rootless Podman maps ids differently."""
-
 import asyncio
 import os
 import uuid
@@ -21,14 +17,13 @@ WAIT = 20
 """Seconds a command run in a test container has, at most, to finish."""
 
 OWNER_ID = 0
-"""The id the tests' own user has as the test Podman sees it: the development stack's
-``podman-test`` runs in the tests' user's namespace, its root that user."""
+"""The development stack's ``podman-test`` runs in the tests' user's namespace, its root that user.
+"""
 
 
 @pytest.fixture
 async def runner(test_podman: PodmanRun, scratch_dir: Path) -> AsyncIterator[PodmanRunner]:
-    """A runner of its own on the test Podman, binding from ``scratch_dir``, its roots owned by
-    :data:`OWNER_ID`, whose containers are removed when the test ends."""
+    """The runner's containers are removed when the test ends."""
     own = PodmanRunner(
         test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)], RunnerSettings(OWNER_ID)
     )
@@ -41,7 +36,6 @@ async def runner(test_podman: PodmanRun, scratch_dir: Path) -> AsyncIterator[Pod
 async def run_in(
     runner: PodmanRunner, container_id: str, command: Sequence[str]
 ) -> tuple[bytes, int | None]:
-    """What ``command`` run in ``container_id`` prints, and its exit status."""
     async with runner.exec(container_id, command, "/work", {}) as process:
         output, _ = await asyncio.wait_for(process.communicate(b""), WAIT)
     return output, process.returncode

@@ -1,5 +1,3 @@
-"""Planning in conversation: prompts go to the planner, whose proposals become draft tasks."""
-
 import asyncio
 from typing import Any
 
@@ -77,7 +75,6 @@ from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 CONTAINER = AgentContainer(container_id="local-1", digest=LOCAL_SLICE_ID)
-"""The container the first turn of a desk on the habitat path runs in."""
 
 
 async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> None:
@@ -341,8 +338,6 @@ async def test_closing_ends_the_planners_access() -> None:
 
 
 async def planner_launch(role: dict[str, Any], picked: Settings) -> Settings:
-    """The settings the planner launches with, its role's fields changed by ``role`` and
-    ``picked`` chosen for its session."""
     roles = {**ROLES, "planner": ROLES["planner"].model_copy(update=role)}
 
     async def publish(event: Event) -> None:
@@ -357,13 +352,10 @@ async def planner_launch(role: dict[str, Any], picked: Settings) -> Settings:
 
 
 async def planner_model(role_model: str | None, picked: str | None) -> str | None:
-    """The model the planner launches on, with ``role_model`` in its role and ``picked`` chosen."""
     return (await planner_launch({"model": role_model}, Settings(model=picked))).model
 
 
 async def planner_effort(role_effort: Effort | None, picked: Effort | None) -> Effort | None:
-    """The effort the planner launches with, with ``role_effort`` in its role and ``picked``
-    chosen."""
     return (await planner_launch({"effort": role_effort}, Settings(effort=picked))).effort
 
 
@@ -553,7 +545,6 @@ async def test_answering_a_failed_turn_publishes_the_error_and_returns_error() -
 
 
 def started_tool(call_id: str, name: str) -> ToolCallStarted:
-    """The planner's call ``call_id`` to the tool ``name``, started."""
     return ToolCallStarted(
         turn_id="turn", agent_id="agent-1", call_id=call_id, name=name, arguments={}
     )
@@ -696,7 +687,6 @@ async def test_a_cancelled_first_turn_still_falls_back_if_the_saved_one_is_gone(
 
 
 def timed_planner(minutes: float | None) -> dict[str, Role]:
-    """The roles, with the planner's turns limited to ``minutes``."""
     return {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"timeout_minutes": minutes})}
 
 
@@ -775,7 +765,6 @@ def errors(events: list[Event]) -> list[ErrorOccurred]:
 
 
 PLANNER_DOWN = outage_note(PLANNER, "Claude")
-"""Said when Claude's API not answering fails a planner turn."""
 
 
 async def test_a_turn_claudes_api_fails_says_the_planner_couldnt_reply_and_the_next_runs() -> None:
@@ -818,7 +807,6 @@ async def test_a_turn_raising_as_claudes_api_fails_says_the_planner_couldnt_repl
 
 
 async def traced_turn(chat: PlannerChat) -> ReadableSpan:
-    """The span of a turn ``chat`` answers while it's current."""
     traced = Traced()
     with traced.telemetry.span(SpanName.PLANNER_TURN):
         await chat.answer("Plan.", Settings())
@@ -900,7 +888,6 @@ ARCHITECT_ROLE = ROLES[PLANNER].model_copy(
 
 
 def architects(minutes: float | None = None) -> dict[str, Role]:
-    """The roles, with an architect in conversation, its turns limited to ``minutes``."""
     return {**ROLES, ARCHITECT: ARCHITECT_ROLE.model_copy(update={"timeout_minutes": minutes})}
 
 

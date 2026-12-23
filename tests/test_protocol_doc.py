@@ -1,8 +1,3 @@
-"""The protocol's concepts in ``docs/protocol/``: the Codes concept's tables list every refusal
-and error code the protocol has, the Transport concept states the transport's close codes,
-statuses, reason and header, and the concepts together name every command and every event of the
-connection and control-plane groups."""
-
 import re
 from pathlib import Path
 from typing import get_args
@@ -49,15 +44,12 @@ TRANSPORT_PHRASES = (
     f"the reason `{SHUTTING_DOWN}`",
     *(f"`{name}: {value}`" for name, value in bearer_header("<token>").items()),
 )
-"""What the Transport section must say for each of the transport's constants."""
 NAMED_MESSAGES = tuple(
     dict.fromkeys(
         member.__name__
         for member in (*get_args(get_args(Command)[0]), *CONNECTION_EVENTS, *CONTROL_PLANE_EVENTS)
     )
 )
-"""The messages the concepts must name: every command, and the connection and control-plane
-events."""
 
 
 def test_a_section_runs_to_the_next_heading_of_its_level_or_above() -> None:
@@ -72,14 +64,12 @@ def test_a_section_with_no_heading_is_not_found() -> None:
 
 
 def code_tables(markdown: str) -> list[set[str]]:
-    """The first-column codes of each table in ``markdown``'s ``Codes`` section, in order."""
     section = find_section(markdown, "Codes")
     blocks = (set(CODE_ROW.findall(block)) for block in section.split("\n\n"))
     return [codes for codes in blocks if codes]
 
 
 def code_table_problems(markdown: str) -> list[str]:
-    """What the refusals and errors tables in ``markdown`` are missing or have extra."""
     tables = code_tables(markdown)
     if len(tables) != 2:
         return [f"expected a refusals and an errors table, found {len(tables)} tables"]
@@ -94,7 +84,6 @@ def code_table_problems(markdown: str) -> list[str]:
 
 
 def codes_doc(refusals: list[str], errors: list[str]) -> str:
-    """A small protocol doc whose prose names every code and whose tables list the given ones."""
     prose = " ".join(f"`{code}`" for code in REFUSAL_CODES + ERROR_CODES)
     refusal_rows = "".join(f"| `{code}` | When. |\n" for code in refusals)
     error_rows = "".join(f"| `{code}` | When. |\n" for code in errors)
@@ -183,14 +172,12 @@ def test_the_outcomes_concept_says_a_refusal_may_carry_internal() -> None:
 
 
 def transport_problems(markdown: str) -> list[str]:
-    """The transport phrases ``markdown``'s ``Transport`` section doesn't say."""
     section = find_section(markdown, "Transport")
     flat = " ".join(section.split())
     return [f"it doesn't say {phrase}" for phrase in TRANSPORT_PHRASES if phrase not in flat]
 
 
 def transport_doc() -> str:
-    """A small protocol doc whose Transport section says every transport phrase."""
     return f"# Protocol\n\n## Transport\n\n{'. '.join(TRANSPORT_PHRASES)}.\n\n## Later\n"
 
 
@@ -209,7 +196,6 @@ def test_the_transport_concept_states_the_transport_constants() -> None:
 
 
 def unnamed_messages(markdown: str, names: tuple[str, ...] = NAMED_MESSAGES) -> list[str]:
-    """The ``names`` ``markdown`` never mentions in backticks, alone or as ``AddTask(task)``."""
     return [name for name in names if not re.search(rf"`{name}[`(]", markdown)]
 
 

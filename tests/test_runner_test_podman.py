@@ -1,7 +1,3 @@
-"""The runner's test Podman: given to a check's container that asks for it, as binds at their own
-paths and the variables pointing its tests there, and refused to every other container and by a
-runner without one."""
-
 import json
 import sys
 from dataclasses import replace
@@ -28,7 +24,6 @@ FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 RUNNER_ID = "testrunner"
 
 TEST_PODMAN = PodmanForTests("/run/podman-test/podman.sock", "/var/lib/orbit-test")
-"""A runner's test Podman, at the paths the habitat-dev stack gives it."""
 
 SPEC = ContainerSpec(
     image="debian",
@@ -39,10 +34,8 @@ SPEC = ContainerSpec(
     memory=None,
     labels={},
 )
-"""A spec with one bind and one variable, of no kind, asking for no test Podman."""
 
 CHECK = replace(SPEC, kind="check", test_access="test-podman")
-"""A check's spec asking for the test Podman."""
 
 TEST_ENV = {
     "ORBIT_TEST_CONTAINER_HOST": "unix:///run/podman-test/podman.sock",
@@ -50,7 +43,6 @@ TEST_ENV = {
     "ORBIT_PODMAN_TESTS": "1",
     "ORBIT_PODMAN_USERNS_TESTS": "1",
 }
-"""The variables a check's container is given with the test Podman."""
 
 
 def test_a_checks_spec_asking_for_the_test_podman_is_accepted() -> None:
@@ -146,8 +138,6 @@ def test_a_test_podman_that_cant_be_mounted_at_its_own_path_is_refused_naming_it
 def make_runner(
     tmp_path: Path, scenario: dict[str, Any], test_podman: PodmanForTests | None
 ) -> tuple[PodmanRunner, Path]:
-    """A runner with no roots and ``test_podman``, whose Podman is the stand-in answering
-    ``scenario``, and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
@@ -157,7 +147,6 @@ def make_runner(
 
 
 def calls(scenario_path: Path) -> list[list[str]]:
-    """The arguments of each call the stand-in recorded, oldest first; none when it never ran."""
     path = Path(f"{scenario_path}.calls")
     if not path.exists():
         return []
@@ -165,8 +154,7 @@ def calls(scenario_path: Path) -> list[list[str]]:
 
 
 UNBOUND_CHECK = replace(CHECK, binds=())
-"""A check's spec asking for the test Podman, binding nothing of its own, as a runner with no
-roots accepts."""
+"""Binding nothing of its own, as a runner with no roots accepts."""
 
 
 async def test_the_runner_starts_a_check_with_the_test_podman_mounted(tmp_path: Path) -> None:

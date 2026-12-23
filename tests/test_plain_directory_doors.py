@@ -1,8 +1,3 @@
-"""A plain directory's host at the three doors no command's refusal guards: autopilot's carry-on,
-a consultation's delivery and a pair's text to the planner each start a planner's turn, which
-ends in error saying to run ``git init``, as no place can be made for it, and launches
-nothing."""
-
 from typing import Any
 
 from orbit.agent.application.task_pairs import PairSide
@@ -38,14 +33,11 @@ CONSULTING = {
     PLANNER: ROLES[PLANNER].model_copy(update={"consults": (EXPERIMENTER,)}),
     EXPERIMENTER: ROLES[PLANNER].model_copy(update={"lane": EXPERIMENTER}),
 }
-"""The built-in roles, with a planner consulting an experimenter in its own lane."""
 
 PENDING = SavedConsultation(number=1, asker=PLANNER, consultant=EXPERIMENTER, title="Check X")
 
 
 def host_directory(**options: Any) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A plain directory's host, as orbit builds one, with neither tree nor habitat checkouts,
-    so nothing houses its agents, and the launcher that would play them."""
     session, _, launcher = session_for(tree=NO_TREE, **options)
     launcher.planner_turns = [chats]
     desk = desk_of(session)
@@ -56,8 +48,6 @@ def host_directory(**options: Any) -> tuple[WorkspaceHost, ScriptedLauncher]:
 
 
 def is_refused_unstarted(events: list[Event], launcher: ScriptedLauncher) -> bool:
-    """Whether ``events`` hold one planner's turn that ended in error saying to run
-    ``git init``, with nothing launched by ``launcher``."""
     said = [(e.code, e.message) for e in events if isinstance(e, ErrorOccurred)]
     refused = said == [(AGENT_FAILED, word_work_refusal(NOT_A_REPOSITORY))]
     return refused and sole(events, TurnFinished).reason == "error" and launcher.launches == []

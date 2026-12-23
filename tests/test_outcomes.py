@@ -1,6 +1,3 @@
-"""Every command's outcome: accepted after the events its handling published, or refused with a
-code and a message, in place of any other answer."""
-
 import asyncio
 
 import pytest
@@ -70,20 +67,16 @@ OUTCOMES = (CommandAccepted, CommandRefused)
 async def send_as(
     session: WorkspaceHost, command_id: str, command: Command, /, **fields: str
 ) -> None:
-    """Send ``command`` to ``session`` as ``command_id``, with the envelope's other ``fields``,
-    greeting it first if it hasn't been."""
     await greeted(session)
     await frontend(session).send(CommandEnvelope(command_id=command_id, payload=command, **fields))
 
 
 async def outcome(session: WorkspaceHost) -> list[Event]:
-    """The session's events up to and including the next command's outcome."""
     return await events_until(session, lambda event: isinstance(event, OUTCOMES))
 
 
 async def refusal(session: WorkspaceHost, command_id: str, command: Command) -> CommandRefused:
-    """What ``session`` refused ``command`` with, sent as ``command_id``; checks that it's the
-    only answer, with no error and no other outcome after it."""
+    """Check that the refusal is the only answer, with no error and no other outcome after it."""
     await send_as(session, command_id, command)
     events = await outcome(session)
     refused = events[-1]
@@ -177,7 +170,7 @@ async def test_a_command_for_the_open_session_by_its_id_is_handled() -> None:
 
 
 async def answering() -> WorkspaceHost:
-    """A session whose planner is answering, and goes on until cancelled."""
+    """The planner answers until cancelled."""
     session, _, launcher = session_for()
     launcher.planner_turns = [hangs]
     await send_as(session, "plan", SendMessage(agent=PLANNER, text="Plan."))

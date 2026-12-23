@@ -1,7 +1,3 @@
-"""Each task's ``orbit.task`` span links to what started its run: the ``RunTasks`` command, or
-the review whose suggestions it runs, even once the run starts again after Claude's usage limit
-or an outage of its API stopped it."""
-
 import asyncio
 from collections.abc import Mapping
 from datetime import timedelta
@@ -47,7 +43,7 @@ OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}
 
 
 class Waits:
-    """A pause whose clock stands at :data:`START` and whose sleeps last until released."""
+    """The clock stands at :data:`START`, and each sleep lasts until released."""
 
     def __init__(self) -> None:
         self.release = asyncio.Event()
@@ -68,14 +64,11 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 def traced_plane(
     traced: Traced, *scripts: Script, **options: Any
 ) -> tuple[ControlPlane, ScriptedLauncher]:
-    """A control plane serving a host whose tasks run through agents playing ``scripts``, both
-    traced by ``traced``, and the launcher playing them; ``options`` go to :func:`session_for`."""
     host, _, launcher = session_for(*scripts, telemetry=traced.telemetry, **options)
     return ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry)), launcher
 
 
 async def ran(plane: ControlPlane, *prompts: str) -> None:
-    """Queue tasks with ``prompts`` on ``plane``, run them, and wait for the run to end."""
     for prompt in prompts:
         await send(plane, AddTask(task=TaskSpec(prompt=prompt)))
     await send(plane, RunTasks())
@@ -83,7 +76,6 @@ async def ran(plane: ControlPlane, *prompts: str) -> None:
 
 
 def task_spans(traced: Traced, task_id: str) -> list[ReadableSpan]:
-    """The spans of task ``task_id``'s runs."""
     return [
         span for span in traced.spans(SpanName.TASK) if attributes(span)["orbit.task.id"] == task_id
     ]
@@ -94,8 +86,6 @@ async def errs(call: Call) -> TurnEndReason:
 
 
 def stopped_by(traced: Traced, waits: Waits, error: str, **options: Any) -> ControlPlane:
-    """A traced control plane whose first agent's turn ends in ``error``, then claims each task
-    done; ``options`` go to :func:`session_for`."""
     plane, launcher = traced_plane(
         traced, errs, claims_done, claims_done, pause=waits.pause, **options
     )
@@ -104,8 +94,6 @@ def stopped_by(traced: Traced, waits: Waits, error: str, **options: Any) -> Cont
 
 
 def limited(traced: Traced, waits: Waits, **options: Any) -> ControlPlane:
-    """A traced control plane whose first agent hits the usage limit, then claims each task
-    done; ``options`` go to :func:`session_for`."""
     return stopped_by(traced, waits, LIMIT, **options)
 
 

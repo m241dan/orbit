@@ -1,6 +1,3 @@
-"""A run stopped as Claude's API isn't answering, and started again by itself after a backoff
-that grows with each outage in a row."""
-
 import asyncio
 from datetime import timedelta
 
@@ -52,8 +49,8 @@ OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}
 
 
 class Clock:
-    """A pause whose clock starts at :data:`START` and whose sleeps, noted in ``waited``, last
-    until released, then move the clock on to their end."""
+    """The clock starts at :data:`START`; each sleep, noted in ``waited``, lasts until released,
+    then moves the clock on to its end."""
 
     def __init__(self) -> None:
         self.now = START
@@ -67,7 +64,6 @@ class Clock:
         self.now += duration
 
     def release(self) -> None:
-        """End the sleep going on, or the next one."""
         self._released.set()
 
     @property
@@ -76,7 +72,6 @@ class Clock:
 
 
 def fails(launcher: ScriptedLauncher, message: str) -> Script:
-    """A script whose turn ends in error with ``message``, as the CLI reports it."""
 
     async def script(call: Call) -> TurnEndReason:
         launcher.turn_errors.append(message)
@@ -86,7 +81,6 @@ def fails(launcher: ScriptedLauncher, message: str) -> Script:
 
 
 def hits_an_outage(launcher: ScriptedLauncher) -> Script:
-    """A script whose turn ends in error as Claude's API is overloaded."""
     return fails(launcher, OVERLOADED)
 
 
@@ -95,12 +89,10 @@ def notes(events: list[Event]) -> list[str]:
 
 
 def task_ids(launcher: ScriptedLauncher) -> list[str]:
-    """The tasks the agents launched so far ran, in order."""
     return [launch.agent.task_id for launch in launcher.launches]
 
 
 async def resumed(session: WorkspaceHost, clock: Clock) -> list[Event]:
-    """Release the wait, and the session's events until its run goes idle again."""
     clock.release()
     return await asyncio.wait_for(events_until(session, idle()), 5)
 
@@ -110,7 +102,6 @@ def three_tasks() -> tuple[TaskSpec, ...]:
 
 
 def outage_at_the_second(clock: Clock) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session whose second agent hits an outage, and whose agents complete after that."""
     session, _, launcher = session_for(claims_done, pause=clock.pause)
     launcher.scripts.extend([hits_an_outage(launcher), claims_done, claims_done])
     return session, launcher

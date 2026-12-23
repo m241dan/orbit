@@ -1,8 +1,3 @@
-"""Paired coders across two workspaces one control plane serves: each coder's brief carries the
-contract, the containers of its turns and its steps mount the contract's files, and the two send
-each other mail through orbit, told on every Orbit tool reply while mail waits; an unpaired coder
-has none of it."""
-
 from dataclasses import replace
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
@@ -58,7 +53,6 @@ from tests.waiting import eventually
 
 
 def gives_up_once_asked(played: Played, talk: Talk) -> Script:
-    """The consumer's first coder: once asked, it gives up without reading its mail."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -71,7 +65,6 @@ def gives_up_once_asked(played: Played, talk: Talk) -> Script:
 
 
 def reads_mail(played: Played) -> Script:
-    """A coder that reads its mail and gives up."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -84,18 +77,15 @@ def reads_mail(played: Played) -> Script:
 
 
 def kept_pair(store: FakePairStore) -> TaskPair:
-    """The one pair ``store`` keeps."""
     [pair] = store.pairs.values()
     return pair
 
 
 def mail_sent(store: FakeStore) -> list[PeerMessageSent]:
-    """The ``PeerMessageSent`` events logged in ``store``."""
     return [e.payload for e in store.logged if isinstance(e.payload, PeerMessageSent)]
 
 
 def waiting_line(count: int) -> str:
-    """The line ending a reply while ``count`` peer messages wait."""
     return f"\n\n{count} peer message{'' if count == 1 else 's'} waiting: call check_peer."
 
 
@@ -136,7 +126,6 @@ async def test_paired_coders_mail_each_other_told_on_each_reply_while_mail_waits
 
 
 def sends_blank(played: Played) -> Script:
-    """A coder that sends blank mail and gives up."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -224,7 +213,6 @@ async def test_a_fix_of_the_paired_task_reads_the_mail_left_for_it() -> None:
 
 
 def gives_pair_up_then_sends(played: Played, store: FakePairStore) -> Script:
-    """A coder whose pair is given up once it has its task, then sends mail."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -256,7 +244,6 @@ async def test_mail_sent_once_the_pair_no_longer_works_is_refused_and_not_kept()
 
 
 def reports_while_mail_is_unreadable(played: Played, store: FakePairStore) -> Script:
-    """A coder that reports progress while its mail can't be read, then gives up."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -313,9 +300,6 @@ async def test_an_unpaired_coder_has_no_peer_tools_and_no_waiting_line() -> None
 
 
 def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
-    """The workspace ``workspace_id`` running its turns, and its Lint check's steps, in
-    containers of ``runtime``, its coder's checkout and mirror its own, its contracts' files
-    written under ``/state/contracts``."""
     tree = tree_tracking("Dockerfile", "src/main.py")
     tree.path = f"/work/{workspace_id}-coder"
     mirror = f"/state/mirrors/{workspace_id}.git"
@@ -343,13 +327,11 @@ def contained(workspace_id: str, runtime: FakeBuildRuntime) -> Side:
 
 
 def coder_spec(runtime: FakeBuildRuntime) -> ContainerSpec:
-    """The spec of the one coder's turn container ``runtime`` started."""
     [spec] = [spec for _, spec in runtime.started if spec.labels.get(ROLE_LABEL) == CODER]
     return spec
 
 
 def sources_of(spec: ContainerSpec) -> list[str]:
-    """Where each of ``spec``'s binds comes from on the host."""
     return [bind.source for bind in spec.binds]
 
 
@@ -377,7 +359,6 @@ async def test_each_sides_turn_container_mounts_the_contract_read_only_and_not_t
 
 
 def checks_lint(played: Played) -> Script:
-    """A coder that runs Lint on its own and gives up."""
 
     async def script(call: Call) -> TurnEndReason:
         calling = recording(played, call)
@@ -390,8 +371,6 @@ def checks_lint(played: Played) -> Script:
 
 
 def step_specs(runtime: FakeBuildRuntime) -> list[ContainerSpec]:
-    """The specs of the step containers ``runtime`` started: those from the habitat's slice that
-    no task's turn runs in."""
     return [
         spec
         for _, spec in runtime.started

@@ -1,6 +1,3 @@
-"""The rules for purging a workspace: what deleting a clone would lose, refusing then or while
-another orbit owns it, and what forgetting one says it deleted."""
-
 import pytest
 
 from orbit.agent.domain.ownership import WorkspaceOwner

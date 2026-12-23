@@ -1,9 +1,3 @@
-"""The overview trigger fired by hand in a session: one ``overview-writer`` task, its prompt the
-template's text, its ``{checks}`` the checks configured now, queued unless one is still to run or
-running, whatever event a project moves it to, its prompt refused at load if it uses a variable
-firing by hand doesn't give, started at once for a role whose lane starts by itself, never booked
-as a review, and refused while the overview writer or the trigger is disabled."""
-
 import asyncio
 
 import pytest
@@ -51,17 +45,14 @@ PROMPT = (
     "Update the project overview at docs/overview.html, with artifact sources in"
     " docs/overview-assets/, as the overview skill says."
 )
-"""The prompt of the overview trigger's task: its template's text."""
 
 
 def disabling_writer() -> dict[str, Role]:
-    """The built-in roles, with the overview writer disabled."""
     writer = ROLES[OVERVIEW_WRITER].model_copy(update={"enabled": False})
     return {**ROLES, OVERVIEW_WRITER: writer}
 
 
 async def fire(session: WorkspaceHost) -> list[Event]:
-    """Fire the overview trigger in ``session``; the events until it's answered."""
     await send(session, FireTrigger(trigger=OVERVIEW))
     return await events_until(
         session, lambda event: isinstance(event, CommandAccepted | CommandRefused)
@@ -69,20 +60,16 @@ async def fire(session: WorkspaceHost) -> list[Event]:
 
 
 def on_commits(**fields: object) -> dict[str, Trigger]:
-    """The triggers a project moving the overview to ``commits``, every 20 landings, its other
-    ``fields`` changed, makes over the package's, loaded as its config is."""
     data = {"triggers": {OVERVIEW: {"on": "commits", "every": 20, **fields}}}
     package = Package(ROLES, TRIGGERS)
     return dict(load_layered(data, package, path="/repo/.orbit/config.toml").config.triggers)
 
 
 def overriding_overview(**fields: object) -> dict[str, Trigger]:
-    """The triggers of a project with a reviewer of its own, the overview's ``fields`` changed."""
     return {**TRIGGERS, OVERVIEW: SHIPPED_TRIGGERS[OVERVIEW].model_copy(update=fields)}
 
 
 def overview_tasks(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
-    """The role, origin and prompt of each task among ``tasks``."""
     return [(state.task.role, state.origin, state.task.prompt) for state in tasks]
 
 

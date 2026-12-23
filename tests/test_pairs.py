@@ -1,7 +1,3 @@
-"""Pairs of tasks: a contract read from a call's arguments or refused naming the argument at
-fault, when a pair's contract changes run out, the order its sides land in, how a peer message
-is cut, and the diff between two versions of a contract."""
-
 from dataclasses import replace
 from typing import Any, get_args
 
@@ -63,8 +59,6 @@ CONSUMER = TaskRef("client", "s1", "t7")
 
 
 def make_pair(revisions_used: int) -> TaskPair:
-    """A working pair of ``PROVIDER`` and ``CONSUMER`` that has used ``revisions_used``
-    contract changes."""
     return TaskPair(
         id="p1",
         owner_workspace_id="api",
@@ -78,7 +72,6 @@ def make_pair(revisions_used: int) -> TaskPair:
 
 
 def make_contract(version: int, text: str, files: dict[str, str]) -> Contract:
-    """The ``version`` of the contract ``c1`` saying ``text`` with ``files``."""
     return Contract("c1", "p1", version, text, files, (), ())
 
 

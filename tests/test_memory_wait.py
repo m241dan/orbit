@@ -1,12 +1,3 @@
-"""The memory gate across the workspaces a control plane serves: a coder's task, holding its slot,
-and a check run, holding its own, wait while too little memory is free, their session saying how
-much is free and needed, and start once enough is; ``ctrl+s``, removing the task or switching the
-session ends the wait, giving the slot back, and without a gate nothing waits. A named set's
-run waits at the gate too, holding its slot, until enough is free or its
-workspace is removed. With habitats enabled, the free-memory gate is left unset, and a
-container's wait for its memory limit is told in its session's activity as the gate's waits
-are."""
-
 import asyncio
 import itertools
 from datetime import timedelta
@@ -53,12 +44,10 @@ from tests.plane_fakes import FakeSource, checks_running, coders_running, idle, 
 from tests.waiting import eventually
 
 LOW = 1_200_000_000
-"""The free memory, in bytes, below the gate of 2 GB."""
 
 
 class Started:
-    """Agents' runs that note each start in ``count``, then wait for ``gate`` before claiming
-    their task done."""
+    """Note each start in ``count``, then wait for ``gate`` before claiming the task done."""
 
     def __init__(self) -> None:
         self.count = 0
@@ -73,8 +62,6 @@ class Started:
 
 
 def workspace(steps: Steps, *scripts: Script) -> WorkspaceHost:
-    """The host of the workspace ``a``, whose tasks run through agents playing ``scripts`` and
-    are verified by ``STEP``, played by ``steps``, its sessions ``a-1``, ``a-2`` and so on."""
     ids = iter(range(1, 10))
     parts = {
         "workspace": "/src/a",
@@ -91,26 +78,21 @@ def workspace(steps: Steps, *scripts: Script) -> WorkspaceHost:
 def gated(
     host: WorkspaceHost, memory: FakeMemory, clock: MovedClock, gigabytes: float | None = 2
 ) -> ControlPlane:
-    """A control plane serving ``host``, reading ``memory`` and sleeping on ``clock``, starting
-    no coder or check run while less than ``gigabytes`` GB is free."""
     plane = ControlPlane([host], parts=PlaneParts(free_memory=memory.read, sleep=clock.sleep))
     plane.gate_memory(gigabytes)
     return plane
 
 
 async def runs(connection: SessionConnection) -> None:
-    """Have ``connection``'s workspace queue a coder's task and run it."""
     await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
     await say(connection, "run", RunTasks())
 
 
 def first_task(host: WorkspaceHost) -> str:
-    """The id of ``host``'s first task."""
     return board_of(host).tasks[0].id
 
 
 def told_activity(connection: SessionConnection) -> tuple[Activity, ...]:
-    """What the last state sent to ``connection`` since last taken says is in progress."""
     events = payloads(taken(connection))
     return [event for event in events if isinstance(event, SessionStateChanged)][-1].activity
 
@@ -262,17 +244,12 @@ async def test_without_a_gate_a_task_starts_whatever_memory_is_free() -> None:
 
 
 SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
-"""A named set of one step, Soak."""
 
 RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
-"""A trigger running :data:`SLOW` as it's fired by hand, configured under a built-in trigger's
-name, ``overview``, as only those fire by hand."""
+"""Configured under a built-in trigger's name, ``overview``, as only those fire by hand."""
 
 
 def background_workspace(steps: Steps, **options: Any) -> WorkspaceHost:
-    """The host of the workspace ``a``, with no agents' runs scripted, working in a tree, whose
-    task checks are ``STEP``, played by ``steps``, as are its named sets' steps; ``options`` go
-    to :func:`agents_for`, such as ``sets``."""
     ids = itertools.count(1)
     parts = {
         "workspace": "/src/a",
@@ -292,7 +269,6 @@ def background_workspace(steps: Steps, **options: Any) -> WorkspaceHost:
 
 
 def background_waits(host: WorkspaceHost) -> tuple[MemoryWait, ...]:
-    """The waits for memory of ``host``'s check runs no session owns."""
     return host.memory_gate.find_waits(host.workspace_id, BACKGROUND)
 
 
@@ -346,11 +322,9 @@ async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -
 
 
 LIMIT = convert_megabytes(4096)
-"""Each container's memory limit, and the memory a runner can give containers."""
 
 
 async def capacity_of_4096() -> Memory:
-    """A runner that can give containers 4096 MB."""
     return LIMIT
 
 

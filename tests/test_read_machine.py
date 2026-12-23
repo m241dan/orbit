@@ -1,6 +1,3 @@
-"""Reading the machine's size from the operating system, each fact left out when it can't be
-read."""
-
 from collections.abc import Callable
 
 from orbit.agent.domain.machine import Bytes, Machine
@@ -10,7 +7,6 @@ PAGES = {"SC_PHYS_PAGES": 2_000_000, "SC_PAGE_SIZE": 4096}
 
 
 def affinity_of(count: int) -> Callable[[int], set[int]]:
-    """A ``sched_getaffinity`` giving ``count`` CPUs for the process it's asked about, 0."""
 
     def affinity(pid: int) -> set[int]:
         assert pid == 0
@@ -20,27 +16,22 @@ def affinity_of(count: int) -> Callable[[int], set[int]]:
 
 
 def sysconf_of(values: dict[str, int]) -> Callable[[str], int]:
-    """A ``sysconf`` giving ``values`` by name."""
     return values.__getitem__
 
 
 def failing(_: int) -> set[int]:
-    """A ``sched_getaffinity`` that fails as the operating system can."""
     raise OSError("not here")
 
 
 def uncounted() -> int | None:
-    """A ``cpu_count`` that fails as the operating system can."""
     raise OSError("not here")
 
 
 def refusing(_: str) -> int:
-    """A ``sysconf`` that doesn't know the name it's asked for."""
     raise ValueError("unrecognized configuration name")
 
 
 def refusing_only(name: str) -> Callable[[str], int]:
-    """A ``sysconf`` that doesn't know ``name`` and gives ``PAGES`` for the others."""
 
     def sysconf(asked: str) -> int:
         if asked == name:

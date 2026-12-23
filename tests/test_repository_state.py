@@ -1,7 +1,3 @@
-"""What orbit keeps per repository: the super review count, the sampling rotation, the knowledge
-reviews' count, the holds on merges and the schedules' last-fired times, as JSON and read
-back."""
-
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest

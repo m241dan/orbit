@@ -1,6 +1,3 @@
-"""A task naming a requirements record whose number another record took by the time it runs:
-orbit moves the record to the next free number in it and in the tasks still to come."""
-
 from collections.abc import Collection
 from typing import Any
 
@@ -32,7 +29,7 @@ TAKEN = ("00023-bugfix-pause.md", "00024-bugfix-review-loop.md", "index.md")
 
 
 class Files:
-    """The files in each directory, as scripted, recording the directories it's asked about."""
+    """Lists the files in each directory as scripted, recording the directories it's asked about."""
 
     def __init__(self, listings: dict[str, Collection[str]]) -> None:
         self.listings = listings
@@ -44,8 +41,6 @@ class Files:
 
 
 class Briefs:
-    """An agent that records the brief it's given and gives up."""
-
     def __init__(self) -> None:
         self.briefs: list[str] = []
 
@@ -55,8 +50,6 @@ class Briefs:
 
 
 async def run(files: Files, *tasks: TaskSpec, **options: Any) -> tuple[Briefs, list[Event]]:
-    """Run ``tasks`` with ``files`` listing the directories; the first task's agent's brief
-    and every event until the work lane goes idle."""
     agent, events, _ = await run_then_plan(files, *tasks, **options)
     return agent, events
 
@@ -64,8 +57,6 @@ async def run(files: Files, *tasks: TaskSpec, **options: Any) -> tuple[Briefs, l
 async def run_then_plan(
     files: Files, *tasks: TaskSpec, **options: Any
 ) -> tuple[Briefs, list[Event], ScriptedLauncher]:
-    """Run ``tasks`` as :func:`run` does, with the session's launcher, which plays a planner
-    that chats."""
     agent = Briefs()
     session, _, launcher = session_for(agent, gives_up, file_names=files, **options)
     launcher.planner_turns = [chats, chats]

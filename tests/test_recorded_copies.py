@@ -1,7 +1,3 @@
-"""A session an earlier orbit saved recording the copy a conversational role worked in: it still
-opens, its role's turns run in a checkout of the mirror, and it's saved recording none from then
-on."""
-
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.sessions import SavedCopy
@@ -21,7 +17,6 @@ from tests.session_builders import last_of, opened, saved, store_with
 
 EXPERIMENTER = "experimenter"
 LAB = "lab"
-"""A conversational role working in a copy, and the lane it answers in."""
 
 EXPERIMENTER_ROLE = ROLES[PLANNER].model_copy(
     update={"instructions": "You experiment.", "lane": LAB, "workspace": "copy"}
@@ -30,18 +25,14 @@ EXPERIMENTER_ROLE = ROLES[PLANNER].model_copy(
 EXPERIMENTING: dict[str, Role] = {**ROLES, EXPERIMENTER: EXPERIMENTER_ROLE}
 
 EARLIER_COPY = "/repo/.git/orbit/copies/copy-earlier"
-"""Where an earlier orbit made the experimenter's copy."""
 
 
 def recording_a_copy() -> FakeStore:
-    """A store whose session ``talks`` records the experimenter's copy, as an earlier orbit
-    saved it."""
     copy = SavedCopy(path=EARLIER_COPY, last_turn=START)
     return store_with(saved("talks", copies={EXPERIMENTER: copy}))
 
 
 def experimenting(store: FakeStore) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A session with an experimenter, saved in ``store``."""
     host, launcher = build_host(roles=EXPERIMENTING, parts={"store": store})
     launcher.planner_turns = [chats]
     return host, launcher

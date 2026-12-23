@@ -1,7 +1,3 @@
-"""A run waiting to start again as the session's state shows it: until when and why, from the
-usage limit or an outage stopping it until it starts again, or its wait is cancelled, dropped
-or replaced by a run the user starts."""
-
 import asyncio
 from datetime import datetime, timedelta
 
@@ -36,7 +32,7 @@ async def errs(call: Call) -> TurnEndReason:
 
 
 class Waits:
-    """A pause whose clock stands at :data:`START` and whose sleeps last until released."""
+    """The clock stands at :data:`START`, and each sleep lasts until released."""
 
     def __init__(self) -> None:
         self.release = asyncio.Event()
@@ -50,15 +46,12 @@ class Waits:
 
 
 def stopped_by(error: str, waits: Waits, store: FakeStore | None = None) -> WorkspaceHost:
-    """A session saved in ``store``, if given, whose first agent ends in ``error`` and whose
-    next completes its task."""
     session, _, launcher = session_for(errs, claims_done, pause=waits.pause, store=store)
     launcher.turn_errors.append(error)
     return session
 
 
 def changes(events: list[Event]) -> list[SessionStateChanged]:
-    """The state changes among ``events``."""
     return [e for e in events if isinstance(e, SessionStateChanged)]
 
 
@@ -67,7 +60,6 @@ def changed(event: Event) -> bool:
 
 
 def paused_idle(event: Event) -> bool:
-    """Whether ``event`` says the open session is idle, its run paused."""
     return (
         isinstance(event, SessionStateChanged)
         and event.state == "idle"
@@ -76,19 +68,16 @@ def paused_idle(event: Event) -> bool:
 
 
 def running_now(event: Event) -> bool:
-    """Whether ``event`` says the open session is running."""
     return isinstance(event, SessionStateChanged) and event.state == "running"
 
 
 def pause_of(
     state: SessionStateChanged | SessionSummary,
 ) -> tuple[datetime | None, str | None, str | None]:
-    """Until when, why and on which runtime ``state`` says its session's run is paused."""
     return state.paused_until, state.paused_for, state.paused_runtime
 
 
 async def stopped(session: WorkspaceHost) -> SessionStateChanged:
-    """Run a task in ``session``, and return the state saying it's idle, its run paused."""
     await send(session, AddTask(task=TASK))
     await send(session, RunTasks())
     events = await until(session, paused_idle)
@@ -96,7 +85,6 @@ async def stopped(session: WorkspaceHost) -> SessionStateChanged:
 
 
 async def next_change(session: WorkspaceHost) -> SessionStateChanged:
-    """The next state change ``session`` publishes."""
     return changes(await until(session, changed))[-1]
 
 

@@ -1,9 +1,3 @@
-"""Bootstrapping the docs bundle before writing the overview, as a standalone ``orbit overview``
-does in a project without one, against a fake connection: the planner's one turn at the
-``autonomous`` depth, its drafts accepted and run, a line per finished task, then the overview;
-waiting while a bundle task's work waits on a merge hold; or failing as a bundle task fails, its
-work stops waiting unmerged or the planner proposes nothing, and Ctrl+C stopping it."""
-
 import asyncio
 
 from orbit.headless.bundle_progress import BESIDE, CONVERT
@@ -42,7 +36,6 @@ from tests.overview_fakes import (
 from tests.waiting import eventually
 
 PROPOSED = proposing(bundle_task("bundle-1"), bundle_task("bundle-2"))
-"""The planner's bootstrap turn proposing two bundle tasks."""
 
 BUNDLE_RUN = answering(
     bundle_changed("bundle-1", "running"),
@@ -52,15 +45,11 @@ BUNDLE_RUN = answering(
     bundle_merged("bundle-2"),
     bundle_changed("bundle-2", "completed"),
 )
-"""The run of the two bundle tasks, each landing."""
 
 WRITER_RUN = answering(changed("running"), merged(), changed("completed"))
-"""The run of the overview writer's task, its work landing."""
 
 
 def bootstrapping(proposed: Answer = PROPOSED, bundle_run: Answer = BUNDLE_RUN) -> FakeConnection:
-    """A control plane whose planner answers as ``proposed`` does, whose first run is the bundle's
-    as ``bundle_run`` tells, and whose second is the overview writer's, landing."""
     return FakeConnection(
         {
             SendMessage: proposed,

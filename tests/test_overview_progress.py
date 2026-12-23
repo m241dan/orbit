@@ -1,8 +1,3 @@
-"""What ``orbit overview`` makes of what a control plane tells it: the commands it sends from its
-greeting to the writer's task, the line it says for each step and each pause, how it ends on the
-task's end, a merge, a refusal, a failed link or the user's Ctrl+C, and the exit code and last
-line of each ending."""
-
 import pytest
 
 from orbit.headless.overview_progress import (
@@ -92,12 +87,9 @@ from tests.overview_fakes import (
 
 FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 RUN_ID = name_command(RunTasks())
-"""The ids ``orbit overview`` sends its ``FireTrigger`` and its ``RunTasks`` with."""
 
 
 def watching(*tasks: TaskState, start: RunStart = "start") -> Overview:
-    """Where ``orbit overview`` stands once its trigger fired, watching the writer's task among
-    ``tasks``, a pending one if none are given."""
     listed = tasks or (writer("pending"),)
     return Overview(
         REPOSITORY,
@@ -110,7 +102,6 @@ def watching(*tasks: TaskState, start: RunStart = "start") -> Overview:
 
 
 def firing(*tasks: TaskState, start: RunStart = "start") -> Overview:
-    """Where ``orbit overview`` stands once it fired its trigger, the session's tasks ``tasks``."""
     listed = {task.id: task for task in tasks}
     return Overview(REPOSITORY, start, phase="firing", session=SESSION, tasks=listed)
 
@@ -188,16 +179,11 @@ def test_the_trigger_fired_with_no_writers_task_to_run_fails() -> None:
 
 
 QUEUED_FIRE = CommandAccepted(command_id=FIRE_ID, disposition=QUEUED_UNTIL_OWNED)
-"""The ``FireTrigger`` accepted as queued until the orbit owns the repository."""
 
 READ_ONLY = snapshot().model_copy(update={"read_only": True})
-"""The snapshot of a read-only session with no writer's task."""
 
 
 def attaching_queued(viewed: Snapshot = READ_ONLY) -> Taken:
-    """What ``orbit overview`` attaching to the session ``viewed``, with no writer's task, does
-    as its trigger is accepted as queued until owned, then as the owning orbit adds a pending
-    writer's task that runs and completes."""
     added = TasksChanged(tasks=(writer("pending"),))
     state = Overview(REPOSITORY, "leave", phase="attaching")
     return take_all(state, viewed, QUEUED_FIRE, added, changed("completed"))
@@ -582,11 +568,8 @@ def test_each_ending_has_its_exit_code_and_last_line(
 
 
 HOSTILE = "bad\x1b]52;c;aGk=\x07 news\n\x1b[1ALanded"
-"""Text from the control plane holding an OSC 52 clipboard write, a line break and a cursor
-move."""
 
 CLEANED = "bad]52;c;aGk= news [1ALanded"
-"""``HOSTILE`` as it's printed, its control characters gone."""
 
 
 def test_a_reason_the_writer_gave_up_with_is_printed_without_control_characters() -> None:

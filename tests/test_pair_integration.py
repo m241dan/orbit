@@ -1,15 +1,3 @@
-"""A pair's integration check and landing, piece by piece: the rules and wording of the check, the
-pod a check runs in, failing where it can't start, where a service exits or can't be spawned,
-and running each step with its variables; the order a pair's sides land in when a side isn't
-served, doesn't land, conflicts on a moved base or fails its check again; a landing refused for
-a hold or a halt landing once a side is noted parked while its job runs; a retry whose store
-fails counted as one more failed try; a pair escalated
-meanwhile moved no further, and a revision racing a move keeping its count; and a workspace's
-lane as a pair's side, refusing a place in a pod it can't give; and a check, cancelled or closed
-mid-flight, still removing its pod, and a side's place in a pod holding its check slot, memory
-and image until it leaves, however it does, its container asking what its site asks of the
-test Podman."""
-
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -140,8 +128,6 @@ SPEC = ContainerSpec("sha256:slice", "root", (), {}, "none", None, {})
 
 @dataclass(frozen=True, eq=False)
 class ErrorSpan(NoSpan):
-    """A span noting each error recorded on it."""
-
     errors: list[str] = field(default_factory=list)
 
     def error(self, message: str, exception: BaseException | None = None) -> None:
@@ -150,8 +136,6 @@ class ErrorSpan(NoSpan):
 
 @dataclass(frozen=True, eq=False)
 class EndedErrorSpan(ErrorSpan):
-    """A span noting each error recorded on it, and ``ended`` set once it ends."""
-
     ended: asyncio.Event = field(default_factory=asyncio.Event)
 
     def end(self) -> None:
@@ -159,23 +143,18 @@ class EndedErrorSpan(ErrorSpan):
 
 
 class ErrorTelemetry(NoTelemetry):
-    """Telemetry starting each span as an :class:`EndedErrorSpan`, kept in ``started``."""
-
     def __init__(self) -> None:
         self.started: list[EndedErrorSpan] = []
 
     def start(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
     ) -> EndedErrorSpan:
-        """A span called ``name``, kept in :attr:`started`."""
         span = EndedErrorSpan(name)
         self.started.append(span)
         return span
 
 
 class CommandSteps:
-    """A step runner noting each step's command and where it ran, passing every one."""
-
     def __init__(self) -> None:
         self.ran: list[tuple[tuple[str, ...], str, ContainerPlace]] = []
 
@@ -187,8 +166,6 @@ class CommandSteps:
 
 
 def pod_sides(runtime: FakeBuildRuntime, run_step: CommandSteps) -> list[PodSide]:
-    """The api's and the client's places in a pod ``runtime`` runs, their steps run by
-    ``run_step``."""
     return [PodSide(name, runtime, SPEC, f"/work/{name}", run_step) for name in ("api", "client")]
 
 
@@ -373,14 +350,9 @@ async def test_a_check_cancelled_again_while_its_pod_is_removed_still_removes_it
 
 
 class FakeLane:
-    """A side's lane whose paired tasks ``parked`` land, unless :attr:`reasons` gives why the
-    next doesn't, moving onto the base as :attr:`rebases` says, unmoved once they run out, and
-    taking a place in a pod through ``runtime``, its steps run by :attr:`steps`, unless
-    :attr:`refusal` is set, each landing raising the next of :attr:`failures`, and doing
-    :attr:`on_refuse`, if set, before it says why it didn't land, keeping the task parked
-    unless :attr:`refused_work` drops it, as a refused merge does, each place in a pod raising
-    the next of :attr:`pod_failures`, and its rebase waiting for :attr:`gate` while set; each
-    landing, fix and place is noted."""
+    """Each landing, fix and place is noted, and each scripted list (:attr:`reasons`,
+    :attr:`rebases`, :attr:`failures`, :attr:`pod_failures`) answers the next call in turn; a rebase
+    waits for :attr:`gate` while it's set."""
 
     def __init__(self, workspace_id: str, runtime: FakeBuildRuntime, *parked: str) -> None:
         self.workspace_id = workspace_id
@@ -440,10 +412,7 @@ class FakeLane:
 
 @dataclass
 class Landings:
-    """The landings of :data:`PAIR`, kept in ``store``, its sides' lanes ``api`` and
-    ``client``, found while ``served``, each state it's told in ``states`` and each event
-    published in ``events``, each publish setting ``publishing`` and then waiting for
-    ``published`` to be set."""
+    """Each publish sets ``publishing``, then waits for ``published`` to be set."""
 
     landings: PairLandings
     store: FakePairStore
@@ -473,9 +442,6 @@ async def landings_of(
     sleep: Sleep = no_wait,
     telemetry: Telemetry | None = None,
 ) -> Landings:
-    """:data:`PAIR`'s landings, kept in ``store``, a fresh one unless given, both sides parked,
-    every pod command answered as ready, waiting with ``sleep`` and tracing with ``telemetry``,
-    none unless given."""
     store, runtime = store or FakePairStore(), FakeBuildRuntime()
     runtime.answers = answering()
     await store.save_pair(PAIR)
@@ -784,8 +750,8 @@ async def test_a_pair_noted_parked_as_its_held_landings_job_ends_integrates_and_
 
 
 class Sleeps:
-    """A sleep that waits out none of each duration, noting it, and lets others run once, or,
-    while :attr:`gate` is set, waits for it."""
+    """Waits out none of each duration, noting it, and lets others run once, or, while :attr:`gate`
+    is set, waits for it."""
 
     def __init__(self) -> None:
         self.durations: list[timedelta] = []
@@ -797,7 +763,6 @@ class Sleeps:
 
 
 GIT_FAILED = TreeFailed("git merge failed")
-"""A landing's failure in git."""
 
 
 async def test_a_landing_failing_in_git_once_works_on_telling_both_then_integrates_and_lands() -> (
@@ -894,7 +859,7 @@ async def test_closing_the_landings_during_a_retrys_backoff_starts_no_check() ->
 
 
 class ArmedSleeps(Sleeps):
-    """Backoffs, each noted as :class:`Sleeps` notes them, the first calling ``arm`` first."""
+    """The first backoff calls ``arm`` first."""
 
     def __init__(self, arm: Callable[[], None]) -> None:
         super().__init__()
@@ -907,7 +872,7 @@ class ArmedSleeps(Sleeps):
 
 
 class PairUnloaded(FakePairStore):
-    """Pairs whose next loads raise the next of :attr:`load_failures`."""
+    """Each load raises the next of :attr:`load_failures`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -920,7 +885,6 @@ class PairUnloaded(FakePairStore):
 
 
 LOCKED = ReadFailed("database is locked")
-"""A store's failure to read."""
 
 
 async def test_a_retry_whose_store_fails_to_load_once_checks_again_later_and_lands() -> None:
@@ -1016,8 +980,7 @@ async def test_a_retry_whose_store_keeps_failing_ends_its_job_recording_it_on_it
 
 
 class ContractUnread(FakePairStore):
-    """Pairs whose latest contract can't be read the first time it's asked for, as a store
-    might fail."""
+    """The latest contract can't be read the first time it's asked for."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -1048,7 +1011,7 @@ async def test_a_check_failing_in_the_store_works_on_telling_both_and_keeps_the_
 
 
 class IntegratingUnsaved(FakePairStore):
-    """Pairs whose next save as integrating raises the next of :attr:`integrating_failures`."""
+    """Each save as integrating raises the next of :attr:`integrating_failures`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -1061,8 +1024,6 @@ class IntegratingUnsaved(FakePairStore):
 
 
 async def fail_integrating_again(sleep: Sleep) -> Landings:
-    """:data:`PAIR`'s landings, waiting with ``sleep``, once its landing was refused for a hold,
-    which lifted while that was told, and the store failed to keep it integrating again."""
     store = IntegratingUnsaved()
     landed = await landings_of(store, sleep)
     landed.api.reasons = [LANDING_HELD]
@@ -1222,8 +1183,6 @@ async def test_closing_the_landings_mid_check_removes_the_checks_pod() -> None:
 
 
 def pairs_over(landed: Landings, built: list[PairLandings] | None = None) -> TaskPairs:
-    """The pairs kept in ``landed``'s store, over its sides' lanes while they're served, the
-    landings they build added to ``built`` if given."""
 
     def make_landings(
         store: PairStore,
@@ -1249,15 +1208,11 @@ def pairs_over(landed: Landings, built: list[PairLandings] | None = None) -> Tas
 
 
 IDLE = (lambda _: None, find_no_refusal)
-"""What a side made by hand kicks, and why its work is refused: nothing, and never."""
 
 REVISION = {"pair_id": PAIR.id, "text": "GET /items, paged."}
-"""The arguments of a ``revise_contract`` call revising :data:`PAIR`'s contract."""
 
 
 async def escalate_while_checking(failure: StepFailed | None) -> Landings:
-    """:data:`PAIR`'s landings once it's escalated by a revision while its check's step is
-    held, the step then ending with ``failure``, passing if none, and the loop gone quiet."""
     landed = await landings_of()
     pairs = pairs_over(landed)
     landed.client.steps.gate = asyncio.Event()
@@ -1350,7 +1305,6 @@ async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
 
 
 def lane_of(tree: FakeTree) -> WorkLane:
-    """A work lane in ``tree`` that runs nothing."""
     tasks = Tasks(TaskBoard(), no_publish)
     desk = desk_for(no_publish, tree=tree)
     verifier = Verifier(
@@ -1359,8 +1313,7 @@ def lane_of(tree: FakeTree) -> WorkLane:
     return WorkLane(desk, tasks, verifier, beside_for(desk, tasks))
 
 
-async def no_publish(event: Event) -> None:
-    """Publish nothing."""
+async def no_publish(event: Event) -> None: ...
 
 
 async def test_a_side_without_contained_steps_takes_no_place_in_a_pod() -> None:
@@ -1395,14 +1348,10 @@ async def test_a_side_whose_contract_files_cant_be_written_takes_no_place_in_a_p
 
 
 LIMIT = convert_megabytes(512)
-"""The memory limit of a side's check, all the memory there is."""
 
 
 @dataclass(frozen=True)
 class Seated:
-    """A side's lane in ``parking``, whose ``seat`` is at one check slot, ``slots``, holding
-    :data:`LIMIT` of ``memory``'s :data:`LIMIT`, its step images ``images``."""
-
     parking: PairParking
     seat: CheckSeat
     slots: CheckSlots
@@ -1411,7 +1360,6 @@ class Seated:
 
 
 def seated() -> Seated:
-    """A side's lane whose seat and memory a second check would wait for."""
     tree = FakeTree()
     site = ContainerSite(
         RunSite(FakeBuildRuntime()), "api", "/m", lambda: habitat_of("api"), FakeCheckouts()
@@ -1433,8 +1381,7 @@ def seated() -> Seated:
 
 
 async def wait_behind(side: Seated) -> list[asyncio.Task[None]]:
-    """Another check waiting for ``side``'s seat and another container waiting for its
-    memory, once both are in line."""
+    """Return once another check waits for ``side``'s seat and another container for its memory."""
 
     async def take_seat() -> None:
         async with side.seat.hold("2"):
@@ -1476,8 +1423,6 @@ async def test_a_side_leaving_a_pod_by_an_error_frees_its_slot_memory_and_image(
 def parked_side(
     runtime: FakeBuildRuntime, workspace_id: str, dress: Callable[[ContainerSite], ContainerSite]
 ) -> PairParking:
-    """The lane of ``workspace_id``'s side, whose containers ``runtime`` starts at its default
-    site as ``dress`` changes it."""
     tree = FakeTree()
     site = ContainerSite(
         RunSite(runtime), workspace_id, "/m", lambda: habitat_of(workspace_id), FakeCheckouts()
@@ -1491,8 +1436,6 @@ def parked_side(
 
 
 async def start_pod_specs(dress: Callable[[ContainerSite], ContainerSite]) -> list[ContainerSpec]:
-    """The specs of the pod a passing integration check starts, both sides' sites their default
-    as ``dress`` changes it."""
     runtime = FakeBuildRuntime()
     runtime.answers = answering()
     api, client = (parked_side(runtime, name, dress) for name in ("api", "client"))

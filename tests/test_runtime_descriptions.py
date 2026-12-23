@@ -1,6 +1,3 @@
-"""What each runtime is, as its launcher describes it: the executable a turn runs in its
-container, and the name the notes give it."""
-
 import pytest
 
 from orbit.agent.domain.runtimes import (

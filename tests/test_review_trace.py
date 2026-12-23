@@ -1,6 +1,3 @@
-"""Each review's ``orbit.review`` span: starting its own trace, linked to what queued it, with what
-it reviewed, the suggestions it made and had refused, and what it cost."""
-
 import asyncio
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -65,9 +62,6 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 def traced_plane(
     traced: Traced, *scripts: Script, reviewers: Sequence[Script], **options: Any
 ) -> tuple[ControlPlane, ScriptedLauncher]:
-    """A control plane serving a host that reviews, in a tree, whose tasks run through agents
-    playing ``scripts`` and whose reviews through agents playing ``reviewers``, both traced by
-    ``traced``, and the launcher playing them; ``options`` go to :func:`session_for`."""
     host, _, launcher = session_for(
         *scripts,
         reviewers=reviewers,
@@ -80,8 +74,6 @@ def traced_plane(
 
 
 async def reviewed(plane: ControlPlane, *tasks: TaskSpec) -> None:
-    """Queue ``tasks`` on ``plane`` and run them, waiting until they, their reviews and the
-    reviews' suggestions have all finished."""
     for task in tasks:
         await send(plane, AddTask(task=task))
     await send(plane, RunTasks())
@@ -92,12 +84,10 @@ FLAG = TaskSpec(prompt="Add a flag.")
 
 
 def reviews(traced: Traced) -> list[ReadableSpan]:
-    """The reviews' spans, in the order the reviews started."""
     return sorted(traced.spans(SpanName.REVIEW), key=lambda span: span.start_time or 0)
 
 
 def task_span(traced: Traced, task_id: str) -> ReadableSpan:
-    """Task ``task_id``'s one span."""
     tasks = traced.spans(SpanName.TASK)
     [span] = [span for span in tasks if attributes(span)["orbit.task.id"] == task_id]
     return span
@@ -106,8 +96,6 @@ def task_span(traced: Traced, task_id: str) -> ReadableSpan:
 def unit_tracing(
     traced: Traced, settings: Settings | None = None
 ) -> tuple[ReviewTracing, TaskBoard, str]:
-    """Tracing by ``traced``, and a board with one review on it, with ``settings`` if given,
-    and its id."""
     board = TaskBoard()
     spec = TaskSpec(prompt="Review commit c1", role=REVIEWER, settings=settings or Settings())
     task_id = board.add_triggered(spec, "review")
@@ -115,7 +103,6 @@ def unit_tracing(
 
 
 def recorded(traced: Traced, name: str) -> list[Metric]:
-    """The metrics called ``name`` that ``traced`` recorded."""
     data = traced.metrics.get_metrics_data()
     assert data is not None
     scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
@@ -123,7 +110,6 @@ def recorded(traced: Traced, name: str) -> list[Metric]:
 
 
 def points(traced: Traced, name: str) -> list[dict[str, Any]]:
-    """The attributes of each point of the metric called ``name`` that ``traced`` recorded."""
     metrics = recorded(traced, name)
     return [dict(point.attributes or {}) for metric in metrics for point in metric.data.data_points]
 
@@ -279,7 +265,6 @@ async def test_a_review_stopped_with_the_lane_and_run_again_still_links_to_what_
 
 
 LENSES = (claims_done,) * len(SUPER_LENS_REVIEWERS)
-"""The scripts of one super review's lenses, each finding nothing."""
 
 
 async def test_a_super_review_asked_for_links_to_its_fire_trigger_command() -> None:
@@ -412,8 +397,6 @@ def test_a_review_whose_task_names_a_model_records_its_tokens_and_cost_on_it() -
 
 
 def started_review(settings: Settings | None, queued: Queued | None) -> Mapping[str, Any]:
-    """The attributes the span of a review with ``settings``, which orbit ``queued`` if it did,
-    starts with, leaving out what its end adds."""
     traced = Traced()
     tracing, board, task_id = unit_tracing(traced, settings)
 

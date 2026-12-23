@@ -1,5 +1,3 @@
-"""Reviews: queued as work lands, run beside the work in snapshots, suggestions run after."""
-
 import asyncio
 import itertools
 from collections.abc import Sequence
@@ -87,12 +85,9 @@ from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 SNAPSHOT = "/state/checkouts/unregistered/snapshot-1"
-"""The checkout the first review's agent works in, a snapshot of the commit it reviews."""
 
 
 class FailingOnce(FakeCheckouts):
-    """Checkouts whose first make raises ``failure``, making nothing."""
-
     def __init__(self, failure: Exception) -> None:
         super().__init__()
         self.failures = [failure]
@@ -104,7 +99,6 @@ class FailingOnce(FakeCheckouts):
 
 
 def made_from(checkouts: FakeCheckouts) -> HabitatCheckouts:
-    """The habitat checkouts a host makes its runs' workspaces from, made by ``checkouts``."""
     return HabitatCheckouts(checkouts, LOCAL_MIRROR)
 
 
@@ -125,7 +119,6 @@ def _error_messages(events: list[Event]) -> list[str]:
 
 
 def _roles_seen(events: list[Event]) -> set[str]:
-    """Every role a task on the board had, over all the board's changes."""
     return {t.task.role for e in events if isinstance(e, TasksChanged) for t in e.tasks}
 
 
@@ -138,7 +131,6 @@ def statuses_of(events: list[Event], role: str) -> list[str]:
 
 
 def task_is(task_id: str, status: TaskStatus) -> Stop:
-    """Stops when task ``task_id`` is published with ``status``."""
     return Stop(
         f"task_is({task_id!r}, {status!r})",
         lambda e: (
@@ -149,7 +141,6 @@ def task_is(task_id: str, status: TaskStatus) -> Stop:
 
 
 def latest_board(events: list[Event]) -> tuple[TaskState, ...]:
-    """The tasks last published in ``events``, or none if none were."""
     return board(events) if any(isinstance(e, TasksChanged) for e in events) else ()
 
 
@@ -189,9 +180,6 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
 
 
 async def coder_prompts_once_filed_at(place: Literal["next", "end"]) -> list[str]:
-    """The prompts of the coder's tasks, in board order, once tasks "one", "two" and "three"
-    have run and the review of "one", queued by a trigger filing at ``place``, filed "Add tests"
-    and "Rename x" while "two" ran."""
     started, filed = asyncio.Event(), asyncio.Event()
 
     async def runs_while_filed(call: Call) -> TurnEndReason:
@@ -547,8 +535,6 @@ async def test_reviews_queued_while_one_runs_wait_their_turn() -> None:
 async def _landed_two_while_the_first_review_waited(
     session: WorkspaceHost, gate: asyncio.Event
 ) -> list[Event]:
-    """Run tasks "one" and "two", the second landing while the first's review waits on
-    ``gate``, then let the reviews finish; returns the events."""
     await start(session, "one", "two")
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
@@ -581,9 +567,6 @@ async def test_a_review_queued_while_another_waits_is_not_told_of_that_review() 
 def super_reviewing_every_two(
     gate: asyncio.Event, tree: FakeTree, checkouts: FakeCheckouts
 ) -> WorkspaceHost:
-    """A session in ``tree`` whose super review is due every two of the user's commits, whose
-    first commit's review waits for ``gate``, and whose super review's Style lens raises a
-    finding its merge pass files, that suggestion's batch then reviewed by Style."""
 
     async def waits_then_reviews(call: Call) -> TurnEndReason:
         await gate.wait()
@@ -612,7 +595,6 @@ def super_reviewing_every_two(
 
 
 def lenses_of(tasks: Sequence[TaskState]) -> list[tuple[str, str, str | None]]:
-    """Each of the super review's tasks among ``tasks``: its role, first line and model."""
     return [
         (t.task.role, t.task.prompt.split("\n", 1)[0], t.task.settings.model)
         for t in tasks
@@ -658,12 +640,9 @@ FILES = "Files they changed:"
 
 
 LENSES = (claims_done,) * len(SUPER_LENS_REVIEWERS)
-"""The scripts of one super review's lenses, each finding nothing."""
 
 
 def super_task(events: list[Event]) -> TaskState:
-    """The last super review lens task published in ``events``, whose prompt the other lenses
-    of its review share."""
     return [t for t in board(events) if t.task.role in SUPER_LENS_REVIEWERS][-1]
 
 
@@ -761,8 +740,6 @@ SRC = (SkillMapping(paths=("src",), use=("python",)),)
 
 
 async def super_review_prompt(tree: FakeTree, **options: Any) -> str:
-    """The task of the super review the user asks for in a session on ``tree``, whose other
-    ``options`` go to :func:`session_for`."""
     session, _, _ = session_for(*LENSES, tree=tree, review=True, **options)
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
@@ -1032,8 +1009,8 @@ async def test_a_review_ending_as_the_session_closes_starts_no_work(
 
 
 class _HeldTree(FakeTree):
-    """A coder tree whose head, once work is merged, is read only after ``release``: what the
-    landing's habitat check reads before it merges is read at once (docs/habitats/records.md)."""
+    """The head, once work is merged, is read only after ``release``; what the landing's habitat
+    check reads before it merges is read at once."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -1260,14 +1237,13 @@ LANDED = "Landed since (check your findings against these):"
 
 
 def review_task(events: list[Event]) -> TaskState:
-    """The one review task last published in ``events``."""
     [review] = [t for t in board(events) if t.task.role == "reviewer"]
     return review
 
 
 class LandingTree(FakeTree):
-    """A coder tree that tells, of each commit, the subjects of the commits merged after it,
-    each only once it has merged."""
+    """Tells, of each commit, the subjects of the commits merged after it, each only once it has
+    merged."""
 
     async def integrate(self) -> Merge:
         merge = await super().integrate()
@@ -1279,7 +1255,6 @@ class LandingTree(FakeTree):
 
 
 def lands(subject: str) -> Script:
-    """An agent that claims its task done, so its commit's subject is ``subject``."""
 
     async def work(call: Call) -> TurnEndReason:
         return await claims_done(call, subject)
@@ -1288,7 +1263,6 @@ def lands(subject: str) -> Script:
 
 
 def prompts_of(task_id: str, events: list[Event]) -> list[str]:
-    """Task ``task_id``'s prompt each time ``events`` published the board with it."""
     changes = [e for e in events if isinstance(e, TasksChanged)]
     return [t.task.prompt for e in changes for t in e.tasks if t.id == task_id]
 
@@ -1388,14 +1362,10 @@ async def test_a_review_whose_landed_commits_cannot_be_listed_as_it_starts_runs_
 
 
 def reviewed_as(template: str) -> dict[str, Trigger]:
-    """The shipped triggers, the review's template replaced whole by ``template``, as a project
-    may replace it."""
     return {**TRIGGERS, "review": TRIGGERS["review"].model_copy(update={"prompt": template})}
 
 
 async def reviewed_from(template: str, *landed: str) -> tuple[TaskState, str]:
-    """The review task, as it ended, and the brief of the one review of a commit queued from the
-    review trigger's ``template``, the commits with subjects ``landed`` merged after it."""
     briefs: list[str] = []
     tree = FakeTree()
     tree.since["c1"] = list(landed)
@@ -1564,7 +1534,6 @@ async def test_a_finished_review_can_be_removed_but_not_edited() -> None:
 
 
 async def edit_a_user_review(session: WorkspaceHost) -> list[Event]:
-    """The events after adding a reviewer task to ``session`` and editing its prompt."""
     await send(session, AddTask(task=TaskSpec(prompt="Review the parser", role="reviewer")))
     await send(session, EditTask(task_id="1", task=TaskSpec(prompt="Again", role="reviewer")))
     events = queued(session)

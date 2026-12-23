@@ -1,8 +1,3 @@
-"""Where an agent works in a workspace that isn't a git repository: nowhere, as no place is made
-for a run there, whatever its role's workspace, and none for a review of a commit; each is
-refused as work in a plain directory is. The places a repository's runs work in are
-``tests/test_run_mounts.py``'s."""
-
 import pytest
 
 from orbit.agent.application.desk import AgentDesk
@@ -14,15 +9,12 @@ from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from tests.agent_fakes import NO_TREE, desk_for
 
 REFUSAL = f"^{word_work_refusal(NOT_A_REPOSITORY)}$".replace(".", r"\.")
-"""What a place refused in a plain directory says, as a pattern."""
 
 
-async def ignore(event: Event) -> None:
-    """Publish nothing."""
+async def ignore(event: Event) -> None: ...
 
 
 def desk_in_directory() -> AgentDesk:
-    """A plain directory's desk: its agents have no tree, and so no mounts."""
     desk = desk_for(ignore, tree=NO_TREE)
     assert (desk.agents.tree, desk.agents.mounts) == (None, None)
     return desk

@@ -1,6 +1,3 @@
-"""Snapshots of the review lane: restored as they were when a saved session is opened, with
-the reviews its crash interrupted ended."""
-
 import asyncio
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
@@ -58,8 +55,6 @@ from tests.waiting import eventually
 
 
 async def suggesting() -> tuple[WorkspaceHost, FakeStore]:
-    """A session saved in its store whose review of its one task suggested a task and is
-    still running."""
     suggested = asyncio.Event()
 
     async def review(call: Call) -> TurnEndReason:
@@ -79,12 +74,10 @@ async def suggesting() -> tuple[WorkspaceHost, FakeStore]:
 
 
 def from_disk(record: SessionRecord) -> SessionRecord:
-    """``record`` as it's read back after being written."""
     return SessionRecord.model_validate_json(record.model_dump_json())
 
 
 def reviews_of(store: FakeStore) -> LaneSnapshot:
-    """The review state last saved in ``store``."""
     reviews = store.last.reviews
     assert reviews is not None
     return reviews
@@ -167,8 +160,6 @@ def task(task_id: str, role: str, status: TaskStatus, origin: TaskOrigin = "manu
 
 
 def crashed(*suggestions: TaskStatus) -> tuple[TaskState, ...]:
-    """A board saved as a crash came during the review of task 1, which suggested
-    ``suggestions``."""
     tasks = [task("1", "coder", "completed"), task("2", "reviewer", "running", "review")]
     tasks += [
         task(str(n), "coder", status, "review").model_copy(update={"batch": "batch-1", "round": 1})
@@ -178,7 +169,6 @@ def crashed(*suggestions: TaskStatus) -> tuple[TaskState, ...]:
 
 
 def reviewing(*suggestions: str, finished: frozenset[str] = frozenset()) -> LaneSnapshot:
-    """The lane of :func:`crashed`, with ``finished`` of the suggestions landed."""
     batch = BatchSnapshot(
         round=1, cap=5, tasks=suggestions, finished=finished, commits=tuple(sorted(finished))
     )
@@ -192,8 +182,6 @@ def reviewing(*suggestions: str, finished: frozenset[str] = frozenset()) -> Lane
 async def reopened(
     tasks: tuple[TaskState, ...], snapshot: LaneSnapshot
 ) -> tuple[WorkspaceHost, ScriptedLauncher, FakeStore, list[Event]]:
-    """A session that opened the session saved with ``tasks`` and ``snapshot``, its store and
-    the events from opening it."""
     store = store_with(saved("auth", *tasks, reviews=snapshot))
     session, launcher = switching(store)
     events = await opened(session, ActivateSession(session="auth"))
@@ -203,8 +191,6 @@ async def reopened(
 async def switched(
     tasks: tuple[TaskState, ...], snapshot: LaneSnapshot
 ) -> tuple[WorkspaceHost, list[Event]]:
-    """A session that started, then opened the session saved with ``tasks`` and ``snapshot``,
-    and the events from opening it alone."""
     session, _ = switching(store_with(saved("auth", *tasks, reviews=snapshot)))
     await events_until(session, lambda event: event == Notice(message=NO_STEPS_NOTE))
     return session, await opened(session, ActivateSession(session="auth"))
@@ -279,11 +265,9 @@ async def test_an_interrupted_reviews_queued_review_is_told_what_landed_since_as
 
 
 QUEUED = (task("1", "coder", "completed"), task("2", "reviewer", "pending", "review"))
-"""A board saved with the review of task 1's commit queued, its prompt ``2``."""
 
 
 def queued_review(templates: dict[str, ReviewTemplate]) -> LaneSnapshot:
-    """The lane of :data:`QUEUED`, keeping ``templates``."""
     batch = BatchSnapshot(round=1, cap=5)
     return LaneSnapshot(
         planner=PlannerSnapshot(next_batch=2, batches={"batch-1": batch}),
@@ -294,8 +278,6 @@ def queued_review(templates: dict[str, ReviewTemplate]) -> LaneSnapshot:
 
 
 async def run_queued_review(snapshot: LaneSnapshot, tree: FakeTree) -> tuple[str, str]:
-    """The prompt and the brief of the review of :data:`QUEUED` as it ran in a session that
-    opened it saved with ``snapshot``, in ``tree``."""
     session, launcher = switching(store_with(saved("auth", *QUEUED, reviews=snapshot)), tree=tree)
     briefs: list[str] = []
     launcher.reviewers.append(suggests(briefs=briefs))
@@ -318,10 +300,8 @@ async def test_an_opened_sessions_queued_review_is_rendered_from_its_template_as
 
 
 DIFF_TEMPLATE = "Review {commit}.\n\n{diff}"
-"""A review's template quoting the diff of the commit it reviews."""
 
 KEPT = {"trigger": "review", "commit": "c1"}
-"""The values :data:`DIFF_TEMPLATE` is kept with, the diff left out."""
 
 
 async def test_an_opened_sessions_queued_review_is_given_its_commits_diff_as_it_runs() -> None:

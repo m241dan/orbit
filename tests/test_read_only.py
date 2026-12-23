@@ -1,5 +1,3 @@
-"""A read-only session: another orbit owns the repository, so the work asked for is queued."""
-
 import pytest
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -75,7 +73,7 @@ LEFTOVER = "1 snapshot worktree left in .git/orbit by earlier runs."
 
 
 async def greeting_notes(session: WorkspaceHost) -> list[str]:
-    """The notices ``session`` greets its frontend with, once its startup work has settled."""
+    """Return once the session's startup work has settled."""
     await greeted(session)
     await quiet_within(0.05)
     notes = [e.message for e in queued(session) if isinstance(e, Notice)]
@@ -108,7 +106,7 @@ async def test_work_asked_of_a_read_only_session_is_accepted_and_queued_not_run(
 
 
 async def refusal_of(session: WorkspaceHost, command: Command) -> CommandRefused:
-    """What ``session`` answered ``command`` with, which must be a refusal."""
+    """Fail unless ``command`` is refused, with nothing accepted."""
     await send(session, command)
     events = await events_until(session, of_type(CommandRefused))
     refused = events[-1]

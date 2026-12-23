@@ -1,6 +1,3 @@
-"""The runner's server over a real Unix socket, its ``PodmanRunner`` running the stand-in
-``podman`` of ``tests/fake_podman.py``."""
-
 import asyncio
 import base64
 import json
@@ -40,17 +37,13 @@ FAKE_PODMAN = Path(__file__).parent / "fake_podman.py"
 RUNNER_ID = "testrunner"
 
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
-"""A container ``ps`` lists carrying the runner's label."""
 
 START = {"request": "start", "image": "debian", "user": "root", "network": "none"}
-"""A ``start`` request the runner accepts."""
 
 
 def make_runner(
     tmp_path: Path, scenario: Mapping[str, Any], roots: tuple[Path, ...] = ()
 ) -> tuple[PodmanRunner, Path]:
-    """A runner whose Podman is the stand-in answering ``scenario``, binding from ``roots``,
-    and the scenario's path."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({"ps": listing(), **scenario}))
     podman = (sys.executable, str(FAKE_PODMAN), str(scenario_path))
@@ -58,7 +51,6 @@ def make_runner(
 
 
 def calls(scenario_path: Path) -> list[list[str]]:
-    """The arguments of the calls the stand-in recorded, oldest first."""
     path = Path(f"{scenario_path}.calls")
     if not path.exists():
         return []
@@ -66,20 +58,16 @@ def calls(scenario_path: Path) -> list[list[str]]:
 
 
 def recorded_builds(scenario_path: Path) -> list[dict[str, Any]]:
-    """The ``build`` calls the stand-in recorded, oldest first, each with its Dockerfile's
-    text."""
     path = Path(f"{scenario_path}.calls")
     records = [json.loads(line) for line in path.read_text().splitlines()]
     return [record for record in records if record["argv"][0] == "build"]
 
 
 def listing(*containers: Mapping[str, Any]) -> dict[str, Any]:
-    """The answer of a ``ps`` listing ``containers``."""
     return {"stdout": json.dumps(list(containers))}
 
 
 def chunk(data: bytes) -> str:
-    """``data`` as the wire carries it."""
     return base64.b64encode(data).decode()
 
 
@@ -160,7 +148,6 @@ GATEWAY = {
     "allowed": ["api.anthropic.com"],
     "report_token": "token",
 }
-"""A ``gateway`` request a runner with a gateway image accepts."""
 
 
 async def test_a_gateway_is_answered_with_the_url_runs_reach_it_at(tmp_path: Path) -> None:
@@ -302,8 +289,6 @@ async def test_podman_failing_is_answered_with_its_message(tmp_path: Path) -> No
 
 
 class BrokenRunner(PodmanRunner):
-    """A runner whose ``start`` fails as nothing expects."""
-
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         raise RuntimeError("broken")
 
@@ -404,7 +389,6 @@ async def test_stopping_another_runners_container_is_refused(tmp_path: Path) -> 
 
 
 EXEC = {"request": "exec", "container_id": "own", "command": ["cat"], "cwd": "/", "env": {}}
-"""An ``exec`` request the runner accepts."""
 
 
 async def test_exec_relays_stdin_to_stdout_frames_and_ends_with_the_status(
@@ -476,7 +460,6 @@ async def test_an_exec_the_rules_refuse_is_refused_without_running(tmp_path: Pat
 
 
 def is_kill(arguments: list[str]) -> bool:
-    """Whether ``arguments`` deliver SIGKILL to a command in the container."""
     return arguments[:2] == ["exec", "own"] and str(signal.SIGKILL.value) in arguments
 
 
@@ -625,8 +608,6 @@ async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path
 
 
 def make_build_root(tmp_path: Path) -> Path:
-    """A root holding the build context ``repo`` with a Dockerfile, a symlink ``escape`` to a
-    directory outside it, and that directory."""
     root = tmp_path / "root"
     (root / "repo").mkdir(parents=True)
     (root / "repo" / "Dockerfile").write_text("FROM debian\n")
@@ -636,7 +617,6 @@ def make_build_root(tmp_path: Path) -> Path:
 
 
 def build_request(root: Path, **fields: Any) -> dict[str, Any]:
-    """A ``build`` of ``root``'s context, with ``fields`` beside or in place of its own."""
     return {"request": "build", "context": str(root / "repo"), "dockerfile": "Dockerfile", **fields}
 
 
@@ -745,10 +725,8 @@ async def test_add_slice_streams_the_slices_build_and_ends_with_its_image_id(
 
 
 POD_SPEC = {"image": "debian", "user": "root", "network": "none"}
-"""A spec of a ``start_pod`` request the runner accepts."""
 
 OWN_POD = {"Id": "pod1", "Labels": {RUNNER_LABEL: RUNNER_ID}}
-"""A pod ``pod ps`` lists carrying the runner's label."""
 
 
 async def test_a_valid_start_pod_is_answered_with_the_pod_and_its_containers(
@@ -824,12 +802,10 @@ CONFIGURE = {
     "mirrors": {"docker.io": ["mirror.example.com/docker", "m2:5000"]},
     "blocked": ["quay.io"],
 }
-"""A ``configure_registries`` request."""
 
 DROP_IN_TEXT = render_registry_plan(
     RegistryPlan({"docker.io": ("mirror.example.com/docker", "m2:5000")}, ("quay.io",))
 )
-"""The drop-in the runner renders for :data:`CONFIGURE`."""
 
 
 async def test_configure_registries_writes_the_drop_in_whole_and_answers_done(

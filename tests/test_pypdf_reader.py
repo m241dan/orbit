@@ -1,5 +1,3 @@
-"""Tests for reading PDFs with pypdf: their pages and their text."""
-
 import re
 
 import pytest
