@@ -1,5 +1,3 @@
-"""Shared contract between the frontend and the backend."""
-
 from orbit.protocol.boards import replace_task
 from orbit.protocol.bundle import (
     BUNDLE_FILES,

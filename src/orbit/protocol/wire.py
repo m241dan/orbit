@@ -1,9 +1,3 @@
-"""The envelopes as JSON text, one message per frame, and back.
-
-Decoding is tolerant: it drops fields it doesn't know and skips event types it doesn't know,
-so a peer's additive changes don't break it.
-"""
-
 from typing import Any
 
 from pydantic import ValidationError
@@ -31,12 +25,11 @@ class ProtocolError(Exception):
 
 
 def encode(envelope: CommandEnvelope | EventEnvelope) -> str:
-    """``envelope`` as compact JSON, with every field, nulls and defaults included."""
     return envelope.model_dump_json()
 
 
 def decode_command(text: str) -> CommandEnvelope:
-    """The command envelope ``text`` holds; raises ``ProtocolError`` if it holds none."""
+    """The command envelope ``text`` holds. Raises :class:`ProtocolError` when it holds none."""
     data = _load(text)
     command_id = data.get("command_id")
     if not isinstance(command_id, str) or not command_id:
@@ -50,8 +43,8 @@ def decode_command(text: str) -> CommandEnvelope:
 
 
 def decode_event(text: str) -> EventEnvelope | None:
-    """The event envelope ``text`` holds, or ``None`` for an event type this orbit doesn't
-    know, to be skipped; raises ``ProtocolError`` if it holds neither."""
+    """The event envelope ``text`` holds, or ``None`` for an event type this orbit doesn't know.
+    Raises :class:`ProtocolError` when it holds neither."""
     data = _load(text)
     if names_unknown_type(data, EVENT_TYPES):
         return None
@@ -62,7 +55,6 @@ def decode_event(text: str) -> EventEnvelope | None:
 
 
 def _load(text: str) -> dict[str, Any]:
-    """The JSON object ``text`` holds; raises ``ProtocolError`` if it holds none."""
     try:
         data = from_json(text)
     except ValueError as error:

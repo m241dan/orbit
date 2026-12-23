@@ -1,5 +1,3 @@
-"""The state models commands and events share, and the base every message is built on."""
-
 from collections.abc import Mapping
 from typing import Any, Literal, get_args
 
@@ -24,9 +22,8 @@ from orbit.protocol.names import (
 
 
 class WireTolerant(BaseModel):
-    """A model that refuses fields it doesn't declare, except when validated with the ``wire``
-    context set, as decoding does: then it drops them, so a newer peer's additions don't
-    break it."""
+    """A model that refuses fields it doesn't declare, but drops them when validated with the
+    ``wire`` context set, as decoding does, so a newer peer's additions don't break it."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -39,21 +36,16 @@ class WireTolerant(BaseModel):
 
 
 def message_types(union: Any) -> frozenset[str]:
-    """The ``type`` names of the messages in the discriminated ``union``."""
     return frozenset(member.model_fields["type"].default for member in get_args(get_args(union)[0]))
 
 
 def names_unknown_type(data: Any, known: frozenset[str]) -> bool:
-    """Whether the envelope ``data``'s payload names a ``type`` that isn't one of the ``known``
-    ones."""
     payload = data.get("payload") if isinstance(data, dict) else None
     kind = payload.get("type") if isinstance(payload, dict) else None
     return isinstance(kind, str) and kind not in known
 
 
 def drop_unknown_types_on_wire(envelopes: Any, known: frozenset[str], info: ValidationInfo) -> Any:
-    """``envelopes`` without those of types not ``known``, when validated with the ``wire``
-    context set; otherwise ``envelopes`` unchanged, so validation refuses them."""
     if not isinstance(envelopes, list | tuple) or not (info.context or {}).get("wire"):
         return envelopes
     return [envelope for envelope in envelopes if not names_unknown_type(envelope, known)]
@@ -62,9 +54,6 @@ def drop_unknown_types_on_wire(envelopes: Any, known: frozenset[str], info: Vali
 def oldest_seq_if_dropped(
     envelopes: Any, known: frozenset[str], info: ValidationInfo
 ) -> int | None:
-    """The lowest ``seq`` among ``envelopes``, counting those of types not ``known``, when
-    validated with the ``wire`` context set and some of them are of such types, to be dropped;
-    otherwise none."""
     if not isinstance(envelopes, list | tuple) or not (info.context or {}).get("wire"):
         return None
     if not any(names_unknown_type(envelope, known) for envelope in envelopes):
@@ -73,7 +62,6 @@ def oldest_seq_if_dropped(
 
 
 def _readable_seqs(envelopes: list[Any] | tuple[Any, ...]) -> list[int]:
-    """The integer ``seq`` values of those ``envelopes`` that are objects holding one."""
     seqs = [envelope.get("seq") for envelope in envelopes if isinstance(envelope, dict)]
     return [seq for seq in seqs if type(seq) is int]
 
@@ -83,32 +71,14 @@ class _Message(WireTolerant):
 
 
 ToolAccess = Literal["off", "restricted", "full"]
-"""How much the agent may use tools, as older peers say it; a :data:`WorkspaceLevel` and web
-access say it now, and messages carry both, mapped as :data:`LEVEL_OF_TOOL_ACCESS` and
-:data:`TOOL_ACCESS_OF_LEVEL` say.
-
-- ``off``: no tools at all.
-- ``restricted``: anything that would need approval is refused; read-only actions still work.
-- ``full``: every tool call is approved automatically.
-"""
 
 WorkspaceLevel = Literal["none", "read", "write", "shell"]
-"""What an agent may do in its workspace, each level allowing what the one before it does.
-
-- ``none``: nothing; it has orbit's tools only.
-- ``read``: read and search the workspace.
-- ``write``: also edit files, but run no commands.
-- ``shell``: also run commands.
-
-Web access is apart from it, so an agent at any level may have it or not.
-"""
 
 LEVEL_OF_TOOL_ACCESS: Mapping[ToolAccess, tuple[WorkspaceLevel, bool]] = {
     "off": ("none", False),
     "restricted": ("read", True),
     "full": ("shell", True),
 }
-"""The workspace level and web access an older peer's tool access means."""
 
 TOOL_ACCESS_OF_LEVEL: Mapping[WorkspaceLevel, ToolAccess] = {
     "none": "off",
@@ -116,26 +86,17 @@ TOOL_ACCESS_OF_LEVEL: Mapping[WorkspaceLevel, ToolAccess] = {
     "write": "full",
     "shell": "full",
 }
-"""The tool access an older peer knows each workspace level by."""
 
 
 def levels_of_tool_access(access: object) -> tuple[WorkspaceLevel, bool] | None:
-    """The workspace level and web access ``access`` means, if it's tool access; none
-    otherwise."""
     return next((levels for known, levels in LEVEL_OF_TOOL_ACCESS.items() if known == access), None)
 
 
 def tool_access_of_level(level: object) -> ToolAccess | None:
-    """The tool access an older peer knows ``level`` by, if it's a workspace level; none
-    otherwise."""
     return next((access for known, access in TOOL_ACCESS_OF_LEVEL.items() if known == level), None)
 
 
 def agreeing_tool_access(data: Any) -> Any:
-    """``data``, a message holding tool access, a workspace level and web access, as given, with
-    them agreeing: a workspace level given sets the tool access, and tool access given alone,
-    as an older peer gives it, sets the workspace level and, unless it's given, web access.
-    Values that aren't among them are left for validation to refuse."""
     if not isinstance(data, dict):
         return data
     if "workspace_level" in data:
@@ -149,20 +110,10 @@ def agreeing_tool_access(data: Any) -> Any:
 
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
-"""How hard the agent thinks, from ``low`` to ``max``: the levels the Claude CLI offers."""
 
 PlannerDepth = Literal["technical", "behaviour", "product", "auto", "autonomous"]
-"""How deep the planner's questions go: ``technical`` puts the technical decisions to the user
-too, ``behaviour`` asks about what's built and how it behaves, and ``product`` only about its
-top-level behaviour. At ``auto`` the user prompts once and later messages steer: the planner asks
-at most what the goal's definition of done is, settles every other decision with its own
-recommendation, and proposes in the same turn, in phases. At ``autonomous`` the planner asks the
-user nothing, applies its own recommendation to every decision it would have asked, and proceeds
-to propose."""
 
 DEFAULT_PLANNER_DEPTH: PlannerDepth = "behaviour"
-"""The planner's depth when neither the session nor its role picks one, and what a peer that
-sends no depth reads."""
 
 
 class Settings(_Message):
@@ -187,8 +138,6 @@ class Settings(_Message):
         return TOOL_ACCESS_OF_LEVEL[self.workspace_level]
 
     def updated(self, changes: Mapping[str, Any]) -> Settings:
-        """These settings with ``changes``, by field name, the tool access agreeing with the
-        workspace level."""
         return Settings.model_validate(self.model_dump(exclude={"tool_access"}) | dict(changes))
 
 
@@ -225,8 +174,6 @@ class TaskSpec(_Message):
 
 
 def extract_title(text: str) -> str:
-    """The title of ``text``, such as a task's prompt: its first line that isn't blank,
-    stripped; ``""`` if there's none."""
     return next(iter(text.strip().splitlines()), "").strip()
 
 
@@ -248,7 +195,6 @@ class Usage(_Message):
 
     @property
     def tokens(self) -> int:
-        """Every token, of every kind."""
         return (
             self.input_tokens
             + self.output_tokens
@@ -258,7 +204,6 @@ class Usage(_Message):
 
     @property
     def read_tokens(self) -> int:
-        """The tokens read: the input, with what was cached and what was read from the cache."""
         return self.input_tokens + self.cache_creation_input_tokens + self.cache_read_input_tokens
 
     def __add__(self, other: Usage) -> Usage:
@@ -277,60 +222,29 @@ TaskStatus = Literal[
     "cancelled",
     "error",
 ]
-"""Where a task stands.
-
-``verifying``: its turn completed and the verification steps are checking it.
-``unverified``: its turn completed but a verification step failed.
-``gave_up``: the agent reported it couldn't do the task.
-``draft``: the planner proposed it; it waits to be accepted.
-"""
 
 ACTIVE_STATUSES: frozenset[TaskStatus] = frozenset({"running", "verifying"})
-"""Statuses of a task an agent is working on or orbit is verifying."""
 
 UNSETTLED_STATUSES: frozenset[TaskStatus] = ACTIVE_STATUSES | frozenset[TaskStatus]({"pending"})
-"""Statuses of a task that hasn't settled yet: still to run, running or being verified. Drafts
-aren't among them; a caller counting drafts adds ``draft``."""
 
 CUT_SHORT_STATUSES: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
-"""Statuses of a task that stopped short: of a fix, its work is still in the tree, and it runs
-before any other task puts that work aside."""
 
 STILL_TO_RUN_STATUSES: frozenset[TaskStatus] = UNSETTLED_STATUSES | CUT_SHORT_STATUSES
-"""Statuses of a task a run will still run or is running: unsettled, pending, running or
-verifying, or cut short by an error, the user or a crash, which a run runs again."""
 
 FINAL_STATUSES: frozenset[TaskStatus] = CUT_SHORT_STATUSES | frozenset[TaskStatus](
     {"completed", "unverified", "gave_up"}
 )
-"""Statuses of a task whose run has ended, however it ended: not one still to run, nor a
-draft."""
 
 ENDED_FOR_GOOD_STATUSES: frozenset[TaskStatus] = FINAL_STATUSES - CUT_SHORT_STATUSES
-"""Statuses of a task whose run ended without being cut short: it won't run again."""
 
 QUEUED_STATUSES: frozenset[TaskStatus] = frozenset({"pending", "draft"})
-"""Statuses of a task queued but yet to start: still to run, or a draft waiting to be
-accepted."""
 
 OPEN_STATUSES: frozenset[TaskStatus] = UNSETTLED_STATUSES | QUEUED_STATUSES
-"""Statuses of a task still open, its run yet to end: a draft, or pending, running or
-verifying."""
 
 QueuedAs = Literal["task", "review"]
-"""What orbit queued a task as: a ``review`` it booked into its review lane, reviewing work it
-picked (the commits that landed, or the codebase at one) and suggesting into a batch of its own,
-whatever the task's role; or a ``task``, every other, a review the user or the planner added, or
-one a trigger queued without booking it, included."""
 
 
 MergeResult = Literal["merged", "rebased", "conflict", "blocked", "detached"]
-"""What came of merging a task's commit into the base branch.
-
-``merged``: the base now has it. ``rebased``: the base had moved, so it was replayed on top and
-must be verified again. ``conflict``: it couldn't be replayed. ``blocked``: the base's checkout
-has changes in the way. ``detached``: there's no base branch to merge into.
-"""
 
 
 class FindingState(_Message):
@@ -398,28 +312,17 @@ class TaskState(_Message):
 
 
 SessionState = Literal["running", "idle"]
-"""Whether a session is ``running`` a task run, a review or a planner turn, or ``idle``, running
-none."""
 
 
 HabitatSource = Literal["configured", "repository", "builder"]
-"""Where a habitat's Dockerfile came from: the project's ``[habitat]`` table, the repository's
-root, or the habitat builder."""
 
 HabitatState = Literal["none", "building", "proving", "proven", "broken", "stale"]
-"""How far a habitat has got: not built, being built, being proven, proven by the checks
-passing in it, failed to build or prove, or proven before its inputs changed."""
 
 PairState = Literal[
     "draft", "working", "integrating", "ready", "landing", "landed", "escalated", "given_up"
 ]
-"""How far a pair of tasks has got: proposed on both boards, worked on, waiting on its
-integration check, passed it, landing, landed, escalated to its owner as its contract changes
-ran out, or given up."""
 
 PeerMessageKind = Literal["mail", "contract_request"]
-"""What a paired task's message is: ``mail`` to the other side, or a ``contract_request`` to the
-planner that owns the pair."""
 
 
 class ContractService(_Message):
@@ -443,8 +346,6 @@ class ContractStep(_Message):
 
 
 HabitatPhase = Literal["build", "slice", "prove"]
-"""The part of a habitat's build a line of progress comes from: building its image, adding the
-agent slice, or proving it."""
 
 
 class HabitatStep(_Message):
@@ -477,12 +378,6 @@ ActivityKind = Literal[
     "planner",
     "startup_check",
 ]
-"""What's in progress in a session: a ``task_run``, its task ``waiting_for_coder`` while every
-coder's slot across the workspaces served is taken, its verification or an agent's
-``run_check`` ``waiting_for_checks`` while every check run's slot is, a task's agent or a check
-run ``waiting_for_memory`` while less memory is free than the server needs to start one, a
-``review`` or a ``planner`` turn. Nothing sends ``startup_check`` now, as the habitat's proof
-replaced the startup check; the value stays until the next major version."""
 
 
 class Activity(_Message):

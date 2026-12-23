@@ -1,9 +1,3 @@
-"""Commands, which flow from the frontend to the backend.
-
-They're a discriminated union on ``type``, so they can be serialized to JSON and sent across a
-process boundary without changes.
-"""
-
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, TypeAdapter, model_validator
@@ -143,8 +137,6 @@ class FireTrigger(_Message):
 
 
 ApprovalDecision = Literal["allow", "allow_hour", "deny"]
-"""What the user made of a consultation held past its asker's hourly limit: let it run, let its
-asker consult freely for an hour, or deny it."""
 
 
 class DecideApproval(_Message):
@@ -158,8 +150,6 @@ class DecideApproval(_Message):
 
 
 ToolCallAnswer = Literal["allow", "deny"]
-"""What the user made of an agent's call to an MCP tool held for their approval: let it run, or
-decline it."""
 
 
 class DecideToolCall(_Message):
@@ -353,8 +343,6 @@ class StartBatch(_Message):
 
 
 BatchStopMode = Literal["finish", "now"]
-"""How ``StopBatch`` stops a batch: letting the running phases ``finish``, or cancelling them
-``now``."""
 
 
 class StopBatch(_Message):
@@ -460,7 +448,6 @@ class ListReports(_Message):
 
 
 LARGEST_REPORT_ID = 2**63 - 1
-"""The largest report id there can be, SQLite's largest INTEGER."""
 
 
 class ShowReport(_Message):

@@ -1,9 +1,3 @@
-"""The envelopes every command and event travels in.
-
-An envelope's own fields come first, then ``payload``: the command or event, with its
-``type``.
-"""
-
 from collections.abc import Mapping
 from typing import Protocol, Self
 
@@ -48,7 +42,6 @@ SESSIONLESS_EVENTS: tuple[type[Event], ...] = (
     ReportsListed,
     ReportShown,
 )
-"""The event types that belong to no session: their envelopes carry ``session=None``."""
 
 CONNECTION_EVENTS: tuple[type[Event], ...] = (
     Welcome,
@@ -61,7 +54,6 @@ CONNECTION_EVENTS: tuple[type[Event], ...] = (
     ReportsListed,
     ReportShown,
 )
-"""The event types that answer one connection, and so are never kept in a session's log."""
 
 CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
     Welcome,
@@ -75,13 +67,9 @@ CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
     UsageTotals,
     DirectoryListing,
 )
-"""The event types that belong to no workspace: their envelopes carry ``workspace=None``."""
 
 
 class _Envelope(WireTolerant):
-    """What commands' and events' envelopes share: the id of the ``workspace`` they belong to,
-    none for the control plane's own, and the trace context, which isn't checked."""
-
     workspace: str | None = None
     traceparent: str | None = None
     tracestate: str | None = None
@@ -107,32 +95,23 @@ class EventEnvelope(_Envelope):
 
 
 class _Traced(Protocol):
-    """What carries a trace context, as both envelopes do: its W3C ``traceparent`` and
-    ``tracestate``, and copies carrying others. Telemetry passes the tracing port's carriers,
-    which share this shape."""
+    @property
+    def traceparent(self) -> str | None: ...
 
     @property
-    def traceparent(self) -> str | None:
-        """The W3C ``traceparent`` carried, if any."""
+    def tracestate(self) -> str | None: ...
 
-    @property
-    def tracestate(self) -> str | None:
-        """The W3C ``tracestate`` carried, if any."""
-
-    def __replace__(self, *, traceparent: str | None = ..., tracestate: str | None = ...) -> Self:
-        """A copy carrying ``traceparent`` and ``tracestate`` instead."""
+    def __replace__(
+        self, *, traceparent: str | None = ..., tracestate: str | None = ...
+    ) -> Self: ...
 
 
 def trace_carrier(envelope: _Traced) -> dict[str, str]:
-    """The trace context ``envelope`` carries, by W3C header name, holding only the fields
-    set."""
     fields = {"traceparent": envelope.traceparent, "tracestate": envelope.tracestate}
     return {name: value for name, value in fields.items() if value is not None}
 
 
 def with_trace_carrier[E: _Traced](envelope: E, carrier: Mapping[str, str]) -> E:
-    """A copy of ``envelope`` carrying the trace context in ``carrier``, ignoring its other
-    keys."""
     traceparent, tracestate = carrier.get("traceparent"), carrier.get("tracestate")
     return envelope.__replace__(traceparent=traceparent, tracestate=tracestate)
 

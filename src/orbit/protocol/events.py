@@ -1,9 +1,3 @@
-"""Events, which flow from the backend to the frontend.
-
-They're a discriminated union on ``type``, so they can be serialized to JSON and sent across a
-process boundary without changes.
-"""
-
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
@@ -231,9 +225,6 @@ class VerificationStarted(_Message):
 
 
 SkipReason = Literal["tools_off", "no_changes", "unchanged", "no_steps", "no_matching_steps"]
-"""Why a task wasn't verified: it ran with tools off, it changed no files, its agent stopped
-without changing anything since its last failed verification, no steps are configured, or no
-step's ``paths`` match the files it changed."""
 
 
 class VerificationSkipped(_Message):
@@ -245,8 +236,6 @@ class VerificationSkipped(_Message):
 
 
 VerificationResult = Literal["passed", "failed", "reused"]
-"""How a verification step ended: verification ran it and it passed or failed, or it reused the
-agent's own final passing run of it, which counts as a pass."""
 
 
 class VerificationFinished(_Message):
@@ -267,8 +256,6 @@ class VerificationFinished(_Message):
 
 
 def _translate_older_finish(data: Any) -> Any:
-    """``data`` with an older finish's ``passed`` and ``run`` read as their ``result``; any other
-    ``data`` as it is."""
     if not isinstance(data, dict) or "result" in data or not isinstance(data.get("passed"), bool):
         return data
     rest = {name: value for name, value in data.items() if name not in ("passed", "run")}
@@ -276,8 +263,6 @@ def _translate_older_finish(data: Any) -> Any:
 
 
 def _choose_older_result(passed: bool, run: object) -> VerificationResult:
-    """The result an older finish meant by ``passed`` and ``run``: a reused run passed, and any
-    other ran afresh."""
     if run == "reused":
         return "reused"
     return "passed" if passed else "failed"
@@ -357,7 +342,6 @@ class Notice(_Message):
 
 
 AgentExitReason = Literal["finished", "crashed", "killed"]
-"""How an agent's process ended: on its own, with a failure, or stopped by orbit."""
 
 
 class AgentStarted(_Message):
@@ -419,7 +403,6 @@ class AgentExited(_Message):
 
 
 UsageStatus = Literal["ok", "rate_limited", "unavailable"]
-"""Whether the latest usage fetch worked, was rate limited, or couldn't be made."""
 
 
 class UsageChanged(_Message):
@@ -521,9 +504,6 @@ class ApprovalDecided(_Message):
 
 
 ToolCallDecision = Literal["allowed", "declined", "expired", "withdrawn"]
-"""How an agent's call held for approval was settled: the user allowed or declined it, it
-expired, declined, with no frontend connected for an hour, or it was withdrawn as the agent's
-run ended."""
 
 
 class ToolCallHeld(_Message):
@@ -735,8 +715,8 @@ class Snapshot(_Message):
 
     @property
     def oldest_seq(self) -> int | None:
-        """The ``seq`` of the oldest event the transcript held as sent, counting those dropped
-        in decoding as of types this orbit doesn't know; none when it held none."""
+        """The ``seq`` of the oldest event held as sent, counting those dropped in decoding as of
+        types this orbit doesn't know; none when it held none."""
         return _oldest_seq(self._dropped_oldest, self.transcript)
 
 
@@ -770,14 +750,12 @@ class HistoryPage(_Message):
 
     @property
     def oldest_seq(self) -> int | None:
-        """The ``seq`` of the oldest event the page held as sent, counting those dropped in
-        decoding as of types this orbit doesn't know; none when it held none."""
+        """The ``seq`` of the oldest event held as sent, counting those dropped in decoding as of
+        types this orbit doesn't know; none when it held none."""
         return _oldest_seq(self._dropped_oldest, self.events)
 
 
 def _oldest_seq(dropped_oldest: int | None, envelopes: tuple[EventEnvelope, ...]) -> int | None:
-    """``dropped_oldest``, the oldest ``seq`` remembered from decoding, if any; otherwise that
-    of the first of ``envelopes``, if any."""
     if dropped_oldest is not None:
         return dropped_oldest
     return envelopes[0].seq if envelopes else None
@@ -842,8 +820,6 @@ class SessionStateChanged(_Message):
 
 
 def with_state(summary: SessionSummary, changed: SessionStateChanged) -> SessionSummary:
-    """``summary``, as active, running, viewed, doing and paused as ``changed`` says, if
-    ``changed`` is about its session."""
     if changed.session != summary.id:
         return summary
     update = {
@@ -928,13 +904,10 @@ class WorkspaceEntry(_Message):
 def find_workspace(
     workspaces: Sequence[WorkspaceEntry], workspace_id: str | None
 ) -> WorkspaceEntry | None:
-    """The workspace among ``workspaces`` whose id is ``workspace_id``; none if it isn't listed,
-    as when ``workspace_id`` is none."""
     return next((entry for entry in workspaces if entry.id == workspace_id), None)
 
 
 def find_session_named(entry: WorkspaceEntry, name: str) -> SessionSummary | None:
-    """The session of the workspace ``entry`` named ``name``, if it keeps one."""
     return next((session for session in entry.sessions if session.name == name), None)
 
 
@@ -1164,17 +1137,11 @@ Event = Annotated[
 event_adapter: TypeAdapter[Event] = TypeAdapter(Event)
 
 EVENT_TYPES = message_types(Event)
-"""The ``type`` names of every event, so decoding can skip those it doesn't know."""
 
 HiddenEvent = ReasoningMessage
-"""Events kept in the log and sent to telemetry but shown nowhere: agents' reasoning. A union
-once there are more, read by both frontends and the backend."""
 
 HIDDEN_EVENTS: tuple[type[HiddenEvent], ...] = (ReasoningMessage,)
-"""The classes of :data:`HiddenEvent`, for ``isinstance``."""
 
 HIDDEN_EVENT_TYPES: frozenset[str] = frozenset(
     kind.model_fields["type"].default for kind in HIDDEN_EVENTS
 )
-"""The ``type`` names of :data:`HIDDEN_EVENTS`, kept in the log and sent to telemetry: the
-transcript and history pages leave them out, so their limits count only events shown."""
