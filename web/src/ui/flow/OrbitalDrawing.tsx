@@ -30,7 +30,6 @@ import {
 import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
-/** Each ring's colour, a role hue. */
 const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
   code: "var(--role-2)",
   verify: "var(--role-3)",
@@ -38,13 +37,12 @@ const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
   merge: "var(--role-1)",
 };
 
-/** A point in pixels. */
 interface Pixel {
   readonly x: number;
   readonly y: number;
 }
 
-/** Where `point` lands under `scale`, its angle clockwise from the top. */
+/** `point.angle` is in degrees, clockwise from the top. */
 function place(point: OrbitalPoint, scale: OrbitalScale): Pixel {
   const turn = (point.angle * Math.PI) / 180;
   return {
@@ -53,7 +51,6 @@ function place(point: OrbitalPoint, scale: OrbitalScale): Pixel {
   };
 }
 
-/** The colour of `spoke`: the error's when it failed, the ok's once landed, else its ring's. */
 function pickSpokeColour(spoke: OrbitalSpoke): string {
   if (spoke.outcome === "failed") {
     return "var(--error)";
@@ -64,11 +61,6 @@ function pickSpokeColour(spoke: OrbitalSpoke): string {
   return spoke.ring === null ? "var(--fg-faint)" : RING_COLOURS[spoke.ring];
 }
 
-/**
- * The Orbital tab's drawing of `orbital`, an SVG scaled to its area's size and redrawn on resize:
- * the rings, labelled in their clear gap, the core glowing softly, a spoke per task, the task `chosen` emphasised,
- * the fixes' dashed arcs, the agents' dots and the legend; a click on a spoke told to `onTask`.
- */
 export function OrbitalDrawing({
   orbital,
   chosen,
@@ -144,15 +136,10 @@ export function OrbitalDrawing({
   );
 }
 
-/** Whether a ring's label at `angle` sits on the lower half, where it's turned to read upright. */
 function isLower(angle: number): boolean {
   return angle > 90 && angle < 270;
 }
 
-/**
- * Each ring, dashed in its colour, and the label of each ring `fitting` centred on it at `angle`,
- * along the ring and just outside it, turned to read upright on the lower half.
- */
 function Rings({
   angle,
   fitting,
@@ -190,7 +177,6 @@ function Rings({
   );
 }
 
-/** The core, glowing softly and still: `Plan`, and the `count` of tasks shown. */
 function Core({ count, scale }: { readonly count: number; readonly scale: OrbitalScale }) {
   const radius = CORE_RADIUS * scale.unit;
   return (
@@ -207,13 +193,6 @@ function Core({ count, scale }: { readonly count: number; readonly scale: Orbita
   );
 }
 
-/**
- * The spoke of `spoke`: a faint guide out past the outer ring, the line in its colour from the
- * core to the ring its task reached, a small dot in each passed ring's colour at its station
- * along the line, its node there, and its label past the outer ring, cut to its space with the
- * whole in its tooltip, its note under it, all as strong as its fade; `chosen`
- * emphasised, a click told to `onTask`.
- */
 function Spoke({
   spoke,
   scale,
@@ -284,7 +263,6 @@ function Spoke({
   );
 }
 
-/** A fix's dashed amber `arc`, sweeping round the core, an arrow at its own spoke. */
 function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: OrbitalScale }) {
   const start = place(arc.start, scale);
   const end = place(arc.end, scale);
@@ -301,7 +279,6 @@ function Arc({ arc, scale }: { readonly arc: OrbitalArc; readonly scale: Orbital
   );
 }
 
-/** A running `agent`'s dot on its task's spoke at its stage's ring, labelled with the agent. */
 function AgentDot({
   agent,
   scale,
@@ -326,7 +303,6 @@ function AgentDot({
   );
 }
 
-/** The legend at the foot of the area, `height` tall: what each mark is, the rings' colours. */
 function Legend({ height }: { readonly height: number }) {
   const top = placeLegend(height);
   return (

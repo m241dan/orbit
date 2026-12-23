@@ -31,7 +31,6 @@ import { useFitHeight } from "./fitHeight";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 
-/** What focuses `box`, its cursor at the end, and lets it go. */
 function bindFocus(box: HTMLTextAreaElement): PromptFocus {
   return {
     focus: () => {
@@ -42,39 +41,20 @@ function bindFocus(box: HTMLTextAreaElement): PromptFocus {
   };
 }
 
-/** A settings picker open over the composer: which it is, `picker`, and its menu, `node`. */
 export interface OpenMenu {
   readonly picker: PickerKind;
   readonly node: ReactNode;
 }
 
-/** What a click on each of the composer's controls does. */
 export interface ComposerActions {
-  /** Talk to the next conversational role, as `alt+t` does. */
   readonly onRecipient: () => void;
-  /** Open the settings picker `picker`, as its key does. */
   readonly onSettings: (picker: PickerKind) => void;
-  /** Send the prompt, as `enter` does. */
   readonly onSend: () => void;
-  /** Attach the files picked with the attach button or dropped on the composer. */
   readonly onAttach: (files: readonly PickedAttachment[]) => void;
-  /** Remove the file attached at `index`, as its chip's ✕ does. */
   readonly onRemove: (index: number) => void;
 }
 
-/**
- * The composer at the foot of the centre column, under the `banners`: a chip for each of the
- * `files` attached, its ✕ removing it, its text box, labelled `title`, holding `text` and saying
- * `placeholder` while it's empty, then a row with the chip of the `seat` it talks to, the
- * `settings` chips once there are any, the `menu` open anchored at its chip, the attach button,
- * disabled with `attachRefusal` as its title while that says why the seat takes no files, and the
- * send button, each doing what `actions` says; under it a note saying `title` and the refusal
- * `note`, if there is one. Files dropped on it are attached too. It's outlined while it's `selected`, and its text box
- * wraps its text and grows a line at a time up to eight, then scrolls, refitting as its width
- * changes. Typing or pasting calls
- * `onType` with the text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null`
- * once it's gone. Its keys are the app's bindings, so `enter` sends rather than typing a newline.
- */
+/** What focuses its text box goes to `onBox`, and `null` once it's gone. */
 export function Prompt({
   banners,
   title,
@@ -181,7 +161,6 @@ export function Prompt({
   );
 }
 
-/** A chip for each of the `files` attached, `name · size`, its ✕ calling `onRemove` with its place. */
 function FileChips({
   files,
   onRemove,
@@ -211,10 +190,6 @@ function FileChips({
   );
 }
 
-/**
- * The attach button, opening the browser's file chooser, whose files go to `onAttach`; disabled,
- * titled with the `refusal`, while it says why the seat takes no files.
- */
 function AttachButton({
   refusal,
   onAttach,
@@ -244,11 +219,6 @@ function AttachButton({
   );
 }
 
-/**
- * The settings chips, one per part of `parts`, each titled with its key, a click calling
- * `onSettings` with its picker; the `menu` open shows anchored at its chip, or at the row's end
- * when no chip shows its setting.
- */
 function SettingsChips({
   parts,
   menu,

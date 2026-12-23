@@ -27,20 +27,11 @@ import { Kbd } from "./Kbd";
 import { StatusIcon } from "./StatusIcon";
 import { useTicking } from "./ticking";
 
-/** How often a running step's clock moves on. */
 const TICK_MS = 1000;
 
-/** How often the usage panel's reset times are read again, as the day may change. */
+/** Read again each minute, as the day the reset times name may change. */
 const USAGE_TICK_MS = 60_000;
 
-/**
- * The verification card, headed `Verification` with `run`, the title of the run it shows, muted
- * beside it, if any, and named `Verification steps`: the steps of `verification` with their status
- * icons, a running step with how long it has run by `clock`, read each second while it runs,
- * then the last lines of a failed set's output in a code block; while there's none of that, the
- * note that no steps are configured. A long output scrolls within the panel. It's a window, its head
- * turning the accent colour while it's `selected`, and a click on it selects it, as `onSelect` hears.
- */
 export function VerificationPanel({
   verification,
   run,
@@ -78,11 +69,6 @@ export function VerificationPanel({
   );
 }
 
-/**
- * The pipeline row atop the Work tab, named `Pipeline`: each of the `stages` in order, its count
- * over its label, so it reads `1 Coding`, accented while its tone is `active`, with a chevron drawn
- * between each and the next.
- */
 export function PipelinePanel({ stages }: { readonly stages: readonly StageCount[] }) {
   return (
     <section className="card" aria-label={PIPELINE_LABEL}>
@@ -97,11 +83,6 @@ export function PipelinePanel({ stages }: { readonly stages: readonly StageCount
   );
 }
 
-/**
- * The merge holds card on the Checks tab: each of the `holds` on merges, its set and reason, the
- * commit it ran on and the blocking finding, if it's one, or that nothing holds merges; then the
- * tasks `waiting` to merge, in the order they land, each by its id and title.
- */
 export function MergeHoldsPanel({
   holds,
   waiting,
@@ -129,7 +110,6 @@ export function MergeHoldsPanel({
   );
 }
 
-/** The tasks `waiting` to merge, each by its id and title, under their heading; nothing for none. */
 function WaitingLines({ waiting }: { readonly waiting: readonly TitledTask[] }) {
   if (waiting.length === 0) {
     return null;
@@ -148,13 +128,6 @@ function WaitingLines({ waiting }: { readonly waiting: readonly TitledTask[] }) 
   );
 }
 
-/**
- * The usage card: the limits of `report`, the latest usage reported, each limit's label, use and
- * reset time over a meter coloured by how much is used and dimmed while stale, then the line on
- * its status; nothing before any usage is reported. Reset times read by
- * `clock`, each minute while it shows. Its head holds `Usage by role`, telling `onSpending`, while
- * there's one, as where `u` opens the breakdown.
- */
 export function UsagePanel({
   report,
   clock,
@@ -179,7 +152,6 @@ export function UsagePanel({
   );
 }
 
-/** The button opening the breakdown of usage by role, as `u` does, telling `onSpending`; none without it. */
 function SpendingButton({ onSpending }: { readonly onSpending: (() => void) | null }) {
   if (onSpending === null) {
     return null;
@@ -197,14 +169,12 @@ function SpendingButton({ onSpending }: { readonly onSpending: (() => void) | nu
   );
 }
 
-/** The meter's fill class for each colour: green by default, amber `warn`, red `error`. */
 const METER_FILLS: Readonly<Record<UsageColour, string>> = {
   green: "meter-fill",
   amber: "meter-fill warn",
   red: "meter-fill error",
 };
 
-/** A limit's `row`: its label, use and reset time over its meter, both dimmed while stale. */
 function Limit({ row }: { readonly row: LimitRow }) {
   return (
     <div className={`meter${row.stale ? " stale" : ""}`}>
@@ -221,7 +191,6 @@ function Limit({ row }: { readonly row: LimitRow }) {
   );
 }
 
-/** The steps' `lines`, each with its status icon and name, a running one's duration after; nothing for none. */
 function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
   if (lines.length === 0) {
     return null;
@@ -245,11 +214,6 @@ function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
   );
 }
 
-/**
- * A card of the right panel headed `title`, its region named `label`, or `title` without one, with
- * `head` beside the title, if any, of the class `className` too, holding `children`, a click on
- * it told to `onClick`, if any.
- */
 function Panel({
   title,
   label = title,

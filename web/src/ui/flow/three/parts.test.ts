@@ -1,5 +1,3 @@
-/** What Flow's 3D scenes draw alike: task labels' classes, pinned labels, materials, rings and what a scene makes once. */
-
 import { Color, DoubleSide, FrontSide, LineBasicMaterial } from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import {
@@ -14,7 +12,6 @@ import {
   type TaskLabel,
 } from "./parts";
 
-/** The label of the task `id`, in `tone` if given. */
 function makeLabel(id: string, tone?: LabelTone): TaskLabel {
   const label = { id, text: `#${id}`, title: `#${id} Task ${id}`, at: [1, 2, 3] } as const;
   return tone === undefined ? label : { ...label, tone };

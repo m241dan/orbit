@@ -3,15 +3,8 @@ import { WORKING_LABEL, type Working, workingRow } from "../view/working";
 import { StatusIcon } from "./StatusIcon";
 import { useTicking } from "./ticking";
 
-/** How often the working row's clocks move on. */
 const TICK_MS = 1000;
 
-/**
- * The working strip above the prompt: a line for each agent running in `working`, its running
- * icon, its name, by their `roles`, in bold, what it runs and its clocks, read from `clock` each
- * second, the call's and the turn's in columns of their own, so lines with one time and lines
- * with two line up; nothing while none runs.
- */
 export function WorkingRow({
   working,
   roles,
@@ -46,7 +39,6 @@ export function WorkingRow({
   );
 }
 
-/** A part of a working line, `text` in a span of `className` after a space; nothing if empty. */
 function Part({ className, text }: { readonly className: string; readonly text: string }) {
   if (text === "") {
     return null;

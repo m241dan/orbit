@@ -10,7 +10,6 @@ import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { StatusIcon } from "./StatusIcon";
 
-/** What each look of entry is drawn with. */
 interface Drawn {
   readonly entry: Entry;
   readonly marked: boolean;
@@ -23,15 +22,8 @@ interface Drawn {
 }
 
 /**
- * `entry` in the reading column, drawn as its look says: your prompt as a bubble, a message under
- * the heading `heading` and its role `tag`, if it has them, with the avatar of its speaker's
- * `role`, and dim while its
- * agent thinks out loud, a task's header as a card showing where `task` stands, orbit's notes as
- * notices, a rule across the column, and tool output whose call isn't shown as plain text; the
- * timeline draws calls in their groups. It carries the accent bar while
- * it's `marked`, and is `collapse`d to its first line, or expanded, if it can be, a click on its
- * caret going to `onToggle`. It renders again only when `entry` is a new object or another prop
- * changes, so a live event re-renders only the entries it changed.
+ * Rendered again only when `entry` is a new object or another prop changes, so a live event re-
+ * renders only the entries it changed.
  */
 export const EntryView = memo(function EntryView({
   entry,
@@ -70,10 +62,6 @@ export const EntryView = memo(function EntryView({
   }
 });
 
-/**
- * Your prompt, as markdown in a bubble on the right, with a chip under it for each file it
- * carried; a prompt of only files shows just the chips.
- */
 function Bubble({ drawn }: { readonly drawn: Drawn }) {
   const { text, parts } = drawn.entry;
   return (
@@ -99,10 +87,6 @@ function Bubble({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/**
- * A message, as markdown, under its heading and role tag and beside its speaker's avatar if it
- * has a heading.
- */
 function Message({ drawn }: { readonly drawn: Drawn }) {
   const { entry, heading, role, tag } = drawn;
   return (
@@ -124,8 +108,7 @@ function Message({ drawn }: { readonly drawn: Drawn }) {
 }
 
 /**
- * The avatar of `role`: its initial, drawn by CSS from `data-initial` so it isn't read as part
- * of the entry's words, on its hue.
+ * The initial is drawn by CSS from `data-initial`, so it isn't read as part of the entry's words.
  */
 export function Avatar({ role }: { readonly role: string }) {
   return (
@@ -138,7 +121,6 @@ export function Avatar({ role }: { readonly role: string }) {
   );
 }
 
-/** A task's header, as a card: where its task stands, its id, its title and its role. */
 function Card({ drawn }: { readonly drawn: Drawn }) {
   const { entry, task } = drawn;
   const card = readTaskCard(entry, task);
@@ -156,7 +138,6 @@ function Card({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/** One of orbit's notes, as a notice: its status icon, if any, and its words, in its tone. */
 function NoticeLine({ drawn }: { readonly drawn: Drawn }) {
   const notice = readNotice(drawn.entry);
   return (
@@ -169,7 +150,6 @@ function NoticeLine({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/** A rule across the column: its words, and its tokens apart, in monospace. */
 function Rule({ drawn }: { readonly drawn: Drawn }) {
   const { entry } = drawn;
   const rule = readRule(entry);
@@ -181,7 +161,6 @@ function Rule({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/** Tool output whose call isn't shown, as plain text, collapsible if it can be. */
 function Line({ drawn }: { readonly drawn: Drawn }) {
   const { entry } = drawn;
   return (
@@ -193,11 +172,6 @@ function Line({ drawn }: { readonly drawn: Drawn }) {
   );
 }
 
-/**
- * `children`, drawing `text` in full: as they are if `drawn`'s entry can't collapse; else behind
- * a caret, turned down, while expanded, or only `text`'s first line and how many lines follow,
- * behind a caret, while collapsed; a click on the caret going to `drawn`'s `onToggle`.
- */
 function Collapsible({
   text,
   drawn,
@@ -235,7 +209,6 @@ function Collapsible({
   );
 }
 
-/** The item of `drawn`'s entry, of `className`, holding `children`, current while it's marked. */
 function Item({
   drawn,
   className,

@@ -1,17 +1,14 @@
 import { type RefObject, useEffect, useState } from "react";
 import type { AreaSize } from "../../view/flow/framing";
 
-/** The size drawn at before the area is measured, or while it measures nothing, as in tests. */
 export const DEFAULT_SIZE: AreaSize = { width: 960, height: 540 };
 
-/** The size `rect` measures, or the default while it measures nothing. */
 function fitSize(rect: AreaSize): AreaSize {
   return rect.width > 0 && rect.height > 0
     ? { width: rect.width, height: rect.height }
     : DEFAULT_SIZE;
 }
 
-/** The size of the element `ref` holds, measured at once and again each time it's resized. */
 export function useAreaSize(ref: RefObject<HTMLElement | null>): AreaSize {
   const [size, setSize] = useState(DEFAULT_SIZE);
   useEffect(() => {

@@ -13,7 +13,6 @@ import { Kbd } from "./Kbd";
 import { type NavListActions, NavListing } from "./NavLists";
 import { NavRail } from "./NavRail";
 
-/** What the nav's items do: open the reports, cycle the theme, disconnect, and toggle the rail. */
 export interface NavActions {
   readonly onReports: () => void;
   readonly onTheme: () => void;
@@ -21,7 +20,6 @@ export interface NavActions {
   readonly onToggle: () => void;
 }
 
-/** What the nav shows, as `Nav` takes it. */
 interface NavProps {
   readonly mode: NavMode;
   readonly pill: LinkPill;
@@ -33,13 +31,6 @@ interface NavProps {
   readonly clock: Clock;
 }
 
-/**
- * The nav on the left in `mode`: in full, the brand beside the connection `pill` and the toggle
- * collapsing it, then the `lists`, doing what `listActions` says, its sessions aged by `clock` as
- * they're drawn, then, at its foot, Reports, enabled while `reportsEnabled`, Theme, saying the
- * `theme` chosen, and Disconnect, each doing what `actions` says; as a rail, the toggle showing it
- * in full again over the rail's icons.
- */
 export function Nav(props: NavProps) {
   const { mode, actions } = props;
   return (
@@ -64,7 +55,6 @@ export function Nav(props: NavProps) {
   );
 }
 
-/** The button at the nav's top saying `label`, collapsing it or showing it in full on `onToggle`. */
 function NavToggle({ label, onToggle }: { readonly label: string; readonly onToggle: () => void }) {
   return (
     <button
@@ -79,7 +69,6 @@ function NavToggle({ label, onToggle }: { readonly label: string; readonly onTog
   );
 }
 
-/** The nav in full, as `Nav` describes it. */
 function FullNav({ pill, theme, reportsEnabled, lists, listActions, actions, clock }: NavProps) {
   return (
     <>

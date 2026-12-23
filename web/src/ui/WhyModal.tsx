@@ -3,11 +3,7 @@ import type { PaneScroller } from "../control/scroller";
 import { CLOSE_WHY_LABEL, REASON_HINT } from "../view/tasks";
 import { bindScroller } from "./scrolling";
 
-/**
- * The modal saying why a task ended, titled `title`, showing `text` in full, with its hint and a
- * button closing it, as `onClose` hears; what scrolls its text goes to `onPane`, and `null` once
- * it's gone. Its keys are bound on the page.
- */
+/** What scrolls its text goes to `onPane`, and `null` once it's gone. */
 export function WhyModal({
   title,
   text,

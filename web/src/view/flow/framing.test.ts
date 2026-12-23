@@ -1,5 +1,3 @@
-/** Framing Flow's 3D scenes: the camera fitting a scene's bounds, clear of its cards. */
-
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import {
@@ -47,10 +45,8 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** 10:00 on the day the tasks run. */
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 
-/** A landed task `id` that ran from `start` to `end` minutes after `T0`, spending `tokens`. */
 function makeLanded(id: string, start: number, end: number, tokens: number): TaskState {
   return {
     id,
@@ -63,7 +59,6 @@ function makeLanded(id: string, start: number, end: number, tokens: number): Tas
   };
 }
 
-/** A box `width` along time, `height` up and `depth` towards the viewer, centred on the origin. */
 function makeBox(width: number, height: number, depth: number): Bounds3 {
   return {
     min: [-width / 2, -height / 2, -depth / 2],
@@ -71,7 +66,6 @@ function makeBox(width: number, height: number, depth: number): Bounds3 {
   };
 }
 
-/** A view of `aspect`, viewing the skyline's way, 8% clear each side, with `cards` over it. */
 function makeView(aspect: number, cards: readonly CardArea[] = []): FrameView {
   return {
     aspect,
@@ -82,17 +76,14 @@ function makeView(aspect: number, cards: readonly CardArea[] = []): FrameView {
   };
 }
 
-/** A vector's length. */
 function measureLength(vector: readonly number[]): number {
   return Math.hypot(...vector);
 }
 
-/** `first` less `second`. */
 function computeDifference(first: Point3, second: Point3): Point3 {
   return [first[0] - second[0], first[1] - second[1], first[2] - second[2]];
 }
 
-/** The cross product of `first` and `second`. */
 function computeCross(first: Point3, second: Point3): Point3 {
   return [
     first[1] * second[2] - first[2] * second[1],
@@ -101,28 +92,21 @@ function computeCross(first: Point3, second: Point3): Point3 {
   ];
 }
 
-/** `vector` at unit length. */
 function normalise(vector: Point3): Point3 {
   const length = measureLength(vector);
   return [vector[0] / length, vector[1] / length, vector[2] / length];
 }
 
-/** The dot product of `first` and `second`. */
 function computeDot(first: Point3, second: Point3): number {
   return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
 }
 
-/** The camera's axes as `framing` places it: towards it from the target, `back`, its `right` and its `up`. */
 function findCameraAxes(framing: Framing) {
   const forward = normalise(computeDifference(framing.target, framing.position));
   const right = normalise(computeCross(forward, [0, 1, 0]));
   return { back: computeDifference([0, 0, 0], forward), right, up: computeCross(right, forward) };
 }
 
-/**
- * Where each of `points` lands on the view `framing` gives, from -1 to 1 across and up, under
- * `view`, as a camera looking at the target with the scene's up would see it.
- */
 function mapPoints(
   points: readonly Point3[],
   framing: Framing,
@@ -141,12 +125,10 @@ function mapPoints(
   });
 }
 
-/** Where each corner of `bounds` lands on the view `framing` gives, as `mapPoints` says. */
 function mapCorners(bounds: Bounds3, framing: Framing, view: FrameView): readonly Point3[] {
   return mapPoints(listCorners(bounds), framing, view);
 }
 
-/** The furthest any corner of `bounds` lands from the view's middle, across, `x`, and up, `y`. */
 function measureSpan(bounds: Bounds3, framing: Framing, view: FrameView) {
   const points = mapCorners(bounds, framing, view);
   return {
@@ -155,12 +137,10 @@ function measureSpan(bounds: Bounds3, framing: Framing, view: FrameView) {
   };
 }
 
-/** How far a view of `framing` stands from its target. */
 function measureDistance(framing: Framing): number {
   return measureLength(computeDifference(framing.position, framing.target));
 }
 
-/** The furthest from the middle, from -1 to 1, a corner may land inside the margin. */
 const INSIDE = 1 - 2 * FRAME_MARGIN;
 
 test.each<[string, number, number]>([
@@ -335,7 +315,6 @@ test("a card covering part of the band keeps clear only as much as the scene nee
   expect(covered).toEqual([]);
 });
 
-/** The corners of 625 blocks, 25 rows to a step along time, of heights varying by row and step. */
 function makeCity(): readonly Point3[] {
   return Array.from({ length: 625 }, (_, at) => {
     const [step, row] = [Math.floor(at / 25), at % 25];
@@ -347,7 +326,6 @@ function makeCity(): readonly Point3[] {
   }).flat();
 }
 
-/** Whether `first` and `second` stand and look at the same points, to well under a pixel. */
 function checkSameFraming(first: Framing, second: Framing): void {
   for (const at of [0, 1, 2] as const) {
     expect(first.position[at]).toBeCloseTo(second.position[at], 9);
@@ -383,11 +361,6 @@ test("a city's binding points reach as far as the whole city along every slant o
   }
 });
 
-/**
- * A wide low slab with a tall post at its left end, and points inside their hull, between each two
- * of their corners pulled a little towards the middle: the inner points bind no fit, and the ones
- * between the post's top and the slab's far end fill the corner the hull cuts across.
- */
 function makeSlabAndPost(): readonly Point3[] {
   const corners = [
     ...listCorners({ min: [-6, 0, -1], max: [6, 1, 1] }),
@@ -405,7 +378,6 @@ function makeSlabAndPost(): readonly Point3[] {
   return [...corners, ...inner];
 }
 
-/** The point `share` of the way from `from` to `to`. */
 function findBetween(from: Point3, to: Point3, share: number): Point3 {
   return [
     from[0] + (to[0] - from[0]) * share,
@@ -531,7 +503,6 @@ test("bounds of a single point change much once they move at all", () => {
   expect(isMuchChanged(point, { min: [1, 1, 1], max: [2, 1, 1] })).toBe(true);
 });
 
-/** What a `tab` scene in `window` within `bounds`, its now plane at `now`, shows the camera. */
 function frame(
   tab: Tab3d,
   bounds: Bounds3,

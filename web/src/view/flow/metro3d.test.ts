@@ -1,5 +1,3 @@
-/** Metro's tunnel: where each line's work and review run, its marker, label, ticks and order. */
-
 import type { TaskState } from "../../protocol";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, selectFlowTasks } from "./filters";
@@ -30,29 +28,23 @@ import { LANDED_SPOKE } from "./orbital";
 import type { Point3 } from "./space3d";
 import { type FlowWindow, LIVE_WINDOW, METRO_AXIS_STEP } from "./window";
 
-/** Where a line's last stop up to now sits: `NOW_SLIVER` short of it. */
 const UP_TO_NOW = TUNNEL_LENGTH - NOW_SLIVER;
 
-/** The time the tunnel is laid out at, and a minute, in milliseconds. */
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const MINUTE = 60_000;
 
-/** The time `minutes` before `NOW`. */
 function findTimeAgo(minutes: number): number {
   return NOW - minutes * MINUTE;
 }
 
-/** Where along the trunk the time `minutes` before `NOW` lands on Live's axis. */
 function placeAgo(minutes: number): number {
   return ((LIVE_WINDOW - minutes * MINUTE) / LIVE_WINDOW) * TUNNEL_LENGTH;
 }
 
-/** The column of `station`. */
 function findColumn(station: MetroStation): number {
   return METRO_STATIONS.findIndex((each) => each.station === station);
 }
 
-/** The line `id` at `row`, standing at `station` as `reach` says, untimed, with `extra` fields. */
 function makeLine(
   id: string,
   row: number,
@@ -81,7 +73,6 @@ function makeLine(
   };
 }
 
-/** The map of `lines`, in order, in `window` at `NOW`. */
 function makeWindowMetro(window: FlowWindow, ...lines: MetroLine[]): Metro {
   return {
     columns: METRO_STATIONS.length,
@@ -96,34 +87,28 @@ function makeWindowMetro(window: FlowWindow, ...lines: MetroLine[]): Metro {
   };
 }
 
-/** The map of `lines`, in order, in Live at `NOW`. */
 function makeMetro(...lines: MetroLine[]): Metro {
   return makeWindowMetro("live", ...lines);
 }
 
-/** The path of `kind` of the line `id` in `tunnel`. */
 function findPath(tunnel: Metro3d, id: string, kind: Metro3dPathKind): Metro3dPath | undefined {
   return tunnel.paths.find((path) => path.id === id && path.kind === kind);
 }
 
-/** The points of the path of `kind` of the line `id` in `tunnel`. */
 function listPoints(tunnel: Metro3d, id: string, kind: Metro3dPathKind): readonly Point3[] {
   return findPath(tunnel, id, kind)?.points ?? [];
 }
 
-/** How far `point` is from the trunk. */
 function measureRadius(point: Point3): number {
   return Math.hypot(point[1], point[2]);
 }
 
-/** Whether `point` is on the trunk. */
 function isOnTrunk(point: Point3): boolean {
   return measureRadius(point) < 1e-9;
 }
 
 const REVIEWED = { lenses: { text: "F B", column: 4 } };
 
-/** A line landed `minutes` before `NOW`, having started 20 minutes before it. */
 const LANDED = { started: findTimeAgo(20), ended: findTimeAgo(5) };
 
 test.each<[string, MetroLine, boolean]>([
@@ -361,10 +346,6 @@ test("work paths sit on the inner ring's radius, review activity on the outer", 
   expect(findPath(tunnel, "7", "review")?.token).toBe("--role-4");
 });
 
-/**
- * How far `point` lies across the trunk as the camera first sees the tunnel: projected with the
- * metro view's axes onto the normal of the trunk's direction on the view, up positive.
- */
 function measureAcross(point: Point3): number {
   const { right, up } = findAxes(VIEW_ANGLES.metro);
   const onView = (axis: Vector) => axis[0] * point[0] + axis[1] * point[1] + axis[2] * point[2];
@@ -372,18 +353,15 @@ function measureAcross(point: Point3): number {
   return (right[0] * onView(up) - up[0] * onView(right)) / along;
 }
 
-/** `count` lines at Code, a row each. */
 function makeLines(count: number): MetroLine[] {
   return Array.from({ length: count }, (_, row) => makeLine(`${row + 1}`, row, "code", "here"));
 }
 
-/** The offsets across the trunk of `count` lanes' work, in the order Metro lists them. */
 function measureLaneOffsets(count: number): number[] {
   const tunnel = layoutMetro3d(makeMetro(...makeLines(count)));
   return tunnel.items.map((id) => measureAcross(listPoints(tunnel, id, "work")[1] as Point3));
 }
 
-/** The gaps between neighbouring `offsets`, from the top down. */
 function measureGaps(offsets: readonly number[]): number[] {
   const sorted = [...offsets].sort((first, second) => second - first);
   return sorted.slice(1).map((offset, at) => (sorted[at] as number) - offset);
@@ -466,7 +444,6 @@ test("a fix of a fix starts on its own fixed line's Checks", () => {
   expect(listPoints(tunnel, "14", "fix")).toContainEqual(listPoints(tunnel, "15", "fix")[0]);
 });
 
-/** In Session over 4 hours, 7 landed an hour before now, reviewed, and its fix from Merge pass. */
 function layOutFixAfterLanding(
   started: number,
   ended: number,
@@ -505,7 +482,6 @@ test("a fix started well after its fixed line's Merge pass keeps its real-time s
   expect(branched.dots).toEqual(unbranched.dots);
 });
 
-/** The x of every point of the path of `kind` of the line `id` in `tunnel`, and of its stations. */
 function listXs(
   tunnel: Metro3d,
   id: string,
@@ -517,7 +493,6 @@ function listXs(
   };
 }
 
-/** Whether `xs` never decrease, and `dots` strictly increase, all up to now. */
 function isHeldToNow(xs: readonly number[], dots: readonly number[]): boolean {
   return (
     xs.slice(1).every((x, at) => x >= (xs[at] as number)) &&
@@ -706,7 +681,6 @@ test("the item order equals Metro's", () => {
   expect(layoutMetro3d(built).items).toEqual(built.items);
 });
 
-/** What `tunnel` lays out for every line but `id`: their paths, stations, markers and labels. */
 function listOthers(tunnel: Metro3d, id: string): readonly unknown[] {
   return [tunnel.paths, tunnel.stations, tunnel.markers, tunnel.labels].map((parts) =>
     parts.filter((part) => part.id !== id),
@@ -736,7 +710,6 @@ test("within one axis step, a line changing leaves every other line laid out as 
   expect(findPath(second, "8", "work")).not.toEqual(findPath(first, "8", "work"));
 });
 
-/** The task `id`, landed, having run from `start` to `end` minutes before `NOW`. */
 function makeLandedAgo(id: string, start: number, end: number): TaskState {
   return {
     id,
@@ -747,7 +720,6 @@ function makeLandedAgo(id: string, start: number, end: number): TaskState {
   };
 }
 
-/** Metro's tunnel of `tasks` in Live at `NOW`, nothing held. */
 function layOutLive(tasks: TaskState[]): Metro3d {
   return layoutMetro3d(
     buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", NOW),

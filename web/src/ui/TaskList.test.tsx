@@ -1,5 +1,3 @@
-/** The task list card's body: the `New task` row as the tab's description says. */
-
 import { render, screen } from "@testing-library/react";
 import type { TaskTab } from "../view/taskTabs";
 import { TaskList, type TaskListActions } from "./TaskList";
@@ -15,7 +13,6 @@ const ACTIONS: TaskListActions = {
   onWhy: () => undefined,
 };
 
-/** The task list on `tab`, in a panel body, its rows ungrouped, with no rows. */
 function renderList(tab: TaskTab) {
   return render(
     <div className="panel-body">

@@ -1,5 +1,3 @@
-/** The modal's choices, by keyboard and mouse. */
-
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Modal } from "./Modal";
 

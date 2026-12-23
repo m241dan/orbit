@@ -3,13 +3,7 @@ import { type Menu, SETTINGS_HINT } from "../view/settings";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
 /**
- * A settings picker, a menu anchored above its chip in the composer, titled and listing as `menu`
- * says, each option with the id it resolves to muted beside it, the option `highlighted` and the
- * one in force marked. Its highlighted option takes focus as it opens, so its keys work even when
- * it opens while typing, and focus follows the highlight. A click on an option picks it, calling `onPick` with its
- * index, and focus moving to one calls `onHighlight`. A click outside it, or focus moving outside it,
- * calls `onClose`, so its keys are the only ones bound while it's open. The keys are the app's
- * bindings.
+ * A click or focus outside it calls `onClose`, so its keys are the only ones bound while it's open.
  */
 export function SettingsPicker({
   menu,
@@ -62,7 +56,6 @@ export function SettingsPicker({
   );
 }
 
-/** The ref for a menu, whose `onClose` a pointer pressed anywhere outside it calls. */
 function useClosingOnClickOutside(onClose: () => void) {
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,10 +70,7 @@ function useClosingOnClickOutside(onClose: () => void) {
   return pane;
 }
 
-/**
- * Call `onClose` when the focus `event` moves out of the menu to somewhere else on the page; focus
- * leaving the page keeps the menu open.
- */
+/** Focus leaving the page keeps the menu open. */
 function closeOnFocusLeaving(event: FocusEvent<HTMLDivElement>, onClose: () => void): void {
   const next = event.relatedTarget;
   if (next !== null && !event.currentTarget.contains(next)) {

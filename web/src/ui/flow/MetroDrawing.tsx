@@ -14,53 +14,36 @@ import { wordFlowItem } from "../../view/flow/words";
 import { cutText } from "../../view/wording";
 import { useAreaSize } from "./areaSize";
 
-/** The margins around the stations' columns, room for the heads above and the chips below. */
 const LEFT = 64;
 const RIGHT = 64;
 const TOP = 72;
 const BOTTOM = 64;
 
-/** How many columns a line's label may span. */
 const LABEL_COLUMNS = 3;
 
-/** How far under a row's node its notes sit, and how far apart their tiers are. */
 const NOTE_DROP = 26;
 const TIER_GAP = 14;
 
-/** How far a note's glyphs reach below its baseline, and the clear space kept under them. */
 const NOTE_DESCENT = 4;
 const NOTE_CLEARANCE = 8;
 
-/** The radius of the `here` ring, the largest of a row's nodes. */
 const RING_RADIUS = 12;
 
-/** How far below a row's centre its lowest note, a reason on the lower tier, reaches. */
 const NOTES_BOTTOM = NOTE_DROP + TIER_GAP + NOTE_DESCENT;
 
-/**
- * How far left of its first node a fix line's label and branch label end, the label above the
- * line and the branch label below it, and the room kept left of them.
- */
 const FIX_LABEL_GAP = 24;
 const FIX_LABEL_RISE = 2;
 const FIX_NOTE_DROP = 12;
 const FIX_LABEL_MARGIN = 8;
 
-/** How far right of Merge pass the stub's track starts, and how far left of it its label ends. */
 const STUB_INSET = 40;
 const STUB_LABEL_GAP = 10;
 
-/** How far right of its column the merge note starts, clear of the branches left of it. */
 const MERGE_NOTE_INSET = 10;
 
-/**
- * The gap between lines: as wide as fits, within these bounds; at the least, room for a reason on
- * the lower tier of notes above the next row's largest node.
- */
 const MIN_ROW_GAP = NOTE_DROP + TIER_GAP + NOTE_DESCENT + NOTE_CLEARANCE + RING_RADIUS;
 const MAX_ROW_GAP = 84;
 
-/** How the abstract units of a map land on the drawing: each column's `x`, each row's `y`. */
 interface Scale {
   readonly x: (column: number) => number;
   readonly y: (row: number) => number;
@@ -69,10 +52,6 @@ interface Scale {
   readonly height: number;
 }
 
-/**
- * How `metro`'s columns and rows scale to `size`, a row for each line and one for its history's stub,
- * if it has one, growing taller when they need it.
- */
 function layMetro(metro: Metro, size: AreaSize): Scale {
   const rows = metro.rows + (metro.history === null ? 0 : 1);
   const step = (size.width - LEFT - RIGHT) / Math.max(1, metro.columns - 1);
@@ -87,7 +66,6 @@ function layMetro(metro: Metro, size: AreaSize): Scale {
   };
 }
 
-/** The colour of `line`: the error's when it failed, the warning's when held, else its hue. */
 function pickLineColour(line: MetroLine): string {
   if (line.reach === "failed") {
     return "var(--error)";
@@ -95,13 +73,6 @@ function pickLineColour(line: MetroLine): string {
   return line.reach === "held" ? "var(--warn)" : `var(--role-${line.hue})`;
 }
 
-/**
- * The Metro tab's drawing of `metro`, an SVG scaled to its area's size and redrawn on resize: the
- * station heads, a line per task, each as strong as its fade, Live's stub of its history, the work
- * that landed earlier, at the foot, if any, the item `chosen` emphasised, the capacity chips, and over
- * them the note on the earlier tasks left out, if any; a click on a line or its nodes, or on the
- * stub, told to `onTask`.
- */
 export function MetroDrawing({
   metro,
   chosen,
@@ -145,7 +116,6 @@ export function MetroDrawing({
   );
 }
 
-/** Each station's head and the dotted guide down its column. */
 function StationHeads({ scale }: { readonly scale: Scale }) {
   return (
     <g className="metro-heads">
@@ -167,10 +137,6 @@ function StationHeads({ scale }: { readonly scale: Scale }) {
   );
 }
 
-/**
- * The dashed branch from the line a fix `line` came from, down its lane left of the source column
- * and across above the fix row into its Code node, if it has one.
- */
 function LineBranch({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   if (line.branch === null) {
     return null;
@@ -179,10 +145,6 @@ function LineBranch({ line, scale }: { readonly line: MetroLine; readonly scale:
   return <path className="metro-branch" d={routeBranch(line.branch, line.row, frame).path} />;
 }
 
-/**
- * Where `line`'s label goes: a fix's ends left of its first node, at Code, above its branch label;
- * any other's starts over Draft's node; cut to `chars` characters.
- */
 function placeLabel(line: MetroLine, scale: Scale) {
   const y = scale.y(line.row);
   if (isDraftStart(line)) {
@@ -194,11 +156,6 @@ function placeLabel(line: MetroLine, scale: Scale) {
   return { x, y: y - FIX_LABEL_RISE, anchor: "end" as const, chars };
 }
 
-/**
- * The line of `line`: solid to its station and dotted beyond, its nodes, the node it reached drawn
- * by how it got there, its label cut to its space with the whole in its tooltip, the notes under
- * its stations, `chosen` emphasised, all as strong as its fade; a click told to `onTask`.
- */
 function Line({
   line,
   scale,
@@ -250,10 +207,6 @@ function Line({
   );
 }
 
-/**
- * The nodes of `line` at each station from its start, passed ones in its `colour`, the one at
- * the column it reached by its reach: a queued fix's at Code, where its line starts.
- */
 function Nodes({
   line,
   scale,
@@ -284,15 +237,10 @@ function Nodes({
   );
 }
 
-/** The stroke of a node at `column`: a line's `colour` before the column it `reached`, else the border's. */
 function pickNodeColour(column: number, reached: number, colour: string): string {
   return column < reached ? colour : "var(--border-strong)";
 }
 
-/**
- * The node `line` reached, at `x`, `y`: done, here now, failed with `!`, held, or a draft's,
- * hollow in its `colour`.
- */
 function Reached({
   line,
   x,
@@ -339,12 +287,6 @@ function Reached({
   }
 }
 
-/**
- * The notes under `line`'s stations: why it failed, under the station it failed at, a tier lower
- * when another note shares its column; the lens letters under Lenses; the findings and fixes
- * starting just right of Merge pass, clear of the branches left of it; and its branch's label,
- * ending left of its first node under its own label.
- */
 function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   const y = scale.y(line.row) + NOTE_DROP;
   const notes = [
@@ -372,7 +314,6 @@ function Notes({ line, scale }: { readonly line: MetroLine; readonly scale: Scal
   );
 }
 
-/** The findings and fixes `note` at `y`, starting just right of Merge pass; none for none. */
 function MergeNote({
   note,
   scale,
@@ -392,7 +333,6 @@ function MergeNote({
   );
 }
 
-/** The label of `line`'s branch, ending left of its first node under its own label, if it has one. */
 function BranchLabel({ line, scale }: { readonly line: MetroLine; readonly scale: Scale }) {
   if (line.branch === null) {
     return null;
@@ -409,11 +349,6 @@ function BranchLabel({ line, scale }: { readonly line: MetroLine; readonly scale
   );
 }
 
-/**
- * The stub of `metro`'s history, the work that landed before Live's window, at the foot below its lines, if it
- * has one: its label, `3 landed earlier`, ending before a short track into Done, `chosen`
- * emphasised; a click told to `onTask` as Orbital's landed spoke's, opening the Landed card.
- */
 function Stub({
   metro,
   scale,
@@ -450,7 +385,6 @@ function Stub({
   );
 }
 
-/** A capacity `chip`, centred under its station's column near the foot of the map. */
 function Chip({ chip, scale }: { readonly chip: MetroNote; readonly scale: Scale }) {
   const x = scale.x(chip.column);
   const y = scale.height - 36;

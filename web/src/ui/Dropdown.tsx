@@ -2,10 +2,6 @@ import { type ReactNode, useId, useState } from "react";
 import { wordKeyedTitle } from "../view/keys";
 import { Kbd } from "./Kbd";
 
-/**
- * An item of a dropdown: its `id`, what it says, its key, if any, shown as a badge and in its
- * title, whether it's disabled, and what it does.
- */
 export interface DropdownItem {
   readonly id: string;
   readonly label: string;
@@ -15,7 +11,6 @@ export interface DropdownItem {
   readonly act: () => void;
 }
 
-/** What the button opening a dropdown says and is called, and its classes. */
 export interface DropdownButton {
   readonly content: ReactNode;
   readonly className: string;
@@ -23,10 +18,7 @@ export interface DropdownButton {
   readonly label?: string;
 }
 
-/**
- * A `button` opening a menu labelled `name` of `items` while `enabled`, closing it once it
- * stops; choosing an item closes the menu and does it.
- */
+/** The menu closes once `enabled` stops. */
 export function Dropdown({
   name,
   button,

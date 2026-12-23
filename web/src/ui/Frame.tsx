@@ -3,13 +3,8 @@ import type { NavMode } from "../state/navRail";
 import { BRAND_NAME, MENU_LABEL } from "../view/topBar";
 import { Icon } from "./Icon";
 
-/** The id of the nav, which the menu button opens as a drawer on a narrow window. */
 export const NAV_ID = "nav";
 
-/**
- * Whether the window is narrow, the nav a drawer, and whether that drawer is open, and what
- * toggles and closes it.
- */
 export interface NavDrawer {
   readonly narrow: boolean;
   readonly open: boolean;
@@ -17,13 +12,6 @@ export interface NavDrawer {
   readonly onClose: () => void;
 }
 
-/**
- * The page's three columns: `nav` on the left, `children` in the centre, under `top`, the top bar,
- * while there is one, which holds the menu button opening the nav as a drawer while `drawer` says
- * the window is narrow, else under that button alone, with `page` filling the centre over them
- * while there is one, and `panel` on the right, while there is one; a click beside the open drawer
- * closes it. The nav shows in `navMode`, a rail of icons, its column narrowed, while it's `rail`.
- */
 export function Frame({
   nav,
   navMode,
@@ -60,12 +48,10 @@ export function Frame({
   );
 }
 
-/** Whether the nav's `drawer` is open: while the window is narrow, the nav a drawer. */
 function isDrawerOpen(drawer: NavDrawer): boolean {
   return drawer.narrow && drawer.open;
 }
 
-/** The scrim beside the nav's `drawer`, while it's open, closing it on a click. */
 function Scrim({ drawer }: { readonly drawer: NavDrawer }) {
   if (!isDrawerOpen(drawer)) {
     return null;
@@ -77,7 +63,6 @@ function Scrim({ drawer }: { readonly drawer: NavDrawer }) {
   );
 }
 
-/** The menu button alone at the centre's top, while there's no top bar to hold it. */
 function CentreTop({ drawer }: { readonly drawer: NavDrawer }) {
   return (
     <div className="centre-top">
@@ -86,7 +71,6 @@ function CentreTop({ drawer }: { readonly drawer: NavDrawer }) {
   );
 }
 
-/** The menu button, toggling the nav's `drawer`. */
 export function MenuButton({ drawer }: { readonly drawer: NavDrawer }) {
   return (
     <button
@@ -102,7 +86,6 @@ export function MenuButton({ drawer }: { readonly drawer: NavDrawer }) {
   );
 }
 
-/** A page alone, without the columns: the brand over `children`, centred. */
 export function LonePage({ children }: { readonly children: ReactNode }) {
   return (
     <main className="lone">
@@ -114,7 +97,6 @@ export function LonePage({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** Orbit's logo and name. */
 export function Brand() {
   return (
     <h1 className="brand">

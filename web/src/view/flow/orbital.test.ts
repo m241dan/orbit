@@ -1,5 +1,3 @@
-/** The Orbital tab's view model: its spokes, the rings they reach, agents, arcs and the fold. */
-
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
@@ -48,12 +46,10 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** Task `id` at `status`, with `extra` fields. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
 }
 
-/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
 function review(
   id: string,
   reviewed: string,
@@ -69,12 +65,10 @@ function review(
   });
 }
 
-/** The Orbital drawing of `tasks` under `context`, filtering nothing. */
 function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {
   return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
-/** The spoke of `id` in the drawing of `tasks` under `context`. */
 function findSpoke(
   tasks: readonly TaskState[],
   id: string,
@@ -83,7 +77,6 @@ function findSpoke(
   return draw(tasks, context).spokes.find((spoke) => spoke.id === id) as OrbitalSpoke;
 }
 
-/** `count` tasks at `status`, numbered from `from`. */
 function listTasks(count: number, status: TaskStatus, from = 1): TaskState[] {
   return Array.from({ length: count }, (_, at) => task(String(from + at), status));
 }
@@ -293,13 +286,11 @@ test("over 15 tasks with none landed, nothing folds", () => {
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 
-/** `count` landed tasks from `from`, each ended `minutes` before `NOW`. */
 function listEnded(count: number, minutes: number, from = 1): TaskState[] {
   const ended_at = new Date(NOW - minutes * 60_000).toISOString();
   return listTasks(count, "completed", from).map((each) => ({ ...each, ended_at }));
 }
 
-/** The Orbital drawing of `tasks` in Live at `NOW`, filtering nothing. */
 function drawLive(tasks: readonly TaskState[]): Orbital {
   return buildOrbital(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", NOW);
 }
@@ -337,7 +328,6 @@ test("in Live, past the cap after history folds, recent landed tasks fold in too
   expect(orbital.folded).toHaveLength(12);
 });
 
-/** `item`, ended `minutes` before `NOW`. */
 function endAgo(item: TaskState, minutes: number): TaskState {
   return { ...item, ended_at: new Date(NOW - minutes * 60_000).toISOString() };
 }
@@ -384,17 +374,14 @@ test("in Live, a task held at Land long after it ended keeps its spoke", () => {
   expect(orbital.items).toEqual(["1"]);
 });
 
-/** The time `minutes` before `NOW`, as a task carries it. */
 function writeAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }
 
-/** Running task `id`, started `minutes` before `NOW`. */
 function startAgo(id: string, minutes: number): TaskState {
   return task(id, "running", { started_at: writeAgo(minutes) });
 }
 
-/** The angles of `orbital`'s spokes, by id. */
 function mapAngles(orbital: Orbital): ReadonlyMap<string, number> {
   return new Map(orbital.spokes.map((spoke) => [spoke.id, spoke.angle]));
 }
@@ -501,7 +488,6 @@ test("in Live, a spoke started near another older one pushes the older clockwise
   expect(angles.get("1")).toBe(LEAST_GAP);
 });
 
-/** Landed task `id`, started 20 and ended `minutes` before `NOW`. */
 function landAgo(id: string, minutes: number): TaskState {
   return task(id, "completed", { started_at: writeAgo(20), ended_at: writeAgo(minutes) });
 }
@@ -538,7 +524,6 @@ test("in Live, a recently failed spoke fades but keeps its length", () => {
   expect(spoke.radius).toBe(findSpoke([failed], "1").radius);
 });
 
-/** Landed task 1, ended 20 minutes before `NOW`, its merge pass having filed fix 2, running. */
 const FIX_FROM_RECENT: TaskState[] = [
   landAgo("1", 20),
   review("90", "1", "security-reviewer", "completed", {
@@ -553,7 +538,6 @@ const FIX_FROM_RECENT: TaskState[] = [
   startAgo("2", 5),
 ];
 
-/** The Orbital drawing of `tasks` in Live at `NOW` with the agents `agentTasks` running. */
 function drawLiveWith(
   tasks: readonly TaskState[],
   agentTasks: ReadonlyMap<string, string>,
@@ -783,12 +767,10 @@ test("the drawing's ring labels sit clear of a fix's arc, at 300° rather than 6
   expect(orbital.ringLabelAngle).toBeCloseTo(300);
 });
 
-/** `count` spokes evenly around, the first at the top. */
 function listSpokes(count: number): number[] {
   return Array.from({ length: count }, (_, at) => (at * 360) / count);
 }
 
-/** How many degrees `angle` is from `spoke`, either way round. */
 function measureApart(angle: number, spoke: number): number {
   return Math.abs(((angle - spoke + 540) % 360) - 180);
 }
@@ -899,7 +881,6 @@ test.each([
   expect(anchorLabel(angle)).toBe(align);
 });
 
-/** The screens' nine spokes, as the Flow scene draws them: their angles, labels and notes. */
 const SCREEN_SPOKES: LabelledSpoke[] = (
   [
     ["#7 Add a token bucket", null],
@@ -914,19 +895,16 @@ const SCREEN_SPOKES: LabelledSpoke[] = (
   ] as const
 ).map(([label, note], at) => ({ angle: at * 40, label, note }));
 
-/** The screens' sizes of the drawing area. */
 const SCREEN_SIZES: AreaSize[] = [
   { width: 816, height: 793 },
   { width: 1384, height: 844 },
   { width: 960, height: 540 },
 ];
 
-/** Whether `a` and `b` overlap, more than touching. */
 function isOverlapping(a: ViewBox, b: ViewBox): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** Whether `box` lies inside an area of `size`. */
 function isWithin(box: ViewBox, size: AreaSize): boolean {
   return box.left >= 0 && box.top >= 0 && box.right <= size.width && box.bottom <= size.height;
 }
@@ -955,7 +933,6 @@ test.each(SCREEN_SIZES)(
   },
 );
 
-/** Whether the drawing of `spokes` under `scale` fits an area of `size`, its labels clear of `legend`. */
 function isFittingAt(
   size: AreaSize,
   spokes: readonly LabelledSpoke[],
@@ -977,12 +954,10 @@ function isFittingAt(
   );
 }
 
-/** The positions from 0 to `most`, every `step`. */
 function listGrid(most: number, step: number): number[] {
   return Array.from({ length: Math.floor(most / step) + 1 }, (_, at) => at * step);
 }
 
-/** The centres on a 2px grid of an area of `size` that clear `spokes` at `unit`, labels clear of `legend`. */
 function sweepCentres(
   size: AreaSize,
   spokes: readonly LabelledSpoke[],
@@ -997,10 +972,8 @@ function sweepCentres(
   );
 }
 
-/** An area whose largest unit for `EDGE_BOUND_SPOKES` needs a centre off its middle. */
 const EDGE_BOUND_SIZE: AreaSize = { width: 760, height: 524 };
 
-/** Spokes whose largest unit needs the centre where a label's box meets the legend's edge. */
 const EDGE_BOUND_SPOKES: LabelledSpoke[] = [
   { angle: 20, label: "x".repeat(6), note: null },
   { angle: 200, label: "x".repeat(18), note: null },
@@ -1050,7 +1023,6 @@ test("at 1384×844 the outer ring is larger than a flat side margin left it", ()
   expect(OUTER_RADIUS * scale.unit).toBeGreaterThan(0.9 * (844 / 2 - 56));
 });
 
-/** Thirty open tasks' spokes, as many as fold none: long titles, every third a fix. */
 const CROWDED_SPOKES: LabelledSpoke[] = Array.from({ length: 30 }, (_, at) => ({
   angle: at * 12,
   label: `#${at + 1} ${"Guard the bucket against clock skew".slice(0, 10 + (at % 25))}`,
@@ -1068,13 +1040,10 @@ test.each(SCREEN_SIZES)(
   },
 );
 
-/** A top spoke whose label, "abcd", spans 14px either side of the drawing's centre. */
 const TOP_SPOKES: LabelledSpoke[] = [{ angle: 0, label: "abcd", note: null }];
 
-/** A 1000px square area, where a 100px unit's guides leave the centre room to move. */
 const SQUARE: AreaSize = { width: 1000, height: 1000 };
 
-/** A legend the full height of `SQUARE`, from `left` to `right`, shutting off its middle column. */
 function findColumn(left: number, right: number): ViewBox {
   return { left, top: 0, right, bottom: SQUARE.height };
 }

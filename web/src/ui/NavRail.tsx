@@ -10,13 +10,6 @@ import { BRAND_NAME } from "../view/topBar";
 import { Icon, type IconName } from "./Icon";
 import type { NavListActions } from "./NavLists";
 
-/**
- * The nav collapsed to its rail of icons, as the Flow mockups draw it: the logo, the badge of the
- * workspace open, Sessions, Batches and New session, as `lists` allows them, then, at its foot,
- * Reports, enabled while `reportsEnabled`, Theme, saying the `theme` chosen, and the connection
- * `pill`'s dot; each icon titled with its whole label and doing what the full nav's item does
- * through `listActions`, `onReports` and `onTheme`.
- */
 export function NavRail({
   pill,
   theme,
@@ -93,7 +86,6 @@ export function NavRail({
   );
 }
 
-/** A ghost icon button of the rail showing `icon`, labelled `label`, titled `title` or else `label`. */
 function RailButton({
   icon,
   label,

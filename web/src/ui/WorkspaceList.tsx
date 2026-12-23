@@ -1,7 +1,6 @@
 import type { Workspace } from "../state/app";
 import { NO_WORKSPACES_NOTE, READ_ONLY_NOTE, WORKSPACES_TITLE } from "../view/workspaces";
 
-/** The workspaces the control plane serves, each with its path and whether it's read-only. */
 export function WorkspaceList({ workspaces }: { readonly workspaces: readonly Workspace[] }) {
   if (workspaces.length === 0) {
     return <p className="status-text">{NO_WORKSPACES_NOTE}</p>;

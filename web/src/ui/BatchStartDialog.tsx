@@ -11,20 +11,13 @@ import {
 } from "../view/batchStart";
 import { takeChosenFiles } from "./chosenFiles";
 
-/** What the dialog's chooser and buttons do: choosing files, starting the batch and going back. */
 export interface BatchStartActions {
   readonly onChoose: (files: readonly PickedFile[]) => void;
   readonly onStart: () => void;
   readonly onBack: () => void;
 }
 
-/**
- * The dialog starting a batch from files, over the workspace picker: a file chooser taking the
- * batch file and its repository list together, which opens as the dialog does, what the files
- * `chosen` give, the server's `note` refusing the batch, the hint, and buttons starting the batch,
- * enabled once it's ready, and going back. Files dropped on it are chosen too. It takes the focus
- * as it opens, so its keys, bound on the page, work.
- */
+/** Takes the focus as it opens, so its keys, bound on the page, work. */
 export function BatchStartDialog({
   chosen,
   note,

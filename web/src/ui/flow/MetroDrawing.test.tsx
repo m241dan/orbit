@@ -1,5 +1,3 @@
-/** Metro's drawing: labels cut to their space, each reach's node, branches, chips and resizing. */
-
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
@@ -20,18 +18,15 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** The map of `tasks` with nothing held but the work `waiting` to merge. */
 function map(tasks: readonly TaskState[], waiting: readonly string[] = []): Metro {
   const context = { ...NOTHING_HELD, waitingToMerge: waiting };
   return buildMetro(selectFlowTasks(tasks, "all", context), context);
 }
 
-/** Metro's drawing of `metro`, task `chosen` marked, clicks told to `onTask`. */
 function draw(metro: Metro, chosen: string | null = null, onTask = (_id: string) => undefined) {
   return render(<MetroDrawing metro={metro} chosen={chosen} onTask={onTask} />).container;
 }
 
-/** The line of task `id` in `container`. */
 function findLine(container: HTMLElement, id: string): Element {
   return container.querySelector(`.metro-line[data-task="${id}"]`) as Element;
 }
@@ -155,7 +150,6 @@ test("the chosen line is emphasised, and a click on a line selects its task", ()
   expect(chosen).toEqual(["3"]);
 });
 
-/** A stand-in `ResizeObserver` that keeps its callback, to call as the area is resized. */
 class FakeResizeObserver {
   static last: FakeResizeObserver | null = null;
   readonly callback: ResizeObserverCallback;
@@ -174,7 +168,6 @@ class FakeResizeObserver {
     this.observed = false;
   }
 
-  /** Report the area resized to `width` by `height`, or no entry at all. */
   resize(rect: { width: number; height: number } | null): void {
     const entries = rect === null ? [] : [{ contentRect: rect }];
     act(() => this.callback(entries as unknown as ResizeObserverEntry[], this as never));
@@ -214,13 +207,11 @@ test("many lines grow the map taller than its area", () => {
   expect(Number(container.querySelector("svg")?.getAttribute("height"))).toBeGreaterThan(540);
 });
 
-/** The x of `station`'s column in `container`, where its head is centred. */
 function findStationX(container: HTMLElement, station: MetroStation): string {
   const column = METRO_STATIONS.findIndex((each) => each.station === station);
   return container.querySelectorAll(".metro-head")[column]?.getAttribute("x") ?? "";
 }
 
-/** The stroke of `line`'s node at `x`, a station's column it hasn't reached. */
 function findNodeStroke(line: Element, x: string): string {
   return (line.querySelector(`.metro-node[cx="${x}"]`) as SVGElement).style.stroke;
 }
@@ -335,7 +326,6 @@ test("the checks chip sits under Checks and the lens letters under Lenses", () =
   expect(letters.getAttribute("x")).toBe(findStationX(container, "lenses"));
 });
 
-/** The `x` and `y` of the note reading `text` on the line of `id`. */
 function findNoteAt(container: HTMLElement, id: string, text: string): string {
   const note = [...findLine(container, id).querySelectorAll(".metro-note")].find(
     (each) => each.textContent === text,
@@ -472,15 +462,12 @@ test("within the map's limit there's no note on tasks left out", () => {
   ).toBeNull();
 });
 
-/** A fixed now for Live: noon on 10 December 2026. */
 const NOW = Date.UTC(2026, 11, 10, 12);
 
-/** The time `minutes` before `NOW`, as a task carries it. */
 function writeAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }
 
-/** Live's map at `NOW` of a task landed 50 minutes ago, one 10 minutes ago and one running. */
 const LIVE = buildMetro(
   selectFlowTasks(
     [
@@ -496,7 +483,6 @@ const LIVE = buildMetro(
   NOW,
 );
 
-/** The stub row in `container`. */
 function findStub(container: HTMLElement): Element | null {
   return container.querySelector(`.metro-stub[data-task="${LANDED_SPOKE}"]`);
 }

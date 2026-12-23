@@ -3,10 +3,8 @@ import type { ApprovalDecision, HeldChoice } from "../view/approvals";
 import { Kbd } from "./Kbd";
 
 /**
- * The modal asking about a consultation or an agent's call held for approval, titled `title`,
- * asking `question`, with a button for each of its `choices`, by its key and label, the first
- * the primary one, whose decision `onDecide` hears. It takes the focus, so its keys, bound on the page, work while
- * something was being typed; no button is focused, so a stray `enter` decides nothing.
+ * Takes the focus, so its keys, bound on the page, work while something was being typed; no button
+ * is focused, so a stray `enter` decides nothing.
  */
 export function ApprovalModal({
   title,

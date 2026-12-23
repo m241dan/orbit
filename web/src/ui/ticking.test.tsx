@@ -1,15 +1,11 @@
-/** The hooks that draw again as the clock moves on. */
-
 import { act, render } from "@testing-library/react";
 import { FakeClock } from "../testing/fakes";
 import { useClockedDrawing, useTicking } from "./ticking";
 
-/** Shows the ticks `useTicking` counts on `clock` every 1000 ms while `running`. */
 function Ticks({ clock, running }: { readonly clock: FakeClock; readonly running: boolean }) {
   return <output>{useTicking(clock, running, 1000)}</output>;
 }
 
-/** Shows what `draw` makes of `clock`'s time, moving every 1000 ms while it's under `until`. */
 function Drawing({
   clock,
   draw,

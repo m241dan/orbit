@@ -1,5 +1,3 @@
-/** Flow's shared words: the note on the earlier tasks a drawing leaves out. */
-
 import { wordLandedEarlier, wordLeftOut } from "./words";
 
 test("no earlier tasks left out make no note", () => {

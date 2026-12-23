@@ -1,11 +1,8 @@
-/** The inspector's scroller, which moves its body a line at a time, and how it draws its text. */
-
 import { render } from "@testing-library/react";
 import type { PaneScroller } from "../control/scroller";
 import type { Row } from "../view/detail";
 import { Inspector } from "./Inspector";
 
-/** The inspector rendered with `rows`, and every scroller it hands back, in order. */
 function rendered(rows: readonly Row[] = []): {
   pane: ReturnType<typeof render>;
   scrollers: (PaneScroller | null)[];
@@ -32,7 +29,6 @@ function rendered(rows: readonly Row[] = []): {
   return { pane, scrollers };
 }
 
-/** The inspector's body and the scroller it hands back. */
 function shown(): { body: HTMLElement; scroller: PaneScroller } {
   const { pane, scrollers } = rendered();
   const scroller = scrollers.at(-1);

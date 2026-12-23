@@ -1,5 +1,3 @@
-/** Flow's window: each task's age against it, how recent work fades, and the history it leaves. */
-
 import type { TaskState } from "../../protocol";
 import type { FlowPlace } from "./stages";
 import {
@@ -23,7 +21,6 @@ const MINUTE = 60_000;
 
 const DONE: FlowPlace = { station: "done", reach: "passed" };
 
-/** A completed task `id` ended `ago` milliseconds before `NOW`, or not ended for none. */
 function ended(ago: number | null, id = "7"): TaskState {
   return {
     id,
@@ -126,7 +123,6 @@ test("a time reads as milliseconds since the epoch, and no time as none", () => 
   expect(readTime("")).toBeNull();
 });
 
-/** The ids of `aged`'s tasks, in order. */
 function listIds(aged: readonly { task: TaskState }[]): string[] {
   return aged.map(({ task }) => task.id);
 }
@@ -154,7 +150,6 @@ test("Live keeps failed old tasks and recent ones in the rest, in order", () => 
   expect(listIds(splitLive(MIXED, "live", NOW).rest)).toEqual(["2", "3", "5"]);
 });
 
-/** A fader drawing everything at a quarter. */
 const fadeToQuarter = () => 0.25;
 
 test("the window's fade is full outside Live", () => {

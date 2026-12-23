@@ -1,12 +1,10 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 
-/** The source of the flow module `name`. */
 function readSource(name: string): string {
   return readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
 }
 
-/** The module specifiers `text` imports or re-exports from, side-effect imports included. */
 function findImports(text: string): string[] {
   return [...text.matchAll(/^\s*(?:import|export)\b[^;'"]*?(?:\bfrom\s*)?["']([^"']+)["']/gm)].map(
     (match) => match[1] ?? "",
@@ -36,7 +34,6 @@ test("labels.ts imports no other module of the project, staying a leaf", () => {
   expect(relative).toEqual([]);
 });
 
-/** The names `text` exports by declaration. */
 function findExports(text: string): string[] {
   return [
     ...text.matchAll(

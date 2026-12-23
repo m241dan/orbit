@@ -1,5 +1,3 @@
-/** Orbital's orrery in Three.js: what it picks, what pulses, its labels' tones and its colours. */
-
 import {
   BoxGeometry,
   Color,
@@ -19,7 +17,6 @@ import type { Point3 } from "../../../view/flow/space3d";
 import { drawOrbitalScene } from "./orbitalScene";
 import type { Palette, SceneContent, ScenePart } from "./stage";
 
-/** Each token's own colour; any other grey. */
 const COLOURS: Readonly<Record<string, string>> = {
   "--accent": "#111111",
   "--warn": "#222222",
@@ -32,7 +29,6 @@ const COLOURS: Readonly<Record<string, string>> = {
 
 const PALETTE: Palette = (token) => new Color(COLOURS[token] ?? "#888888");
 
-/** The spoke `id` at `angle`, its task in `state`, coloured by `token`, as strong as `fade`. */
 function makeSpoke(
   id: string,
   angle: number,
@@ -52,7 +48,6 @@ function makeSpoke(
   };
 }
 
-/** The label of the spoke `id`, in `tone`. */
 function makeLabel(id: string, tone: Orbital3dLabel["tone"]): Orbital3dLabel {
   return {
     id,
@@ -120,26 +115,22 @@ const ORRERY: Orbital3d = {
 
 const CONTENT = drawOrbitalScene(ORRERY, PALETTE);
 
-/** The first part of `content`, drawn. */
 function drawFirstPart(content: SceneContent): ScenePart {
   return content.parts[0]?.draw() as ScenePart;
 }
 
 const PART = drawFirstPart(CONTENT);
 
-/** The hex colour of `object`'s material. */
 function readColour(object: Object3D | undefined): string {
   return `#${((object as Mesh).material as MeshStandardMaterial).color.getHexString()}`;
 }
 
-/** The meshes under the scene's root whose geometry is of `kind`. */
 function listMeshes(kind: typeof BoxGeometry | typeof TubeGeometry): Mesh[] {
   return PART.root.children.filter(
     (each): each is Mesh => each instanceof Mesh && each.geometry instanceof kind,
   );
 }
 
-/** The tube of the spoke `id`. */
 function findSpoke(id: string): Mesh {
   return PART.picks.find(
     (each) => each.userData.item === id && (each as Mesh).geometry instanceof TubeGeometry,
@@ -224,7 +215,6 @@ test("the agents' dots share one material and one geometry", () => {
   expect(first?.geometry).toBe(second?.geometry);
 });
 
-/** The scene of `orrery`, drawn in `palette`. */
 function drawPart(orrery: Orbital3d, palette: Palette): ScenePart {
   return drawFirstPart(drawOrbitalScene(orrery, palette));
 }
@@ -253,7 +243,6 @@ test("faded spokes are see-through as their fade, sharing a material per token a
   expect((full.material as MeshStandardMaterial).opacity).toBe(1);
 });
 
-/** `PALETTE`, and the tokens it has been asked for. */
 function recordPalette(): { readonly palette: Palette; readonly asked: Set<string> } {
   const asked = new Set<string>();
   return {
@@ -285,7 +274,6 @@ test("rings of one token share one material, and a ring of another token has its
   expect(merge?.material).not.toBe(code?.material);
 });
 
-/** `ORRERY` without its towers or the spokes drawn in the dots' or arcs' colours. */
 const PLAIN_ORRERY: Orbital3d = {
   ...ORRERY,
   spokes: SPOKES.filter((spoke) => !["--running", "--warn"].includes(spoke.token)),

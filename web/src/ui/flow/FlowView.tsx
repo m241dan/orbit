@@ -43,15 +43,8 @@ import { TraceDrawing } from "./TraceDrawing";
 import { FlowScene } from "./three/FlowScene";
 import type { SceneWiring } from "./three/wiring";
 
-/** The key switching Flow between 2D and 3D, named in the switch's tooltips. */
 const DIMENSION_KEY = "v";
 
-/**
- * What the user does in Flow: picks a tab, `onTab`, presses a filter chip, `onFilter`, clicks a
- * task, or Orbital's landed spoke, or double-clicks one in 3D, `onTask`, clicks anywhere in it,
- * selecting it as a window, `onSelect`, picks 2D or 3D, `onDimension`, or Live or Session,
- * `onWindow`; and the browser losing WebGL in 3D, `onLost`.
- */
 export interface FlowActions {
   readonly onTab: (tab: FlowTab) => void;
   readonly onFilter: (filter: FlowFilter) => void;
@@ -62,10 +55,6 @@ export interface FlowActions {
   readonly onLost: () => void;
 }
 
-/**
- * How Flow draws: in `dimension`, whether the browser has `webgl`, 3D wired through `scene` and
- * coloured for the `theme` the page shows.
- */
 export interface FlowDrawn3d {
   readonly dimension: FlowDimension;
   readonly webgl: WebGLSupport;
@@ -73,16 +62,6 @@ export interface FlowDrawn3d {
   readonly theme: Theme;
 }
 
-/**
- * The Flow view in the conversation's place: its tool row of the tabs, `tab` selected, each
- * tooltip naming its key, the filter chips, `filter` pressed, the switch between 2D and 3D and
- * the switch between Live and Session, `window` pressed; then its drawing area, which
- * says `No tasks yet. Ask the planner for some.` while the session has no tasks, `empty`, and
- * else holds the shown tab's `drawing`, the item `chosen` marked: Orbital's spokes, Metro's map, or
- * Trace's gates and waterfall. While `selected` it draws no ring, its focus shown on the item
- * `chosen`; its drawing, keeping the last state, is dimmed and busy while the `look` says the
- * link is down.
- */
 export const FlowView = memo(function FlowView({
   tab,
   filter,
@@ -143,7 +122,6 @@ export const FlowView = memo(function FlowView({
   );
 });
 
-/** Flow's tablist, `tab` selected, each tab's tooltip naming its key; a click told to `onTab`. */
 function FlowTabs({
   tab,
   onTab,
@@ -169,7 +147,6 @@ function FlowTabs({
   );
 }
 
-/** Flow's filter chips, `filter` pressed; a click told to `onFilter`. */
 function FlowFilters({
   filter,
   onFilter,
@@ -194,10 +171,6 @@ function FlowFilters({
   );
 }
 
-/**
- * The switch between 2D and 3D, `dimension` pressed, each tooltip naming `v`, 3D disabled with
- * the tooltip `3D needs WebGL` while `webgl` is missing; a click told to `onDimension`.
- */
 function FlowDimensions({
   dimension,
   webgl,
@@ -229,7 +202,6 @@ function FlowDimensions({
   );
 }
 
-/** The switch between Live and Session, `window` pressed; a click told to `onWindow`. */
 function FlowWindows({
   window,
   onWindow,
@@ -253,11 +225,6 @@ function FlowWindows({
   );
 }
 
-/**
- * The shown tab's `drawing`, built in `window`, the item `chosen` marked, Orbital's as its orrery,
- * Metro's as its tunnel and Trace's as its skyline while `drawn` says 3D; a click on an item, or a
- * double-click in 3D, told to `actions`' `onTask`.
- */
 function FlowDrawn({
   drawing,
   window,
@@ -310,11 +277,6 @@ function FlowDrawn({
   }
 }
 
-/**
- * Orbital's `drawing`, built in `window`, the item `chosen` marked, as its orrery while `drawn`
- * says 3D, else its spokes; a click on a spoke, or a double-click in 3D, told to `actions`'
- * `onTask`.
- */
 function OrbitalDrawn({
   drawing,
   window,
@@ -342,11 +304,6 @@ function OrbitalDrawn({
   );
 }
 
-/**
- * Orbital's orrery of `orbital` in 3D, with each spoke's lens strip of `strips`, built in `window`,
- * wired as `drawn` says, the item `chosen` marked, with its legend and the chosen task's card; a double-click on a
- * spoke or a tower told to `actions`' `onTask`, WebGL lost to its `onLost`.
- */
 function OrbitalScene({
   orbital,
   strips,
@@ -383,7 +340,6 @@ function OrbitalScene({
   );
 }
 
-/** Orbital's legend in 3D: the spokes' states, each in its colour. */
 function OrbitalLegend() {
   return (
     <aside className="flow-legend flow-states">
@@ -399,10 +355,6 @@ function OrbitalLegend() {
   );
 }
 
-/**
- * The chosen task's card in Orbital's 3D, as `card` says: its label, `#7 token bucket`, its
- * state, and, once reviewed, its lens tower bottom to top as its strip.
- */
 function SpokeCard({ card }: { readonly card: Orbital3dCard }) {
   return (
     <aside className="flow-legend flow-card" aria-label={card.label}>
@@ -420,10 +372,6 @@ function SpokeCard({ card }: { readonly card: Orbital3dCard }) {
   );
 }
 
-/**
- * Metro's tunnel of `metro` in 3D, built in `window`, the camera following now in Live, wired as `drawn` says, the item `chosen` marked, with its
- * legend and the note on the earlier tasks left out past Metro's limit; a double-click on an item told to `actions`' `onTask`, WebGL lost to its `onLost`.
- */
 function MetroScene({
   metro,
   window,
@@ -457,7 +405,6 @@ function MetroScene({
   );
 }
 
-/** Metro's legend in 3D: time runs left to right, and the line kinds, each in its colour. */
 function MetroLegend() {
   return (
     <aside className="flow-legend">
@@ -475,11 +422,6 @@ function MetroLegend() {
   );
 }
 
-/**
- * Trace's skyline of `trace` in 3D, built in `window`, the camera following now in Live, wired as `drawn` says, the item `chosen` marked, with its card
- * of where the tokens went and the note on the tasks left out for want of times; a double-click
- * on a block told to `actions`' `onTask`, WebGL lost to its `onLost`.
- */
 function TraceScene({
   trace,
   window,
@@ -513,7 +455,6 @@ function TraceScene({
   );
 }
 
-/** Trace's card in 3D: where the tokens went, each kind's share, `code 61%`, in its colour. */
 function TokensCard({ shares }: { readonly shares: readonly Trace3dShare[] }) {
   return (
     <aside className="flow-legend flow-tokens">

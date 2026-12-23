@@ -3,10 +3,6 @@ import type { Clock } from "../link/clock";
 import type { ShownToast } from "../state/toasts";
 import { TOAST_LOOKS, TOAST_TIMEOUT_MS, TOASTS_LABEL } from "../view/batches";
 
-/**
- * The toasts `shown`, oldest first, in the page's corner, each going once it's clicked or its
- * time, timed by `clock`, is up, as `onDismiss` hears with its id.
- */
 export function Toasts({
   shown,
   clock,
@@ -28,10 +24,6 @@ export function Toasts({
   );
 }
 
-/**
- * `toast`, with the status icon of its severity, going once it's clicked or `TOAST_TIMEOUT_MS`
- * have passed on `clock`.
- */
 function ToastItem({
   toast,
   clock,

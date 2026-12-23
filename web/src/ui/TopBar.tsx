@@ -11,32 +11,22 @@ import { ACTIONS_LABEL, MORE_LABEL, MORE_TITLE, TOGGLE_SIDEBAR_LABEL } from "../
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Icon, type IconName } from "./Icon";
 
-/** Each view's icon in the top bar's switch. */
 const VIEW_ICONS: Readonly<Record<CentreView, IconName>> = {
   conversation: "SESSION",
   flow: "FLOW",
 };
 
-/** The view the centre shows, `shown`, and what a click on another in the switch does, `onView`. */
 export interface TopBarViews {
   readonly shown: CentreView;
   readonly onView: (view: CentreView) => void;
 }
 
-/**
- * What the top bar says of the session viewed: its `name`, its running pill while it's `running`,
- * and the pill saying why merges are `held`, while they are.
- */
 export interface TopBarStatus {
   readonly name: string;
   readonly running: RunPill | null;
   readonly held: string | null;
 }
 
-/**
- * What the top bar's buttons do: the run actions `offered`, taken through `onAct`, those the `⋯`
- * menu lists in `more`, and the sidebar, shown or not, toggled through `onToggleSidebar`.
- */
 export interface TopBarActions {
   readonly offered: ReadonlySet<RunAction>;
   readonly more: MoreActions;
@@ -45,13 +35,6 @@ export interface TopBarActions {
   readonly onToggleSidebar: () => void;
 }
 
-/**
- * The bar at the top of the centre: `lead`, such as the nav's menu button, the session's name,
- * the switch between the conversation and Flow, `views`, and its `status` pills, then the toolbar
- * of `actions`: Stop run, `triggers`, the `⋯` menu of Stop turn, Reset and, while merges are held,
- * Release hold, and the sidebar toggle, Stop run and Triggers with their labels beside their icons,
- * each with its key said only in its title; on a narrow bar the session's name gives way first.
- */
 export function TopBar({
   lead,
   status,
@@ -111,10 +94,6 @@ export function TopBar({
   );
 }
 
-/**
- * The segmented switch between the conversation and Flow, each its icon and label, said in its
- * tooltip with `alt+v`, the view `views.shown` pressed; a click told to `views.onView`.
- */
 function ViewSwitch({ views }: { readonly views: TopBarViews }) {
   return (
     <fieldset className="views" aria-label={VIEWS_LABEL}>
@@ -134,10 +113,6 @@ function ViewSwitch({ views }: { readonly views: TopBarViews }) {
   );
 }
 
-/**
- * The `⋯` menu of the actions `actions.more` lists, each enabled while `actions` offers it, the
- * button as `actions.more` says.
- */
 function MoreMenu({ actions }: { readonly actions: TopBarActions }) {
   const items = actions.more.actions.map((action): DropdownItem => {
     const { label, key, description } = findActionKey(action);

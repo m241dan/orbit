@@ -16,7 +16,6 @@ import { Icon } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 
-/** What the session picker's rows and name box do with the mouse and typing. */
 export interface SessionPickerActions {
   readonly onPick: (index: number) => void;
   readonly onHighlight: (index: number) => void;
@@ -26,15 +25,10 @@ export interface SessionPickerActions {
   readonly onSubmit: (text: string) => void;
 }
 
-/** The text typed in the name box `box` shows, naming or renaming a session; none while it's hidden. */
 function findNameText(box: SessionsBox): string | null {
   return box.kind === "naming" || box.kind === "renaming" ? box.text : null;
 }
 
-/**
- * Where `note` shows: under the list, or in place of the hint while the name box shows, as it
- * does while `text` isn't null.
- */
 function placeNote(
   note: string | null,
   text: string | null,
@@ -42,7 +36,6 @@ function placeNote(
   return text === null ? { list: note, box: null } : { list: null, box: note };
 }
 
-/** The picker's `hint`, or `note` in its place while there is one. */
 function Hint({ hint, note }: { readonly hint: string; readonly note: string | null }) {
   if (note === null) {
     return <p className="hint switcher-hint">{hint}</p>;
@@ -54,10 +47,6 @@ function Hint({ hint, note }: { readonly hint: string; readonly note: string | n
   );
 }
 
-/**
- * The rename and delete buttons of the saved session on row `index`, calling `actions`' `onRename`
- * and `onRemove` with it, each disabled unless `changes` allows it.
- */
 function RowButtons({
   changes,
   index,
@@ -89,10 +78,6 @@ function RowButtons({
   );
 }
 
-/**
- * What a row says of its `work` after its label: each status's count beside its icon, then the
- * cost, each after the notes' separator while there is one.
- */
 function WorkNotes({ work }: { readonly work: SessionWork }) {
   const { counts, cost } = work;
   return (
@@ -115,17 +100,12 @@ function WorkNotes({ work }: { readonly work: SessionWork }) {
   );
 }
 
-/** A row's classes: highlighted or not, and dim when it can't be opened. */
 function rowClass(highlighted: boolean, openable: boolean): string {
   return ["row nav-item", highlighted ? "highlighted" : "", openable ? "" : "dim"]
     .filter(Boolean)
     .join(" ");
 }
 
-/**
- * A row's `label`, its note that the session is the active one, while it's `active`, as the
- * sidebar's pill, the words the same.
- */
 function Label({ label, active }: { readonly label: string; readonly active: boolean }) {
   return (
     <>
@@ -144,11 +124,6 @@ function Label({ label, active }: { readonly label: string; readonly active: boo
   );
 }
 
-/**
- * The picker's `row` at `index`, tinted while `highlighted`, dim when it can't be opened, with a
- * saved session's buttons; a click picks it and focus moving to it highlights it, through
- * `actions`.
- */
 function SessionItem({
   row,
   index,
@@ -183,10 +158,6 @@ function SessionItem({
   );
 }
 
-/**
- * The box for a session's name, showing `text`, focused as it shows; typing calls `onName` with
- * the text, and its button, saying `label`, `onSubmit` with it.
- */
 function NameBox({
   text,
   label,
@@ -221,15 +192,8 @@ function NameBox({
 }
 
 /**
- * The session picker, a quick switcher near the top of the page listing `rows` with the sidebar's
- * look, the active session's marked with a pill, the row `highlighted`,
- * `note` under the list and `hint` under that; while `box` is the name box, naming or renaming a
- * session, the name box shows its text, focused, its button saying `submitLabel`, and `note` shows in place of `hint`. A click on a row picks it, calling
- * `actions.onPick` with its index, and focus moving to a row calls `onHighlight` with its index;
- * while a row has focus, focus follows the highlight as keys move it, so `enter` and `space` pick
- * the same row; a saved session's buttons call `onRename` and `onRemove` with its index, each
- * disabled where it would be refused; typing in the box calls `onName` with its text, and its
- * button `onSubmit` with the name. The keys are the app's bindings.
+ * While a row has focus, focus follows the highlight as keys move it, so `enter` and `space` pick
+ * the same row.
  */
 export function SessionPicker({
   rows,

@@ -2,10 +2,8 @@ import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { type ConfirmNotice, findPrimaryChoice } from "../view/confirm";
 
 /**
- * The dialog showing `notice`, its first choice focused, and picked on escape unless `escaping`
- * names the choice escape picks; enter picks the focused one, and so does a click. Its primary
- * choice, as `findPrimaryChoice` finds it, shows as the primary button. `onChoose` is called with
- * the choice picked.
+ * Its first choice is focused, and picked on escape unless `escaping` names the choice escape
+ * picks.
  */
 export function Modal({
   notice,
@@ -61,10 +59,6 @@ export function Modal({
   );
 }
 
-/**
- * The choice the key `event` picks: `escaping` on escape, the focused one on enter, else
- * `preselected`.
- */
 function chosenByKey(
   event: KeyboardEvent<HTMLDivElement>,
   preselected: string,

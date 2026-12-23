@@ -1,8 +1,5 @@
-/** Loading Flow's Three.js code: one import shared by every caller, and another after a failure. */
-
 import { makeLoader } from "./load";
 
-/** An importer that counts its calls, each settling when the test says. */
 function makeGatedImporter(): {
   importer: () => Promise<string>;
   imports: () => number;

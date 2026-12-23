@@ -1,7 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from "react";
 import type { Clock } from "../link/clock";
 
-/** Count the `tick` on with `setTick` after `periodMs`, as `clock` tells, while `running`. */
 function useNextTick(
   clock: Clock,
   running: boolean,
@@ -18,17 +17,12 @@ function useNextTick(
   }, [clock, running, periodMs, tick]);
 }
 
-/** Render again every `periodMs`, as `clock` tells, while `running`; the ticks so far. */
 export function useTicking(clock: Clock, running: boolean, periodMs: number): number {
   const ticks = useState(0);
   useNextTick(clock, running, periodMs, ticks);
   return ticks[0];
 }
 
-/**
- * What `draw` makes of `clock`'s time, drawn again whenever `draw` changes and every `periodMs`
- * while `isMoving` says what it drew moves with the clock.
- */
 export function useClockedDrawing<T>(
   clock: Clock,
   draw: (now: number) => T,

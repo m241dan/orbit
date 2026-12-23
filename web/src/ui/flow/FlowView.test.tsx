@@ -1,5 +1,3 @@
-/** The Flow view's tool row: the switch between Live and Session, and its 3D scenes' window. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { FlowDrawing, FlowWindow } from "../../state/flow";
 import { FakeMedia } from "../../testing/fakes";
@@ -17,7 +15,6 @@ const NOTHING_HELD = {
   agentTasks: new Map(),
 };
 
-/** The view's actions, telling `onWindow` of a window chosen and nothing else. */
 function makeActions(onWindow: (window: FlowWindow) => void = () => {}): FlowActions {
   return {
     onTab: () => {},
@@ -30,7 +27,6 @@ function makeActions(onWindow: (window: FlowWindow) => void = () => {}): FlowAct
   };
 }
 
-/** The Flow view, on Metro with no tasks, in `window`, telling `onWindow` of a click. */
 function show(window: FlowWindow, onWindow: (window: FlowWindow) => void = () => {}): void {
   const actions = makeActions(onWindow);
   const metro = buildMetro(selectFlowTasks([], "all", NOTHING_HELD), NOTHING_HELD);
@@ -55,7 +51,6 @@ function show(window: FlowWindow, onWindow: (window: FlowWindow) => void = () =>
   );
 }
 
-/** The button `name` of the Window switch. */
 function findWindow(name: string): HTMLElement {
   return within(screen.getByRole("group", { name: "Window" })).getByRole("button", { name });
 }
@@ -86,19 +81,13 @@ test("in Session, Session is the one pressed", () => {
   expect(findWindow("Live").getAttribute("aria-pressed")).toBe("false");
 });
 
-/** No tasks, as Flow's filter keeps them. */
 const NO_TASKS = selectFlowTasks([], "all", NOTHING_HELD);
 
-/** Each 3D tab's drawing of no tasks, the same object whichever window shows it. */
 const DRAWINGS: Readonly<Record<"metro" | "trace", FlowDrawing>> = {
   metro: { tab: "metro", metro: buildMetro(NO_TASKS, NOTHING_HELD) },
   trace: { tab: "trace", trace: buildTrace(NO_TASKS, NOTHING_HELD, 0) },
 };
 
-/**
- * Show `tab` in 3D in Session, turn its camera by a drag, then show the same drawing in Live, and
- * answer the angle its camera views from then.
- */
 async function turnThenGoLive(tab: "metro" | "trace") {
   const fake = makeFakeThree();
   const view = (window: FlowWindow) => (

@@ -13,7 +13,6 @@ import { Avatar } from "./EntryView";
 import { Icon } from "./Icon";
 import { StatusIcon } from "./StatusIcon";
 
-/** What a group of tool calls is drawn with. */
 interface GroupProps {
   readonly group: ToolGroup<Entry>;
   readonly collapse: Collapse;
@@ -23,13 +22,8 @@ interface GroupProps {
 }
 
 /**
- * A group of tool calls, `orbit.css`'s `.tools`, left out while it holds none: its head, a caret
- * before how many tool calls it holds and its tools by count, a click on which goes to
- * `onToggle`; then, while it's expanded, one line per tool call, the one marked by `mark`
- * selected. Its requests to orbit follow the box as `.request` lines, shown however it's
- * collapsed, each naming its agent by its role among `roles`. It renders again only when one of
- * its entries is a new object, or its collapse, its mark or another prop changes, so a call
- * finishing re-renders only its group, and of the group only that call's line.
+ * Rendered again only when one of its entries is a new object or another prop changes, so a call
+ * finishing re-renders only its group, and of it only that call's line.
  */
 export const ToolGroupView = memo(function ToolGroupView({
   group,
@@ -80,7 +74,6 @@ export const ToolGroupView = memo(function ToolGroupView({
   );
 }, isSameGroup);
 
-/** Whether `before` and `after` draw the same group: the same entries, mark and props. */
 function isSameGroup(before: GroupProps, after: GroupProps): boolean {
   const props = ["collapse", "roles", "onToggle"] as const;
   return (
@@ -90,17 +83,14 @@ function isSameGroup(before: GroupProps, after: GroupProps): boolean {
   );
 }
 
-/** Whether `before` and `after` hold the very same entries, in the same order. */
 function isSameEntries(before: readonly Entry[], after: readonly Entry[]): boolean {
   return before.length === after.length && before.every((entry, index) => entry === after[index]);
 }
 
-/** The mark `props` hold, if it's on a call of their group. */
 function findMarkIn(props: GroupProps): number | null {
   return props.mark !== null && props.group.ids.includes(props.mark) ? props.mark : null;
 }
 
-/** What a call's line is drawn with: its entry, its call, whether it's marked, and its agent's role. */
 interface RowProps {
   readonly entry: Entry;
   readonly call: ToolCall;
@@ -108,10 +98,6 @@ interface RowProps {
   readonly role: string;
 }
 
-/**
- * `entry`'s `call` as its line, selected while it's `marked`: a request to orbit as a `.request`
- * line, any other call as a `.tool` line. Its `data-entry` lets a click on it mark it.
- */
 const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
   if (call.kind === "request") {
     return <RequestRow entry={entry} call={call} marked={marked} role={role} />;
@@ -125,10 +111,6 @@ const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
   );
 });
 
-/**
- * A request to orbit as its line, as `readRequestLine` words it: its agent's avatar, who asked
- * orbit, the tool, then `waiting…` behind a running icon, or orbit's reply's first line.
- */
 function RequestRow({ entry, call, marked, role }: RowProps) {
   const line = readRequestLine(entry, call);
   const reply = line.reply;
@@ -148,7 +130,6 @@ function RequestRow({ entry, call, marked, role }: RowProps) {
   );
 }
 
-/** A call's result: a running icon, lines added and removed, or its words in its tone. */
 function Result({ result }: { readonly result: CallResult }) {
   switch (result.tone) {
     case "running":

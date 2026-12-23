@@ -1,5 +1,3 @@
-/** The Trace tab's view model: gates by landing, why merges are held, and the waterfall. */
-
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
@@ -25,7 +23,6 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** 10:00 on the day the tasks run, and `minutes` after it, as the protocol writes times. */
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 function writeTime(minutes: number): string {
   return new Date(T0 + minutes * 60_000).toISOString();
@@ -33,12 +30,10 @@ function writeTime(minutes: number): string {
 
 const NOW = T0 + 60 * 60_000;
 
-/** Task `id` at `status`, with `extra` fields. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
 }
 
-/** A landed task `id` that ran from `start` to `end` minutes, its commit named by its id. */
 function makeLanded(id: string, start: number, end: number, extra: Partial<TaskState> = {}) {
   return task(id, "completed", {
     commit: `${id}abcdef0123`,
@@ -48,7 +43,6 @@ function makeLanded(id: string, start: number, end: number, extra: Partial<TaskS
   });
 }
 
-/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
 function review(
   id: string,
   reviewed: string,
@@ -64,17 +58,14 @@ function review(
   });
 }
 
-/** The Trace of `tasks` under `context` at `NOW`. */
 function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW);
 }
 
-/** The Trace of `tasks` under `filter`, nothing held, at `now`. */
 function traceAt(tasks: readonly TaskState[], filter: FlowFilter, now: number): Trace {
   return buildTrace(selectFlowTasks(tasks, filter, NOTHING_HELD), NOTHING_HELD, now);
 }
 
-/** The group of `tasks`' Trace keyed `key`. */
 function findGroup(tasks: readonly TaskState[], key: string, context = NOTHING_HELD): TraceGroup {
   return trace(tasks, context).groups.find((group) => group.key === key) as TraceGroup;
 }
@@ -88,7 +79,6 @@ const LENS_ROLES = [
   "performance-reviewer",
 ];
 
-/** Task 7 landed, reviewed by the six lenses, its security lens blocking, and its merge pass. */
 const REVIEWED: TaskState[] = [
   makeLanded("7", 0, 10),
   ...LENS_ROLES.map((role, n) =>
@@ -638,7 +628,6 @@ test("an hour a change of clocks skips ticks once the clock has jumped, never be
   expect(hours).toEqual(["01:00:00", "03:00:00", "03:00:00", "04:00:00", "05:00:00", "06:00:00"]);
 });
 
-/** Whether the Trace of `tasks` under `filter` is open, nothing held, drawn at the epoch. */
 function isOpen(tasks: readonly TaskState[], filter: FlowFilter = "all"): boolean {
   return traceAt(tasks, filter, 0).motion === "running";
 }
@@ -709,7 +698,6 @@ test.each<FlowFilter>(["all", "review"])(
   },
 );
 
-/** Tasks ending 50, 20 and 5 minutes before `NOW`, and one running since 10 minutes before it. */
 const WINDOWED: TaskState[] = [
   makeLanded("1", 0, 10),
   makeLanded("2", 25, 40),
@@ -717,7 +705,6 @@ const WINDOWED: TaskState[] = [
   task("4", "running", { started_at: writeTime(50) }),
 ];
 
-/** The Trace of `tasks`, nothing held, at `NOW` in Live. */
 function traceLive(tasks: readonly TaskState[]): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, NOW, "live");
 }
@@ -783,7 +770,6 @@ test("with nothing before the window Live has no history row", () => {
   expect(result.items).toEqual(["2", "3", "4"]);
 });
 
-/** A task `id` whose checks failed, having run from minute 20 to 31 minutes before `NOW`. */
 const FAILED_EARLIER = task("9", "unverified", {
   commit: "9abcdef0123",
   started_at: writeTime(20),

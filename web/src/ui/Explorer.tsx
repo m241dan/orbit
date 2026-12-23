@@ -19,7 +19,6 @@ import {
 } from "../view/explorer";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-/** What the explorer's rows, buttons and field do with the mouse and typing. */
 export interface ExplorerActions {
   readonly onChoose: (index: number) => void;
   readonly onHighlight: (index: number) => void;
@@ -32,12 +31,6 @@ export interface ExplorerActions {
   readonly onFocus: (focus: "list" | "field") => void;
 }
 
-/**
- * The path or URL field showing `text`, with its button adding it, the `candidates` it may be
- * completed to under it while there are any, and its hint, `note` in its place while there is
- * one; focused while `focused` is `field`, and given up to the `dialog` once
- * it's `list`, telling `actions` where focus goes.
- */
 function Field({
   text,
   candidates,
@@ -92,13 +85,8 @@ function Field({
 }
 
 /**
- * The explorer over the workspace picker, a dialog showing `explorer`: its field and the paths it
- * may be completed to, the directory it
- * lists as its heading, that directory's directories, each with a button adding it, what the
- * listing leaves out, why something was refused and its hint, with buttons going up, showing
- * hidden directories and going back. It takes the focus as it opens, so its keys, bound on the
- * page, work; focus follows the highlight while a row has it. A click on a row chooses it,
- * calling `actions.onChoose` with its index, and focus moving to one calls `onHighlight`.
+ * Takes the focus as it opens, so its keys, bound on the page, work; focus follows the highlight
+ * while a row has it.
  */
 export function ExplorerModal({
   explorer,

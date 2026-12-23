@@ -1,9 +1,3 @@
-/**
- * Metro's tunnel in Three.js: the trunk, a tube per path, a dot per station a line passes, a marker
- * per line's head, glowing where work runs now, the time ticks' rings, the `now` plane, the
- * labels and Live's `landed earlier` summary, from `layoutMetro3d`'s layout.
- */
-
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -49,24 +43,18 @@ import {
 } from "./parts";
 import type { Palette, SceneContent, ScenePart, StageAssets } from "./stage";
 
-/** The radius of the trunk, of a work or fix tube, and of a review tube. */
 const TRUNK_RADIUS = 0.14;
 const WORK_RADIUS = 0.07;
 const REVIEW_RADIUS = 0.05;
 
-/** How many points round each ring is drawn with. */
 const RING_POINTS = 96;
 
-/** How wide a glow is. */
 const GLOW_SIZE = 1.6;
 
-/** The radius of a station's dot, smaller than any head's marker. */
 const STATION_RADIUS = 0.09;
 
-/** How see-through the `now` plane is. */
 const NOW_OPACITY = 0.08;
 
-/** The geometry of each kind of marker. */
 const MARKER_GEOMETRY: Readonly<Record<Metro3dMarkerKind, () => BufferGeometry>> = {
   node: () => new SphereGeometry(0.16, 16, 12),
   head: () => new SphereGeometry(0.2, 16, 12),
@@ -74,11 +62,6 @@ const MARKER_GEOMETRY: Readonly<Record<Metro3dMarkerKind, () => BufferGeometry>>
   held: () => new BoxGeometry(0.32, 0.32, 0.32),
 };
 
-/**
- * What a scene's objects share, each made once on first use however many objects use it: the
- * material of each token's tubes, `tube`, and of its markers, `marker`, the glow of each token,
- * `glow`, the geometry of each kind of marker, `shape`, and of a station's dot, `dot`.
- */
 interface Shelf {
   readonly tube: (token: string) => MeshStandardMaterial;
   readonly marker: (token: string) => MeshStandardMaterial;
@@ -87,10 +70,6 @@ interface Shelf {
   readonly dot: () => BufferGeometry;
 }
 
-/**
- * The shelf of a scene's objects in the colours of `palette`, its glows drawn with `glow`, each
- * made only once an object uses it, so the parts the stage keeps leave nothing made unused.
- */
 function makeShelf(palette: Palette, glow: Texture): Shelf {
   return {
     tube: makeOnce((token) => makeMaterial(palette(token))),
@@ -103,7 +82,6 @@ function makeShelf(palette: Palette, glow: Texture): Shelf {
   };
 }
 
-/** The tube of `path`, in its token's material from `shelf`. */
 function drawPath(path: Metro3dPath, shelf: Shelf): Mesh {
   const curve = new CatmullRomCurve3(path.points.map(placeVector), false, "catmullrom", 0.2);
   const radius = path.kind === "review" ? REVIEW_RADIUS : WORK_RADIUS;
@@ -111,14 +89,12 @@ function drawPath(path: Metro3dPath, shelf: Shelf): Mesh {
   return new Mesh(new TubeGeometry(curve, segments, radius, 10), shelf.tube(path.token));
 }
 
-/** The dot of `station`, in its token's tube material from `shelf`. */
 function drawStation(station: Metro3dStation, shelf: Shelf): Mesh {
   const mesh = new Mesh(shelf.dot(), shelf.tube(station.token));
   mesh.position.set(...station.at);
   return mesh;
 }
 
-/** The marker of `marker`, naming its item for picking, with a glow where work runs now. */
 function drawMarker(marker: Metro3dMarker, shelf: Shelf): Object3D[] {
   const mesh = new Mesh(shelf.shape(marker.kind), shelf.marker(marker.token));
   mesh.position.set(...marker.at);
@@ -132,7 +108,6 @@ function drawMarker(marker: Metro3dMarker, shelf: Shelf): Object3D[] {
   return [mesh, sprite];
 }
 
-/** The ring of a time tick at `at`, around both lanes, in `material`. */
 function drawTick(at: Point3, material: LineBasicMaterial): LineLoop {
   return drawRing(
     RING_POINTS,
@@ -141,7 +116,6 @@ function drawTick(at: Point3, material: LineBasicMaterial): LineLoop {
   );
 }
 
-/** The trunk of `tunnel`, along the time axis, in the accent's colour from `palette`. */
 function drawTrunk(tunnel: Metro3d, palette: Palette): ScenePart {
   const curve = new LineCurve3(placeVector(tunnel.trunk.from), placeVector(tunnel.trunk.to));
   const trunk = new Mesh(
@@ -151,7 +125,6 @@ function drawTrunk(tunnel: Metro3d, palette: Palette): ScenePart {
   return { root: trunk, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }
 
-/** The time ticks of `tunnel`, each a ring around both lanes and its time, in the strong border's colour from `palette`. */
 function drawTicks(tunnel: Metro3d, palette: Palette): ScenePart {
   const material = new LineBasicMaterial({ color: palette("--border-strong") });
   const root = new Group().add(
@@ -163,7 +136,6 @@ function drawTicks(tunnel: Metro3d, palette: Palette): ScenePart {
   return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }
 
-/** The `now` plane of `now`, standing across the trunk, and its label, in `palette`'s accent. */
 function drawNow(now: Metro3dNow, palette: Palette): ScenePart {
   const plane = new Mesh(
     new PlaneGeometry(now.size, now.size),
@@ -176,10 +148,6 @@ function drawNow(now: Metro3dNow, palette: Palette): ScenePart {
   return { root, picks: [], pulses: [], anchors: new Map(), labels: new Map() };
 }
 
-/**
- * Live's `landed earlier` `summary`, a node in the landed colour from `shelf`, picked as its item,
- * and its label, selected with it.
- */
 function drawSummary(summary: Summary3d, shelf: Shelf): ScenePart {
   const marker = new Mesh(shelf.shape("node"), shelf.marker("--ok"));
   marker.position.set(...summary.at);
@@ -199,7 +167,6 @@ function drawSummary(summary: Summary3d, shelf: Shelf): ScenePart {
   };
 }
 
-/** What the tunnel draws of one line: its `paths`, its `stations`, its `marker` and its `label`. */
 interface LaidLine {
   readonly paths: readonly Metro3dPath[];
   readonly stations: readonly Metro3dStation[];
@@ -207,7 +174,6 @@ interface LaidLine {
   readonly label: Metro3dLabel;
 }
 
-/** What `tunnel` draws of each of its lines, in its markers' order. */
 function collectLines(tunnel: Metro3d): readonly LaidLine[] {
   const labels = new Map(tunnel.labels.map((label) => [label.id, label]));
   return tunnel.markers.map((marker) => ({
@@ -218,7 +184,6 @@ function collectLines(tunnel: Metro3d): readonly LaidLine[] {
   }));
 }
 
-/** The tubes, station dots, marker, glow and label of `line`, its marker picked, from `shelf`. */
 function drawLine(line: LaidLine, shelf: Shelf): ScenePart {
   const marker = drawMarker(line.marker, shelf);
   const label = pinTaskLabel(line.label);
@@ -238,13 +203,8 @@ function drawLine(line: LaidLine, shelf: Shelf): ScenePart {
 }
 
 /**
- * Metro's tunnel of `tunnel` in the colours of `palette`, in parts the stage keeps while they
- * don't change: the trunk, the ticks with their labels, the `now` plane, and each line's tubes,
- * station dots, marker, picked by double-clicks, and label, keyed by its id and signed by what it
- * draws, so one line's change redraws only that line, and Live's `landed earlier` summary, picked
- * and selected as its item, while there's history. Its glows are drawn with `assets`' texture.
- * Each token's materials, each kind of marker's geometry and the stations' dot are made once a
- * show and shared by every object using them.
+ * Each line is a part keyed by its id and signed by what it draws, so one line's change redraws
+ * only that line.
  */
 export function drawMetroScene(
   tunnel: Metro3d,

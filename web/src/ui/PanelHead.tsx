@@ -11,17 +11,11 @@ import {
 import type { TaskTab } from "../view/taskTabs";
 import { Icon } from "./Icon";
 
-/** How far each arrow key moves along the panel header's tabs. */
 const TAB_STEPS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };
 
 /**
- * The right panel's header: the tabs Work, Reviews and Checks, the first two with how many tasks
- * each shows, of `counts`, `view` selected, a pick, by a click or the tablist's arrow keys, told
- * to `onView`; what the session has `spent`, if anything, cut with an ellipsis where the tabs and
- * Run leave it no room, its title saying it whole; and the accent Run button, called `Run tasks`,
- * its key in its tooltip only so the spend has room, a click told to `onRun` while `runOffered`
- * and doing nothing otherwise, when it's `aria-disabled` yet looks enabled, as its key does
- * nothing then.
+ * Run is `aria-disabled` yet looks enabled while not `runOffered`, as its key does nothing then
+ * too.
  */
 export function PanelHead({
   view,
@@ -60,12 +54,7 @@ export function PanelHead({
   );
 }
 
-/**
- * The panel header's tablist, `view` selected and alone in the tab order, Work and Reviews with
- * their `counts`; a click on a tab, or an arrow key moving along them, which focuses the tab it
- * reaches, told to `onView`. The arrow keys stay in the tablist, so the page's keys don't hear
- * them.
- */
+/** The arrow keys stay in the tablist, so the page's keys don't hear them. */
 function PanelTabs({
   view,
   counts,
@@ -114,7 +103,6 @@ function PanelTabs({
   );
 }
 
-/** A tab's `count` after its label, if it shows one. */
 function TabCount({ count }: { readonly count: number | null }) {
   if (count === null) {
     return null;

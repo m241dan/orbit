@@ -1,5 +1,3 @@
-/** The line icon's markup. */
-
 import { render } from "@testing-library/react";
 import { ICON_PATHS, Icon } from "./Icon";
 

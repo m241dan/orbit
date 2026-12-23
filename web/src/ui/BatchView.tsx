@@ -37,10 +37,6 @@ import { Kbd } from "./Kbd";
 import { useFocusFollowingHighlight } from "./rowFocus";
 import { StatusIcon } from "./StatusIcon";
 
-/**
- * What the batch view's rows, buttons, chips and filter box do: picking, highlighting, acting,
- * going back, pressing a chip and typing a filter.
- */
 export interface BatchViewActions {
   readonly onPick: (index: number) => void;
   readonly onHighlight: (index: number) => void;
@@ -50,23 +46,13 @@ export interface BatchViewActions {
   readonly onBack: () => void;
 }
 
-/** The batch view's buttons, in order: each act on the batch, with the key doing it. */
 const ACTS: readonly (readonly [BatchAction, string])[] = (
   ["stop", "stop_now", "resume", "delete"] as const
 ).map((act) => [act, BATCH_ACT_KEYS[act]]);
 
 /**
- * The batch view, a page filling the centre column, a dialog named `Batch`: `batch`'s name, state
- * and how many repositories and stages it has, a button for each act on the batch, enabled only in
- * the states it applies to, with its key, and one going back; then its counts, a bar of its
- * repositories by state, the chips and box of its `filter`, and a table row per repository of
- * `rows`, those the filter keeps, named by its workspace among `workspaces` once served, each with
- * a button opening its batch session once it has one, the row `highlighted`, or a line saying
- * none matches; and `note` under the table. It takes
- * the focus as it opens, so its keys, bound on the page, work; focus follows the highlight while a
- * row's button has it, and `esc` in the filter box hands it back to the page. A click on a row's
- * button picks it, focus moving to one highlights it, a click on a chip presses it and typing in
- * the box filters, through `actions`.
+ * Takes the focus as it opens, so its keys, bound on the page, work; focus follows the highlight
+ * while a row's button has it, and `esc` in the filter box hands it back to the page.
  */
 export function BatchView({
   batch,
@@ -133,10 +119,6 @@ export function BatchView({
   );
 }
 
-/**
- * The batch page's head: `batch`'s name, state, and how many repositories and stages it has, and
- * its buttons, doing what `actions` says.
- */
 function BatchHead({
   batch,
   actions,
@@ -180,7 +162,6 @@ function BatchHead({
   );
 }
 
-/** The counts of `batch`'s repositories, a card each: those done of all, then by state. */
 function BatchCounts({ batch }: { readonly batch: BatchSummary }) {
   return (
     <ul className="batch-counts">
@@ -201,11 +182,6 @@ function BatchCounts({ batch }: { readonly batch: BatchSummary }) {
   );
 }
 
-/**
- * The chips over `batch`'s table, each counting the repositories it keeps of them all, the one of
- * `filter` pressed, and the box holding its text; a click on a chip presses it and typing filters,
- * through `actions`, and `esc` in the box calls `onLeave` in place of the page's keys.
- */
 function RepoFilters({
   batch,
   filter,
@@ -251,11 +227,6 @@ function RepoFilters({
   );
 }
 
-/**
- * The table of `rows`, `batch`'s repositories its filter keeps, named among `workspaces`, the row
- * `highlighted`, focus following it while a row's button has it, or a line saying none matches;
- * each row's button picks it, through `actions`.
- */
 function RepoTable({
   batch,
   rows,
@@ -309,12 +280,6 @@ function RepoTable({
   );
 }
 
-/**
- * The table row of the repository `name` as `progress` says, in a batch with `stages`: its status
- * icon and name, its stage, and its state as a pill with what it says after it; tinted while
- * `highlighted`; its button, once its batch session has `started`, calling `onPick` on a click
- * and `onHighlight` as it takes focus, else a muted word that it has no session yet.
- */
 function RepoRow({
   progress,
   stages,

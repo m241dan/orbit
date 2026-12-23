@@ -1,5 +1,3 @@
-/** The workspace picker's rows, their remove buttons, note and hint. */
-
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
@@ -64,10 +62,8 @@ const CODER: AgentRef = {
   workspace: "w1",
 };
 
-/** A callback doing nothing. */
 const NOTHING = () => undefined;
 
-/** The picker with a clone under way, a batch, and an agent running in the workspace w1. */
 function showBusy(): void {
   render(
     <WorkspacePicker

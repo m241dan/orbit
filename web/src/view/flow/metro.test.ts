@@ -1,5 +1,3 @@
-/** The Metro tab's view model: where each line stands, its branches, the chips and the order. */
-
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
@@ -25,12 +23,10 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** Task `id` at `status`, with `extra` fields. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
 }
 
-/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
 function review(
   id: string,
   reviewed: string,
@@ -46,7 +42,6 @@ function review(
   });
 }
 
-/** A landed task whose bugs lens erred and whose fit lens found two findings, then `rest`. */
 function buildLensFailedWithFindings(...rest: TaskState[]): TaskState[] {
   return [
     task("1", "completed"),
@@ -61,7 +56,6 @@ function buildLensFailedWithFindings(...rest: TaskState[]): TaskState[] {
   ];
 }
 
-/** The line of the task `id` in the map of `tasks` under `context`. */
 function findLine(
   tasks: readonly TaskState[],
   id: string,
@@ -72,12 +66,10 @@ function findLine(
   ) as MetroLine;
 }
 
-/** The column of `station`, its index among the stations. */
 function findColumn(station: MetroStation): number {
   return METRO_STATIONS.findIndex((each) => each.station === station);
 }
 
-/** Where the line of `id` among `tasks` stands: its station, how it got there, its reason. */
 function findPlace(tasks: readonly TaskState[], id: string, context = NOTHING_HELD) {
   const { station, reach, reason, column } = findLine(tasks, id, context);
   return { station, reach, reason: reason?.text ?? null, column };
@@ -442,7 +434,6 @@ test("two fixes from one Merge pass get lanes 1 and 0, the later nearest the col
   ]);
 });
 
-/** A frame of 150-wide columns from 64 and 84-high rows from 72, with the drawing's note depths. */
 const FRAME: MetroFrame = {
   x: (column) => 64 + column * 150,
   y: (row) => 72 + (row + 0.5) * 84,
@@ -450,7 +441,6 @@ const FRAME: MetroFrame = {
   notesBottom: 44,
 };
 
-/** Tasks `first` and `second` reviewed in turn, each filing one fix, `firstFix` and `secondFix`. */
 function buildConsecutiveFixes(
   first: string,
   firstFix: string,
@@ -471,7 +461,6 @@ function buildConsecutiveFixes(
   ];
 }
 
-/** Fixes 14 and 15, of tasks 7 and 8 reviewed in turn, their verticals overlapping. */
 const OVERLAPPING = buildConsecutiveFixes("7", "14", "8", "15");
 
 test("fixes of two consecutive reviewed tasks get lanes 1 and 0, the later nearest the column", () => {
@@ -558,7 +547,6 @@ test("a branch leaving the row where another's vertical ends shares its lane", (
   expect([findLine(tasks, "8").branch?.lane, findLine(tasks, "9").branch?.lane]).toEqual([0, 0]);
 });
 
-/** The routes of task 7's two fixes' branches, on `frame`. */
 function routeSiblings(frame: MetroFrame) {
   return ["14", "15"].map((id) => {
     const line = findLine(REVIEWED, id);
@@ -717,15 +705,12 @@ test.each<FlowFilter>(["all", "review"])(
   },
 );
 
-/** A fixed now for Live: noon on 10 December 2026. */
 const NOW = Date.UTC(2026, 11, 10, 12);
 
-/** The time `minutes` before `NOW`, as a task carries it. */
 function writeAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }
 
-/** Tasks ended 50 minutes ago, ended 10 minutes ago, running for 5 minutes, and queued. */
 const AGED: TaskState[] = [
   task("1", "completed", { started_at: writeAgo(60), ended_at: writeAgo(50) }),
   task("2", "completed", { started_at: writeAgo(20), ended_at: writeAgo(10) }),
@@ -733,7 +718,6 @@ const AGED: TaskState[] = [
   task("4", "pending"),
 ];
 
-/** The map of `tasks` in `window` at `NOW`, under `context`. */
 function buildAt(
   tasks: readonly TaskState[],
   window: FlowWindow,
@@ -762,7 +746,6 @@ test("in Live a recent line fades and a line in flight is drawn at full strength
   expect(fades.get("4")).toBe(1);
 });
 
-/** The fade Live draws a recent line at `step` steps along: `FADE_STEPS` even fades, 1 to the edge's. */
 function readStepFade(step: number): number {
   return 1 - ((1 - EDGE_FADE) * step) / (FADE_STEPS - 1);
 }
@@ -780,7 +763,6 @@ test("in Live a recent line fades in steps, from full just after it ends to the 
   expect(fades.get("9")).toBe(EDGE_FADE);
 });
 
-/** 30 recent tasks, ended 12 to 1,521 seconds before `NOW`, 51 seconds apart. */
 const SPREAD: TaskState[] = Array.from({ length: 30 }, (_, at) =>
   task(`${at + 1}`, "completed", {
     started_at: writeAgo(40),
@@ -788,7 +770,6 @@ const SPREAD: TaskState[] = Array.from({ length: 30 }, (_, at) =>
   }),
 );
 
-/** The fades of the lines of `tasks`' map in Live at `now`, by task id. */
 function readFades(tasks: readonly TaskState[], now: number): Map<string, number> {
   const metro = buildMetro(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, "live", now);
   return new Map(metro.lines.map((line) => [line.id, line.fade]));
@@ -890,7 +871,6 @@ test("in Live past the limit the map keeps the latest active lines and says how 
   );
 });
 
-/** Task 7 landed 20 minutes ago, its review filing fixes 14 and 15, running since 5 and 3. */
 const RISING: TaskState[] = [
   task("7", "completed", { ended_at: writeAgo(20) }),
   review("20", "7", "bugs-reviewer", "completed", {

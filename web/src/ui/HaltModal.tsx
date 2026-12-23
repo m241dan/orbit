@@ -4,10 +4,8 @@ import { CLOSE_HALT_LABEL, HALT_HINT, HALT_TITLE, TRY_AGAIN_LABEL } from "../vie
 import { bindScroller } from "./scrolling";
 
 /**
- * The modal saying the session halted because storage failed, showing `explanation` in full,
- * with its hint, a button trying again, as `onRetry` hears, and one closing it, as `onClose`
- * hears; what scrolls its text goes to `onPane`, and `null` once it's gone. It takes the focus,
- * so its keys, bound on the page, work while something was being typed.
+ * What scrolls its text goes to `onPane`, and `null` once it's gone. Takes the focus, so its keys,
+ * bound on the page, work while something was being typed.
  */
 export function HaltModal({
   explanation,

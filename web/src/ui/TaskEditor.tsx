@@ -37,7 +37,6 @@ import {
 } from "../view/taskEditor";
 import { Kbd } from "./Kbd";
 
-/** What the user does in the task editor, each told to its listener. */
 export interface EditorActions {
   readonly onType: (field: TextField, text: string) => void;
   readonly onRole: (role: string) => void;
@@ -46,22 +45,12 @@ export interface EditorActions {
   readonly onCancel: () => void;
 }
 
-/** What the editor offers: the workspace's `agents`, and the model `choices` with their `ids`. */
 export interface EditorChoices {
   readonly agents: readonly AgentEntry[];
   readonly choices: readonly string[];
   readonly ids: Readonly<Record<string, string>>;
 }
 
-/**
- * The task editor showing `editor`, headed with the task `task` it edits, if it edits one, its
- * status and who edited it under the title, its seven fields offering what `offered` says, and why its
- * last save was refused, if it was, its Save button disabled while a save awaits the control
- * plane's answer; what the user does goes to `actions`. Its title field takes
- * the focus; `tab` and `shift+tab` move between the fields, wrapping round, arrows pick within
- * a picker, and `enter` saves, but in the prompt, where it adds a line, and on a button, which it
- * presses. `esc` and `ctrl+s` are bound on the page.
- */
 export function TaskEditor({
   editor,
   task,
@@ -115,10 +104,6 @@ export function TaskEditor({
   );
 }
 
-/**
- * The editor's foot: its hint, each key a badge, its Cancel button and its primary Save button, held by `last`,
- * disabled while `editor`'s save awaits the control plane's answer; presses go to `actions`.
- */
 function EditorFoot({
   editor,
   last,
@@ -147,7 +132,6 @@ function EditorFoot({
   );
 }
 
-/** The editor's hint: each of its parts' keys as badges, then what they do, `·` between parts. */
 function EditorHint() {
   return (
     <span className="hint">
@@ -167,10 +151,6 @@ function EditorHint() {
   );
 }
 
-/**
- * The editor's title, prompt, role and skills fields, showing `editor`'s, the title held by
- * `first`; what's typed goes to `onType`, and the role picked to `onRole`.
- */
 function TextFields({
   editor,
   offered,
@@ -232,10 +212,6 @@ function TextFields({
   );
 }
 
-/**
- * The editor's model select, effort and tool access pickers and web access checkbox, showing
- * `editor`'s settings, offering the models `offered`; what's picked goes to `onPick`.
- */
 function SettingsPickers({
   editor,
   offered,
@@ -282,11 +258,6 @@ function SettingsPickers({
   );
 }
 
-/**
- * The model select, showing `editor`'s model as its alias with the id it resolves to muted
- * beside it, offering the default and the models `offered`, each listed with its id; what's
- * picked goes to `onPick`.
- */
 function ModelSelect({
   editor,
   offered,
@@ -329,18 +300,11 @@ function ModelSelect({
   );
 }
 
-/** An option of a picker: the `key` picking it, and its `label`. */
 interface PickerOption {
   readonly key: string;
   readonly label: string;
 }
 
-/**
- * A segmented picker titled `legend`, a radio group of its `options`, of which `checked` is, so
- * `tab` reaches it as one field and arrows pick within it; the key picked goes to `onPick`.
- * `children` follow the group, beside it, and `help`, if given, is the line under it, describing
- * the group.
- */
 function Segmented({
   legend,
   options,
@@ -395,10 +359,6 @@ function Segmented({
   );
 }
 
-/**
- * Whether the `tab` of `event` wrapped round, focusing the `first` field from the `last`, or the
- * last from the first with `shift`.
- */
 function wrapFocus(
   event: KeyboardEvent<HTMLDivElement>,
   first: HTMLElement | null,
@@ -412,10 +372,6 @@ function wrapFocus(
   return true;
 }
 
-/**
- * Whether the key `event` saves the editor: `enter`, unless an input method composes with it, or
- * it's in the prompt, where it adds a line, or on a button, which it presses.
- */
 function isSaving(event: KeyboardEvent<HTMLDivElement>): boolean {
   const target = event.target as HTMLElement;
   const composing = event.nativeEvent.isComposing || event.keyCode === 229;

@@ -1,5 +1,3 @@
-/** Orbital in 3D: the orrery's spokes, rings, towers, arcs, dots, labels, cards and item order. */
-
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
@@ -24,12 +22,10 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** Task `id` at `status`, with `extra` fields. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}` }, ...extra };
 }
 
-/** A review task `id` of the task `reviewed` in `role`, at `status`, with `extra` fields. */
 function review(
   id: string,
   reviewed: string,
@@ -45,7 +41,6 @@ function review(
   });
 }
 
-/** The merge pass `id` of the task `reviewed`, at `status`, with `extra` fields. */
 function mergePass(
   id: string,
   reviewed: string,
@@ -61,28 +56,23 @@ function mergePass(
   });
 }
 
-/** Orbital's model of `tasks` under `context`, filtering nothing. */
 function draw(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital {
   return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
-/** The orrery of `tasks` under `context`. */
 function lay(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Orbital3d {
   const orbital = draw(tasks, context);
   return layoutOrbital3d(orbital, listOrbitalStrips(orbital, buildReviewIndex(tasks)));
 }
 
-/** How far `point` lies from the up axis through the core, along the ground. */
 function measureRadius(point: Point3): number {
   return Math.hypot(point[0], point[2]);
 }
 
-/** The angle of `point` around the core, in degrees clockwise from the top, 0 up to 360. */
 function measureAngle(point: Point3): number {
   return ((Math.atan2(point[0], -point[2]) * 180) / Math.PI + 360) % 360;
 }
 
-/** Six lenses, each of its look's status and findings, reviewing `reviewed`. */
 function listLenses(reviewed: string): TaskState[] {
   return [
     review("20", reviewed, "fit-reviewer", "completed"),
@@ -112,10 +102,8 @@ test("three spokes sit at the 2D angles, on the ground", () => {
   }
 });
 
-/** A fixed now for Live: noon on 10 December 2026. */
 const NOW = Date.UTC(2026, 11, 10, 12);
 
-/** The time `minutes` before `NOW`, as a task carries it. */
 function writeAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }
@@ -403,7 +391,6 @@ test("the legend lists running, landed, failed and held, each in its spokes' col
   }
 });
 
-/** Nine tasks, their spokes 40° apart, with fixes 2 and 3 filed from task 1's merge pass. */
 function listNineWithFixes(): TaskState[] {
   return [
     task("1", "completed"),
@@ -417,7 +404,6 @@ function listNineWithFixes(): TaskState[] {
   ];
 }
 
-/** How many degrees `angle` is from `other`, either way round. */
 function measureTurn(angle: number, other: number): number {
   const turn = (((angle - other) % 360) + 360) % 360;
   return Math.min(turn, 360 - turn);

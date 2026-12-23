@@ -1,5 +1,3 @@
-/** The Flow view's filters and the order its tabs step through. */
-
 import type { TaskState } from "../../protocol";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
@@ -14,12 +12,10 @@ const NOTHING_HELD: FlowContext = {
 
 const HOLD = { commit: "abc123", reason: "checks failed", set: "slow" };
 
-/** Task `id` at `status`, with `extra` fields. */
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}` }, ...extra };
 }
 
-/** A lens review task `id` of the task `reviewed`, at `status`, with `extra` fields. */
 function review(
   id: string,
   reviewed: string,
@@ -34,7 +30,6 @@ function review(
   });
 }
 
-/** The ids of those of `tasks` that `filter` keeps under `context`. */
 function listKept(
   tasks: readonly TaskState[],
   filter: FlowFilter,

@@ -11,11 +11,6 @@ import {
 } from "../view/shortcuts";
 import { Kbd } from "./Kbd";
 
-/**
- * The sheet of keyboard shortcuts, listing `groups`, already narrowed by `filter`, in three
- * columns, each group whole in one, its body scrolling under its head, each key as a badge, and a filter box holding `filter`, focused as it opens, whose text
- * goes to `onFilter`; its close button tells `onClose`. Its keys are bound on the page.
- */
 export function ShortcutSheet({
   groups,
   filter,
@@ -60,7 +55,6 @@ export function ShortcutSheet({
   );
 }
 
-/** The sheet's three columns, each holding its run of `groups`. */
 function drawColumns(groups: readonly ShortcutGroup[]) {
   return splitShortcutColumns(groups).map((column, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the columns are fixed, three in place
@@ -70,7 +64,6 @@ function drawColumns(groups: readonly ShortcutGroup[]) {
   ));
 }
 
-/** A group of the sheet: its title over its keys. */
 function drawGroup(group: ShortcutGroup) {
   return (
     <section key={group.title} className="shortcut-group" aria-label={group.title}>
@@ -80,7 +73,6 @@ function drawGroup(group: ShortcutGroup) {
   );
 }
 
-/** An entry of a group, named for assistive technology by what it does and its keys. */
 function drawEntry(shortcut: ShortcutEntry, index: number) {
   return (
     <li

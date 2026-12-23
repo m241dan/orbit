@@ -1,4 +1,3 @@
-/** The session picker's rows, their buttons, note, hint and name box. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { SessionsBox } from "../state/app";
 import { type ListedRow, NO_WORK } from "../view/sessions";
@@ -24,7 +23,6 @@ const ROWS: ListedRow[] = [
   { key: "", label: "New session", active: false, work: NO_WORK, openable: true, changes: null },
 ];
 
-/** The picker's callbacks, each a mock. */
 function makeActions() {
   return {
     onPick: vi.fn(),
@@ -38,12 +36,10 @@ function makeActions() {
 
 const LIST: SessionsBox = { kind: "list" };
 
-/** The name box naming a new session, `text` typed. */
 function makeNaming(text: string): SessionsBox {
   return { kind: "naming", text };
 }
 
-/** The name box renaming the session s1, `text` typed. */
 function makeRenaming(text: string): SessionsBox {
   return { kind: "renaming", session: "s1", text };
 }
@@ -69,7 +65,6 @@ function shown(
   return actions;
 }
 
-/** The buttons of the row `index` of the picker shown. */
 function listRowButtons(index: number): HTMLButtonElement[] {
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   const item = within(dialog).getAllByRole("listitem")[index];

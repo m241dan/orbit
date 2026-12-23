@@ -17,21 +17,13 @@ import type { FlowHistory } from "../../view/flow/window";
 import { tokenText } from "../../view/usage";
 import { useAreaSize } from "./areaSize";
 
-/** The height of a waterfall row, its bar's inset, and the height of the axis's header row. */
 const ROW_HEIGHT = 27;
 const BAR_INSET = 5;
 const AXIS_HEIGHT = 22;
 
-/** The room kept at either end of the time axis, and the narrowest a bar draws. */
 const PAD = 8;
 const MIN_BAR = 3;
 
-/**
- * The Trace tab's drawing of `trace`: the Gates by landing card, the Why merges are held card
- * beside it while merges are held, and the waterfall below, its bars scaled to its area's width
- * and redrawn on resize, its groups collapsible by their caret, the item `chosen` marked; a click
- * on a row or a bar told to `onTask`, the history row's as Orbital's landed spoke's.
- */
 export function TraceDrawing({
   trace,
   chosen,
@@ -61,14 +53,8 @@ export function TraceDrawing({
   );
 }
 
-/** Which landings the Gates by landing card lists in Live: the window's, or every one. */
 type GatesShown = "window" | "all";
 
-/**
- * The Gates by landing card: a row of coloured cells per landed task, the landings of
- * `windowGates` in Live with a `Show all` button switching to every landing of `gates` and back,
- * every landing in Session, and the legend.
- */
 function GatesCard({
   gates,
   windowGates,
@@ -131,7 +117,6 @@ function GatesCard({
   );
 }
 
-/** The user's `choices` with the group `key`, now `collapsed` or not, switched the other way. */
 function toggleChoice(
   choices: ReadonlyMap<string, GroupShow>,
   key: string,
@@ -140,13 +125,6 @@ function toggleChoice(
   return new Map([...choices, [key, collapsed.has(key) ? "open" : "collapsed"]]);
 }
 
-/**
- * The waterfall card: the notes on earlier tasks left out past its limit and on tasks left out
- * for want of times, then the axis's header row, sticking to the top while the rows scroll, the
- * history row first in Live, and a label and a bar per row, scaled to the axis's measured
- * width, each group open or collapsed as the user chose with its caret, else as it first shows,
- * the item `chosen` marked; a click on a row or bar told to `onTask`.
- */
 function Waterfall({
   trace,
   chosen,
@@ -221,10 +199,6 @@ function Waterfall({
   );
 }
 
-/**
- * The label of the row of `history`, `3 landed earlier`, `chosen` marked; a click told
- * to `onTask` as Orbital's landed spoke's, opening the Landed card.
- */
 function HistoryLabel({
   history,
   chosen,
@@ -247,11 +221,6 @@ function HistoryLabel({
   );
 }
 
-/**
- * The label of `row`: a group's caret, `collapsed` or open, told to `onToggle`, its label and its
- * note, each cut with an ellipsis and whole in its tooltip, `chosen` marked; a click told to
- * `onTask`.
- */
 function RowLabel({
   row,
   chosen,
@@ -283,10 +252,6 @@ function RowLabel({
   );
 }
 
-/**
- * The caret of the group `group`, headed `label`, `collapsed` or open; a click told to
- * `onToggle`, and not to the row, so it doesn't select the task.
- */
 function Caret({
   label,
   group,
@@ -315,16 +280,11 @@ function Caret({
   );
 }
 
-/** Where a time lands across `width` on `axis`. */
 function placeTime(axis: TraceAxis, width: number, time: number): number {
   const length = Math.max(1, axis.end - axis.start);
   return PAD + ((time - axis.start) / length) * (width - 2 * PAD);
 }
 
-/**
- * The bars of `rows` on `axis`, an SVG `width` wide, below the history rows' empty lanes, as
- * many as `historyRows`, the task `chosen` marked; a click on a bar told to `onTask`.
- */
 function Bars({
   rows,
   axis,
@@ -368,7 +328,6 @@ function Bars({
   );
 }
 
-/** The axis's worded ticks along `width`, at `y`, and `now` at its end. */
 function Ticks({
   axis,
   width,
@@ -398,10 +357,6 @@ function Ticks({
   );
 }
 
-/**
- * The bar of `span` on its row at `y`, from `x` of its start to its end, outlined on the path,
- * `chosen` marked, its tooltip naming it and its tokens; a click told to `onTask`.
- */
 function Bar({
   span,
   y,

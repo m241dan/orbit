@@ -1,5 +1,3 @@
-/** Trace's skyline: each span's block, the marked path, labels, ticks, now, held and shares. */
-
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "./filters";
 import { measureBounds, VIEW_ANGLES } from "./framing";
@@ -24,7 +22,6 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** 10:00 on the day the tasks run, and `minutes` after it, as the protocol writes times. */
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 function writeTime(minutes: number): string {
   return new Date(T0 + minutes * 60_000).toISOString();
@@ -32,10 +29,8 @@ function writeTime(minutes: number): string {
 
 const NOW = T0 + 60 * 60_000;
 
-/** A merge hold by the stress set. */
 const HOLD = { set: "stress", reason: "stress failed", commit: "abc" };
 
-/** A landed task `id` that ran from `start` to `end` minutes, spending `tokens`. */
 function makeLanded(id: string, start: number, end: number, tokens: number): TaskState {
   return {
     id,
@@ -48,7 +43,6 @@ function makeLanded(id: string, start: number, end: number, tokens: number): Tas
   };
 }
 
-/** A lens review of `reviewed`, task `id`, from `start` to `end` minutes, spending `tokens`. */
 function makeReview(
   id: string,
   reviewed: string,
@@ -68,17 +62,14 @@ function makeReview(
   };
 }
 
-/** The Trace of `tasks` under `context` at `NOW`. */
 function trace(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "session", "UTC");
 }
 
-/** The skyline of `tasks` under `context`. */
 function layoutSkyline(tasks: readonly TaskState[], context: FlowContext = NOTHING_HELD): Trace3d {
   return layoutTrace3d(trace(tasks, context));
 }
 
-/** The size of the block of the row `key` in `scene`. */
 function findSize(scene: Trace3d, key: string): readonly number[] {
   return scene.blocks.find((block) => block.key === key)?.size ?? [];
 }
@@ -163,7 +154,6 @@ test("the marked path runs across its spans' roofs in time order", () => {
   expect(scene.path[2]?.[2]).toBe(eight?.centre[2]);
 });
 
-/** The landed task `id` of `makeLanded`, verified from `start` to `end` minutes. */
 function makeVerified(id: string, start: number, end: number): TaskState {
   return {
     ...makeLanded(id, 0, 10, 100),
@@ -221,7 +211,6 @@ test("each task group is labelled #7 over its roof, review groups not", () => {
   expect(scene.labels[0]?.at[1]).toBeGreaterThan(findSize(scene, "task-7")[1] as number);
 });
 
-/** The landed, verified task `id` with `lenses` lens reviews: ten rows with seven. */
 function makeBusy(id: string, lenses: number): TaskState[] {
   return [
     makeVerified(id, 10, 12),
@@ -229,15 +218,12 @@ function makeBusy(id: string, lenses: number): TaskState[] {
   ];
 }
 
-/** The tasks of a group of ten rows, #7, then of one row, #8, then #14. */
 const LANED = [...makeBusy("7", 7), makeLanded("8", 20, 30, 10), makeLanded("14", 30, 40, 10)];
 
-/** The block of `scene`'s row `key`. */
 function findBlock(scene: Trace3d, key: string): Trace3dBlock {
   return scene.blocks.find((block) => block.key === key) as Trace3dBlock;
 }
 
-/** The front and back of `block` in depth. */
 function measureDepth(block: Trace3dBlock): [number, number] {
   return [block.centre[2] - block.size[2] / 2, block.centre[2] + block.size[2] / 2];
 }
@@ -452,7 +438,6 @@ test("the item order is buildTrace's", () => {
   expect(layoutTrace3d(model).items).toEqual(model.items);
 });
 
-/** The Live Trace of `tasks` at `NOW`, nothing held. */
 function traceLive(tasks: readonly TaskState[]): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", NOTHING_HELD), NOTHING_HELD, NOW, "live", "UTC");
 }

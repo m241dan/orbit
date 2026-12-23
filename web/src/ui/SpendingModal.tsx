@@ -3,11 +3,7 @@ import type { PaneScroller } from "../control/scroller";
 import { CLOSE_SPENDING_LABEL, SPENDING_HINT, SPENDING_TITLE } from "../view/spend";
 import { bindScroller } from "./scrolling";
 
-/**
- * The modal showing the breakdown of usage by role, `text`, in full, with its hint and a button
- * closing it, as `onClose` hears; what scrolls its text goes to `onPane`, and `null` once it's
- * gone. Its keys are bound on the page.
- */
+/** What scrolls its text goes to `onPane`, and `null` once it's gone. */
 export function SpendingModal({
   text,
   onPane,

@@ -4,12 +4,6 @@ import { TRIGGERS_LABEL } from "../view/triggers";
 import { Dropdown } from "./Dropdown";
 import { Icon } from "./Icon";
 
-/**
- * The top bar's Triggers button, its bolt, label and chevron, its label its name and title, left
- * out while there are no `triggers`, opening a menu of them by their labels, each with its key
- * where it has one, while `enabled`, and closing it once it stops; choosing one closes the menu
- * and tells `onFire` its name.
- */
 export function TriggerMenu({
   triggers,
   enabled,

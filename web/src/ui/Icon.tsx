@@ -1,6 +1,4 @@
-/** The web UI's line icons: one component, and the path of each icon by name. */
-
-/** The path of each line icon, by name, in a 24 by 24 box. */
+/** In a 24 by 24 box. */
 export const ICON_PATHS = {
   PLUS: "M12 5v14M5 12h14",
   CROSS: "M6 6l12 12M18 6L6 18",
@@ -27,10 +25,8 @@ export const ICON_PATHS = {
   FLOW: "M5 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM19 4a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM7 12h4l6-6M11 12l6 6",
 } as const;
 
-/** The name of a line icon. */
 export type IconName = keyof typeof ICON_PATHS;
 
-/** The line icon `name` names, hidden from assistive technology. */
 export function Icon({ name }: { readonly name: IconName }) {
   return (
     <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">

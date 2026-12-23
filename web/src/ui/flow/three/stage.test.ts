@@ -1,5 +1,3 @@
-/** Flow's 3D stage over the real Three.js code, drawing through a fake renderer on frames run by hand. */
-
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -59,7 +57,6 @@ const SCENE: Scene3d = {
   tunnel: layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT)),
 };
 
-/** What a stage told its host, and the renderer and frames it drew with. */
 interface Opened {
   readonly stage: ThreeStage;
   readonly host: HTMLElement;
@@ -69,7 +66,6 @@ interface Opened {
   readonly lost: number[];
 }
 
-/** A stage in a host on the page, moving as `motion` allows, showing Metro's tunnel. */
 function open(motion: Motion = "full"): Opened {
   const host = document.body.appendChild(document.createElement("figure"));
   const renderer = new FakeRenderer();
@@ -343,7 +339,6 @@ test("disposing frees the renderer, stops the frames and takes the canvas and la
   expect(host.children).toHaveLength(0);
 });
 
-/** A known tree, each disposable in it listed in `held`, some shared, its label `element`. */
 function makeTree() {
   const geometry = new BoxGeometry();
   const materials = [new MeshBasicMaterial(), new MeshStandardMaterial()];
@@ -426,7 +421,6 @@ test("a held line's label reads as a warning", () => {
   expect(host.querySelector('.l3[data-task="10"]')?.className).toBe("l3 warn");
 });
 
-/** The glow texture of the running head in the scene `renderer` last rendered. */
 function findGlow(renderer: FakeRenderer): Texture | null | undefined {
   const sprites: Sprite[] = [];
   renderer.scene?.traverse((each) => {
@@ -451,7 +445,6 @@ test("the glow texture lasts across scenes and recolours, and goes with the stag
   expect(disposal).toHaveBeenCalledTimes(1);
 });
 
-/** The geometries and materials under `root`, each once. */
 function listHeld(root: Object3D | null | undefined): Set<{ dispose(): void }> {
   const held = new Set<{ dispose(): void }>();
   root?.traverse((each) => {
@@ -488,20 +481,17 @@ test("showing the same scene again keeps every object and frees nothing", () => 
   expect(disposals.filter((each) => each.mock.calls.length > 0)).toEqual([]);
 });
 
-/** The marker of the line `id` in the scene `renderer` last rendered. */
 function findMarker(renderer: FakeRenderer, id: string): Object3D | undefined {
   return renderer.scene
     ?.getObjectsByProperty("type", "Mesh")
     .find((each) => each.userData.item === id);
 }
 
-/** The geometry of the line `id`'s first tube, in its part beside its marker. */
 function findTube(renderer: FakeRenderer, id: string): BufferGeometry {
   const line = findMarker(renderer, id)?.parent as Object3D;
   return (line.children[0] as Mesh).geometry;
 }
 
-/** Metro's tunnel of `TASKS` with the task `id` running. */
 function startTask(id: string): Scene3d {
   const tasks = TASKS.map((task) =>
     task.id === id ? { ...task, status: "running" as const } : task,
@@ -586,7 +576,6 @@ test("a double-click picks a line drawn on a later show, the camera flown to it"
   expect(stage.target).not.toEqual(target);
 });
 
-/** A skyline of two blocks of one token on the path and one of another, a wire and two ticks. */
 const SKYLINE: Trace3d = {
   blocks: ["7", "8", "9"].map((task, at) => ({
     key: task,
@@ -637,7 +626,6 @@ test("disposing a Trace scene frees each of its shared materials exactly once", 
   expect(disposals.map((each) => each.mock.calls.length)).toEqual(disposals.map(() => 1));
 });
 
-/** Metro's tunnel of `TASKS` in Live, its now plane moved `by` along the time axis. */
 function moveNow(by: number): Extract<Scene3d, { readonly tab: "metro" }> {
   const tunnel = layoutMetro3d(buildMetro(selectFlowTasks(TASKS, "all", CONTEXT), CONTEXT));
   const [x, y, z] = tunnel.now.at;
@@ -648,7 +636,6 @@ function moveNow(by: number): Extract<Scene3d, { readonly tab: "metro" }> {
   };
 }
 
-/** Where `point` lands on the view of the camera `renderer` last drew with, from -1 to 1 across and up. */
 function findOnView(renderer: FakeRenderer, point: Point3): Vector3 {
   const camera = renderer.camera as PerspectiveCamera;
   camera.updateMatrixWorld();
@@ -706,13 +693,11 @@ test("in Live, the camera fits a skyline's now plane along with its outline", ()
   expect(Math.abs(y)).toBeLessThan(1);
 });
 
-/** The camera's azimuth around its target, in degrees, as `VIEW_ANGLES` counts it. */
 function readAzimuth(stage: ThreeStage, renderer: FakeRenderer): number {
   const offset = (renderer.camera as PerspectiveCamera).position.clone().sub(stage.target);
   return (Math.atan2(offset.x, offset.z) * 180) / Math.PI;
 }
 
-/** Run `count` frames of `frames`, one every 16ms. */
 function runFrames(frames: FakeFrames, count: number): void {
   for (const at of Array.from({ length: count }, (_, index) => index)) {
     frames.run(at * 16);
@@ -735,7 +720,6 @@ test("in Live, Metro's camera following now keeps the angle it has turned to", (
   expect(Math.abs(y)).toBeLessThan(1);
 });
 
-/** A Live skyline whose now plane stands at `now`. */
 function showSkyline(now: Point3): Scene3d {
   return {
     tab: "trace",
@@ -760,7 +744,6 @@ test("in Live, Trace's camera following now keeps the angle it has turned to", (
   expect(Math.abs(y)).toBeLessThan(1);
 });
 
-/** Two tasks at 12:00 on the day, one landed long before Live's window, one landed within it. */
 const LIVE_NOW = Date.parse("2026-12-09T12:00:00Z");
 const LIVE_TASKS: TaskState[] = [
   {

@@ -18,14 +18,13 @@ import {
 import { Icon, type IconName } from "./Icon";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-/** The icons leading the rows that aren't workspaces or clones. */
 const ICONS: Readonly<Record<RowIcon, IconName>> = {
   batch: "BATCH",
   start: "DOCUMENT",
   add: "PLUS",
 };
 
-/** What leads a row, as `lead` says; its initials drawn from an attribute, so they aren't its words. */
+/** Initials are drawn from an attribute, so they aren't the row's words. */
 function Lead({ lead }: { readonly lead: RowLead }) {
   switch (lead.kind) {
     case "avatar":
@@ -43,17 +42,12 @@ function Lead({ lead }: { readonly lead: RowLead }) {
   }
 }
 
-/** What a row of the picker does: picking, removing and highlighting it, by its index. */
 interface RowActions {
   readonly onPick: (index: number) => void;
   readonly onRemove: (index: number) => void;
   readonly onHighlight: (index: number) => void;
 }
 
-/**
- * The picker's `row` at `index`, tinted while `highlighted`, with its remove button while it can
- * be removed; a click picks it, and focus moving to it highlights it.
- */
 function PickerRow({
   row,
   index,
@@ -97,16 +91,8 @@ function PickerRow({
 }
 
 /**
- * The workspace picker, a quick switcher near the top of the page listing `workspaces`, each with
- * its avatar and the `agents` running in it, a dot while any are, then
- * the clones `cloning` under way, then the `batches`, then `Start a batch from a file…`, then
- * `Add a path or URL…`, the row `highlighted`, `note` under
- * the list, and the hint saying whether `esc` closes it, as it does once the app is
- * `onWorkspace`. A click on a row picks it, calling `onPick` with its index, a click on a
- * workspace's remove button calls `onRemove` with its index, and focus moving to a row calls
- * `onHighlight` with its index; while a row has focus,
- * focus follows the highlight as keys move it, so `enter` and `space` pick the same
- * row; the keys are the app's bindings.
+ * While a row has focus, focus follows the highlight as keys move it, so `enter` and `space` pick
+ * the same row.
  */
 export function WorkspacePicker({
   workspaces,

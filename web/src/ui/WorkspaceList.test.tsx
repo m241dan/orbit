@@ -1,5 +1,3 @@
-/** The served workspaces listed. */
-
 import { render, screen, within } from "@testing-library/react";
 import { WorkspaceList } from "./WorkspaceList";
 

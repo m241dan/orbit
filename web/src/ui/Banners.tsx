@@ -8,14 +8,12 @@ import {
 import { TRY_AGAIN_LABEL } from "../view/storage";
 import { Icon, type IconName } from "./Icon";
 
-/** The class suffix each tone draws a banner with. */
 const TONE_CLASSES: Readonly<Record<BannerTone, string>> = {
   warn: " warn",
   error: " error",
   plain: "",
 };
 
-/** The icon of each banner. */
 const ICONS: Readonly<Record<BannerKind, IconName>> = {
   link: "LINK",
   halt: "WARNING",
@@ -23,11 +21,6 @@ const ICONS: Readonly<Record<BannerKind, IconName>> = {
   paused: "PAUSE",
 };
 
-/**
- * The `banners` over the composer, each a strip with an icon and its words: the link's says so
- * as a status, the storage halt's Try again calls `onRetry`, and the read-only view's Make
- * active calls `onActivate`.
- */
 export function Banners({
   banners,
   onRetry,

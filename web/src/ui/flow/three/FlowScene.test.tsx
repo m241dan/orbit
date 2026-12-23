@@ -1,5 +1,3 @@
-/** Flow's 3D host: loading Three.js once, drawing, moving, picking and freeing what it made. */
-
 import { act, render, screen } from "@testing-library/react";
 import { type Camera, Mesh, type Scene, Vector3 } from "three";
 import type { TaskState } from "../../../protocol";
@@ -45,7 +43,6 @@ const SCENE: Scene3d = {
   ),
 };
 
-/** Flow's 3D faked, its media as `media` says, each colour read through `readToken`. */
 function makeWiring(media = new FakeMedia(), readToken?: StageWiring["readToken"]) {
   const fake = makeFakeThree(readToken);
   const wiring: SceneWiring = { ...fake.three, media };
@@ -57,17 +54,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Settle `wiring`'s loading of Three.js and the stage opening. */
 async function settle(wiring: SceneWiring): Promise<void> {
   await act(async () => {
     await wiring.load().catch(() => {});
   });
 }
 
-/**
- * The host drawing `scene` through `wiring` in the light theme, `chosen` marked, picks and losses
- * recorded.
- */
 function draw(wiring: SceneWiring, chosen: string | null = null, scene: Scene3d = SCENE) {
   const picked: string[] = [];
   const lost: number[] = [];
@@ -93,7 +85,6 @@ function draw(wiring: SceneWiring, chosen: string | null = null, scene: Scene3d 
   };
 }
 
-/** Colours read as `theme` says: one for the dark theme, another for the light. */
 function readThemed(theme: { readonly shown: Theme }): StageWiring["readToken"] {
   return () => (theme.shown === "dark" ? "#112233" : "#445566");
 }
@@ -201,7 +192,6 @@ test("a theme change before Three.js loads draws in the new theme once it has", 
   expect(listMeshColours(renderers[0])).toContain("112233");
 });
 
-/** Where the camera stands fitting `outline` of `tab` to the default drawing area, with no cards. */
 function fitAt(tab: Tab3d, outline: readonly Point3[]): Vector3 {
   const framing = fitScene(outline, {
     aspect: 960 / 540,
@@ -213,12 +203,10 @@ function fitAt(tab: Tab3d, outline: readonly Point3[]): Vector3 {
   return new Vector3(...framing.position);
 }
 
-/** Where the camera `renderer` last rendered through stands. */
 function findCamera(renderer: FakeRenderer | undefined): Vector3 {
   return renderer?.camera?.position.clone() ?? new Vector3(Number.NaN);
 }
 
-/** `SCENE` with its outline twice as long along time. */
 const LONGER: Scene3d = {
   ...SCENE,
   tunnel: {
@@ -237,17 +225,12 @@ test("building a scene fits the camera to its outline from its tab's angle", asy
   );
 });
 
-/** A `ResizeObserver` that never reports a resize, so only the area's first measure sizes it. */
 class SilentResizeObserver {
   observe(): void {}
 
   disconnect(): void {}
 }
 
-/**
- * A renderer keeping the size it had, and where the camera stood, as it first rendered the meshes
- * of a scene.
- */
 class FirstSceneRenderer extends FakeRenderer {
   first: {
     readonly size: FakeRenderer["sizes"][number] | undefined;
@@ -437,7 +420,6 @@ test("a skyline of no timed tasks draws no labels, and no now plane", async () =
   expect(document.querySelectorAll(".l3")).toHaveLength(0);
 });
 
-/** #7 reviewed, its merge pass filing #9, and #8 and #9 running, an agent working on #8. */
 const ORBITAL_TASKS: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "token bucket" } },
   { id: "8", status: "running", task: { prompt: "wire limiter" } },
@@ -465,7 +447,6 @@ const ORRERY: Scene3d = {
   orrery: layoutOrbital3d(ORBITAL, listOrbitalStrips(ORBITAL, ORBITAL_FLOW.index)),
 };
 
-/** The scales of the meshes in the scene `renderer` last rendered, along `x`. */
 function listMeshScales(renderer: FakeRenderer | undefined): number[] {
   const scales: number[] = [];
   renderer?.scene?.traverse((each) => {

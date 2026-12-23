@@ -1,5 +1,3 @@
-/** Orbital's drawing: rings, the core, spokes by outcome, labels, arcs, dots, legend and resizing. */
-
 import { act, fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
@@ -31,7 +29,6 @@ const NOTHING_HELD: FlowContext = {
   agentTasks: new Map(),
 };
 
-/** The Orbital drawing of `tasks` with the agents `agentTasks` running. */
 function buildFor(
   tasks: readonly TaskState[],
   agentTasks: ReadonlyMap<string, string> = new Map(),
@@ -40,17 +37,14 @@ function buildFor(
   return buildOrbital(selectFlowTasks(tasks, "all", context), context);
 }
 
-/** Orbital's drawing of `orbital`, item `chosen` marked, clicks told to `onTask`. */
 function draw(orbital: Orbital, chosen: string | null = null, onTask = (_id: string) => undefined) {
   return render(<OrbitalDrawing orbital={orbital} chosen={chosen} onTask={onTask} />).container;
 }
 
-/** The spoke of item `id` in `container`. */
 function findSpoke(container: HTMLElement, id: string): Element {
   return container.querySelector(`.orbital-spoke[data-task="${id}"]`) as Element;
 }
 
-/** The colour the reaching line of spoke `id` in `container` is drawn in. */
 function findColour(container: HTMLElement, id: string): string {
   const line = findSpoke(container, id).querySelector(".orbital-reach") as SVGElement;
   return line.style.stroke;
@@ -187,7 +181,6 @@ test("labels run right of the top, left of it, and centred at the top and bottom
   expect(anchor("16")).toBe("end");
 });
 
-/** 16 tasks: 7 open, 13 others landed, and fixes 20 and 21, both landed, filed from 7's findings. */
 const FIXES_FOLDED: TaskState[] = [
   { id: "7", status: "running", task: { prompt: "token bucket" } },
   ...Array.from(
@@ -263,7 +256,6 @@ test("the legend says what each mark is, the rings' colours and the dashed arc",
   expect(legend.textContent).toContain(ARC_LEGEND);
 });
 
-/** A stand-in `ResizeObserver` that keeps its callback, to call as the area is resized. */
 class FakeResizeObserver {
   static last: FakeResizeObserver | null = null;
   readonly callback: ResizeObserverCallback;
@@ -277,7 +269,6 @@ class FakeResizeObserver {
 
   disconnect(): void {}
 
-  /** Report the area resized to `width` by `height`. */
   resize(rect: { width: number; height: number }): void {
     act(() =>
       this.callback([{ contentRect: rect }] as unknown as ResizeObserverEntry[], this as never),
@@ -305,7 +296,6 @@ test("the drawing redraws to the area's size, its outer ring the fitted one and 
   vi.unstubAllGlobals();
 });
 
-/** The `x` and `y` drawn on the element `selector` finds in `spoke`, or none without one. */
 function readPoint(spoke: Element, selector: string): { x: string; y: string } | null {
   const text = spoke.querySelector(selector);
   return text === null
@@ -354,10 +344,8 @@ test("choosing another spoke keeps the layout, and a resize lays it out again", 
   vi.unstubAllGlobals();
 });
 
-/** A fixed now for Live: noon on 10 December 2026. */
 const NOW = Date.UTC(2026, 11, 10, 12);
 
-/** The time `minutes` before `NOW`, as a task carries it. */
 function writeAgo(minutes: number): string {
   return new Date(NOW - minutes * 60_000).toISOString();
 }

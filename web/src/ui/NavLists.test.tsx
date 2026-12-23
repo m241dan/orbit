@@ -1,5 +1,3 @@
-/** The nav's lists laid out: what shows of the sessions before a session is viewed. */
-
 import { render, screen } from "@testing-library/react";
 import { SWITCH_WORKSPACE_KEY } from "../control/app-keys";
 import { FakeClock } from "../testing/fakes";

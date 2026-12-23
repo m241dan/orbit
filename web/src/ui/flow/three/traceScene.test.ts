@@ -1,8 +1,3 @@
-/**
- * Trace's skyline in Three.js: the materials its blocks, wire, outlines and ticks share, and Live's
- * `landed earlier` summary picked as the landed item.
- */
-
 import { Color, Line, LineSegments, Mesh, type Object3D, TubeGeometry } from "three";
 import { LANDED_SPOKE } from "../../../view/flow/orbital";
 import type { Point3 } from "../../../view/flow/space3d";
@@ -13,7 +8,6 @@ import { drawTraceScene } from "./traceScene";
 
 const PALETTE: Palette = () => new Color("#888888");
 
-/** The block of the task `task`, coloured by `token`, `at` along the time axis, on the path if `mark` says. */
 function makeBlock(
   task: string,
   token: string,
@@ -79,7 +73,6 @@ const SKYLINE: Trace3d = {
 
 const PART = drawTraceScene(SKYLINE, PALETTE).parts[0]?.draw() as ScenePart;
 
-/** The objects under the skyline's root that `is` picks out. */
 function listObjects<T extends Object3D>(is: (each: Object3D) => each is T): T[] {
   const found: T[] = [];
   PART.root.traverse((each) => {
@@ -90,7 +83,6 @@ function listObjects<T extends Object3D>(is: (each: Object3D) => each is T): T[]
   return found;
 }
 
-/** The block of the task `task`. */
 function findBlock(task: string): Mesh {
   return PART.picks.find((each) => each.userData.item === task) as Mesh;
 }

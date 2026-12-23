@@ -1,5 +1,3 @@
-/** Metro's tunnel in Three.js: each tube and marker in its token's colour, of its kind's shape. */
-
 import {
   BoxGeometry,
   Color,
@@ -27,7 +25,6 @@ import {
   type StageAssets,
 } from "./stage";
 
-/** Each token's own colour; any other grey. */
 const COLOURS: Readonly<Record<string, string>> = {
   "--accent": "#111111",
   "--warn": "#222222",
@@ -40,7 +37,6 @@ const COLOURS: Readonly<Record<string, string>> = {
 
 const PALETTE: Palette = (token) => new Color(COLOURS[token] ?? "#888888");
 
-/** The line `id` at `row`, standing at `station` as `reach` says, with `extra` fields. */
 function makeLine(
   id: string,
   row: number,
@@ -95,7 +91,6 @@ const TUNNEL = layoutMetro3d(METRO);
 
 const ASSETS: StageAssets = { glow: makeGlowTexture() };
 
-/** The parts `content` plans, each drawn, by key. */
 function drawParts(content: SceneContent): ReadonlyMap<string, ScenePart> {
   return new Map(content.parts.map((part) => [part.key, part.draw()]));
 }
@@ -104,22 +99,18 @@ const CONTENT = drawMetroScene(TUNNEL, PALETTE, ASSETS);
 
 const PARTS = drawParts(CONTENT);
 
-/** The hex colour of `object`'s material. */
 function readColour(object: Object3D | undefined): string {
   return `#${((object as Mesh).material as MeshStandardMaterial).color.getHexString()}`;
 }
 
-/** The marker naming the item `id`. */
 function findMarker(id: string): Mesh {
   return PARTS.get(`line:${id}`)?.picks[0] as Mesh;
 }
 
-/** The tube of the line `id`'s work, drawn first in its part. */
 function findTube(id: string): Object3D | undefined {
   return PARTS.get(`line:${id}`)?.root.children[0];
 }
 
-/** The glows among `parts`. */
 function listGlows(parts: ReadonlyMap<string, ScenePart>): Sprite[] {
   const sprites: Sprite[] = [];
   for (const part of parts.values()) {

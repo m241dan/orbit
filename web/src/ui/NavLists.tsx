@@ -30,10 +30,8 @@ import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 import { useTicking } from "./ticking";
 
-/** How often the sessions' ages are drawn again, the finest of them counting minutes. */
 const AGE_TICK_MS = 60_000;
 
-/** What the nav's lists do: each opens what the pickers' rows and keys open. */
 export interface NavListActions {
   readonly onSwitch: () => void;
   readonly onNewSession: () => void;
@@ -47,7 +45,6 @@ export interface NavListActions {
   readonly onBatch: (name: string) => void;
 }
 
-/** An item of a row's menu: what it says, what it does, and whether it's disabled. */
 interface MenuItem {
   readonly label: string;
   readonly act: () => void;
@@ -55,11 +52,8 @@ interface MenuItem {
 }
 
 /**
- * The nav's lists under the brand, as `lists` says, doing what `actions` says: the workspace
- * switcher, `New session` and searching once a session is viewed, the sessions, each aged by
- * `clock` and drawn again every minute while one shows its age, the workspaces and the batches; inert while they're covered, as by a
- * picker. Rendered again only when `lists`, `actions`, `clock` or the open menu change, so a
- * transcript event or a streamed delta renders no row.
+ * Rendered again only when its props or the open menu change, so a transcript event or a streamed
+ * delta renders no row.
  */
 export const NavListing = memo(function NavListing({
   lists,
@@ -84,13 +78,11 @@ export const NavListing = memo(function NavListing({
   );
 });
 
-/** Which row's menu is open, if one is, and what opens another or closes it. */
 interface Menus {
   readonly open: string | null;
   readonly onMenu: (key: string | null) => void;
 }
 
-/** The workspace switcher, saying the workspace `current`, or to choose one; a click `onSwitch`es. */
 function Switcher({
   current,
   onSwitch,
@@ -117,7 +109,6 @@ function Switcher({
   );
 }
 
-/** A section of the nav titled `title`, with `kbd` beside it if any, holding `children`. */
 function Section({
   title,
   kbd,
@@ -140,11 +131,6 @@ function Section({
   );
 }
 
-/**
- * `New session` and searching, while `sessions` can be searched, then the sessions, the note
- * under their heading and each row, aged by `clock` and drawn again every minute while one shows
- * its age, with its menu, doing what `actions` says.
- */
 function SessionsList({
   sessions,
   clock,
@@ -177,12 +163,10 @@ function SessionsList({
   );
 }
 
-/** Whether the session `row` shows its age: it's known, and no `active` pill takes its place. */
 function isAged(row: NavSession): boolean {
   return !row.active && row.lastActive !== null;
 }
 
-/** `New session` and the button searching the sessions, doing what `actions` says. */
 function SessionButtons({ actions }: { readonly actions: NavListActions }) {
   return (
     <div className="nav-buttons">
@@ -203,10 +187,6 @@ function SessionButtons({ actions }: { readonly actions: NavListActions }) {
   );
 }
 
-/**
- * The session `row`, picked by a click, with its `active` pill, or else its age by `now`, if it's
- * known, and its menu of Rename and Delete.
- */
 function SessionItem({
   row,
   now,
@@ -241,13 +221,11 @@ function SessionItem({
   );
 }
 
-/** How long ago a session was `lastActive`, by `now`, muted at its row's end; nothing if unknown. */
 function Age({ lastActive, now }: { readonly lastActive: string | null; readonly now: number }) {
   const age = wordAge(lastActive, now);
   return age === null ? null : <span className="meta">{age}</span>;
 }
 
-/** The pill marking the workspace's active session. */
 function ActivePill() {
   return (
     <span className="pill running">
@@ -257,7 +235,6 @@ function ActivePill() {
   );
 }
 
-/** The workspaces, each with its menu of Remove, then `Add a path or URL…`, doing what `actions` says. */
 function WorkspacesList({
   workspaces,
   actions,
@@ -284,7 +261,6 @@ function WorkspacesList({
   );
 }
 
-/** The `workspace`'s row, opening its session picker on a click, with its menu of Remove. */
 function WorkspaceItem({
   workspace,
   actions,
@@ -319,7 +295,6 @@ function WorkspaceItem({
   );
 }
 
-/** The `batches`, each with its count and progress bar, `onBatch` opening its view; or none yet. */
 function BatchesList({
   batches,
   onBatch,
@@ -342,7 +317,6 @@ function BatchesList({
   );
 }
 
-/** The `batch`'s row, its count beside its name and its progress bar under it. */
 function BatchItem({
   batch,
   onBatch,
@@ -376,10 +350,6 @@ function BatchItem({
   );
 }
 
-/**
- * The `⋯` button of the row `name`, keyed `menuKey` among `menus`, opening its menu of `items`;
- * choosing one closes the menu and does it.
- */
 function RowMenu({
   name,
   menuKey,

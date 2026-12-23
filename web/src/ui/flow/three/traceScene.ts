@@ -1,10 +1,3 @@
-/**
- * Trace's skyline in Three.js: a block per span, outlined on the path to the hold lifting, the
- * path's glowing wire across their roofs, the time ticks, the `now` plane, the task groups' labels,
- * their rows' and the `merges held` markers, and Live's `landed earlier` summary, from
- * `layoutTrace3d`'s layout.
- */
-
 import {
   BoxGeometry,
   type Color,
@@ -38,25 +31,16 @@ import {
 } from "./parts";
 import { makeWhole, type Palette, type SceneContent } from "./stage";
 
-/** The radius of the path's wire. */
 const WIRE_RADIUS = 0.05;
 
-/** How see-through the `now` plane is. */
 const NOW_OPACITY = 0.08;
 
-/** How a skyline's material looks unless said otherwise: glowing a little, both its sides drawn. */
 const LOOK: MaterialLook = { glow: 0.25, side: DoubleSide };
 
-/** A material of `colour` in the skyline's look, but as `look` says. */
 function makeSkylineMaterial(colour: Color, look: MaterialLook = {}): MeshStandardMaterial {
   return makeMaterial(colour, { ...LOOK, ...look });
 }
 
-/**
- * What a skyline's objects share, each made once on first use however many objects use it: the
- * material of each token's blocks, `block`, of the path's wire, `wire`, of the path's outlines,
- * `outline`, and of the time ticks, `tick`.
- */
 interface Shelf {
   readonly block: (token: string) => MeshStandardMaterial;
   readonly wire: () => MeshStandardMaterial;
@@ -64,10 +48,6 @@ interface Shelf {
   readonly tick: () => LineBasicMaterial;
 }
 
-/**
- * The shelf of a skyline's objects in the colours of `palette`, each made only once an object
- * uses it, so the stage frees each once and nothing is made unused.
- */
 function makeShelf(palette: Palette): Shelf {
   return {
     block: makeOnce((token) => makeSkylineMaterial(palette(token))),
@@ -77,7 +57,6 @@ function makeShelf(palette: Palette): Shelf {
   };
 }
 
-/** The block of `block`, in its token's material from `shelf`, naming its task for picking, outlined on the path. */
 function drawBlock(block: Trace3dBlock, shelf: Shelf): Mesh {
   const mesh = new Mesh(new BoxGeometry(...block.size), shelf.block(block.token));
   mesh.position.set(...block.centre);
@@ -88,7 +67,6 @@ function drawBlock(block: Trace3dBlock, shelf: Shelf): Mesh {
   return mesh;
 }
 
-/** The path's glowing wire through `points`, a straight tube between each and the next, in `shelf`'s wire material. */
 function drawWire(points: readonly Point3[], shelf: Shelf): Mesh[] {
   return points.slice(1).map((point, at) => {
     const segment = new LineCurve3(placeVector(points[at] as Point3), placeVector(point));
@@ -96,14 +74,12 @@ function drawWire(points: readonly Point3[], shelf: Shelf): Mesh[] {
   });
 }
 
-/** The line of a time tick at `tick`, between its ends across the rows, in `shelf`'s tick material. */
 function drawTick(tick: Trace3dTick, shelf: Shelf): Line {
   const line = new Line(undefined, shelf.tick());
   line.geometry.setFromPoints(tick.ends.map(placeVector));
   return line;
 }
 
-/** The `now` plane of `now`, standing across the rows, in `colour`. */
 function drawNow(now: Trace3dNow, colour: Color): Mesh {
   const plane = new Mesh(
     new PlaneGeometry(now.width, now.height),
@@ -114,7 +90,6 @@ function drawNow(now: Trace3dNow, colour: Color): Mesh {
   return plane;
 }
 
-/** The `now` plane and its label, of `now`, if any, in `colour`. */
 function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
   if (now === null) {
     return [];
@@ -125,20 +100,14 @@ function drawNowParts(now: Trace3dNow | null, colour: Color): Object3D[] {
   ];
 }
 
-/** The block of a summary's marker: a span's height of none, a head block's depth, a slab across. */
 const SUMMARY_SIZE: Point3 = [0.6, 0.12, 0.9];
 
-/** What a summary draws: the item it is, `id`, its `marker` and its `label`. */
 interface DrawnSummary {
   readonly id: string;
   readonly marker: Mesh;
   readonly label: CSS2DObject;
 }
 
-/**
- * Live's `landed earlier` `summary`, if any: its marker, a low block in the landed colour from
- * `shelf`, picked as its item, and its row's label, selected with it.
- */
 function drawSummary(summary: Summary3d | null, shelf: Shelf): readonly DrawnSummary[] {
   if (summary === null) {
     return [];
@@ -156,13 +125,6 @@ function drawSummary(summary: Summary3d | null, shelf: Shelf): readonly DrawnSum
   return [{ id: summary.id, marker, label }];
 }
 
-/**
- * Trace's skyline of `skyline` in the colours of `palette`: a block per span, picked by
- * double-clicks, the path's wire, the ticks, the `now` plane, and the labels of each task group,
- * over its roof and at its row's left edge, tick and `merges held` marker, and Live's `landed
- * earlier` summary first, picked and selected as its item. Each token's block
- * material, and the wire's, the outlines' and the ticks', are made once and shared.
- */
 export function drawTraceScene(skyline: Trace3d, palette: Palette): SceneContent {
   const shelf = makeShelf(palette);
   const blocks = skyline.blocks.map((block) => drawBlock(block, shelf));

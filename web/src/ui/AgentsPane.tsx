@@ -13,23 +13,12 @@ import { findRoleInitial, pickRoleHue } from "../view/roles";
 import { costText } from "../view/usage";
 import { Icon } from "./Icon";
 
-/** What the user does to the agents pane, each told to its listener. */
 export interface AgentsActions {
-  /** The pane clicked outside its rows, which selects it. */
   readonly onSelect: () => void;
-  /** A row clicked, by its agent's id, which highlights it. */
   readonly onRow: (id: string) => void;
-  /** A row's cancel button clicked, by its agent's id, which cancels that agent's work. */
   readonly onCancel: (id: string) => void;
 }
 
-/**
- * The agents card: a row for each of `rows`, with its role's avatar, what its agent is doing, its
- * cost and a button cancelling its work, or the row saying none run, headed by `subtitle`, whether
- * review is paused, if any; its head drawn in the
- * accent colour, not a ring, while it's `selected` or `active`, and the row `highlighted` marked
- * while it's `active`. What the user does goes to `actions`.
- */
 export const AgentsPane = memo(function AgentsPane({
   rows,
   subtitle,
@@ -79,10 +68,6 @@ export const AgentsPane = memo(function AgentsPane({
   );
 });
 
-/**
- * An agent's `row`: its role's avatar, its id over what it's doing, its cost, and its button
- * cancelling its work through `onCancel`; marked while `highlighted`.
- */
 function AgentRowView({
   row,
   highlighted,

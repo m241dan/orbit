@@ -1,5 +1,3 @@
-/** The key badge's markup. */
-
 import { render } from "@testing-library/react";
 import { Kbd } from "./Kbd";
 

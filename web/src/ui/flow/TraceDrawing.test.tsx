@@ -1,5 +1,3 @@
-/** Trace's drawing: the gates, the Why card only with a hold, the waterfall's rows, bars and carets. */
-
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
@@ -16,7 +14,6 @@ const NOTHING_HELD: FlowContext = {
 
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 
-/** `minutes` after 10:00, as the protocol writes times. */
 function writeTime(minutes: number): string {
   return new Date(T0 + minutes * 60_000).toISOString();
 }
@@ -46,17 +43,14 @@ const TASKS: TaskState[] = [
   { id: "3", status: "completed", task: { prompt: "earlier" } },
 ];
 
-/** The Trace of `tasks`, `TASKS` by default, under `context`, at 10:30. */
 function buildSampleTrace(context: FlowContext = NOTHING_HELD, tasks = TASKS): Trace {
   return buildTrace(selectFlowTasks(tasks, "all", context), context, T0 + 30 * 60_000);
 }
 
-/** `TASKS` with task 8 completed, so it can wait to merge. */
 const COMPLETED_8 = TASKS.map((task) =>
   task.id === "8" ? { ...task, status: "completed" as const } : task,
 );
 
-/** Trace's drawing of `trace`, task `chosen` marked, clicks told to `onTask`. */
 function draw(trace: Trace, chosen: string | null = null, onTask = (_id: string) => undefined) {
   return render(<TraceDrawing trace={trace} chosen={chosen} onTask={onTask} />).container;
 }
@@ -223,7 +217,6 @@ test("past the waterfall's limit its note says how many earlier tasks are left o
   expect(container.querySelector('.trace-label[data-task="1"]')).toBeNull();
 });
 
-/** Task 1 landed 50 minutes before 11:00, task 2 20 minutes before, task 3 running. */
 const WINDOWED: TaskState[] = [
   {
     id: "1",
@@ -246,7 +239,6 @@ const WINDOWED: TaskState[] = [
   { id: "3", status: "running", started_at: writeTime(45), task: { prompt: "live work" } },
 ];
 
-/** The Trace of `WINDOWED` at 11:00 in Live, or in Session when `window` says so. */
 function buildWindowed(window: "live" | "session" = "live"): Trace {
   return buildTrace(
     selectFlowTasks(WINDOWED, "all", NOTHING_HELD),
@@ -256,12 +248,10 @@ function buildWindowed(window: "live" | "session" = "live"): Trace {
   );
 }
 
-/** Trace's drawing of `trace` as an element, for `render` and `rerender`. */
 function showTrace(trace: Trace) {
   return <TraceDrawing trace={trace} chosen={null} onTask={() => undefined} />;
 }
 
-/** The ids of the gates' rows in `container`. */
 function listGateIds(container: Element): (string | null)[] {
   return [...container.querySelectorAll(".trace-gates tbody tr")].map((row) =>
     row.getAttribute("data-task"),

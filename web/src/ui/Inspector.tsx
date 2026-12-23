@@ -19,7 +19,6 @@ import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
 import { bindScroller } from "./scrolling";
 
-/** What a diff line's marker column shows for each kind of line. */
 const SIGNS: Readonly<Record<DiffLine["kind"], string>> = {
   kept: " ",
   added: "+",
@@ -27,7 +26,6 @@ const SIGNS: Readonly<Record<DiffLine["kind"], string>> = {
   hunk: "",
 };
 
-/** The classes of a diff line of each kind. */
 const LINE_CLASSES: Readonly<Record<DiffLine["kind"], string>> = {
   kept: "ln",
   added: "ln a",
@@ -35,11 +33,6 @@ const LINE_CLASSES: Readonly<Record<DiffLine["kind"], string>> = {
   hunk: "hunk",
 };
 
-/**
- * What the inspector shows: the region's `label`, its `head`, who made the call, `maker`, and
- * their `role`, if known, the edit's `diff`, if it's one, the `rows` of what it shows besides,
- * and the `note` of a copy, if any.
- */
 export interface InspectorShown {
   readonly label: string;
   readonly head: DetailHead;
@@ -50,11 +43,7 @@ export interface InspectorShown {
   readonly note: string | null;
 }
 
-/**
- * What the user does to the inspector: what scrolls its body goes to `onPane`, and `null` once
- * it's gone, a click on it to `onSelect`, its Copy button to `onCopy` and its close button to
- * `onClose`.
- */
+/** What scrolls its body goes to `onPane`, and `null` once it's gone. */
 export interface InspectorActions {
   readonly onPane: (scroller: PaneScroller | null) => void;
   readonly onSelect: () => void;
@@ -63,13 +52,7 @@ export interface InspectorActions {
 }
 
 /**
- * The detail pane as an inspector filling the right panel's column: a head with the tool as a
- * role tag, the call's title, a Copy button and a close button; then who made the call and an
- * edit's lines added and removed; then an edit's diff, numbered, and the rest of what it
- * `shown`s: rules, and lines of text in pieces, each drawn in its tone, its highlight.js classes
- * and its terminal ink. Its head turns the accent colour while it's `selected` or `active`, and
- * starts at the top for each call it `shows`, by id, keeping its place as the same call updates.
- * What the user does goes to `actions`. It's drawn again only when one of these changes.
+ * Starts at the top for each call it `shows`, by id, keeping its place as the same call updates.
  */
 export const Inspector = memo(function Inspector({
   shown,
@@ -111,7 +94,6 @@ export const Inspector = memo(function Inspector({
   );
 });
 
-/** The inspector's `head`: the tool, the title, then Copy and close, told to `actions`. */
 function InspectorHead({
   head,
   actions,
@@ -151,10 +133,6 @@ function InspectorHead({
   );
 }
 
-/**
- * Who made the call `shown`, with their role's avatar if it's known, the note of a copy, if any,
- * and an edit's lines added and removed.
- */
 function MakerLine({ shown }: { readonly shown: InspectorShown }) {
   const { maker, role, note, diff } = shown;
   return (
@@ -172,7 +150,6 @@ function MakerLine({ shown }: { readonly shown: InspectorShown }) {
   );
 }
 
-/** An edit's `diff`: its path over its lines, each after its number and its marker. */
 function DiffView({ diff }: { readonly diff: DetailDiff }) {
   return (
     <div className="diff">
@@ -196,7 +173,6 @@ function DiffView({ diff }: { readonly diff: DetailDiff }) {
   );
 }
 
-/** The `rows` of what the inspector shows besides a diff: rules, and lines of text in pieces. */
 function RowsView({ rows }: { readonly rows: readonly Row[] }) {
   return (
     <div className="inspector-rows">
@@ -220,12 +196,10 @@ function RowsView({ rows }: { readonly rows: readonly Row[] }) {
   );
 }
 
-/** The classes `span` is drawn with: its tone's, and its highlight.js classes. */
 function listSpanClasses(span: Span): string {
   return [`tone-${span.tone}`, ...(span.classes ?? [])].join(" ");
 }
 
-/** How text with each terminal attribute is drawn. */
 const ATTRIBUTE_STYLES: Readonly<Record<Attribute, CSSProperties>> = {
   bold: { fontWeight: "bold" },
   dim: { opacity: 0.6 },
@@ -233,7 +207,6 @@ const ATTRIBUTE_STYLES: Readonly<Record<Attribute, CSSProperties>> = {
   underline: { textDecoration: "underline" },
 };
 
-/** How text in a terminal's `ink` is drawn; nothing for text without one. */
 function drawInk(ink: Ink | undefined): CSSProperties | undefined {
   if (ink === undefined) {
     return undefined;

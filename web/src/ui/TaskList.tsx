@@ -40,43 +40,21 @@ import { Icon } from "./Icon";
 import { LensStrip } from "./LensStrip";
 import { StatusIcon } from "./StatusIcon";
 
-/** What the user does to the task list, each told to its listener. */
 export interface TaskListActions {
-  /** The window clicked, which selects it. */
   readonly onSelect: () => void;
-  /** A row's menu clicked, by its task's id, which highlights the row. */
   readonly onRow: (id: string) => void;
-  /**
-   * A row clicked, by its task's id, or `NEW_TASK_ROW`, which edits it on the active list, and
-   * otherwise activates the list with the row highlighted.
-   */
   readonly onPick: (id: string) => void;
   /**
-   * The list's own body scrolled by the user, by the wheel, its scrollbar, touch or the keyboard,
-   * which holds the list; the panel body or another card scrolling isn't the list scrolling, nor is
-   * the browser clamping the list's body as its content changes.
+   * Only the user scrolling the list's own body; not the panel body or another card scrolling, nor
+   * the browser clamping the body as its content changes.
    */
   readonly onHold: () => void;
-  /** A row's menu's `Edit` picked, by its task's id. */
   readonly onEdit: (id: string) => void;
-  /** A draft's `Accept` button, or a row's menu's `Accept`, picked, by its task's id. */
   readonly onAccept: (id: string) => void;
-  /** A row's menu's `Remove` picked, by its task's id. */
   readonly onRemove: (id: string) => void;
-  /** The `why?` after a row's reason clicked, by its task's id, which shows why it ended. */
   readonly onWhy: (id: string) => void;
 }
 
-/**
- * The task list on `tab`, a card headed `Work` or `Reviews` with `sub` muted beside it, if any,
- * its region named `title`, showing `rows`, in `groups` when there are, as on Reviews, each a card
- * headed by its status, title and state, then, on Work, the `New task` row, and `note` under
- * them, if any; the row `marked`, if any, as `findMarkedTaskRow` finds it, marked, which shows its
- * focus, not a ring, while it's `selected` or `active`. The card takes the panel's spare height and
- * its rows scroll in its own body: it keeps in view the marked row, as the mark moves, else the row
- * of the task it `follows`, if any, as the rows change, scrolling its body as little as it takes;
- * the user scrolling its body holds it. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
- */
 export const TaskList = memo(function TaskList({
   tab,
   title,
@@ -136,11 +114,6 @@ export const TaskList = memo(function TaskList({
   );
 });
 
-/**
- * The task list card's body on `tab`, handed to `placed` as it's drawn and gone: `rows` as `shown` says, then the `New task` row
- * where `tab` ends with it, as Work does; or, when there are `groups`, as on Reviews, each
- * divided from the next.
- */
 function TaskListBody({
   tab,
   placed,
@@ -173,10 +146,6 @@ function TaskListBody({
   );
 }
 
-/**
- * How the rows show: the row `marked` as highlighted, the row whose `menu` is open, which `onMenu`
- * opens and closes, and the `actions` they act through.
- */
 interface RowsShown {
   readonly marked: string | null;
   readonly menu: string | null;
@@ -184,7 +153,6 @@ interface RowsShown {
   readonly actions: TaskListActions;
 }
 
-/** A row for each of `rows`, as `shown` says. */
 function TaskRowViews({
   rows,
   shown,
@@ -204,13 +172,6 @@ function TaskRowViews({
   ));
 }
 
-/**
- * The Reviews tab's `group`, divided from the one above: its status icon, its title, `Review of #7` or its origin
- * in words, the short commit it reviewed, if any, its state muted beside it, its lens strip and
- * findings, if it reviewed tasks, then its rows, as `shown` says, under a `6 review tasks`
- * disclosure, closed until the user chooses otherwise, a click on it toggling it and the highlight
- * moving onto one of its rows opening it.
- */
 function ReviewGroupCard({
   group,
   shown,
@@ -257,10 +218,7 @@ function ReviewGroupCard({
   );
 }
 
-/**
- * The `findings` of a review group, out of the rows' list so the rows alone are its items, each with its id, `F1`, its title, a `blocking` tag if it
- * blocks, and its lens and outcome muted under them, `security · filed as #14`; nothing for none.
- */
+/** Out of the rows' list, so the rows alone are its items. */
 function GroupFindings({ findings }: { readonly findings: readonly GroupFinding[] }) {
   if (findings.length === 0) {
     return null;
@@ -279,7 +237,6 @@ function GroupFindings({ findings }: { readonly findings: readonly GroupFinding[
   );
 }
 
-/** The task list card's `head`, with `sub` muted beside it, if any. */
 function TaskListHead({ head, sub }: { readonly head: string; readonly sub: string }) {
   return (
     <div className="card-head">
@@ -289,11 +246,6 @@ function TaskListHead({ head, sub }: { readonly head: string; readonly sub: stri
   );
 }
 
-/**
- * Tell `actions` of a click on `target`: on a row's Accept button or menu, which highlights the
- * row; on a row's `why?`, which shows why its task ended; on a row, which picks it; or elsewhere
- * on the list, which selects it.
- */
 function tellClick(target: EventTarget, actions: TaskListActions): void {
   const row = findRow(target);
   const element = target as Element;
@@ -308,10 +260,7 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
   }
 }
 
-/**
- * The list's trailing row on a tab that adds tasks, Work, marked while `highlighted`: a button out
- * of the tab order, as the list's keys are bound on the page, and no task's row.
- */
+/** A button out of the tab order, as the list's keys are bound on the page. */
 function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
   return (
     <li className="new-task" role="none" data-task={NEW_TASK_ROW}>
@@ -323,32 +272,18 @@ function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
   );
 }
 
-/**
- * When to bring a task's row into view: as the highlight it is moves, for `"target"`, so the
- * rows changing under a held list don't scroll it; or as the rows change too, for `"rows"`, so
- * the task followed stays in view.
- */
 interface KeptInView {
   readonly target: string | null;
   readonly on: "target" | "rows";
 }
 
-/**
- * What the list keeps in view: the row `marked`, if any, as it moves; else the row of the task it
- * `follows`, as the rows change.
- */
 function findKeptInView(marked: string | null, follows: string | null): KeptInView {
   return marked !== null ? { target: marked, on: "target" } : { target: follows, on: "rows" };
 }
 
 /**
- * Keep the row of the task `kept.target` of `list` in view in `list`, the card's body, which
- * scrolls, as `kept.on` says, with the row above it where there's room, scrolling `list` only when
- * the row is out of its view; nothing for no target, or one not drawn, as in a closed review
- * group. The rows are the items of `list`'s task rows drawn, one list of them or one per open
- * group, found by their task, and their tops are their own within `list`, plus their group's list's
- * when they're in one. Each scroll it makes leaves in `followed` the `scrollTop` of `list` it
- * scrolled to, for the scroll event it fires, so that event holds nothing.
+ * Each scroll it makes leaves in `followed` the `scrollTop` it scrolled to, so the scroll event
+ * that fires holds nothing.
  */
 function useKeptInView(
   list: { readonly current: HTMLElement | null },
@@ -374,19 +309,11 @@ function useKeptInView(
   }, [list, followed, target, on, moved]);
 }
 
-/**
- * The top of the task row `item` within `list`, which places its rows' lists: its own within its
- * list, plus its list's, a review group's, unless its list is `list`.
- */
 function findRowTop(item: HTMLElement, list: HTMLElement): number {
   const rows = item.parentElement as HTMLElement;
   return (rows === list ? 0 : rows.offsetTop) + item.offsetTop;
 }
 
-/**
- * Scroll the task list's body `view` to `top`, leaving in `followed` the `scrollTop` it lands on, for
- * the scroll event that fires, unless it didn't move.
- */
 function scrollFollowing(view: HTMLElement, top: number, followed: { current: number | null }) {
   const before = view.scrollTop;
   view.scrollTop = top;
@@ -394,10 +321,8 @@ function scrollFollowing(view: HTMLElement, top: number, followed: { current: nu
 }
 
 /**
- * What the user last did that may scroll the list's body: nothing yet; a pointer held down on its
- * scrollbar, or a touch on it; or, `at` an event's `timeStamp`, a wheel or a scrolling key over it, or the pointer
- * or touch let go. Or that the list's body scrolled `at` a `timeStamp` with nothing the user did
- * behind it yet, as the browser may fire a wheel's scroll before the wheel.
+ * `unbacked` is a scroll with nothing the user did behind it yet, as the browser may fire a wheel's
+ * scroll before the wheel.
  */
 type ScrollIntent =
   | { readonly kind: "none" }
@@ -408,13 +333,10 @@ type ScrollIntent =
 const NO_INTENT: ScrollIntent = { kind: "none" };
 const HELD: ScrollIntent = { kind: "held" };
 
-/** How long after a wheel, a scrolling key or a release the list's body's scrolls are the user's. */
 const INTENT_LASTS_MS = 1000;
 
-/** How long after a scroll of the list's body a wheel, key, pointer or touch can still be behind it. */
 const INTENT_TRAILS_MS = 250;
 
-/** The keys that scroll the element with focus, as the browser binds them. */
 const SCROLL_KEYS: ReadonlySet<string> = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -425,7 +347,6 @@ const SCROLL_KEYS: ReadonlySet<string> = new Set([
   " ",
 ]);
 
-/** Whether a scroll of the list's body `at` an event's `timeStamp` is the user's, as `intent` says. */
 function isUserScroll(intent: ScrollIntent, at: number): boolean {
   switch (intent.kind) {
     case "none":
@@ -438,19 +359,10 @@ function isUserScroll(intent: ScrollIntent, at: number): boolean {
   }
 }
 
-/**
- * Whether what the user did `at` an event's `timeStamp` is behind a scroll of the list's body that
- * fired just before, as `intent` says.
- */
 function isLateIntent(intent: ScrollIntent, at: number): boolean {
   return intent.kind === "unbacked" && at - intent.at <= INTENT_TRAILS_MS;
 }
 
-/**
- * Whose a scroll of the list's body `view` `at` an event's `timeStamp` is: the list's own, landing
- * where its scroll to keep a row in view left it, `followed`; the user's, as `intent` says; or
- * nobody's yet, `"unbacked"`.
- */
 function classifyScroll(
   intent: ScrollIntent,
   at: number,
@@ -463,12 +375,6 @@ function classifyScroll(
   return isUserScroll(intent, at) ? "user" : "unbacked";
 }
 
-/**
- * Keep in `intent` what the user does that may scroll `view`, the card's body, if drawn: a pointer
- * held down on its scrollbar, or a touch on it, until it's let go anywhere; a wheel over it; and a
- * key that scrolls it. Each of these, but a release, coming just after a scroll of `view` nothing
- * backed tells `onHold` of it.
- */
 function useScrollIntent(
   view: HTMLElement | null,
   intent: { current: ScrollIntent },
@@ -527,13 +433,8 @@ function useScrollIntent(
 }
 
 /**
- * Tell `onHold` of each scroll the user makes of `view`, the card's body, if drawn, by the wheel,
- * its scrollbar, touch or the keyboard: each scroll event of `view` itself, which the panel body or
- * another card scrolling doesn't fire, as scroll events don't bubble, that what the user did
- * backs, as `intent` says. The browser scrolls `view` by itself too, clamping it as its content
- * shrinks or it grows taller; such a scroll, with nothing the user did shortly before, tells
- * nothing, and is left in `intent`, for what the user did just after to back. Nor does a scroll
- * event landing where the list's own scroll to keep a row in view left it, as `followed` says.
+ * Scrolls the browser makes by itself, clamping `view` as its content shrinks, tell nothing until
+ * what the user does just after backs them.
  */
 function useHeldByScroll(
   view: HTMLElement | null,
@@ -562,7 +463,6 @@ function useHeldByScroll(
   }, [view, followed, intent, onHold]);
 }
 
-/** What a task's row is drawn from: its `TaskRow`, and how the list shows it. */
 type TaskRowProps = TaskRow & {
   readonly highlighted: boolean;
   readonly menu: boolean;
@@ -571,8 +471,7 @@ type TaskRowProps = TaskRow & {
 };
 
 /**
- * Whether a row drawn from `before` draws the same from `after`: each of its props is the same,
- * its lens strip by what it draws, as the rows are built afresh whenever a task changes.
+ * Compares the lens strip by what it draws, as the rows are built afresh whenever a task changes.
  */
 function isSameRow(before: TaskRowProps, after: TaskRowProps): boolean {
   const keys = Object.keys(after) as (keyof TaskRowProps)[];
@@ -583,14 +482,6 @@ function isSameRow(before: TaskRowProps, after: TaskRowProps): boolean {
   );
 }
 
-/**
- * A task's row, as `TaskRow` says: its status icon, its bare id and title, its role tag and
- * details, ending `blocking` in red on a fix filed for a blocking finding, its lens strip under
- * them, if it was reviewed, the reason it ended in red, if any, then a `why?` link showing it
- * whole, an Accept button on a draft and its menu, open while `menu`, which `onMenu` opens and closes, both acting through `actions`; marked
- * while `highlighted`, and drawn again only when one of these changes, so a change to one task
- * redraws its row alone.
- */
 const TaskRowView = memo(function TaskRowView({
   id,
   acceptable,
@@ -642,10 +533,6 @@ const TaskRowView = memo(function TaskRowView({
   );
 }, isSameRow);
 
-/**
- * The actions at the right of the task `id`'s row: an Accept button while it's `acceptable`, at the
- * row's right edge with the menu under it, and the menu, open while `menu`, as `RowMenu` says.
- */
 function RowActions({
   id,
   acceptable,
@@ -681,18 +568,12 @@ function RowActions({
   );
 }
 
-/** An item of a row's menu: its `label`, what it does to the row's task, and whether it's `disabled`. */
 interface MenuItem {
   readonly label: string;
   readonly act: (id: string) => void;
   readonly disabled: boolean;
 }
 
-/**
- * The menu of the task `id`'s row, for the mouse: a button opening it, or closing it while it's
- * `open`, as `onMenu` hears, and its items, accepting the task while it's `acceptable`, removing
- * it and editing it through `actions`, each closing it.
- */
 function RowMenu({
   id,
   acceptable,
@@ -749,7 +630,6 @@ function RowMenu({
   );
 }
 
-/** The id of the task whose row `target` is in, or `NEW_TASK_ROW`; none outside the rows. */
 function findRow(target: EventTarget): string | null {
   const row = (target as Element).closest("[data-task]");
   return row === null ? null : row.getAttribute("data-task");

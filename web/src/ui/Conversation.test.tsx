@@ -1,5 +1,3 @@
-/** The conversation window: its title, and its entries as each kind draws them. */
-
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState, ToolCallHeld } from "../protocol";
 import type { Entry } from "../state/conversation";
@@ -22,12 +20,10 @@ vi.mock("../view/toolCalls", async (importActual) => {
   return { ...actual, readCallResult: vi.fn(actual.readCallResult) };
 });
 
-/** The texts `Markdown` rendered since the spy was last cleared, in order. */
 function markdownRendered(): string[] {
   return vi.mocked(Markdown).mock.calls.map(([props]) => props.text);
 }
 
-/** An entry of `kind` showing `text`, under `id`, with `fields` set. */
 function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry> = {}): Entry {
   return {
     id,
@@ -48,20 +44,16 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
   };
 }
 
-/** An entry as an entry maker shows it, `shown`, under `id`, with `fields` set. */
 function made(id: number, shown: Shown, fields: Partial<Entry> = {}): Entry {
   return entry(id, shown.kind, shown.text, { parts: shown.parts, ...fields });
 }
 
-/** The coder's tab, beside All. */
 const CODER_TAB: Tab = { ...ALL_TAB, key: "coder", name: "coder" };
 
-/** The conversation window showing `entries`. */
 function shown(...entries: Entry[]) {
   return render(<Conversation name="today" entries={entries} />);
 }
 
-/** The entries' list items, in order. */
 function items(): HTMLElement[] {
   return within(screen.getByRole("list")).getAllByRole("listitem");
 }
@@ -176,7 +168,6 @@ test("a prompt of 15 lines starts expanded", () => {
   expect(screen.getByText(/line 15/)).toBeTruthy();
 });
 
-/** The heading over each entry shown, `null` where it has none. */
 function readHeadings(): (string | null)[] {
   return items().map((item) => item.querySelector(".entry-name")?.firstChild?.textContent ?? null);
 }
@@ -222,7 +213,6 @@ test("speakers are headed by who spoke before them within the tab shown", () => 
   expect(readHeadings()).toEqual(["agent-1", null]);
 });
 
-/** The parts of an agent's crashed rule. */
 const RULE_CRASHED = { part: "rule", words: "agent-3 crashed", tokens: null } as const;
 
 test("entries are drawn by their kinds: a dim message, an error, a rule and output", () => {
@@ -250,7 +240,6 @@ test("entries are drawn by their kinds: a dim message, an error, a rule and outp
   ]);
 });
 
-/** The parts of task 8's header. */
 const HEADER = { part: "header", title: "Wire the limiter" } as const;
 
 const RUNNING_TASK = {
@@ -325,7 +314,6 @@ test("a turn's rule sets its tokens apart, in monospace", () => {
   expect(items()[0]?.querySelector(".mono")?.textContent).toBe("↑1.2M ↓8k");
 });
 
-/** Give `list` the scroll sizes of a list `scrollHeight` tall showing `clientHeight` of it. */
 function sized(list: HTMLElement, clientHeight: number, scrollHeight: number): void {
   Object.defineProperty(list, "clientHeight", { configurable: true, value: clientHeight });
   Object.defineProperty(list, "scrollHeight", { configurable: true, value: scrollHeight });
@@ -356,7 +344,6 @@ test("it follows the latest output unless scrolled up, and again once back at th
 
 const running: Working = [{ agent: null, since: 0, calls: [], requests: [] }];
 
-/** An agent's call held for approval, as numbered `call`. */
 function holdCall(call: number): ToolCallHeld {
   return {
     type: "tool_call_held",
@@ -369,7 +356,6 @@ function holdCall(call: number): ToolCallHeld {
   };
 }
 
-/** The card asking about held call 1, with `waiting` more after it, deciding and placing nothing. */
 function askDecision(waiting: number): Decision {
   return { request: holdCall(1), waiting, onDecide: () => {}, onPlace: () => () => {} };
 }
@@ -532,7 +518,6 @@ test("the planner's tab carries its avatar, its name left as it is", () => {
   expect(screen.getByRole("tab", { name: "coder" }).querySelector(".avatar")).toBeNull();
 });
 
-/** Browsing that marks the entry `id` of All, active. */
 function marking(id: number): Browsing {
   return { ...NO_BROWSING, focus: "active", marks: new Map([[null, id]]) };
 }
@@ -637,7 +622,6 @@ test("letting go of a mark follows again even where the tab was scrolled up", ()
   expect(list.scrollTop).toBe(1000);
 });
 
-/** Place `item` `top` pixels down its list, `height` tall. */
 function placed(item: HTMLElement, top: number, height: number): void {
   Object.defineProperty(item, "offsetTop", { configurable: true, value: top });
   Object.defineProperty(item, "offsetHeight", { configurable: true, value: height });
@@ -684,7 +668,6 @@ test("the user scrolling to the top asks for earlier entries, the timeline's own
   expect(onTop).toHaveBeenCalledOnce();
 });
 
-/** The conversation window showing three entries as `browsing` says, its list and last item. */
 function anchored(browsing: Browsing = NO_BROWSING) {
   const entries = [1, 2, 3].map((id) => entry(id, "assistant", `entry ${id}`));
   const view = render(<Conversation name="today" entries={entries} browsing={browsing} />);
@@ -790,7 +773,6 @@ test("a mark held on an empty timeline measures nothing, and entries coming late
   expect(list.scrollTop).toBe(300);
 });
 
-/** The call entry `id` by `agent` to `name`, as `status` says, of `kind`. */
 function callEntry(
   id: number,
   name: string,
