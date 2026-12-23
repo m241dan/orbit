@@ -1,6 +1,3 @@
-"""Detecting a workspace's habitat as it opens: finding its Dockerfile at the base commit,
-keeping the record saved when it still holds, and telling the frontends when it changes."""
-
 import asyncio
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
@@ -17,9 +14,8 @@ from orbit.tracing import AttributeKey, NoTelemetry, Span, SpanName, Telemetry, 
 async def read_habitat_inputs(
     tree: CoderTree, commit: str, dockerfile_path: str | None, config: HabitatConfig | None
 ) -> dict[str, str]:
-    """The inputs, at ``commit`` in ``tree``, of the habitat built from ``dockerfile_path``
-    with the project's ``[habitat]`` table, ``config``: by path, their blob ids, from one
-    listing of the tree. Raises :class:`TreeFailed` when git fails."""
+    """The inputs of the habitat built from ``dockerfile_path`` at ``commit``, by path, their
+    blob ids. Raises :class:`TreeFailed` when git fails."""
     blob_ids = await tree.read_blob_ids(commit)
     inputs = find_habitat_inputs(blob_ids.keys(), dockerfile_path, config, tree.setup)
     return {path: blob_ids[path] for path in inputs}
@@ -27,11 +23,6 @@ async def read_habitat_inputs(
 
 @dataclass(frozen=True)
 class DetectionParts:
-    """What detecting a habitat uses: the ``workspace_id`` it's of, the project's
-    ``[habitat]`` table, ``config``, the ``tree`` whose base commit it looks in (none outside a
-    git repository), the ``store`` its record is saved in, what ``publish``\\es its
-    changes, and the ``telemetry`` the detection is traced with."""
-
     workspace_id: str
     config: HabitatConfig | None
     tree: CoderTree | None
@@ -41,18 +32,15 @@ class DetectionParts:
 
 
 def _show_none(_: HabitatRecord) -> HabitatAwaiting | None:
-    """No proposal awaiting the owner's confirmation, whatever the habitat's record."""
     return None
 
 
-async def _watch_nothing(_: HabitatRecord) -> None:
-    """Act on no change of the habitat's record."""
+async def _watch_nothing(_: HabitatRecord) -> None: ...
 
 
 class HabitatDetection:
-    """The workspace's habitat, as detected from the parts in ``parts``: it owns the record
-    current, the one saved until a detection replaces it, and tells :attr:`watch` of each record
-    it publishes."""
+    """The owner of the workspace's habitat record, telling :attr:`watch` of each record it
+    publishes."""
 
     def __init__(self, parts: DetectionParts) -> None:
         self._parts = parts
@@ -64,47 +52,39 @@ class HabitatDetection:
 
     @property
     def record(self) -> HabitatRecord | None:
-        """The workspace's habitat record; none until one is read or detected."""
         return self._record
 
     @property
     def phase(self) -> DetectionPhase:
-        """How far the first detection has got."""
         return self._phase
 
     def start(self) -> bool:
-        """Mark the first detection as started, unless it has started or ended already; whether
-        it was marked."""
         if self._phase is not DetectionPhase.NOT_STARTED:
             return False
         self._phase = DetectionPhase.DETECTING
         return True
 
     async def change(self, record: HabitatRecord) -> None:
-        """Make ``record`` the workspace's habitat, saving it and publishing it. Raises
+        """Make ``record`` the workspace's habitat, saved and published. Raises
         :class:`StoreFailed` when it can't be saved, leaving the record as it was."""
         await self._parts.store.save_habitat(record)
         await self.show(record)
 
     async def show(self, record: HabitatRecord) -> None:
-        """Make ``record`` the workspace's habitat and publish it, without saving it, as when
-        its store fails: it holds until the next change, or until orbit opens the workspace
-        again."""
+        """Make ``record`` the workspace's habitat and publish it unsaved; it holds until the
+        next change, or until orbit opens the workspace again."""
         self._record = record
         await self._parts.publish(show_habitat(record, self.awaiting(record)))
         await self.watch(record)
 
     @property
     def current(self) -> HabitatChanged | None:
-        """The workspace's habitat as frontends are sent it; none until one is read or
-        detected."""
         record = self._record
         return None if record is None else show_habitat(record, self.awaiting(record))
 
     async def detect(self) -> None:
-        """Detect the habitat in a span of its own, saving the record and publishing it if it
-        changed. A tree or store that fails leaves the record as it was, the failure recorded
-        on the span."""
+        """Detect the habitat, saving and publishing the record if it changed; a tree or store
+        that fails leaves the record as it was, the failure recorded on the span."""
         parts = self._parts
         attributes = {AttributeKey.WORKSPACE_ID: parts.workspace_id}
         with no_span(), parts.telemetry.span(SpanName.HABITAT_DETECTION, attributes) as span:
@@ -116,23 +96,18 @@ class HabitatDetection:
                 self._end()
 
     async def wait_detected(self) -> None:
-        """Wait until the first detection has ended, however it ended, so the record it read or
-        detected, if any, is held, or until :meth:`stop_waiting` is called."""
+        """Wait until the first detection has ended, however it ended, or until
+        :meth:`stop_waiting` is called."""
         await self._detected.wait()
 
     def stop_waiting(self) -> None:
-        """End the waits for the first detection, as what would run it has stopped, whether it
-        ran or not."""
         self._end()
 
     def _end(self) -> None:
-        """Mark the first detection as detected, waking the waits for it."""
         self._phase = DetectionPhase.DETECTED
         self._detected.set()
 
     async def _detect(self, span: Span) -> None:
-        """Detect the habitat, recording on ``span`` what it found and whether it changed.
-        Raises :class:`TreeFailed` or :class:`StoreFailed` when the tree or store fails."""
         parts = self._parts
         stored = await parts.store.load_habitat()
         self._record = stored
@@ -150,8 +125,6 @@ class HabitatDetection:
             await self.change(record)
 
     async def _read_tracked_files(self) -> Collection[str]:
-        """The files tracked at the base commit; none without a tree. Raises
-        :class:`TreeFailed` when git fails."""
         tree = self._parts.tree
         if tree is None:
             return ()

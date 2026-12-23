@@ -1,12 +1,3 @@
-"""The desk every lane shares: it launches agents, routes their calls by token, and owns
-the agent registry and the host they reach orbit through.
-
-Whatever answers an agent's calls, a task's :class:`AgentRun` or the planner's conversation, is
-a :class:`CallTarget` opened on the desk; :func:`dispatch` answers a call with the tools the
-agent's role allows, among them those the desk answers for every target (:meth:`AgentDesk.tools`).
-A call to a proxied tool, one of an MCP server's, goes to the desk's :class:`ToolProxy` instead.
-"""
-
 import asyncio
 from collections.abc import (
     AsyncIterator,
@@ -128,19 +119,16 @@ UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 STOPPED_HANDLING = Reply("Orbit stopped handling this call.", is_error=True)
 
 NO_GATEWAY = "Habitats are off, so contained runs have no gateway to reach orbit through."
-"""Why there's no gateway URL while habitats are off."""
 
 TOKEN_KIND = "orbit-token"
 
 _NO_TELEMETRY = NoTelemetry()
 
 
-def _completes(task_id: str) -> None:
-    """No reason task ``task_id`` can't complete: without reviews, every task may."""
+def _find_no_refusal(task_id: str) -> None: ...
 
 
 def _find_no_record() -> HabitatRecord | None:
-    """No habitat record, as none was detected."""
     return None
 
 
@@ -148,7 +136,6 @@ NOTE_LIMIT = 200
 
 
 def progress_note(text: str) -> str:
-    """``text`` as a progress note: stripped, and cut short at :data:`NOTE_LIMIT`."""
     return keep_head(text.strip(), NOTE_LIMIT, "…")
 
 
@@ -159,8 +146,6 @@ async def dispatch(
     tool: str,
     arguments: dict[str, Any],
 ) -> Reply:
-    """Answer a call to ``tool`` from ``tools``, refusing a tool orbit lacks, or one ``role``
-    (named ``role_name``) may not use or ``tools`` doesn't answer."""
     if tool not in ORBIT_TOOLS:
         return Reply(f"Orbit has no tool {tool!r}.", is_error=True)
     answer = tools.get(tool)
@@ -170,14 +155,12 @@ async def dispatch(
 
 
 def refuse_arguments(refused: ArgumentsRefused) -> Reply:
-    """The error reply to a tool call refused for its arguments, saying ``refused``'s text."""
     return Reply(refused.text, is_error=True)
 
 
 async def report_progress(
     publish: Publish, agent_id: str, task_id: str, arguments: dict[str, Any]
 ) -> Reply:
-    """Publish agent ``agent_id``'s progress note on task ``task_id`` from ``arguments``."""
     note = progress_note(read_progress_note(arguments))
     await publish(ProgressNoted(agent_id=agent_id, task_id=task_id, note=note))
     return Reply("Noted.")
@@ -185,47 +168,6 @@ async def report_progress(
 
 @dataclass(frozen=True)
 class Agents:
-    """How tasks are run through agents.
-
-    ``host`` is where agents reach orbit, ``launchers`` start them, one for each runtime the
-    roles run on, by its name, and ``new_token`` makes the unguessable tokens they identify
-    themselves with. ``roles`` are the roles tasks can name, those named in ``personal`` defined
-    whole in the user config. ``exit_grace`` is how long, in seconds, an agent may take to exit
-    once its task is finished before it's stopped. ``tree`` is where they work and their work is
-    merged from; without one, in a workspace that isn't a git repository, none of them runs.
-    With ``review`` (and a tree), landed work is reviewed, and the whole codebase super reviewed,
-    within ``review_limits``. ``planner_role`` reads the planner's role from the project's config
-    again when the planner is reset. ``read_checks`` reads the checks the project's config sets
-    again when a landing changes the config. ``file_names`` lists the files in a directory, for
-    moving a record a task names whose number another record took. ``root`` is the workspace's
-    directory, the user's checkout. ``pause`` times a run that a runtime's usage limit
-    or outage stopped, until it starts again. ``models`` are the
-    models each runtime takes, by its name, which agents' models resolve through; a runtime
-    without them is given models as they are. ``skill_library`` holds the skills agents can be
-    given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
-    along with its role's, in its instructions, besides any its task names.
-    ``checks`` are the checks the project's config sets now: its task checks, named sets, setup
-    and triggers, which turn events into tasks, by name, in order, each prompt its template's
-    text; without triggers, nothing is queued on events, reviews included. ``mcp`` proxies the
-    MCP servers roles allow to their agents. ``machine`` is
-    the size of the machine orbit runs on, read when the workspace opens, which the planner hears
-    with the verification steps and a trigger's ``{checks}`` tells; its size is unknown unless
-    given.
-    ``planner_depths`` are the texts the planner is told for each of its depths, by depth, the one
-    in effect after its instructions; without them, it's told none. ``runtime_names`` are how the
-    notes name each runtime, by its name, as its launcher describes it; a runtime without one
-    goes by its name. ``uploads`` stores the files messages to the planner carry, in the
-    workspace, and ``pdfs`` reads the PDFs among them. ``new_process_tag`` makes the tag every
-    process a launch's agent starts carries, a fresh one for each launch, ``new_id`` the id of
-    each call agents make. ``container_scanner`` makes the scan of a run's turn's container,
-    every process in it, for telling the processes an agent left running.
-    ``mounts`` make each run's workspace from checkouts of the workspace's mirror, ``gateway``
-    is how runs reach orbit, through the runner's gateway, and ``containers`` run each agent
-    turn in a fresh container of its own: a git repository's agents have all three with their
-    tree, and without them, in a plain directory, no run is given a place, so none starts.
-    ``pages`` fetch the pages agents ask for with ``fetch_page``.
-    """
-
     host: AgentHost
     launchers: Mapping[str, AgentLauncher]
     new_token: Callable[[], str]
@@ -261,37 +203,27 @@ class Agents:
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
-        """The triggers, by name, in order: those of the checks configured now."""
         return self.checks.triggers
 
     def runtime(self, role: str) -> str | None:
-        """The runtime role ``role``'s agents run on; none for a role they don't have."""
         found = self.roles.get(role)
         return None if found is None else found.runtime
 
     def word_runtime(self, runtime: str) -> str:
-        """How the notes name the runtime ``runtime``: as :attr:`runtime_names` say, else by its
-        name."""
         return self.runtime_names.get(runtime, runtime)
 
     def launcher(self, role: str) -> AgentLauncher:
-        """What starts role ``role``'s agents: the launcher of the runtime it runs on. It must
-        be one of the roles, on a runtime there's a launcher for."""
+        """The launcher of the runtime role ``role`` runs on; ``role`` must be one of the roles, on
+        a runtime there's a launcher for."""
         return self.launchers[self.roles[role].runtime]
 
     def model_aliases(self, role: str) -> ModelAliases | None:
-        """The models role ``role``'s agents may be given, those its runtime takes; none for a
-        role they don't have, or a runtime without them."""
         runtime = self.runtime(role)
         return None if runtime is None else self.models.get(runtime)
 
     def launch_model(self, role: str, model: str | None) -> str | None:
-        """The id role ``role``'s agents are given for ``model``: the one it resolves to among
-        the models their runtime takes, or ``model`` as it is if there are none; none for none.
-
-        Raises :class:`~orbit.agent.domain.runtimes.UnknownModel`, listing the aliases, if they
-        don't resolve it.
-        """
+        """The id role ``role``'s agents are given for ``model``. Raises
+        :class:`~orbit.agent.domain.runtimes.UnknownModel` if those models don't resolve it."""
         models = self.model_aliases(role)
         if model is None or models is None:
             return model
@@ -299,8 +231,6 @@ class Agents:
 
     @property
     def usage_unknown(self) -> frozenset[str]:
-        """The names of the roles whose agents' usage is unknown: the launcher of the runtime
-        each runs on says it doesn't report what their turns cost."""
         return frozenset(
             name
             for name, role in self.roles.items()
@@ -310,27 +240,18 @@ class Agents:
 
 
 class CallTarget(Protocol):
-    """Whatever answers an agent's calls: its run, or the planner's conversation."""
-
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply: ...
 
 
 @runtime_checkable
 class GivesUp(Protocol):
-    """A run whose task orbit can give up, stopping its agent, as a coder's can."""
-
     async def end_given_up(self, reason: str) -> bool: ...
 
 
 class AgentDesk:
-    """Answers agents' calls by passing them to their runs, publishing each call and reply.
-    It launches agents for the workspace ``workspace_id``, in the session :attr:`session` says
-    is open.
-
-    Each call is traced with ``telemetry`` under the span of its agent's process, while that's
-    traced (see :meth:`traced`), and otherwise under the span current. The calls to proxied
-    tools that need the user's approval are held in ``tool_calls``; without them, they're
-    declined."""
+    """Answers agents' calls by passing them to their runs, publishing each call and reply; the
+    calls to proxied tools that need the user's approval are held in ``tool_calls``, and declined
+    without them."""
 
     def __init__(
         self,
@@ -351,7 +272,7 @@ class AgentDesk:
         self.suggest: Callable[[str, ReviewSuggestion], Awaitable[Reply]] | None = None
         self.report_finding: Callable[[str, FindingReport], Awaitable[Reply]] | None = None
         self.dismiss_finding: Callable[[str, Dismissal], Awaitable[Reply]] | None = None
-        self.completion_refusal: Callable[[str], str | None] = _completes
+        self.completion_refusal: Callable[[str], str | None] = _find_no_refusal
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         self.run_site: RunSite | None = None
@@ -375,14 +296,9 @@ class AgentDesk:
     def _proxying(
         self, mcp: McpProxying, telemetry: Telemetry, tool_calls: ToolCallApprovals | None
     ) -> ToolProxy:
-        """What proxies ``mcp``'s servers to the agents, as their roles stand at each call,
-        publishing its notices, tracing its calls with ``telemetry`` and holding those that need
-        the user's approval in ``tool_calls``."""
         return ToolProxy(mcp, lambda: self.agents.roles, self.publish, telemetry, tool_calls)
 
     async def publish(self, event: Event) -> None:
-        """Publish ``event``, noting the agents it announces as started or exited and what the
-        turns it finishes cost."""
         if isinstance(event, AgentExited):
             self._announced.discard(event.agent_id)
         if isinstance(event, TurnFinished) and event.agent_id and event.usage is not None:
@@ -394,7 +310,7 @@ class AgentDesk:
             self._announced.add(event.agent_id)
 
     async def url(self) -> str:
-        """Where agents reach orbit; starts the host the first time, or after a failed start. A
+        """Where agents reach orbit, starting the host the first time or after a failed start; a
         caller cancelled leaves the start running for the others."""
         if self._host_start is None:
             with no_span():
@@ -405,16 +321,9 @@ class AgentDesk:
         return await asyncio.shield(self._host_start)
 
     async def find_gateway_route(self) -> GatewayRoute:
-        """How contained runs reach orbit, through the runner's gateway, relaying to the host,
-        which starts first if it hasn't, and every other host, through its proxy: asked of the
-        runtime before every contained run and build, so a gateway that went away is started or
-        reconnected, while a ready one, already told what the workspace's runs may reach, costs
-        the runtime one look at it, waiting on no other workspace's, and told what runs may
-        reach with the habitat as it stands and the runtimes the roles run on.
-
-        Raises :class:`RuntimeFailed` when the runtime refuses or fails it, the host doesn't
-        start, or there's no gateway, as habitats are off.
-        """
+        """How contained runs reach orbit through the runner's gateway, asked of the runtime every
+        call. Raises :class:`RuntimeFailed` when the runtime refuses or fails it, the host doesn't
+        start, or there's no gateway, as habitats are off."""
         gateway = self.agents.gateway
         if gateway is None:
             raise RuntimeFailed(NO_GATEWAY)
@@ -424,36 +333,26 @@ class AgentDesk:
         )
 
     async def _find_host_url(self) -> str:
-        """Where the gateway relays to orbit, as :meth:`url` starts the host.
-
-        Raises :class:`RuntimeFailed` when the host doesn't start, as its :class:`HostFailed`
-        says.
-        """
         try:
             return await self.url()
         except HostFailed as error:
             raise RuntimeFailed(word_host_failure(str(error))) from error
 
     async def find_run_env(self) -> Mapping[str, str]:
-        """The variables a contained step or build gets, sending its traffic through the
-        gateway's proxy, as :meth:`find_gateway_route` readies it; none without a gateway.
-
-        Raises :class:`RuntimeFailed` when the runtime refuses or fails it.
-        """
+        """The variables a contained step or build gets; none without a gateway. Raises
+        :class:`RuntimeFailed` when the runtime refuses or fails it."""
         if self.agents.gateway is None:
             return {}
         return (await self.find_gateway_route()).env
 
     def _started(self, starting: asyncio.Task[str]) -> None:
-        """Forget ``starting`` if it failed, so the next call starts the host again."""
         failed = starting.cancelled() or starting.exception() is not None
         if failed and self._host_start is starting:
             self._host_start = None
 
     async def stop(self) -> None:
-        """Stop proxying MCP servers, answering the calls to them in flight, then the host, if it
-        was started, cancelling a start that's under way; a host whose start failed is left
-        alone."""
+        """Stop proxying MCP servers, answering the calls to them in flight, then the host,
+        cancelling a start under way; a host whose start failed is left alone."""
         await self._proxy.close()
         starting, self._host_start = self._host_start, None
         if starting is None:
@@ -463,15 +362,9 @@ class AgentDesk:
             await self.agents.host.stop()
 
     async def launch(self, agent: Agent, prompt: str, settings: Settings, cwd: str) -> LaunchPlan:
-        """How ``agent`` is to start in its role, before a container houses it: told ``prompt``,
-        with ``settings`` (or its role's effort, if they set none), their model resolved to the id
-        its runtime is given, in
-        ``cwd``, in the session open, its instructions delivering the skills it's given, its
-        role's and its task's, and, for the planner, followed by its depth's text.
-
-        Raises :class:`~orbit.agent.domain.runtimes.UnknownModel` if their model doesn't
-        resolve, as one saved before its alias was taken out of the user config doesn't.
-        """
+        """How ``agent`` is to start in its role, before a container houses it. Raises
+        :class:`~orbit.agent.domain.runtimes.UnknownModel` if its model doesn't resolve, as one
+        saved before its alias was taken out of the user config doesn't."""
         role = self.agents.roles[agent.role]
         model = self.agents.launch_model(agent.role, settings.model)
         url = await self.url()
@@ -493,8 +386,6 @@ class AgentDesk:
         return launch
 
     async def _find_pairing(self, agent: Agent, role: Role) -> None:
-        """Note ``agent``'s task's place in a working pair, as :attr:`pairs` finds it, if
-        ``role`` may be granted the peer tools here; forget any it had otherwise."""
         peers = PEER_TOOLS & set(role.granted_tools)
         pairing = await self.pairs.find_pairing(agent.task_id) if peers else None
         if pairing is None:
@@ -503,14 +394,9 @@ class AgentDesk:
             self._pairings[agent.id] = pairing
 
     def find_pairing(self, agent_id: str) -> Pairing | None:
-        """The place of agent ``agent_id``'s task in a working pair, as found when it was last
-        launched; none if it's in none, or the agent isn't running."""
         return self._pairings.get(agent_id)
 
     def _instructions(self, agent: Agent, role: Role) -> str:
-        """What ``agent``, in ``role``, is told: what its skills' delivery says, then, for the
-        planner, after a blank line, the text of the depth in effect, as
-        :attr:`planner_depth_in_effect` says, if there's one for it."""
         told = self._delivery.instructions(role, agent.id)
         if agent.role != PLANNER:
             return told
@@ -521,15 +407,9 @@ class AgentDesk:
     async def enter_container(
         self, launch: LaunchPlan, place: RunPlace, turn_id: str
     ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
-        """``launch``, for turn ``turn_id`` of its agent working in ``place``, as it runs: in a
-        fresh container of its own, as :func:`enter_turn_container` starts it and removes it on
-        the way out, reaching orbit through the gateway, with that container, its memory
-        limit held at :attr:`container_memory` for the agent's task in the session it was
-        launched in while it lives. The container is the agent's, as :attr:`running` shows
-        it, while the turn runs in it.
-
-        Raises as :func:`enter_turn_container` does.
-        """
+        """``launch`` for turn ``turn_id`` as it runs in a fresh container of its own, removed on
+        the way out however the turn ends, its memory held while it lives. Raises as
+        :func:`enter_turn_container` does."""
         containers, run_site = self.agents.containers, self.run_site
         assert containers is not None and run_site is not None
         agent = launch.agent
@@ -548,21 +428,13 @@ class AgentDesk:
                 self._containers.pop(agent.id, None)
 
     def launched(self, agent_id: str | None) -> LaunchPlan | None:
-        """How agent ``agent_id``, if it's running, was last launched; none before it was."""
         return None if agent_id is None else self._launches.get(agent_id)
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
-        """The orbit tools an agent in ``role``, agent ``agent_id`` if given, may call here: its
-        role's, but the peer tools unless its task is a side of a working pair."""
         withheld = frozenset() if self.find_pairing(agent_id or "") else PEER_TOOLS
         return tuple(tool for tool in role.granted_tools if tool not in withheld)
 
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
-        """The tools the desk answers for an agent in the role named ``role``, agent ``agent_id``
-        once it's opened: ``read_skill``, as its skills' delivery answers it, in the role it has
-        at each call, the report tools, the tools that read the session's task list,
-        ``fetch_page``, while there are pages to fetch, and the peer tools, while its task is a
-        side of a working pair."""
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)
         return {
             READ_SKILL: read_skill,
@@ -573,8 +445,6 @@ class AgentDesk:
         }
 
     def _build_peer_tools(self, agent_id: str | None) -> dict[str, Tool]:
-        """``send_to_peer`` and ``check_peer`` as agent ``agent_id`` calls them, while its
-        task is a side of a working pair; none otherwise."""
         pairing = self.find_pairing(agent_id or "")
         if pairing is None:
             return {}
@@ -585,7 +455,6 @@ class AgentDesk:
         }
 
     async def _send_to_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
-        """The reply to a ``send_to_peer`` call with ``arguments`` from ``pairing``'s task."""
         text = read_peer_text(arguments)
         if isinstance(text, ArgumentsRefused):
             return refuse_arguments(text)
@@ -593,12 +462,9 @@ class AgentDesk:
         return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
 
     async def _check_peer(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
-        """The reply to a ``check_peer`` call from ``pairing``'s task: its mail, read."""
         return Reply(await self.pairs.read(pairing))
 
     async def _request_contract_change(self, pairing: Pairing, arguments: dict[str, Any]) -> Reply:
-        """The reply to a ``request_contract_change`` call with ``arguments`` from
-        ``pairing``'s task."""
         request = read_change_request(arguments)
         if isinstance(request, ArgumentsRefused):
             return refuse_arguments(request)
@@ -606,9 +472,6 @@ class AgentDesk:
         return refuse_arguments(sent) if isinstance(sent, ArgumentsRefused) else Reply(sent)
 
     async def give_up_pair(self, pair_id: str, task_ids: Collection[str], reason: str) -> bool:
-        """Give up the task of each running agent whose task is a side of the pair
-        ``pair_id``, or fixes one, or is one of ``task_ids``, for ``reason``, stopping it, as
-        its run's :meth:`GivesUp.end_given_up` does; returns whether any was given up."""
         runs: list[object] = [
             run
             for agent_id, run in self._runs.items()
@@ -619,8 +482,6 @@ class AgentDesk:
         return any(ended)
 
     def _is_pair_work(self, agent_id: str, pair_id: str, task_ids: Collection[str]) -> bool:
-        """Whether running agent ``agent_id`` works on the pair ``pair_id``, as its pairing
-        says, or on one of ``task_ids``, as it may before it's launched."""
         pairing = self._pairings.get(agent_id)
         agent = self.find(agent_id)
         return (pairing is not None and pairing.pair.id == pair_id) or (
@@ -628,18 +489,14 @@ class AgentDesk:
         )
 
     def _fetch_tools(self, agent_id: str | None) -> dict[str, Tool]:
-        """``fetch_page`` as agent ``agent_id`` calls it, recorded with its task, if it's
-        running."""
         pages = self.agents.pages
         agent = None if agent_id is None else self.find(agent_id)
         return {FETCH_PAGE: build_fetch_page(pages, None if agent is None else agent.task_id)}
 
     def use_role(self, name: str, role: Role) -> None:
-        """Have ``role`` as the role ``name`` from now on."""
         self.agents = replace(self.agents, roles={**self.agents.roles, name: role})
 
     def use_checks(self, checks: ConfiguredChecks) -> None:
-        """Have ``checks`` as the checks the project's config sets, whole, from now on."""
         self.agents = replace(self.agents, checks=checks)
 
     def open(
@@ -650,9 +507,6 @@ class AgentDesk:
         skills: Sequence[str] = (),
         tab: str | None = None,
     ) -> Agent:
-        """A new agent in the role ``role``, working on task ``task_id``, whose calls ``run``
-        answers, given the ``skills`` its task names beyond its role's, none for a conversational
-        agent, and showing under ``tab``, that of the trigger that queued its task, if any."""
         agent = self.registry.register(role, task_id, tab)
         self._tracing.telemetry.hide(agent.token, TOKEN_KIND)
         self._runs[agent.id] = run
@@ -660,12 +514,9 @@ class AgentDesk:
         return agent
 
     def find(self, agent_id: str) -> Agent | None:
-        """Running agent ``agent_id``, if there is one."""
         return next((agent for agent in self.registry.live if agent.id == agent_id), None)
 
     def describe(self, agent_id: str) -> AgentFacts | None:
-        """What's known of running agent ``agent_id``: its role, its task and its role's
-        runtime; none once it's no longer running."""
         agent = self.find(agent_id)
         if agent is None:
             return None
@@ -673,9 +524,7 @@ class AgentDesk:
 
     @property
     def running(self) -> tuple[RunningAgent, ...]:
-        """The agents running whose start was published and exit wasn't, oldest first, each
-        with its calls not yet answered, what its finished turns cost, its tab and the container
-        its turn runs in, if one does."""
+        """The agents running whose start was published and exit wasn't, oldest first."""
         return tuple(
             RunningAgent(
                 agent_id=agent.id,
@@ -691,7 +540,6 @@ class AgentDesk:
         )
 
     def _open_requests(self, agent_id: str) -> tuple[OpenRequest, ...]:
-        """Agent ``agent_id``'s calls not yet answered, oldest first."""
         return tuple(request for of, request in self._unanswered_calls.values() if of == agent_id)
 
     def close(self, agent: Agent) -> None:
@@ -707,10 +555,6 @@ class AgentDesk:
 
     @contextmanager
     def traced(self, agent: Agent, parent: Span) -> Iterator[AgentProcess]:
-        """``agent``'s process, delivered the skills it's given, its role's and its task's,
-        traced over the block in a span that's a child of ``parent``, as
-        :meth:`AgentTracing.process` traces it, with the agent's calls traced under it
-        meanwhile."""
         role = self.agents.roles[agent.role]
         skills = self._delivery.delivered(role, agent.id)
         with self._tracing.process(agent, role.runtime, skills, parent) as process:
@@ -721,10 +565,6 @@ class AgentDesk:
                 del self._processes[agent.id]
 
     def give_launch(self, launch: AgentLaunch, process: AgentProcess) -> AgentLaunch:
-        """``launch`` as its agent is handed it, carrying the trace context of ``process``'s
-        span, so the spans the agent's runtime records join its trace as that span's children;
-        as it is without telemetry. It's logged under that span as an ``orbit.agent.launch``
-        record, with the skills delivered."""
         agent = launch.agent
         role = self.agents.roles[agent.role]
         skills = self._delivery.delivered(role, agent.id)
@@ -734,9 +574,6 @@ class AgentDesk:
             return telemetry.carry(launch)
 
     async def list_tools(self, token: str) -> ToolListing:
-        """The tools the agent with ``token`` is offered: the orbit tools its role allows and
-        the proxied tools of the MCP servers it allows; for a token no agent running has,
-        orbit's tools as they are, and no proxied ones."""
         agent = self.registry.by_token(token)
         if agent is None:
             return ToolListing(ORBIT_TOOLS)
@@ -744,8 +581,6 @@ class AgentDesk:
         return ToolListing(self.grant_tools(role, agent.id), await self._proxied_tools(agent))
 
     async def _proxied_tools(self, agent: Agent) -> tuple[ProxiedTool, ...]:
-        """The proxied tools ``agent``'s role allows; none if listing them fails unexpectedly,
-        which is reported."""
         try:
             return await self._proxy.list_tools(self._caller(agent))
         except Exception as exc:
@@ -754,9 +589,6 @@ class AgentDesk:
             return ()
 
     def _caller(self, agent: Agent) -> Caller:
-        """``agent`` as it calls proxied tools: in its role as it stands, working where it was
-        launched, else in the workspace's directory, and traced in its process's span, else the
-        current one."""
         launch = self._launches.get(agent.id)
         process = self._processes.get(agent.id)
         return Caller(
@@ -779,13 +611,8 @@ class AgentDesk:
     async def _handle(
         self, agent: Agent, tool: str, arguments: dict[str, Any], request: Span
     ) -> Reply:
-        """The answer to ``agent``'s call to ``tool``, publishing the call and the reply and
-        recording on ``request``, the call's span, whether the reply is an error. An Orbit
-        tool's reply to an agent whose task is a side of a working pair ends saying how many
-        peer messages wait for it, if any do, but ``check_peer``'s, and then, the first time
-        after its pair's contract changed, the new version's number and diff; the call is
-        answered knowing that version, so ``get_task`` briefs on it. A call whose handling is
-        cancelled is still replied to, with :data:`STOPPED_HANDLING`, before the cancel goes on."""
+        """The answer to ``agent``'s call to ``tool``; a call whose handling is cancelled is still
+        replied to, with :data:`STOPPED_HANDLING`, before the cancel goes on."""
         request_id = self.agents.new_id()
         await self.publish(
             AgentRequest(agent_id=agent.id, request_id=request_id, tool=tool, arguments=arguments)
@@ -814,10 +641,6 @@ class AgentDesk:
         return reply
 
     async def _renew_pairing(self, agent: Agent, tool: str) -> str | None:
-        """Note ``agent``'s task's place in its pair afresh as it calls the Orbit tool ``tool``,
-        if it's in a working pair; returns the line telling it the contract changed since it
-        last knew it, if it did. Nothing changes if the pair no longer works or can't be read,
-        or the agent closed meanwhile."""
         known = self.find_pairing(agent.id)
         if known is None or tool not in ORBIT_TOOLS:
             return None
@@ -831,9 +654,6 @@ class AgentDesk:
         return word_contract_change(known.contract, fresh.contract)
 
     async def _add_mail_waiting(self, agent: Agent, tool: str, reply: Reply) -> Reply:
-        """``reply`` to ``agent``'s call to ``tool``, ending with the line saying how many peer
-        messages wait for its task, as :meth:`_handle` says; as it is if none wait, or they
-        can't be counted."""
         pairing = self.find_pairing(agent.id)
         if pairing is None or tool not in ORBIT_TOOLS or tool == CHECK_PEER:
             return reply
@@ -844,15 +664,12 @@ class AgentDesk:
         return replace(reply, text=add_mail_waiting(reply.text, waiting))
 
     async def _request(self, agent: Agent, tool: str, arguments: dict[str, Any]) -> Reply:
-        """The answer to ``agent``'s call, once published."""
         run = self._runs.get(agent.id)
         return UNKNOWN_AGENT if run is None else await self._answer(agent, run, tool, arguments)
 
     async def _answer(
         self, agent: Agent, run: CallTarget, tool: str, arguments: dict[str, Any]
     ) -> Reply:
-        """``run``'s answer to ``agent``'s call; if handling it fails, the failure is reported
-        and is the answer."""
         try:
             return await self._route(agent, run, tool, arguments)
         except Exception as exc:
@@ -863,7 +680,6 @@ class AgentDesk:
     async def _route(
         self, agent: Agent, run: CallTarget, tool: str, arguments: dict[str, Any]
     ) -> Reply:
-        """The answer to ``agent``'s call: the proxy's to a proxied tool, else ``run``'s."""
         if not is_proxied(tool):
             return await run.handle(tool, arguments)
         return await self._proxy.call(self._caller(agent), tool, arguments)

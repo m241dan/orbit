@@ -1,6 +1,3 @@
-"""The handshake every stream opens with: ``Hello`` answered by ``Welcome`` and the catalog, then
-the first ``Attach``, answered with what the frontend needs to show the session."""
-
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
@@ -27,16 +24,12 @@ HELLO_FIRST_MESSAGE = "Send Hello first."
 HELLO_AGAIN_MESSAGE = "Hello was already received."
 
 View = Callable[[str], Awaitable[None]]
-"""Has the frontend view the session it's given and publishes its snapshot to it; refused for a
-session there's none of."""
+"""Have the frontend view the session it's given and publish its snapshot to it. Raises
+:class:`Refused` for a session there's none of."""
 
 
 @dataclass(frozen=True)
 class HandshakeParts:
-    """What a handshake publishes after ``Welcome``: the ``catalog``, which it fetches first,
-    and, once the frontend attaches, the ``latest_usage``, if any was fetched; ``last_seq`` is
-    the last ``seq`` stamped."""
-
     catalog: Callable[[], Awaitable[Catalog]]
     latest_usage: Callable[[], UsageChanged | None]
     last_seq: Callable[[], int]
@@ -44,12 +37,6 @@ class HandshakeParts:
 
 @dataclass(frozen=True)
 class HostGreeting:
-    """What a workspace's host gives the handshake of a connection attaching to it first: its
-    ``open_session``'s id, the events of it a frontend ``missed`` since a ``seq`` and the
-    one-off notices: the ``workspace``, if any, whether there are ``no_steps``, the
-    ``startup_notes`` and the ``leftovers`` of earlier runs. Once it's greeted, the background
-    ``start``\\s, unless the host is ``closing``."""
-
     open_session: Callable[[], str]
     missed: Callable[[int], Awaitable[Sequence[EventEnvelope] | None]]
     workspace: str | None
@@ -61,17 +48,9 @@ class HostGreeting:
 
 
 class Handshake:
-    """Opens a stream with the frontend from ``parts``, having its greeting, from ``Welcome`` on,
-    ``greet`` the frontend alone and the events it missed ``resend`` in their envelopes.
-
-    ``Hello`` is answered with ``Welcome`` and the catalog, and nothing more reaches the frontend
-    until its first ``Attach``, which :meth:`join` answers. The live events it :meth:`deliver`\\s
-    while the frontend is being caught up are held, and resent once it's caught up, so it sees
-    them in order.
-
-    Nothing but ``Hello`` is let through until it's answered with ``Welcome``; a second one is
-    refused, and one of another protocol version ends the stream.
-    """
+    """Opens a stream: nothing but ``Hello`` is let through until it's welcomed, and the live
+    events :meth:`deliver`\\ed while the frontend is being caught up are held and resent once it
+    is, so it sees them in order."""
 
     def __init__(
         self,
@@ -92,41 +71,33 @@ class Handshake:
 
     @property
     def welcomed(self) -> bool:
-        """Whether a ``Hello`` was welcomed."""
         return self._welcomed
 
     @property
     def client(self) -> str | None:
-        """The name of the frontend whose ``Hello`` was welcomed, once one was."""
         return self._client_name
 
     @property
     def greeted(self) -> bool:
-        """Whether the frontend attached to a session and the steps after that have run."""
         return self._greeted
 
     def leave(self) -> None:
-        """Count the frontend attached to no session again, as the workspace it was attached
-        to is no longer served; its next ``Attach`` greets it anew, with a snapshot, as the
-        ``seq`` its Hello gave was of that workspace's events."""
+        """Count the frontend attached to no session again, so its next ``Attach`` greets it anew,
+        with a snapshot."""
         self._greeted = False
         self._since = None
 
     @property
     def listening(self) -> bool:
-        """Whether the session's events are delivered to the frontend: from the moment it's
-        attaching, and for the open session from the moment what it missed is read, so none
-        falls between those and the live ones; those delivered are held until it's caught up."""
+        """Whether the session's events are delivered to the frontend, from the moment it's
+        attaching, so none falls between what it missed and the live ones."""
         return self._listening
 
     @property
     def held(self) -> int:
-        """How many live events are held until the frontend is caught up."""
         return len(self._held or ())
 
     def deliver(self, envelope: EventEnvelope) -> None:
-        """Resend ``envelope``, a live event of the session, or hold it while the frontend is
-        being caught up."""
         if self._held is None:
             self._resend(envelope)
         else:
@@ -134,19 +105,15 @@ class Handshake:
 
     @property
     def ended(self) -> bool:
-        """Whether a ``Hello`` of another protocol version ended the stream."""
         return self._incompatible
 
     def admit(self) -> None:
-        """Refuse a command other than ``Hello`` until a ``Hello`` is welcomed."""
         if not self._welcomed:
             raise Refused(INVALID, HELLO_FIRST_MESSAGE)
 
     async def hello(self, hello: Hello, command_id: str) -> None:
-        """Welcome the frontend that sent ``hello`` as ``command_id``, then publish the catalog,
-        noting the ``seq`` it gave to catch it up from once it attaches, unless it's ahead of the
-        last stamped; refused for a second Hello, or another protocol version, and failing, with
-        no Welcome, if the catalog can't be had."""
+        """Raises :class:`Refused` for a second Hello or another protocol version; a failure
+        fetching the catalog propagates with no Welcome sent."""
         if self._welcomed:
             raise Refused(INVALID, HELLO_AGAIN_MESSAGE)
         if hello.protocol_version != PROTOCOL_VERSION:
@@ -165,13 +132,9 @@ class Handshake:
         await self._greet(catalog)
 
     async def join(self, greeting: HostGreeting, session: str, view: View) -> None:
-        """Have the frontend view the session ``session`` of the host ``greeting`` is of, as
-        ``view`` does, and publish what follows its first ``Attach``: for the open session, the
-        events it missed since the ``seq`` its Hello gave, if it can catch up on them alone,
-        then the live events held meanwhile, or else its snapshot; then the latest usage, if
-        any, and the one-off notices. Refused, changing nothing, for a session there's none of
-        but the open one. A step that fails after the session is viewed is published as an
-        ``internal`` error instead, and the steps after it still run."""
+        """Raises :class:`Refused`, changing nothing, for a session there's none of; a step that
+        fails after the session is viewed is published as an ``internal`` error, and the steps after
+        it still run."""
         opened = session == greeting.open_session()
         if not opened:
             await view(session)
@@ -185,18 +148,12 @@ class Handshake:
             self._joined(greeting)
 
     def _joined(self, greeting: HostGreeting) -> None:
-        """Resend the live events held, count the frontend greeted and start the background
-        work of the host ``greeting`` is of, unless it's closing."""
         self._release()
         self._greeted = True
         if not greeting.closing():
             greeting.start()
 
     async def _listen(self, opened: HostGreeting | None) -> Sequence[EventEnvelope] | None:
-        """Have the session's events reach the frontend from now on, and return those of the
-        host's open session, if it views that as ``opened`` says, it missed since the ``seq``
-        its Hello gave, as :meth:`_missed` does, holding them meanwhile; they stop reaching it,
-        and those held are dropped, if those fail."""
         self._listening = True
         self._held = []
         try:
@@ -207,23 +164,16 @@ class Handshake:
             raise
 
     def _release(self) -> None:
-        """Resend the live events held, if any, and stop holding them."""
         held, self._held = self._held or [], None
         for envelope in held:
             self._resend(envelope)
 
     async def _missed(self, greeting: HostGreeting) -> Sequence[EventEnvelope] | None:
-        """The events of the host ``greeting`` is of the frontend missed since the ``seq`` its
-        Hello gave, if it gave one and can catch up on them alone; ``None`` when it needs a
-        snapshot."""
         return None if self._since is None else await greeting.missed(self._since)
 
     async def _catch_up(
         self, missed: Sequence[EventEnvelope] | None, snapshot: Callable[[], Awaitable[None]]
     ) -> None:
-        """Resend the events ``missed`` in their envelopes, then the live events held, or, with
-        none to catch up on, those held and then the ``snapshot``, which reflects them or comes
-        before those after them."""
         for envelope in missed or ():
             self._resend(envelope)
         self._release()
@@ -231,8 +181,6 @@ class Handshake:
             await snapshot()
 
     def _steps(self, greeting: HostGreeting) -> list[Callable[[], Awaitable[None]]]:
-        """The steps after the session is shown, in order: the latest usage and the one-off
-        notices of the host ``greeting`` is of."""
         return [
             self._publish_usage,
             lambda: self._publish_notes(greeting),
@@ -240,7 +188,6 @@ class Handshake:
         ]
 
     async def _attempt(self, step: Callable[[], Awaitable[None]]) -> None:
-        """Run ``step``, publishing its failure as an ``internal`` error."""
         try:
             await step()
         except Exception as exc:
@@ -248,26 +195,20 @@ class Handshake:
             await self._greet(ErrorOccurred(code=INTERNAL, message=message))
 
     async def _publish_usage(self) -> None:
-        """Publish the latest usage, if any was fetched."""
         latest = self._parts.latest_usage()
         if latest is not None:
             await self._greet(latest)
 
     async def _publish_notes(self, greeting: HostGreeting) -> None:
-        """Publish the workspace, if any, that no steps verify tasks, if none do, and the startup
-        notes, of the host ``greeting`` is of."""
         for note in _notes(greeting):
             await self._greet(Notice(message=note))
 
     async def _publish_leftovers(self, greeting: HostGreeting) -> None:
-        """Publish the leftovers of earlier runs in the host ``greeting`` is of."""
         for note in await greeting.leftovers():
             await self._greet(Notice(message=note))
 
 
 def _notes(greeting: HostGreeting) -> list[str]:
-    """The workspace, if any, that no steps verify tasks, if none do, and the startup notes, of
-    the host ``greeting`` is of."""
     workspace = greeting.workspace
     notes = [f"Workspace: {workspace}"] if workspace is not None else []
     if greeting.no_steps():

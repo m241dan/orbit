@@ -1,15 +1,10 @@
-"""The copies an earlier orbit left in the tree's copies' folder, as one that stopped while a
-pair's integration checks ran in theirs does: dropped as the orbit owning the repository
-starts, when none is in use yet."""
-
 from orbit.agent.application.ports import CoderTree, Publish, TreeFailed
 from orbit.protocol import GIT_FAILED, ErrorOccurred
 
 
 async def drop_left_copies(tree: CoderTree, publish: Publish) -> None:
-    """Drop each copy in ``tree``'s copies' folder that this tree didn't make, publishing why
-    with ``publish`` when they can't be listed, and for each that can't be dropped, which is
-    left over."""
+    """Drop each copy in ``tree``'s copies' folder, publishing with ``publish`` rather than
+    raising when they can't be listed or one can't be dropped."""
     try:
         left = await tree.copies()
     except TreeFailed as exc:

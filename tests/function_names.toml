@@ -535,7 +535,6 @@ nouns = [
     "orbit.agent.application.desk:Agents.launcher",
     "orbit.agent.application.desk:Agents.model_aliases",
     "orbit.agent.application.desk:Agents.runtime",
-    "orbit.agent.application.desk:_completes",
     "orbit.agent.application.desk:progress_note",
     "orbit.agent.application.failures:ReportedOnce._checked",
     "orbit.agent.application.failures:ReportedOnce.value",

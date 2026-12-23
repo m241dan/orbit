@@ -1,6 +1,3 @@
-"""Landing a task's verified work: committing it in the coder's tree and merging it, with any
-work stacked beneath it there, which waited for merges to resume."""
-
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
@@ -23,7 +20,6 @@ from orbit.tracing import AttributeKey, SpanEventName, current_span
 MAX_REBASES = 3
 
 PublishMerge = Callable[[TaskMerged], Awaitable[None]]
-"""Publishes what came of merging a task's work."""
 
 RefuseChanges = Callable[[LandingChange], str | None]
 """Why a landing that made the change given is refused; none if it may merge."""
@@ -31,23 +27,14 @@ RefuseChanges = Callable[[LandingChange], str | None]
 
 @dataclass(frozen=True)
 class Refusal:
-    """Why a landing was refused before it merged, ``reason``: the work that made the change is
-    set aside, off the tree's branch, so no later landing carries it to the base."""
-
     reason: str
 
 
 @dataclass(frozen=True)
 class Landing:
-    """What landing a task's work came to: the commit it made, if any, and the ``result`` of
-    merging it, or why the work didn't merge: a step's failure, or the step the system killed
-    every time it ran, as the work was verified again after being rebased onto a moved base, or
-    the landing's refusal, as its changes may not merge.
-    Only a ``merged`` commit is on the base. ``detail`` says why the work didn't merge, as the
-    tree told. ``stacked`` is, for each piece of work stacked beneath it, in order, the last
-    commit it landed with, if it merged, as its commits' subjects find it after any rebase: none
-    if the rebase dropped all its commits, left empty, or it was set aside as refused, and the
-    last commit of the landing if its subjects aren't known."""
+    """Only a ``merged`` commit is on the base. ``stacked`` holds, for each piece of work stacked
+    beneath it, in order, the last commit it landed with: none if a rebase dropped its commits or it
+    was set aside as refused, and the landing's last commit if its subjects aren't known."""
 
     commit: str | None = None
     result: MergeResult | None = None
@@ -57,32 +44,24 @@ class Landing:
 
     @property
     def merged(self) -> str | None:
-        """The commit the work landed on the base, if it merged."""
         return self.commit if self.result == "merged" else None
 
 
 Stacked = tuple[str, tuple[str, ...]]
-"""A piece of work waiting in the tree: the id of the task whose it is, and the subjects of the
-commits it made, oldest first; none if they aren't known."""
+"""A piece of work waiting in the tree: its task's id and its commits' subjects, oldest first, or
+none if they aren't known."""
 
 
 @dataclass(frozen=True)
 class _Stack:
-    """The work in the tree ahead of the base's ``base`` commit: the subjects of the commits
-    each piece of it made, as :data:`Stacked` gives them, in order, oldest first, the last of
-    them the landing task's own if it lands with them."""
-
     base: str
     pieces: tuple[tuple[str, ...], ...]
 
 
 class Lander:
-    """Commits and merges tasks' work from ``tree``, verifying it again after a rebase; the
-    merge's result is recorded on the current span. :attr:`merged` is the commit the work
-    landed on the base, if it merged, even when the landing was cancelled after the merge, and
-    :attr:`stacked` the commits that landed with it, as :attr:`Landing.stacked` says. Each
-    piece of work that merges is published as merged, those stacked first, in order. With
-    ``refuse``, work whose changes it refuses doesn't merge, and is set aside."""
+    """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
+    work that merges is published as merged, those stacked first, in order. Work whose changes
+    ``refuse`` refuses doesn't merge, and is set aside."""
 
     def __init__(
         self,
@@ -101,11 +80,10 @@ class Lander:
     async def land(
         self, task_id: str, message: str, root: str, start: str, beneath: Sequence[Stacked] = ()
     ) -> Landing:
-        """Commit task ``task_id``'s work with ``message`` and merge it; ``start`` is the tree's
-        head before the task, so commits the agent made itself count too. The work stacked
-        ``beneath`` it, in order, merges with it. When what would reach the base is refused,
-        the commits that made the change are set aside: the task's own, which refuses it, or
-        else everything beneath them, which is told of as blocked while its own lands alone."""
+        """``start`` is the tree's head before the task, so commits the agent made itself count too.
+        When what would reach the base is refused, the task's own commits are set aside if they
+        refuse it, or else everything beneath them, told of as blocked, while its own lands alone.
+        """
         await self._tree.commit(message)
         refusal = await self._find_refusal(await self._tree.base_commit())
         if refusal is None:
@@ -118,8 +96,6 @@ class Lander:
     async def _merge(
         self, task_id: str, root: str, start: str, beneath: Sequence[Stacked]
     ) -> Landing:
-        """Merge task ``task_id``'s work, committed since ``start``, with the work stacked
-        ``beneath`` it, as :meth:`land` does once nothing refuses it."""
         stack = await self._stack(start, beneath)
         merge = await self._integrate(task_id, root)
         if not isinstance(merge, Merge):
@@ -134,11 +110,6 @@ class Lander:
         start: str,
         refused: tuple[Sequence[Stacked], Refusal],
     ) -> Landing:
-        """Set aside the commits beneath task ``task_id``'s own, since ``start``, as the change
-        refused is theirs, telling the work stacked there as blocked for the refusal, and merge
-        its own alone, replayed onto the base, once it's verified again there, as it was only
-        verified on top of them; a conflict without them sets its own aside too, told of as
-        one."""
         base = await self._tree.base_commit()
         aside = await waited_out(self._set_beneath_aside(base, start, refused))
         if aside.replay == "replayed":
@@ -153,9 +124,6 @@ class Lander:
     async def _set_beneath_aside(
         self, base: str, start: str, refused: tuple[Sequence[Stacked], Refusal]
     ) -> SetAside:
-        """What setting aside the commits after ``base`` up to ``start`` came to, the work
-        stacked there, of ``refused``, noted as :attr:`stacked` with nothing landed and published
-        as blocked for its refusal."""
         beneath, refusal = refused
         aside = await self._tree.set_aside(base, start)
         self.stacked = tuple(None for _ in beneath)
@@ -164,10 +132,8 @@ class Lander:
         return aside
 
     async def land_stacked(self, root: str, stacked: Sequence[Stacked]) -> Landing:
-        """Merge the work ``stacked`` in the tree, in order, rechecking it after a rebase as
-        the last piece's task's, at ``root``; nothing is committed, and nothing merges if its
-        changes are refused, which sets all of it aside. Its result is published for the pieces
-        that merge."""
+        """Nothing is committed, and nothing merges if its changes are refused, which sets all of it
+        aside."""
         stack = _Stack(await self._tree.base_commit(), tuple(subjects for _, subjects in stacked))
         refusal = await self._find_refusal(stack.base)
         if refusal is not None:
@@ -180,8 +146,6 @@ class Lander:
         return await waited_out(self._landed(merge, stacked, stack))
 
     async def _find_refusal(self, start: str) -> Refusal | None:
-        """Why the work in the tree since ``start`` is refused, if ``refuse`` refuses the
-        change it made; none if it may merge, or nothing refuses."""
         if self._refuse is None:
             return None
         head = await self._tree.head()
@@ -190,11 +154,6 @@ class Lander:
         return None if reason is None else Refusal(reason)
 
     async def _read_change(self, changed: tuple[str, ...], start: str, head: str) -> LandingChange:
-        """The change made by the commits after ``start`` up to ``head``, which changed the
-        files ``changed``, with the project's config as each has it, if they changed it, and
-        what detection sees at each: the files tracked among those it could find, and those
-        changed, so a Dockerfile only the habitat's own config names is seen wherever the
-        change added or removed it."""
         after = await self._read_config(head)
         before = await self._read_config(start) if CONFIG_PATH in changed else after
         configured = (read_configured_dockerfile(before), read_configured_dockerfile(after))
@@ -206,14 +165,11 @@ class Lander:
         return LandingChange(changed, before, after, at_start, at_head)
 
     async def _read_config(self, commit: str) -> str | None:
-        """The project's config as ``commit`` has it; none if it tracks none."""
         if not await self._tree.find_tracked(commit, [CONFIG_PATH]):
             return None
         return (await self._tree.read_files(commit, [CONFIG_PATH]))[CONFIG_PATH]
 
     async def _stack(self, start: str, beneath: Sequence[Stacked]) -> _Stack | None:
-        """The work stacked in the tree, with the commits since ``start`` its own on top of the
-        work ``beneath``; none if nothing's beneath it."""
         if not beneath:
             return None
         own = await self._tree.list_commits(start, await self._tree.head())
@@ -227,8 +183,6 @@ class Lander:
         start: str,
         beneath: tuple[Sequence[Stacked], _Stack | None],
     ) -> Landing:
-        """What task ``task_id``'s ``merge`` landed, from the tree's head before the task,
-        ``start``, with the work stacked ``beneath`` it, if any, noted and published."""
         head = await self._tree.head()
         pieces, stack = beneath
         stacked = () if stack is None else await self._stacked(merge, head, stack)
@@ -250,8 +204,6 @@ class Lander:
         return landing
 
     async def _landed(self, merge: Merge, pieces: Sequence[Stacked], stack: _Stack) -> Landing:
-        """What ``merge`` landed of the work ``pieces``, stacked as ``stack`` says, noted as
-        :attr:`merged` and :attr:`stacked` and published."""
         head = await self._tree.head()
         stacked = await self._stacked(merge, head, stack)
         landing = Landing(head, merge.result, stacked=stacked, detail=merge.detail)
@@ -263,22 +215,16 @@ class Lander:
     async def _publish_stacked(
         self, pieces: Sequence[Stacked], commits: Sequence[str | None]
     ) -> None:
-        """Publish each of the work ``pieces`` that landed as merged, with its last commit, of
-        ``commits``, in order; none if none merged."""
         for (task_id, _), commit in zip(pieces, commits, strict=False):
             if commit is not None:
                 await self._publish(TaskMerged(task_id=task_id, result="merged", commit=commit))
 
     async def _stacked(self, merge: Merge, head: str, stack: _Stack) -> tuple[str | None, ...]:
-        """The last commit each piece of ``stack``'s work landed with, up to ``head``, if
-        ``merge`` merged it; none otherwise."""
         if merge.result != "merged":
             return ()
         return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
     async def _integrate(self, task_id: str, root: str) -> Merge | Failure | Killed:
-        """Merge the tree's work, rechecking it after each of at most MAX_REBASES rebases;
-        the first recheck that fails is returned instead."""
         merge = await self._tree.integrate()
         for _ in range(MAX_REBASES):
             if merge.result != "rebased":
@@ -300,7 +246,6 @@ class Lander:
 
 
 def _record_merge(merge: Merge) -> None:
-    """Record what came of ``merge`` on the current span, and a conflict as an event."""
     span = current_span()
     span.set_attributes({AttributeKey.MERGE_RESULT: merge.result})
     if merge.result == "conflict":

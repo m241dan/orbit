@@ -1,12 +1,3 @@
-"""The lanes that start by themselves: every lane among the enabled task roles' but the one whose
-roles merge, which runs on the user's asking. Each runs the board's next runnable task whose role is
-in it, one at a time, or as many at once as the lane's slots allow, each through a new agent, once a
-task for it is queued, unless this orbit is read-only or the session is halted; while a runtime is
-paused, it skips the tasks whose role runs on that runtime, and runs them once the pause ends. A
-task whose agent hits its runtime's usage limit or finds its API not answering, as its role's
-launcher tells, pauses that runtime, whichever lane it ran in, and is left to run again. Reviews run
-so too, with the rules :class:`ReviewLane` keeps."""
-
 from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -27,23 +18,17 @@ from orbit.protocol import BusyChanged, BusyLane, Event
 
 
 class RuntimePauses(Protocol):
-    """What pauses a runtime whose agent, in a lane that starts by itself, hit its usage limit
-    or found its API not answering."""
-
     def pause_for(self, stop: RuntimeStop, error: str) -> bool:
-        """Pause ``stop``'s runtime, as its failure with ``error`` says; returns whether that
-        runtime is paused now."""
+        """Pause ``stop``'s runtime for its failure with ``error``; returns whether that runtime is
+        paused now."""
         ...
 
     def heard_from(self, runtime: str) -> None:
-        """An agent on ``runtime`` ended its run without finding its API not answering."""
+        """Note that an agent on ``runtime`` ended its run without finding its API not answering."""
         ...
 
 
 def runtime_stop(agents: Agents, role: str, outcome: Outcome) -> RuntimeStop | None:
-    """The failure the launcher of ``role``'s runtime in ``agents`` tells in the error a task in
-    it ended in, ``outcome``, on that runtime; none if it ended otherwise, the launcher tells
-    none, or there's no such role, whose task fails without an agent."""
     runtime = agents.runtime(role)
     if outcome.status != "error" or runtime is None:
         return None
@@ -52,10 +37,8 @@ def runtime_stop(agents: Agents, role: str, outcome: Outcome) -> RuntimeStop | N
 
 
 async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:
-    """How task ``task_id`` of ``tasks``' run through a new agent of ``desk``'s ended, in its
-    role's workspace; anything unexpected escapes. A task in a role the session doesn't have
-    fails without an agent, so it readies no workspace: the coder's tree, where the work lane
-    runs such a task, isn't a lane's that runs beside it."""
+    """How task ``task_id``'s run through a new agent ended, in its role's workspace; anything
+    unexpected escapes."""
     role = desk.agents.roles.get(tasks.board.get(task_id).task.role)
     where: Workspace = "checkout" if role is None else role.workspace
     run = AgentRun(task_id, tasks, None, desk).run
@@ -65,14 +48,6 @@ async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> 
 
 @dataclass(frozen=True)
 class LaneParts:
-    """What a lane that starts by itself runs with: ``desk``'s agents and the session's
-    ``tasks``; its ``gate``, which says whether another orbit owns the repository or the session
-    is halted, when no task starts, and ``paused``, the runtime paused, if any, on which no task
-    starts; ``post``, which publishes, without blocking, whether the lane is busy;
-    ``pauses``, which pauses the runtime of a task whose agent hit its limit or an outage; and
-    ``ready``, whether a task of a role may start, as its repository's habitat allows, the others
-    waiting on the board."""
-
     desk: AgentDesk
     tasks: Tasks
     gate: SessionGate
@@ -84,10 +59,6 @@ class LaneParts:
 
 @dataclass(frozen=True)
 class LaneWork:
-    """What a lane runs: ``next_task`` is the task to run next, skipping those given, ``run``
-    runs one to its end, whatever it returns, ``spent`` are the tasks not to run again, and
-    ``slots`` how many may run at once."""
-
     next_task: Callable[[Collection[str]], str | None]
     run: Callable[[str], Awaitable[object]]
     spent: Callable[[], set[str]] = set
@@ -95,19 +66,9 @@ class LaneWork:
 
 
 class LaneRunner:
-    """Runs lane ``lane``'s tasks, those whose role is among ``roles``, in the background with
-    ``parts``: one at a time, unless ``work`` gives the lane more slots, each picked in board
-    order as a slot is free.
-
-    Each task's agent works in its role's workspace, unless ``work`` says what to run and how.
-    A task whose role runs on the paused runtime is skipped until the pause ends, and one whose
-    role the habitat isn't ready for until it is and the lane is kicked again. A task whose
-    agent hits its runtime's usage limit or finds its API not answering is left pending, to run
-    again, and pauses that runtime; while another runtime is paused already, that pause stays,
-    and this runtime's tasks are skipped too until it ends, then run again. The tasks running on
-    other runtimes carry on. The lane shows busy from when its run picks a task until the run
-    ends; the user's :meth:`cancel` stops a task running, even before its agent's run begins,
-    and the lane carries on with the others."""
+    """A task whose agent hits its runtime's usage limit or finds its API not answering is left
+    pending, to run again, and pauses that runtime. The user's :meth:`cancel` stops a task running,
+    even before its agent's run begins, and the lane carries on with the others."""
 
     def __init__(
         self, lane: BusyLane, roles: Collection[str], parts: LaneParts, work: LaneWork | None = None
@@ -129,27 +90,20 @@ class LaneRunner:
 
     @property
     def running(self) -> bool:
-        """Whether the lane's tasks are being run."""
         return self._background.running
 
     @property
     def busy(self) -> bool:
-        """Whether the lane shows busy: its run has picked a task and not ended yet."""
         return self._shown_busy
 
     @property
     def current(self) -> str | None:
-        """The task running, the earliest started of those running, or, before the lane picks
-        one, the one it will pick; none when there's none."""
         return next(iter(self._agents), None) or self._next_task(self._work.spent())
 
     def on_stopped(self, stopped: Callable[[], None]) -> None:
-        """Have ``stopped`` called whenever the lane's tasks stop running."""
         self._stopped = stopped
 
     def kick(self) -> None:
-        """Run the lane's tasks waiting, unless no task may start; while they're being run
-        already, fill the slots free, and those queued meanwhile wait on the board for a slot."""
         if self._blocked():
             return
         if self._slots is not None:
@@ -158,8 +112,6 @@ class LaneRunner:
             self._background.start(self._run_tasks())
 
     def cancel(self, task_id: str | None = None) -> None:
-        """Stop the task running that's ``task_id``, or every one running if none is named, even
-        as it starts, before its agent's run begins; the lane carries on."""
         for running, agent in self._agents.items():
             if task_id in (None, running):
                 agent.stop()
@@ -174,14 +126,12 @@ class LaneRunner:
         await self._background.close()
 
     async def alone(self, task_id: str, run: Callable[[], Coroutine[Any, Any, Outcome]]) -> Outcome:
-        """How ``run``, running task ``task_id``'s run through its agent, ended, run as a task of
-        its own that :meth:`cancel` cancels, even as it starts, leaving the lane's run going;
-        anything unexpected escapes."""
+        """How ``run`` ended, run as a task of its own that :meth:`cancel` cancels, even as it
+        starts; anything unexpected escapes."""
         return await self._agents[task_id].run_alone(run())
 
     async def run_in_workspace(self, task_id: str) -> bool:
-        """Run task ``task_id`` to its end through a new agent, as :func:`run_in_role_workspace`
-        does; the user's stop ends it as stopped by them. Returns whether it's left to run
+        """Run task ``task_id`` to its end through a new agent; returns whether it's left to run
         again, as :meth:`ran` says."""
         agent = partial(run_in_role_workspace, task_id, self._tasks, self._desk)
         run = partial(self.alone, task_id, agent)
@@ -191,9 +141,8 @@ class LaneRunner:
 
     async def ran(self, task_id: str, outcome: Outcome) -> bool:
         """Whether task ``task_id``, which ended in ``outcome``, stopped at its runtime's usage
-        limit or an outage, as its role's launcher tells: then it's left pending, to run again,
-        and its runtime paused, or skipped while another is. Unless it was cancelled, its
-        runtime's outage is forgotten as :func:`clears_outage` says."""
+        limit or an outage: then it's left pending, to run again, and its runtime paused, or skipped
+        while another is."""
         state = self._tasks.board.find(task_id)
         if state is None:
             return False
@@ -211,29 +160,22 @@ class LaneRunner:
         return True
 
     def _heard_from(self, role: str) -> None:
-        """An agent in ``role`` ended its run having heard from its runtime's API."""
         runtime = self._desk.agents.runtime(role)
         if runtime is not None:
             self._parts.pauses.heard_from(runtime)
 
     def _blocked(self) -> bool:
-        """Whether no task may start: this orbit is read-only or the session is halted."""
         gate = self._parts.gate
         return gate.read_only() or gate.halted()
 
     def _next_task(self, tried: Collection[str]) -> str | None:
-        """The task to run next, skipping those ``tried``, those on a paused runtime and those
-        whose role the habitat isn't ready for."""
         return self._work.next_task({*tried, *self._on_paused_runtime(), *self._find_unready()})
 
     def _find_unready(self) -> set[str]:
-        """The board's tasks whose role the habitat isn't ready for."""
         ready = self._parts.ready
         return {t.id for t in self._tasks.board.tasks if not ready(t.task.role)}
 
     def _on_paused_runtime(self) -> set[str]:
-        """The board's tasks whose role runs on the paused runtime, or on one held while the
-        same runtime, or none, is paused."""
         paused = self._parts.paused()
         held = {runtime for runtime, under in self._paused_runtimes.items() if under == paused}
         if paused is not None:
@@ -242,22 +184,16 @@ class LaneRunner:
         return {t.id for t in self._tasks.board.tasks if agents.runtime(t.task.role) in held}
 
     def _show_busy(self, busy: bool) -> None:
-        """Show the lane ``busy`` or not, unless it's shown so already."""
         if busy != self._shown_busy:
             self._shown_busy = busy
             self._parts.post(BusyChanged(busy=busy, lane=self.lane))
 
     def _ended(self) -> None:
-        """The lane's tasks stopped running: show it's no longer busy, unless a run started
-        since, which goes on showing it, and tell whoever watches."""
         if not self.running:
             self._show_busy(False)
         self._stopped()
 
     async def _run_tasks(self) -> None:
-        """Run the lane's tasks waiting, as many at once as its slots allow, until none are left
-        but those on a paused runtime or no task may start, and those running have ended,
-        showing the lane busy once it picks one."""
         tried = self._work.spent()
         self._paused_runtimes.clear()
         slots = self._slots = SideBySide(
@@ -270,9 +206,6 @@ class LaneRunner:
             self._agents.clear()
 
     def _pick(self, tried: set[str]) -> str | None:
-        """The task to start next, skipping those ``tried``, which it joins, showing the lane
-        busy; none if there's none, or no task may start, as when the session halted as a task
-        ended."""
         task_id = None if self._blocked() else self._next_task(tried)
         if task_id is None:
             return None
@@ -282,8 +215,6 @@ class LaneRunner:
         return task_id
 
     async def _run_task(self, tried: set[str], task_id: str) -> None:
-        """Run task ``task_id`` to its end; once it has, those ``tried`` that were left to run
-        again run once their runtime may."""
         try:
             await self._work.run(task_id)
         finally:
@@ -292,21 +223,14 @@ class LaneRunner:
             self._tasks_to_rerun.clear()
 
     def _next_in_lane(self, tried: Collection[str]) -> str | None:
-        """The board's next task in one of the lane's roles, skipping those ``tried``."""
         return self._tasks.board.next_runnable(skip=tried, roles=self.roles)
 
 
 class Kickable(Protocol):
-    """What runs lanes that start by themselves, kicked to run the tasks waiting."""
-
     def kick(self) -> None: ...
 
 
 class Lanes:
-    """The session's lanes, by name: ``work``, the lane whose roles merge, which runs on the
-    user's asking, those the conversational roles answer in, as ``conversing`` says each time
-    they're named, and those the ``runners`` run, which start by themselves."""
-
     def __init__(
         self,
         work: BusyLane,
@@ -319,35 +243,26 @@ class Lanes:
 
     @property
     def names(self) -> tuple[BusyLane, ...]:
-        """Every lane's name: the work lane's, the conversational roles', then those that start
-        by themselves."""
         return (self.work, *self._conversing(), *self._runners)
 
     @property
     def elsewhere(self) -> frozenset[str]:
-        """The roles whose tasks the lanes that start by themselves run."""
         return frozenset(role for runner in self._runners.values() for role in runner.roles)
 
     def runner(self, lane: str) -> LaneRunner | None:
-        """The runner of lane ``lane``; none if it doesn't start by itself."""
         return self._runners.get(lane)
 
     def of_role(self, role: str) -> LaneRunner | None:
-        """The runner of the lane that runs role ``role``'s tasks; none if it doesn't start by
-        itself."""
         return next((r for r in self._runners.values() if role in r.roles), None)
 
     def busy(self) -> dict[BusyLane, bool]:
-        """Whether each lane that starts by itself is busy, by name."""
         return {lane: runner.busy for lane, runner in self._runners.items()}
 
     def kick(self) -> None:
-        """Run the tasks waiting in every lane that starts by itself."""
         for runner in self._runners.values():
             runner.kick()
 
     def kick_for(self, role: str) -> None:
-        """Run the tasks waiting in role ``role``'s lane, if it starts by itself."""
         runner = self.of_role(role)
         if runner is not None:
             runner.kick()

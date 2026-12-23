@@ -1,6 +1,3 @@
-"""What the frontends see of a workspace's open session, assembled from the parts that hold it:
-what's in progress there, its snapshot and the workspace's entry in the catalog."""
-
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,15 +33,11 @@ from orbit.protocol import (
 
 
 class Turns(Protocol):
-    """The work lane's turns, as what's shown reads whether they run."""
-
     @property
     def running(self) -> bool: ...
 
 
 class Work(Protocol):
-    """The work lane, as what's in progress reads where its run is."""
-
     @property
     def current(self) -> str | None: ...
 
@@ -56,9 +49,6 @@ class Work(Protocol):
 
 
 class CheckWait(Protocol):
-    """The open session's seat at the check slots, as what's in progress reads where its
-    tasks' verifications or ``run_check`` calls wait."""
-
     @property
     def places(self) -> tuple[CheckPlace, ...]: ...
 
@@ -67,16 +57,11 @@ class CheckWait(Protocol):
 
 
 class MemoryWaits(Protocol):
-    """The open session's place at the memory gate, as what's in progress reads how its runs
-    wait for free memory."""
-
     @property
     def waits(self) -> tuple[MemoryWait, ...]: ...
 
 
 class Reviews(Protocol):
-    """The review lane, as what's shown reads it."""
-
     @property
     def running(self) -> bool: ...
 
@@ -91,8 +76,6 @@ class Reviews(Protocol):
 
 
 class Runner(Protocol):
-    """A lane that starts by itself, as what's in progress reads it."""
-
     @property
     def running(self) -> bool: ...
 
@@ -101,8 +84,6 @@ class Runner(Protocol):
 
 
 class Seats(Protocol):
-    """The conversational roles' seats, as what's shown reads them."""
-
     @property
     def names(self) -> tuple[str, ...]: ...
 
@@ -116,8 +97,6 @@ class Seats(Protocol):
 
 
 class SetPanels(Protocol):
-    """The named sets' runs, as what's shown reads them."""
-
     @property
     def panel(self) -> VerificationChanged | None: ...
 
@@ -126,8 +105,6 @@ class SetPanels(Protocol):
 
 
 class Switched(Protocol):
-    """The switcher, as the snapshot reads what the open session is and spent."""
-
     @property
     def spend(self) -> RoleSpend: ...
 
@@ -135,38 +112,27 @@ class Switched(Protocol):
 
 
 class Verifying(Protocol):
-    """The verifier, as the snapshot reads how far the steps verifying tasks have got."""
-
     @property
     def progress(self) -> StepProgress: ...
 
 
 class Launching(Protocol):
-    """The agent desk, as the snapshot reads the agents running."""
-
     @property
     def running(self) -> tuple[RunningAgent, ...]: ...
 
 
 class States(Protocol):
-    """The sessions' states, as what's shown reads them."""
-
     def current(self, *, joining: bool = False) -> dict[str, SessionStateChanged]: ...
 
     def of(self, session_id: str) -> SessionStateChanged: ...
 
 
 class HeldCalls(Protocol):
-    """The agents' calls held for approval, as what's shown reads them."""
-
     @property
     def waiting(self) -> tuple[ToolCallHeld, ...]: ...
 
 
 class Snapshotting(Protocol):
-    """The views, as they read the workspace's pairs of tasks and make a snapshot of a
-    session's own parts and the workspace's."""
-
     async def read_pairs(self) -> PairsRead: ...
 
     def snapshot(
@@ -175,8 +141,6 @@ class Snapshotting(Protocol):
 
 
 class Roster(Protocol):
-    """The agents, as the catalog reads their roles."""
-
     @property
     def roles(self) -> Mapping[str, Role]: ...
 
@@ -192,11 +156,6 @@ class Roster(Protocol):
 
 @dataclass(frozen=True)
 class ActivityParts:
-    """What's in progress is read from: the work lane's ``turns`` and the ``work`` lane, the
-    review ``lane``, the ``runners`` of the other lanes that start by themselves, the
-    conversational roles' ``seats``, the open session's seat at the ``checks``' slots and its
-    place at the ``memory`` gate; the review lane, the seat and the place if there are any."""
-
     turns: Turns
     work: Work
     lane: Reviews | None
@@ -207,17 +166,10 @@ class ActivityParts:
 
 
 class SessionActivity:
-    """Reads what's in progress in the open session from the parts in ``parts``."""
-
     def __init__(self, parts: ActivityParts) -> None:
         self._parts = parts
 
     def now(self) -> Activity:
-        """What's in progress now: a task run, a review, the conversational roles answering and
-        the tasks running in the other lanes that start by themselves, with
-        the tasks the run and the review are on, where the run waits for a coder, behind how
-        many busy, where each task's checks wait for a slot, behind how many check runs, and
-        the runs waiting for free memory."""
         parts = self._parts
         task_id, waiting, busy = self._work_activity()
         checks_waiting, checks_busy = self._read_checks_activity()
@@ -236,16 +188,12 @@ class SessionActivity:
         )
 
     def _lane_tasks(self) -> tuple[str, ...]:
-        """The tasks running in the lanes that start by themselves, reviews aside: the review
-        lane's task of another role, then the other lanes'."""
         parts = self._parts
         review = parts.lane.task if parts.lane else None
         running = (runner.current for runner in parts.runners if runner.running)
         return tuple(task for task in (review, *running) if task is not None)
 
     def _read_checks_activity(self) -> tuple[tuple[CheckPlace, ...], int | None]:
-        """Where the session's tasks' checks wait in line for a slot and how many check runs
-        hold the slots; neither while none wait."""
         checks = self._parts.checks
         places = () if checks is None else checks.places
         if checks is None or not places:
@@ -253,20 +201,12 @@ class SessionActivity:
         return places, checks.busy
 
     def _work_activity(self) -> tuple[str | None, int | None, int | None]:
-        """The task the run is on, where it waits for a coder and behind how many busy."""
         work = self._parts.work
         return work.current, work.waiting_for_coder, work.coders_busy
 
 
 @dataclass(frozen=True)
 class SnapshotParts:
-    """What the open session's snapshot is made of: the ``session`` open's id, the
-    ``transcript`` of a session's latest events, the ``switcher`` saying what the session is and
-    spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the work
-    lane's ``turns``, the ``lanes``, the review ``lane``, if there is one, the agent ``desk``, the
-    ``verifier``, the sessions' ``states``, the ``views`` that make the snapshot, the agents'
-    calls held for approval (``tool_calls``), and the named ``sets``' runs, if any."""
-
     session: Callable[[], str]
     transcript: Callable[[str], Awaitable[Transcript]]
     switcher: Switched
@@ -285,14 +225,10 @@ class SnapshotParts:
 
 
 class SessionSnapshots:
-    """Makes the open session's snapshot from the parts in ``parts``."""
-
     def __init__(self, parts: SnapshotParts) -> None:
         self._parts = parts
 
     async def snapshot(self, last_active: datetime | None = None) -> Shown:
-        """The session open, last active at ``last_active``, as it stands now, with its latest
-        events, and why it shows no events or no pairs if they can't be read."""
         parts = self._parts
         pairs = await parts.views.read_pairs()
         transcript = await parts.transcript(parts.session())
@@ -326,15 +262,11 @@ class SessionSnapshots:
         return Shown(snapshot, transcript.error, pairs.error)
 
     def _busy(self) -> dict[BusyLane, bool]:
-        """Whether each lane is busy, by name: the work lane, the conversational roles' and those
-        that start by themselves."""
         parts = self._parts
         work = {parts.lanes.work: parts.turns.running}
         return work | parts.seats.busy() | parts.lanes.busy()
 
     def _panel_shown(self) -> VerificationChanged:
-        """What the verification panel shows: a set's run's while one has the panel, else the
-        steps verifying tasks; no steps without verification."""
         parts = self._parts
         shown = parts.sets.panel if parts.sets else None
         if shown is not None:
@@ -342,24 +274,17 @@ class SessionSnapshots:
         return VerificationChanged(steps=parts.verifier.progress.steps)
 
     def _running_agents(self) -> tuple[RunningAgent, ...]:
-        """The agents running, the sets' runs going first."""
         parts = self._parts
         checks = parts.sets.agents if parts.sets else ()
         return (*checks, *parts.desk.running)
 
 
 def _workspace_label(workspace: str | None) -> str | None:
-    """The name of the directory of the repository at ``workspace``; none without one."""
     return PurePath(workspace).name if workspace else None
 
 
 @dataclass(frozen=True)
 class EntryParts:
-    """What the workspace's entry in the catalog is made of: its id, ``workspace_id``, and the
-    path of its repository, ``workspace``, if it has one; whether it's ``managed``, a clone
-    orbit made, and whether it's ``read_only`` now; the sessions' ``states``; its ``agents`` as
-    they stand; and the conversational roles' ``seats``."""
-
     workspace_id: str
     workspace: str | None
     managed: bool
@@ -370,15 +295,10 @@ class EntryParts:
 
 
 class CatalogEntries:
-    """Makes the workspace's entry in the catalog from the parts in ``parts``."""
-
     def __init__(self, parts: EntryParts) -> None:
         self._parts = parts
 
     def entry(self, sessions: tuple[SessionSummary, ...]) -> WorkspaceEntry:
-        """The workspace's entry in the catalog, holding ``sessions``, the open one's state as
-        a connection joining would see it, its agents' enabled roles and the skills its
-        project maps."""
         parts = self._parts
         live = parts.states.current(joining=True).values()
         workspace = (parts.workspace_id, _workspace_label(parts.workspace), parts.workspace)
@@ -394,7 +314,5 @@ class CatalogEntries:
         return entry.model_copy(update={"agents": self._agents(agents), "mapped_skills": mapped})
 
     def _agents(self, agents: Roster) -> tuple[AgentEntry, ...]:
-        """The entries of the ``agents``' enabled roles, those with a seat ones the user can
-        message."""
         roles = enabled_roles(agents.roles)
         return agent_entries(roles, self._parts.seats.names, agents.personal, agents.usage_unknown)
