@@ -1,5 +1,3 @@
-/** The agents pane's controller, apart from the app. */
-
 import { type AgentsPane, NO_AGENTS_PANE, readAgentsPane } from "../state/agents";
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
@@ -7,10 +5,8 @@ import { NOWHERE } from "../state/place";
 import { AgentsControl, CANCEL_AGENT_KEY } from "./agent-keys";
 import type { Command, Sending } from "./desk";
 
-/** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
 
-/** A controller recording what it dispatches and what it sends. */
 function control(): { agents: AgentsControl; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
@@ -24,7 +20,6 @@ const TWO_AGENTS = readAgentsPane([
   { agent_id: "agent-2", role: "reviewer", task_id: "8" },
 ]);
 
-/** A session's state with the agents pane selected, as `pane` says. */
 function selected(pane: Partial<AgentsPane> = {}): AppState {
   return {
     ...INITIAL_STATE,
@@ -34,12 +29,10 @@ function selected(pane: Partial<AgentsPane> = {}): AppState {
   };
 }
 
-/** The keys `agents` binds in `state`, with what the footer shows them by. */
 function described(agents: AgentsControl, state: AppState): [string, string | undefined][] {
   return agents.keys(state).map(({ key, description }) => [key, description]);
 }
 
-/** Press each of `keys` among `agents`' keys in `state`. */
 function press(agents: AgentsControl, state: AppState, ...keys: string[]): void {
   for (const key of keys) {
     const binding = agents.keys(state).find((each) => each.key === key);

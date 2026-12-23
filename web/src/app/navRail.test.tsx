@@ -1,5 +1,3 @@
-/** The nav collapsed to its rail of icons in the app: alt+b, its toggle, and what its icons do. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NAV_RAIL_KEY } from "../state/navRail";
 import { event, FakeMedia, FakePreferences, fakeDeps } from "../testing/fakes";
@@ -24,7 +22,6 @@ const CATALOG = event(2, {
   ],
 });
 
-/** The app welcomed and served `CATALOG`, keeping `preferences`, the window as `media` says. */
 function serve(preferences = new FakePreferences(), media = new FakeMedia()) {
   const fakes = fakeDeps();
   const start = () =>
@@ -44,7 +41,6 @@ function serve(preferences = new FakePreferences(), media = new FakeMedia()) {
   return { sockets: fakes.sockets, preferences, container: rendered.container };
 }
 
-/** The app as `serve` serves it, viewing `auth rework` of w1, picked by keys. */
 function viewing(preferences = new FakePreferences(), media = new FakeMedia()) {
   const served = serve(preferences, media);
   press({ key: "Enter" });
@@ -57,32 +53,27 @@ function viewing(preferences = new FakePreferences(), media = new FakeMedia()) {
   return served;
 }
 
-/** Press the key `init` describes on the page. */
 function press(init: object): void {
   fireEvent.keyDown(document.body, init);
 }
 
-/** Press `alt+b`, as a Mac names it too, where it types `∫`. */
+/** A Mac's `alt+b` types `∫`. */
 function pressAltB(): void {
   press({ key: "∫", code: "KeyB", altKey: true });
 }
 
-/** The nav. */
 function findNav(): HTMLElement {
   return screen.getByRole("navigation", { name: "Workspaces and sessions" });
 }
 
-/** The nav's button named `name`. */
 function findButton(name: string): HTMLButtonElement {
   return within(findNav()).getByRole("button", { name }) as HTMLButtonElement;
 }
 
-/** The mode the page's columns show the nav in. */
 function findNavMode(container: HTMLElement): string | undefined {
   return container.querySelector<HTMLElement>(".app")?.dataset.navMode;
 }
 
-/** The rail's icons between the badge and its foot. */
 function findRailItems(): HTMLElement {
   const items = findNav().querySelector<HTMLElement>(".rail-items");
   expect(items).not.toBeNull();

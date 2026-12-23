@@ -1,10 +1,7 @@
-/** The storage halt's controller, apart from the app. */
-
 import type { AppEvent } from "../state/app";
 import type { Command, Sending } from "./desk";
 import { HaltControl } from "./halt-keys";
 
-/** A controller recording what it sends, dispatches and asks its scroller to scroll by. */
 function control() {
   const sent: [Command, Sending][] = [];
   const events: AppEvent[] = [];
@@ -20,7 +17,6 @@ function control() {
   return { halt, sent, events, scrolled };
 }
 
-/** Run the binding of `key` among `halt`'s keys. */
 function press(halt: HaltControl, key: string): void {
   const binding = halt.keys().find((each) => each.key === key);
   if (binding === undefined) {

@@ -1,5 +1,3 @@
-/** Firing triggers in the app: their keys and the top bar's Triggers menu. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TriggerEntry } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -11,7 +9,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of none for a `null` session. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
@@ -25,7 +22,6 @@ const BROWSER_TESTS: TriggerEntry = {
   tab: null,
 };
 
-/** The app over fake sockets, viewing s1 on w1, the Catalog listing `triggers`. */
 function viewing(triggers: readonly TriggerEntry[] = SHIPPED_TRIGGERS): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -63,7 +59,6 @@ function viewing(triggers: readonly TriggerEntry[] = SHIPPED_TRIGGERS): Socket {
   return socket;
 }
 
-/** Press `letter` held with `ctrl`, or with `alt` if `held` says so, on `target`. */
 function hold(letter: string, held: "ctrl" | "alt" = "ctrl", target: Element = document.body) {
   const init = held === "ctrl" ? { ctrlKey: true } : { altKey: true };
   act(() => {
@@ -71,14 +66,12 @@ function hold(letter: string, held: "ctrl" | "alt" = "ctrl", target: Element = d
   });
 }
 
-/** Press the plain key `key` on what has focus. */
 function press(key: string): void {
   act(() => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key });
   });
 }
 
-/** The commands sent on `socket` but those getting onto the session: Hello, Watch and Attach. */
 function sent(socket: Socket): object[] {
   return socket()
     .commands()
@@ -86,13 +79,11 @@ function sent(socket: Socket): object[] {
     .filter((command) => !["hello", "watch", "attach"].includes(command.type));
 }
 
-/** The top bar's Triggers button. */
 function triggersButton(): HTMLButtonElement {
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });
   return within(toolbar).getByRole("button", { name: "Triggers" }) as HTMLButtonElement;
 }
 
-/** The titles of the Triggers menu's items, opening it: each label, with its key where it has one. */
 function menuItems(): string[] {
   fireEvent.click(triggersButton());
   return within(screen.getByRole("menu", { name: "Triggers" }))

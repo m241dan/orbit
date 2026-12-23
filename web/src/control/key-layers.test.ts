@@ -1,5 +1,3 @@
-/** The key layers live in each state, and their order. */
-
 import type { LinkState } from "../link/state";
 import { type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
@@ -29,7 +27,6 @@ const PICKING_SESSIONS: AppState = {
   },
 };
 
-/** A controller binding one key, named for it. */
 function marker(name: string) {
   return { keys: (): readonly Binding[] => [{ key: name, run: () => {} }] };
 }
@@ -56,7 +53,6 @@ const CONTROLLERS: KeyControllers = {
   navRail: marker("navRail"),
 };
 
-/** The keys each layer live in `state` binds, in order. */
 function keysIn(state: AppState): string[][] {
   return listKeyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
 }
@@ -65,7 +61,6 @@ const APP = ["alt+w", "ctrl+p", "ctrl+b", "?"];
 
 const TABS = ["tab", "shift+tab", "alt+t", "t"];
 
-/** The held call's placing, the modal showing over its card. */
 const MODAL_PLACED = { key: "tool_call 1", show: "card and modal" } as const;
 
 test("with no picker open, the detail pane's keys come first and the app's last", () => {

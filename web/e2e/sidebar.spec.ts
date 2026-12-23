@@ -1,9 +1,6 @@
-/** Picking a session and a workspace from the nav's lists, by clicks. */
-
 import { expect, test } from "@playwright/test";
 import { servedWith, viewServed } from "./support/journey";
 
-/** `servedWith`'s workspaces, `orbit` holding `old` too. */
 function servedWithOld() {
   const served = servedWith();
   const [orbit, ...rest] = served.workspaces;

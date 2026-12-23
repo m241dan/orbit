@@ -1,12 +1,9 @@
-/** The nav rail's controller, apart from the app. */
-
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { NAV_RAIL_KEY } from "../state/navRail";
 import { FakeMedia, FakePreferences } from "../testing/fakes";
 import { NARROWEST_QUERY } from "../view/nav";
 import { NavRailControl, TOGGLE_NAV_KEY } from "./nav-keys";
 
-/** A controller recording what it dispatches, keeping `preferences`, the window as `media` says. */
 function control(preferences = new FakePreferences(), media = new FakeMedia()) {
   const events: AppEvent[] = [];
   const nav = new NavRailControl({ dispatch: (event) => events.push(event), preferences, media });
@@ -15,7 +12,6 @@ function control(preferences = new FakePreferences(), media = new FakeMedia()) {
 
 const RAIL: AppState = { ...INITIAL_STATE, navMode: "rail" };
 
-/** Run the binding of `alt+b` that `nav` binds in `state`. */
 function press(nav: NavRailControl, state: AppState): void {
   nav
     .keys(state)

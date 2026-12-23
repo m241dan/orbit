@@ -1,10 +1,7 @@
-/** Adding, editing, accepting and removing tasks from the task list and its editor. */
-
 import { expect, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
-/** The session's tasks before the journey adds one: task 7, done, and draft 12. */
 const TASKS: TaskState[] = [
   { id: "7", status: "completed", task: { prompt: "Add a flag" } },
   { id: "12", status: "draft", task: { prompt: "Tidy the docs" } },

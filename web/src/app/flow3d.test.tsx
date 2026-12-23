@@ -1,5 +1,3 @@
-/** Flow in 3D in the app: the switch and `v`, the choice kept, WebGL missing and lost. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { WebGLSupport } from "../link/webgl";
 import type { TaskState } from "../protocol";
@@ -26,10 +24,6 @@ const TASKS: TaskState[] = [
   { id: "8", status: "running", task: { prompt: "wire limiter" } },
 ];
 
-/**
- * The app viewing s1 on w1, keeping `preferences`, the browser with `webgl`, 3D faked, its colours
- * read through `readToken`.
- */
 function viewing(
   preferences = new FakePreferences(),
   webgl: WebGLSupport = "available",
@@ -78,24 +72,20 @@ function viewing(
   return { ...fake, preferences, receive, clock: fakes.clock };
 }
 
-/** Press `key` on the page, `alt` held if `alt`. */
 function press(key: string, alt = false): void {
   fireEvent.keyDown(document.body, { key, code: `Key${key.toUpperCase()}`, altKey: alt });
 }
 
-/** Settle the loading of Three.js through `load` and the stage opening. */
 async function settle(load: () => Promise<unknown>): Promise<void> {
   await act(async () => {
     await load();
   });
 }
 
-/** Metro's tunnel in 3D, if it shows. */
 function findScene(): HTMLElement | null {
   return screen.queryByRole("figure", { name: "Metro in 3D" });
 }
 
-/** The tool row's button `name`. */
 function findSwitch(name: "2D" | "3D"): HTMLButtonElement {
   return screen.getByRole("button", { name }) as HTMLButtonElement;
 }
@@ -164,7 +154,6 @@ test("past Metro's limit its tunnel draws only the latest lines, with the note o
   );
 });
 
-/** Every colour as the page's `data-theme` selects it: one for dark, another for the rest. */
 function readThemedToken(): string {
   return document.documentElement.dataset.theme === "dark" ? "#112233" : "#445566";
 }
@@ -222,7 +211,6 @@ test("WebGL lost shows 2D and a toast, the choice still kept as 3d", async () =>
   expect(preferences.read(FLOW_3D_KEY)).toBe("3d");
 });
 
-/** #7 reviewed by its fit and security lenses, the security one blocking, and #8 running. */
 const REVIEWED: TaskState[] = [
   TASKS[0] as TaskState,
   TASKS[1] as TaskState,
@@ -243,7 +231,6 @@ const REVIEWED: TaskState[] = [
   },
 ];
 
-/** The app on Orbital in 3D over `tasks`, Three.js loaded. */
 async function openOrbital3d(tasks: TaskState[] = REVIEWED) {
   const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d" }));
   view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks });
@@ -302,10 +289,7 @@ test("enter on Orbital's landed spoke in 3D opens the Landed card", async () => 
   expect(within(scene).queryByRole("complementary", { name: /landed/ })).toBeNull();
 });
 
-/**
- * #7 without times, and #8 running since an hour before the epoch, so its block spans Live's whole
- * window, on the path while it waits to merge.
- */
+/** #8 runs from an hour before the epoch, so its block spans Live's whole window. */
 const TIMED: TaskState[] = [
   TASKS[0] as TaskState,
   {
@@ -317,7 +301,6 @@ const TIMED: TaskState[] = [
   },
 ];
 
-/** The app on Trace in 3D over `tasks` in `window`, merges held on #8 if `held`, Three.js loaded. */
 async function openTrace3d(held: boolean, tasks: TaskState[] = TIMED, window: FlowWindow = "live") {
   const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d", [FLOW_WINDOW_KEY]: window }));
   view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks });
@@ -371,7 +354,6 @@ test("double-clicking a block in Trace's skyline selects its task", async () => 
   expect(scene.querySelector('[data-task="8"]')?.classList.contains("sel")).toBe(true);
 });
 
-/** The app on Metro in 3D over the timed tasks in `window`, Three.js loaded. */
 async function openMetro3d(window: FlowWindow) {
   const view = viewing(new FakePreferences({ [FLOW_3D_KEY]: "3d", [FLOW_WINDOW_KEY]: window }));
   view.receive({ type: "snapshot", session: { id: "s1", name: "today" }, tasks: TIMED });
@@ -380,7 +362,6 @@ async function openMetro3d(window: FlowWindow) {
   return view;
 }
 
-/** Run Flow's clock on a minute, its ticks redrawing the scene as they fall due. */
 function runOn(clock: FakeClock): void {
   act(() => clock.advance(60_000));
 }
@@ -397,8 +378,8 @@ test("in Session, Metro's 3D camera stays put as the clock runs on", async () =>
 });
 
 /**
- * #9 running since ten minutes past the epoch, inside Live's window, on few tokens: a lane more
- * moves Trace's `now` plane back half a lane, too little to fit the skyline again on its own.
+ * A lane more moves Trace's `now` plane back half a lane, too little to fit the skyline again on
+ * its own.
  */
 const LATER: TaskState = {
   id: "9",
@@ -408,7 +389,6 @@ const LATER: TaskState = {
   usage: { input_tokens: 1_000 },
 };
 
-/** Show #9 starting beside the timed tasks, on Trace in 3D in `window`, Three.js loaded. */
 async function startLater(window: FlowWindow) {
   const view = await openTrace3d(false, TIMED, window);
   const before = readCameraPosition(view.renderers[0]);
@@ -434,10 +414,6 @@ test("in Session, Trace's 3D camera stays put as a lane joins", async () => {
   expect(after.equals(before)).toBe(true);
 });
 
-/**
- * Turn the camera of `renderer`, on `tab`, by a drag from its own angle, then switch the window
- * to Live.
- */
 function turnThenGoLive(renderer: FakeRenderer | undefined, tab: Tab3d): void {
   act(() => turnByDrag(renderer));
   expect(readCameraAngle(renderer).azimuth).not.toBeCloseTo(VIEW_ANGLES[tab].azimuth, 0);

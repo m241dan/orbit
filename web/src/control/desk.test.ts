@@ -1,12 +1,9 @@
-/** Sending commands under fresh ids and following their outcomes. */
-
 import { NotConnected } from "../link/session";
 import type { CommandEnvelope, CommandRefused } from "../protocol";
 import { CommandDesk, type Spot } from "./desk";
 
 const ATTACH = { type: "attach" as const, workspace: "w2", session: "s2" };
 
-/** A desk over a fake link, recording what's sent and shown. */
 function deskOver(spot: Spot = { workspace: "w1", session: "s1" }, down = false) {
   const sent: CommandEnvelope[] = [];
   const shown: CommandRefused[] = [];

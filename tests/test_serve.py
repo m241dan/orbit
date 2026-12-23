@@ -175,7 +175,6 @@ class Frontend:
             self._stop()
 
     def _stop(self) -> None:
-        """Stop the server, once."""
         if not self.sent_sigterm:
             self.sent_sigterm = True
             os.kill(os.getpid(), signal.SIGTERM)

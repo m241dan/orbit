@@ -1,5 +1,3 @@
-/** The approval modal's keys: each choice of the request asked about, and none with none held. */
-
 import { type AppEvent, INITIAL_STATE } from "../state/app";
 import { ApprovalControl } from "./approval-keys";
 

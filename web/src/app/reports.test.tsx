@@ -1,5 +1,3 @@
-/** The workspace's reports in the app: listed by ctrl+k, shown, copied, deleted and closed. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { CommandEnvelope } from "../protocol";
@@ -17,13 +15,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** A clipboard that records what's written to it, refusing with `refusal` if given. */
 function fakeClipboard(refusal: Error | null = null): Clipboard & { written: string[] } {
   const written: string[] = [];
   return {
@@ -37,7 +33,6 @@ function fakeClipboard(refusal: Error | null = null): Clipboard & { written: str
   };
 }
 
-/** The app over fake sockets copying to `clipboard`, viewing s1 on w1. */
 function viewing(clipboard: Clipboard = fakeClipboard()): Socket {
   const fakes = fakeDeps();
   let made = 0;
@@ -67,7 +62,6 @@ const MEMORY = { id: 2, title: "Memory", author: "planner", time: WHEN };
 const LATEST = { id: 3, title: "Latest", author: "planner", time: "2026-10-26T09:00:00Z" };
 const SHOWN = { ...TIMINGS, type: "report_shown", body: "It took **3s**." };
 
-/** Press `key` on the page, held with ctrl if `ctrl`. */
 function press(key: string, ctrl = false): void {
   fireEvent.keyDown(document.activeElement ?? document.body, {
     key,
@@ -76,7 +70,6 @@ function press(key: string, ctrl = false): void {
   });
 }
 
-/** The commands the app sent on `socket`, from the reports. */
 function listReportCommands(socket: Socket): CommandEnvelope["payload"][] {
   const types = new Set(["list_reports", "show_report", "delete_report"]);
   return socket()
@@ -85,17 +78,14 @@ function listReportCommands(socket: Socket): CommandEnvelope["payload"][] {
     .filter((payload) => types.has(payload.type));
 }
 
-/** The id of the command sent last on `socket`. */
 function findLastCommandId(socket: Socket): string {
   return socket().commands().at(-1)?.command_id ?? "";
 }
 
-/** The list of reports, if it shows. */
 function findList(): HTMLElement | null {
   return screen.queryByRole("dialog", { name: "Reports" });
 }
 
-/** The rows of the list of reports. */
 function listRows(): string[] {
   const list = findList();
   return list === null
@@ -105,17 +95,14 @@ function listRows(): string[] {
         .map((row) => row.textContent ?? "");
 }
 
-/** The row highlighted in the list of reports. */
 function findHighlighted(): string | null {
   return findList()?.querySelector("[aria-current='true']")?.textContent ?? null;
 }
 
-/** The report shown, if one is. */
 function findReport(): HTMLElement | null {
   return screen.queryByRole("dialog", { name: /^Report \d/ });
 }
 
-/** The app viewing s1, its reports opened by ctrl+k and listed newest first. */
 function openListed(clipboard?: Clipboard): Socket {
   const socket = viewing(clipboard);
   press("k", true);
@@ -123,7 +110,6 @@ function openListed(clipboard?: Clipboard): Socket {
   return socket;
 }
 
-/** The app viewing s1 with the report Timings shown over its reports. */
 function showing(clipboard?: Clipboard): Socket {
   const socket = openListed(clipboard);
   press("j");
@@ -166,7 +152,6 @@ test("the nav's Reports button opens the reports too", () => {
   expect(listReportCommands(socket)).toEqual([{ type: "list_reports" }]);
 });
 
-/** The nav's Reports button. */
 function findReportsButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Reports" }) as HTMLButtonElement;
 }
@@ -368,7 +353,6 @@ test("j and k scroll the report shown", () => {
   expect(body.scrollTop).toBe(16);
 });
 
-/** How many times the shown report Timings' markdown has rendered since the mock was cleared. */
 function countReportRenders(): number {
   return vi.mocked(Markdown).mock.calls.filter(([props]) => props.text.startsWith("# Timings"))
     .length;
@@ -401,7 +385,6 @@ test("copying after an unrelated event still copies the report shown", async () 
   expect(clipboard.written).toEqual(["# Timings\n\nIt took **3s**."]);
 });
 
-/** The right panel's sidebar, if it shows. */
 function findSidebar(): HTMLElement | null {
   return screen.queryByRole("complementary", { name: "Sidebar" });
 }
@@ -420,7 +403,6 @@ test("the reports page hides the sidebar, taking its width, and closing it shows
   expect(findSidebar()).not.toBeNull();
 });
 
-/** The detail pane, if it's open. */
 function findInspector(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Detail/ });
 }

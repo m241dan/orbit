@@ -1,5 +1,3 @@
-/** The sheet of keyboard shortcuts: `?` opens it, its filter box narrows it, and `esc` closes it. */
-
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 

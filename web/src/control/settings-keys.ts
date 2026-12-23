@@ -1,8 +1,3 @@
-/**
- * The settings pickers, which `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open: the keys opening
- * them, their own keys, and the command a pick sends.
- */
-
 import type { AppEvent, AppState } from "../state/app";
 import { decideSettingsPick } from "../state/settings";
 import { PICKER_KEYS_BY_KIND, type PickerKind } from "../view/settings";
@@ -10,11 +5,7 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 
-/**
- * A picker's key, named as the keys table names it, the `description` the footer shows it by,
- * and whether it works while typing in the prompt, which it does where the prompt doesn't take
- * the key itself.
- */
+/** `whileTyping` where the prompt doesn't take the key itself. */
 export interface PickerKey {
   readonly picker: PickerKind;
   readonly key: string;
@@ -23,8 +14,8 @@ export interface PickerKey {
 }
 
 /**
- * The pickers' keys, in order; while typing, `ctrl+y` is the prompt's redo and `ctrl+e`
- * moves to the line's end, so they open nothing there.
+ * While typing, `ctrl+y` is the prompt's redo and `ctrl+e` moves to the line's end, so they open
+ * nothing there.
  */
 export const PICKER_KEYS: readonly PickerKey[] = [
   { picker: "model", key: PICKER_KEYS_BY_KIND.model, description: "Model", whileTyping: true },
@@ -33,16 +24,14 @@ export const PICKER_KEYS: readonly PickerKey[] = [
   { picker: "depth", key: PICKER_KEYS_BY_KIND.depth, description: "Depth", whileTyping: false },
 ];
 
-/** What the pickers reach: the desk to send through, and the app's state to tell. */
 export interface SettingsDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
 }
 
 /**
- * Opens the settings pickers and sends what's picked through `deps`; the line under the prompt
- * changes once the control plane confirms with `SettingsChanged` or `PlannerDepthChanged`, and a
- * refusal shows in the conversation.
+ * What's picked shows once the control plane confirms it with `SettingsChanged` or
+ * `PlannerDepthChanged`.
  */
 export class SettingsControl {
   readonly #deps: SettingsDeps;
@@ -51,25 +40,18 @@ export class SettingsControl {
     this.#deps = deps;
   }
 
-  /** Open the picker `picker`, as its key or a click on its chip in the composer does. */
   readonly open = (picker: PickerKind): void => {
     this.#deps.dispatch({ kind: "settingsOpened", picker });
   };
 
-  /** Close the open picker, picking nothing. */
   readonly close = (): void => {
     this.#deps.dispatch({ kind: "settingsClosed" });
   };
 
-  /** Highlight option `index`, as focusing it does. */
   readonly highlight = (index: number): void => {
     this.#deps.dispatch({ kind: "settingsHighlighted", index });
   };
 
-  /**
-   * Pick option `index` of the picker open in `state`, closing it and sending what it changes,
-   * over the settings as they are now; nothing while none is open.
-   */
   pick(state: AppState, index: number): void {
     const picker = state.settingsPicker;
     if (picker.kind === "closed") {
@@ -82,10 +64,6 @@ export class SettingsControl {
     });
   }
 
-  /**
-   * The keys opening the pickers; the app binds them only while viewing a session with no picker
-   * open.
-   */
   keys(): Binding[] {
     return PICKER_KEYS.map(({ picker, key, description, whileTyping }) => ({
       key,
@@ -95,10 +73,6 @@ export class SettingsControl {
     }));
   }
 
-  /**
-   * The open picker's keys in `state`: `j`/`k` and the arrows move, `enter` picks the option
-   * highlighted, and `esc` cancels.
-   */
   openKeys(state: AppState): Binding[] {
     const picker = state.settingsPicker;
     const highlighted = picker.kind === "open" ? picker.highlighted : 0;

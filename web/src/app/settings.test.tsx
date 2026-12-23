@@ -1,5 +1,3 @@
-/** The settings chips in the composer and the pickers `ctrl+o`, `ctrl+l`, `ctrl+y` and `ctrl+e` open. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CommandEnvelope } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -11,7 +9,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
@@ -31,7 +28,6 @@ const SNAPSHOT = {
   planner_depth_default: "product",
 };
 
-/** The app over fake sockets viewing s1 on w1, its Snapshot with `extra`, and its socket. */
 function viewing(extra: object = SNAPSHOT): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -50,41 +46,34 @@ function viewing(extra: object = SNAPSHOT): Socket {
   return socket;
 }
 
-/** Press `ctrl` with `letter` on `target`, the page by default. */
 function ctrl(letter: string, target: Element = document.body): void {
   fireEvent.keyDown(target, { key: letter, code: `Key${letter.toUpperCase()}`, ctrlKey: true });
 }
 
-/** Press `key` on what has focus, the page if nothing does. */
 function press(key: string): void {
   fireEvent.keyDown(document.activeElement ?? document.body, { key });
 }
 
-/** The settings chips in the composer. */
 function listChips(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(".chip-anchor > .chip")];
 }
 
-/** What the settings chips say, between dots. */
 function line(): string {
   return listChips()
     .map((chip) => chip.textContent)
     .join(" · ");
 }
 
-/** The settings picker titled `title`. */
 function picker(title: string): HTMLElement {
   return screen.getByRole("dialog", { name: title });
 }
 
-/** What each option of the picker titled `title` says. */
 function options(title: string): string[] {
   return within(picker(title))
     .getAllByRole("button")
     .map((button) => button.textContent ?? "");
 }
 
-/** The commands of type `type` `socket` sent, by payload. */
 function sent(socket: Socket, type: string): CommandEnvelope["payload"][] {
   return socket()
     .commands()
@@ -92,7 +81,6 @@ function sent(socket: Socket, type: string): CommandEnvelope["payload"][] {
     .filter((payload) => payload.type === type);
 }
 
-/** Show the tab labelled `label`. */
 function showTab(label: string): void {
   fireEvent.click(screen.getByRole("tab", { name: label }));
 }

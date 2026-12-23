@@ -1,5 +1,3 @@
-/** The sidebar's panels in the app: the verification steps, and the review line under the agents. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -11,13 +9,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** The app over fake sockets and a fake clock, viewing s1 on w1, its Snapshot with `extra`. */
 function viewing(extra: object = {}): { socket: Socket; clock: FakeClock } {
   const fakes = fakeDeps();
   const start = () =>
@@ -50,12 +46,10 @@ function viewing(extra: object = {}): { socket: Socket; clock: FakeClock } {
   return { socket, clock: fakes.clock };
 }
 
-/** The panel titled `name`. */
 function panel(name: string): HTMLElement {
   return screen.getByRole("region", { name });
 }
 
-/** The lines the panel titled `name` lists, each after the name of its status icon. */
 function lines(name: string): string[] {
   return within(panel(name))
     .getAllByRole("listitem")
@@ -84,7 +78,6 @@ test("the steps show with their status icons, the running one with how long it h
   expect(lines("Verification steps")[1]).toBe("running Unit tests 12s");
 });
 
-/** How many of `clock`'s pending calls wait a second, the panel's tick among them. */
 function countSecondWaits(clock: FakeClock): number {
   return clock.pendingDelays().filter((delay) => delay === 1000).length;
 }
@@ -122,7 +115,6 @@ test("a set's run shows its title and, failed, the last lines of its output", ()
   );
 });
 
-/** The visible head of the panel titled `name`: its title, then its sub, if any. */
 function findHead(name: string): string[] {
   const head = panel(name).querySelector(".card-head") as HTMLElement;
   return [...head.children].map((child) => child.textContent ?? "");
@@ -198,7 +190,6 @@ test("on Work merge holds have no card; the task list's title names them", () =>
   ).not.toContain("merges");
 });
 
-/** The names of the sidebar's regions, in order. */
 function listRegions(): string[] {
   const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
   return within(sidebar)
@@ -209,13 +200,11 @@ function listRegions(): string[] {
     );
 }
 
-/** Pick the panel header's tab whose name starts with `label`. */
 function pickView(label: string): void {
   const tabs = screen.getByRole("tablist", { name: "Panel" });
   fireEvent.click(within(tabs).getByRole("tab", { name: new RegExp(`^${label}`) }));
 }
 
-/** Usage limits as the control plane reports them. */
 const LIMITS = { type: "usage_changed", limits: [{ label: "Session", percent: 42 }] };
 
 test("Work lists the pipeline, task list, verification, agents and usage; Reviews the task list; Checks the steps and holds", () => {
@@ -231,7 +220,6 @@ test("Work lists the pipeline, task list, verification, agents and usage; Review
   expect(listRegions()[0]).toBe("Pipeline");
 });
 
-/** Each stage the pipeline row shows, as it reads, `1 Coding`, `*` after one accented. */
 function listStages(): string[] {
   return within(panel("Pipeline"))
     .getAllByRole("listitem")
@@ -299,7 +287,6 @@ test("Checks shows the steps, then the hold and the tasks waiting to merge in la
   ).toEqual(["5 Fix the parser", "3 Add login"]);
 });
 
-/** The text of each of the panel header's tabs, in order. */
 function listTabs(): string[] {
   const tabs = screen.getByRole("tablist", { name: "Panel" });
   return within(tabs)
@@ -431,7 +418,6 @@ const REVIEWS = [
   },
 ];
 
-/** Each group of the task list, as its head reads, its disclosure, then its rows' ids, if shown. */
 function listGroups(): string[][] {
   return within(panel("Task list"))
     .getAllByRole("group")
@@ -442,12 +428,10 @@ function listGroups(): string[][] {
     ]);
 }
 
-/** The disclosure of `group`'s rows. */
 function findDisclosure(group: HTMLElement): HTMLElement {
   return group.querySelector(".group-disclosure") as HTMLElement;
 }
 
-/** The head of `group`: its icon's name, then each of its words. */
 function findGroupHead(group: HTMLElement): string[] {
   const head = group.querySelector(".card-head") as HTMLElement;
   return [...head.children].map(

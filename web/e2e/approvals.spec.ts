@@ -1,9 +1,6 @@
-/** Deciding on the agents' calls and the consultations held for approval, from their cards. */
-
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-/** The agent's call `call` to `create_issue`, held. */
 function holdCall(call: number) {
   return {
     type: "tool_call_held" as const,

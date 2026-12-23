@@ -1,5 +1,3 @@
-/** Renaming and deleting sessions in the session picker, through the app over a fake control plane. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { event, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
@@ -9,7 +7,6 @@ const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1
 const MAIN = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD = { id: "s2", name: "old" };
 
-/** Makes the command ids `c1`, `c2` and on. */
 function counter(): () => string {
   let count = 0;
   return () => {
@@ -18,7 +15,6 @@ function counter(): () => string {
   };
 }
 
-/** The catalog at `seq` serving w1 with `sessions`. */
 function catalog(seq: number, sessions: object[] = [MAIN, OLD]) {
   return event(seq, {
     type: "catalog",
@@ -29,7 +25,6 @@ function catalog(seq: number, sessions: object[] = [MAIN, OLD]) {
   });
 }
 
-/** The app welcomed, served `served`, with w1's session picker open on row `row`. */
 function picking(row = 1, served: object = catalog(2)) {
   const fakes = fakeDeps();
   const start = () =>
@@ -47,12 +42,10 @@ function picking(row = 1, served: object = catalog(2)) {
 
 type Sockets = ReturnType<typeof picking>;
 
-/** Press the key `init` describes on `target`, by default the page. */
 function press(init: object, target: Element = document.body): void {
   fireEvent.keyDown(target, init);
 }
 
-/** The payloads of the commands of `type` sent on the socket opened last. */
 function listSent(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
@@ -60,7 +53,6 @@ function listSent(sockets: Sockets, type: string) {
     .map((command) => command.payload);
 }
 
-/** The id of the command of `type` sent last on the socket opened last. */
 function lastId(sockets: Sockets, type: string): string | undefined {
   return sockets.last
     .commands()
@@ -68,12 +60,10 @@ function lastId(sockets: Sockets, type: string): string | undefined {
     .at(-1)?.command_id;
 }
 
-/** The name box of the session picker. */
 function nameBox(): HTMLInputElement {
   return screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
 }
 
-/** The session picker's rows, each its buttons. */
 function listRowButtons(): HTMLButtonElement[][] {
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   return within(dialog)
@@ -81,12 +71,10 @@ function listRowButtons(): HTMLButtonElement[][] {
     .map((item) => within(item).getAllByRole("button") as HTMLButtonElement[]);
 }
 
-/** The names the session picker's rows open with, before what's known of each. */
 function sessionNames(): string[] {
   return listRowButtons().map((buttons) => buttons[0]?.textContent?.split(" · ")[0] ?? "");
 }
 
-/** The text of the session picker's note under its list. */
 function note(): string | null {
   return screen.queryByRole("alert")?.textContent ?? null;
 }
@@ -216,13 +204,11 @@ test("a row's rename button highlights it and renames its session", () => {
   expect(screen.getByRole("button", { current: true }).textContent).toBe("old");
 });
 
-/** Click the button of the session picker's name box. */
 function clickNameBoxButton(): void {
   const box = nameBox().parentElement as HTMLElement;
   fireEvent.click(within(box).getByRole("button"));
 }
 
-/** Change the name box to `older` and click its button, checking it renames and sends nothing else. */
 function checkButtonRenames(sockets: Sockets): void {
   expect(within(nameBox().parentElement as HTMLElement).getByRole("button").textContent).toBe(
     "Save",

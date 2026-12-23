@@ -1,10 +1,3 @@
-/**
- * The redesigned screens, captured beside the mockups for review: each test serves the mockups'
- * moment, sets the theme by the stored choice, opens its screen by the keys a user presses and
- * saves it under its target's name, for the planner to compare by eye. It fails only when a scene
- * can't be reached or its data drifts from the mockup's, never on looks.
- */
-
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "../e2e/support/controlPlane";
@@ -22,13 +15,10 @@ import {
   WORK_SCENE,
 } from "./support/scene";
 
-/** Where the captures go, beside the targets they're compared with. */
 const OUT = fileURLToPath(new URL("../../design/web-redesign/screenshots/actual", import.meta.url));
 
-/** The most presses a scene makes to move a highlight onto the row it wants. */
 const MOST_MOVES = 30;
 
-/** The page, storing `theme` as the user's choice before it loads. */
 async function chooseTheme(page: Page, theme: Theme): Promise<void> {
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
     THEME_KEY,
@@ -36,29 +26,20 @@ async function chooseTheme(page: Page, theme: Theme): Promise<void> {
   ] as const);
 }
 
-/** How long before the mockups' moment the page connects and its Snapshot arrives, in ms. */
 const CONNECTED_AGO = 245_000;
 
-/** How long before the mockups' moment agent-4's review turn starts, in ms, as the mockup's 3:40. */
 const TURN_AGO = 220_000;
 
-/** How long before the mockups' moment agent-4's Read starts, in ms, as the mockup's 0:12. */
 const CALL_AGO = 12_000;
 
-/** `agent`'s line in the working row. */
 function workingLine(page: Page, agent: string): Locator {
   return page.locator(".working-row").filter({ hasText: agent });
 }
 
-/** agent-4's line in the working row. */
 function reviewerLine(page: Page): Locator {
   return workingLine(page, "agent-4");
 }
 
-/**
- * Check the clocks read the mockup's times at its moment: agent-4's call `0:12` and turn `3:40`,
- * agent-3's turn `4:05`, and the verification card's running Unit tests step `4m05s`.
- */
 async function expectMockupClocks(page: Page): Promise<void> {
   const reviewer = reviewerLine(page);
   const unitTests = page.locator(".verification .step").filter({ hasText: "Unit tests" });
@@ -68,12 +49,6 @@ async function expectMockupClocks(page: Page): Promise<void> {
   await expect(unitTests.locator(".dur")).toHaveText("4m05s");
 }
 
-/**
- * Push agent-4's review live on `plane`, its turn then its Read, the page's paused clock moved on
- * between them so each reads its own time, and stop the clock at the mockups' moment, its timers
- * running. Each push is checked to have reached the page, its clock reading `0:00`, before the
- * clock moves on, and the clocks are checked to read the mockup's times at the end.
- */
 async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
   await page.clock.fastForward(CONNECTED_AGO - TURN_AGO);
   plane.push(REVIEW_STARTED);
@@ -86,12 +61,6 @@ async function pushReview(page: Page, plane: ControlPlane): Promise<void> {
   await expectMockupClocks(page);
 }
 
-/**
- * The page on `auth rework`, in `theme`, which the page's `<html>` is checked to show, as
- * `served` (the session scene unless given), connected before the mockups' moment and its clock
- * run on to it while agent-4's review comes live, so the clocks read real times; the control
- * plane serving it.
- */
 async function openScene(page: Page, theme: Theme, served = SCENE): Promise<ControlPlane> {
   await chooseTheme(page, theme);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -104,13 +73,8 @@ async function openScene(page: Page, theme: Theme, served = SCENE): Promise<Cont
   return plane;
 }
 
-/** The session's spend, as the panel head shows it. */
 const SPEND = "1.2M tok · $0.84";
 
-/**
- * Check the session shows the mockup's numbers: the failed test run's line its exit code in the
- * error tone, the edit's line its lines added and removed, and the panel head the spend.
- */
 async function expectMockupSession(page: Page): Promise<void> {
   const calls = callsOf(page);
   const failed = calls.filter({ hasText: "Bash" }).first();
@@ -121,17 +85,12 @@ async function expectMockupSession(page: Page): Promise<void> {
   await expect(page.locator(".panel-spend")).toContainText(SPEND);
 }
 
-/**
- * Open agent-3's calls by a click on their group's head, as the mockup shows them: they've
- * finished, so they start folded.
- */
 async function openAgentCalls(page: Page): Promise<void> {
   const head = page.locator(".tools-head").filter({ hasText: "5 tool calls" });
   await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "true");
 }
 
-/** Check the inspector's diff numbers the edit as the mockup does: lines 23 removed and added. */
 async function expectMockupNumbers(inspector: Locator): Promise<void> {
   const numberOf = (kind: string) => inspector.locator(`.ln.${kind} .n`).first();
   await expect(numberOf("d")).toHaveText("23");
@@ -139,9 +98,8 @@ async function expectMockupNumbers(inspector: Locator): Promise<void> {
 }
 
 /**
- * Press `key` until `target` is shown with `attribute` set to `value`, at most `MOST_MOVES` times;
- * a target not yet shown, such as a call in a folded group the highlight will open, is moved on
- * towards rather than waited for.
+ * Presses at most `MOST_MOVES` times; a target not yet shown, such as a call in a folded group the
+ * highlight will open, is moved towards rather than waited for.
  */
 async function moveOnto(
   page: Page,
@@ -159,7 +117,6 @@ async function moveOnto(
   await expect(target).toHaveAttribute(attribute, value);
 }
 
-/** The counts `batch.html` gives `bug-sweep`'s repositories, by the label of each card. */
 const MOCKUP_COUNTS: readonly (readonly [string, string])[] = [
   ["Done", "37 / 100"],
   ["Running", "4"],
@@ -168,7 +125,6 @@ const MOCKUP_COUNTS: readonly (readonly [string, string])[] = [
   ["Failed", "2"],
 ];
 
-/** Check that each card in `batch`'s count row gives the mockup's count. */
 async function expectMockupCounts(batch: Locator): Promise<void> {
   for (const [label, count] of MOCKUP_COUNTS) {
     const card = batch.locator("li.batch-count").filter({ hasText: label });
@@ -176,17 +132,13 @@ async function expectMockupCounts(batch: Locator): Promise<void> {
   }
 }
 
-/** The panel head's tab whose name starts `name`. */
 function panelTab(page: Page, name: string): Locator {
   return page
     .getByRole("tablist", { name: "Panel" })
     .getByRole("tab", { name: new RegExp(`^${name}`) });
 }
 
-/**
- * Whether the row of the task `id` lies whole inside the task list's view, to within the pixel the
- * list rounds its height to.
- */
+/** To within the pixel the list rounds its height to. */
 async function isRowInView(page: Page, id: string): Promise<boolean> {
   return page.evaluate((task) => {
     const body = document.querySelector(".task-list .card-body");
@@ -200,11 +152,6 @@ async function isRowInView(page: Page, id: string): Promise<boolean> {
   }, id);
 }
 
-/**
- * Flow's drawing area, opened on the Flow scene in `theme` by `alt+v` and the key of its tab
- * `tab`, which is checked to show, the task list checked to follow #14 once `FOLLOW_AGAIN` has
- * had it follow again with its rows laid out, so each run scrolls it alike.
- */
 async function openFlow(page: Page, theme: Theme, tab: string, key: string): Promise<Locator> {
   const plane = await openScene(page, theme, FLOW_SCENE);
   plane.push(FOLLOW_AGAIN);
@@ -217,11 +164,6 @@ async function openFlow(page: Page, theme: Theme, tab: string, key: string): Pro
   return flow;
 }
 
-/**
- * Flow's 3D scene of the tab `tab`, opened as `openFlow` opens it in the dark theme, with 3D the
- * stored choice and reduced motion asked for, so the camera holds still; checked to have rendered
- * its first frame.
- */
 async function openFlow3d(page: Page, tab: string, key: string): Promise<Locator> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((storageKey) => localStorage.setItem(storageKey, "3d"), FLOW_3D_KEY);
@@ -232,7 +174,6 @@ async function openFlow3d(page: Page, tab: string, key: string): Promise<Locator
   return scene;
 }
 
-/** The boxes on the page of the elements `labels` finds, each its edges in pixels. */
 async function measureBoxes(labels: Locator) {
   return labels.evaluateAll((elements) =>
     elements.map((element) => {
@@ -248,10 +189,6 @@ async function measureBoxes(labels: Locator) {
   );
 }
 
-/**
- * Check that every label `labels` finds in the 3D `scene`, at least `least` of them, lies whole
- * inside its drawing area, the camera having framed the whole scene.
- */
 async function expectInside(scene: Locator, labels: Locator, least = 1): Promise<void> {
   const area = await scene.boundingBox();
   const boxes = await measureBoxes(labels);
@@ -266,14 +203,8 @@ async function expectInside(scene: Locator, labels: Locator, least = 1): Promise
   }
 }
 
-/** The least share of the drawing's width or height the 3D scene's task labels span together. */
 const LEAST_SPAN = 0.6;
 
-/**
- * Check that the task labels of the 3D `scene`, those `labels` finds, span together at least
- * `LEAST_SPAN` of its drawing area's width or height, the camera having fitted the scene to fill
- * it.
- */
 async function expectSpread(scene: Locator, labels: Locator): Promise<void> {
   const area = (await scene.boundingBox()) ?? { x: 0, y: 0, width: 1, height: 1 };
   const boxes = await measureBoxes(labels);
@@ -287,19 +218,11 @@ async function expectSpread(scene: Locator, labels: Locator): Promise<void> {
   ).toBeGreaterThanOrEqual(LEAST_SPAN);
 }
 
-/**
- * Check that the task labels of the 3D `scene`, those `labels` finds, lie inside its drawing area
- * and span together at least `LEAST_SPAN` of it.
- */
 async function expectFilled(scene: Locator, labels = scene.locator("[data-task]")): Promise<void> {
   await expectInside(scene, labels);
   await expectSpread(scene, labels);
 }
 
-/**
- * Check the panel head shows its tabs, `Work N`, `Reviews N` and `Checks` with no count, and after
- * them only the spend, whole, and Run.
- */
 async function expectPanelHead(page: Page): Promise<void> {
   const head = page.locator(".panel-head");
   const tabs = head.getByRole("tab");
@@ -316,19 +239,11 @@ async function expectPanelHead(page: Page): Promise<void> {
   ]);
 }
 
-/**
- * Save the page as the capture `name`, once `shown` is visible, its animations stopped, so each
- * run saves the same image.
- */
 async function capture(page: Page, name: string, shown: Locator): Promise<void> {
   await expect(shown).toBeVisible();
   await page.screenshot({ path: `${OUT}/${name}.png`, animations: "disabled" });
 }
 
-/**
- * Check that every tool-call group in the conversation lies inside the task card's column,
- * indented from its left edge, at whatever width the centre has.
- */
 async function expectToolsInColumn(page: Page): Promise<void> {
   const card = await page.locator(".task-card").boundingBox();
   const groups = page.locator(".timeline > .tools");

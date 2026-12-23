@@ -213,20 +213,11 @@ import { useNavActions, useNavLists } from "./nav";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
-/** The windows below 1100px wide, where the right panel is a drawer, hidden as one loads. */
 const NARROW_QUERY = "(width < 1100px)";
 
-/** How often Flow runs on to now: on every tab while Live, and on Trace while a span is open. */
 const TRACE_TICK_MS = 5_000;
 
-/**
- * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
- * timing how long it's down by `clock`, its commands sent under ids `newId` makes, copying to
- * `clipboard`, keeping the theme chosen, Flow's 2D or 3D and the nav's rail in `preferences`, following the
- * system's theme, the window's width and reduced motion through `media`, measuring how much of a
- * held request's card is in view through `inView`, and drawing Flow in 3D through `three` while
- * the browser has `webgl`, as a canvas says when it's left out.
- */
+/** Calls `startLink` anew on each reconnect, closing the link it gave before. */
 export function App({
   startLink,
   clock,
@@ -339,16 +330,6 @@ export function App({
   );
 }
 
-/**
- * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
- * and the workspace picker or the session picker while one is open, picking workspaces and
- * sessions through `controllers`; a row clicked or focused takes the highlight, so `enter` picks
- * the same row; the conversation's clocks read `clock`, its tabs tell `dispatch` which the user
- * shows, and it, its detail pane and the prompt work through `controllers`, as does the sheet of
- * keyboard shortcuts while it shows; the nav shows the `theme` chosen, and its Disconnect picks `Disconnect` through
- * `onChoose`; it's a drawer while the window is `narrow`; the batch view shows `batch`, worked
- * out once per render.
- */
 function Live({
   state,
   batch,
@@ -432,31 +413,18 @@ function Live({
   );
 }
 
-/** The theme chosen, the theme the page shows for it, and what steps it on to the next choice. */
 interface ThemeStep {
   readonly choice: ThemeChoice;
   readonly shown: Theme;
   readonly onStep: () => void;
 }
 
-/**
- * What the nav needs beyond the state: the theme chosen and stepped, whether the window is narrow,
- * making it a drawer, and disconnecting.
- */
 interface NavWiring {
   readonly theme: ThemeStep;
   readonly narrow: boolean;
   readonly onDisconnect: () => void;
 }
 
-/**
- * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
- * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
- * centre, and the batch view, showing `batch`, or the reports filling it
- * while open; and the right panel, while neither page shows: the sidebar while a session's
- * workspace is open and `ctrl+b` leaves it shown, or the inspector, each working through
- * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
- */
 function Shell({
   state,
   batch,
@@ -542,10 +510,6 @@ function Shell({
   );
 }
 
-/**
- * The page filling the centre column in `state`, if one does: the batch view, showing `batch`,
- * or the reports, each working through `controllers`.
- */
 function Page({
   state,
   batch,
@@ -563,11 +527,6 @@ function Page({
   );
 }
 
-/**
- * The right panel in `state`: the detail pane's inspector while it's open, even while `ctrl+b`
- * hides the sidebar, else the sidebar, each working through `controllers`, `clock` timing what
- * runs and `dispatch` told what the user does.
- */
 function RightPanel({
   state,
   clock,
@@ -586,29 +545,18 @@ function RightPanel({
   return <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />;
 }
 
-/**
- * Whether the right panel shows in `state`: while the detail pane is open, or the sidebar shows,
- * and no page fills the centre, as the page takes the panel's width.
- */
 function isRightPanelShown(state: AppState): boolean {
   return !isPageShown(state) && (state.detail.kind === "open" || isSidebarShown(state));
 }
 
-/** Whether a page fills the centre column in `state`: the batch view or the reports. */
 function isPageShown(state: AppState): boolean {
   return isBatchShown(state) || state.reports.kind !== "closed";
 }
 
-/** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
 function isSidebarShown(state: AppState): boolean {
   return isWorkspaceShown(state) && state.sidebar === "shown";
 }
 
-/**
- * The top bar of the session viewed in `state`, after `lead`: its name, the switch between the
- * conversation and Flow, whether it runs and why merges are held, then Stop run, the Triggers menu, the `⋯` menu and the sidebar toggle, working
- * through `controllers`, the toggle told to `dispatch` as `ctrl+b` is.
- */
 function TopBarBox({
   state,
   lead,
@@ -651,11 +599,6 @@ function TopBarBox({
   );
 }
 
-/**
- * The workspace picker open in `state`, if it is, its rows highlighted, picked and removed through
- * `workspaces`, with the modal asking whether to stop serving a workspace while it asks; while the
- * batch view fills the centre in its place, showing `batch`, only the confirmation that asks.
- */
 function Workspaces({
   state,
   batch,
@@ -704,10 +647,6 @@ function Workspaces({
   );
 }
 
-/**
- * The dialog starting a batch from files over the workspace picker in `state`, if it's open,
- * choosing, starting and going back through `starting`.
- */
 function BatchStart({
   state,
   starting,
@@ -729,10 +668,6 @@ function BatchStart({
   );
 }
 
-/**
- * The open dialog starting a batch from `chosen`, saying `note`, the files read once per choice
- * rather than on every render, choosing, starting and going back through `starting`.
- */
 function OpenBatchStart({
   state,
   starting,
@@ -758,10 +693,6 @@ function OpenBatchStart({
   );
 }
 
-/**
- * The batch view open in `state`, `shown`, if it is, as a page filling the centre column, its
- * rows picked and its batch acted on through `batch`.
- */
 function Batch({
   state,
   shown,
@@ -796,10 +727,6 @@ function Batch({
   );
 }
 
-/**
- * The confirmation the batch view open in `state`, `shown`, asks, while it asks, answered through
- * `batch`.
- */
 function BatchAsking({
   state,
   shown,
@@ -822,10 +749,6 @@ function BatchAsking({
   );
 }
 
-/**
- * The modal asking whether to stop `batch` now or delete it, as `asking` says, `onAnswer` hearing
- * whether the user confirmed.
- */
 function BatchConfirm({
   asking,
   batch,
@@ -841,10 +764,6 @@ function BatchConfirm({
   return <Modal notice={notice} onChoose={(choice) => onAnswer(choice === yes)} />;
 }
 
-/**
- * The modal asking about the request held first in `state`, while it shows over its card, decided
- * through `approvals`.
- */
 function Held({
   state,
   approvals,
@@ -867,10 +786,6 @@ function Held({
   );
 }
 
-/**
- * The offer to make the session viewed the active one in `state`, while it shows, answered
- * through the `prompt`; `esc` just looks.
- */
 function Activation({
   state,
   prompt,
@@ -892,10 +807,7 @@ function Activation({
   );
 }
 
-/**
- * The offer of the repository in `state`, while it asks, answered through `takeover`: staying
- * read-only first, so `esc` and a stray `enter` keep it so.
- */
+/** The notice's first choice stays read-only, so `esc` and a stray `enter` keep it so. */
 function Takeover({
   state,
   takeover,
@@ -914,10 +826,6 @@ function Takeover({
   );
 }
 
-/**
- * The storage halt's modal in `state`, while it's open, trying again, scrolled and closed by
- * `halt`.
- */
 function Halt({ state, halt }: { readonly state: AppState; readonly halt: HaltControl }) {
   const explanation = findHaltExplanation(state);
   if (explanation === null) {
@@ -933,7 +841,6 @@ function Halt({ state, halt }: { readonly state: AppState; readonly halt: HaltCo
   );
 }
 
-/** The breakdown of usage by role in `state`, while it shows, scrolled and closed by `spending`. */
 function Spending({
   state,
   spending,
@@ -949,10 +856,6 @@ function Spending({
   );
 }
 
-/**
- * The settings picker open in `state`, if one is, as a menu for its chip in the composer,
- * highlighted and picked by `settings`.
- */
 function findOpenMenu(state: AppState, settings: SettingsControl): OpenMenu | null {
   const shown = findSettingsMenu(state);
   if (shown === null) {
@@ -973,10 +876,6 @@ function findOpenMenu(state: AppState, settings: SettingsControl): OpenMenu | nu
   };
 }
 
-/**
- * The banners over the composer in `state`, the storage halt's trying again through `halt` and
- * the read-only view's making the session active through `prompt`.
- */
 function BannerBox({
   state,
   halt,
@@ -995,10 +894,6 @@ function BannerBox({
   );
 }
 
-/**
- * The explorer open over the workspace picker in `state`, if it is, browsing, typed in and adding
- * through `explorer`.
- */
 function Explorer({
   state,
   explorer,
@@ -1028,10 +923,6 @@ function Explorer({
   );
 }
 
-/**
- * The workspace's reports open in `state`, if they are, as a page filling the centre column:
- * their list, with the report shown beside it, each working through `reports`.
- */
 function Reports({
   state,
   reports,
@@ -1070,7 +961,6 @@ function Reports({
   );
 }
 
-/** The confirmation asked before deleting a report in `state`, while it asks, answered through `reports`. */
 function ReportAsking({
   state,
   reports,
@@ -1093,9 +983,8 @@ function ReportAsking({
 }
 
 /**
- * The `report` shown beside the list, saying `note`, if any, copied and scrolled through `reports`
- * as `state`, the latest, has it; its title and markdown are worked out once per report, so the
- * report re-renders only when it or its note changes.
+ * Its title and markdown are worked out once per report, so the report renders again only when it
+ * or its note changes.
  */
 function ShownReport({
   report,
@@ -1125,10 +1014,6 @@ function ShownReport({
   );
 }
 
-/**
- * The task `editor` open in `state`, headed with the task it edits as `state` holds it, typed in,
- * picked in and saved through `editing`.
- */
 function EditorBox({
   editor,
   state,
@@ -1159,11 +1044,6 @@ function EditorBox({
   return <TaskEditor editor={editor} task={task} offered={offered} actions={actions} />;
 }
 
-/**
- * The session picker `shown`, its rows highlighted, picked, renamed and deleted, its name typed
- * and its sessions started through `sessions`, with the modal asking before a delete while it
- * asks.
- */
 function Sessions({
   shown,
   sessions,
@@ -1203,13 +1083,6 @@ function Sessions({
   );
 }
 
-/**
- * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
- * then the workspaces served until it's on one, each over the banners, then the conversation of
- * the session it views, as `ConversationBox` shows it, and the composer under it, with the
- * banners over it, or Flow in their place, over the banners, its 3D coloured for the `theme` the
- * page shows, each working through `controllers`.
- */
 function Window({
   state,
   clock,
@@ -1271,12 +1144,9 @@ function Window({
 }
 
 /**
- * The Flow view of the session viewed in `state`, in the conversation's place, working through
- * `flow`: its drawing of the tasks its filter keeps worked out again only when they or what the
- * filter reads change, not on each transcript event or agent's call, and, on Trace while a span
- * is open, each tick of `clock`, as its waterfall runs to now; its drawing dimmed while the link
- * is down, and drawn in 3D through `drawn`'s `scene`, in the colours of its `theme`, while Flow's
- * dimension says so.
+ * Its drawing is worked out again only when the tasks or what the filter reads change, not on each
+ * transcript event or agent's call, and, on Trace while a span is open, on each tick of `clock`, as
+ * its waterfall runs to now.
  */
 function FlowBox({
   state,
@@ -1335,16 +1205,8 @@ function FlowBox({
 }
 
 /**
- * The sidebar, in the right panel's column: its header, switching between the Work, Reviews and
- * Checks tabs as told to `dispatch`, saying what the session viewed in `state` has spent and
- * running its tasks through `controllers`, then, in its body, which scrolls, the Landed card first
- * while the shown Flow tab's summary of earlier work is open, a click on one of its tasks selecting it, then the tab's cards in
- * order: the pipeline row on Work, counting its tasks by stage, the task list on Work or Reviews, the verification steps, headed with the run's title, a
- * running one timed by `clock`, selected by a click told to `dispatch`, the agents, the usage
- * limits once reported, whose head opens the breakdown by role where `u` does, and the holds on
- * merges with the work waiting to merge. Only the tab's cards are built, and the tab counts and
- * the holds' lines are worked out again only when the tasks, holds or waiting work change, not on
- * each transcript event.
+ * Only the shown tab's cards are built, and the tab counts and the holds' lines are worked out
+ * again only when the tasks, holds or waiting work change, not on each transcript event.
  */
 function Sidebar({
   state,
@@ -1422,10 +1284,6 @@ function Sidebar({
   );
 }
 
-/**
- * The agents running in the session viewed in `state`, moved through and cancelled by `agents`,
- * subtitled with whether its review is paused.
- */
 function AgentsBox({
   state,
   agents,
@@ -1452,11 +1310,8 @@ function AgentsBox({
 }
 
 /**
- * The task list of the session viewed in `state`, moved through by `tasks`, named as merges are
- * held and as it's held and narrowed, its head noting the task it follows, following the active
- * task while it isn't held, its rows grouped by review or origin on Reviews. Its rows are built again
- * only when the parts of `state` they come from change, the conversation's tasks but not its
- * transcript.
+ * Its rows are built again only when the parts of `state` they come from change: the conversation's
+ * tasks, not its transcript.
  */
 function TaskListBox({
   state,
@@ -1518,12 +1373,8 @@ function TaskListBox({
 }
 
 /**
- * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its working
- * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`,
- * its card asking about the request held first decided and measured through `approvals`.
- * Its tabs, working row and callbacks keep their identity while the parts of `state` they come
- * from do, so the conversation, which renders again only when its props change, isn't laid out
- * again for each character typed in the prompt.
+ * Its tabs, working row and callbacks keep their identity while the parts of `state` they come from
+ * do, so the conversation isn't laid out again for each character typed in the prompt.
  */
 function ConversationBox({
   state,
@@ -1583,10 +1434,6 @@ function ConversationBox({
   );
 }
 
-/**
- * The card asking about the first of the requests `held`, if any, counting those waiting after
- * it, decided and measured through `approvals`; the very same while `held` is.
- */
 function useDecision(held: HeldQueue, approvals: ApprovalControl): Decision | null {
   return useMemo(() => {
     const [request] = held;
@@ -1601,12 +1448,6 @@ function useDecision(held: HeldQueue, approvals: ApprovalControl): Decision | nu
   }, [held, approvals]);
 }
 
-/**
- * The composer in `state`, under `banners`, talking to the shown tab's conversational role, or
- * the planner, typed in and sent through the `controllers`' prompt, with that role's settings
- * chips, which open their pickers through its settings; its placeholder names that role, and its
- * recipient chip talks to the next one, as `alt+t` does, told to `dispatch`.
- */
 function PromptBox({
   state,
   banners,
@@ -1647,10 +1488,6 @@ function PromptBox({
   );
 }
 
-/**
- * The detail pane's inspector in `state`, the `pane` open, on the marked entry's call, saying
- * who made it, shown by `detail`, its Copy button copying as `y` does.
- */
 function InspectorBox({
   state,
   pane,
@@ -1686,9 +1523,8 @@ function InspectorBox({
 }
 
 /**
- * The open inspector on `call`, made by `maker`, saying `note`, its head accented while `selected`
- * or `active`, what the user does told to `actions`; what it shows of the call is
- * built again only when the call changes, so events elsewhere don't rebuild a large diff.
+ * What it shows of the call is built again only when the call changes, so events elsewhere don't
+ * rebuild a large diff.
  */
 function OpenInspector({
   call,
@@ -1725,7 +1561,6 @@ function OpenInspector({
   );
 }
 
-/** The controllers the app binds keys and works through. */
 interface Controllers {
   readonly workspaces: WorkspacePicking;
   readonly sessions: SessionPicking;
@@ -1749,11 +1584,6 @@ interface Controllers {
   readonly scene: SceneWiring;
 }
 
-/**
- * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
- * `state` is unless a command says where it goes; a refusal nothing awaits shows in the
- * conversation, or under the workspace list before a workspace is open.
- */
 function useDesk(
   link: RefObject<Link | null>,
   newId: () => string,
@@ -1774,10 +1604,6 @@ function useDesk(
   return desk;
 }
 
-/**
- * Where a link's events go: the ref holding it, the desk following outcomes, and the state, told
- * when each came by the clock.
- */
 interface Linked {
   readonly link: RefObject<Link | null>;
   readonly desk: CommandDesk;
@@ -1785,10 +1611,6 @@ interface Linked {
   readonly clock: Clock;
 }
 
-/**
- * `value`, or the value given before while `same` says the two are alike, so what's worked out
- * from it is worked out again only when it changes in a way that matters.
- */
 function useSteady<T>(value: T, same: (before: T, after: T) => boolean): T {
   const kept = useRef(value);
   if (!same(kept.current, value)) {
@@ -1797,11 +1619,6 @@ function useSteady<T>(value: T, same: (before: T, after: T) => boolean): T {
   return kept.current;
 }
 
-/**
- * Start the link `startLink` starts for `generation`, held in `linked`'s ref, telling its state
- * what becomes of it and its events, timed, and its desk the outcomes of commands; closed when the
- * generation passes or the app goes.
- */
 function useLink(startLink: () => Link, generation: number, linked: Linked): void {
   const { link: current, dispatch } = linked;
   // biome-ignore lint/correctness/useExhaustiveDependencies: each generation starts a new link.
@@ -1814,7 +1631,6 @@ function useLink(startLink: () => Link, generation: number, linked: Linked): voi
   }, [startLink, generation]);
 }
 
-/** Tell `dispatch` it's time to ask whether to keep trying, two minutes after `since`. */
 function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): void {
   useEffect(() => {
     if (since === null) {
@@ -1827,11 +1643,6 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
   }, [since, clock, dispatch]);
 }
 
-/**
- * The theme chosen, read from `preferences` at start, the theme the page shows for it, and what
- * steps it on, keeping the next choice there; the page's `data-theme` says the theme it shows,
- * following the system's through `media` while the choice is `system`.
- */
 function useTheme(preferences: Preferences, media: Media): ThemeStep {
   const [choice, setChoice] = useState(() => readThemeChoice(preferences.read(THEME_KEY)));
   const [systemDark, setSystemDark] = useState(() => media.matches(SYSTEM_DARK_QUERY));
@@ -1852,11 +1663,7 @@ function useTheme(preferences: Preferences, media: Media): ThemeStep {
   return { choice, shown, onStep: step };
 }
 
-/**
- * Tell `dispatch` the window narrowed whenever `media` says it's narrow, as it loads or is resized
- * and again as each `generation` of link starts, so the sidebar hides as on a reload; `ctrl+b`
- * shows it again, as a drawer over the conversation.
- */
+/** Hears the match anew as each generation of link starts, so the sidebar hides as on a reload. */
 function useNarrowPanel(media: Media, generation: number, dispatch: Dispatch): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: each generation hears the match anew.
   useEffect(
@@ -1870,22 +1677,16 @@ function useNarrowPanel(media: Media, generation: number, dispatch: Dispatch): v
   );
 }
 
-/** Whether `query` matches, as `media` says, now and as it changes. */
 function useMatches(media: Media, query: string): boolean {
   const [matches, setMatches] = useState(false);
   useEffect(() => media.watch(query, setMatches), [media, query]);
   return matches;
 }
 
-/** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */
 function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
 }
 
-/**
- * Fill through `browsing` each conversational role's tab that `state` shows empty, once per
- * Snapshot, as its conversation's generation says, and not again as live events come.
- */
 function useFillRoles(state: AppState, browsing: ConversationBrowsing): void {
   const current = useRef(state);
   current.current = state;
@@ -1894,7 +1695,6 @@ function useFillRoles(state: AppState, browsing: ConversationBrowsing): void {
   useEffect(() => browsing.fill(current.current), [generation, browsing]);
 }
 
-/** Run the bindings among `layers` on the keys pressed anywhere on the page. */
 function useKeys(layers: Layers): void {
   const current = useRef(layers);
   current.current = layers;

@@ -1,5 +1,3 @@
-/** The task list in the app: its rows, following and holding, narrowing, the why modal, ctrl+b. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { TaskState, Usage } from "../protocol";
@@ -23,13 +21,11 @@ type Socket = () => FakeSocket;
 
 let seq = 1000;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of the control plane for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** Task `id` of `prompt` standing at `status`, as `extra` says beyond. */
 function task(
   id: string,
   prompt: string,
@@ -50,10 +46,6 @@ const TASKS = [
   },
 ];
 
-/**
- * The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`, the session having
- * spent `usage` as saved, copying to `clipboard`.
- */
 function viewing(
   tasks: readonly TaskState[] = TASKS,
   usage: Usage = {},
@@ -100,29 +92,24 @@ function viewing(
   return socket;
 }
 
-/** Press the key `key`, with `ctrl` held if asked. */
 function press(key: string, ctrl = false): void {
   act(() => {
     fireEvent.keyDown(document, { key, ctrlKey: ctrl, code: `Key${key.toUpperCase()}` });
   });
 }
 
-/** The task list, if the sidebar shows it. */
 function taskList(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Task list/ });
 }
 
-/** The task list's rows. */
 function rows(): HTMLElement[] {
   return within(taskList() as HTMLElement).getAllByRole("listitem");
 }
 
-/** The row of the task `id`. */
 function row(id: string): HTMLElement {
   return rows().find((each) => each.getAttribute("data-task") === id) as HTMLElement;
 }
 
-/** What the row of the task `id` shows: its status icon's name, its id and title, and its role tag. */
 function describeRow(id: string): (string | null)[] {
   const each = row(id);
   return [
@@ -132,43 +119,33 @@ function describeRow(id: string): (string | null)[] {
   ];
 }
 
-/** The details line of the row of the task `id`, after its role tag. */
 function findDetails(id: string): string {
   const meta = row(id).querySelector(".t-meta") as HTMLElement;
   const tag = meta.querySelector(".role-tag")?.textContent ?? "";
   return (meta.textContent ?? "").slice(tag.length);
 }
 
-/** How many times a running task's status icon has been drawn. */
 function countRunningIcons(): number {
   return vi.mocked(StatusIcon).mock.calls.filter(([props]) => props.status === "running").length;
 }
 
-/** The id of the task whose row is highlighted, if any. */
 function highlighted(): string | null {
   return rows().find((each) => each.getAttribute("aria-current") === "true")?.dataset.task ?? null;
 }
 
-/** The task list's title. */
 function title(): string | null | undefined {
   return taskList()?.getAttribute("aria-label");
 }
 
-/** What the panel header says the session has spent; empty while it has spent nothing. */
 function spend(): string | null | undefined {
   return document.querySelector(".panel-head .panel-spend")?.textContent;
 }
 
-/** Have `socket` say task 12 is done and task 51 runs, at the bottom of the list. */
 function runLast(socket: Socket): void {
   receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "completed") });
   receive(socket, { type: "task_changed", task: task("51", "Last", "running") });
 }
 
-/**
- * Give the task list's rows the layout of rows 40px tall, in the list's body 80px tall, and return
- * the list's body, which scrolls.
- */
 function laidOut(): HTMLElement {
   const body = (taskList() as HTMLElement).querySelector(".card-body") as HTMLElement;
   Object.defineProperty(body, "clientHeight", { configurable: true, value: 80 });
@@ -259,7 +236,6 @@ test("removing a task that has spent leaves the spend as it was", () => {
   expect(spend()).toBe("$1.00");
 });
 
-/** The task list's visible head: its title, then its note, if any. */
 function findHead(): string[] {
   const head = (taskList() as HTMLElement).querySelector(".card-head") as HTMLElement;
   return [...head.children].map((child) => child.textContent ?? "");
@@ -321,7 +297,7 @@ test("enter, j and esc hold the list; a new running task doesn't move it; esc ag
 
 const MANY = [...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")];
 
-/** An assistant message in the transcript, which changes no task. */
+/** Changes no task. */
 const SAID = { type: "assistant_message", agent_id: "agent-3", turn_id: "t1", text: "hm" };
 
 test("j and k on the active list scroll the highlighted row into view", () => {
@@ -355,7 +331,6 @@ test("a held, active list scrolled away from its highlight stays put as the task
   expect(list.scrollTop).toBe(200);
 });
 
-/** `MANY`, with 12 done and 51 the task running. */
 const LAST_RUNS = MANY.map((each) =>
   each.id === "12"
     ? task("12", "Fix the parser", "completed")
@@ -507,7 +482,6 @@ test("the title names the sets holding merges, and the waiting task says so", ()
   expect(title()).toBe("Task list");
 });
 
-/** Fire `event` at `target`, as if it happened `at` that `timeStamp`. */
 function fireAt(target: EventTarget, event: Event, at: number): void {
   Object.defineProperty(event, "timeStamp", { value: at });
   act(() => {
@@ -515,13 +489,11 @@ function fireAt(target: EventTarget, event: Event, at: number): void {
   });
 }
 
-/** Scroll the list's body `body` to `top`, its scroll event firing `at` that `timeStamp`. */
 function scrollAt(body: HTMLElement, top: number, at: number): void {
   body.scrollTop = top;
   fireAt(body, new Event("scroll"), at);
 }
 
-/** Wheel `deltaY` over `target`, `at` that `timeStamp`. */
 function turnWheelAt(target: EventTarget, deltaY: number, at: number): void {
   fireAt(target, new WheelEvent("wheel", { deltaY, bubbles: true }), at);
 }
@@ -709,7 +681,6 @@ const QUEUED = [
   task("13", "Tidy the docs", "pending"),
 ];
 
-/** The right panel's tab named `name`. */
 function findPanelTab(name: string): HTMLElement {
   const tabs = screen.getByRole("tablist", { name: "Panel" });
   return within(tabs).getByRole("tab", { name });
@@ -758,7 +729,6 @@ test("the arrow keys move along the panel head's tabs, and the page's keys don't
   expect(findPanelTab("Checks").getAttribute("aria-selected")).toBe("true");
 });
 
-/** The review task `id` of `role` over task 7, at `status`, having reported `findings`. */
 function makeLensOf7(
   id: string,
   role: string,
@@ -802,7 +772,6 @@ const REVIEWED = [
   }),
 ];
 
-/** The names of the lens squares under the row of the task `id`. */
 function listSquares(id: string): (string | null)[] {
   return [...row(id).querySelectorAll(".review-strip .lens")].map((square) =>
     square.getAttribute("aria-label"),

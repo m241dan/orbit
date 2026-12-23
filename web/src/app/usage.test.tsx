@@ -1,5 +1,3 @@
-/** Usage in the app: the usage panel, the spend in the conversation's corner, `u`, and pauses. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -9,26 +7,19 @@ import { startLink } from "./connect";
 
 type Socket = () => FakeSocket;
 
-/** 9:00am on Fri Oct 16 2026, local time. */
 const MORNING = new Date(2026, 9, 16, 9, 0).getTime();
 
-/** `hour`:`minute` on `day` Oct 2026, local time, as the protocol sends a time. */
 function local(day: number, hour: number, minute: number): string {
   return new Date(2026, 9, day, hour, minute).toISOString();
 }
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/**
- * The app over fake sockets and a fake clock reading Friday morning, viewing s1 on w1, its
- * summary with `summary` and its Snapshot with `extra`.
- */
 function viewing(extra: object = {}, summary: object = {}): { socket: Socket; clock: FakeClock } {
   const fakes = fakeDeps();
   fakes.clock.time = MORNING;
@@ -47,12 +38,10 @@ function viewing(extra: object = {}, summary: object = {}): { socket: Socket; cl
   return { socket, clock: fakes.clock };
 }
 
-/** The usage panel. */
 function usagePanel(): HTMLElement {
   return screen.getByRole("region", { name: "Usage" });
 }
 
-/** The meters' labels and the status lines the usage panel shows. */
 function listUsageLines(): string[] {
   return [...usagePanel().querySelectorAll(".meter-label, .usage-status")].map(
     (line) =>
@@ -60,27 +49,22 @@ function listUsageLines(): string[] {
   );
 }
 
-/** The class of each meter's fill. */
 function listFills(): string[] {
   return [...usagePanel().querySelectorAll(".meter-fill")].map((fill) => fill.className);
 }
 
-/** The usage panel's button opening the breakdown by role, if it shows. */
 function findSpendingButton(): HTMLElement | null {
   return within(usagePanel()).queryByRole("button", { name: OPEN_SPENDING_LABEL });
 }
 
-/** Show the tab labelled `label`. */
 function showTab(label: string): void {
   fireEvent.click(screen.getByRole("tab", { name: label }));
 }
 
-/** Press `key` on the page. */
 function press(key: string): void {
   fireEvent.keyDown(document.body, { key });
 }
 
-/** The conversation's corner, saying what the tab shown spent; empty while it says nothing. */
 function corner(): string {
   return document.querySelector(".corner")?.textContent ?? "";
 }

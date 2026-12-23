@@ -1,5 +1,3 @@
-/** Keys named as the keys table names them, typing, and the binding a key runs among the layers. */
-
 import { type Binding, findBinding, isTyping, nameKey, worksWhileTyping } from "./bindings";
 
 function key(init: KeyboardEventInit): KeyboardEvent {

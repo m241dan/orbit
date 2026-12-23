@@ -1,5 +1,3 @@
-/** The Flow view in the app: the switch, the tool row, the empty state, dimming and shared selection. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
 import { FLOW_3D_KEY, FLOW_WINDOW_KEY } from "../state/flow";
@@ -19,19 +17,16 @@ vi.mock("../view/flow/filters", async (importActual) => {
 
 let seq = 0;
 
-/** The app's sockets and clock. */
 interface Fakes {
   readonly sockets: FakeSockets;
   readonly clock: FakeClock;
 }
 
-/** Have the last socket of `fakes` receive `payload`, an event of `session` on w1, or of none. */
 function receive(fakes: Fakes, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => fakes.sockets.last.receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** Have the last socket of `fakes` open, and the control plane welcome it. */
 function greetLink(fakes: Fakes): void {
   act(() => fakes.sockets.last.open());
   receive(fakes, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
@@ -49,11 +44,6 @@ const TASKS: TaskState[] = [
   },
 ];
 
-/**
- * The app over fake sockets and a fake clock, keeping `preferences`, viewing s1 on w1, its
- * Snapshot listing `tasks`, drawing Flow in 3D through `three`, the browser having WebGL, when
- * it's given.
- */
 function viewing(
   tasks: readonly TaskState[] = TASKS,
   preferences: FakePreferences = new FakePreferences(),
@@ -96,7 +86,6 @@ function viewing(
   return fakes;
 }
 
-/** A turn of agent `agentId` finishing, adding to what it has spent and nothing else. */
 function spend(agentId: string): object {
   return {
     type: "turn_finished",
@@ -107,34 +96,28 @@ function spend(agentId: string): object {
   };
 }
 
-/** Press `key` on the page, a letter, `alt` held if `alt`. */
 function press(key: string, alt = false): void {
   fireEvent.keyDown(document.body, { key, code: `Key${key.toUpperCase()}`, altKey: alt });
 }
 
-/** Flow's drawing area, if it shows. */
 function findFlow(): HTMLElement | null {
   return screen.queryByRole("region", { name: "Flow" });
 }
 
-/** The prompt's box, if it shows. */
 function findPrompt(): HTMLElement | null {
   return screen.queryByRole("textbox", { name: /^Prompt/ });
 }
 
-/** The id of the task whose row the task list highlights, if any. */
 function findHighlighted(): string | null {
   const list = screen.getByRole("region", { name: /^Task list/ });
   return list.querySelector<HTMLElement>('li[aria-current="true"]')?.dataset.task ?? null;
 }
 
-/** The ids of the tasks whose lines Metro draws, top to bottom. */
 function listLines(): (string | null)[] {
   const lines = (findFlow() as HTMLElement).querySelectorAll(".metro-line");
   return [...lines].map((line) => line.getAttribute("data-task"));
 }
 
-/** Metro's line of the task `id`. */
 function findLine(id: string): Element {
   return (findFlow() as HTMLElement).querySelector(`.metro-line[data-task="${id}"]`) as Element;
 }
@@ -319,17 +302,13 @@ test("on Metro, j steps through its lines, review tasks drawing none", () => {
   expect(findHighlighted()).toBe("8");
 });
 
-/** Tasks 1 to 8, each running, more than the task list shows at once. */
+/** More than the task list shows at once. */
 const MANY: TaskState[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
   id: `${n}`,
   status: "running",
   task: { prompt: `Task ${n}` },
 }));
 
-/**
- * The task list's body, which scrolls, laid out 80px tall, with each row 40px tall at 40px per
- * row down it.
- */
 function layOut(): HTMLElement {
   const list = screen.getByRole("region", { name: /^Task list/ });
   const body = list.querySelector(".card-body") as HTMLElement;
@@ -375,7 +354,6 @@ test("while the link reconnects Flow shows the reconnecting banner beside it", (
   expect(screen.getByRole("status").textContent).toBe("Reconnecting to wss://cp/…");
 });
 
-/** Tasks 7 and 8 with times, 7 landed and reviewed by 9, and 3 without. */
 const TIMED: TaskState[] = [
   {
     id: "7",
@@ -435,12 +413,11 @@ test("while a span is open, Trace's waterfall runs on to now with the clock", ()
   expect(width()).not.toBe(before);
 });
 
-/** How many of `fakes`' clock calls wait on Trace's 5 s tick. */
 function countTraceTicks(fakes: Fakes): number {
   return fakes.clock.pendingDelays().filter((delay) => delay === 5_000).length;
 }
 
-/** Preferences keeping Flow's window as Session, where Metro runs its lines in task order. */
+/** Session is the window where Metro runs its lines in task order. */
 function keepSession(): FakePreferences {
   return new FakePreferences({ [FLOW_WINDOW_KEY]: "session" });
 }
@@ -514,17 +491,14 @@ test("in Session, while the only open task draws no span, Trace's waterfall stan
   expect(width()).toBe(before);
 });
 
-/** Orbital's spoke of the item `id`. */
 function findSpoke(id: string): Element {
   return (findFlow() as HTMLElement).querySelector(`.orbital-spoke[data-task="${id}"]`) as Element;
 }
 
-/** The Landed card, if it shows. */
 function findLandedCard(): HTMLElement | null {
   return screen.queryByRole("region", { name: "Landed" });
 }
 
-/** `count` tasks at `status`, numbered from `from`. */
 function listTasks(count: number, status: TaskStatus, from = 1): TaskState[] {
   return Array.from({ length: count }, (_, at) => ({
     id: String(from + at),
@@ -587,7 +561,6 @@ test("clicking the landed spoke shows the Landed card, and selecting a spoke clo
   expect(findHighlighted()).toBe("12");
 });
 
-/** Orbital past 15 tasks, its Landed card open, agent a12 working on task 12, no filter counted. */
 function openLandedCard(): Fakes {
   const fakes = viewing([...listTasks(10, "completed"), ...listTasks(8, "running", 11)]);
   receive(fakes, { type: "agent_started", agent_id: "a12", role: "coder", task_id: "12" });

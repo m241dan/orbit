@@ -1,5 +1,3 @@
-/** The batch view's controller over states the page can't reach: its batch gone, or past its rows. */
-
 import type { BatchSummary, CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { openBatchView } from "../state/batches";
@@ -14,12 +12,10 @@ const SWEEP: BatchSummary = {
   spec: { name: "bug-sweep" },
 };
 
-/** The state with the batch view of `name` open over the workspace picker, keeping `batches`. */
 function viewing(name: string, batches: BatchSummary[]): AppState {
   return { ...INITIAL_STATE, batches, picker: { ...PICKER_OPENED, batch: openBatchView(name) } };
 }
 
-/** A batch view's controller over a desk, recording what's sent and dispatched. */
 function controlOver() {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];

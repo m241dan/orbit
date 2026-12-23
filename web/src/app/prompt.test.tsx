@@ -1,5 +1,3 @@
-/** The app's prompt, shortcut sheet and window keys: typing, sending, moving between windows. */
-
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
@@ -16,20 +14,17 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of none for a `null` session. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** What a workspace w1 serving s1, `active` or not, with `roles`, read-only if `readOnly`, says. */
 interface Served {
   readonly roles?: readonly object[];
   readonly active?: boolean;
   readonly readOnly?: boolean;
 }
 
-/** The Catalog serving w1 as `served` says. */
 function catalog({
   roles = WORKSPACE_ROLES,
   active = true,
@@ -52,7 +47,6 @@ function catalog({
   };
 }
 
-/** Have `socket` receive a Snapshot of s1 with `busy` lanes, whose transcript holds `payloads`. */
 function snapshot(socket: Socket, busy: object = {}, ...payloads: object[]): void {
   receive(socket, {
     type: "snapshot",
@@ -65,10 +59,6 @@ function snapshot(socket: Socket, busy: object = {}, ...payloads: object[]): voi
   });
 }
 
-/**
- * The app over fake sockets, its commands sent as c1, c2 and on, served w1 as `served` says and
- * shown the Snapshot of s1 with `busy` lanes and `payloads`.
- */
 function viewing(served: Served = {}, busy: object = {}, ...payloads: object[]): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -89,29 +79,24 @@ function viewing(served: Served = {}, busy: object = {}, ...payloads: object[]):
   return socket;
 }
 
-/** An assistant message of agent-3 saying `text`. */
 function said(text: string): object {
   return { type: "assistant_message", agent_id: "agent-3", turn_id: "u1", text };
 }
 
-/** Press the key `key`, with `init`'s modifiers, on `target`. */
 function press(key: string, init: KeyboardEventInit = {}, target: Element = document.body): void {
   act(() => {
     fireEvent.keyDown(target, { key, ...init });
   });
 }
 
-/** The prompt's box. */
 function box(): HTMLTextAreaElement {
   return screen.getByRole("textbox", { name: /^Prompt/ }) as HTMLTextAreaElement;
 }
 
-/** The prompt's title. */
 function title(): string {
   return box().labels?.[0]?.textContent ?? "";
 }
 
-/** Type `text` into the prompt, jumping to it first with `i`. */
 function type(text: string): void {
   press("i");
   act(() => {
@@ -119,12 +104,10 @@ function type(text: string): void {
   });
 }
 
-/** Press `enter` in the prompt. */
 function send(): void {
   press("Enter", {}, box());
 }
 
-/** The SendMessage commands sent, as `[agent, text]`. */
 function messages(socket: Socket): [string, string][] {
   return socket()
     .commands()
@@ -133,22 +116,18 @@ function messages(socket: Socket): [string, string][] {
     );
 }
 
-/** The id of the command sent last. */
 function lastId(socket: Socket): string {
   return socket().commands().at(-1)?.command_id ?? "";
 }
 
-/** The note by the prompt, if it says one. */
 function note(): string | null {
   return screen.queryByRole("alert")?.textContent ?? null;
 }
 
-/** Show the conversation's tab named `name`. */
 function showTab(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** The window selected: which of the conversation, the detail pane and the prompt is outlined. */
 function selected(): string[] {
   const windows: [string, Element | null][] = [
     ["conversation", screen.getByRole("region", { name: /^Conversation/ })],
@@ -271,13 +250,11 @@ test("the busy warning names the role answering in the lane", () => {
   expect(note()).toBe("planner is busy");
 });
 
-/** The app viewing s1 with a helper sharing the planner's lane, labelled Helper. */
 function viewingHelper(): Socket {
   const helper = { ...role("helper", true, "planner"), label: "Helper" };
   return viewing({ roles: [...WORKSPACE_ROLES, helper] });
 }
 
-/** Send `hello` to the helper, from its tab. */
 function sendToHelper(): void {
   fireEvent.click(screen.getByRole("tab", { name: /helper$/ }));
   type("hello");
@@ -456,7 +433,6 @@ test("pasted newlines are kept and sent", () => {
   expect(messages(socket)).toEqual([["planner", "a\nb"]]);
 });
 
-/** Have the prompt's box lay its text out `height` pixels high. */
 function layOut(height: number): void {
   Object.defineProperty(box(), "scrollHeight", { configurable: true, value: height });
 }
@@ -474,7 +450,6 @@ test("the box starts a line high and fits its height to its text as it changes",
   expect(box().style.height).toBe("24px");
 });
 
-/** A stand-in `ResizeObserver` that keeps its callback, to call as the box is resized. */
 class FakeResizeObserver {
   static last: FakeResizeObserver | null = null;
   readonly callback: ResizeObserverCallback;
@@ -493,7 +468,6 @@ class FakeResizeObserver {
     this.observed = false;
   }
 
-  /** Report the box resized to `width` pixels wide, or no entry at all. */
   resize(width: number | null): void {
     const entries = width === null ? [] : [{ contentRect: { width, height: 24 } }];
     act(() => this.callback(entries as unknown as ResizeObserverEntry[], this as never));
@@ -697,12 +671,10 @@ test("a new Snapshot keeps the prompt selected", () => {
   expect(selected()).toEqual(["prompt"]);
 });
 
-/** The sheet of keyboard shortcuts, if it shows. */
 function findSheet(): HTMLElement | null {
   return screen.queryByRole("dialog", { name: "Keyboard shortcuts" });
 }
 
-/** The types of the commands `socket` was sent after the handshake. */
 function listSentTypes(socket: Socket): string[] {
   return socket()
     .commands()

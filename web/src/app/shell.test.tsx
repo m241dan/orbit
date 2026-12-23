@@ -1,5 +1,3 @@
-/** The page's columns in the app: the nav's pill, Reports, Theme and Disconnect, and the drawers. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { FakeMedia, FakePreferences, type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -14,16 +12,11 @@ const NARROWEST = "(width < 760px)";
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/**
- * The app over fake sockets, keeping its theme in `preferences` and asking `media`, unopened,
- * rendered inside what `wrap` puts around it.
- */
 function openApp(
   preferences = new FakePreferences(),
   media = new FakeMedia(),
@@ -46,14 +39,12 @@ function openApp(
   return () => fakes.sockets.last;
 }
 
-/** The app as `openApp` opens it, welcomed and listing w1, whose active session is s1. */
 function openWelcomed(preferences?: FakePreferences, media?: FakeMedia): Socket {
   const socket = openApp(preferences, media);
   greetApp(socket);
   return socket;
 }
 
-/** Have `socket` open, welcome the app and list w1, whose active session is s1. */
 function greetApp(socket: Socket): void {
   act(() => socket().open());
   receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
@@ -63,36 +54,30 @@ function greetApp(socket: Socket): void {
   receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
 }
 
-/** The app as `welcomed` opens it, viewing s1 picked by keys. */
 function viewing(preferences?: FakePreferences, media?: FakeMedia): Socket {
   const socket = openWelcomed(preferences, media);
   pickSession(socket);
   return socket;
 }
 
-/** Have the app pick s1 by keys, and `socket` send its Snapshot. */
 function pickSession(socket: Socket): void {
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
 }
 
-/** The nav. */
 function findNav(): HTMLElement {
   return screen.getByRole("navigation", { name: "Workspaces and sessions" });
 }
 
-/** The nav's button named `name`. */
 function findNavButton(name: string | RegExp): HTMLButtonElement {
   return within(findNav()).getByRole("button", { name }) as HTMLButtonElement;
 }
 
-/** The theme the page shows. */
 function readShownTheme(): string | undefined {
   return document.documentElement.dataset.theme;
 }
 
-/** The page's columns. */
 function findColumns(): HTMLElement {
   return document.querySelector(".app") as HTMLElement;
 }
@@ -293,7 +278,6 @@ test("a wide window has no menu button, its nav no drawer", () => {
   expect(findColumns().dataset.nav).toBe("closed");
 });
 
-/** The menu button, there while the window is narrowest. */
 function findMenuButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Menu" }) as HTMLButtonElement;
 }

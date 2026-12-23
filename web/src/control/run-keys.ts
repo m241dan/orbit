@@ -1,9 +1,3 @@
-/**
- * Running, stopping and resetting, with `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`: the
- * keys bound, the buttons of the top bar and the panel header, and the confirmation asked
- * before resetting a role or releasing the merge hold.
- */
-
 import type { CancelTurn, ReleaseHold, ResetConversation, RunTasks } from "../protocol";
 import { type AppEvent, type AppState, findPromptSeat } from "../state/app";
 import { findBoundActions, findOfferedActions, type RunAction, WORK_LANE } from "../state/running";
@@ -11,11 +5,7 @@ import { confirmRelease, confirmReset } from "../view/confirm";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
-/**
- * An action's key, named as the keys table names it, the `label` of its button or menu item,
- * the `description` the footer shows it by, and whether it works while typing in the prompt,
- * which it does where the prompt doesn't take the key itself.
- */
+/** `whileTyping` where the prompt doesn't take the key itself. */
 export interface ActionKey {
   readonly action: RunAction;
   readonly key: string;
@@ -24,7 +14,6 @@ export interface ActionKey {
   readonly whileTyping: boolean;
 }
 
-/** Each action's key. */
 const KEY_OF: Readonly<Record<RunAction, ActionKey>> = {
   run: { action: "run", key: "ctrl+r", label: "Run", description: "Run tasks", whileTyping: true },
   release: {
@@ -57,28 +46,20 @@ const KEY_OF: Readonly<Record<RunAction, ActionKey>> = {
   },
 };
 
-/**
- * The actions' keys, in the order they're listed; `ctrl+x` cuts while typing, so it stops
- * nothing there.
- */
+/** `ctrl+x` cuts while typing, so it stops nothing there. */
 export const ACTION_KEYS: readonly ActionKey[] = (
   ["run", "release", "stopRun", "stopTurn", "reset"] as const
 ).map((action) => KEY_OF[action]);
 
-/** The key of `action`, as `ACTION_KEYS` lists it. */
 export function findActionKey(action: RunAction): ActionKey {
   return KEY_OF[action];
 }
 
-/** What the actions reach: the desk to send through, and the app's state to tell. */
 export interface RunDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
 }
 
-/**
- * Runs, stops and resets through `deps`, a refusal of what it sends showing in the conversation.
- */
 export class RunControl {
   readonly #deps: RunDeps;
 
@@ -86,10 +67,6 @@ export class RunControl {
     this.#deps = deps;
   }
 
-  /**
-   * The keys bound in `state`, while it views a session with nothing over it: each action's,
-   * `ctrl+f` only while merges are held.
-   */
   keys(state: AppState): Binding[] {
     const bound = findBoundActions(state);
     return ACTION_KEYS.filter(({ action }) => bound.has(action)).map(
@@ -102,7 +79,6 @@ export class RunControl {
     );
   }
 
-  /** The confirmation's keys in `state`: `y` goes ahead, `n` and `esc` cancel. */
   confirmKeys(state: AppState): Binding[] {
     const no = () => this.answer(state, false);
     return [
@@ -112,22 +88,16 @@ export class RunControl {
     ];
   }
 
-  /** The actions the buttons and menu items offer in `state`: those whose key would act. */
   offers(state: AppState): ReadonlySet<RunAction> {
     return findOfferedActions(state);
   }
 
-  /**
-   * Take `action` in `state`, as its key does: nothing unless `state` offers it, so `ctrl+r` does
-   * nothing while the task run works.
-   */
   act(state: AppState, action: RunAction): void {
     if (findOfferedActions(state).has(action)) {
       ACTS[action](this, state);
     }
   }
 
-  /** Close the confirmation open in `state`, sending its command if `confirmed`. */
   answer(state: AppState, confirmed: boolean): void {
     this.#deps.dispatch({ kind: "confirmClosed" });
     if (confirmed && state.confirm !== null) {
@@ -135,12 +105,10 @@ export class RunControl {
     }
   }
 
-  /** Ask for `event`'s confirmation first. */
   ask(event: AppEvent): void {
     this.#deps.dispatch(event);
   }
 
-  /** Send `command`, the conversation saying why if it's refused. */
   send(command: RunTasks | CancelTurn | ResetConversation | ReleaseHold): void {
     const dispatch = this.#deps.dispatch;
     this.#deps.desk.send(command, {
@@ -149,7 +117,6 @@ export class RunControl {
   }
 }
 
-/** What each action does in a state, through the control. */
 const ACTS: Readonly<Record<RunAction, (control: RunControl, state: AppState) => void>> = {
   run: (control) => control.send({ type: "run_tasks" }),
   stopRun: (control) => control.send({ type: "cancel_turn", lane: WORK_LANE }),

@@ -1,5 +1,3 @@
-/** The task list's controller, apart from the app. */
-
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
@@ -7,13 +5,8 @@ import { NEW_TASK_ROW, NO_TASK_LIST, type TaskList } from "../state/taskList";
 import type { Command, Sending } from "./desk";
 import { ACCEPT_TASK_KEY, TaskListControl } from "./task-keys";
 
-/** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
 
-/**
- * A controller recording what it dispatches, what it sends, and what it asks its scroller to
- * scroll by.
- */
 function control(): {
   tasks: TaskListControl;
   events: AppEvent[];
@@ -43,7 +36,6 @@ function control(): {
   return { tasks, events, sent, scrolled, copied };
 }
 
-/** A session's state with the task list selected, as `list` says. */
 function selected(list: Partial<TaskList> = {}): AppState {
   return {
     ...INITIAL_STATE,
@@ -53,12 +45,10 @@ function selected(list: Partial<TaskList> = {}): AppState {
   };
 }
 
-/** The keys `tasks` binds in `state`, with what the footer shows them by. */
 function described(tasks: TaskListControl, state: AppState): [string, string | undefined][] {
   return tasks.keys(state).map(({ key, description }) => [key, description]);
 }
 
-/** The events pressing each of `keys` among `tasks`' keys in `state` dispatches. */
 function press(tasks: TaskListControl, state: AppState, ...keys: string[]): void {
   for (const key of keys) {
     const binding = tasks.keys(state).find((each) => each.key === key);
@@ -160,7 +150,6 @@ test("a click selects the list, a row's highlights it, scrolling holds it, and w
   ]);
 });
 
-/** The state of `selected`, the active list holding draft 12 and running task 7, as `list` says. */
 function holding(list: Partial<TaskList> = {}): AppState {
   const tasks = [
     { id: "12", status: "draft" as const, task: { prompt: "Draft it" } },

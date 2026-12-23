@@ -1,12 +1,9 @@
-/** The Flow view's controller, apart from the app. */
-
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { FLOW_3D_KEY, FLOW_WINDOW_KEY, NO_FLOW } from "../state/flow";
 import { NOWHERE } from "../state/place";
 import { FakePreferences } from "../testing/fakes";
 import { FlowControl, SWITCH_VIEW_KEY } from "./flow-keys";
 
-/** A controller recording what it dispatches, keeping its preferences in `preferences`. */
 function control(preferences = new FakePreferences()): {
   flow: FlowControl;
   events: AppEvent[];
@@ -25,12 +22,10 @@ const VIEWING: AppState = {
 
 const IN_FLOW: AppState = { ...VIEWING, selected: "flow", flow: { ...NO_FLOW, view: "flow" } };
 
-/** The keys `flow` binds in `state`. */
 function keysIn(flow: FlowControl, state: AppState): string[] {
   return flow.keys(state).map(({ key }) => key);
 }
 
-/** Run the binding of `key` that `flow` binds in `state`. */
 function press(flow: FlowControl, state: AppState, key: string): void {
   flow
     .keys(state)

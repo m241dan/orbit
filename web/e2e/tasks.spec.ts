@@ -1,12 +1,9 @@
-/** The task list: its rows, held and moved through, why a task failed, and hiding the sidebar. */
-
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
 declare global {
   interface Window {
-    /** Whether the app took each `ctrl+b` the page saw pressed from the browser. */
     sidebarKeys: boolean[];
   }
 }
@@ -108,7 +105,6 @@ test("twelve tasks scroll in the task list card's own body, the panel body showi
   expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 });
 
-/** Twelve tasks, the one numbered `running` running and the rest pending. */
 function twelveTasks(running: number): TaskState[] {
   return Array.from({ length: 12 }, (_, index) => ({
     id: `${index + 1}`,
@@ -205,10 +201,7 @@ test("the task list's body follows a running task near the bottom into view", as
   await expectInView(list.locator('[data-task="11"]'), rows);
 });
 
-/**
- * Eighteen review tasks, six from each of three origins, the one numbered `running` running and
- * the rest completed; the origin of tasks 1 to 6 groups last, as its newest task comes earliest.
- */
+/** The origin of tasks 1 to 6 groups last, as its newest task comes earliest. */
 function reviewTasks(running: number): TaskState[] {
   const origins = ["fit-review", "merge-pass", "super-review"];
   return Array.from({ length: 18 }, (_, index) => ({
@@ -220,10 +213,6 @@ function reviewTasks(running: number): TaskState[] {
   }));
 }
 
-/**
- * The Reviews tab chosen at a short window, its `tasks` pushed, every group's rows shown by a click
- * on its disclosure, the task list's body overflowing.
- */
 async function viewReviews(page: Page, tasks: TaskState[]) {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
@@ -242,10 +231,7 @@ async function viewReviews(page: Page, tasks: TaskState[]) {
   return { plane, list, groups, body };
 }
 
-/**
- * Expect the row `row` to lie within the visible rect of the scrolling body `body`, to the pixel,
- * as the offsets the list follows by are whole pixels.
- */
+/** To the pixel, as the offsets the list follows by are whole pixels. */
 async function expectInView(row: Locator, body: Locator): Promise<void> {
   const box = (await row.boundingBox()) as Box;
   const view = (await body.boundingBox()) as Box;
@@ -301,7 +287,6 @@ test("wheeling over the Reviews groups, after a switch from Work, scrolls the ta
   await expect(list).toHaveAccessibleName("Task list · held");
 });
 
-/** The task list's body as Work lays it out, following task 12 of twelve, scrolled to its end. */
 async function followAtEnd(page: Page) {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
@@ -320,7 +305,7 @@ async function followAtEnd(page: Page) {
   return { plane, list, body };
 }
 
-/** Wait two frames of `page`, for the scroll events a layout fires to land. */
+/** Two frames, for the scroll events a layout fires to land. */
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))),
@@ -365,7 +350,6 @@ test("the task list's body anchors no scroll, the task list placing the row it f
   expect(await body.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe("none");
 });
 
-/** A box on the page, as Playwright measures it. */
 interface Box {
   readonly x: number;
   readonly y: number;

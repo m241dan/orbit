@@ -1,5 +1,3 @@
-/** The theme the page shows before the app renders, from the stored choice and the system's. */
-
 import { FakeMedia, FakePreferences } from "../testing/fakes";
 import { findStartingTheme } from "./theme";
 

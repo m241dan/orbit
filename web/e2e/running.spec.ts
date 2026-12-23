@@ -1,24 +1,13 @@
-/**
- * Running, stopping and resetting by key, the browser left from acting on the keys itself, and the
- * panel header's Run looking enabled while it isn't offered.
- */
-
 import { expect, type Page, test } from "@playwright/test";
 import { servedWith, viewServed, viewSession } from "./support/journey";
 
 declare global {
   interface Window {
-    /** Set once the session is viewed, so a reload would drop it. */
     viewedBefore?: boolean;
-    /** Whether the app took each held key the page saw pressed, by its name. */
     heldKeys: string[];
   }
 }
 
-/**
- * Have the page note, from now on, each letter held with `ctrl` or `alt` and whether the app took
- * it.
- */
 async function noteHeldKeys(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.viewedBefore = true;

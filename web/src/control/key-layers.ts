@@ -1,5 +1,3 @@
-/** Which controllers' keys are live, and which comes first when two bind the same key. */
-
 import {
   type AppEvent,
   type AppState,
@@ -17,12 +15,10 @@ import { findShownSessions } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
 import { bindWindowKeys } from "./window-keys";
 
-/** A controller binding keys in the app's state. */
 interface StateKeys {
   keys(state: AppState): readonly Binding[];
 }
 
-/** The controllers whose keys the app binds. */
 export interface KeyControllers {
   readonly workspaces: StateKeys;
   readonly sessions: { keys(shown: SessionsShown): readonly Binding[] };
@@ -45,17 +41,6 @@ export interface KeyControllers {
   readonly navRail: StateKeys;
 }
 
-/**
- * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
- * about the link; only the storage halt's modal's while it shows, the modal's asking about a
- * request held for approval while it shows (its card's keys, while the card shows alone, come
- * first among the page's), the offer of the repository's while it shows, the
- * confirmation's while it shows, the offer to make the session viewed the active one's while it
- * shows, the "why it ended" modal's while it shows, the task editor's while it's open, the
- * breakdown of usage by role's while it shows, a settings picker's while one is open, the
- * reports' while they're open, or the sheet of keyboard shortcuts' while it shows; else the open session picker's, through `controllers`, and the
- * app's; else the open workspace picker's and the app's; else the page's.
- */
 export function listKeyLayers(
   state: AppState,
   dispatch: (event: AppEvent) => void,
@@ -76,15 +61,6 @@ export function listKeyLayers(
   return [...listPageLayers(state, dispatch, controllers), app];
 }
 
-/**
- * The page's keys in `state`, no picker open, told to `dispatch`: while a request is held for
- * approval, the keys of its card, over those sharing them; viewing a session, the centre's and
- * the sidebar's, as `listViewingLayers` has them; on a workspace showing the conversation, the
- * tabs', those the window active leaves; viewing a session with no window active, the
- * breakdown's and moving between windows; then running and stopping and firing triggers; and
- * viewing a session, the settings pickers' and opening the reports; and last the nav's toggle,
- * which no picker or modal leaves bound.
- */
 function listPageLayers(
   state: AppState,
   dispatch: (event: AppEvent) => void,
@@ -107,16 +83,10 @@ function listPageLayers(
   ];
 }
 
-/** Whether the conversation's strip of tabs shows in `state`: on a workspace, Flow not shown. */
 function isTabStripShown(state: AppState): boolean {
   return isWorkspaceShown(state) && state.flow.view === "conversation";
 }
 
-/**
- * The keys of the session viewed in `state`, through `controllers`: showing the conversation, the
- * detail pane's, the conversation's, the task list's, the agents pane's, the prompt's and Flow's
- * switch; showing Flow, Flow's, the task list's and the agents pane's.
- */
 function listViewingLayers(state: AppState, controllers: KeyControllers): Layers {
   if (state.flow.view === "flow") {
     return [
@@ -135,7 +105,6 @@ function listViewingLayers(state: AppState, controllers: KeyControllers): Layers
   ];
 }
 
-/** The keys bound in a state under each cover, through the controllers. */
 const COVER_LAYERS: Readonly<
   Record<Cover, (state: AppState, controllers: KeyControllers) => Layers>
 > = {

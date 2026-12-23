@@ -1,12 +1,3 @@
-/**
- * The mockups' moment, as the scripted control plane serves it: the workspace `auth-service`, its
- * session `auth rework` mid-run, agents running in `billing-worker`, the batch `bug-sweep`, and
- * the batch `nightly-docs` finishing, copied from the sample data of
- * `design/web-redesign/session.html` and `batch.html`; the same moment with the work and the
- * reviews of `alt-a-work.html` and `alt-a-reviews.html`; and that work with its runs' times and
- * tokens, for the Flow tabs of `flow-1-orbital.html`, `flow-2-metro.html` and `flow-4-trace.html`.
- */
-
 import type { Payload, Served } from "../../e2e/support/controlPlane";
 import type {
   AgentEntry,
@@ -21,7 +12,6 @@ import type {
 } from "../../src/protocol";
 import { nameBatchSession } from "../../src/view/batches";
 
-/** The roles of `auth-service`: the planner and experimenter conversational, then the workers. */
 const ROLES: AgentEntry[] = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },
   { name: "experimenter", label: "Experimenter", conversational: true, lane: "planner" },
@@ -29,7 +19,6 @@ const ROLES: AgentEntry[] = [
   { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
 ];
 
-/** The triggers the session's header offers. */
 const TRIGGERS: TriggerEntry[] = [
   { name: "review", label: "review", manual: true },
   { name: "super-review", label: "super-review", manual: true },
@@ -37,10 +26,8 @@ const TRIGGERS: TriggerEntry[] = [
   { name: "overview", label: "overview", manual: true },
 ];
 
-/** The mockups' moment, which the page's clock stops at, the sessions' ages counted from. */
 export const MOMENT = new Date("2026-12-08T10:53:00Z");
 
-/** The three workspaces, `auth-service` holding the session the scenes view. */
 const WORKSPACES: WorkspaceEntry[] = [
   {
     id: "w1",
@@ -63,14 +50,12 @@ const WORKSPACES: WorkspaceEntry[] = [
   { id: "w3", label: "web-app", path: "/src/web-app", sessions: [] },
 ];
 
-/** The agents running, in `auth-service`'s session and in `billing-worker`'s. */
 const AGENTS: AgentRef[] = [
   { agent_id: "agent-3", role: "coder", task_id: "8", workspace: "w1", session: "s1" },
   { agent_id: "agent-4", role: "reviewer", task_id: "10", workspace: "w1", session: "s1" },
   { agent_id: "agent-1", role: "coder", task_id: "2", workspace: "w2", session: "b1" },
 ];
 
-/** The rate-limiting work: tasks #7–#11 and fix #13, in the mockup's order and states. */
 const TASKS: TaskState[] = [
   {
     id: "7",
@@ -134,13 +119,10 @@ const TASKS: TaskState[] = [
   },
 ];
 
-/** The 88 lines agent-3 read of the login route. */
 const ROUTES_SOURCE = Array.from({ length: 88 }, (_, index) => `line ${index + 1}`).join("\n");
 
-/** The two lines of the login route agent-3's edit replaced, lines 23 and 24 before it. */
 const ROUTES_OLD = ["    body = await request.json()", "    user = authenticate(body)"];
 
-/** The fourteen lines agent-3's edit put in their place, lines 23 to 36 after it. */
 const ROUTES_NEW = [
   "    ip = client_ip(request)",
   "    wait = limiter.take(ip)",
@@ -158,7 +140,6 @@ const ROUTES_NEW = [
   "    limiter.forget(ip)",
 ];
 
-/** The diff agent-3's edit of the login route made, two lines removed and fourteen added. */
 const ROUTES_EDIT = {
   file_path: "src/auth/routes.py",
   old_string: ROUTES_OLD.join("\n"),
@@ -166,9 +147,8 @@ const ROUTES_EDIT = {
 };
 
 /**
- * What the edit answered: Claude Code's numbered snippet of the edited file, from line 21, which
- * the inspector numbers the diff by. It runs past line 35 because the fourteen added lines end
- * at 36, and a snippet that cuts them short numbers none of them.
+ * Runs past line 35 because the fourteen added lines end at 36, and a snippet that cuts them short
+ * numbers none of them.
  */
 const ROUTES_EDITED = [
   "The file src/auth/routes.py has been updated. Here's the result of running `cat -n` on a " +
@@ -182,7 +162,6 @@ const ROUTES_EDITED = [
   ].map((line, index) => `${String(21 + index).padStart(6)}→${line}`),
 ].join("\n");
 
-/** The token bucket agent-3 wrote, 41 lines. */
 const LIMITS_SOURCE = [
   '"""A token bucket per client, limiting how often each may try to log in."""',
   "",
@@ -227,7 +206,6 @@ const LIMITS_SOURCE = [
   "limiter = Limiter(burst=5, rate=5 / 60, clock=time.monotonic)",
 ].join("\n");
 
-/** What the failed test run printed, after the line Claude Code adds saying its exit code. */
 const TESTS_FAILED = [
   "Exit code 1",
   "F...........",
@@ -235,10 +213,6 @@ const TESTS_FAILED = [
   "1 failed, 11 passed in 0.41s",
 ].join("\n");
 
-/**
- * The planner's exchange with the user, then agent-3's run on task 8; agent-4's review comes live,
- * as `REVIEW_STARTED` and `REVIEW_READ`.
- */
 const TRANSCRIPT: Payload[] = [
   {
     type: "message_sent",
@@ -320,12 +294,11 @@ const TRANSCRIPT: Payload[] = [
 ];
 
 /**
- * agent-4's review turn starting, which the scenes push live once the page has loaded, so its
- * clock runs from a moment of their choosing rather than the Snapshot's arrival.
+ * Pushed live once the page has loaded, so its clock runs from a moment the scene chooses rather
+ * than the Snapshot's arrival.
  */
 export const REVIEW_STARTED: Payload = { type: "turn_started", agent_id: "agent-4", turn_id: "t3" };
 
-/** agent-4's Read in its review turn, which the scenes push live after `REVIEW_STARTED`. */
 export const REVIEW_READ: Payload = {
   type: "tool_call_started",
   agent_id: "agent-4",
@@ -335,7 +308,6 @@ export const REVIEW_READ: Payload = {
   arguments: { file_path: "src/auth/limits.py" },
 };
 
-/** agent-3's five tool calls: a read, an edit, a write, a failed test run and a passing one. */
 function agentCalls(): Payload[] {
   const calls: [string, string, Record<string, unknown>, string, boolean][] = [
     ["a1", "Read", { file_path: "src/auth/routes.py" }, ROUTES_SOURCE, false],
@@ -357,7 +329,6 @@ function agentCalls(): Payload[] {
   ]);
 }
 
-/** What else the session's Snapshot says: its agents, tasks, checks, holds and the held call. */
 const SNAPSHOT: Partial<Snapshot> = {
   session: {
     id: "s1",
@@ -405,11 +376,6 @@ const SNAPSHOT: Partial<Snapshot> = {
   role_spent: { planner: { input_tokens: 1_200_000, output_tokens: 8_000, cost_usd: 0.84 } },
 };
 
-/**
- * The states of `bug-sweep`'s 100 repositories, which the batch page counts as the mockup does: 37
- * done, 4 running (`notifications` cloning among them), 55 waiting (the queued among them), 2
- * stuck and 2 failed.
- */
 function sweepRepos(): RepoProgress[] {
   const named: RepoProgress[] = [
     repo("payments-api", 1, "running", "", 3),
@@ -436,7 +402,6 @@ function sweepRepos(): RepoProgress[] {
   return [...named, ...filler];
 }
 
-/** The progress of `name` at `stage`, in `state`, for `reason`, at `phase`. */
 function repo(
   name: string,
   stage: number,
@@ -449,7 +414,6 @@ function repo(
   return { repo: name, workspace_id: workspace, stage, state, reason, phase };
 }
 
-/** The batch `bug-sweep`, running, 37 of its 100 repositories done. */
 const SWEEP: BatchSummary = {
   name: "bug-sweep",
   state: "running",
@@ -466,11 +430,7 @@ const SWEEP: BatchSummary = {
   repos: sweepRepos(),
 };
 
-/**
- * The batch `nightly-docs` finishing with all 12 of its repositories done, which the batch page's
- * scene sends for its toast. The catalog doesn't keep the batch, as the sidebar of `batch.html`
- * lists `bug-sweep` alone.
- */
+/** The catalog doesn't keep the batch, as the sidebar of `batch.html` lists `bug-sweep` alone. */
 export const NIGHTLY_FINISHED: Payload = {
   type: "batch_finished",
   name: "nightly-docs",
@@ -479,10 +439,6 @@ export const NIGHTLY_FINISHED: Payload = {
   failed: 0,
 };
 
-/**
- * The workspace of each repository `bug-sweep` opened, served with the batch's session, which
- * the batch page opens from the repository's row.
- */
 const SWEEP_WORKSPACES: WorkspaceEntry[] = SWEEP.repos.flatMap(({ repo, workspace_id }) =>
   workspace_id === null
     ? []
@@ -496,12 +452,10 @@ const SWEEP_WORKSPACES: WorkspaceEntry[] = SWEEP.repos.flatMap(({ repo, workspac
       ],
 );
 
-/** A task of the Work tab: `id`, titled `prompt`, in `status`, for the coder. */
 function work(id: string, prompt: string, status: NonNullable<TaskState["status"]>): TaskState {
   return { id, status, queued_as: "task", task: { prompt, role: "coder" } };
 }
 
-/** The session scene's task `id`, queued as a task. */
 function queueAsWork(id: string): TaskState {
   const state = TASKS.find((each) => each.id === id);
   if (state === undefined) {
@@ -510,16 +464,11 @@ function queueAsWork(id: string): TaskState {
   return { ...state, queued_as: "task" };
 }
 
-/** What a review task reviewed: the task `reviewed`, landed as `commit`. */
 interface Reviewed {
   readonly reviewed: string;
   readonly commit: string;
 }
 
-/**
- * A lens review task: `id`, for `role`, from the trigger named for its lens (`security-review`),
- * reviewing `of`, in `status`, reporting `findings`.
- */
 function lens(
   id: string,
   role: string,
@@ -538,7 +487,6 @@ function lens(
   };
 }
 
-/** The six lenses' review tasks of `of`, all clean, from `firstId` on, in `status`. */
 function cleanLenses(firstId: number, of: Reviewed): TaskState[] {
   const roles = ["fit", "bugs", "tests", "logic", "security", "performance"];
   return roles.map((role, index) =>
@@ -546,16 +494,12 @@ function cleanLenses(firstId: number, of: Reviewed): TaskState[] {
   );
 }
 
-/** #5, landed as `a77d2b1`. */
 const OF_5: Reviewed = { reviewed: "5", commit: "a77d2b1" };
 
-/** #6, landed as `3c19f0e`. */
 const OF_6: Reviewed = { reviewed: "6", commit: "3c19f0e" };
 
-/** #7, landed as `8e41c2a`. */
 const OF_7: Reviewed = { reviewed: "7", commit: "8e41c2a" };
 
-/** The findings #7's security review reported: F1 filed as #14, F3 dismissed. */
 const SECURITY_FINDINGS: FindingState[] = [
   {
     id: "F1",
@@ -574,7 +518,6 @@ const SECURITY_FINDINGS: FindingState[] = [
   },
 ];
 
-/** The finding #7's bugs review reported: F2, merged into #15. */
 const BUGS_FINDINGS: FindingState[] = [
   {
     id: "F2",
@@ -585,10 +528,7 @@ const BUGS_FINDINGS: FindingState[] = [
   },
 ];
 
-/**
- * #7's review: its six lenses done, security first so the strip names #14 before #15, then its
- * merge pass, done.
- */
+/** Security first, so the strip names #14 before #15. */
 const REVIEW_OF_7: TaskState[] = [
   lens("26", "security-reviewer", OF_7, "completed", SECURITY_FINDINGS),
   lens("22", "fit-reviewer", OF_7, "completed"),
@@ -599,7 +539,6 @@ const REVIEW_OF_7: TaskState[] = [
   { ...lens("28", "reviewer", OF_7, "completed"), origin: "merge-pass" },
 ];
 
-/** #6's review: fit done, bugs (agent-4's #10) and tests running, the rest waiting. */
 const REVIEW_OF_6: TaskState[] = [
   lens("29", "fit-reviewer", OF_6, "completed"),
   { ...lens("10", "bugs-reviewer", OF_6, "running"), usage: { cost_usd: 0.06 } },
@@ -609,12 +548,7 @@ const REVIEW_OF_6: TaskState[] = [
   lens("33", "performance-reviewer", OF_6, "pending"),
 ];
 
-/**
- * The work of `alt-a-work.html`: tasks #5–#9 and #11, #5–#7 landed, and fixes #14 (blocking,
- * running) and #15 of #7, queued as tasks; then the reviews of `alt-a-reviews.html`, in the order
- * that puts the newest group first as the mockup does: the super review pending, #5's all clean
- * with no merge pass, #7's done with its merge pass, and #6's running two.
- */
+/** The reviews come in the order that puts the newest group first, as the mockup does. */
 const WORK_TASKS: TaskState[] = [
   { ...queueAsWork("7"), commit: OF_7.commit },
   { ...work("14", "Guard the bucket against clock skew", "running"), fixes: "7" },
@@ -644,7 +578,6 @@ const WORK_TASKS: TaskState[] = [
   ...REVIEW_OF_6,
 ];
 
-/** What the control plane serves for every scene. */
 export const SCENE: Served = {
   workspaces: [...WORKSPACES, ...SWEEP_WORKSPACES],
   agents: AGENTS,
@@ -662,27 +595,20 @@ export const SCENE: Served = {
   batches: [SWEEP],
 };
 
-/** What the control plane serves for the Work and Reviews scenes: the session with their tasks. */
 export const WORK_SCENE: Served = {
   ...SCENE,
   snapshots: { s1: { ...SNAPSHOT, tasks: WORK_TASKS } },
 };
 
-/** The time `clock`, `10:44`, on the mockups' day, as the wire carries it; none for none. */
 function atClock(clock: string | null): string | null {
   return clock === null ? null : `2026-12-08T${clock}:00Z`;
 }
 
-/** When a task of the Flow scenes ran, by the clock, and the tokens it spent. */
 type Run = Pick<
   TaskState,
   "started_at" | "verify_started_at" | "verify_ended_at" | "ended_at" | "usage"
 >;
 
-/**
- * A Work task's run: started at `started`, its checks from `verified` to `checked`, ended at
- * `ended`, none of them yet where none is given, spending `tokens` in and a fortieth as many out.
- */
 function worked(
   tokens: number,
   started: string,
@@ -699,21 +625,14 @@ function worked(
   };
 }
 
-/** A review task's run: from `started` to `ended`, still running without it, spending `tokens`. */
 function reviewed(tokens: number, started: string, ended: string | null = null): Run {
   return worked(tokens, started, null, null, ended);
 }
 
-/** `run`, costing `cost` in dollars beside its tokens. */
 function costing(run: Run, cost: number): Run {
   return { ...run, usage: { ...run.usage, cost_usd: cost } };
 }
 
-/**
- * The runs of the Flow scenes' tasks, by their ids, between 09:40 and the mockups' moment, 10:53:
- * #1 to #3 landed by 10:15, before Live's window, #4 to #7 landed, #9 failing its checks, #8 verified and held at Land, and #14 coding; #5's, #7's and #6's review
- * tasks, #6's bugs and tests still running. The pending and the draft tasks haven't run.
- */
 const RUNS: Readonly<Record<string, Run>> = {
   "1": worked(120_000, "09:40", "09:45", "09:48", "09:48"),
   "2": worked(160_000, "09:50", "09:56", "09:59", "09:59"),
@@ -737,20 +656,18 @@ const RUNS: Readonly<Record<string, Run>> = {
   "30": reviewed(45_000, "10:41"),
 };
 
-/** `task` with its run from `RUNS`, its cost kept beside the tokens; as it is without one. */
 function addRun(task: TaskState): TaskState {
   const run = RUNS[task.id];
   return run === undefined ? task : { ...task, ...run, usage: { ...task.usage, ...run.usage } };
 }
 
-/** #4, landed as `19be4c0` before #5, as `flow-4-trace.html` has it. */
 const TASK_4: TaskState = {
   ...work("4", "Add the limiter's settings", "completed"),
   commit: "19be4c0",
   usage: { cost_usd: 0.05 },
 };
 
-/** #1 to #3, newest first, landed before Live's window, so in Live they fold into its summary. */
+/** Landed before Live's window, so in Live they fold into its summary. */
 const EARLIER_TASKS: TaskState[] = [
   {
     ...work("3", "Add the limiter's bucket", "completed"),
@@ -769,32 +686,24 @@ const EARLIER_TASKS: TaskState[] = [
   },
 ];
 
-/** `task` completed, as #8 is in the Flow scenes, verified and waiting to merge; else as it is. */
 function completeHeld(task: TaskState): TaskState {
   return task.id === "8" ? { ...task, status: "completed" } : task;
 }
 
-/**
- * The Work and Reviews scenes' tasks, #4 then #3 to #1 among them after #5, each with its run, #8
- * completed.
- */
 const FLOW_TASKS: TaskState[] = WORK_TASKS.flatMap((task) =>
   task.id === "5" ? [task, TASK_4, ...EARLIER_TASKS] : [task],
 )
   .map(addRun)
   .map(completeHeld);
 
-/** The agents of the Flow scenes: agent-3 on #8, agent-4 reviewing #6, agent-5 on #14. */
 const FLOW_AGENTS: AgentRef[] = [
   ...AGENTS,
   { agent_id: "agent-5", role: "coder", task_id: "14", workspace: "w1", session: "s1" },
 ];
 
 /**
- * What the control plane serves for the Flow scenes: the Work and Reviews scenes' tasks with
- * their runs, #4 and the earlier #1 to #3 added, agent-5 coding #14, and #8 completed and waiting to merge while `stress`
- * holds merges. No call is held: its card is the conversation's, so over Flow its modal would cover the
- * page, as the Flow mockups show none.
+ * No call is held: its card is the conversation's, so over Flow its modal would cover the page, as
+ * the Flow mockups show none.
  */
 export const FLOW_SCENE: Served = {
   ...SCENE,
@@ -814,9 +723,8 @@ export const FLOW_SCENE: Served = {
 };
 
 /**
- * #14 changed to what the Flow scenes already show it as, which the Flow captures push once the
- * page has settled, so the task list follows #14 again with its rows laid out, where its first
- * follow can run before the list is tall enough to scroll.
+ * Pushed once the page has settled, so the task list follows #14 again with its rows laid out,
+ * where its first follow can run before the list is tall enough to scroll.
  */
 export const FOLLOW_AGAIN: Payload = {
   type: "task_changed",

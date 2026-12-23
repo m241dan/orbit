@@ -1,5 +1,3 @@
-/** The agents pane: the agents running listed, reached by key, and one's work cancelled. */
-
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
@@ -37,7 +35,6 @@ test("l, j and j reach the agents pane, enter, j and c cancel the second agent, 
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
 });
 
-/** A box on the page, as Playwright measures it. */
 interface Box {
   readonly x: number;
   readonly y: number;

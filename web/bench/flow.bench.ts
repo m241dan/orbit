@@ -1,14 +1,4 @@
 // @vitest-environment node
-/**
- * Flow's work on each task event, as `FlowBox` and the sidebar in `src/app/App.tsx` do it: over a
- * session of 200 reviewed tasks, each with its six lens tasks, a merge pass and a fix filed for a
- * finding, so 1,800 tasks, every one but the fixes timed. Each run hands Flow a fresh copy of the
- * tasks, as a task event does, so nothing built for the last one is reused: `drawFlow` on each
- * tab, Trace's moving state with its drawing, Orbital's drawing with its Landed card open, and
- * `layoutMetro3d` over Metro's map. Beside them, Live's quiet tick, as `useClockedDrawing` in
- * `src/ui/ticking.ts` redraws every `TRACE_TICK_MS`: the same source drawn again five seconds on,
- * on each tab, Metro in 2D and 3D.
- */
 
 import type { TaskState } from "../src/protocol";
 import { type Flow, NO_FLOW } from "../src/state/flow";
@@ -22,7 +12,6 @@ const T0 = Date.parse("2026-12-01T09:00:00Z");
 const NOW = T0 + 1_800 * 60_000;
 const TICK = 5_000;
 
-/** The `index`th `task`, started and ended a minute apart from the one before, unless queued. */
 function stampTimes(task: TaskState, index: number): TaskState {
   if (task.status === "pending") {
     return task;
@@ -34,19 +23,16 @@ function stampTimes(task: TaskState, index: number): TaskState {
 
 const tasks = makeReviewedSession().map(stampTimes);
 
-/** Flow's source of a fresh copy of the session's tasks, on `flow`. */
 function readSource(flow: Flow): FlowSource {
   return { tasks: [...tasks], flow, waitingToMerge: [], mergeHolds: [], held: [], agents: [] };
 }
 
-/** Flow shown on `tab`. */
 function showTab(tab: FlowTab): Flow {
   return { ...NO_FLOW, view: "flow", tab };
 }
 
 const TABS: readonly FlowTab[] = ["orbital", "metro", "trace"];
 
-/** Each tab Live's tick redraws, by name, with Metro in both its dimensions. */
 const TICKED: readonly (readonly [string, Flow])[] = [
   ["orbital", showTab("orbital")],
   ["metro 2d", { ...showTab("metro"), dimension: "2d" }],

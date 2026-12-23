@@ -1,5 +1,3 @@
-/** The nav's lists in the app: its sessions, workspaces and batches, each doing what the pickers do. */
-
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { WorkspacePicking } from "../control/picker";
 import type { SessionPicking } from "../control/sessions";
@@ -21,7 +19,7 @@ vi.mock("../ui/Icon", async (importActual) => {
 });
 
 const WELCOME = event(1, { type: "welcome", command_id: "h1", server_version: "1.2" });
-/** When `auth rework` and `old` were last active: 12 minutes before the fake clock's time. */
+/** 12 minutes before the fake clock's time. */
 const LAST_ACTIVE = new Date(1_000_000 - 12 * 60_000).toISOString();
 const AUTH = {
   id: "s1",
@@ -44,7 +42,6 @@ const SWEEP = {
   ],
 };
 
-/** The catalog: w1, `mine`, holding `auth rework`, `old` and `theirs`, and w2, `web-app`. */
 const CATALOG_PAYLOAD = {
   type: "catalog",
   agents: [],
@@ -58,7 +55,6 @@ const CATALOG_PAYLOAD = {
 };
 const CATALOG = event(2, CATALOG_PAYLOAD);
 
-/** Makes the command ids `c1`, `c2` and on. */
 function counter(): () => string {
   let count = 0;
   return () => {
@@ -67,7 +63,6 @@ function counter(): () => string {
   };
 }
 
-/** The app welcomed and served `CATALOG`, the workspace picker open. */
 function serve() {
   const fakes = fakeDeps();
   const start = () =>
@@ -81,7 +76,6 @@ function serve() {
 
 type Served = ReturnType<typeof serve>;
 
-/** The app as `serve` serves it, viewing `auth rework` of w1, picked by keys. */
 function viewing(): Served {
   const served = serve();
   press({ key: "Enter" });
@@ -94,12 +88,10 @@ function viewing(): Served {
   return served;
 }
 
-/** Press the key `init` describes on the page. */
 function press(init: object): void {
   fireEvent.keyDown(document.body, init);
 }
 
-/** The payloads of the commands of `type` sent on the socket opened last. */
 function listSent(served: Served, type: string) {
   return served.sockets.last
     .commands()
@@ -107,17 +99,14 @@ function listSent(served: Served, type: string) {
     .map((command) => command.payload);
 }
 
-/** The nav. */
 function findNav(): HTMLElement {
   return screen.getByRole("navigation", { name: "Workspaces and sessions" });
 }
 
-/** The nav's group titled `title`; none if it doesn't show. */
 function findGroup(title: string): HTMLElement | null {
   return within(findNav()).queryByRole("group", { name: title });
 }
 
-/** The row button named `name` in the nav's group titled `title`. */
 function findRow(title: string, name: string): HTMLButtonElement {
   const group = findGroup(title);
   if (group === null) {
@@ -126,13 +115,11 @@ function findRow(title: string, name: string): HTMLButtonElement {
   return within(group).getByRole("button", { name }) as HTMLButtonElement;
 }
 
-/** Choose `item` from the menu of the row named `name` in the nav. */
 function chooseFromMenu(name: string, item: string): void {
   fireEvent.click(within(findNav()).getByRole("button", { name: `Actions for ${name}` }));
   fireEvent.click(within(findNav()).getByRole("menuitem", { name: item }));
 }
 
-/** The menu item `item` of the row named `name` in the nav, its menu opened. */
 function findMenuItem(name: string, item: string): HTMLButtonElement {
   fireEvent.click(within(findNav()).getByRole("button", { name: `Actions for ${name}` }));
   return within(findNav()).getByRole("menuitem", { name: item }) as HTMLButtonElement;
@@ -184,12 +171,10 @@ test("the sessions' ages move on each minute as the clock runs, with nothing els
   expect(findRow("Sessions", "old").querySelector(".meta")?.textContent).toBe("3h");
 });
 
-/** `state` once each of `events` happened. */
 function after(state: AppState, ...events: AppEvent[]): AppState {
   return events.reduce(reduce, state);
 }
 
-/** The app state viewing `auth rework` of w1, as `CATALOG` and its snapshot leave it. */
 function makeViewedState(): AppState {
   const events = [
     { kind: "received", envelope: CATALOG, at: 0 },
@@ -450,19 +435,16 @@ test("the nav's lists are inert while the reports cover the page with no picker 
   expect(findNav().querySelector(".nav-lists")?.hasAttribute("inert")).toBe(true);
 });
 
-/** How often a session or workspace row's menu button and a batch row have rendered since the spies were cleared. */
 function countRowRenders(): { readonly menus: number; readonly batches: number } {
   const batches = vi.mocked(Icon).mock.calls.filter(([props]) => props.name === "BATCH");
   return { menus: vi.mocked(wordActionsFor).mock.calls.length, batches: batches.length };
 }
 
-/** Clear the spies counting the nav's row renders. */
 function clearRowRenders(): void {
   vi.mocked(wordActionsFor).mockClear();
   vi.mocked(Icon).mockClear();
 }
 
-/** Have the socket `served` opened last receive `payload`, an event of s1 on w1 numbered `seq`. */
 function receiveOnS1(served: Served, seq: number, payload: object): void {
   act(() => served.sockets.last.receive({ seq, session: "s1", workspace: "w1", payload }));
 }
@@ -492,7 +474,6 @@ test("the nav's rows render again when the sessions change", () => {
   expect(findRow("Sessions", "auth")).toBeTruthy();
 });
 
-/** Pickers recording the state each nav action was given. */
 function recordPicks() {
   const picked: AppState[] = [];
   const sessions = {

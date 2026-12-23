@@ -1,14 +1,10 @@
-/** The app's conversation, shown from each Snapshot's transcript and the session's live events. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FakeClock, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-/** The fake clock of the app `serveApp` last rendered. */
 let clock: FakeClock = new FakeClock();
 
-/** The app over fake sockets, welcomed and served the workspace w1 with its session s1. */
 function serveApp() {
   const fakes = fakeDeps();
   clock = fakes.clock;
@@ -49,7 +45,6 @@ type Socket = () => ReturnType<typeof fakeDeps>["sockets"]["last"];
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on `workspace`. */
 function receive(
   socket: Socket,
   payload: object,
@@ -60,7 +55,6 @@ function receive(
   act(() => socket().receive({ seq, session, workspace, payload }));
 }
 
-/** Have `socket` receive the Snapshot of s1 whose transcript holds `payloads`. */
 function snapshot(socket: Socket, ...payloads: object[]): void {
   const transcript = payloads.map((payload, index) => ({
     seq: index + 1,
@@ -78,7 +72,6 @@ function snapshot(socket: Socket, ...payloads: object[]): void {
   });
 }
 
-/** The app viewing s1, resumed from the session picker. */
 function viewing() {
   const socket = serveApp();
   fireEvent.keyDown(document.body, { key: "Enter" });
@@ -86,7 +79,6 @@ function viewing() {
   return socket;
 }
 
-/** The conversation's entries. */
 function entries(): HTMLElement[] {
   const conversation = screen.getByRole("region", { name: "Conversation — today" });
   return within(conversation).queryAllByRole("listitem");
@@ -126,7 +118,6 @@ const SENT = {
   ],
 };
 
-/** The chips of the files `entry` carried, as they read. */
 function listSentFiles(entry: HTMLElement | undefined): string[] {
   const list = within(entry as HTMLElement).getByRole("list", { name: "Files sent" });
   return within(list)
@@ -264,7 +255,6 @@ test("a task card shows its listed task's role, and its status as the task list 
   expect(within(done as HTMLElement).getByRole("img", { name: "done" })).not.toBeNull();
 });
 
-/** The lines of the conversation's calls, in its groups' lists. */
 function callLines(): HTMLElement[] {
   const conversation = screen.getByRole("region", { name: "Conversation — today" });
   return within(conversation).queryAllByRole("option");
@@ -319,7 +309,6 @@ test("a group collapsed while it runs stays collapsed once its calls finish", ()
   expect(callLines()).toEqual([]);
 });
 
-/** A call by agent-3 to `name` with `args`, under the id `id`, finished with `output`. */
 function makeFinishedCall(
   id: string,
   name: string,
@@ -515,7 +504,6 @@ test("the working row sums up agents past three", () => {
   ).toEqual(["agent-1 0:00", "agent-2 0:00", "agent-3 0:00", "+1 more"]);
 });
 
-/** Have `socket` receive the Snapshot of s1 holding one prompt of `lines` lines, `first` first. */
 function prompted(socket: Socket, first: string, lines: number): void {
   const rest = Array.from({ length: lines - 1 }, (_, index) => `line ${index + 2}`);
   const text = [first, ...rest].join("\n");
@@ -544,7 +532,6 @@ test("a live event leaves an expanded prompt expanded", () => {
   expect(screen.getByRole("button", { name: "Collapse", expanded: true })).toBeTruthy();
 });
 
-/** The conversation's list of entries, given the scroll sizes of one 1000 tall showing 100. */
 function sizedList(): HTMLElement {
   const conversation = screen.getByRole("region", { name: "Conversation — today" });
   const list = within(conversation).getByRole("list", { name: "" });

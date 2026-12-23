@@ -1,5 +1,3 @@
-/** The prompt's keys, apart from the app, and sending its text with the files attached. */
-
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import type { Command, CommandDesk, Sending } from "./desk";
 import { type PickedAttachment, PromptControl, SEND_KEY } from "./prompt-keys";
@@ -14,7 +12,6 @@ test("the key the send button names is the one the selected prompt sends with", 
   ]);
 });
 
-/** A prompt over the app's own reducer, recording the commands it sends and how each is answered. */
 function preparePrompt() {
   const sent: [Command, Sending][] = [];
   let state: AppState = { ...INITIAL_STATE, selected: "prompt" };
@@ -31,13 +28,11 @@ function preparePrompt() {
   return { prompt, sent, state: () => state, type: (text: string) => prompt.type(text) };
 }
 
-/** A file named `name` holding `text`, picked to attach. */
 function pick(name: string, text: string): PickedAttachment {
   const bytes = new TextEncoder().encode(text);
   return { name, size: bytes.length, arrayBuffer: async () => bytes.buffer as ArrayBuffer };
 }
 
-/** A file named `name` of `size` bytes, picked to attach, recording each time it's read. */
 function pickRecorded(name: string, size: number) {
   const reads: string[] = [];
   const picked: PickedAttachment = {

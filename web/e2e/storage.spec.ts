@@ -1,5 +1,3 @@
-/** A session halted because storage failed: retried by key, refused, closed, then lifted. */
-
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 

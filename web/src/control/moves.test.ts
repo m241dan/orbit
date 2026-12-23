@@ -1,5 +1,3 @@
-/** The keys moving up and down a list or a pane. */
-
 import { bindMoves } from "./moves";
 
 test("the moves take j and down a step down, and k and up a step up", () => {

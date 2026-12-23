@@ -1,5 +1,3 @@
-/** The conversation's detail pane in the app: opening it, following its call, scrolling and copying. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -21,13 +19,11 @@ type Socket = () => FakeSocket;
 
 let seq = 1000;
 
-/** Have `socket` receive `payload`, an event of s1 on w1. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** A clipboard that records what's written to it, refusing with `refusal` if given. */
 function fakeClipboard(refusal: Error | null = null): Clipboard & { written: string[] } {
   const written: string[] = [];
   return {
@@ -41,17 +37,12 @@ function fakeClipboard(refusal: Error | null = null): Clipboard & { written: str
   };
 }
 
-/** What a test drives: the socket, the clock, and the clipboard the app copies to. */
 interface Viewed {
   readonly socket: Socket;
   readonly clock: FakeClock;
   readonly clipboard: ReturnType<typeof fakeClipboard>;
 }
 
-/**
- * The app over fake sockets, copying to `clipboard`, shown the Snapshot of s1 on w1 whose
- * transcript holds `payloads`, with agent-3 running on task 8.
- */
 function viewing(payloads: readonly object[], clipboard = fakeClipboard()): Viewed {
   const fakes = fakeDeps();
   const start = () =>
@@ -87,7 +78,6 @@ function viewing(payloads: readonly object[], clipboard = fakeClipboard()): View
   return { socket, clock: fakes.clock, clipboard };
 }
 
-/** The tool call `name` with `args` starting, as `id`. */
 function calling(name: string, args: object, id = "k1"): object {
   return {
     type: "tool_call_started",
@@ -99,7 +89,6 @@ function calling(name: string, args: object, id = "k1"): object {
   };
 }
 
-/** The tool call `id` finishing with `output`. */
 function output(text: string, id = "k1", isError = false): object {
   return {
     type: "tool_call_finished",
@@ -113,19 +102,16 @@ function output(text: string, id = "k1", isError = false): object {
 
 const notice = { type: "notice", message: "hello" };
 
-/** Press the key `key`. */
 function press(key: string): void {
   act(() => {
     fireEvent.keyDown(document, { key });
   });
 }
 
-/** The detail pane, if it's open. */
 function pane(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Detail/ });
 }
 
-/** The open detail pane. */
 function shownPane(): HTMLElement {
   const shown = pane();
   if (shown === null) {
@@ -134,13 +120,11 @@ function shownPane(): HTMLElement {
   return shown;
 }
 
-/** The lines the open pane shows besides a diff, rules as `—`. */
 function paneLines(): string[] {
   const rows = shownPane().querySelector(".inspector-rows") as HTMLElement;
   return [...rows.children].map((row) => (row.tagName === "HR" ? "—" : (row.textContent ?? "")));
 }
 
-/** The lines of the diff the open pane shows: each line's number, marker and text, by `|`. */
 function diffLines(): string[] {
   const lines = shownPane().querySelectorAll(".diff .ln, .diff .hunk");
   return [...lines].map((line) =>
@@ -150,18 +134,15 @@ function diffLines(): string[] {
   );
 }
 
-/** The open pane's scrolling body. */
 function paneBody(): HTMLElement {
   return shownPane().querySelector(".inspector-body") as HTMLElement;
 }
 
-/** Activate the conversation and open the pane on its latest entry, a call. */
 function openOnLatest(): void {
   press("Enter");
   press("Enter");
 }
 
-/** Let the clipboard's promise settle. */
 async function settleClipboard(): Promise<void> {
   await act(async () => {});
 }

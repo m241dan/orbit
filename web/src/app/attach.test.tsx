@@ -1,5 +1,3 @@
-/** Attaching files in the app's composer: picking, dropping, removing, sending and clearing them. */
-
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -10,13 +8,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of none for a `null` session. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** The app over fake sockets, its commands sent as c1, c2 and on, viewing s1 on w1. */
 function viewing(): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -63,12 +59,10 @@ function viewing(): Socket {
   return socket;
 }
 
-/** The prompt's box. */
 function box(): HTMLTextAreaElement {
   return screen.getByRole("textbox", { name: /^Prompt/ }) as HTMLTextAreaElement;
 }
 
-/** Type `text` into the prompt, jumping to it first with `i`. */
 function type(text: string): void {
   fireEvent.keyDown(document.body, { key: "i" });
   act(() => {
@@ -76,17 +70,14 @@ function type(text: string): void {
   });
 }
 
-/** The attach button. */
 function attachButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Attach files" }) as HTMLButtonElement;
 }
 
-/** The files named as `files`' keys, holding their values. */
 function makeFiles(files: Record<string, string>): File[] {
   return Object.entries(files).map(([name, text]) => new File([text], name));
 }
 
-/** Pick `files` with the attach button's chooser. */
 async function pick(files: Record<string, string>): Promise<void> {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
   await act(async () => {
@@ -94,7 +85,6 @@ async function pick(files: Record<string, string>): Promise<void> {
   });
 }
 
-/** The chips of the files attached, as they read. */
 function listChips(): string[] {
   const list = screen.queryByRole("list", { name: "Attached files" });
   return list === null
@@ -104,12 +94,10 @@ function listChips(): string[] {
         .map((each) => each.textContent);
 }
 
-/** The note by the prompt, if it says one. */
 function note(): string | null {
   return screen.queryByRole("alert")?.textContent ?? null;
 }
 
-/** The id of the command sent last. */
 function lastId(socket: Socket): string {
   return socket().commands().at(-1)?.command_id ?? "";
 }

@@ -1,5 +1,3 @@
-/** The agents pane in the app: its rows, reaching it by key, cancelling an agent and its refusal. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { pickRoleHue } from "../view/roles";
@@ -10,7 +8,6 @@ type Socket = () => FakeSocket;
 
 let seq = 1000;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of the control plane for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
@@ -27,10 +24,6 @@ const TWO_AGENTS = [
   },
 ];
 
-/**
- * The app over fake sockets, its commands sent as c1, c2 and on, viewing s1 on w1, whose Snapshot
- * says `agents` run.
- */
 function viewing(agents: readonly object[] = TWO_AGENTS): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -70,7 +63,6 @@ function viewing(agents: readonly object[] = TWO_AGENTS): Socket {
   return socket;
 }
 
-/** Press each of `keys` on what has focus. */
 function press(...keys: string[]): void {
   for (const key of keys) {
     act(() => {
@@ -79,24 +71,20 @@ function press(...keys: string[]): void {
   }
 }
 
-/** Press ctrl+b, which hides the sidebar or shows it again. */
 function hideOrShowSidebar(): void {
   act(() => {
     fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true });
   });
 }
 
-/** The agents pane. */
 function pane(): HTMLElement {
   return screen.getByRole("region", { name: "Agents" });
 }
 
-/** The verification steps' panel. */
 function findSteps(): HTMLElement {
   return screen.getByRole("region", { name: "Verification steps" });
 }
 
-/** The lines of the agents pane's rows: each agent's id, what it's doing and its cost, if any. */
 function lines(): string[] {
   return within(pane())
     .getAllByRole("listitem")
@@ -108,12 +96,10 @@ function lines(): string[] {
     });
 }
 
-/** A row's `parts` as a line: its id, then what it's doing and its cost, if any, after dots. */
 function describeParts([id, ...rest]: string[]): string {
   return `${id} ${rest.filter(Boolean).join(" · ")}`;
 }
 
-/** The commands sent on `socket` but those getting onto the session: Hello, Watch and Attach. */
 function sent(socket: Socket): object[] {
   return socket()
     .commands()

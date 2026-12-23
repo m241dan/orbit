@@ -1,5 +1,3 @@
-/** Consultations and agents' calls held for approval in the app: asked about, decided and closed. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type MeasureInView, measureInBrowser } from "../link/inView";
 import type { CommandEnvelope } from "../protocol";
@@ -13,16 +11,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/**
- * The app over fake sockets, viewing s1 on w1, its Snapshot with `extra`, measuring a card's share
- * in view through `inView`, the browser's by default.
- */
 function viewing(extra: object = {}, inView: MeasureInView = measureInBrowser): Socket {
   const fakes = fakeDeps();
   let made = 0;
@@ -60,7 +53,6 @@ const CONSULTATION = {
   asked: 6,
 };
 
-/** The agent's call `call` to `create_issue`, held. */
 function holdCall(call: number) {
   return {
     type: "tool_call_held",
@@ -73,17 +65,14 @@ function holdCall(call: number) {
   };
 }
 
-/** Press `key` on the page. */
 function press(key: string): void {
   fireEvent.keyDown(document.body, { key });
 }
 
-/** The modal titled `title`, if it shows. */
 function findModal(title: string): HTMLElement | null {
   return screen.queryByRole("alertdialog", { name: title });
 }
 
-/** The decisions the app sent on `socket`. */
 function listDecisions(socket: Socket): CommandEnvelope["payload"][] {
   return socket()
     .commands()
@@ -370,7 +359,6 @@ test.each([
   },
 );
 
-/** A measure hearing every card `ratio` in view as it arrives. */
 function seeInViewAt(ratio: number): MeasureInView {
   return (_element, heard) => {
     heard(ratio);
@@ -378,12 +366,10 @@ function seeInViewAt(ratio: number): MeasureInView {
   };
 }
 
-/** The card titled `title` at the end of the timeline, if it shows. */
 function findCard(title: string): HTMLElement | null {
   return screen.queryByRole("region", { name: title });
 }
 
-/** The card titled `title`, which shows. */
 function getCard(title: string): HTMLElement {
   return screen.getByRole("region", { name: title });
 }

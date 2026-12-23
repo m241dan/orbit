@@ -1,13 +1,10 @@
-/** The production build: Three.js in a chunk of its own, which the first page load doesn't fetch. */
-
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-/** Where the journeys' build is, as `playwright.config.ts` builds it. */
+/** Where `playwright.config.ts` builds the journeys' app. */
 const OUT = resolve(import.meta.dirname, "../.e2e-dist");
 
-/** A chunk of Vite's manifest: its file, the chunks it imports, and those it imports later. */
 interface Chunk {
   readonly file: string;
   readonly isEntry?: boolean;
@@ -20,21 +17,18 @@ const MANIFEST = JSON.parse(readFileSync(resolve(OUT, ".vite/manifest.json"), "u
   Chunk
 >;
 
-/** The keys of `keys`' chunks and of every chunk they import, statically. */
 function listStatic(keys: readonly string[]): Set<string> {
   const imported = keys.flatMap((key) => MANIFEST[key]?.imports ?? []);
   const fresh = imported.filter((key) => !keys.includes(key));
   return fresh.length === 0 ? new Set(keys) : listStatic([...new Set([...keys, ...fresh])]);
 }
 
-/** The text of the files of `keys`' chunks and of every chunk they import, statically. */
 function readStatic(keys: readonly string[]): string {
   return [...listStatic(keys)]
     .map((key) => readFileSync(resolve(OUT, (MANIFEST[key] as Chunk).file), "utf8"))
     .join("");
 }
 
-/** Text Three.js's chunk has, naming its WebGL renderer, and the chunks the page loads first don't. */
 const THREE_MARK = "WebGLRenderer";
 
 test("the entry chunk and what it imports leave out Three.js, which a lazy chunk holds", () => {

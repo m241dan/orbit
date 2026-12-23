@@ -1,10 +1,7 @@
-/** The breakdown of usage by role's controller, apart from the app. */
-
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { OPEN_SPENDING_KEY, SpendingControl } from "./spending-keys";
 
-/** A controller recording what it dispatches and what it asks its scroller to scroll by. */
 function control(): { spending: SpendingControl; events: AppEvent[]; scrolled: number[] } {
   const events: AppEvent[] = [];
   const spending = new SpendingControl({ dispatch: (event) => events.push(event) });
@@ -13,7 +10,6 @@ function control(): { spending: SpendingControl; events: AppEvent[]; scrolled: n
   return { spending, events, scrolled };
 }
 
-/** The app on w1 viewing s1, showing the tab keyed `key`. */
 function showing(key: string | null): AppState {
   const workspaces = [{ id: "w1", label: "mine", sessions: [], agents: WORKSPACE_ROLES }];
   const envelope = {

@@ -1,5 +1,3 @@
-/** Running, stopping and resetting, apart from the app. */
-
 import type { MergeHold } from "../protocol";
 import {
   type AppEvent,
@@ -17,10 +15,8 @@ import { confirmRelease, confirmReset } from "../view/confirm";
 import type { Command, Sending } from "./desk";
 import { ACTION_KEYS, findActionKey, RunControl } from "./run-keys";
 
-/** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
 
-/** A controller recording what it dispatches and what it sends. */
 function control(): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
@@ -31,19 +27,16 @@ function control(): { run: RunControl; events: AppEvent[]; sent: Sent[] } {
 
 const HOLDS: readonly MergeHold[] = [{ set: "stress", commit: "abc", reason: "Stress failed" }];
 
-/** The app viewing s1 on w1, whose roles are the planner, the architect and the coder. */
 const VIEWING: AppState = {
   ...INITIAL_STATE,
   workspaces: [toWorkspace({ id: "w1", label: "w1", agents: [...WORKSPACE_ROLES], sessions: [] })],
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
-/** `VIEWING` with the tab keyed `key` shown. */
 function showing(key: string): AppState {
   return { ...VIEWING, tabs: { ...NO_TAB_VIEW, active: key } };
 }
 
-/** The commands pressing `key` among `run`'s keys in `state` sends, the controller's events kept. */
 function press(run: RunControl, state: AppState, key: string): void {
   const binding = run.keys(state).find((each) => each.key === key);
   if (binding === undefined) {
@@ -52,7 +45,6 @@ function press(run: RunControl, state: AppState, key: string): void {
   binding.run();
 }
 
-/** The commands among `sent`. */
 function commands(sent: readonly Sent[]): Command[] {
   return sent.map(([command]) => command);
 }

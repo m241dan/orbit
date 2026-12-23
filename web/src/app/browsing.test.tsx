@@ -1,5 +1,3 @@
-/** Moving through the app's conversation by key: marks, collapsing, holding, and paging back. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { AgentEntry } from "../protocol";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -11,7 +9,6 @@ type Socket = () => FakeSocket;
 
 let seq = 1000;
 
-/** Have `socket` receive `payload`, an event of `session` on `workspace`. */
 function receive(
   socket: Socket,
   payload: object,
@@ -22,20 +19,14 @@ function receive(
   act(() => socket().receive({ seq, session, workspace, payload }));
 }
 
-/** `payloads` in envelopes of s1, their seqs counting from `first`. */
 function envelopes(first: number, payloads: readonly object[]): object[] {
   return payloads.map((payload, index) => ({ seq: first + index, session: "s1", payload }));
 }
 
-/**
- * The app over fake sockets, welcomed, served w1 with its roles, and shown the Snapshot of s1
- * whose transcript holds `payloads`, from seq 101.
- */
 function viewing(...payloads: object[]): Socket {
   return viewingWith(WORKSPACE_ROLES, envelopes(101, payloads));
 }
 
-/** The Snapshot of s1 whose transcript holds `transcript`. */
 function buildSnapshot(transcript: readonly object[]): object {
   return {
     type: "snapshot",
@@ -48,15 +39,10 @@ function buildSnapshot(transcript: readonly object[]): object {
   };
 }
 
-/**
- * The app over fake sockets, welcomed, served w1 with the roles `agents`, and shown the Snapshot
- * of s1 whose transcript holds `transcript`.
- */
 function viewingWith(agents: readonly AgentEntry[], transcript: readonly object[]): Socket {
   return openViewing(agents, transcript).socket;
 }
 
-/** `viewingWith`'s app, its sockets and the clock they reconnect by. */
 function openViewing(
   agents: readonly AgentEntry[],
   transcript: readonly object[],
@@ -108,33 +94,26 @@ const said = (text: string, turn: string | null = null) => ({
 const started = { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "t1" };
 const finished = { type: "turn_finished", agent_id: "agent-3", turn_id: "u1", reason: "completed" };
 
-/** Press the key `key`, with `init`'s modifiers. */
 function press(key: string, init: KeyboardEventInit = {}): void {
   act(() => {
     fireEvent.keyDown(document, { key, ...init });
   });
 }
 
-/** The conversation window. */
 function conversation(): HTMLElement {
   return screen.getByRole("region", { name: /^Conversation/ });
 }
 
-/** The entries shown. */
 function items(): HTMLElement[] {
   return within(within(conversation()).getByRole("list")).queryAllByRole("listitem");
 }
 
-/** The text of the entry marked, if any. */
 function findMarked(): string | null {
   const item = items().find((each) => each.getAttribute("aria-current") === "true");
   return item?.textContent ?? null;
 }
 
-/**
- * The History commands of the unfiltered paging sent on `socket`, with their command ids, leaving
- * out those asking for a role's events, as each Snapshot does for an empty role's tab.
- */
+/** Leaves out the role pages each Snapshot asks for an empty role's tab. */
 function histories(socket: Socket): object[] {
   return socket()
     .commands()
@@ -142,7 +121,6 @@ function histories(socket: Socket): object[] {
     .map((envelope) => ({ id: envelope.command_id, ...envelope.payload }));
 }
 
-/** The note at the top of the conversation, if any. */
 function note(): string | null {
   return within(conversation()).queryByRole("status")?.textContent ?? null;
 }
@@ -210,7 +188,6 @@ test("enter on a tool call does nothing until the detail pane lands", () => {
   expect(within(call()).queryByRole("button")).toBeNull();
 });
 
-/** Give the conversation's list the scroll sizes of a list `scrollHeight` tall. */
 function sized(scrollHeight: number): HTMLElement {
   const list = within(conversation()).getByRole("list");
   Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
@@ -486,7 +463,6 @@ test("a new snapshot lets go of the marks", () => {
 
 const asked = (text: string) => ({ type: "message_sent", agent: "planner", text });
 
-/** The History commands sent on `socket`, without their command ids. */
 function listAsked(socket: Socket): object[] {
   return socket()
     .commands()
@@ -494,12 +470,10 @@ function listAsked(socket: Socket): object[] {
     .filter((payload) => payload.type === "history");
 }
 
-/** The History commands sent on `socket` asking for `role`'s events, or unfiltered for `null`. */
 function filterAsked(socket: Socket, role: string | null): object[] {
   return listAsked(socket).filter((payload) => ("role" in payload ? payload.role : null) === role);
 }
 
-/** The command id of the first History sent on `socket` asking for `role`'s events. */
 function findHistoryId(socket: Socket, role: string): string {
   const asked = socket()
     .commands()
@@ -510,18 +484,15 @@ function findHistoryId(socket: Socket, role: string): string {
   return asked.command_id;
 }
 
-/** Show the tab named `name`, and enter the conversation there. */
 function enterTab(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
   press("Enter");
 }
 
-/** The texts of the entries shown. */
 function texts(): (string | null)[] {
   return items().map((item) => item.textContent);
 }
 
-/** Have `socket` receive the planner's page of `payloads`, from seq `first`, with `fields`. */
 function receivePlannerPage(
   socket: Socket,
   first: number,
@@ -688,7 +659,6 @@ test("a new snapshot starts the planner's paging afresh, dropping its page's ent
   expect(filterAsked(socket, "planner")).toHaveLength(2);
 });
 
-/** Have `socket` receive the refusal of the command `id`, saying "database locked". */
 function refuseHistory(socket: Socket, id: string): void {
   const message = "database locked";
   receive(
@@ -699,7 +669,6 @@ function refuseHistory(socket: Socket, id: string): void {
   );
 }
 
-/** The command id of the latest History sent on `socket`. */
 function findLatestHistoryId(socket: Socket): string {
   const latest = histories(socket).at(-1) as { id: string } | undefined;
   if (latest === undefined) {
@@ -747,7 +716,6 @@ test("a refused planner page shows under its tab though an unfiltered page was a
   expect(note()).toBe("database locked");
 });
 
-/** A workspace's roles: the planner and the experimenter conversational, then the coder. */
 const FILLED_ROLES: readonly AgentEntry[] = [
   role("planner", true, "planner"),
   role("experimenter", true),
@@ -756,7 +724,6 @@ const FILLED_ROLES: readonly AgentEntry[] = [
 
 const CODING = [started, said("coding"), finished];
 
-/** A role's page of s1 asked for after a Snapshot. */
 function buildFill(role: string): object {
   return { type: "history", session: "s1", before_seq: 700, limit: 200, role };
 }

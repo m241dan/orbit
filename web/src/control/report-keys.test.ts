@@ -1,5 +1,3 @@
-/** The reports' controller, apart from the app: what each key does where it can't do anything. */
-
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { listReports, openReports, REPORTS_CLOSED, showReport } from "../state/reports";
@@ -12,7 +10,6 @@ import {
   ReportsControl,
 } from "./report-keys";
 
-/** A controller recording what it dispatches and sends, copying to a clipboard that never settles. */
 function control(): { reports: ReportsControl; events: AppEvent[]; sent: Command[] } {
   const events: AppEvent[] = [];
   const sent: Command[] = [];

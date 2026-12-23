@@ -1,24 +1,18 @@
-/** Firing triggers by key and from the top bar's Triggers menu, the browser left from acting on the keys itself. */
-
 import { expect, type Page, test } from "@playwright/test";
 import type { TriggerEntry } from "../src/protocol";
 import { servedWith, viewServed } from "./support/journey";
 
 declare global {
   interface Window {
-    /** Set once the session is viewed, so a reload or a new page would drop it. */
     viewedBefore?: boolean;
-    /** Whether the app took each held key the page saw pressed, by its name. */
     heldKeys: string[];
   }
 }
 
-/** A trigger the user fires by hand, `name`, labelled `label`. */
 function manual(name: string, label: string): TriggerEntry {
   return { name, label, manual: true, roles: [], tab: null };
 }
 
-/** The four built-in triggers fired by hand, then a project's `Browser tests`. */
 const TRIGGERS: TriggerEntry[] = [
   manual("super-review", "Super review"),
   manual("knowledge-review", "Knowledge review"),
@@ -27,9 +21,6 @@ const TRIGGERS: TriggerEntry[] = [
   manual("browser-tests", "Browser tests"),
 ];
 
-/**
- * Have the page note, from now on, each letter held with `ctrl` and whether the app took it.
- */
 async function noteHeldKeys(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.viewedBefore = true;
@@ -42,7 +33,6 @@ async function noteHeldKeys(page: Page): Promise<void> {
   });
 }
 
-/** What has focus on the page, and what's selected on it. */
 async function focusAndSelection(page: Page): Promise<[string, string]> {
   return page.evaluate(() => [
     document.activeElement?.outerHTML ?? "",

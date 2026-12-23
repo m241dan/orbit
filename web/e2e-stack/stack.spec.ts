@@ -1,5 +1,3 @@
-/** The app through the real stack: a session started, a prompt answered, and a reload. */
-
 import { expect, type Page, test } from "@playwright/test";
 import { conversationOf } from "../e2e/support/journey";
 import { outputOf, PLANNER_REPLY, PROJECT, runningStack } from "./support/stack";
@@ -14,7 +12,6 @@ test.afterEach(async ({}, testInfo) => {
   }
 });
 
-/** Pick the throwaway repository's workspace from the workspace picker. */
 async function pickWorkspace(page: Page): Promise<void> {
   await page
     .getByRole("dialog", { name: "Workspaces" })
@@ -22,7 +19,6 @@ async function pickWorkspace(page: Page): Promise<void> {
     .click();
 }
 
-/** The conversation of the session `e2e` holds the prompt `hi` and the planner's reply. */
 async function expectConversation(page: Page): Promise<void> {
   await expect(conversationOf(page, "e2e").locator(".user-msg")).toHaveText("hi");
   await expect(conversationOf(page, "e2e").getByText(PLANNER_REPLY)).toBeVisible();

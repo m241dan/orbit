@@ -1,9 +1,6 @@
-/** Renaming and deleting saved sessions in the session picker. */
-
 import { expect, test } from "@playwright/test";
 import { servedWith, viewServed } from "./support/journey";
 
-/** `servedWith()`, with two saved sessions besides `auth rework` in `orbit`. */
 function servedWithSaved() {
   const served = servedWith();
   const [orbit, ...others] = served.workspaces;

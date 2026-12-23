@@ -1,15 +1,11 @@
-/** Firing triggers by hand, apart from the app. */
-
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { SHIPPED_TRIGGERS } from "../testing/tabs";
 import type { Command, Sending } from "./desk";
 import { TriggerControl } from "./trigger-keys";
 
-/** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
 
-/** A controller recording what it dispatches and what it sends. */
 function control(): { triggers: TriggerControl; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
@@ -18,7 +14,6 @@ function control(): { triggers: TriggerControl; events: AppEvent[]; sent: Sent[]
   return { triggers, events, sent };
 }
 
-/** The app viewing s1 on w1, the Catalog listing the shipped triggers. */
 const VIEWING: AppState = {
   ...INITIAL_STATE,
   triggers: SHIPPED_TRIGGERS,

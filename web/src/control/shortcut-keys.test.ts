@@ -1,9 +1,6 @@
-/** The shortcut sheet's controller, apart from the app. */
-
 import type { AppEvent } from "../state/app";
 import { ShortcutsControl } from "./shortcut-keys";
 
-/** A controller recording what it dispatches. */
 function control(): { shortcuts: ShortcutsControl; events: AppEvent[] } {
   const events: AppEvent[] = [];
   const shortcuts = new ShortcutsControl({ dispatch: (event) => events.push(event) });

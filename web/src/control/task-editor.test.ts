@@ -1,14 +1,10 @@
-/** The task editor's controller, apart from the app. */
-
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { openTaskEditor } from "../state/taskEditor";
 import type { Command, Sending } from "./desk";
 import { TaskEditing } from "./task-editor";
 
-/** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
 
-/** A controller recording what it dispatches and what it sends. */
 function control(): { editing: TaskEditing; events: AppEvent[]; sent: Sent[] } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
@@ -20,7 +16,6 @@ function control(): { editing: TaskEditing; events: AppEvent[]; sent: Sent[] } {
   };
 }
 
-/** The app with a new task's editor open, its title holding `title`. */
 function editing(title: string): AppState {
   return { ...INITIAL_STATE, editor: { ...openTaskEditor(4, null, null, null), title } };
 }

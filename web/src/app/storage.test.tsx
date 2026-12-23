@@ -1,5 +1,3 @@
-/** A session halted because storage failed, in the app: its modal and banner, retried and lifted. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -11,13 +9,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** The app over fake sockets, viewing s1 on w1, its Snapshot with `extra`. */
 function viewing(extra: object = {}): Socket {
   const fakes = fakeDeps();
   let made = 0;
@@ -56,27 +52,22 @@ const STILL_FULL =
 
 const EVENT_LOG_STATUS = "Session stopped: event log failed; see the transcript";
 
-/** Have `socket` receive the error halting s1 for `explanation`, coded `code`. */
 function halt(socket: Socket, explanation = EVENT_LOG, code = "storage_failed"): void {
   receive(socket, { type: "error_occurred", code, message: explanation });
 }
 
-/** Press `key` on the page. */
 function press(key: string): void {
   fireEvent.keyDown(document.body, { key });
 }
 
-/** The halt's modal, if it shows. */
 function findModal(): HTMLElement | null {
   return screen.queryByRole("alertdialog", { name: HALT_TITLE });
 }
 
-/** The words of the red banner over the composer saying the session halted, if it shows. */
 function findStatus(): HTMLElement | null {
   return document.querySelector(".banner.halt .banner-text");
 }
 
-/** The ids of the `ResumeStorage`s the app sent on `socket`, in order. */
 function listRetries(socket: Socket): string[] {
   return socket()
     .commands()

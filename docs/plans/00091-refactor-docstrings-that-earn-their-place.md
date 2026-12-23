@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Docstrings that earn their place requirements
-status: in-progress
+status: done
 date: 2026-12-23
 ---
 

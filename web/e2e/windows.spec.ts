@@ -1,9 +1,6 @@
-/** The app's window keys, and the browser's own keys it leaves alone. */
-
 import { expect, type Page, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-/** A key the page saw pressed, and whether the app took it from the browser. */
 interface Pressed {
   readonly key: string;
   readonly ctrl: boolean;
@@ -12,7 +9,6 @@ interface Pressed {
 
 declare global {
   interface Window {
-    /** Each key the page saw pressed since the journey started watching. */
     pressed: Pressed[];
   }
 }
@@ -80,7 +76,6 @@ test("from the prompt l selects the verification steps, j the agents pane, k goe
   await expect(steps).not.toHaveClass(/selected/);
 });
 
-/** The colour the page's `--accent` resolves to. */
 async function readAccent(page: Page): Promise<string> {
   return page.evaluate(() => {
     const probe = document.createElement("span");

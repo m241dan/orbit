@@ -1,23 +1,10 @@
-/**
- * Making a session viewed read-only the active one, offered again once the active session is
- * idle, and taking over a freed repository.
- */
-
 import { expect, test } from "@playwright/test";
 import { servedWith, viewServed } from "./support/journey";
 
-/**
- * `servedWith()`, `orbit` owned by another orbit, its active session `auth rework` viewed by
- * another frontend too, beside the saved session `spike`.
- */
 function servedReadOnly() {
   return servedWithActive("idle", true);
 }
 
-/**
- * `servedWith()`, its active session `auth rework` standing at `state` and viewed by another
- * frontend too, beside the saved session `spike`, `orbit` owned by another orbit if `owned`.
- */
 function servedWithActive(state: "idle" | "running", owned: boolean) {
   const served = servedWith();
   const [orbit, ...others] = served.workspaces;

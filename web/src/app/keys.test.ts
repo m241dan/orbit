@@ -1,5 +1,3 @@
-/** Keys pressed on the page running the bindings they name. */
-
 import { pressKey } from "./keys";
 
 function key(init: KeyboardEventInit): KeyboardEvent {

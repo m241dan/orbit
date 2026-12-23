@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * Orbital's layout search on each task event, as `OrbitalDrawing` does it: `layOrbitalArea` over
- * the spokes of sessions of 15, 60 and 150 unlanded tasks, half running and half queued, each
- * keeping a spoke of its own, in an area of 1200×800 with the legend's box beside it. The spokes
- * come from Orbital's drawing of the session, as `drawFlow` builds it.
- */
 
 import type { TaskState } from "../src/protocol";
 import { NO_FLOW } from "../src/state/flow";
@@ -16,13 +10,11 @@ const SIZE = { width: 1200, height: 800 };
 const LEGEND = findLegendBox(SIZE.height);
 const COUNTS: readonly number[] = [15, 60, 150];
 
-/** The `index`th unlanded task: running on even indices, queued on odd ones. */
 function makeTask(index: number): TaskState {
   const status = index % 2 === 0 ? "running" : "pending";
   return { id: `t${index}`, status, task: { prompt: `Change ${index}` } };
 }
 
-/** The spokes Orbital draws of a session of `count` unlanded tasks. */
 function listSpokes(count: number): readonly LabelledSpoke[] {
   const tasks = Array.from({ length: count }, (_, index) => makeTask(index));
   const source = {

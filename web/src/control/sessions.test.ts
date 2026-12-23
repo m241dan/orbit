@@ -1,5 +1,3 @@
-/** Picking sessions, starting new ones, and binding the session picker's keys. */
-
 import { NotConnected } from "../link/session";
 import type { CommandEnvelope, SessionSummary } from "../protocol";
 import {
@@ -35,10 +33,6 @@ function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
   };
 }
 
-/**
- * The app, elsewhere, with w1's session picker open at startup, highlighting row `highlighted`,
- * showing `box` over its list; w1 holds `sessions`.
- */
 function picking(
   highlighted = 0,
   box: SessionsBox = SESSIONS_LIST,
@@ -59,7 +53,6 @@ function picking(
   };
 }
 
-/** What the session picker of `state` shows, open as it is. */
 function readShown(state: AppState): SessionsShown {
   const shown = findShownSessions(state);
   if (shown === null) {
@@ -68,10 +61,7 @@ function readShown(state: AppState): SessionsShown {
   return shown;
 }
 
-/**
- * A session picker over a desk over a fake link, recording what's sent and dispatched; the link
- * is down once `sent` holds `downAfter` envelopes.
- */
+/** The link is down once `sent` holds `downAfter` envelopes. */
 function pickerOver(downAfter = Number.POSITIVE_INFINITY) {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
@@ -90,7 +80,6 @@ function pickerOver(downAfter = Number.POSITIVE_INFINITY) {
   return { sessions, sent, events };
 }
 
-/** Run the binding of `key` among `bindings`. */
 function press(bindings: readonly Binding[], key: string): void {
   const binding = bindings.find((each) => each.key === key);
   if (binding === undefined) {
@@ -430,7 +419,6 @@ test("a click on a row's buttons highlights it and renames or deletes its sessio
   ]);
 });
 
-/** The app on w1, viewing `viewed`, its session picker closed; w1 holds `sessions`. */
 function makeViewingState(
   viewed: string | null = "s1",
   sessions: readonly SessionSummary[] = [MAIN, OLD, LOCKED],
@@ -442,7 +430,6 @@ function makeViewingState(
   };
 }
 
-/** `state` with w1's session picker open, as `ctrl+p` opens it while a session is viewed. */
 function showOpenedOn(state: AppState): SessionsShown {
   return readShown({
     ...state,

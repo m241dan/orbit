@@ -1,5 +1,3 @@
-/** Starting a link, greeted with the app's Hello. */
-
 import { PROTOCOL_VERSION } from "../protocol";
 import { fakeDeps } from "../testing/fakes";
 import { helloFor, startLink } from "./connect";

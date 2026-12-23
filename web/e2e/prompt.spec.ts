@@ -1,8 +1,3 @@
-/**
- * The prompt: typing and sending to the planner, busy from the moment it sends, cleared once
- * accepted, kept when refused; and a file attached with the chooser sent with it.
- */
-
 import { expect, type Locator, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
@@ -103,7 +98,6 @@ test("the send button's arrow is centred in its circle", async ({ page }) => {
   );
 });
 
-/** The box's height, scroll height, client height and computed line height, in pixels. */
 async function measure(box: Locator): Promise<{
   height: number;
   scroll: number;

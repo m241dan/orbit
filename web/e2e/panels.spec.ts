@@ -1,19 +1,11 @@
-/**
- * The sidebar following a task's verification, a set's failed run, a merge hold in the task
- * list's title, the review line under the agents, the Work, Reviews and Checks tabs, Reviews'
- * groups folding their rows, and a reviewed task's lens strip on Work.
- */
-
 import { expect, type Page, test } from "@playwright/test";
 import type { StepState, TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
-/** The sidebar's panel titled `name`. */
 function panel(page: Page, name: string) {
   return page.getByRole("complementary", { name: "Sidebar" }).getByRole("region", { name });
 }
 
-/** The steps `Lint` and `Unit tests`, each of the `statuses` given. */
 function steps(...statuses: NonNullable<StepState["status"]>[]): StepState[] {
   return statuses.map((status, index) => ({ name: ["Lint", "Unit tests"][index] ?? "", status }));
 }
@@ -275,7 +267,6 @@ test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps
   ).toHaveText(["5 Fix the parser", "3 Add login"]);
 });
 
-/** Lens task `id` of a review of `reviewed`, as `role`, at `status`. */
 function lensOf(
   reviewed: string,
   id: string,
@@ -291,7 +282,6 @@ function lensOf(
   };
 }
 
-/** The six lenses that reviewed #7, all done, the security one having filed F1 as #14. */
 const REVIEW_OF_7: TaskState[] = ["fit", "bugs", "tests", "logic", "security", "performance"].map(
   (lens, index) => ({
     ...lensOf("7", `r${index + 1}`, `${lens}-reviewer`, "completed"),
@@ -312,7 +302,6 @@ const REVIEW_OF_7: TaskState[] = ["fit", "bugs", "tests", "logic", "security", "
   }),
 );
 
-/** The session's tasks: #6 and #7 landed, #7's review done, #6's two lenses still running. */
 const REVIEWED_TASKS: TaskState[] = [
   { id: "6", status: "completed", commit: "5d0c3b19aa", task: { prompt: "Add a limit" } },
   { id: "7", status: "completed", commit: "8e41c2a9d0", task: { prompt: "Add a bucket" } },

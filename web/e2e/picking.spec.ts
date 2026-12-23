@@ -1,5 +1,3 @@
-/** Connecting, then picking a workspace and a session, by keys and by mouse. */
-
 import { expect, test } from "@playwright/test";
 import { openApp, rowsOf, servedWith } from "./support/journey";
 

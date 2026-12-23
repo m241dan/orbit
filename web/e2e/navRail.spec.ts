@@ -1,9 +1,6 @@
-/** The nav collapsed to its rail of icons by alt+b: its width at 1440×900, kept across a reload, and nothing below 760px. */
-
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-/** The box `locator` takes on the page, failing if it takes none. */
 async function boxOf(locator: Locator): Promise<{ x: number; width: number }> {
   const box = await locator.boundingBox();
   if (box === null) {
@@ -12,7 +9,6 @@ async function boxOf(locator: Locator): Promise<{ x: number; width: number }> {
   return box;
 }
 
-/** The nav and the centre of `page`. */
 function columnsOf(page: Page): { nav: Locator; main: Locator } {
   return {
     nav: page.getByRole("navigation", { name: "Workspaces and sessions" }),

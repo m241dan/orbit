@@ -1,5 +1,3 @@
-/** Accepting, removing, adding and editing tasks in the app: the task list's keys and menus, and the editor. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CommandEnvelope, TaskState } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -12,13 +10,11 @@ type Socket = () => FakeSocket;
 
 let seq = 1000;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of the control plane for `null`. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** Task `id` of `prompt` standing at `status`, as `extra` says beyond. */
 function task(
   id: string,
   prompt: string,
@@ -51,7 +47,6 @@ const AGENTS = [
   },
 ];
 
-/** The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`. */
 function viewing(tasks: readonly TaskState[] = TASKS): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -99,41 +94,34 @@ function viewing(tasks: readonly TaskState[] = TASKS): Socket {
   return socket;
 }
 
-/** Press the key `key` on `target`, with `ctrl` held if asked. */
 function press(key: string, ctrl = false, target: Element | Document = document): void {
   act(() => {
     fireEvent.keyDown(target, { key, ctrlKey: ctrl, code: `Key${key.toUpperCase()}` });
   });
 }
 
-/** The task list. */
 function taskList(): HTMLElement {
   return screen.getByRole("region", { name: /^Task list/ });
 }
 
-/** The row of the task `id`. */
 function row(id: string): HTMLElement {
   return taskList().querySelector(`[data-task="${id}"]`) as HTMLElement;
 }
 
-/** The `New task` row's button. */
 function newTaskRow(): HTMLElement {
   return within(taskList()).getByRole("button", { name: "New task" });
 }
 
-/** The commands of the type `type` the app sent on `socket`. */
 function listSent(socket: Socket, type: string): CommandEnvelope[] {
   return socket()
     .commands()
     .filter((envelope) => envelope.payload.type === type);
 }
 
-/** The task editor, if it's open. */
 function editor(): HTMLElement | null {
   return screen.queryByRole("dialog", { name: /^(New task|Edit task \d+)$/ });
 }
 
-/** The radio button checked in the editor's segmented picker titled `legend`. */
 function checked(legend: string): string | undefined {
   const group = within(editor() as HTMLElement).getByRole("radiogroup", { name: legend });
   const radio = within(group)
@@ -142,12 +130,10 @@ function checked(legend: string): string | undefined {
   return radio?.closest("label")?.textContent ?? undefined;
 }
 
-/** The editor's model select. */
 function findModelSelect(): HTMLSelectElement {
   return field("Model") as unknown as HTMLSelectElement;
 }
 
-/** The option the editor's model select lists as picked, and what the select shows of it. */
 function readPickedModel(): string[] {
   const shown = findModelSelect().parentElement as HTMLElement;
   return ["option:checked", ".model-face"].map(
@@ -155,20 +141,15 @@ function readPickedModel(): string[] {
   );
 }
 
-/** Pick the model `model` in the editor's model select, the default for an empty one. */
 function pickModel(model: string): void {
   fireEvent.change(findModelSelect(), { target: { value: model } });
 }
 
-/** The editor's text field labelled `label`. */
 function field(label: string): HTMLInputElement {
   return within(editor() as HTMLElement).getByLabelText(label) as HTMLInputElement;
 }
 
-/**
- * Highlight the row of the task `id`, selecting and activating the list: a click on it, after
- * `esc` leaves the list if it's active, as a click on the active list edits the row.
- */
+/** `esc` first leaves an active list, as a click on the active list edits the row. */
 function highlight(id: string): void {
   if (taskList().classList.contains("active")) {
     press("Escape");
@@ -178,7 +159,6 @@ function highlight(id: string): void {
   });
 }
 
-/** The conversation's error entries' texts. */
 function listErrorEntries(): string[] {
   return [...document.querySelectorAll(".notice.error")].map((entry) => entry.textContent ?? "");
 }
@@ -605,7 +585,6 @@ test("a task added shows once the control plane sends it", () => {
   expect(row("13").textContent).toContain("13 Audit it");
 });
 
-/** The Tool access picker's radio group in the editor. */
 function findToolAccess(): HTMLElement {
   return within(editor() as HTMLElement).getByRole("radiogroup", { name: "Tool access" });
 }

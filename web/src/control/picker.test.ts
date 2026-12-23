@@ -1,8 +1,3 @@
-/**
- * Picking and removing workspaces, binding the picker's keys, and watching the control-plane
- * stream.
- */
-
 import type { BatchSummary, CommandEnvelope } from "../protocol";
 import {
   type AppEvent,
@@ -42,7 +37,6 @@ const VIEWING: AppState = {
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
-/** A picker over a desk over a fake link, recording what's sent and dispatched. */
 function pickerOver() {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
@@ -56,12 +50,10 @@ function pickerOver() {
   return { picking, sent, events, desk };
 }
 
-/** The open picker of `OPEN` asking whether to stop serving `entry`. */
 function askRemoving(entry: Workspace): AppState {
   return { ...OPEN, picker: { ...PICKER_OPENED, removing: { kind: "asking", workspace: entry } } };
 }
 
-/** Run the binding of `key` among `bindings`. */
 function press(bindings: readonly Binding[], key: string): void {
   const binding = bindings.find((each) => each.key === key);
   if (binding === undefined) {
@@ -87,7 +79,6 @@ test("picking a row past the list does nothing", () => {
   expect(sent).toEqual([]);
 });
 
-/** An open picker listing the workspace `w1`, then a clone of `y`, then its fixed rows. */
 const WITH_CLONE: AppState = {
   ...INITIAL_STATE,
   workspaces: [workspace("w1")],

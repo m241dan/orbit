@@ -1,10 +1,7 @@
-/** The Flow view: switching to it, its tabs and filters, and the selection it shares. */
-
 import { expect, type Page, test } from "@playwright/test";
 import type { ControlPlane } from "./support/controlPlane";
 import { viewSession } from "./support/journey";
 
-/** A locator's box on the page. */
 interface Box {
   readonly x: number;
   readonly y: number;
@@ -18,14 +15,12 @@ const TASKS = [
 ] as const;
 
 /**
- * Click Flow's `Session` window in `page`, so tasks timed on 2026-12-09 draw as they did, not
- * folded into Live's summary of earlier work.
+ * So tasks timed on 2026-12-09 draw as they did, not folded into Live's summary of earlier work.
  */
 async function showSession(page: Page): Promise<void> {
   await page.locator(".flow-windows").getByRole("button", { name: "Session" }).click();
 }
 
-/** Push 30 landed tasks a minute apart to `plane`, merges held by stress and #30 waiting. */
 function pushThirtyLanded(plane: ControlPlane): void {
   plane.push({
     type: "tasks_changed",

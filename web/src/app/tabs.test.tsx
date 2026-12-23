@@ -1,5 +1,3 @@
-/** The app's conversation tabs: the strip, switching between tabs, marks, and hiding thinking. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { fakeDeps } from "../testing/fakes";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
@@ -10,7 +8,6 @@ type Socket = () => ReturnType<typeof fakeDeps>["sockets"]["last"];
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on `workspace`. */
 function receive(
   socket: Socket,
   payload: object,
@@ -21,7 +18,6 @@ function receive(
   act(() => socket().receive({ seq, session, workspace, payload }));
 }
 
-/** The Catalog serving w1, with its session s1 and the workspace's `roles`. */
 function catalog(roles: readonly object[] = WORKSPACE_ROLES): object {
   return {
     type: "catalog",
@@ -39,15 +35,10 @@ function catalog(roles: readonly object[] = WORKSPACE_ROLES): object {
   };
 }
 
-/** The app over fake sockets, welcomed, served w1 and shown the Snapshot of s1 with `payloads`. */
 function viewing(...payloads: object[]): Socket {
   return viewingWith([], ...payloads);
 }
 
-/**
- * The app over fake sockets, welcomed, served w1 and shown, on attaching from no workspace, the
- * Snapshot of s1 with `agents` running and `payloads`.
- */
 function viewingWith(agents: readonly object[], ...payloads: object[]): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -63,12 +54,10 @@ function viewingWith(agents: readonly object[], ...payloads: object[]): Socket {
   return socket;
 }
 
-/** Have `socket` receive a Snapshot of s1 whose transcript holds `payloads`. */
 function snapshot(socket: Socket, ...payloads: object[]): void {
   snapshotWith(socket, [], ...payloads);
 }
 
-/** Have `socket` receive a Snapshot of s1 with `agents` running, whose transcript holds `payloads`. */
 function snapshotWith(socket: Socket, agents: readonly object[], ...payloads: object[]): void {
   const transcript = payloads.map((payload, index) => ({ seq: index + 1, payload }));
   receive(socket, {
@@ -103,58 +92,49 @@ const finished = (id: string, turn = "u1") => ({
 });
 const prompt = { type: "message_sent", agent: "planner", command_id: "c", text: "Plan it" };
 
-/** `tab`'s name, after `live` while it holds the running dot and before `unread` while it's unread. */
 function describeMarks(tab: HTMLElement): string {
   const live = tab.querySelector(".live") === null ? [] : ["live"];
   const unread = tab.querySelector(".unread") === null ? [] : ["unread"];
   return [...live, tab.textContent ?? "", ...unread].join(" ");
 }
 
-/** The conversation's tab strip, apart from the right panel's tabs. */
 function strip(): HTMLElement {
   return screen.getByRole("tablist", { name: "Tabs" });
 }
 
-/** The strip's tabs' names, with their dots, in order. */
 function tabs(): string[] {
   return within(strip()).getAllByRole("tab").map(describeMarks);
 }
 
-/** The name of the tab selected, with its dots. */
 function selected(): string {
   return describeMarks(within(strip()).getByRole("tab", { selected: true }));
 }
 
-/** The conversation window. */
 function conversation(): HTMLElement {
   return screen.getByRole("region", { name: /^Conversation/ });
 }
 
-/** The conversation window's title. */
 function title(): string {
   return within(conversation()).getByRole("heading", { level: 2 }).textContent ?? "";
 }
 
-/** The texts of the entries shown. */
 function shown(): string[] {
   return within(within(conversation()).getByRole("list"))
     .queryAllByRole("listitem")
     .map((item) => item.textContent ?? "");
 }
 
-/** Press the key `key`, with `init`'s modifiers. */
 function press(key: string, init: KeyboardEventInit = {}): void {
   act(() => {
     fireEvent.keyDown(document, { key, ...init });
   });
 }
 
-/** Show the tab named `name`. */
 function showTabNamed(name: string): void {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-/** Whether an entry shown includes `text`; the working row's lines name no agent's words. */
+/** The working row's lines name no agent's words. */
 function showing(text: string): boolean {
   return within(conversation())
     .queryAllByRole("listitem")
@@ -335,7 +315,6 @@ test("a new snapshot clears the unread marks", () => {
   expect(tabs()).toContain("coder");
 });
 
-/** Give `list` the scroll sizes of a list `scrollHeight` tall showing `clientHeight` of it. */
 function sized(list: HTMLElement, clientHeight: number, scrollHeight: number): void {
   Object.defineProperty(list, "clientHeight", { configurable: true, value: clientHeight });
   Object.defineProperty(list, "scrollHeight", { configurable: true, value: scrollHeight });

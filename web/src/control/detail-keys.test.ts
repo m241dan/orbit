@@ -1,11 +1,8 @@
-/** The detail pane's controller, apart from the app. */
-
 import { type AppState, INITIAL_STATE, type WindowName } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { FakeClock } from "../testing/fakes";
 import { CLOSE_DETAIL_KEY, COPY_DETAIL_KEY, DetailPaneControl } from "./detail-keys";
 
-/** A controller over nothing, recording what it asks its scroller to scroll by. */
 function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
   const control = new DetailPaneControl({
     dispatch: () => {},
@@ -17,7 +14,6 @@ function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
   return { control, scrolled };
 }
 
-/** A session's state with the pane open and `selected`, the pane `active` or not. */
 function openPane(selected: WindowName, active: boolean): AppState {
   return {
     ...INITIAL_STATE,
@@ -27,7 +23,6 @@ function openPane(selected: WindowName, active: boolean): AppState {
   };
 }
 
-/** Run the binding of `key` among `control`'s keys in `state`. */
 function press(control: DetailPaneControl, state: AppState, key: string): void {
   const binding = control.keys(state).find((each) => each.key === key);
   if (binding === undefined) {

@@ -1,10 +1,7 @@
-/** The batches: a batch's row in the workspace picker, its view, and the toast as it finishes. */
-
 import { expect, type Page, test } from "@playwright/test";
 import type { BatchSummary, WorkspaceEntry } from "../src/protocol";
 import { conversationOf, openApp, rowsOf, servedWith, viewServed } from "./support/journey";
 
-/** The workspace serving the batch's first repository, with its batch session. */
 const ONE: WorkspaceEntry = {
   id: "w3",
   label: "one",
@@ -15,7 +12,6 @@ const ONE: WorkspaceEntry = {
   ],
 };
 
-/** The running batch `bug-sweep`, running in `one` and queued for `/code/two`. */
 const SWEEP: BatchSummary = {
   name: "bug-sweep",
   state: "running",
@@ -120,7 +116,6 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
   await expect(toast).toBeHidden();
 });
 
-/** The stuck batch `lint`, stuck in `one`, with its batch session there. */
 const LINT: BatchSummary = {
   name: "lint",
   state: "finished",
@@ -137,14 +132,12 @@ const LINT: BatchSummary = {
   ],
 };
 
-/** The page on `auth rework`, served the workspace `one` and the batch `lint`. */
 async function serveViewingLint(page: Page) {
   const served = servedWith();
   const one = { ...ONE, sessions: [{ id: "s9", name: "batch: lint" }] };
   return viewServed(page, { ...served, workspaces: [...served.workspaces, one], batches: [LINT] });
 }
 
-/** Open the batch view of the batch after the workspaces in the workspace picker. */
 async function openBatchView(page: Page) {
   await page.keyboard.press("Alt+w");
   await expect(page.getByRole("dialog", { name: "Workspaces" })).toBeVisible();
@@ -192,7 +185,6 @@ test("a sidebar ctrl+b hid stays hidden after the batch page closes", {
   await expect(sidebar).toBeHidden();
 });
 
-/** A box on the page, as Playwright measures it. */
 interface Box {
   readonly x: number;
   readonly y: number;
@@ -200,7 +192,6 @@ interface Box {
   readonly height: number;
 }
 
-/** The running batch `nightly`, running in `one` and queued for twenty-nine more repositories. */
 const NIGHTLY: BatchSummary = {
   name: "nightly",
   state: "running",

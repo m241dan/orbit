@@ -1,5 +1,3 @@
-/** The explorer's controller: what it sends and tells the app, on the paths the app can't reach. */
-
 import type { CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { EXPLORER_OPENED } from "../state/explorer";
@@ -7,7 +5,6 @@ import { NOWHERE } from "../state/place";
 import { CommandDesk } from "./desk";
 import { ExplorerControl } from "./explorer";
 
-/** An explorer over a desk over a fake link, recording what's sent and dispatched. */
 function makeExplorer() {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];

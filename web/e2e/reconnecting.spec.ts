@@ -1,5 +1,3 @@
-/** Reconnecting when the link drops, and the modal when the token is refused. */
-
 import { expect, test } from "@playwright/test";
 import { CONTROL_PLANE_URL } from "./support/controlPlane";
 import { viewSession } from "./support/journey";

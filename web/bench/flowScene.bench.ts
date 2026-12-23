@@ -1,11 +1,3 @@
-/**
- * Flow's 3D stage on a task event, as `FlowScene` shows Metro's tunnel through it: over the
- * session of 1,800 tasks in `reviewedSession.ts`, Metro capped at its latest lines, showing a
- * tunnel with one line changed, which keeps every other line's objects, against recolouring it,
- * which draws every part afresh, as every show did before the stage kept its parts by key. It runs
- * in jsdom, unlike the other benchmarks, as the stage pins its labels to the page.
- */
-
 import type { TaskState } from "../src/protocol";
 import { FakeFrames, FakeRenderer } from "../src/testing/three";
 import { kit } from "../src/ui/flow/three/kit";
@@ -24,10 +16,8 @@ const CONTEXT: FlowContext = {
 
 const tasks = makeReviewedSession();
 
-/** Where the session's last task, a fix drawn on the tunnel, sits. */
 const LAST = tasks.length - 1;
 
-/** Metro's tunnel of the session with its last task at `status`. */
 function layTunnel(status: NonNullable<TaskState["status"]>): Scene3d {
   const changed = tasks.map((task, at) => (at === LAST ? { ...task, status } : task));
   const metro = buildMetro(selectFlowTasks(changed, "all", CONTEXT), CONTEXT);
@@ -36,7 +26,6 @@ function layTunnel(status: NonNullable<TaskState["status"]>): Scene3d {
 
 const SCENES: readonly Scene3d[] = [layTunnel("running"), layTunnel("verifying")];
 
-/** A stage in a host on the page, under reduced motion, showing the first scene. */
 function openStage() {
   const host = document.body.appendChild(document.createElement("figure"));
   const wiring = {

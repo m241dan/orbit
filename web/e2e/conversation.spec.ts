@@ -1,9 +1,3 @@
-/**
- * The conversation: a reply rendered as markdown, a tool call updated in place in its group,
- * output whose call isn't shown starting collapsed, a refusal nothing awaits, and working rows
- * whose clocks line up.
- */
-
 import { expect, test } from "@playwright/test";
 import { callsOf, conversationOf, entriesOf, viewSession } from "./support/journey";
 

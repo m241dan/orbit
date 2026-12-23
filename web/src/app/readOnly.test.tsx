@@ -1,5 +1,3 @@
-/** The app's read-only views and orbits: making the session viewed active, and taking over. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -10,16 +8,11 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of `session` on w1, or of none for a `null` one. */
 function receive(socket: Socket, payload: object, session: string | null = "old"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/**
- * The Catalog serving w1, its repository read-only if `readOnly`, with the sessions old and
- * new, `active` the open one, in the `state` it says.
- */
 function catalog(active: string, readOnly = false, state = "idle"): object {
   return {
     type: "catalog",
@@ -41,7 +34,6 @@ function catalog(active: string, readOnly = false, state = "idle"): object {
   };
 }
 
-/** A Snapshot of the session old, live if `active`, with `extra` fields. */
 function snapshot(active: boolean, extra: object = {}): object {
   return {
     type: "snapshot",
@@ -56,10 +48,6 @@ function snapshot(active: boolean, extra: object = {}): object {
   };
 }
 
-/**
- * The app over fake sockets, its commands sent as c1, c2 and on, served `served` and shown the
- * Snapshot `shown` of the session old.
- */
 function viewing(served: object = catalog("new"), shown: object = snapshot(false)): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -80,19 +68,16 @@ function viewing(served: object = catalog("new"), shown: object = snapshot(false
   return socket;
 }
 
-/** Press the key `key` on `target`. */
 function press(key: string, target: Element = document.body): void {
   act(() => {
     fireEvent.keyDown(target, { key });
   });
 }
 
-/** The prompt's box. */
 function box(): HTMLTextAreaElement {
   return screen.getByRole("textbox", { name: /^Prompt/ }) as HTMLTextAreaElement;
 }
 
-/** Jump to the prompt and press `enter` in it, holding `text`. */
 function submit(text = ""): void {
   press("i");
   act(() => {
@@ -101,7 +86,6 @@ function submit(text = ""): void {
   press("Enter", box());
 }
 
-/** The commands sent but for the Hello, the Watches and the Attach. */
 function sent(socket: Socket): object[] {
   return socket()
     .commands()
@@ -109,12 +93,10 @@ function sent(socket: Socket): object[] {
     .filter((payload) => !["attach", "hello", "watch"].includes(payload.type));
 }
 
-/** The modal showing, if one is. */
 function findModal(): HTMLElement | null {
   return screen.queryByRole("alertdialog");
 }
 
-/** Click the button `name` of the modal showing. */
 function choose(name: string): void {
   fireEvent.click(screen.getByRole("button", { name }));
 }

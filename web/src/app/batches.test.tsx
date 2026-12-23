@@ -1,5 +1,3 @@
-/** The batches in the app: their rows in the workspace picker, the batch view and its toasts. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
@@ -9,7 +7,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of the workspace `workspace`, or of none. */
 function receive(socket: Socket, payload: object, workspace: string | null = null): void {
   seq += 1;
   act(() => socket().receive({ seq, session: null, workspace, payload }));
@@ -55,18 +52,15 @@ const STUCK_THREE = {
   reason: "no tests",
 };
 
-/** The batch `bug-sweep` in `state`, over `repos`, its hub at `/src/hub`. */
 function sweep(state = "running", repos: object[] = [RUNNING_ONE, QUEUED_TWO, STUCK_THREE]) {
   const spec = { name: "bug-sweep", repos: [], stages: STAGES, hub: "/src/hub" };
   return { name: "bug-sweep", state, repos, spec };
 }
 
-/** A `Catalog` listing `workspaces` and `batches`. */
 function catalog(workspaces: object[], batches: object[] = []): object {
   return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces, batches };
 }
 
-/** The app over fake sockets, welcomed and sent `served`, its workspace picker open. */
 function serveApp(served: object): { socket: Socket; clock: FakeClock } {
   const fakes = fakeDeps();
   let made = 0;
@@ -84,22 +78,18 @@ function serveApp(served: object): { socket: Socket; clock: FakeClock } {
   return { socket, clock: fakes.clock };
 }
 
-/** The app served the workspaces and the running batch `bug-sweep`. */
 function serveSweep(state = "running"): Socket {
   return serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(state)])).socket;
 }
 
-/** Press the key `init` describes on `target`, by default the page. */
 function press(init: object, target: Element = document.body): void {
   fireEvent.keyDown(target, init);
 }
 
-/** Press the letter `key` on the page. */
 function pressLetter(key: string): void {
   press({ key, code: `Key${key.toUpperCase()}`, shiftKey: key !== key.toLowerCase() });
 }
 
-/** The row labels of the dialog `name`. */
 function listRows(name: string): string[] {
   const dialog = screen.getByRole("dialog", { name });
   return within(dialog)
@@ -107,7 +97,6 @@ function listRows(name: string): string[] {
     .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
-/** The batch page's repository rows, each its cells' words joined into a line. */
 function listRepoRows(): string[] {
   const table = within(findBatchView()).getByRole("table", { name: "Batch" });
   return within(table)
@@ -122,13 +111,11 @@ function listRepoRows(): string[] {
     );
 }
 
-/** The Open session button of the batch page's repository row `index`. */
 function findOpenButton(index: number): HTMLElement {
   const buttons = within(findBatchView()).getAllByRole("button", { name: "Open session" });
   return buttons[index] as HTMLElement;
 }
 
-/** Open the batch view from the workspace picker, its batch's row being `row`. */
 function openBatch(row = 1): void {
   for (const _ of Array(row)) {
     pressLetter("j");
@@ -136,7 +123,6 @@ function openBatch(row = 1): void {
   press({ key: "Enter" });
 }
 
-/** The payloads of the commands of the type `type` sent on `socket`. */
 function listSent(socket: Socket, type: string) {
   return socket()
     .commands()
@@ -144,7 +130,6 @@ function listSent(socket: Socket, type: string) {
     .map((command) => command.payload);
 }
 
-/** The id of the command of the type `type` sent last on `socket`. */
 function lastId(socket: Socket, type: string): string {
   const sent = socket()
     .commands()
@@ -152,12 +137,10 @@ function lastId(socket: Socket, type: string): string {
   return sent.at(-1)?.command_id ?? "";
 }
 
-/** The batch view's dialog. */
 function findBatchView(): HTMLElement {
   return screen.getByRole("dialog", { name: "Batch" });
 }
 
-/** The batch page's head: its batch's name and the state its pill shows, `bug-sweep · running`. */
 function readHead(): string {
   const page = findBatchView();
   const name = within(page).getByRole("heading").textContent;
@@ -600,20 +583,17 @@ test("the highlight stays on its repository as BatchChanged moves it, and esc go
   expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
 });
 
-/** The batch page's chip whose words start with `label`. */
 function findChip(label: string): HTMLElement {
   const chips = within(findBatchView()).getByRole("group", { name: "Repository states" });
   return within(chips).getByRole("button", { name: new RegExp(`^${label} `) });
 }
 
-/** The box filtering the batch page's repositories. */
 function findFilterBox(): HTMLInputElement {
   return within(findBatchView()).getByRole("textbox", {
     name: "Filter repositories",
   }) as HTMLInputElement;
 }
 
-/** The chips' words, each with whether it's pressed, such as `All 3 pressed`. */
 function readChips(): string[] {
   const chips = within(findBatchView()).getByRole("group", { name: "Repository states" });
   return within(chips)
@@ -683,7 +663,6 @@ test("j from the first row shown moves to the next shown, skipping those hidden"
   expect(listRepoRows()).toHaveLength(2);
 });
 
-/** The app served the batch with `two` started too, its view open and filtered to `two`. */
 function serveFilteredToTwo(): Socket {
   const started = { ...TWO, sessions: [{ id: "s2", name: "batch: bug-sweep" }] };
   const socket = serveApp(catalog([MINE, ONE, started, HUB], [sweep()])).socket;
@@ -809,12 +788,10 @@ test("S does nothing to a finished batch, and a batch without stages counts none
   expect(listRepoRows()).toEqual(["/code/three · 0/0 · stuck no tests · no session yet"]);
 });
 
-/** The right panel's sidebar, if it shows. */
 function findSidebar(): HTMLElement | null {
   return screen.queryByRole("complementary", { name: "Sidebar" });
 }
 
-/** The app served the batch `bug-sweep`, viewing the session `today` of `mine`, the sidebar shown. */
 function serveViewingMine(): Socket {
   const today = { id: "m1", name: "today", active: true };
   const { socket } = serveApp(catalog([{ ...MINE, sessions: [today] }, ONE, TWO, HUB], [sweep()]));
@@ -832,7 +809,6 @@ function serveViewingMine(): Socket {
   return socket;
 }
 
-/** Open the workspace picker from the session viewed, then the batch view from it. */
 function openBatchFromSession(): void {
   press({ key: "∑", code: "KeyW", altKey: true });
   openBatch();
@@ -854,7 +830,6 @@ test("the batch page hides the sidebar, and esc back to the picker and closing i
   expect(findSidebar()).not.toBeNull();
 });
 
-/** The detail pane, if it's open. */
 function findInspector(): HTMLElement | null {
   return screen.queryByRole("region", { name: /^Detail/ });
 }

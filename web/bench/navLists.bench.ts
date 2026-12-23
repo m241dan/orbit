@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * Describing the nav's lists, as the nav does whenever the slices it reads change: a workspace
- * of 300 sessions viewed among 40 workspaces, a few with agents running, beside 10 batches of 20
- * repositories, each repository served as its own workspace.
- */
 
 import type { AgentRef, BatchSummary, RepoProgress, SessionSummary } from "../src/protocol";
 import { type AppState, INITIAL_STATE, type Workspace } from "../src/state/app";
@@ -15,7 +10,6 @@ const WORKSPACES = 40;
 const BATCHES = 10;
 const REPOS = 20;
 
-/** Session `at` of the viewed workspace, active a minute before the last. */
 function makeSession(at: number): SessionSummary {
   return {
     id: `s${at}`,
@@ -25,7 +19,6 @@ function makeSession(at: number): SessionSummary {
   };
 }
 
-/** The workspace `id`, labelled `label`, holding `sessions`. */
 function makeWorkspace(id: string, label: string, sessions: readonly SessionSummary[]): Workspace {
   return {
     id,
@@ -39,7 +32,6 @@ function makeWorkspace(id: string, label: string, sessions: readonly SessionSumm
   };
 }
 
-/** The progress of batch `batch` in its repository `at`, served as its own workspace. */
 function makeProgress(batch: number, at: number): RepoProgress {
   return {
     repo: `/src/b${batch}-repo-${at}`,
@@ -51,7 +43,6 @@ function makeProgress(batch: number, at: number): RepoProgress {
   };
 }
 
-/** Batch `at`, of `REPOS` repositories. */
 function makeBatch(at: number): BatchSummary {
   return {
     name: `batch-${at}`,
@@ -61,7 +52,6 @@ function makeBatch(at: number): BatchSummary {
   };
 }
 
-/** An agent running in every fifth workspace. */
 function makeAgent(at: number): AgentRef {
   return {
     agent_id: `agent-${at}`,

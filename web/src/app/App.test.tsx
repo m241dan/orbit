@@ -1,5 +1,3 @@
-/** The app linked to a fake control plane: opening, the banners over the composer, and the link's modals. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { event, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
@@ -7,7 +5,6 @@ import { startLink } from "./connect";
 
 const URL = "wss://cp/";
 
-/** Makes the command ids `c1`, `c2` and on. */
 function counter(): () => string {
   let count = 0;
   return () => {
@@ -16,7 +13,6 @@ function counter(): () => string {
   };
 }
 
-/** The app over fake sockets and a fake clock. */
 function openApp() {
   const fakes = fakeDeps();
   const start = () =>
@@ -25,7 +21,6 @@ function openApp() {
   return fakes;
 }
 
-/** Do `step`, as the socket's callbacks do, outside React. */
 function happen(step: () => void): void {
   act(step);
 }
@@ -268,7 +263,6 @@ const SERVED = event(2, {
   ],
 });
 
-/** The app welcomed and served two workspaces, w1 running and w2 read-only and idle. */
 function serveApp() {
   const fakes = openApp();
   happen(() => fakes.sockets.last.open());
@@ -277,7 +271,6 @@ function serveApp() {
   return fakes;
 }
 
-/** The text of the rows of the picker titled `title`. */
 function rows(title = "Workspaces"): string[] {
   const dialog = screen.getByRole("dialog", { name: title });
   return within(dialog)
@@ -285,7 +278,6 @@ function rows(title = "Workspaces"): string[] {
     .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
-/** Each task count of the session picker's row `index`, with its status icon's accessible name. */
 function listCountIcons(index: number): string[] {
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   const item = within(dialog).getAllByRole("listitem")[index];
@@ -297,19 +289,16 @@ function listCountIcons(index: number): string[] {
     .map((icon) => `${icon.parentElement?.textContent} ${icon.getAttribute("aria-label")}`);
 }
 
-/** The names the session picker's rows open with, before what's known of each. */
 function sessionNames(): string[] {
   return rows("Sessions").map((row) => row.split(" · ")[0] ?? "");
 }
 
-/** Press the key `init` describes on `target`, by default the page. */
 function press(init: object, target: Element = document.body): void {
   fireEvent.keyDown(target, init);
 }
 
 type Sockets = ReturnType<typeof fakeDeps>["sockets"];
 
-/** The payloads of the commands of `type` sent on the socket opened last. */
 function listSent(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
@@ -317,7 +306,6 @@ function listSent(sockets: Sockets, type: string) {
     .map((command) => command.payload);
 }
 
-/** The command of `type` sent last on the socket opened last. */
 function readLast(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
@@ -325,7 +313,6 @@ function readLast(sockets: Sockets, type: string) {
     .at(-1);
 }
 
-/** Have the socket opened last receive, at `seq`, the refusal of `commandId` saying `message`. */
 function refuse(sockets: Sockets, seq: number, commandId: string | undefined, message: string) {
   happen(() =>
     sockets.last.receive(
@@ -334,14 +321,12 @@ function refuse(sockets: Sockets, seq: number, commandId: string | undefined, me
   );
 }
 
-/** Have the socket opened last receive the snapshot of `session`, named `name`, on `workspace`. */
 function makeSnapshot(sockets: Sockets, session: string, name: string, workspace: string) {
   happen(() =>
     sockets.last.receive(event(5, { type: "snapshot", session: { id: session, name } }, workspace)),
   );
 }
 
-/** The app on w1's session s1, having opened w1's session picker and resumed it. */
 function onToday() {
   const fakes = serveApp();
   press({ key: "Enter" });
@@ -663,7 +648,6 @@ test("the picker's keys do nothing while a modal asks about the link", () => {
   expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
 });
 
-/** A catalog of w1, whose active session is `main`, as `extra` says, then `old` and `older`. */
 function sessionsCatalog(seq: number, extra: object = {}, others: object[] = []) {
   return event(seq, {
     type: "catalog",
@@ -685,7 +669,6 @@ function sessionsCatalog(seq: number, extra: object = {}, others: object[] = [])
   });
 }
 
-/** The app welcomed, served `catalog`, with w1's session picker open. */
 function picking(catalog: object = sessionsCatalog(2)) {
   const fakes = openApp();
   happen(() => fakes.sockets.last.open());
@@ -948,7 +931,6 @@ test("a refused ActivateSession opens the picker again with the refusal under th
   expect(screen.getByText("j/k move · enter open · r rename · x delete · esc back")).toBeTruthy();
 });
 
-/** The name box of the session picker, once `New session` is picked. */
 function nameBox(): HTMLInputElement {
   for (const _ of [1, 2, 3]) {
     press({ key: "j", code: "KeyJ" });

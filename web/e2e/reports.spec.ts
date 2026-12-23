@@ -1,5 +1,3 @@
-/** The workspace's reports: opened by ctrl+k, one shown and copied, another deleted. */
-
 import { expect, test } from "@playwright/test";
 import type { ReportShown } from "../src/protocol";
 import { servedWith, viewServed } from "./support/journey";

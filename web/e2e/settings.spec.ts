@@ -1,15 +1,11 @@
-/** The settings chips in the composer, and the pickers their keys and clicks open. */
-
 import { expect, type Page, test } from "@playwright/test";
 import { ControlPlane } from "./support/controlPlane";
 import { servedWith } from "./support/journey";
 
-/** The settings chips in the composer. */
 function findSettingsChips(page: Page) {
   return page.locator(".chip-anchor > .chip");
 }
 
-/** The page on `auth rework`, its planner on `fable` reading, the model choices offered. */
 async function viewSettings(page: Page): Promise<ControlPlane> {
   const plane = await ControlPlane.attach(page, {
     ...servedWith(),

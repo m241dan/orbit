@@ -1,5 +1,3 @@
-/** The app's own keys, and watching the control-plane stream while a picker is open. */
-
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
 import {
@@ -21,7 +19,6 @@ const VIEWING: AppState = {
   place: { ...NOWHERE, workspace: "w1", session: "s1" },
 };
 
-/** The events dispatched by pressing `key` among the app's keys in `state`. */
 function press(state: AppState, key: string): AppEvent[] {
   const events: AppEvent[] = [];
   const bindings: readonly Binding[] = bindAppKeys(state, (event) => events.push(event));

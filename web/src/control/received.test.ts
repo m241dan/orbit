@@ -1,5 +1,3 @@
-/** Events the control plane sends reaching the desk, then the state. */
-
 import type { CommandAccepted, CommandRefused, EventEnvelope } from "../protocol";
 import type { AppEvent } from "../state/app";
 import { FakeClock } from "../testing/fakes";
@@ -14,12 +12,10 @@ const REFUSED: CommandRefused = {
   message: "No such session",
 };
 
-/** An envelope at `seq` carrying `payload`. */
 function wrapEnvelope(payload: EventEnvelope["payload"], seq = 1): EventEnvelope {
   return { seq, payload };
 }
 
-/** Receive `envelope`, recording in order what the desk was told and what was dispatched. */
 function receive(envelope: EventEnvelope) {
   const told: (["answer", CommandAccepted | CommandRefused] | ["dispatch", AppEvent])[] = [];
   const clock = new FakeClock();

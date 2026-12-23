@@ -1,5 +1,3 @@
-/** The settings pickers' controller, apart from the app. */
-
 import type { Command } from "../control/desk";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { SettingsControl } from "./settings-keys";
@@ -10,7 +8,6 @@ const VIEWING: AppState = {
   roleSettings: { planner: { effort: "low" } },
 };
 
-/** A controller recording what it dispatches and what it sends. */
 function control(): { settings: SettingsControl; events: AppEvent[]; sent: Command[] } {
   const events: AppEvent[] = [];
   const sent: Command[] = [];

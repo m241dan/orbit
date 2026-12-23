@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * Fitting the camera to a 3D scene, as `ThreeStage.show` does on every build, tab change and
- * skyline growth of more than a tenth: `fitScene` over a skyline-like outline of 5,000 points,
- * the corners of 625 blocks laid along time in rows, with no cards over it, and with a card
- * covering part of the band beside it, which makes the fit look for how much of it to keep clear.
- */
 
 import {
   type CardArea,
@@ -19,7 +13,6 @@ import type { Point3 } from "../src/view/flow/space3d";
 const BLOCKS = 625;
 const ROWS = 25;
 
-/** The corners of `BLOCKS` blocks, `ROWS` to a step along time, of heights varying by row and step. */
 function makeOutline(): readonly Point3[] {
   return Array.from({ length: BLOCKS }, (_, at) => {
     const [step, row] = [Math.floor(at / ROWS), at % ROWS];
@@ -31,7 +24,6 @@ function makeOutline(): readonly Point3[] {
   }).flat();
 }
 
-/** A view of 16:9, viewing the skyline's way, with `cards` over it. */
 function makeView(cards: readonly CardArea[]): FrameView {
   return {
     aspect: 16 / 9,

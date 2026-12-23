@@ -1,5 +1,3 @@
-/** Moving through the conversation: its keys, clicks, and asking for earlier entries. */
-
 import type { CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { type Entry, NO_CONVERSATION } from "../state/conversation";
@@ -23,12 +21,10 @@ const FIELDS = {
   task: null,
 };
 
-/** An entry `id` saying `text`. */
 function entry(id: number, text: string): Entry {
   return { id, text, kind: "agent", action: "toggle", ...FIELDS };
 }
 
-/** An entry `id` showing agent-3's finished call of `name`, a tool's or a request to orbit. */
 function called(id: number, name: string, kind: CallKind): Entry {
   const call = {
     callId: `k${id}`,
@@ -56,15 +52,10 @@ const VIEWING: AppState = {
   paging: { kind: "more", session: "s1", oldest: 101 },
 };
 
-/** `VIEWING`, active, marking the entry `id`. */
 function marking(id: number): AppState {
   return { ...VIEWING, browsing: markEntry(NO_BROWSING, null, id) };
 }
 
-/**
- * Moving through the conversation over a desk over a fake link, recording what's sent, and what
- * refuses the first command sent.
- */
 function browsingOver() {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];
@@ -80,12 +71,10 @@ function browsingOver() {
   return { browsing, sent, events, refuse };
 }
 
-/** The keys among `bindings`. */
 function listKeys(bindings: readonly Binding[]): string[] {
   return bindings.map((binding) => binding.key);
 }
 
-/** Run the binding of `key` among `bindings`. */
 function press(bindings: readonly Binding[], key: string): void {
   const binding = bindings.find((each) => each.key === key);
   if (binding === undefined) {

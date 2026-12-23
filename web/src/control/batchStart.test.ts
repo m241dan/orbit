@@ -1,12 +1,9 @@
-/** The dialog starting a batch over states the page can't reach: closed, or the picker closed. */
-
 import type { CommandEnvelope } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { BatchStarting } from "./batchStart";
 import { CommandDesk } from "./desk";
 
-/** A dialog's controller over a desk, recording what's sent and dispatched. */
 function controlStarting() {
   const sent: CommandEnvelope[] = [];
   const events: AppEvent[] = [];

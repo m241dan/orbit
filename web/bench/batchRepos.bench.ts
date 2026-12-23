@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * Filtering and naming a batch's repositories, as the batch page does on every render: a batch of
- * 400 repositories, each served as its own workspace among them all, filtered by text and named
- * by its workspace's label, the way `RepoTable` names each row and finds its batch session; the
- * workspaces arrive as a new array each time, as every server change makes them.
- */
 
 import type { BatchSummary, RepoProgress } from "../src/protocol";
 import {
@@ -17,7 +11,6 @@ import {
 
 const REPOS = 400;
 
-/** The progress of the batch in repository `at`, served as workspace `W<at>`. */
 function makeProgress(at: number): RepoProgress {
   const states: readonly RepoProgress["state"][] = ["running", "done", "stuck", "queued"];
   return {
@@ -30,7 +23,6 @@ function makeProgress(at: number): RepoProgress {
   };
 }
 
-/** The workspace serving repository `at`, holding its batch session. */
 function makeWorkspace(at: number): Served {
   return {
     id: `W${at}`,
@@ -49,7 +41,6 @@ const BATCH: BatchSummary = {
 };
 const WORKSPACES = Array.from({ length: REPOS }, (_, at) => makeWorkspace(at));
 
-/** Filter the batch by `text` and name each row and find its session, as the batch page does. */
 function showRows(text: string): void {
   const workspaces = [...WORKSPACES];
   const rows = filterRepos(BATCH, { ...NO_FILTER, text }, workspaces);

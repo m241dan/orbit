@@ -1,32 +1,25 @@
 // @vitest-environment node
-/** Every key the web app's keys table lists has a browser journey tagged with it. */
-
 import { readdirSync } from "node:fs";
 import { listTableKeys, readFromRoot } from "./testing/keys-table";
 
-/** The keys the `@key:` tags in the journey `source` name. */
 function listTaggedKeys(source: string): string[] {
   return [...source.matchAll(/"@key:([^"]+)"/g)].map((match) => match[1] ?? "");
 }
 
-/** The source of every journey in `web/e2e`. */
 function readJourneys(): string[] {
   return readdirSync(new URL("../e2e", import.meta.url), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".spec.ts"))
     .map((name) => readFromRoot(`web/e2e/${name}`));
 }
 
-/** The keys the journeys `sources` are tagged with. */
 function collectTaggedKeys(sources: readonly string[]): Set<string> {
   return new Set(sources.flatMap(listTaggedKeys));
 }
 
-/** The keys of `table` that no journey is tagged with. */
 function findUnjourneyedKeys(table: ReadonlySet<string>, tagged: ReadonlySet<string>): string[] {
   return [...table].filter((key) => !tagged.has(key));
 }
 
-/** The `keys` that `table` doesn't list. */
 function findUnknownKeys(keys: Iterable<string>, table: ReadonlySet<string>): string[] {
   return [...keys].filter((key) => !table.has(key));
 }

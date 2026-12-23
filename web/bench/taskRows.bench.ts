@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * Building the task list's rows, as `listTaskRows` in `src/state/taskRows.ts` does on every task change
- * and task-list key: `buildTaskRows` over a session of 200 reviewed tasks, each with its six lens
- * tasks, a merge pass and a fix filed for a finding, so 1,800 tasks, for Work's rows and for every
- * row of the session.
- */
 
 import { buildTaskRows, type RowContext } from "../src/view/tasks";
 import { makeReviewedSession } from "./reviewedSession";

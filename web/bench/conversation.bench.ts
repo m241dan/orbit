@@ -1,21 +1,4 @@
 // @vitest-environment node
-/**
- * The conversation's work on each live event of the session viewed, and building it.
- *
- * The real path first: `reduce` in `src/state/app.ts` receiving the event, which hands it to
- * `followEvent`, through `applyToConversation`, `markOutput` and `keepEndedGroupsShown`, the event
- * dropping no entry, then `followAnswering` and `followAgents`, and then checks it for a halt and
- * a held request; on an app viewing a session whose conversation is at its cap of 3,000 entries,
- * every tenth a header of one of its 300 tasks, for a tool call finishing inside its group of 4
- * running calls, expanded as it runs. Then what `ConversationWindow` in `src/ui/Conversation.tsx`
- * derives again from those entries on every event, without rendering: `filterTabEntries` with
- * thinking hidden, `nameHeadingsById`, `groupToolCalls` and, for each entry standing alone,
- * `findHeadedTask` among the 300 tasks.
- *
- * Then the conversation alone: `applyToConversation`, then `markOutput` over the entries before and
- * after, on a conversation filled with 5,000 entries and so held at its cap; and building it, from
- * a Snapshot's transcript as long as the cap and five times as long, and with a page of history.
- */
 
 import type { EventEnvelope, Snapshot, TaskState } from "../src/protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../src/state/app";
@@ -41,19 +24,16 @@ const PAGE = 500;
 const TASKS = 300;
 const GROUP_CALLS = 4;
 
-/** `object` as the payload of a live event. */
 function asPayload(object: object): Payload {
   return object as Payload;
 }
 
-/** `conversation` once `payload` came live, and the tabs marked as the app marks them. */
 function follow(conversation: Conversation, payload: Payload): Conversation {
   const after = applyToConversation(conversation, payload, 0, NO_LAYOUT);
   markOutput(NO_TAB_VIEW, payload.type, conversation.entries, after.entries);
   return after;
 }
 
-/** `conversation` once each of `payloads` came live. */
 function followAll(conversation: Conversation, payloads: readonly object[]): Conversation {
   return payloads.reduce<Conversation>(
     (shown, payload) => applyToConversation(shown, asPayload(payload), 0, NO_LAYOUT),
@@ -99,7 +79,6 @@ const opened = followAll(
   Array.from({ length: OPEN_CALLS }, (_, index) => called(`open-${index}`)),
 );
 
-/** `count` of the user's prompts, in envelopes of the session s1 from the seq `first` on. */
 function prompts(first: number, count: number): EventEnvelope[] {
   return Array.from(
     { length: count },
@@ -112,7 +91,6 @@ function prompts(first: number, count: number): EventEnvelope[] {
   );
 }
 
-/** A Snapshot of the session s1 whose transcript holds `count` of the user's prompts. */
 function seeded(count: number): Snapshot {
   return {
     type: "snapshot",
@@ -121,18 +99,12 @@ function seeded(count: number): Snapshot {
   } as unknown as Snapshot;
 }
 
-/** The task `index` of the session viewed, running. */
 function makeTask(index: number): TaskState {
   return { id: `${index}`, status: "running", task: { prompt: `Task ${index}` } } as TaskState;
 }
 
 const tasks = Array.from({ length: TASKS }, (_, index) => makeTask(index));
 
-/**
- * The event `index` of a transcript as long as the cap: every tenth a task starting, its header
- * heading one of the tasks in turn, then an agent's message and three of its calls, the rest the
- * user's prompts.
- */
 function makeLogged(index: number): object {
   const place = index % 10;
   if (place === 0) {
@@ -147,17 +119,14 @@ function makeLogged(index: number): object {
   return { type: "message_sent", agent: "agent-3", text: `prompt ${index}` };
 }
 
-/** The envelope of the session s1 on the workspace w1 carrying `payload`, at `seq`. */
 function makeEnvelope(seq: number, payload: object): EventEnvelope {
   return { seq, session: "s1", workspace: "w1", payload } as unknown as EventEnvelope;
 }
 
-/** The app receiving `payload` from the session it views, at `seq`. */
 function receive(seq: number, payload: object): AppEvent {
   return { kind: "received", envelope: makeEnvelope(seq, payload), at: 0 };
 }
 
-/** The app viewing session s1 on w1, whose Snapshot fills its conversation to the cap. */
 const viewing: AppState = [
   receive(1, {
     type: "catalog",
@@ -179,7 +148,6 @@ const viewing: AppState = [
 
 const LIVE = MAX_ENTRIES + 3;
 
-/** The app once a turn started, its agent spoke and called `GROUP_CALLS` tools, all running. */
 const grouping = [
   started,
   said("reading"),
@@ -191,7 +159,6 @@ const grouping = [
 
 const groupFinished = receive(LIVE + GROUP_CALLS + 2, output("group-1"));
 
-/** What the conversation window derives from `entries` on an event, as it renders them. */
 function deriveTimeline(entries: readonly Entry[]): number {
   const visible = filterTabEntries(entries, null, "hidden");
   const headings = nameHeadingsById(visible);

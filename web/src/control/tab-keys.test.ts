@@ -1,5 +1,3 @@
-/** The conversation's tab keys, apart from the app. */
-
 import { bindTabKeys, CYCLE_CONVERSATIONS_KEY } from "./tab-keys";
 
 test("the key the prompt's recipient chip names is the one showing the next conversation", () => {

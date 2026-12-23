@@ -1,11 +1,8 @@
-/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, the theme following the system's, the top bar's fit and the nav's spinner track in both themes. */
-
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Usage } from "../src/protocol";
 import type { Served } from "./support/controlPlane";
 import { openApp, servedWith, viewServed, viewSession } from "./support/journey";
 
-/** The box `locator` takes on the page, failing if it takes none. */
 async function boxOf(
   locator: Locator,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -16,7 +13,6 @@ async function boxOf(
   return box;
 }
 
-/** The nav, the centre and the sidebar of `page`. */
 function columnsOf(page: Page): { nav: Locator; main: Locator; sidebar: Locator } {
   return {
     nav: page.getByRole("navigation", { name: "Workspaces and sessions" }),
@@ -25,7 +21,6 @@ function columnsOf(page: Page): { nav: Locator; main: Locator; sidebar: Locator 
   };
 }
 
-/** The theme `page` shows. */
 function themeOf(page: Page): Promise<string | null> {
   return page.evaluate(() => document.documentElement.getAttribute("data-theme"));
 }
@@ -52,12 +47,10 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-/** The weight `locator`'s text is drawn at, as computed. */
 function weightOf(locator: Locator): Promise<number> {
   return locator.evaluate((element) => Number(getComputedStyle(element).fontWeight));
 }
 
-/** The faces `locator`'s text may be drawn in that come before `system-ui`, as computed. */
 async function facesBeforeSystemUiOf(locator: Locator): Promise<string[]> {
   const families = await locator.evaluate((element) =>
     getComputedStyle(element)
@@ -161,7 +154,6 @@ test("the theme follows the system's until Theme picks one, kept across a reload
   await expect.poll(() => themeOf(page)).toBe("light");
 });
 
-/** Whether `locator`'s content is cut: wider than the box it's drawn in. */
 function isCut(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) => element.scrollWidth > element.clientWidth);
 }
@@ -226,7 +218,6 @@ test("at 1440×900 the panel head fits its tabs, Checks with no count, spend and
   await expect(page.getByText(/session \$0\.84/)).toHaveCount(0);
 });
 
-/** Whether `locator`'s content is cut with an ellipsis: wider than its box, clipped there, its end drawn as `…`. */
 function isCutWithEllipsis(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -238,10 +229,8 @@ function isCutWithEllipsis(locator: Locator): Promise<boolean> {
   });
 }
 
-/** What the head can show spent at most: tokens, dollars and credits, all of them large. */
 const spentMost = { input_tokens: 1_500_000, cost_usd: 123.45, credits: 67.89 };
 
-/** `servedWith()`, its active session `s1` called `name` and having spent `usage`. */
 function servedNamed(name: string, usage: Usage): Served {
   const served = servedWith();
   const [orbit, ...others] = served.workspaces;
@@ -339,10 +328,6 @@ test("at 1440×900 the session name gives way to both pills and the labelled Sto
   await expect(heading).toHaveText("auth rework");
 });
 
-/**
- * Checks the top `bar`, 816px wide, shows the view switch's labels and cuts the session's name with
- * an ellipsis, every part of it and every button of its toolbar within it.
- */
 async function expectFittedBar(bar: Locator): Promise<void> {
   const heading = bar.locator("h1");
   const toolbar = bar.getByRole("toolbar", { name: "Actions" });
@@ -365,7 +350,6 @@ async function expectFittedBar(bar: Locator): Promise<void> {
   }
 }
 
-/** The colour `var(--border-strong)` resolves to within `locator`, through a probe element's border. */
 function strongBorderWithin(locator: Locator): Promise<string> {
   return locator.evaluate((element) => {
     const probe = document.createElement("span");

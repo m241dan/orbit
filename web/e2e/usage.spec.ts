@@ -1,10 +1,7 @@
-/** Usage in the app: the usage panel, the breakdown by role `u` and its button open, and a paused run. */
-
 import { expect, type Page, test } from "@playwright/test";
 import { ControlPlane } from "./support/controlPlane";
 import { servedWith } from "./support/journey";
 
-/** The sidebar's usage panel. */
 function usagePanel(page: Page) {
   return page
     .getByRole("complementary", { name: "Sidebar" })

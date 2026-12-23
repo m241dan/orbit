@@ -1,5 +1,3 @@
-/** Starting a batch from files chosen in the app: choosing them, what they give, and starting. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { readChosen } from "../view/batchStart";
@@ -15,7 +13,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of no workspace. */
 function receive(socket: Socket, payload: object): void {
   seq += 1;
   act(() => socket().receive({ seq, session: null, workspace: null, payload }));
@@ -38,7 +35,6 @@ const SPEC = {
   stages: [{ title: "Map", goal: "Map it.", done: "Mapped.", handoff: null }],
 };
 
-/** The app over fake sockets, welcomed and serving `mine`, its workspace picker open. */
 function serveApp(): Socket {
   const fakes = fakeDeps();
   let made = 0;
@@ -56,12 +52,10 @@ function serveApp(): Socket {
   return socket;
 }
 
-/** Press the key `key` on the page. */
 function press(key: string): void {
   fireEvent.keyDown(document.body, { key });
 }
 
-/** The app with the dialog starting a batch open, by `enter` on its row. */
 function opened(): Socket {
   const socket = serveApp();
   press("j");
@@ -69,17 +63,14 @@ function opened(): Socket {
   return socket;
 }
 
-/** The dialog starting a batch. */
 function findDialog(): HTMLElement {
   return screen.getByRole("dialog", { name: "Start a batch" });
 }
 
-/** The files named as `files`' keys, holding their values. */
 function makeFiles(files: Record<string, string>): File[] {
   return Object.entries(files).map(([name, text]) => new File([text], name));
 }
 
-/** Choose `files` in the dialog's file chooser, once they're read. */
 async function choose(files: Record<string, string>): Promise<void> {
   const input = within(findDialog()).getByLabelText("Batch file and repository list");
   await act(async () => {
@@ -87,19 +78,16 @@ async function choose(files: Record<string, string>): Promise<void> {
   });
 }
 
-/** What the dialog says of the files chosen. */
 function findSaid(): string {
   return within(findDialog()).getByRole("status").textContent ?? "";
 }
 
-/** The `StartBatch` commands sent on `socket`. */
 function listStarts(socket: Socket) {
   return socket()
     .commands()
     .filter((command) => command.payload.type === "start_batch");
 }
 
-/** The button `name` of the dialog. */
 function findButton(name: string): HTMLButtonElement {
   return within(findDialog()).getByRole("button", { name }) as HTMLButtonElement;
 }

@@ -1,5 +1,3 @@
-/** Starting a batch from a batch file and its repository list chosen in the browser. */
-
 import { expect, test } from "@playwright/test";
 import { openApp, rowsOf, servedWith } from "./support/journey";
 
@@ -12,7 +10,6 @@ goal = "Find them."
 done = "Every bug found is fixed."
 `;
 
-/** The file `name`, holding `text`, as a journey chooses it. */
 function fileOf(name: string, text: string) {
   return { name, mimeType: "text/plain", buffer: Buffer.from(text) };
 }

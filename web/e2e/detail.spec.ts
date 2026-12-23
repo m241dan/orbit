@@ -1,5 +1,3 @@
-/** The detail pane: opened on a marked tool call, its output copied, then closed. */
-
 import { expect, test } from "@playwright/test";
 import { callsOf, conversationOf, viewSession } from "./support/journey";
 

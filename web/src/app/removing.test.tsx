@@ -1,5 +1,3 @@
-/** Removing workspaces from the app's workspace picker: what's asked, what's sent, and refusals. */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
@@ -9,7 +7,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of the workspace `workspace`, or of none. */
 function receive(socket: Socket, payload: object, workspace: string | null = null): void {
   seq += 1;
   act(() => socket().receive({ seq, session: null, workspace, payload }));
@@ -19,12 +16,10 @@ const MINE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
 const APP = { id: "w9", label: "app", path: "/srv/projects/app", sessions: [] };
 const CLONED = { id: "w7", label: "y", path: "/var/clones/y", managed: true, sessions: [] };
 
-/** A `Catalog` listing `workspaces`. */
 function catalog(...workspaces: object[]): object {
   return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces };
 }
 
-/** The app over fake sockets, welcomed and served `workspaces`, its workspace picker open. */
 function serveApp(...workspaces: object[]): Socket {
   const fakes = fakeDeps();
   let made = 0;
@@ -42,12 +37,10 @@ function serveApp(...workspaces: object[]): Socket {
   return socket;
 }
 
-/** Press the key `init` describes on `target`, by default the page. */
 function press(init: object, target: Element = document.body): void {
   fireEvent.keyDown(target, init);
 }
 
-/** Press `x` on the picker's row `row`, moving the highlight there first. */
 function removeRow(row: number): void {
   for (const _ of Array(row)) {
     press({ key: "j", code: "KeyJ" });
@@ -55,17 +48,14 @@ function removeRow(row: number): void {
   press({ key: "x", code: "KeyX" });
 }
 
-/** The modal asking whether to stop serving the workspace labelled `label`. */
 function findQuestion(label: string): HTMLElement {
   return screen.getByRole("alertdialog", { name: `Stop serving ${label}` });
 }
 
-/** The choice `name` of the modal asking about `label`. */
 function findChoice(label: string, name: string | RegExp): HTMLElement {
   return within(findQuestion(label)).getByRole("button", { name });
 }
 
-/** The payloads of the `RemoveWorkspace` commands sent on `socket`. */
 function listRemovals(socket: Socket) {
   return socket()
     .commands()
@@ -73,7 +63,6 @@ function listRemovals(socket: Socket) {
     .map((command) => command.payload);
 }
 
-/** The labels the workspace picker's rows open with. */
 function listRowLabels(): string[] {
   const dialog = screen.getByRole("dialog", { name: "Workspaces" });
   return within(dialog)

@@ -1,5 +1,3 @@
-/** Adding workspaces from the explorer: browsing, adding by path, and a clone's row by URL. */
-
 import { expect, test } from "@playwright/test";
 import type { DirectoryListing } from "../src/protocol";
 import { rowsOf, servedWith, viewServed } from "./support/journey";

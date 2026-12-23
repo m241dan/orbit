@@ -1,5 +1,3 @@
-/** Removing workspaces from the workspace picker: keeping their sessions, and a purge refused. */
-
 import { expect, test } from "@playwright/test";
 import { openApp, rowsOf, servedWith } from "./support/journey";
 

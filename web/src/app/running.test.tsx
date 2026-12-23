@@ -1,8 +1,3 @@
-/**
- * Running, stopping, resetting and releasing in the app: their keys, the top bar and the panel
- * header, the confirms.
- */
-
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -13,7 +8,6 @@ type Socket = () => FakeSocket;
 
 let seq = 0;
 
-/** Have `socket` receive `payload`, an event of s1 on w1, or of none for a `null` session. */
 function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
   seq += 1;
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
@@ -21,10 +15,6 @@ function receive(socket: Socket, payload: object, session: string | null = "s1")
 
 const HOLD = { set: "stress", commit: "abc", reason: "Stress failed" };
 
-/**
- * The app over fake sockets, its commands sent as c1, c2 and on, viewing s1 on w1, whose Snapshot
- * says the lanes `busy` and the merges held, as `extra` says, and whose summary has `summary`.
- */
 function viewing(extra: object = {}, summary: object = {}): Socket {
   const fakes = fakeDeps();
   const start = () =>
@@ -62,7 +52,6 @@ function viewing(extra: object = {}, summary: object = {}): Socket {
   return socket;
 }
 
-/** Press `letter` held with `ctrl`, or with `alt` if `held` says so, on `target`. */
 function hold(letter: string, held: "ctrl" | "alt" = "ctrl", target: Element = document.body) {
   const init = held === "ctrl" ? { ctrlKey: true } : { altKey: true };
   act(() => {
@@ -70,14 +59,12 @@ function hold(letter: string, held: "ctrl" | "alt" = "ctrl", target: Element = d
   });
 }
 
-/** Press the plain key `key` on what has focus. */
 function press(key: string): void {
   act(() => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key });
   });
 }
 
-/** The commands sent on `socket` but those getting onto the session: Hello, Watch and Attach. */
 function sent(socket: Socket): object[] {
   return socket()
     .commands()
@@ -85,13 +72,11 @@ function sent(socket: Socket): object[] {
     .filter((command) => !["hello", "watch", "attach"].includes(command.type));
 }
 
-/** The top bar's button `name`. */
 function button(name: string): HTMLButtonElement {
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });
   return within(toolbar).getByRole("button", { name }) as HTMLButtonElement;
 }
 
-/** The labels of the items of the top bar's `⋯` menu, opening it. */
 function listMoreItems(): string[] {
   fireEvent.click(button("More actions"));
   return within(screen.getByRole("menu", { name: "More actions" }))
@@ -99,14 +84,12 @@ function listMoreItems(): string[] {
     .map((item) => item.firstChild?.textContent ?? "");
 }
 
-/** The `⋯` menu's item `name`, opening the menu. */
 function findMoreItem(name: string): HTMLButtonElement {
   fireEvent.click(button("More actions"));
   const menu = screen.getByRole("menu", { name: "More actions" });
   return within(menu).getByRole("menuitem", { name }) as HTMLButtonElement;
 }
 
-/** The panel header's Run button. */
 function runButton(): HTMLButtonElement {
   const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
   return within(sidebar).getByRole("button", { name: "Run tasks" }) as HTMLButtonElement;
@@ -207,7 +190,6 @@ test("a refused RunTasks shows its reason in the conversation", () => {
   expect(screen.getByRole("region", { name: /^Conversation/ }).textContent).toContain("No tasks");
 });
 
-/** The agent `id` coding task `task`, as a Snapshot lists it running. */
 function makeCoder(id: string, task: string): object {
   return { agent_id: id, role: "coder", task_id: task };
 }

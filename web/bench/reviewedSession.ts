@@ -1,8 +1,3 @@
-/**
- * A session for the benchmarks: 200 reviewed tasks, each with its six lens tasks, a merge pass and
- * a fix filed for a finding, so 1,800 tasks.
- */
-
 import type { TaskState } from "../src/protocol";
 
 const REVIEWED = 200;
@@ -16,7 +11,6 @@ const LENS_ROLES: readonly string[] = [
   "performance-reviewer",
 ];
 
-/** The lens task `id` of `role`, reviewing `reviewed`, having filed a finding as `fix`. */
 function makeLens(id: string, role: string, reviewed: string, fix: string): TaskState {
   return {
     id,
@@ -30,7 +24,6 @@ function makeLens(id: string, role: string, reviewed: string, fix: string): Task
   };
 }
 
-/** The tasks of the reviewed task `index`: it, its lens tasks, its merge pass and its fix. */
 function makeReviewed(index: number): TaskState[] {
   const id = `w${index}`;
   const fix = `f${index}`;
@@ -49,7 +42,6 @@ function makeReviewed(index: number): TaskState[] {
   ];
 }
 
-/** The session's 1,800 tasks, each reviewed task followed by its review tasks and its fix. */
 export function makeReviewedSession(): TaskState[] {
   return Array.from({ length: REVIEWED }, (_, index) => makeReviewed(index)).flat();
 }

@@ -1,8 +1,3 @@
-/**
- * The conversation's tabs: where a coder's message and its working line show, switching tabs,
- * hiding thinking, and the planner's tab filled with its earlier messages on reopening a session.
- */
-
 import { expect, test } from "@playwright/test";
 import { conversationOf, servedWith, viewServed, viewSession } from "./support/journey";
 
