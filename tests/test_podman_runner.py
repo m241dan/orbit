@@ -378,7 +378,6 @@ async def test_the_relay_catches_exactly_the_forwarded_signals(tmp_path: Path) -
     runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"hang": True}})
 
     async with runner.exec("own", ["sleep", "60"], "/", {}) as process:
-        # The relay starts the client only once its handlers are in place.
         await eventually(lambda: len(calls(scenario)) == 2)
         caught = read_caught_signals(process.pid)
 
@@ -424,7 +423,6 @@ async def test_leaving_exec_after_killing_the_relay_kills_the_command_and_the_cl
     pid_file = argv[argv.index(RECORD_PID) + 1]
     kill = calls(scenario)[2]["argv"]
     assert kill == list(build_signal_arguments("own", signal.SIGKILL, pid_file))
-    # The orphaned client is reaped by its new parent, which can lag the kill.
     await eventually(lambda: not group_running(process.pid))
 
 
@@ -443,7 +441,6 @@ async def test_leaving_exec_before_the_pid_is_recorded_kills_the_command_once_th
     monkeypatch.setattr(podman_runner, "PID_DIRECTORY", str(tmp_path))
     scenario = {"ps": listing(OWN), "exec": {"local": True, "delay": 0.5}}
     runner, scenario_path = make_runner(tmp_path, scenario)
-    # Ignoring SIGTERM, the command outlives every signal the relay forwards: only the kill ends it.
     command = ["sh", "-c", "trap '' TERM; exec sleep 60"]
 
     async with runner.exec("own", command, "/", {}) as process:
@@ -455,7 +452,6 @@ async def test_leaving_exec_before_the_pid_is_recorded_kills_the_command_once_th
     assert process.pid == exec_call["group"]
     assert process.pid not in kill_call["live_groups"]
     pid = int(Path(pid_file).read_text())
-    # The killed command is reaped by its new parent, which can lag the kill.
     await eventually(lambda: not is_process_live(pid))
 
 
@@ -1010,7 +1006,6 @@ async def test_remove_images_refuses_an_empty_workspace_without_calling_podman(
 async def test_remove_images_counts_an_image_gone_by_its_removal_as_removed(
     tmp_path: Path,
 ) -> None:
-    # Listed, but not in the store, so gone by the time it's removed.
     runner, _ = make_runner(tmp_path, {"images": {"stdout": json.dumps([own_image("gone", 1)])}})
 
     assert await runner.remove_images("w1", []) == ("gone",)
@@ -1032,7 +1027,6 @@ async def test_a_failing_image_removal_fails_with_podmans_message(tmp_path: Path
 def test_the_stand_in_prunes_the_untagged_images_a_removal_leaves_childless_unless_told_not_to(
     tmp_path: Path, options: tuple[str, ...], left: set[str]
 ) -> None:
-    # As Podman 5.6's ``rmi`` was seen to: the dangling parent goes with its only child.
     _, scenario = make_runner(tmp_path, {})
     store_images(
         scenario,

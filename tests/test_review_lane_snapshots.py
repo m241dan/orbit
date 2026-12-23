@@ -149,7 +149,6 @@ async def test_an_opened_session_has_the_reviews_it_was_saved_with() -> None:
     session, launcher = switching(store)
     events = await opened(session, ActivateSession(session="auth"))
 
-    # The running review was interrupted, so its batch no longer fills, and it won't run again.
     batch = snapshot.planner.batches["batch-1"].model_copy(update={"filling": False})
     planner = snapshot.planner.model_copy(update={"batches": {"batch-1": batch}})
     assert snapshot.templates.keys() == {"2"}
@@ -206,7 +205,6 @@ async def switched(
     """A session that started, then opened the session saved with ``tasks`` and ``snapshot``,
     and the events from opening it alone."""
     session, _ = switching(store_with(saved("auth", *tasks, reviews=snapshot)))
-    # The snapshot after the Welcome, and the greeting's note that there are no steps.
     await events_until(session, lambda event: event == Notice(message=NO_STEPS_NOTE))
     return session, await opened(session, ActivateSession(session="auth"))
 
@@ -266,7 +264,7 @@ async def test_an_interrupted_reviews_queued_review_is_told_what_landed_since_as
     briefs: list[str] = []
     launcher.reviewers.append(suggests(briefs=briefs))
     events = await opened(session, ActivateSession(session="auth"))
-    assert LANDED not in last_of(Snapshot, events).tasks[-1].task.prompt  # Queued, not run.
+    assert LANDED not in last_of(Snapshot, events).tasks[-1].task.prompt
     assert tree.asked_since == []
 
     await send(session, RunTasks())
@@ -459,9 +457,9 @@ async def test_opening_a_paused_session_notes_its_pause_after_the_snapshot() -> 
     session, events = await switched(crashed(), paused)
     assert [type(e) for e in events] == [
         Snapshot,
-        Notice,  # The pause.
-        Notice,  # The resumption.
-        Notice,  # The interruption.
+        Notice,
+        Notice,
+        Notice,
         CommandAccepted,
         HistoryPage,
     ]

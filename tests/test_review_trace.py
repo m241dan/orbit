@@ -268,8 +268,8 @@ async def test_a_review_stopped_with_the_lane_and_run_again_still_links_to_what_
     await send(plane, RunTasks())
     await asyncio.wait_for(started.wait(), 10)
     lane = lane_of(host_of(plane))
-    await lane.stop()  # As a halt stops it.
-    lane.kick()  # As the halt lifts.
+    await lane.stop()
+    lane.kick()
     await asyncio.wait_for(settle(plane), 10)
     await close(plane)
 

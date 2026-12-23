@@ -153,7 +153,7 @@ async def test_outages_in_a_row_wait_longer_until_an_agent_finishes_its_run() ->
     first = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
     second = await resumed(session, clock)
     third = await resumed(session, clock)
-    await settled()  # The third wait gets as far as its sleep.
+    await settled()
     await session.close()
 
     assert clock.waited == [timedelta(minutes=2), timedelta(minutes=5), timedelta(minutes=2)]
@@ -176,7 +176,7 @@ async def test_outages_the_launcher_tells_in_its_own_words_wait_longer_in_a_row_
     launcher.scripts.extend([fails(launcher, "Gateway down"), fails(launcher, "Gateway down")])
     first = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
     await resumed(session, clock)
-    await settled()  # The second wait gets as far as its sleep.
+    await settled()
     await session.close()
 
     assert clock.waited == [timedelta(minutes=2), timedelta(minutes=5)]
@@ -194,7 +194,7 @@ async def test_an_agent_failing_another_way_starts_the_backoff_over_too() -> Non
     )
     await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
     events = await resumed(session, clock)
-    await settled()  # The second wait gets as far as its sleep.
+    await settled()
     await session.close()
 
     assert clock.waited == [timedelta(minutes=2), timedelta(minutes=2)]
@@ -216,14 +216,14 @@ async def test_stopping_an_agent_before_claude_answers_keeps_the_backoff_going()
         [hits_an_outage(launcher), works_until_stopped, hits_an_outage(launcher)]
     )
     await asyncio.wait_for(run(session), 5)
-    await settled()  # The first wait gets as far as its sleep.
+    await settled()
     await send(session, RunTasks())
     await asyncio.wait_for(fetched.wait(), 5)
     await send(session, CancelTurn())
     stopped = await asyncio.wait_for(events_until(session, idle()), 5)
     await send(session, RunTasks())
     events = await asyncio.wait_for(events_until(session, idle()), 5)
-    await settled()  # The second wait gets as far as its sleep.
+    await settled()
     await session.close()
 
     assert statuses(stopped) == ["cancelled"]

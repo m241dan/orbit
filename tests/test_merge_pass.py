@@ -55,9 +55,6 @@ def outcomes(group: ReviewGroup) -> list[tuple[str, str, str | None, str | None]
     return [(f.id, f.outcome, f.task, f.reason) for f in group.findings]
 
 
-# Suggestions and dismissals as agents make them
-
-
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
@@ -96,9 +93,6 @@ def test_a_dismissal_takes_its_finding_and_reason() -> None:
 
 def test_a_dismissal_without_a_reason_is_refused() -> None:
     assert read_dismissal({"finding": "F2", "reason": "  "}) == ArgumentsRefused(NO_REASON)
-
-
-# Deciding
 
 
 def test_filing_names_the_first_finding_filed_and_the_rest_merged_into_its_task() -> None:
@@ -211,9 +205,6 @@ def test_completion_waits_for_every_finding() -> None:
         " them with dismiss_finding."
     )
     assert refuse_undecided(mark_dismissed(filed, Dismissal("F2", "Covered."))) is None
-
-
-# Ending
 
 
 def test_a_merge_pass_ending_leaves_its_undecided_findings_unanswered() -> None:

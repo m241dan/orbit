@@ -157,7 +157,7 @@ async def test_an_upgrade_the_websocket_handshake_refuses_is_answered_400(
     ca: Ca, settings: ServerSettings, tmp_path: Path
 ) -> None:
     client = make_client(ca, tmp_path)
-    upgrade = {"Upgrade": "websocket", "Connection": "Upgrade"}  # No key, so not a handshake.
+    upgrade = {"Upgrade": "websocket", "Connection": "Upgrade"}
     async with serving(settings, Lines()) as (url, _):
         base = url.replace("wss://", "https://")
         async with httpx.AsyncClient(base_url=base, verify=_context(ca, client)) as http:
@@ -204,7 +204,7 @@ async def test_a_certificate_another_ca_signed_is_rejected(
 async def test_a_handshake_failing_otherwise_is_left_unsaid(settings: ServerSettings) -> None:
     lines = Lines()
     async with serving(settings, lines) as (url, _):
-        with pytest.raises(InvalidMessage):  # Plaintext, which the TLS handshake can't read.
+        with pytest.raises(InvalidMessage):
             async with connect(url.replace("wss://", "ws://"), proxy=None):
                 pass
     assert lines.said == []
@@ -291,7 +291,7 @@ def test_a_scope_without_a_certificate_has_none() -> None:
 
 def test_other_handshake_failures_are_left_unsaid() -> None:
     error = ssl.SSLError(1, "unknown CA")
-    error.reason = "TLSV1_ALERT_UNKNOWN_CA"  # The client didn't trust the server's.
+    error.reason = "TLSV1_ALERT_UNKNOWN_CA"
     assert refused_client(error, "ca.pem") is None
 
 

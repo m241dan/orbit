@@ -263,9 +263,6 @@ async def test_by_default_the_logged_copy_is_whole() -> None:
     assert log.logged == [EventEnvelope(seq=1, session="a", payload=event)]
 
 
-# Reserving seqs
-
-
 def test_seqs_reserve_the_next_block_as_the_count_passes_those_reserved() -> None:
     reserved: list[int] = []
     seqs = Seqs(41, reserved.append)

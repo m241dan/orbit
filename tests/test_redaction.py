@@ -139,7 +139,6 @@ def test_redact_text_redacts_megabytes_of_unended_private_key_markers_quickly(
 
     redacted = redact_text(text, {})
 
-    # A generous bound: the quadratic rescan this guards against takes many minutes.
     assert time.perf_counter() - started < 5
     assert "BEGIN" not in redacted
 
@@ -701,7 +700,6 @@ def test_prepare_body_returns_numbers_bools_and_none_unchanged(value: object) ->
     assert prepared is value
 
 
-# ``{"a": ""}`` takes 9 bytes serialized, ``{"k": "v"}`` 10 and ``{}`` 2.
 _FILLER = 1024 * 1024 - 18
 
 

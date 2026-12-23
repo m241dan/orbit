@@ -166,7 +166,6 @@ async def test_cancelling_the_planner_leaves_the_task_run_running() -> None:
     assert any(isinstance(e, TurnFinished) and e.reason == "cancelled" for e in events)
     assert WORK_IDLE not in events
 
-    # Not held: the run goes on, and work a review queues would still start.
     task_gate.set()
     events = await events_until(session, lambda e: e == WORK_IDLE)
     assert [t.status for t in board(events)] == ["completed"]
@@ -259,8 +258,6 @@ async def test_a_planner_turn_that_runs_out_of_time_frees_the_planners_lane() ->
     launcher.planner_turns = [chats, hangs, chats]
     await send(session, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(session, lambda e: e == PLANNER_IDLE)
-    # Only the turn that hangs has so little time, as each turn reads the role as it starts, so
-    # the others can't run out of it on a loaded machine.
     roles[PLANNER] = ROLES[PLANNER].model_copy(update={"timeout_minutes": 0.0001})
     await send(session, SendMessage(agent=PLANNER, text="More."))
     events = await events_until(session, lambda e: e == PLANNER_IDLE)

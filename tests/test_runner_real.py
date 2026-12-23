@@ -225,7 +225,6 @@ async def test_removing_a_slice_keeps_its_habitat_and_a_habitat_goes_with_its_sl
         await podman_runner.remove_leftovers()
         remove_images(test_podman, built)
 
-    # Each also reports the steps of the slice's build, which carry the habitat's labels.
     assert strip_ids(frozenset({built[1]})) <= strip_ids(slice_only)
     assert strip_ids(frozenset({built[0]})).isdisjoint(strip_ids(slice_only))
     assert has_built == b"yes\n"

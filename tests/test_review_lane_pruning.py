@@ -35,12 +35,12 @@ def task(task_id: str, role: str, status: TaskStatus) -> TaskState:
 
 BOARD = (
     task("1", CODER, "completed"),
-    task("2", "reviewer", "completed"),  # Reviewed c1 into batch-1, which closed.
-    task("3", "reviewer", "cancelled"),  # Cut short in batch-1.
+    task("2", "reviewer", "completed"),
+    task("3", "reviewer", "cancelled"),
     task("4", CODER, "completed"),
-    task("5", BUGS_REVIEWER, "completed"),  # Reviewed the fix's batch-2 into batch-3.
+    task("5", BUGS_REVIEWER, "completed"),
     task("6", CODER, "completed"),
-    task("7", CODER, "completed"),  # Booked nowhere; its end has the lane prune.
+    task("7", CODER, "completed"),
 )
 BOOKED = LaneSnapshot(
     planner=PlannerSnapshot(next_batch=8),
@@ -85,6 +85,5 @@ async def test_a_review_of_a_live_holds_fix_is_kept_and_an_unreviewed_fix_still_
     await session.close()
     assert snapshot.batches == {"3": "batch-1", "5": "batch-3"}
     assert snapshot.jobs == {"3": COMMIT_REVIEW, "5": FIX_REVIEW}
-    # The unreviewed fix's hold stays, checked by no review; the reviewed one is still checked.
     assert holds is not None and holds.checking == (CHECKED,)
     assert holds.holds == (CHECKED, UNCHECKED_LEFT)

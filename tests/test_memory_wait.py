@@ -206,7 +206,6 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
     connection = await joined(plane, host=host)
     await runs(connection)
     await eventually(lambda: clock.sleeping == 1)
-    # Another run of the session asks for a check through its seat, for a task of its own.
     seat = CheckSeat(
         lambda: host.check_slots, "a", lambda: host.saved_session.id, lambda: host.memory_gate
     )
@@ -236,7 +235,6 @@ async def test_switching_sessions_ends_the_waits_for_memory_of_the_session_left(
     host = workspace(Steps())
     plane = gated(host, memory, clock)
     connection = await joined(plane, host=host)
-    # A switch is refused while a task runs, so the session's wait is begun straight away.
     left = asyncio.create_task(host.memory_gate.wait("a", host.saved_session.id, "t1"))
     await eventually(lambda: clock.sleeping == 1)
 

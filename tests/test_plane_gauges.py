@@ -198,7 +198,7 @@ async def test_the_pending_tasks_of_each_workspace_are_its_boards(traced: Traced
 async def test_frontends_connected_counts_the_connections_welcomed(traced: Traced) -> None:
     a = agent_workspace("a")[0]
     plane = gauged(traced, a)
-    plane.connect()  # It never says Hello.
+    plane.connect()
     lobby = await welcomed(plane)
     await joined(plane, host=a)
 
@@ -241,7 +241,7 @@ async def test_the_event_log_size_of_each_workspace_is_its_sessions_stored_sizes
         stored = stored_sizes(state)
         return [(in_workspace(h.workspace_id), stored.get(h.workspace_id, 0)) for h in (a, b)]
 
-    await eventually(lambda: all(size > 1000 for _, size in sizes()))  # Both notices logged.
+    await eventually(lambda: all(size > 1000 for _, size in sizes()))
     await eventually(lambda: traced.gauge(LOG_SIZE) == sizes())
     await plane.close()
 

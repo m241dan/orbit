@@ -96,8 +96,6 @@ def test_each_code_extension_is_sampled() -> None:
     assert sample_files(tracked, [], (), NEVER, Draw(len(tracked), first)) == tracked
 
 
-# Rotation
-
 ABC = ("a.py", "b.py", "c.py")
 
 

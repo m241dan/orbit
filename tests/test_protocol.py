@@ -330,7 +330,6 @@ def test_state_and_log_events_round_trip() -> None:
 def test_an_older_verification_finish_reads_as_the_result_it_meant(
     older: str, result: VerificationResult
 ) -> None:
-    # Sent by an older orbit, or logged before results, a finish says passed, and maybe its run.
     old = f'{{"type": "verification_finished", "task_id": "1", "step": 0, {older}}}'
     expected = VerificationFinished(task_id="1", step=0, result=result)
     assert event_adapter.validate_json(old) == expected

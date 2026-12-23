@@ -179,10 +179,8 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
     assert first_review.task.prompt.startswith("Review commit c1")
     assert DIFF_HELD in first_review.task.prompt
     assert suggestion.task.prompt == "Add tests\n\nPlease add tests."
-    assert suggestion.task.settings.tool_access == "full"  # The coder role's default.
+    assert suggestion.task.settings.tool_access == "full"
     assert batch_review.task.prompt.startswith("Review the 2 commits made for review batch-1")
-    # Each review works in a checkout of its commit made from the mirror, dropped after
-    # (docs/habitats/mounts.md).
     first, second = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1", f"{CHECKOUTS}/{WORKSPACE}/snapshot-2"
     assert checkouts.made == [(first, "c1"), (second, "c3")]
     assert checkouts.dropped == [first, second]
@@ -596,8 +594,8 @@ def super_reviewing_every_two(
         reports(("The parser is too big", "normal")),
         claims_done,
         claims_done,
-        claims_done,  # The suggestion,
-        claims_done,  # whose batch the style lens, which raised its finding, reviews.
+        claims_done,
+        claims_done,
         reviewers=(
             waits_then_reviews,
             suggests(),
@@ -628,24 +626,21 @@ async def test_every_so_many_of_the_users_commits_the_whole_codebase_is_super_re
     session = super_reviewing_every_two(gate, tree, checkouts)
     events = await _landed_two_while_the_first_review_waited(session, gate)
     seen = _roles_seen(events)
-    assert not seen & set(SUPER_LENS_REVIEWERS)  # Due at c2, but a review was pending.
+    assert not seen & set(SUPER_LENS_REVIEWERS)
 
     await send(session, AddTask(task=TaskSpec(prompt="three")))
     await send(session, RunTasks())
     events = await asyncio.wait_for(settle(session, events), 10)
     tasks = board(events)
-    # From its trigger, on the super lenses' default model.
     assert lenses_of(tasks) == [
         (role, "Super review of the codebase at c3", "opus") for role in SUPER_LENS_REVIEWERS
     ]
     [suggestion] = [t for t in tasks if t.batch]
     assert (suggestion.origin, suggestion.round) == ("super-merge-pass", 1)
-    # Its lenses work in checkouts of c3 made from the mirror (docs/habitats/mounts.md).
     assert "c3" in [commit for _, commit in checkouts.made]
 
 
 async def test_a_super_review_can_be_asked_for_before_any_task_ran() -> None:
-    # The coder's tree doesn't exist yet, so its head can't be read; the base's commit can.
     tree, checkouts = FakeTree(), FakeCheckouts()
     session, _, _ = session_for(
         *LENSES, tree=tree, review=True, habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR)
@@ -653,7 +648,6 @@ async def test_a_super_review_can_be_asked_for_before_any_task_ran() -> None:
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.task.role for t in board(events)] == list(SUPER_LENS_REVIEWERS)
-    # Its lenses work in checkouts of the base made from the mirror (docs/habitats/mounts.md).
     made = [commit for _, commit in checkouts.made]
     assert made == [tree.base] * len(SUPER_LENS_REVIEWERS) and tree.prepared == []
     assert not any(isinstance(e, ErrorOccurred) for e in events)
@@ -681,7 +675,7 @@ async def test_the_first_super_review_lists_no_commits_and_the_next_starts_from_
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
     review = super_task(events)
-    assert review.status == "completed"  # It ran, and wasn't told what landed as it started.
+    assert review.status == "completed"
     prompt = review.task.prompt
     assert "Landed since" not in prompt and SINCE_SUPER not in prompt and FILES not in prompt
     assert tree.asked_since == [] and tree.asked_changed == []
@@ -701,7 +695,7 @@ async def test_the_next_super_review_lists_the_commits_since_the_last_and_their_
     assert super_task(events).task.prompt.endswith(
         f"{SINCE_SUPER}\n- Add D\n- Add E\n\n{FILES}\n- README.md\n- src/d.py\n- src/e.py"
     )
-    assert tree.asked_since == [("base", "e")]  # Up to the base's commit it reviews.
+    assert tree.asked_since == [("base", "e")]
     assert tree.asked_changed == [("base", "e")]
     assert lane_of(session).planner.last_super_commit == "e"
 
@@ -723,9 +717,7 @@ async def test_a_super_review_due_lists_the_commits_since_the_last() -> None:
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert super_task(events).task.prompt.endswith(f"{SINCE_SUPER}\n- Add D\n\n{FILES}\n- d.py")
-    # Up to the commit it reviews, not the base's; c1's own review asks up to the base's.
     assert tree.asked_since == [("s0", "c1"), ("c1", None)]
-    # The landing's habitat check asks what it changed since the base (docs/habitats/records.md).
     assert tree.asked_changed == [("base", "c1"), ("s0", "c1")]
     assert lane_of(session).planner.last_super_commit == "c1"
 
@@ -943,7 +935,7 @@ async def test_review_status_follows_batches_and_the_pause() -> None:
     statuses = [e for e in events if isinstance(e, ReviewStatus)]
     assert statuses[0] == ReviewStatus(paused=False, open_batches=1)
     assert statuses[-1] == ReviewStatus(paused=True, open_batches=0)
-    assert all(a != b for a, b in itertools.pairwise(statuses))  # Only changes.
+    assert all(a != b for a, b in itertools.pairwise(statuses))
 
 
 async def test_cancelling_a_reviewer_stops_its_review_and_the_lane_carries_on() -> None:
@@ -1192,7 +1184,7 @@ async def test_a_review_can_suggest_after_its_first_suggestion_landed() -> None:
         replies.append(await call("suggest_task", title="Add tests", prompt="Please."))
         suggested.set()
         await eventually(lambda: board_of(sessions[0]).get("4").status == "completed")
-        await quiet_within(0.1)  # Let the work lane tell the review lane it landed.
+        await quiet_within(0.1)
         replies.append(await call("suggest_task", title="Rename x", prompt="Please."))
         await call("complete_task", summary="Reviewed")
         return "completed"
@@ -1216,7 +1208,7 @@ async def test_a_review_can_suggest_after_its_first_suggestion_landed() -> None:
         ("2", "coder", "completed", None),
         ("3", "reviewer", "completed", None),
         ("4", "coder", "completed", "batch-1"),
-        ("5", "reviewer", "completed", None),  # Of task 2.
+        ("5", "reviewer", "completed", None),
         ("6", "coder", "completed", "batch-1"),
         ("7", "reviewer", "completed", None),
     ]
@@ -1321,7 +1313,7 @@ async def test_a_review_is_told_the_subjects_that_landed_before_it_started_oldes
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
     await eventually(lambda: [t.task.role for t in latest_board(events)].count("reviewer") == 4)
-    await started.wait()  # The review of c1 is held back, so that of c2 starts after D landed.
+    await started.wait()
     gate.set()
     await asyncio.wait_for(collecting, 10)
     [brief] = briefs
@@ -1329,7 +1321,7 @@ async def test_a_review_is_told_the_subjects_that_landed_before_it_started_oldes
     assert f"{LANDED}\n- Add C\n- Add D\n\ndiff of c2" in brief
     second = [t for t in board(events) if t.task.role == "reviewer"][1]
     prompts = prompts_of(second.id, events)
-    assert LANDED not in prompts[0]  # As it was queued, before C and D landed.
+    assert LANDED not in prompts[0]
     told = brief.split("\n\nWhen you have finished", 1)[0]
     assert prompts[-1] == told.replace("diff of c2", DIFF_HELD)
 
@@ -1368,7 +1360,6 @@ async def test_a_batch_review_is_told_what_landed_since_its_last_commit() -> Non
 
 async def test_a_review_of_a_commit_samples_no_files() -> None:
     tree = FakeTree()
-    # With the habitat's Dockerfile, which the base tracks too (docs/habitats/records.md).
     tree.tracked["c1"] = [*TRACKED, "Dockerfile"]
     session, _, _ = session_for(claims_done, reviewers=(suggests(),), tree=tree, review=True)
     await start(session)
@@ -1392,7 +1383,6 @@ async def test_a_review_whose_landed_commits_cannot_be_listed_as_it_starts_runs_
     assert "Landed since" not in review.task.prompt
     [brief] = briefs
     assert "diff of c1" in brief and "Landed since" not in brief
-    # As it started, up to the base's head: it's not asked as a review is queued.
     assert tree.asked_since == [("c1", None)]
     assert not _errored(events)
 
@@ -1452,7 +1442,6 @@ async def test_a_project_review_triggers_review_cant_be_edited_and_starts_as_que
         await gate.wait()
         return await suggests()(call)
 
-    # A project's review trigger of its own, whose reviews are booked as the shipped one's are.
     check = TRIGGERS["review"].model_copy(update={"prompt": "Review {commit}.\n\n{landed_since}"})
     off = TRIGGERS["review"].model_copy(update={"enabled": False})
     tree = FakeTree()
@@ -1470,7 +1459,7 @@ async def test_a_project_review_triggers_review_cant_be_edited_and_starts_as_que
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
     await eventually(lambda: [t.task.role for t in latest_board(events)].count("reviewer") == 2)
-    await started.wait()  # The review of c1 is held back, so that of c2 waits to start.
+    await started.wait()
     edited = TaskSpec(prompt="Look closely at c2.", role="reviewer")
     await send(session, EditTask(task_id="4", task=edited))
     gate.set()

@@ -183,7 +183,7 @@ class SlowStore(FakeStore):
 
     async def review_count(self) -> SuperReviewCount:
         self.reads += 1
-        await asyncio.sleep(0)  # Reading takes a while, as reading a file does.
+        await asyncio.sleep(0)
         return await super().review_count()
 
 
@@ -257,7 +257,7 @@ async def test_a_planner_counts_on_from_the_saved_count_its_commit_and_its_sampl
     counting = planner()
     await count.count_on(counting)
     assert counting.super_count == SuperReviewCount(4, "abc", 2, {"a.py": 2})
-    counting.start_super_review("def")  # The trigger's count starts again as it fires.
+    counting.start_super_review("def")
     await count.save(counting.super_count)
     assert store.counts == [SuperReviewCount(4, "def", 3, {"a.py": 2})]
 

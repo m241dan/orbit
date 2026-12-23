@@ -43,9 +43,6 @@ def test_each_role_on_a_runtime_this_version_doesnt_know_is_a_runtime_problem() 
     ]
 
 
-# What a role asks of its runtime
-
-
 def lite(**fields: Any) -> dict[str, Role]:
     """The role ``x`` on :data:`LIMITED_RUNTIME`, with ``fields``."""
     return {"x": Role(instructions="Do x.", runtime=LIMITED_RUNTIME, **fields)}
@@ -203,8 +200,6 @@ def test_a_role_on_a_runtime_whose_capabilities_arent_given_isnt_held_to_them() 
     assert runtime_problems(lite(effort="max"), RuntimeRules({CLAUDE: EVERYTHING})) == []
 
 
-# The models a role, a task and a conversation ask for
-
 CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
@@ -268,9 +263,6 @@ def test_a_tasks_alias_full_id_or_default_model_is_not_refused(model: str | None
 
 def test_a_tasks_model_isnt_refused_without_its_runtimes_models() -> None:
     check_model("coder", "bogus", None)
-
-
-# The levels a task and a conversation ask for
 
 
 @pytest.mark.parametrize(

@@ -263,7 +263,7 @@ def test_a_batch_with_suggestions_stays_open_after_its_review() -> None:
 
 def test_a_task_whose_fix_carries_its_work_on_is_not_missing() -> None:
     reviews = planner()
-    batch = filled(reviews, "2", "3")  # Task 3 fixes task 2.
+    batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="unverified", origin="review", batch=batch)) is None
     job = reviews.landed(state("3", origin="review", batch=batch), "c3")
     assert job == ReviewJob(commits=("c3",), round=1, batch=batch, reviewed=("3",))
@@ -1019,8 +1019,6 @@ def test_commits_are_reviewed_again_once_a_review_trigger_can_fire_again() -> No
     assert reviews.landed(state("5"), "def456") is not None
 
 
-# Which lenses raised a batch's findings, and how long findings are kept
-
 COMMIT_JOB = ReviewJob(commits=("c1",), round=0, batch=None, reviewed=("1",))
 
 
@@ -1102,10 +1100,10 @@ FIX_JOB = ReviewJob(commits=("c2",), round=1, batch="batch-3", reviewed=("5",))
 @pytest.mark.parametrize(
     ("runnable", "live", "held", "kept"),
     [
-        ((), (), (), False),  # Its batch closed and nothing refers to it.
-        ((), ("batch-2",), (), True),  # Booked into a batch still open or kept.
-        ((), (), ("batch-3",), True),  # Reviews a held fix's batch.
-        (("6",), (), (), True),  # It could run, so its booking keeps it from running again.
+        pytest.param((), (), (), False, id="batch_closed_and_unreferenced"),
+        pytest.param((), ("batch-2",), (), True, id="booked_into_a_live_batch"),
+        pytest.param((), (), ("batch-3",), True, id="reviews_a_held_fixs_batch"),
+        pytest.param(("6",), (), (), True, id="could_run_so_booking_keeps_it_from_running_again"),
     ],
 )
 def test_a_booking_is_kept_while_its_batch_lives_a_hold_needs_it_or_its_task_could_run(

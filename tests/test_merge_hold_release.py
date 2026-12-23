@@ -130,7 +130,7 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
     sets, holds = parts_of(session)
     sets.run("stress", "nightly")
     await eventually(lambda: len(board_of(session).tasks) == 1)
-    steps.gates["stress"].clear()  # The run after the fix lands waits.
+    steps.gates["stress"].clear()
     await start(session, "Add B.")
     await eventually(lambda: status(session, "2")() == "completed")
     assert (await snapshot_of(session)).waiting_to_merge == ("2",)
@@ -142,7 +142,7 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
     assert (shown.merge_holds, shown.waiting_to_merge) == ((), ())
     assert seen.merged()[-1] == ("2", "c2")
 
-    steps.gates["stress"].set()  # Failing again starts a new hold, with a fix of its own.
+    steps.gates["stress"].set()
     await eventually(lambda: holds.held and len(board_of(session).tasks) == 3)
     seen.close()
     await session.close()
@@ -194,7 +194,7 @@ async def test_a_release_queued_read_only_is_refused_once_the_owner_lifted_the_h
     _, holds = parts_of(session)
     await eventually(lambda: holds.held)
     await queue_release(session)
-    store.holds = ()  # The owner released the hold before handing over.
+    store.holds = ()
     events = await take_over(session)
     shown = await snapshot_of(session)
     await session.close()
@@ -209,12 +209,12 @@ async def test_a_release_queued_read_only_lifts_a_hold_the_owner_started_since()
     _, holds = parts_of(session)
     shown = views_shown(holds)
     await queue_release(session)
-    store.holds = (HOLD,)  # The owner started a hold after this orbit opened.
+    store.holds = (HOLD,)
     events = await take_over(session)
     await session.close()
     assert (MergeHold(set="stress", commit="c4", reason="Stress tests failed"),) in shown
     assert Notice(message="Merges resumed by hand; stress hasn't passed.") in events
-    assert holds.holds == () and not store.holds  # Saved, released.
+    assert holds.holds == () and not store.holds
 
 
 async def test_release_hold_sent_read_only_in_a_plain_directory_is_refused() -> None:

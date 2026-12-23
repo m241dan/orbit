@@ -64,7 +64,6 @@ async def test_a_fix_queued_as_its_pair_escalates_gives_up_before_an_agent_start
     assert board.get(fix.id).reason == gave_up(ESCALATED_REASON)[0]
     assert [launch.agent.role for launch in api.launcher.launches].count(CODER) == 1
     withheld = Notice(message=word_fix_withheld(task_id, pair))
-    # The log is written in the background, so the notice may land there after the fix ends.
     await eventually(
         lambda: withheld in [envelope.payload for envelope in api_store.logged], timeout=WAIT
     )

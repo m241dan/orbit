@@ -99,7 +99,7 @@ async def test_a_hold_lifting_as_a_fix_runs_lands_the_work_beneath_with_it() -> 
     await eventually(lambda: holds.held)
     a_done.set()
     await eventually(lambda: status(session, "2")() == "running")
-    sets.run("stress", "by-hand")  # The user fixed it; the fix still runs.
+    sets.run("stress", "by-hand")
     await eventually(lambda: not holds.held)
     fix_done.set()
     await eventually(lambda: len(seen.merged()) == 2)
@@ -147,7 +147,7 @@ async def test_work_beneath_whose_commits_were_dropped_landed_nothing() -> None:
 async def test_work_waiting_around_a_fix_that_conflicted_lands_with_its_own_commits() -> None:
     conflict = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
     store = FakeStore()
-    store.holds = (replace(KEPT, fixes=3),)  # No fix is queued for the hold by itself.
+    store.holds = (replace(KEPT, fixes=3),)
     session, _, _ = session_for(
         claims_done,
         claims_done,
@@ -167,7 +167,6 @@ async def test_work_waiting_around_a_fix_that_conflicted_lands_with_its_own_comm
     await eventually(lambda: not holds.held)
     seen.close()
     await session.close()
-    # Task 2's commit, c2, stays in the tree, beneath task 3's, as its merge conflicted.
     assert seen.merged() == [("1", "c1"), ("3", "c3"), ("4", "c4")]
 
 

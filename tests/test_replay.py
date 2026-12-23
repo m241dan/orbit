@@ -70,8 +70,6 @@ from tests.store_views import OwnView, database, open_view
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
-# The rule
-
 
 @pytest.mark.parametrize(
     ("since", "bounds"),
@@ -91,19 +89,29 @@ def test_a_frontend_catches_up_on_the_open_sessions_events_alone(
 @pytest.mark.parametrize(
     ("since", "bounds"),
     [
-        (15, LogBounds(first_seq=10, others_seq=18, own_seq=15)),  # Another's came after it.
-        (8, LogBounds(first_seq=10, others_seq=0, own_seq=7)),  # Older than what's kept.
-        (21, LogBounds(first_seq=10, others_seq=0, own_seq=20)),  # Ahead of the last stamped.
-        (15, LogBounds(first_seq=None, others_seq=15, own_seq=None)),  # It saw none of its own.
-        (15, LogBounds(first_seq=16, others_seq=0, own_seq=None)),  # Its first came after it.
-        (15, LogBounds(first_seq=1, others_seq=15, own_seq=5)),  # Another's came after its own.
+        pytest.param(
+            15, LogBounds(first_seq=10, others_seq=18, own_seq=15), id="anothers_came_after_it"
+        ),
+        pytest.param(
+            8, LogBounds(first_seq=10, others_seq=0, own_seq=7), id="older_than_whats_kept"
+        ),
+        pytest.param(
+            21, LogBounds(first_seq=10, others_seq=0, own_seq=20), id="ahead_of_the_last_stamped"
+        ),
+        pytest.param(
+            15, LogBounds(first_seq=None, others_seq=15, own_seq=None), id="it_saw_none_of_its_own"
+        ),
+        pytest.param(
+            15, LogBounds(first_seq=16, others_seq=0, own_seq=None), id="its_first_came_after_it"
+        ),
+        pytest.param(
+            15, LogBounds(first_seq=1, others_seq=15, own_seq=5), id="anothers_came_after_its_own"
+        ),
     ],
 )
 def test_a_frontend_cant_catch_up_otherwise(since: int, bounds: LogBounds) -> None:
     assert not can_replay(since, 20, bounds)
 
-
-# Taking in what's still to be written
 
 BOUNDS = LogBounds(first_seq=10, others_seq=12, own_seq=14)
 
@@ -150,8 +158,6 @@ def test_the_latest_are_the_last_up_to_the_limit() -> None:
     assert latest(notices(1, 6), 2) == notices(4, 6)
     assert latest(notices(1, 3), 5) == notices(1, 3)
 
-
-# A role's events
 
 ROLES_STARTED = [started(1, PLANNER_AGENT, "planner"), started(2, CODER_AGENT, "coder")]
 
@@ -243,9 +249,6 @@ def test_a_roles_events_keep_their_order() -> None:
     ]
 
 
-# What the session sends
-
-
 def notices(first: int, end: int) -> list[EventEnvelope]:
     return [notice(seq, OPEN) for seq in range(first, end)]
 
@@ -287,18 +290,18 @@ async def test_a_reconnecting_frontend_gets_what_it_missed_in_place_of_a_snapsho
     assert sent[8].payload == Notice(message=NO_STEPS_NOTE)
     assert sent[9].payload == CommandAccepted(command_id=ATTACH_ID)
     assert Snapshot not in kinds(sent)
-    assert isinstance(sent[-1].payload, SessionStateChanged)  # Counting the frontend, unlogged.
-    assert store.appends == []  # Neither the events resent nor the greeting are logged again.
+    assert isinstance(sent[-1].payload, SessionStateChanged)
+    assert store.appends == []
 
 
 async def test_events_still_to_be_written_are_caught_up_on_once() -> None:
     store = GatedLog()
     session = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN)
     await publish(session, Notice(message="a"))
-    await store.waiting.wait()  # 1 is being written.
+    await store.waiting.wait()
     await publish(session, Notice(message="b"))
     await publish(session, Notice(message="c"))
-    delivered(session)  # Sent before the frontend went away.
+    delivered(session)
     await rejoin(session, 1)
     store.gate.set()
     await session.close()
@@ -377,9 +380,6 @@ async def test_a_frontend_whose_missed_events_cant_be_read_gets_a_snapshot() -> 
     assert kinds(sent[:3]) == [Welcome, Catalog, Snapshot]
 
 
-# After a restart
-
-
 async def greeted(
     plane: ControlPlane, host: WorkspaceHost, since: int | None
 ) -> list[EventEnvelope]:
@@ -415,7 +415,7 @@ async def ran_unlogged(state: Path, workspace: Path) -> int:
     seqs = [envelope.seq for _ in range(3) for envelope in await greeted(plane, first, None)]
     await plane.close()
     await store.close()
-    assert highest_logged(state) < max(seqs)  # The last seqs handed out were never logged.
+    assert highest_logged(state) < max(seqs)
     return max(seqs)
 
 
@@ -450,7 +450,7 @@ async def test_a_frontend_that_saw_unlogged_events_before_a_restart_gets_a_snaps
 ) -> None:
     since = await ran_unlogged(tmp_path / "state", workspace)
     store, host, plane = await restarted(tmp_path / "state", workspace)
-    for seq in range(20):  # Past the seqs handed out before, if they were handed out again.
+    for seq in range(20):
         await publish(host, Notice(message=f"n{seq}"))
     sent = await greeted(plane, host, since)
     await plane.close()

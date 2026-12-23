@@ -53,9 +53,6 @@ def reported(group: ReviewGroup, reporter: str, *reports: FindingReport) -> Revi
     return group
 
 
-# A finding as reported
-
-
 def test_a_reported_finding_has_its_title_on_one_line_and_its_body_stripped() -> None:
     arguments = {
         "title": "  Off\n by   one ",
@@ -92,9 +89,6 @@ def test_a_reported_finding_is_refused_without_a_title_or_a_known_severity(
     assert read_finding_report(arguments) == ArgumentsRefused(refusal)
 
 
-# Refusals
-
-
 def test_a_blocking_finding_from_a_role_without_blocking_findings_is_refused() -> None:
     assert finding_refusal(ReviewGroup(COMMIT), "tests-reviewer", LENS, BLOCKING, 10) == (
         BLOCKING_REFUSED
@@ -125,9 +119,6 @@ def test_another_lenses_findings_dont_count_toward_a_lenses_limit() -> None:
     assert finding_refusal(group, "tests-reviewer", LENS, NORMAL, 2) is None
 
 
-# Numbering
-
-
 def test_findings_are_numbered_within_their_review_in_the_order_reported() -> None:
     group, first = with_finding(ReviewGroup(COMMIT), "bugs-reviewer", BLOCKING, "2")
     group, second = with_finding(group, "tests-reviewer", NORMAL, "3")
@@ -147,9 +138,6 @@ def test_findings_are_numbered_within_their_review_in_the_order_reported() -> No
         None,
     )
     assert group.findings == (first, second)
-
-
-# Findings as frontends see them
 
 
 def test_findings_are_listed_on_the_review_task_that_reported_each_without_their_body() -> None:
@@ -180,9 +168,6 @@ def test_a_listed_finding_carries_its_outcome_the_task_filed_for_it_and_its_reas
 def test_findings_reported_before_orbit_kept_their_task_are_listed_on_none() -> None:
     old = Finding("F1", "bugs-reviewer", "Crash", "", "normal")
     assert list_findings_by_task(replace(ReviewGroup(COMMIT), findings=(old,))) == {}
-
-
-# Fan-in and the end of a review
 
 
 def test_a_review_whose_lenses_have_all_ended_is_due_to_fan_in() -> None:
@@ -247,9 +232,6 @@ def test_a_review_with_lenses_is_over_only_once_it_fanned_in_and_its_tasks_ended
     merging = ReviewGroup(COMMIT, lenses=("2",), ended=("2",), stage="merging")
     assert review_over(merging, ("2",))
     assert not review_over(merging, ("2", "4"))
-
-
-# reviews_finished
 
 
 @pytest.mark.parametrize(

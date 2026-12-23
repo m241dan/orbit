@@ -46,9 +46,6 @@ def problems(error: ValidationError) -> list[str]:
     return [problem["msg"] for problem in error.errors()]
 
 
-# The model
-
-
 def test_a_server_started_by_a_command_has_the_defaults() -> None:
     server = McpServer.model_validate(GITHUB)
     assert server.command == ("github-mcp-server", "stdio")
@@ -142,9 +139,6 @@ def test_waits_are_more_than_zero(field: str) -> None:
 def test_a_server_refuses_fields_it_doesnt_have() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         McpServer.model_validate({**SEMGREP, "transport": "sse"})
-
-
-# Merging the project's servers with the user config's overrides
 
 
 def test_without_overrides_each_field_is_the_projects_or_the_default() -> None:
@@ -283,8 +277,6 @@ def test_a_projects_server_that_isnt_a_table_is_left_for_validation() -> None:
     assert servers.layers == {"github": {}}
 
 
-# A server's name
-
 SERVER_NAME_RULE = (
     "a server's name is a plain name of at most 64 characters: letters, digits, - and _,"
     " without __ and not ending in _"
@@ -318,9 +310,6 @@ def test_a_server_name_of_64_characters_ending_in_a_letter_is_kept() -> None:
 def test_no_orbit_tool_names_a_server(tool: str) -> None:
     with pytest.raises(ConfigError, match="is one of orbit's tools"):
         load_config({"mcp": {tool: SEMGREP}}, {})
-
-
-# The roles that name servers
 
 
 def test_roles_naming_declared_servers_pass() -> None:
@@ -357,9 +346,6 @@ def test_the_projects_undeclared_servers_are_refused_ahead_of_the_users() -> Non
         check_role_servers(SERVERS, roles, users={"helper"})
     assert not isinstance(raised.value, UserConfigError)
     assert str(raised.value).startswith("roles.coder.tools.mcp: other isn't")
-
-
-# Approving a server's tools
 
 
 def approving(approve: object) -> dict[str, McpServer]:

@@ -101,7 +101,6 @@ class GatedAfter:
 async def test_a_fix_of_a_side_verifying_as_its_pair_escalates_gets_no_fix_when_it_fails() -> None:
     store, replies, api_store = FakePairStore(), list[Reply](), FakeStore()
     steps = Steps(False, False, False, False)
-    # The side's own task takes the first two runs, before its fix verifies.
     runner = GatedAfter(steps, 2)
     api = side(
         "api",

@@ -311,7 +311,7 @@ async def test_a_cancelled_handler_is_cancelled_with_no_outcome() -> None:
     store = FakeStore()
     session = host_for(store=store, new_id=lambda: "session-1")
     await greeted(session)
-    queued(session)  # The greeting's.
+    queued(session)
     store.list_failure = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError):
         await send_as(session, "c17", DeleteSession(session_id="other"))
@@ -328,7 +328,6 @@ async def test_every_catalogued_review_trigger_is_run_by_fire_trigger(trigger: s
     refused = await refusal(session, "c1", FireTrigger(trigger=trigger))
     await session.close()
 
-    # Without reviews every review's run refuses; one without a run would be INTERNAL.
     assert refused.code == NOT_CONFIGURED
 
 

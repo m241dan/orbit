@@ -247,7 +247,7 @@ async def test_a_claim_reported_with_clear_processes_reuses_the_window() -> None
 
 async def test_a_claim_waits_for_its_start_to_be_reported() -> None:
     run_window = await baselined(RUNTIME, RUNTIME)
-    run_window.see(orbit_started("get", "get_task"))  # The start of the baseline's own call.
+    run_window.see(orbit_started("get", "get_task"))
     ticket = run_window.admit_completion("done")
     finding = asyncio.create_task(run_window.find_reuse(ticket, LOCAL_ENVIRONMENT))
     run_window.see(started("read", "Read"))

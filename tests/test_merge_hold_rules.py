@@ -210,7 +210,6 @@ def history(*subjects: str) -> tuple[Commit, ...]:
 
 
 STACKED_CASES = [
-    # (the commits from the base, oldest first; each piece's subjects; each piece's last commit)
     (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",), ("F1",)), ("a2", "b1", "f1")),
     (history("U1", "A1", "B1", "F1"), (("A1",), ("B1",), ("F1",)), ("a1", "b1", "f1")),
     (history("A1", "X1", "B1", "G1"), (("A1",), ("B1",), ("G1",)), ("a1", "b1", "g1")),

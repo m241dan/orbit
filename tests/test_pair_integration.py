@@ -191,9 +191,6 @@ def pod_sides(runtime: FakeBuildRuntime, run_step: CommandSteps) -> list[PodSide
     return [PodSide(name, runtime, SPEC, f"/work/{name}", run_step) for name in ("api", "client")]
 
 
-# The rules and wording
-
-
 def test_a_steps_variables_are_set_through_env_after_a_double_dash() -> None:
     step = IntegrationStep("client", ("npm", "test"), {"API": "8000", "-u": "x"})
 
@@ -291,9 +288,6 @@ async def test_mail_with_no_pairs_hears_of_nothing_parked() -> None:
     await NO_WORKSPACE_PAIRS.note_parked(pairing)
 
 
-# The pod
-
-
 async def test_a_pod_that_cant_start_fails_the_check_before_any_service() -> None:
     runtime = FakeBuildRuntime(start_failure="podman is gone")
 
@@ -375,9 +369,6 @@ async def test_a_check_cancelled_again_while_its_pod_is_removed_still_removes_it
     with pytest.raises(asyncio.CancelledError):
         await check
     assert runtime.stopped_pods == ["pod-1"]
-
-
-# The landing order
 
 
 class FakeLane:
@@ -1340,9 +1331,6 @@ async def test_a_revision_racing_a_move_of_its_pair_keeps_its_count() -> None:
     await eventually(lambda: landed.state == "landed")
 
     assert store.pairs[PAIR.id].revisions_used == 1
-
-
-# A workspace's lane as a pair's side
 
 
 def lane_of(tree: FakeTree) -> WorkLane:

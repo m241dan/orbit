@@ -111,8 +111,6 @@ async def test_a_signal_sent_to_the_process_ends_the_command(
 ) -> None:
     container_id = (await runner.start(make_spec(test_podman))).container_id
 
-    # ``sh`` says it's ready only once the relay has its handlers and ``podman exec`` runs, and
-    # then becomes ``sleep``, keeping the recorded pid the signal is forwarded to.
     command = ["sh", "-c", "echo ready; exec sleep 60"]
     async with runner.exec(container_id, command, "/", {}) as process:
         assert process.stdout is not None
@@ -173,8 +171,6 @@ async def test_leaving_exec_as_soon_as_it_yields_ends_the_command(
     async with runner.exec(container_id, ["sleep", "60"], "/", {}):
         pass
 
-    # Gone at once proves nothing, since ``sleep`` may not have started yet: it must not start
-    # after the block is left.
     await never_awaited(lambda: sleep_listed(runner, container_id), window=STARTUP, poll=0.2)
 
 
@@ -358,8 +354,6 @@ REACH = 'exec 3<>"/dev/tcp/$0/$1" && cat <&3'
 async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outside(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    # The pod carries no test label: its infra container would carry it too, which removing a
-    # crashed run's containers one by one can't remove.
     spec = make_spec(test_podman)
     started = await runner.start_pod([spec, spec], {})
     server, client = started.container_ids
@@ -385,7 +379,6 @@ async def test_a_pods_containers_reach_each_other_on_localhost_and_nothing_outsi
 async def test_prune_removes_the_unlabelled_pod_holding_labelled_containers(
     runner: PodmanRunner, test_podman: PodmanRun
 ) -> None:
-    # The pod carries no test label, so only the containers' ``Pod`` field leads prune to it.
     spec = make_spec(test_podman)
     started = await runner.start_pod([spec, spec], {})
 

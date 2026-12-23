@@ -46,7 +46,7 @@ async def test_a_session_locked_meanwhile_is_skipped_for_the_next_that_opens() -
     store = store_with(saved("old"), saved("recent", last_active=LATER))
 
     async def lock_recent() -> None:
-        store.elsewhere.add("recent")  # Another orbit opens it once it's listed.
+        store.elsewhere.add("recent")
 
     store.on_list = lock_recent
     session, _ = switching(store)

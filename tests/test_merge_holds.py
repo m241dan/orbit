@@ -183,7 +183,7 @@ async def test_without_a_coder_no_fix_is_queued() -> None:
 async def test_passing_lifts_the_hold_with_a_notice_and_releases_once_none_is_left() -> None:
     store = FakeStore()
     holds = Holds(store)
-    await holds.holds.restore()  # Reading no hold kept releases once.
+    await holds.holds.restore()
     await failed(holds)
     await failed(holds, check_set=SOAK)
     await passed(holds)
@@ -201,7 +201,7 @@ async def test_passing_lifts_the_hold_with_a_notice_and_releases_once_none_is_le
 async def test_passing_with_no_hold_changes_nothing() -> None:
     store = FakeStore()
     holds = Holds(store)
-    await holds.holds.restore()  # Reading no hold kept releases once.
+    await holds.holds.restore()
     await passed(holds)
     assert holds.notices() == [] and holds.releases == 1 and store.holds_saved == []
 
@@ -499,7 +499,7 @@ async def test_a_set_failing_again_after_its_lift_before_the_read_keeps_its_new_
     await failed(holds, commit="c6")
     store.holds_load_failure = None
     await holds.holds.restore()
-    assert holds.holds.holds == (Hold("stress", "c6", "Stress tests", "2 failed"),)  # Fixing.
+    assert holds.holds.holds == (Hold("stress", "c6", "Stress tests", "2 failed"),)
     assert store.holds == holds.holds.holds
 
 
@@ -523,7 +523,7 @@ async def test_a_set_passing_during_the_takeover_read_keeps_no_hold() -> None:
     holds = Holds(store)
     await holds.holds.restore()
     reading = asyncio.create_task(holds.holds.restore())
-    await asyncio.sleep(0)  # The read begins.
+    await asyncio.sleep(0)
     await passed(holds)
     await reading
     assert not holds.holds.held and not store.holds
@@ -548,7 +548,7 @@ async def test_a_hold_lifted_during_a_save_that_saves_it_not_is_dropped_from_the
     await holds.holds.restore()
     saving = asyncio.create_task(failed(holds, check_set=SOAK))
     lifting = asyncio.create_task(passed(holds))
-    await asyncio.sleep(0)  # The save of soak's hold begins, and the lift waits for it.
+    await asyncio.sleep(0)
     store.holds_failure = "disk full"
     await asyncio.gather(saving, lifting)
     store.holds_failure = None
@@ -578,7 +578,7 @@ async def test_releasing_by_hand_lifts_every_hold_with_a_notice_saved_and_told()
     await failed(holds)
     await failed(holds, check_set=SOAK)
     await holds.holds.release()
-    assert not holds.holds.held and holds.releases == 2  # Once as no hold kept was read.
+    assert not holds.holds.held and holds.releases == 2
     assert holds.notices()[-1] == "Merges resumed by hand; stress and soak haven't passed."
     assert store.holds_saved[-1] == ()
 
@@ -587,9 +587,6 @@ async def test_releasing_by_hand_with_no_hold_on_does_nothing() -> None:
     holds = Holds()
     await holds.holds.release()
     assert holds.events == [] and holds.releases == 0 and holds.changes == 0
-
-
-# Sets given anew
 
 
 async def test_a_set_that_comes_to_hold_merges_holds_them_as_it_next_fails() -> None:
@@ -614,7 +611,7 @@ async def test_the_hold_of_a_set_that_no_longer_holds_merges_is_dropped_saved_an
 
     await holds.holds.use_sets((SOAK,))
     assert holds.holds.holds == (soak,) and store.holds_saved[-1] == (soak,)
-    assert holds.releases == 1  # Only as no hold kept was read.
+    assert holds.releases == 1
 
     await holds.holds.use_sets(())
     assert not holds.holds.held and store.holds == () and holds.releases == 2

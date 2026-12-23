@@ -569,9 +569,6 @@ def test_a_planners_orbit_tool_grant_gives_its_draft_tools_and_withholds_none_of
     assert drafts <= set(grant.granted) and not drafts & set(grant.withheld)
 
 
-# A role's MCP servers
-
-
 def test_a_role_uses_no_mcp_servers_by_default() -> None:
     assert RoleTools().mcp == ()
 

@@ -57,7 +57,6 @@ async def test_two_sides_sending_at_once_both_count_and_both_are_kept() -> None:
         asyncio.create_task(pairs.send_mail(Pairing(PAIR, CLIENT, "consumer", V1), "From client.")),
     ]
     await eventually(lambda: store.waiting >= 1, poll=0)
-    # The second send runs as far as it can: to the lock, or without it to the gate.
     assert await quiet_within(1)
     store.gate.set()
     async with asyncio.timeout(5):

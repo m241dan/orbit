@@ -439,7 +439,7 @@ async def test_a_carry_on_waiting_isnt_started_by_the_lane_freeing_as_a_reset_sa
     shared = sharing()
     shared.planner.replace(ON_KIRO)
     gate = asyncio.Event()
-    shared.launcher.planner_turns = [gated_planner(gate), chats]  # The second if it carried on.
+    shared.launcher.planner_turns = [gated_planner(gate), chats]
     await shared.experimenter.submit("Try X.", Settings())
     shared.planner.carry_on("Carry on.")
     resetting = asyncio.create_task(shared.planner.reset())
@@ -475,7 +475,7 @@ async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> No
     gate.set()
     for _ in range(3):
         await seated_.turn_ended()
-        seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+        seated_.seat.advance()
     assert [launch.prompt.rsplit("\n", 1)[-1] for launch in seated_.launcher.launches] == [
         "Plan.",
         "Check X",
@@ -512,7 +512,7 @@ async def test_messages_waiting_in_line_each_keep_the_files_stored_for_them() ->
     gate.set()
     for _ in range(3):
         await seated_.turn_ended()
-        seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+        seated_.seat.advance()
     await seated_.turn_ended()
     prompts = [launch.prompt for launch in seated_.launcher.launches]
     assert prompts[2:] == [
@@ -698,7 +698,7 @@ async def test_a_message_waiting_its_turn_says_how_its_turn_ended() -> None:
     await seated_.seat.submit("Plan.", Settings())
     gate.set()
     await seated_.turn_ended()
-    seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+    seated_.seat.advance()
     await seated_.turn_ended()
     hearing, waited = (
         EndedTurn(PLANNER, "completed", (), runtime=CLAUDE),

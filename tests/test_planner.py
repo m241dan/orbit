@@ -91,10 +91,10 @@ async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> 
     first, second = launcher.launches
     assert (first.agent.id, first.agent.role) == ("agent-1", "planner")
     assert first.prompt == f"{steps_note(())}\n\nI want a --fast flag."
-    assert second.agent.id == "agent-1"  # The same conversation, resumed.
+    assert second.agent.id == "agent-1"
     assert second.prompt == "Thanks."
     assert (
-        first.tools == ROLES["planner"].granted_tools  # Habitats on, with the habitat's tools.
+        first.tools == ROLES["planner"].granted_tools
         and first.cwd == "/state/checkouts/unregistered/checkout-1"
     )
     drafts = board(events)
@@ -103,7 +103,7 @@ async def test_prompts_to_the_planner_go_to_it_and_proposals_become_drafts() -> 
         ("draft", "planner", "Document it\n\nMention --fast in the README."),
     ]
     assert [t.proposed_by for t in drafts] == ["planner", "planner"]
-    assert drafts[0].task.settings.tool_access == "full"  # The coder role's default.
+    assert drafts[0].task.settings.tool_access == "full"
     assert any(isinstance(e, TurnStarted) and e.agent_id == "agent-1" for e in events)
 
 
@@ -216,7 +216,6 @@ async def test_a_role_without_propose_task_cant_list_drafts() -> None:
 
 
 async def test_the_first_turn_says_which_agent_is_the_planner() -> None:
-    # So the frontend can put the planner's output on the Planner tab.
     session, _, launcher = session_for()
     launcher.planner_turns = [chats, chats]
     first = await plan(session, "Plan.")
@@ -705,7 +704,6 @@ async def test_a_planner_turn_that_runs_out_of_time_ends_in_error() -> None:
     published: list[Event] = []
     chat, _, _ = steps_chat(hangs, published=published, roles=timed_planner(0.0001))
     assert await chat.answer("Plan.", Settings()) == "error"
-    # The time may run out before the turn is even started, so its TurnStarted may be missing.
     turn_id = next(e.turn_id for e in published if isinstance(e, TurnFinished))
     message = "The planner ran out of time (0.0001 minutes)."
     assert [e for e in published if isinstance(e, ErrorOccurred)] == [
@@ -717,7 +715,6 @@ async def test_a_planner_turn_that_runs_out_of_time_ends_in_error() -> None:
 
 
 async def test_the_next_prompt_resumes_the_conversation_after_a_turn_ran_out_of_time() -> None:
-    # Only the hanging turn is timed, so the others can't run out of time on a slow machine.
     roles = dict(ROLES)
     chat, launcher, _ = steps_chat(chats, hangs, chats, roles=roles)
     await chat.answer("Plan.", Settings())
@@ -732,7 +729,6 @@ async def test_the_next_prompt_resumes_the_conversation_after_a_turn_ran_out_of_
 
 async def test_a_turn_finished_before_its_time_runs_out_keeps_its_reason() -> None:
     published: list[Event] = []
-    # Long enough for the turn to finish first on a loaded machine; the hook after it blocks.
     chat, launcher, _ = steps_chat(chats, published=published, roles=timed_planner(0.01))
     launcher.planner_afters.append(blocks)
     assert await chat.answer("Plan.", Settings()) == "completed"
@@ -746,7 +742,7 @@ async def test_the_planners_time_limit_is_read_when_each_turn_starts() -> None:
     roles = timed_planner(None)
     chat, _, _ = steps_chat(chats, hangs, roles=roles)
     assert await chat.answer("Plan.", Settings()) == "completed"
-    roles[PLANNER] = timed_planner(0.0001)[PLANNER]  # As a reset reads it again.
+    roles[PLANNER] = timed_planner(0.0001)[PLANNER]
     assert await chat.answer("More.", Settings()) == "error"
 
 
@@ -803,7 +799,7 @@ async def test_a_turn_claudes_api_fails_says_the_planner_couldnt_reply_and_the_n
     assert finished_turns(later) == [
         TurnFinished(turn_id=turn_id_of(later), agent_id="agent-1", reason="completed")
     ]
-    assert len(launcher.launches) == 2  # Nothing was sent again by itself.
+    assert len(launcher.launches) == 2
 
 
 async def cannot_connect(call: Call) -> TurnEndReason:

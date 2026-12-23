@@ -74,7 +74,7 @@ async def test_cancelling_kills_the_child(tmp_path: Path) -> None:
     task.cancel()
     await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=5)
     assert task.cancelled()
-    with pytest.raises(ProcessLookupError):  # Killed and reaped: the pid is gone.
+    with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 
 
@@ -107,7 +107,6 @@ async def test_cancelling_stops_what_the_child_started_after_the_child_exits(
 ) -> None:
     pid_file = tmp_path / "pid"
     env = {**os.environ, "PID_FILE": str(pid_file)}
-    # sh exits at once, but the sleep it backgrounds holds its stdout open.
     script = 'sleep 30 & echo $$ $! > "$PID_FILE"'
     task = asyncio.create_task(run_process(("sh", "-c", script), tmp_path, env=env))
     child, grandchild = map(int, (await recorded_line(pid_file)).split())
@@ -224,8 +223,6 @@ async def test_cancelling_again_while_starting_still_stops_what_the_child_starte
     script = 'sleep 30 & echo $! > "$PID_FILE"; wait'
     task = asyncio.create_task(run_process(("sh", "-c", script), tmp_path, env=env))
     grandchild = int(await recorded_line(pid_file))
-    # A second cancellation, as from a timeout and a task group together, or at shutdown,
-    # lands while the cancel path waits for the held start.
     for _ in range(2):
         task.cancel()
         await asyncio.sleep(0)
@@ -381,7 +378,6 @@ async def test_run_process_marks_the_process_first_to_kill(tmp_path: Path) -> No
 
 @LINUX_ONLY
 async def test_what_the_process_starts_at_once_is_first_to_kill(tmp_path: Path) -> None:
-    # The trailing command makes sh fork cat rather than exec it.
     script = "cat /proc/self/oom_score_adj; true"
     returncode, output = await run_process(("sh", "-c", script), tmp_path)
     assert (returncode, output.decode().strip()) == (0, "1000")
@@ -407,6 +403,11 @@ async def test_marking_leaves_orbits_own_score_alone(tmp_path: Path) -> None:
     assert Path("/proc/self/oom_score_adj").read_text() == before
 
 
+async def open_what_the_loop_opens_once(cwd: Path) -> None:
+    """Run a program, so the loop opens what it opens once, on first use."""
+    await run_process(("true",), cwd)
+
+
 def open_descriptors() -> list[str]:
     """The descriptors this process has open."""
     return sorted(os.listdir("/proc/self/fd"))
@@ -414,7 +415,7 @@ def open_descriptors() -> list[str]:
 
 @LINUX_ONLY
 async def test_starting_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> None:
-    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    await open_what_the_loop_opens_once(tmp_path)
     before = open_descriptors()
     await run_process(("true",), tmp_path)
     assert open_descriptors() == before
@@ -422,7 +423,7 @@ async def test_starting_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> No
 
 @LINUX_ONLY
 async def test_a_failed_start_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> None:
-    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    await open_what_the_loop_opens_once(tmp_path)
     before = open_descriptors()
     with pytest.raises(FileNotFoundError):
         await run_process(("orbit-no-such-command",), tmp_path)
@@ -431,7 +432,7 @@ async def test_a_failed_start_leaves_no_descriptor_open_in_orbit(tmp_path: Path)
 
 @LINUX_ONLY
 async def test_a_start_failing_in_orbit_leaves_no_descriptor_open(tmp_path: Path) -> None:
-    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    await open_what_the_loop_opens_once(tmp_path)
     before = open_descriptors()
     with pytest.raises(FileNotFoundError):
         await run_process(("true",), tmp_path / "missing")
@@ -456,7 +457,6 @@ async def test_the_program_gets_the_descriptors_a_plain_start_would(tmp_path: Pa
 
 @LINUX_ONLY
 async def test_spawned_yields_a_long_lived_program_at_once() -> None:
-    # cat runs until its input closes, which the finally does even if entering hangs.
     input_end, feed_end = os.pipe()
     entered = asyncio.Event()
 
@@ -575,9 +575,6 @@ async def test_a_program_without_a_path_to_search_is_looked_for_where_the_system
     assert await run_process(("true",), tmp_path, env={}) == (0, b"")
 
 
-# Running a program to completion, blocking
-
-
 @LINUX_ONLY
 def test_running_blocking_marks_the_process_first_to_kill(tmp_path: Path) -> None:
     script = "cat /proc/self/oom_score_adj; true"
@@ -636,7 +633,6 @@ def test_running_blocking_past_the_timeout_kills_the_program_and_raises(tmp_path
             stdout=subprocess.PIPE,
             timeout=timedelta(milliseconds=100),
         )
-    # Unkilled, the program would hold the call until its sleep of 30 seconds ends.
     assert time.monotonic() - started < 10
 
 
@@ -648,9 +644,6 @@ def test_running_blocking_past_a_timedelta_timeout_leaves_the_program_killed(
     with pytest.raises(subprocess.TimeoutExpired):
         run_first_to_kill(("sh", "-c", script), cwd=tmp_path, timeout=timedelta(seconds=1))
     assert not process_alive(int(pid_file.read_text()))
-
-
-# Stopping everything a program started, what left its process group included
 
 
 async def test_stopping_the_group_leaves_what_left_it(tmp_path: Path) -> None:

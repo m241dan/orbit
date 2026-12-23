@@ -341,7 +341,7 @@ async def test_parked_work_forgotten_while_waiting_for_the_tree_neither_lands_no
     await parked.run()
     parked.tree.base = "moved"
 
-    async with parked.lane._tree_lock:  # As a task working in the tree holds it.
+    async with parked.lane._tree_lock:
         landing = asyncio.create_task(parked.lane.land_parked(parked.paired))
         rebase = asyncio.create_task(parked.lane.rebase_parked(parked.paired))
         await asyncio.sleep(0)

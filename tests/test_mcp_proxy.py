@@ -43,9 +43,6 @@ def role(*mcp: object) -> Role:
     return Role(instructions="Work.", tools=RoleTools.model_validate({"mcp": mcp}))
 
 
-# Names
-
-
 @pytest.mark.parametrize(
     ("server", "tool", "name"),
     [
@@ -80,9 +77,6 @@ def test_a_name_at_the_limit_is_kept_whole() -> None:
 )
 def test_a_name_with_a_double_underscore_is_proxied(name: str, proxied: bool) -> None:
     assert is_proxied(name) is proxied
-
-
-# What a role allows
 
 
 def test_a_role_allowing_a_server_whole_gets_every_tool_it_offers() -> None:
@@ -177,9 +171,6 @@ def test_each_tool_a_role_names_that_the_server_lacks_gives_one_notice() -> None
     )
 
 
-# The environment
-
-
 def test_the_variables_an_environment_references_are_found_in_both_forms() -> None:
     env = {"TOKEN": "$GITHUB_TOKEN", "URL": "https://${HOST}/api/$HOST", "PLAIN": "x"}
     assert find_variables(env) == ("GITHUB_TOKEN", "HOST")
@@ -225,12 +216,6 @@ def test_a_servers_env_and_headers_are_filled_from_the_values_of_its_variables()
 )
 def test_a_server_missing_a_variable_names_it(values: dict[str, str], unset: str) -> None:
     assert fill_server(SEMGREP, values) == UnsetVariable(unset)
-
-
-# Wording
-
-
-# Approval
 
 
 @pytest.mark.parametrize(

@@ -78,7 +78,6 @@ async def test_profiled_on_a_second_thread_leaves_the_profile_to_the_first(
         backend.start()
         backend.join()
 
-    # The UI's profile already sees every thread, so the backend writes only its log.
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "backend-blocked.log",
         "ui-blocked.log",
@@ -96,9 +95,6 @@ async def test_stopping_from_the_loops_thread_mid_block_returns() -> None:
     rescued = threading.Event()
 
     def rescue() -> None:
-        # Without stop() releasing the pending check, the watchdog waits forever on a no-op
-        # the loop can't run while its thread joins; releasing it here turns that hang into
-        # a failure.
         rescued.set()
         dog._pending.set()
 

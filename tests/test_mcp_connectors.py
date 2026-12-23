@@ -119,9 +119,6 @@ async def reach(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
         yield opened
 
 
-# The contract
-
-
 async def test_a_session_lists_every_tool_the_server_offers_in_its_order(
     connect: Connect, tmp_path: Path
 ) -> None:
@@ -193,9 +190,6 @@ async def test_each_server_is_connected_to_the_way_its_reached(tmp_path: Path) -
     await connector.open(at_url, str(tmp_path), {}, AUTHORIZATION)
     assert [opened.server for opened in stdio.opened] == [stand_in()]
     assert [(opened.server, opened.headers) for opened in http.opened] == [(at_url, AUTHORIZATION)]
-
-
-# The stdio connector
 
 
 async def open_stand_in(
@@ -356,9 +350,6 @@ async def test_cancelling_a_start_stops_the_server(tmp_path: Path) -> None:
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(starting, 10)
     assert not process_alive(pid)
-
-
-# The HTTP connector
 
 
 async def open_http(server: McpServer, headers: Mapping[str, str] | None = None) -> UpstreamSession:

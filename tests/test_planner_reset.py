@@ -112,7 +112,7 @@ async def test_a_reset_saves_the_cleared_conversation() -> None:
     await plan(session, "Plan.")
     assert store.last.conversations == {PLANNER: on_claude("conversation-agent-1")}
     await reset(session)
-    await eventually(lambda: store.last.conversations == {}, poll=0)  # Saving takes a while.
+    await eventually(lambda: store.last.conversations == {}, poll=0)
     assert store.last.conversations == {}
     await session.close()
 
@@ -143,7 +143,7 @@ async def test_a_reset_rereads_the_planners_role() -> None:
             "move_draft",
             "finish_goal",
             "consult",
-            "fetch_page",  # Habitats on, it's granted fetch_page (docs/habitats/network.md).
+            "fetch_page",
             "read_skill",
         ),
     )
@@ -166,7 +166,7 @@ async def test_an_invalid_config_keeps_the_planners_role_but_still_resets() -> N
     fresh = launcher.launches[-1]
     assert (fresh.agent.id, fresh.tools) == (
         "agent-2",
-        ROLES["planner"].granted_tools,  # Habitats on, with the habitat's tools.
+        ROLES["planner"].granted_tools,
     )
     await session.close()
 
@@ -202,7 +202,7 @@ async def test_resetting_a_restored_conversation_starts_the_next_prompt_afresh()
     await opened(session, ActivateSession(session="auth"))
     events = await reset(session)
     assert not any(isinstance(e, AgentExited | Notice) for e in events)
-    await eventually(lambda: store.last.conversations == {}, poll=0)  # Saving takes a while.
+    await eventually(lambda: store.last.conversations == {}, poll=0)
     assert store.last.conversations == {}
     launcher.planner_turns = [chats]
     await plan(session, "Plan.")
@@ -225,7 +225,7 @@ async def test_only_the_planners_conversation_can_be_reset() -> None:
         )
         assert events[-1] == refused(UNKNOWN, message)
         assert not any(isinstance(e, ConversationReset | AgentExited) for e in events)
-    await quiet_within(0.01)  # Saving takes a while.
+    await quiet_within(0.01)
     assert store.last.conversations == {PLANNER: on_claude("conversation-agent-1")}
     await session.close()
 

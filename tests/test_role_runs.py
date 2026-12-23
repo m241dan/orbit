@@ -53,8 +53,6 @@ async def test_an_agent_is_launched_with_its_roles_instructions_and_tools() -> N
     await asyncio.wait_for(run(session), 5)
     [launch] = launcher.launches
     assert launch.instructions == ROLES["coder"].instructions
-    # Habitats on, the habitat's tools are granted too, but the peer tools, as its task is in
-    # no working pair (docs/habitats/needs.md, docs/habitats/pairs.md).
     granted = tuple(tool for tool in ROLES["coder"].granted_tools if tool not in PEER_TOOLS)
     assert launch.tools == granted
     assert {"needs_habitat", "fetch_page", "read_skill"} <= set(granted)

@@ -92,7 +92,7 @@ async def audited(session: WorkspaceHost, task: TaskSpec | None = None) -> list[
     itself, and its events until the lane is idle, with any pause it started waiting."""
     await send(session, AddTask(task=task or audit()))
     events = await events_until(session, idle("security"))
-    await settled()  # A pause's wait gets as far as its sleep.
+    await settled()
     return events
 
 
@@ -104,7 +104,7 @@ async def ran(session: WorkspaceHost, *tasks: TaskSpec) -> list[Event]:
     else:
         await send(session, RunTasks())
         events = await events_until(session, idle())
-    await settled()  # A pause's wait gets as far as its sleep.
+    await settled()
     return events
 
 

@@ -138,7 +138,6 @@ async def test_the_tools_that_take_a_coders_prompt_say_what_it_must_cover() -> N
     async with serving(RecordingHandler()) as url, connected(url) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         for name in ("suggest_task", "propose_task"):
-            # What the tool is for, then the recipe; the role instructions say the rest.
             assert (tools[name].description or "").endswith(PROMPT_RECIPE)
         assert all(part in PROMPT_RECIPE for part in ("Where", "Change", "Keep", "Done"))
 
@@ -482,9 +481,6 @@ async def test_starting_cancelled_leaves_nothing_serving(monkeypatch: pytest.Mon
     await host.stop()
 
 
-# Each agent's own tools
-
-
 LISTINGS = {
     "tok-1": ToolListing((GET_TASK, COMPLETE_TASK), (GET_ISSUE,)),
     "tok-2": ToolListing((GET_TASK,)),
@@ -526,7 +522,6 @@ async def test_a_proxied_call_the_handler_refuses_is_an_error() -> None:
 async def test_a_proxied_call_whose_arguments_arent_an_object_is_refused() -> None:
     handler = RecordingHandler()
     async with serving(handler, Lister(LISTINGS)) as url, connected(url) as client:
-        # Built unchecked, as an agent's CLI could send it; serializing it warns.
         params = CallToolRequestParams.model_construct(name="github__x", arguments=[1])
         with pytest.warns(UserWarning, match="serialized value may not be as expected"):
             result = await client.session.send_request(
@@ -544,8 +539,6 @@ async def test_a_call_to_an_orbit_tool_still_reaches_orbits_tool() -> None:
     assert handler.calls == [("tok-1", "complete_task", {"summary": "done"})]
     assert text(result) == "ok"
 
-
-# Listening for the runner's gateway, as with habitats enabled
 
 INITIALIZE = {
     "jsonrpc": "2.0",

@@ -160,7 +160,7 @@ async def test_the_review_lane_runs_another_runtimes_review_in_a_pause_and_claud
     waits = Waits()
     fake = ScriptedLauncher(FakeHost(), claims_done)
     roles = {**ROLES, STYLE_REVIEWER: ROLES[STYLE_REVIEWER].model_copy(update={"runtime": FAKE})}
-    reviewers = (claims_done, claims_done)  # The skipped review, then the restarted coder's.
+    reviewers = (claims_done, claims_done)
     options = {"reviewers": reviewers, "tree": FakeTree(), "review": True, "roles": roles}
     session, claude = limited(fake, waits, claims_done, **options)
     await run(session, TaskSpec(prompt="Code it."))
@@ -171,7 +171,7 @@ async def test_the_review_lane_runs_another_runtimes_review_in_a_pause_and_claud
     assert statuses_of(session) == ["error", "pending", "completed"]
 
     waits.release.set()
-    await events_until(session, idle())  # The coder's work landed, so a review of it is queued.
+    await events_until(session, idle())
     await events_until(session, idle("review"))
     await session.close()
 
@@ -306,12 +306,12 @@ async def test_a_queued_review_run_again_after_an_outage_is_told_what_landed_by_
     waits = Waits()
     tree = FakeTree()
     tree.since["c1"] = ["Add B"]
-    first: list[str] = []  # The review's prompt as it first ran.
-    briefs: list[str] = []  # The task it's given as it runs again.
+    first: list[str] = []
+    briefs: list[str] = []
 
     async def meets_an_outage(call: Call) -> TurnEndReason:
         first.append(board_of(session).tasks[-1].task.prompt)
-        tree.since["c1"].append("Add C")  # C lands while the review waits the outage out.
+        tree.since["c1"].append("Add C")
         claude.turn_errors.append(OVERLOADED)
         return "error"
 
@@ -402,7 +402,7 @@ async def test_a_second_runtime_hitting_its_limit_keeps_the_first_pause_and_wait
     await session.close()
 
     assert last_pause(events).paused_runtime == CLAUDE
-    assert waits.slept == [waits.slept[0]]  # Only Claude's pause was waited out.
+    assert waits.slept == [waits.slept[0]]
     assert statuses_of(session) == ["completed"] * 3
 
 
@@ -569,11 +569,8 @@ async def test_a_lanes_outage_backoff_grows_and_starts_over_once_claude_answers(
     await session.close()
 
     assert statuses_of(session) == ["completed", "completed"]
-    # Claude answered between the two.
     assert waits.slept[:3] == [timedelta(minutes=minutes) for minutes in (2, 5, 2)]
-    assert waits.slept[4:] == [
-        timedelta(minutes=2)
-    ]  # The usage limit started the backoff over too.
+    assert waits.slept[4:] == [timedelta(minutes=2)]
 
 
 async def test_an_orbit_queued_review_hitting_claudes_limit_suggests_into_its_batch_after() -> None:

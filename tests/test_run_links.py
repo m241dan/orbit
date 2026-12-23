@@ -216,6 +216,6 @@ async def test_a_run_of_the_work_a_review_queued_links_its_tasks_to_that_review(
 async def test_a_run_started_outside_any_command_span_links_to_nothing() -> None:
     traced = Traced()
     session, _, _ = session_for(claims_done, telemetry=traced.telemetry)
-    await run(session)  # Through a control plane that traces nothing.
+    await run(session)
 
     assert traced.task().links == ()
