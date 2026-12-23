@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
     PLANNER,

@@ -11,8 +11,10 @@ from opentelemetry.sdk.trace import ReadableSpan
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
-from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost, WorkspaceSource
 from orbit.agent.application.connection_trace import connection_span
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.external.control_plane import ControlPlaneServer, close_reason
 from orbit.protocol import (
     GOING_AWAY,

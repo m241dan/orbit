@@ -12,13 +12,12 @@ from typing import Any, Literal
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import Verification
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (

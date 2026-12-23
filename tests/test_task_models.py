@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE, UnknownModel
 from orbit.protocol import (
     AGENT_FAILED,

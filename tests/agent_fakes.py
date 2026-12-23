@@ -20,21 +20,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
 
-from orbit.agent.api import (
-    Agents,
-    ControlPlane,
-    PlaneParts,
-    Verification,
-    VerificationStep,
-    WorkspaceHost,
-)
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.desk import AgentDesk, Agents
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
@@ -96,11 +89,11 @@ from orbit.agent.application.tasks import Tasks, unchanged
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.turn_containers import TurnContainers
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_commands import QueuedWork, WorkCommands
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
-from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts
+from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts, WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
@@ -152,6 +145,7 @@ from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
     StepPassed,
+    VerificationStep,
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers

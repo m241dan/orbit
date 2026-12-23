@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     AssistantMessage,

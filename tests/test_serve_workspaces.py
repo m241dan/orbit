@@ -14,36 +14,30 @@ from pathlib import Path
 import pytest
 import typer
 
-from orbit.agent.api import (
-    Browsing,
-    DirectoryLister,
-    HostParts,
-    ImportBlocked,
-    NotARepository,
-    OrbitConfig,
-    PathKind,
-    RepositoryUnreadable,
-    Role,
-    ServedWorkspaces,
-    SqliteStore,
-    StorageSettings,
-    StoreError,
-    WorkspaceHost,
-    WorkspaceLock,
-    WorkspaceRegistry,
-    WorkspaceUnavailable,
-    orbit_dir,
-    read_config,
-)
+from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.recovery import RecoveryFailed
+from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
+from orbit.agent.application.workspace_source import NotARepository, WorkspaceUnavailable
+from orbit.agent.domain.config import OrbitConfig
 from orbit.agent.domain.containers import ContainerSpec, label_run, name_orbit
 from orbit.agent.domain.habitat_settings import ImageSettings
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.domain.registries_conf import build_registry_plan
-from orbit.agent.domain.workspaces import word_no_work_tree
+from orbit.agent.domain.roles import Role
+from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.domain.workspaces import PathKind, word_no_work_tree
 from orbit.agent.external import served_workspaces
+from orbit.agent.external.config_file import read_config
+from orbit.agent.external.directory_lister import DirectoryLister
+from orbit.agent.external.repository import RepositoryUnreadable, orbit_dir
+from orbit.agent.external.served_workspaces import ServedWorkspaces
+from orbit.agent.external.session_import import ImportBlocked
+from orbit.agent.external.sqlite_schema import StoreError
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_lock import WorkspaceLock
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import backend, served
 from orbit.cli.backend import Backend, Directories, UserConfig, name_chat, open_backend
 from orbit.cli.served import _added, _workspaces

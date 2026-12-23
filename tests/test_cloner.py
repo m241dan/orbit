@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import CloneFailed, Cloner
+from orbit.agent.application.ports import CloneFailed
 from orbit.agent.domain.clones import AUTH_HINT
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
-from orbit.agent.external.cloner import ssh_command
+from orbit.agent.external.cloner import Cloner, ssh_command
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
 from tests.git_repo import bare_repository, started
 from tests.process_checks import gone

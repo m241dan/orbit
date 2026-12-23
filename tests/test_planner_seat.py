@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from orbit.agent.api import ConfigError, Role
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
@@ -24,8 +23,9 @@ from orbit.agent.application.ports import PlannerRoleReader
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.roles import disabled_note
+from orbit.agent.domain.roles import Role, disabled_note
 from orbit.agent.domain.runtimes import CLAUDE, Failure, not_running
 from orbit.agent.domain.sessions import SavedConversation, runtime_changed_message
 from orbit.agent.domain.uploads import AttachedPath

@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note, refuse_arguments
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
@@ -32,7 +31,7 @@ from orbit.agent.domain.check_reuse import (
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tools import OrbitToolNames, name_orbit_tools
-from orbit.agent.domain.verification import StepOutcome, failure_report
+from orbit.agent.domain.verification import StepOutcome, VerificationStep, failure_report
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,

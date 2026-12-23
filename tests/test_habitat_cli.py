@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner, Result
 
-from orbit.agent.api import RunFile
+from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.habitat import NEEDS_SERVE
 from orbit.headless.batch_progress import CLOSED

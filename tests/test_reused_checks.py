@@ -8,13 +8,13 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
 
-from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import ChangedPaths, ContainerScan, Reply
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     Event,
     TaskSpec,

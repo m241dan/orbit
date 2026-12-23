@@ -11,13 +11,14 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from orbit.agent.api import SqliteStore, WorkspaceRegistry
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.external import workspace_purge
 from orbit.agent.external.clone_loss import clone_loss
 from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.run_file import RunFile
 from orbit.agent.external.runner_client import RunnerClient
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import app, backend, maintenance
 from tests.agent_fakes import notice
 from tests.git_repo import (

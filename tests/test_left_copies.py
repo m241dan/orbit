@@ -5,8 +5,8 @@ same."""
 
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
 from tests.agent_fakes import (
     OWNER,

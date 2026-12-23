@@ -5,9 +5,10 @@ others are told neither."""
 import asyncio
 from datetime import UTC, datetime
 
-from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import ReadFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.purging import Purged
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
 from orbit.protocol import (

@@ -12,8 +12,9 @@ from pathlib import Path
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import StoredUpload, Upload, UploadFailed, Uploads
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.runtimes import KIRO
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.protocol import (

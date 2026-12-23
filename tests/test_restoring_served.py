@@ -9,20 +9,20 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    Cloner,
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.application.workspace_source import WorkspaceUnavailable
+from orbit.agent.domain.config import OrbitConfig
+from orbit.agent.external.cloner import Cloner
+from orbit.agent.external.served_workspaces import (
     Configuring,
-    OpenedStore,
-    OrbitConfig,
     Restored,
     ServedWorkspace,
     ServedWorkspaces,
-    SqliteStore,
-    StoreError,
-    WorkspaceHost,
-    WorkspaceRegistry,
-    WorkspaceUnavailable,
 )
+from orbit.agent.external.sqlite_schema import StoreError
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.store_startup import OpenedStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import INTERNAL
 from tests.git_repo import init_repo
 from tests.store_views import database

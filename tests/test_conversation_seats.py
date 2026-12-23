@@ -6,9 +6,10 @@ import asyncio
 
 import pytest
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role

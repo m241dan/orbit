@@ -2,7 +2,7 @@
 
 import asyncio
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import NO_STEPS
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.tools import PEER_TOOLS

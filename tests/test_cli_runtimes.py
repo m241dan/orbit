@@ -7,16 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    RUNNERS,
-    AgentLauncher,
-    ClaudeCliRunner,
-    KiroAcpRunner,
-    Role,
-    RunnerWiring,
-)
+from orbit.agent.application.ports import AgentLauncher
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.external.claude_cli import ClaudeCliRunner
+from orbit.agent.external.cli_turns import RunnerWiring
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.runtimes import (
+    RUNNERS,
     describe_runtimes,
     list_full_model_ids,
     list_runtime_capabilities,

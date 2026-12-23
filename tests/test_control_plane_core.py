@@ -5,11 +5,13 @@ import asyncio
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import ControlPlane, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.outbox import SEQ_BLOCK
 from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
     AddTask,

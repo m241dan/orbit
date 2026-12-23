@@ -6,9 +6,10 @@ as they are."""
 
 from pathlib import Path
 
-from orbit.agent.api import Browsing, ControlPlane, DirectoryLister
-from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.browsing import Browsing
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.batch_file import PathFacts
+from orbit.agent.external.directory_lister import DirectoryLister
 from orbit.protocol import INVALID, BatchChanged, CommandAccepted, Event, StartBatch
 from orbit.protocol.batches import BatchSpec
 from tests.batch_fakes import STAGES, FakeBatchStore

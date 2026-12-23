@@ -8,19 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    CloneFailed,
-    ControlPlane,
-    PathKind,
-    PlaneParts,
-    Purged,
-    SqliteStore,
-    WorkspaceHost,
-)
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.outbox import SEQ_BLOCK
+from orbit.agent.application.ports import CloneFailed
 from orbit.agent.application.seq_mark import MarkReservations
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.purging import PurgeLosses
+from orbit.agent.domain.purging import Purged, PurgeLosses
+from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.protocol import AddWorkspace, WorkspaceCloning
 from tests.agent_fakes import HELLO, FakeStore, host_for, parts_for
 from tests.connection_helpers import say, taken

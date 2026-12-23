@@ -7,12 +7,11 @@ from functools import partial
 
 import pytest
 
-from orbit.agent.api import Verification
 from orbit.agent.application import run_window as run_window_module
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import ContainerScanner, Reply
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.runtimes import CLAUDE

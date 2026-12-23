@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.application.control_plane import ControlPlane
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,

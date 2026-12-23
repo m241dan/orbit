@@ -9,8 +9,8 @@ import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from orbit.agent.api import ControlPlane
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.domain.health import Readiness, readiness, ready_answer
 from orbit.agent.external.control_plane import ControlPlaneServer
 from orbit.tracing import NoTelemetry

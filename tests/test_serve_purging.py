@@ -9,23 +9,20 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    HabitatRuntime,
-    Purged,
-    ServedWorkspaces,
-    SqliteStore,
-    WorkspaceLock,
-    WorkspaceOwner,
-    WorkspaceUnavailable,
-    orbit_dir,
-    purge_workspace,
-)
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.ports import HabitatRuntime
+from orbit.agent.application.workspace_source import WorkspaceUnavailable
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
-from orbit.agent.domain.purging import PurgeLosses
+from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.purging import Purged, PurgeLosses
 from orbit.agent.external import served_workspaces
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.repository import orbit_dir
+from orbit.agent.external.served_workspaces import ServedWorkspaces
+from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.agent.external.workspace_lock import WorkspaceLock
+from orbit.agent.external.workspace_purge import purge_workspace
 from orbit.cli.backend import build_habitat_runtime
 from orbit.cli.served import _workspaces
 from orbit.protocol import (

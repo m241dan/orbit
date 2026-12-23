@@ -4,7 +4,9 @@ lock is let go, unless that would lose a clone's work."""
 
 import asyncio
 
-from orbit.agent.api import ControlPlane, WorkspaceHost, WorkspaceOwner
+from orbit.agent.application.control_plane import ControlPlane
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import PurgeLosses
 from orbit.protocol import BUSY, INTERNAL, INVALID, CommandAccepted, RemoveWorkspace, TakeOwnership
 from tests.agent_fakes import FakeLock, parts_for

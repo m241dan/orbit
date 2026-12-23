@@ -7,25 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    ContainerSpawner,
-    Verification,
-    VerificationStep,
-    WorkspaceHost,
-    build_step_runner,
-)
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import (
     ContainerPlace,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verification
 from orbit.agent.application.work_lane import WorkLane
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import StepOutcome
+from orbit.agent.domain.verification import StepOutcome, VerificationStep
+from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.protocol import (
     AGENT_FAILED,
     BUSY,

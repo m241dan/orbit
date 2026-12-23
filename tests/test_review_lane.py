@@ -7,11 +7,11 @@ from typing import Any, Literal
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.activity import reported
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.config import load_config

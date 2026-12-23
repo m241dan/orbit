@@ -15,8 +15,9 @@ from typer.testing import CliRunner, Result
 from websockets.asyncio.server import ServerConnection, serve
 
 from orbit import __version__
-from orbit.agent.api import ControlPlane, PlaneParts, RunFile
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.usage_totals import UsageTotalsData, usage_totals
+from orbit.agent.external.run_file import RunFile
 from orbit.cli import app
 from orbit.cli.status import NOT_RUNNING, _reported, _Unreachable
 from orbit.client import HandshakeRefused, messages

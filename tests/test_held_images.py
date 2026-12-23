@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
@@ -21,14 +20,14 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
-from orbit.agent.domain.verification import CheckSet, StepOutcome
+from orbit.agent.domain.verification import CheckSet, StepOutcome, VerificationStep
 from orbit.protocol import Event, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
     FakeHost,

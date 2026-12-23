@@ -87,6 +87,44 @@ def test_imports_from_test_modules_are_found_however_they_are_written() -> None:
     ]
 
 
+BACKEND_DOOR = "orbit.agent.api"
+
+
+def _backend_door_imports(source: str) -> list[str]:
+    """What the Python ``source`` imports through the CLI's door into the backend."""
+    imported = [name for node in ast.walk(ast.parse(source)) for name in _imported(node)]
+    return [
+        name for name in imported if name == BACKEND_DOOR or name.startswith(f"{BACKEND_DOOR}.")
+    ]
+
+
+def test_no_test_module_imports_the_backend_door() -> None:
+    importing = [
+        str(path.relative_to(TESTS))
+        for path in sorted(TESTS.rglob("*.py"))
+        if _backend_door_imports(path.read_text())
+    ]
+    assert not importing, (
+        f"{', '.join(importing)} import {BACKEND_DOOR}, the CLI's door into the backend; "
+        "import each name from the module that defines it"
+    )
+
+
+def test_imports_of_the_backend_door_are_found_however_they_are_written() -> None:
+    source = (
+        "import orbit.agent.api\n"
+        "from orbit.agent import api, domain\n"
+        "from orbit.agent.api import ControlPlane\n"
+        "from orbit.agent.application.control_plane import ControlPlane\n"
+        "import orbit.agent.apis\n"
+    )
+    assert _backend_door_imports(source) == [
+        "orbit.agent.api",
+        "orbit.agent.api",
+        "orbit.agent.api.ControlPlane",
+    ]
+
+
 FIXED_WAITS = ("pause_for", "block_for")
 """The helpers of ``tests/waiting.py`` a test sleeps through for a set while, saying why in
 their ``why``."""

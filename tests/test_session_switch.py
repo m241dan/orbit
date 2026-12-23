@@ -4,7 +4,7 @@ starting a new one; refused while anything runs."""
 import asyncio
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import (

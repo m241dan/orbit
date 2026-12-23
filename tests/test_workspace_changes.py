@@ -9,15 +9,12 @@ from dataclasses import replace
 
 import pytest
 
-from orbit.agent.api import (
-    ControlPlane,
-    PathKind,
-    WorkspaceHost,
-    WorkspaceUnavailable,
-)
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.outbox import SEQ_BLOCK
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.application.workspace_source import WorkspaceUnavailable
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.workspaces import LOCAL_ONLY
+from orbit.agent.domain.workspaces import LOCAL_ONLY, PathKind
 from orbit.protocol import (
     BUSY,
     CODER,

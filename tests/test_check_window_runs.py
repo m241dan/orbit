@@ -3,7 +3,6 @@ records how the step came out and the tree before and after it."""
 
 import asyncio
 
-from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -11,7 +10,7 @@ from orbit.agent.application.ports import (
     Reply,
 )
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.domain.agent_task import unknown_step
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
@@ -21,7 +20,7 @@ from orbit.agent.domain.check_reuse import (
     CheckWindow,
     count_reusable_steps,
 )
-from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed
+from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
 from tests.agent_fakes import (
     RUN_PLACE,

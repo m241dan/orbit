@@ -2,8 +2,8 @@
 for good are dropped, while those a hold on merges still needs, or cut short and so kept from
 running again, stay."""
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.review_lane import ReviewLane
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import FindingHold
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob
 from orbit.protocol import BUGS_REVIEWER, CODER, TaskSpec, TaskState, TaskStatus

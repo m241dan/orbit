@@ -10,12 +10,14 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import ClaudeCliRunner, ControlPlane, HostParts
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, Spawner
 from orbit.agent.application.tasks import make_id
+from orbit.agent.application.workspace_host import HostParts
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
+from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.runtimes import RUNNERS
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, Hello, Settings
 from orbit.telemetry import Off, TelemetryRun, TelemetrySettings

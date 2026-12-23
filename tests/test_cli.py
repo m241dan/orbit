@@ -9,14 +9,12 @@ import typer
 from typer.testing import CliRunner
 
 from orbit import __version__
-from orbit.agent.api import (
-    ConfigError,
-    WorkspaceLock,
-    WorkspaceOwner,
-    WorkspaceRegistry,
-)
+from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.external.workspace_lock import WorkspaceLock
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import app
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import exit_on, read_configured

@@ -1,8 +1,8 @@
 """Renaming and deleting saved sessions from the list of sessions, which a catalog lists again
 after."""
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.protocol import (
     INVALID,
     LOCKED,

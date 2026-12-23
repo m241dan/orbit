@@ -2,7 +2,7 @@
 opens, its role's turns run in a checkout of the mirror, and it's saved recording none from then
 on."""
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.sessions import SavedCopy
 from orbit.protocol import PLANNER, ActivateSession, SendMessage, Snapshot

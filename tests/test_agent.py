@@ -5,19 +5,16 @@ from collections.abc import Sequence
 
 import pytest
 
-from orbit.agent.api import (
-    ContainerSpawner,
-    VerificationStep,
-    Workspace,
-    WorkspaceHost,
-    build_step_runner,
-)
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.ports import Workspace
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
-from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, VerificationStep
+from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.protocol import (
     AGENT_FAILED,
     PLANNER,

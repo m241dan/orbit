@@ -5,13 +5,13 @@ habitats off, there's no site and steps run on the host."""
 import asyncio
 from collections.abc import Sequence
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.turn_containers import TurnContainers
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import STARTED_BY_LABEL, WORKSPACE_LABEL, ContainerSpec
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import convert_megabytes

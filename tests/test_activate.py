@@ -4,9 +4,9 @@ the activating connection then views live while the others keep viewing what the
 import asyncio
 from dataclasses import dataclass
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.sessions import OPEN_UNDELETABLE, OPEN_UNRENAMABLE, SessionRecord
 from orbit.protocol import (
     INVALID,

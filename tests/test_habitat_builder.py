@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import PlaneParts, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
+from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
@@ -24,6 +24,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec, RunNetwork
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitats import HabitatRecord

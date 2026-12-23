@@ -9,9 +9,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from orbit.agent.api import VerificationStep, WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import CODER, OwnershipOffered, TakeOwnership, TasksChanged
 from tests.agent_fakes import (
     ACCEPTED,

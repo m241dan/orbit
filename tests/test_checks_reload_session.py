@@ -2,11 +2,11 @@
 it changes verify the next task; a set it adds runs when its trigger fires; and the hold of a set
 it removes is released."""
 
-from orbit.agent.api import VerificationStep, WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
     AgentStarted,
 )

@@ -15,7 +15,8 @@ covers:
 gathers them from the three layers. That module is the CLI's only door into `orbit.agent`: an
 import-linter contract fails if a module of `orbit.cli` imports `orbit.agent.domain`,
 `orbit.agent.application` or `orbit.agent.external` directly, so a name the CLI newly needs is
-added to `orbit.agent.api`; the tests import names from their defining modules. The package
+added to `orbit.agent.api`; the tests import names from their defining modules, and
+`tests/test_contracts.py` fails if one imports `orbit.agent.api`. The package
 itself imports nothing, so importing a module of the domain loads the domain and the protocol
 alone: about 0.3 s, where it took 1.3 s while the package gathered the names and loaded every
 layer with them.

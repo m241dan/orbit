@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     BUSY,

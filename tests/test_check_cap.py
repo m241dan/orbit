@@ -7,8 +7,10 @@ import asyncio
 import itertools
 from typing import Any
 
-from orbit.agent.api import ControlPlane, Verification, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
+from orbit.agent.application.verifier import Verification
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.activity import CheckPlace
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep

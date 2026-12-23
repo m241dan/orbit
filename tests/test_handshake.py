@@ -7,8 +7,9 @@ import logging
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import Verification, WorkspaceHost
 from orbit.agent.application.handshake import HELLO_AGAIN_MESSAGE, HELLO_FIRST_MESSAGE
+from orbit.agent.application.verifier import Verification
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.usage import UsageReport
 from orbit.agent.domain.workspaces import ATTACH_FIRST
 from orbit.protocol import (

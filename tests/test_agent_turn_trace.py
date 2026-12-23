@@ -9,11 +9,12 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.agent_trace import AgentTracing
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
 from orbit.protocol import (

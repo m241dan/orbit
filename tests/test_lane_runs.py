@@ -8,9 +8,9 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.takeover import Takeover
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.activity import LANE_TASK_RUNNING, reported
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.roles import Role

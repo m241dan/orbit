@@ -10,7 +10,6 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
 
-from orbit.agent.api import Verification, VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
@@ -21,7 +20,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verifier
+from orbit.agent.application.verifier import NO_CLAIM, Claim, Failure, Verification, Verifier
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import Reuse
 from orbit.agent.domain.checks import Setup
@@ -31,7 +30,13 @@ from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habi
 from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
-from orbit.agent.domain.verification import CheckSet, FixTarget, Killed, StepFailed
+from orbit.agent.domain.verification import (
+    CheckSet,
+    FixTarget,
+    Killed,
+    StepFailed,
+    VerificationStep,
+)
 from orbit.protocol import GIT_FAILED, AgentExited, ErrorOccurred, Event, TaskSpec, TurnEndReason
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as

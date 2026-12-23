@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.keeper import SessionKeeper
 from orbit.agent.application.ports import StorageFailed, StoreFailed
 from orbit.agent.application.storage_halt import (
@@ -19,6 +18,7 @@ from orbit.agent.application.storage_halt import (
     fault_of,
     written,
 )
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import SessionRecord

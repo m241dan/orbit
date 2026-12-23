@@ -5,11 +5,11 @@ import asyncio
 
 import pytest
 
-from orbit.agent.api import ControlPlane
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.workspace_host import WorkspaceHost

@@ -8,10 +8,10 @@ from collections.abc import Awaitable, Callable
 
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.consultations import failed
 from orbit.agent.domain.refusals import Refused

@@ -5,18 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import (
-    ImportBlocked,
-    OpenedStore,
-    RecoveryFailed,
-    RepositoryUnreadable,
-    open_workspace_store,
-)
 from orbit.agent.application.ports import ReadFailed, StoredSession
+from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.external import store_startup, workspace_registry
-from orbit.agent.external.session_import import Imported
+from orbit.agent.external.repository import RepositoryUnreadable
+from orbit.agent.external.session_import import ImportBlocked, Imported
 from orbit.agent.external.sqlite_store import SqliteStore, WorkspaceStore
+from orbit.agent.external.store_startup import OpenedStore, open_workspace_store
 from tests.store_views import (
     WHEN,
     held,

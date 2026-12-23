@@ -5,8 +5,8 @@ on a draft pair, and refused once it works."""
 
 from typing import Any
 
-from orbit.agent.api import ControlPlane
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.application.ports import ReadFailed, Reply
 from orbit.agent.application.task_pairs import PairSide
 from orbit.agent.domain.pair_proposals import (

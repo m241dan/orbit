@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
@@ -18,6 +17,7 @@ from orbit.agent.application.ports import Publish, ResumeFailed
 from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import WORKSPACE_LABEL
 from orbit.agent.domain.roles import Role, Workspace

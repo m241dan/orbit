@@ -8,15 +8,15 @@ import asyncio
 from collections.abc import Callable
 from typing import Any
 
-from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import (
     ContainerPlace,
     StoreFailed,
 )
 from orbit.agent.application.set_runs import SetRuns
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.triggers import Trigger
-from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed
+from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
     AgentExited,
     AgentStarted,

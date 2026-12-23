@@ -12,8 +12,8 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.reviews import DIFF_HELD
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, Failure

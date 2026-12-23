@@ -2,8 +2,8 @@
 
 import asyncio
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (

@@ -10,7 +10,6 @@ from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.command_trace import (
     ACCEPTED,
     CommandOutcome,
@@ -24,6 +23,7 @@ from orbit.agent.application.content_trace import (
     describe_command,
     record_command,
 )
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     BUSY,

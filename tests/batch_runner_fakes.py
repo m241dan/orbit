@@ -9,12 +9,13 @@ from datetime import timedelta
 
 import pytest
 
-from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.batches import BatchRunner
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import RepositoryLock
+from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
+from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (

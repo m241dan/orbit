@@ -6,7 +6,7 @@ queued, can't be edited."""
 import asyncio
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.config import Package, load_layered
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (

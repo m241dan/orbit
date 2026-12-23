@@ -12,12 +12,14 @@ import itertools
 from datetime import timedelta
 from typing import Any
 
-from orbit.agent.api import ControlPlane, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import (
     ContainerPlace,
 )
+from orbit.agent.application.verifier import Verification
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.memory import MEMORY_RECHECK, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep

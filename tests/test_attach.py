@@ -3,9 +3,9 @@
 import asyncio
 from collections.abc import Callable
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.sessions import SessionRecord, missing_message, summarize
 from orbit.protocol import (
     BUSY,

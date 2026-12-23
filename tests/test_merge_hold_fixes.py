@@ -6,8 +6,8 @@ runs."""
 
 from typing import Literal
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.endings import WORK_GONE
 from orbit.agent.domain.merge_holds import Hold

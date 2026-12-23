@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from orbit.agent.api import INVALID_CONFIG
+from orbit.agent.domain.config_errors import INVALID_CONFIG
 from orbit.agent.domain.config_report import Instructions, Setting, SkillFileText, SkillMap
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
 from orbit.agent.domain.roles import ROLE_KEYS

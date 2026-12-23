@@ -6,11 +6,10 @@ import asyncio
 
 import pytest
 
-from orbit.agent.api import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier, first_failure
+from orbit.agent.application.verifier import Verification, Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.verification import (
     KILL_RETRIES,

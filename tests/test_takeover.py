@@ -4,11 +4,11 @@ import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.takeover import NO_OFFER, Takeover
 from orbit.agent.application.work_turns import TASKS_RUNNING_MESSAGE
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.ownership import OWNED_NOTE, queued_dropped_note
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite

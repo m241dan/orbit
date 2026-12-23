@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import DirectoryLister
 from orbit.agent.domain.listings import FoundDirectory
+from orbit.agent.external.directory_lister import DirectoryLister
 
 
 def tree(root: Path) -> None:

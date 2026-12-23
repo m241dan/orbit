@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import ImportBlocked
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.sessions import (
     SessionRecord,
@@ -15,7 +14,7 @@ from orbit.agent.domain.sessions import (
     record_json,
 )
 from orbit.agent.external import session_import, sqlite_schema
-from orbit.agent.external.session_import import Imported, import_session_files
+from orbit.agent.external.session_import import ImportBlocked, Imported, import_session_files
 from orbit.agent.external.session_locks import SessionLocks
 from orbit.agent.external.sqlite_store import NewRows
 from tests.session_builders import review_count_json

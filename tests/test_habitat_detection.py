@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_detection import (
     DetectionParts,
     HabitatDetection,
     read_habitat_inputs,
 )
 from orbit.agent.application.ports import ReadFailed, StoreFailed, TreeFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat

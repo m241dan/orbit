@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import (

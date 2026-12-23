@@ -7,7 +7,6 @@ from dataclasses import replace
 import pytest
 
 from orbit import __version__
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application import connection as connection_module
 from orbit.agent.application.connection import (
     TOO_FAR_BEHIND,
@@ -18,6 +17,7 @@ from orbit.agent.application.connection import (
     SessionConnection,
 )
 from orbit.agent.application.handshake import HELLO_FIRST_MESSAGE, HandshakeParts
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
     INTERNAL,

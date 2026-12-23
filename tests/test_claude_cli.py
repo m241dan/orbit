@@ -10,7 +10,6 @@ from typing import Any, get_args
 
 import pytest
 
-from orbit.agent.api import ClaudeCliRunner
 from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,
@@ -26,6 +25,7 @@ from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
+    ClaudeCliRunner,
     agent_telemetry_env,
     build_claude_home_files,
     orbit_tool_name,

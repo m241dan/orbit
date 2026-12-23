@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import describe_configured_checks
 from orbit.agent.domain.config import Package, load_layered
 from orbit.agent.domain.config_errors import ConfigError

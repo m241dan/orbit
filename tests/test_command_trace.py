@@ -6,8 +6,8 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 from opentelemetry.util.types import AttributeValue
 
-from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.command_trace import name_targets
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.protocol import (
     INTERNAL,
     INVALID,

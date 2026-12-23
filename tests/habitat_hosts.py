@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_detection import HabitatDetection
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, start_habitat

@@ -9,9 +9,8 @@ from typing import Any
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.api import ControlPlane, PlaneParts
 from orbit.agent.application.content_trace import AgentFacts, decide_event_severity, describe_event
-from orbit.agent.application.control_plane import _ControlEvents
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts, _ControlEvents
 from orbit.agent.application.outbox import Outbox, Seqs
 from orbit.agent.domain.usage import UsageFetch, UsageReport
 from orbit.protocol import (

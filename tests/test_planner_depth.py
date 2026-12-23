@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.depth_notes import DepthNotes
 from orbit.agent.domain.roles import Role, word_depth_note
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord

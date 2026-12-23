@@ -6,7 +6,7 @@ workspace isn't served, or the host is closing."""
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.protocol import (
     INVALID,

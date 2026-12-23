@@ -3,12 +3,14 @@ role is read again from the project's config."""
 
 from dataclasses import replace
 
-from orbit.agent.api import ConfigError, Role, WorkspaceHost
 from orbit.agent.application.planner_seat import (
     NOTHING_TO_RESET,
     PLANNER_BUSY_RESET,
     ROLE_KEPT,
 )
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (

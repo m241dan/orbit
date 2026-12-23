@@ -4,9 +4,9 @@ import asyncio
 from dataclasses import replace
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (

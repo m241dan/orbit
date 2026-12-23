@@ -5,8 +5,8 @@ nothing."""
 
 from typing import Any
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.task_pairs import PairSide
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.sessions import SavedConsultation
 from orbit.protocol import (
     AGENT_FAILED,

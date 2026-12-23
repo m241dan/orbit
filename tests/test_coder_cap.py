@@ -6,8 +6,9 @@ from collections.abc import Callable
 
 import pytest
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import ControlPlane
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
     PLANNER,

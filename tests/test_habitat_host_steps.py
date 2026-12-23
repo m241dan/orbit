@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import ContainerPlace
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.verification import CheckSet, VerificationStep

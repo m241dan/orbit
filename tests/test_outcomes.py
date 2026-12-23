@@ -5,13 +5,13 @@ import asyncio
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,
     PLANNER_BUSY_RESET,
 )
 from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.catalog import TRIGGERS
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (

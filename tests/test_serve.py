@@ -30,29 +30,24 @@ from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as open_websocket
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from orbit.agent.api import (
-    INVALID_CONFIG,
-    USER_CONFIG_FILE,
-    ClaudeCliRunner,
-    ControlPlane,
-    HostParts,
-    RunFile,
-    ServedWorkspaces,
-    ServeLock,
-    ServerSettings,
-    StoreError,
-    StoreFailed,
-    TokenFile,
-    WorkspaceHost,
-    WorkspaceLock,
-    WorkspaceOwner,
-    WorkspaceRegistry,
-)
+from orbit.agent.application.control_plane import ControlPlane
+from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
+from orbit.agent.domain.config_errors import INVALID_CONFIG
 from orbit.agent.domain.habitat_settings import word_no_runner
-from orbit.agent.domain.server import client_fingerprint, is_revoked
+from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.server import ServerSettings, client_fingerprint, is_revoked
 from orbit.agent.external.certificates import CertsDir, PrivateKey, issue_client
+from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.repository import in_git_work_tree
+from orbit.agent.external.run_file import RunFile, ServeLock
 from orbit.agent.external.runner_client import RunnerClient
+from orbit.agent.external.served_workspaces import ServedWorkspaces
+from orbit.agent.external.sqlite_schema import StoreError
+from orbit.agent.external.token_file import TokenFile
+from orbit.agent.external.user_config import USER_CONFIG_FILE
+from orbit.agent.external.workspace_lock import WorkspaceLock
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli import app, backend, joining, serve
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,

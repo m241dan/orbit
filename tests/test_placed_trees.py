@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import ServedWorkspaces, SqliteStore, StorageSettings
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.cloner import Cloner
-from orbit.agent.external.served_workspaces import Configuring
+from orbit.agent.external.served_workspaces import Configuring, ServedWorkspaces
+from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime, build_maker
 
 FLAGS = Backend(None, None, None, False, False, new=False, name=None)

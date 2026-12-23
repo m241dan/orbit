@@ -5,14 +5,14 @@ session publishes, gathered as it runs."""
 import asyncio
 from collections.abc import Callable
 
-from orbit.agent.api import VerificationStep, WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.ports import (
     ContainerPlace,
     Merge,
 )
 from orbit.agent.application.set_runs import SetRuns
-from orbit.agent.domain.verification import CheckSet, StepOutcome
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.verification import CheckSet, StepOutcome, VerificationStep
 from orbit.protocol import REVIEWER, Event, Notice, TaskMerged, TaskState, TurnEndReason
 from tests.agent_fakes import (
     TRIGGERS,

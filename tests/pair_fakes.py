@@ -8,12 +8,12 @@ from dataclasses import dataclass, replace
 from itertools import count
 from typing import Any
 
-from orbit.agent.api import ControlPlane, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.pair_landings import PairLandings
 from orbit.agent.application.ports import ReadFailed, Reply, StorageFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.pairs import Contract, PeerMessage, TaskPair, TaskRef, VersionedPair

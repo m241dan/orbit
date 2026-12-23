@@ -5,8 +5,8 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.protocol import (
     Command,
     CommandEnvelope,

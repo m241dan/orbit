@@ -10,7 +10,7 @@ from opentelemetry.sdk.metrics.export import Metric
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.api import ControlPlane, PlaneParts
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.review_trace import Queued, ReviewTracing
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.reviews import ReviewJob

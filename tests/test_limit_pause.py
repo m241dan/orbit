@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import StoreFailed, UsageSource
 from orbit.agent.application.storage_halt import Failure
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.runtimes import Failure as RuntimeFailure
 from orbit.agent.domain.storage_halt import FailedWrite

@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Reply
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.merge_pass import COUNTED_OUTCOMES
 from orbit.agent.domain.reviews import (

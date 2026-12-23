@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter
 from orbit.agent.application.ports import ReadFailed, StoreFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,

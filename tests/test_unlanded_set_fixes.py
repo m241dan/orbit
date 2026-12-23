@@ -5,8 +5,8 @@ instead, and one that ends in error, or that the user stops, is left to run agai
 
 import asyncio
 
-from orbit.agent.api import WorkspaceHost
 from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.merge_holds import Hold
 from orbit.protocol import CancelTurn, RunTasks
 from tests.agent_fakes import (

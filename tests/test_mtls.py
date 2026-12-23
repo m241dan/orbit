@@ -19,7 +19,7 @@ from starlette.websockets import WebSocket
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidMessage, InvalidStatus
 
-from orbit.agent.api import ControlPlane
+from orbit.agent.application.control_plane import ControlPlane
 from orbit.agent.domain.server import ServerSettings, client_fingerprint, is_revoked
 from orbit.agent.external import tls_messages
 from orbit.agent.external.client_certs import client_certificate, refused_client
