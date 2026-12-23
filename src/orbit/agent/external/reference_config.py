@@ -1,11 +1,3 @@
-"""Orbit's reference project configuration: every setting a project's ``.orbit/config.toml`` can
-change, commented out at its default under a line saying what it does, generated from orbit's
-models and the built-in roles and triggers shipped with it.
-
-Run as ``python -m orbit.agent.external.reference_config [path]`` to write it, by default to
-``REFERENCE_PATH``, the copy shipped with orbit.
-"""
-
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -36,11 +28,8 @@ from orbit.agent.external.toml_comments import (
 from orbit.protocol import PLANNER
 
 REFERENCE_PATH = Path("src/orbit/agent/external/reference/config.toml")
-"""Where the reference is written, relative to the current directory: the copy shipped with
-orbit."""
 
 REFERENCE_WIDTH = 100
-"""The most columns a line of the reference takes."""
 
 HEADER = (
     "orbit's project configuration, every setting commented out at its default.",
@@ -50,7 +39,6 @@ HEADER = (
 EXAMPLE_SET = "mutation"
 EXAMPLE_STEP = VerificationStep("Mutation tests", ("uv", "run", "mutmut", "run"), set=EXAMPLE_SET)
 EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True)
-"""The example of a verification step, in a named set, and of that set's table."""
 EXAMPLE_SETUP = Setup(command=("uv", "sync"), watch=("uv.lock",))
 EXAMPLE_HABITAT = HabitatConfig(
     dockerfile="deploy/Containerfile",
@@ -59,7 +47,6 @@ EXAMPLE_HABITAT = HabitatConfig(
     allowed_hosts=("cdn.playwright.dev",),
     test_podman=False,
 )
-"""The example of a project's habitat table."""
 EXAMPLE_ROLE = "license-reviewer"
 EXAMPLE_ROLE_FIELDS = Role(
     instructions="roles/license-reviewer.md",
@@ -68,9 +55,7 @@ EXAMPLE_ROLE_FIELDS = Role(
     workspace="snapshot",
     merge=False,
 )
-"""The example of a role of a project's own: just the fields it sets."""
 EXAMPLE_SKILLS = SkillMapping(paths=("src",), use=("application", "python"))
-"""The example of skills for the code under some paths."""
 EXAMPLE_COMMAND_SERVER = McpServer(
     command=("github-mcp-server", "stdio"),
     env={"GITHUB_TOKEN": "$GITHUB_TOKEN"},
@@ -88,8 +73,6 @@ EXAMPLE_ROLE_SERVERS = RoleTools(
         ServerGrant(server="github", tools=("get_issue", "list_issues", "create_issue")),
     )
 )
-"""The examples of an MCP server orbit starts, of one already running at a URL, and of the role
-of a project's own using them: all of one's tools, and some of the other's."""
 
 LATER_HEADING = "Coming in a later version of orbit; leave commented out until then."
 
@@ -105,20 +88,9 @@ LATER = (
         "context_window = 32768",
     ),
 )
-"""The settings of a later version of orbit, in blocks: each key or table under the line
-explaining it."""
 
 
 def render_reference() -> str:
-    """The reference config: a short header; the limits at their defaults; examples of a
-    verification step in a named set, of that set's table, of a setup and of a habitat; each
-    built-in role's table with every field at its shipped value but the depth only the planner
-    has, a list too long for a line in short, followed by its tools table; an example of a role
-    of a project's own; each shipped trigger's table with every field at its shipped value; an
-    example of skills by path; examples of an MCP server orbit starts, of one at a URL, and of
-    the example role's tools using them; and the settings of a later version of orbit under
-    :data:`LATER_HEADING`. Everything is commented out, each key under its description.
-    """
     roles = read_built_in_roles()
     files = read_instruction_files()
     templates = read_template_files()
@@ -166,20 +138,14 @@ def render_reference() -> str:
 
 
 def write_reference(path: Path) -> None:
-    """Write the reference config to ``path``."""
     write_rendered(path, render_reference())
 
 
 def _render_limits(defaults: OrbitConfig, descriptions: Mapping[str, str]) -> list[str]:
-    """The limits at their ``defaults``, each under its line of ``descriptions``."""
     return describe_values({key: getattr(defaults, key) for key in LIMIT_KEYS}, descriptions)
 
 
 def _render_built_in_role(name: str, role: Role, file: str) -> list[list[str]]:
-    """Built-in role ``name``'s tables: its own, each of ``role``'s fields under its description,
-    its instructions being orbit's own ``file``, and its depth left out unless it's the planner;
-    then each of its fields that's a table of its own, under its description, its fields under
-    theirs."""
     descriptions = describe_fields(Role)
     values = role.model_dump(mode="json")
     left_out = {*ROLE_TABLES, *(() if name == PLANNER else ("depth",))}
@@ -200,8 +166,6 @@ def _render_built_in_role(name: str, role: Role, file: str) -> list[list[str]]:
 
 
 def _render_role_table(table: str, model: type[BaseModel], values: Mapping[str, Any]) -> list[str]:
-    """The lines of a built-in role's ``table``, a ``model``, at its ``values``: each field under
-    its description."""
     return describe_values(
         values,
         describe_fields(model),
@@ -210,17 +174,12 @@ def _render_role_table(table: str, model: type[BaseModel], values: Mapping[str, 
 
 
 def _render_role_field(table: str, key: str, value: Any, file: str) -> str:
-    """The commented-out line of the field ``key`` of a built-in role's ``table``, at its
-    ``value``: its instructions as orbit's own ``file``, and otherwise as
-    :func:`fit_setting_line` writes it."""
     if key == "instructions":
         return f"# instructions: orbit's own {file}"
     return fit_setting_line(table, key, value)
 
 
 def _render_shipped_trigger(name: str, trigger: Trigger, file: str | None) -> list[str]:
-    """Shipped trigger ``name``'s table: each of ``trigger``'s fields under its description, its
-    prompt being orbit's own ``file``, if it names one, and a field it leaves unset as unset."""
     return [
         f"# [triggers.{name}]",
         *describe_values(
@@ -232,19 +191,12 @@ def _render_shipped_trigger(name: str, trigger: Trigger, file: str | None) -> li
 
 
 def _render_trigger_field(key: str, value: Any, file: str | None) -> str:
-    """The commented-out line of a shipped trigger's field ``key``, at its ``value``: its prompt
-    as orbit's own ``file``, if it names one, and otherwise as :func:`render_setting_line`
-    writes it."""
     if key == "prompt" and file is not None:
         return f"# prompt: orbit's own {file}"
     return render_setting_line(key, value)
 
 
 def fit_setting_line(table: str, key: str, value: Any) -> str:
-    """The commented-out line giving the field ``key`` of ``table``, such as a built-in role's, its
-    ``value`` as :func:`render_setting_line` writes it, if that fits in :data:`REFERENCE_WIDTH`
-    columns or it isn't a list; otherwise how many the list holds, and the command that lists
-    them."""
     line = render_setting_line(key, value)
     if len(line) <= REFERENCE_WIDTH or not isinstance(value, list):
         return line

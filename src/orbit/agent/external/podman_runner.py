@@ -1,25 +1,3 @@
-"""The runner's Podman adapter: the one place that runs the Podman CLI, starting, running
-commands in, listing the processes of, listing and removing the containers of one runner, alone
-or together in its pods, and
-building and removing its images, the agent slice's built from a Dockerfile it writes in a
-temporary directory of its own, and creating and removing its networks and readying its
-gateway.
-
-``podman exec`` doesn't pass a signal its client gets on to the command it runs (checked
-against Podman 5.8 through ``podman-remote``: the client exits 143 at once while the command
-runs on). So each command runs under a small ``sh`` that records its pid in a file in the
-container's ``/tmp`` and then execs the command, keeping that pid, and the local process
-yielded by :meth:`PodmanRunner.exec` is a relay: it runs the ``podman exec`` client and, on
-each of ``runner_rules``' ``FORWARDED_SIGNALS``, the signals it catches, delivers the same
-signal to the recorded pid with a second ``podman exec`` whose arguments ``runner_rules``'
-``build_signal_slots`` gives, the slot it leaves filled with the signal's number. The pid file
-lives as long as the container does, which is one turn. SIGKILL can't be caught, so it ends
-only the relay; leaving the block, however it ends, stops the relay's process group, the
-``podman exec`` client a killed relay leaves behind among it, and then kills the command in the
-container if it still runs, waiting a moment for its pid file, as a command just started may
-not have written it yet.
-"""
-
 import asyncio
 import contextlib
 import os
@@ -141,16 +119,12 @@ from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
 
 PID_DIRECTORY = "/tmp"
-"""Where in the container each command's pid file is written."""
 
 FAILURE_TAIL = 4096
-"""The most bytes at the end of a failed build's output its failure keeps."""
 
 OutputStream = Literal["stdout", "stderr"]
-"""Which of a build's streams a chunk of its output came from."""
 
 OutputSink = Callable[[OutputStream, bytes], Awaitable[None]]
-"""Where a build's output goes, chunk by chunk, as it's written."""
 
 
 _SIGNAL_FORWARDING_RELAY_SCRIPT = """\
@@ -180,23 +154,16 @@ sys.exit(128 - status if status < 0 else status)
 
 
 class ContainerRefused(Exception):
-    """The runner won't start the container or build the image, won't reach a container that
-    isn't its own, or won't list or remove the images of a workspace it refuses, such as one
-    with an empty id, for ``reason``."""
-
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
 
 
 class PodmanFailed(Exception):
-    """Podman couldn't be started, failed, or printed what it shouldn't; the message is
-    Podman's, or says why."""
+    pass
 
 
 class _ListedContainer(BaseModel):
-    """A container as ``podman ps --format json`` prints it, keeping what orbit reads."""
-
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(alias="Id")
@@ -208,12 +175,9 @@ class _ListedContainer(BaseModel):
 
 
 _LISTED = TypeAdapter(list[_ListedContainer])
-"""What ``podman ps --format json`` prints: a list of containers."""
 
 
 class _ListedPod(BaseModel):
-    """A pod as ``podman pod ps --format json`` prints it, keeping what orbit reads."""
-
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(alias="Id")
@@ -221,12 +185,9 @@ class _ListedPod(BaseModel):
 
 
 _LISTED_PODS = TypeAdapter(list[_ListedPod])
-"""What ``podman pod ps --format json`` prints: a list of pods."""
 
 
 class _ListedImage(BaseModel):
-    """An image as ``podman images --format json`` prints it, keeping what orbit reads."""
-
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(alias="Id")
@@ -236,13 +197,9 @@ class _ListedImage(BaseModel):
 
 
 _LISTED_IMAGES = TypeAdapter(list[_ListedImage])
-"""What ``podman images --format json`` prints: a list of images."""
 
 
 class _ListedGateway(BaseModel):
-    """A gateway container as ``podman ps --format json`` prints it, keeping what orbit
-    reads."""
-
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(alias="Id")
@@ -252,20 +209,15 @@ class _ListedGateway(BaseModel):
 
 
 _LISTED_GATEWAYS = TypeAdapter(list[_ListedGateway])
-"""What ``podman ps --format json`` prints of the gateways: a list of containers."""
 
 
 class _Subnet(BaseModel):
-    """A subnet of a network as ``podman network ls --format json`` prints it."""
-
     model_config = ConfigDict(frozen=True)
 
     subnet: str
 
 
 class _ListedNetwork(BaseModel):
-    """A network as ``podman network ls --format json`` prints it, keeping what orbit reads."""
-
     model_config = ConfigDict(frozen=True)
 
     name: str
@@ -274,16 +226,10 @@ class _ListedNetwork(BaseModel):
 
 
 _LISTED_NETWORKS = TypeAdapter(list[_ListedNetwork])
-"""What ``podman network ls --format json`` prints: a list of networks."""
 
 
 @dataclass(frozen=True)
 class RunnerSettings:
-    """How a runner runs what it starts: mapped containers' user as ``owner_id``, the id that
-    owns its roots as its Podman sees them, its networks and gateway as ``gateway`` says, the
-    checks' containers that ask for it given ``test_podman``, if any, and its Podman reading
-    registry logins from ``auth_file``, if any."""
-
     owner_id: int = 0
     gateway: GatewaySettings = field(default_factory=GatewaySettings)
     test_podman: PodmanForTests | None = None
@@ -291,10 +237,6 @@ class RunnerSettings:
 
 
 class PodmanRunner:
-    """Runs the containers of runner ``runner_id`` with the Podman command ``podman`` (such as
-    ``("podman",)`` or ``("podman-remote", "--url", URL)``), binding only from the directories
-    ``roots`` and inside them, as ``settings`` say."""
-
     def __init__(
         self,
         podman: Sequence[str],
@@ -314,16 +256,8 @@ class PodmanRunner:
         self._allowances_in_gateway: GatewayAllowances | None = None
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
-        """Start a container from ``spec``, give a mapped user the directories the runtime made
-        to mount its binds, write its home files into its user's home as that user, and return
-        it, with its address on its workspace's run network, if it's on one; a check's spec
-        asking for the test Podman gets it.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and
-        ``PodmanFailed`` when Podman fails or prints no id, or those directories can't be given,
-        a home file can't be written or its address can't be read, having removed the
-        container.
-        """
+        """Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and ``PodmanFailed``
+        when Podman fails or a home file can't be written, having removed the container."""
         real_sources = {bind.source: os.path.realpath(bind.source) for bind in spec.binds}
         check = check_spec(spec, self._roots, real_sources, self._runner_id)
         if isinstance(check, RunnerRefused):
@@ -347,14 +281,9 @@ class PodmanRunner:
     async def start_pod(
         self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
     ) -> StartedPod:
-        """Start a pod labelled ``labels`` on no network, holding a container from each of
-        ``specs``, in order, each started as :meth:`start` starts one but in the pod, which
-        gives mapped ones its maps, and return it.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse the pod or a spec, and
-        ``PodmanFailed`` when Podman fails or prints no id, or a container can't be prepared,
-        having removed the pod and what it started.
-        """
+        """Raises ``ContainerRefused`` when the runner's rules refuse the pod or a spec, and
+        ``PodmanFailed`` when Podman fails or a container can't be prepared, having removed the pod
+        and what it started."""
         real_sources = self._check_pod(specs, labels)
         granted = self._grant_test_access(specs)
         create = build_pod_create_arguments(
@@ -376,11 +305,6 @@ class PodmanRunner:
     def _check_pod(
         self, specs: Sequence[ContainerSpec], labels: Mapping[str, str]
     ) -> dict[str, str]:
-        """The real path of each of ``specs``' bind sources, once the runner's rules accept a
-        pod of ``specs`` labelled ``labels``.
-
-        Raises ``ContainerRefused`` when they refuse it.
-        """
         real_sources = {
             bind.source: os.path.realpath(bind.source) for spec in specs for bind in spec.binds
         }
@@ -390,11 +314,6 @@ class PodmanRunner:
         return real_sources
 
     def _grant_test_access(self, specs: Sequence[ContainerSpec]) -> tuple[ContainerSpec, ...]:
-        """``specs``, each with the test Podman it asks for, as :func:`grant_test_access` says.
-
-        Raises ``ContainerRefused`` when one asks for it and isn't a check's, or the runner has
-        none.
-        """
         check = check_test_access(specs, self._test_podman)
         if isinstance(check, RunnerRefused):
             raise ContainerRefused(check.reason)
@@ -403,13 +322,6 @@ class PodmanRunner:
     async def _start_in_pod(
         self, pod_id: str, spec: ContainerSpec, real_sources: Mapping[str, str]
     ) -> str:
-        """The id of the container started from ``spec``, its binds mounted from
-        ``real_sources`` or, the test Podman's, from their own paths, in the pod ``pod_id``,
-        its home prepared.
-
-        Raises ``PodmanFailed`` when Podman fails or prints no id, or its home can't be
-        prepared.
-        """
         sources = {**real_sources, **list_test_sources(self._test_podman)}
         arguments = build_pod_run_arguments(spec, pod_id, self._runner_id, sources)
         container_id = (await self._run(arguments)).strip()
@@ -419,22 +331,12 @@ class PodmanRunner:
         return container_id
 
     async def stop_pod(self, pod_id: str) -> None:
-        """Remove the runner's pod ``pod_id`` and its containers, killing what runs in them.
-
-        Raises ``ContainerRefused`` when the pod isn't one of the runner's, and
-        ``PodmanFailed`` when Podman fails.
-        """
+        """Raises ``ContainerRefused`` when the pod isn't one of the runner's, and ``PodmanFailed``
+        when Podman fails."""
         await self._check_own_pod(pod_id)
         await self._run(build_pod_remove_arguments((pod_id,)))
 
     async def _prepare_home(self, container_id: str, spec: ContainerSpec) -> None:
-        """Give ``container_id``'s mapped user the directories the runtime made to mount
-        ``spec``'s binds, which it would otherwise make root's, and then write each of
-        ``spec``'s home files into that user's home, as that user.
-
-        Raises ``PodmanFailed`` when the directories can't be given or a home file can't be
-        written.
-        """
         owner_arguments = build_owner_arguments(container_id, spec)
         if owner_arguments is not None:
             await self._run(owner_arguments)
@@ -442,11 +344,6 @@ class PodmanRunner:
             await self._run(build_home_file_arguments(container_id, path), text.encode())
 
     async def _find_address(self, container_id: str, spec: ContainerSpec) -> str | None:
-        """The address ``container_id``, started from ``spec``, has on its workspace's run
-        network; none on any other network, or when Podman prints none.
-
-        Raises ``PodmanFailed`` when Podman fails.
-        """
         if not isinstance(spec.network, RunNetwork):
             return None
         network = name_run_network(self._runner_id, spec.network.workspace_id)
@@ -456,15 +353,13 @@ class PodmanRunner:
     async def exec(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
     ) -> AsyncIterator[asyncio.subprocess.Process]:
-        """Run ``command`` in the runner's container ``container_id``, in ``cwd`` with the
-        variables ``env``, and yield the local process relaying it, its stdin, stdout and
-        stderr piped; a signal sent to it reaches the command. Leaving the block stops the
-        relay's process group and then kills the command if it still runs, even when the relay
-        was killed or the command hadn't yet recorded its pid.
+        """Yield the local process relaying ``command`` in the container, which forwards the signals
+        it catches to the command, as ``podman exec`` doesn't; leaving the block stops the relay's
+        process group and then kills the command if it still runs, even when the relay was killed.
 
-        Raises ``ContainerRefused`` when the runner's rules refuse ``command``, ``cwd`` or
-        ``env``, or the container isn't one of the runner's, and ``PodmanFailed`` when Podman
-        fails to list them.
+        Raises ``ContainerRefused`` when the runner's rules refuse ``command``, ``cwd`` or ``env``,
+        or the container isn't one of the runner's, and ``PodmanFailed`` when Podman fails to list
+        them.
         """
         check = check_exec(command, cwd, env)
         if isinstance(check, RunnerRefused):
@@ -501,31 +396,19 @@ class PodmanRunner:
             await self._kill_recorded(container_id, pid_file)
 
     async def stop(self, container_id: str) -> None:
-        """Remove the runner's container ``container_id``, killing what runs in it.
-
-        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
-        ``PodmanFailed`` when Podman fails.
-        """
+        """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails."""
         await self._check_own(container_id)
         await self._run(build_remove_arguments((container_id,)))
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
-        """The runner's containers carrying every one of ``labels``.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
-        ``orbit.runner``, and ``PodmanFailed`` when Podman fails or prints what isn't its list.
-        """
+        """Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
+        ``orbit.runner``, and ``PodmanFailed`` when Podman fails or prints what isn't its list."""
         return [
             _describe_container(container) for container in await self._list_own_containers(labels)
         ]
 
     async def _list_own_containers(self, labels: Mapping[str, str]) -> list[_ListedContainer]:
-        """The runner's containers carrying every one of ``labels``, as Podman lists them, but
-        pods' infra containers.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse a label, and
-        ``PodmanFailed`` when Podman fails or prints what isn't its list.
-        """
         listing = build_list_arguments(labels, self._runner_id)
         if isinstance(listing, RunnerRefused):
             raise ContainerRefused(listing.reason)
@@ -533,13 +416,9 @@ class PodmanRunner:
         return select_own(containers, _read_listed_labels, labels, self._runner_id)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
-        """Every process in the runner's container ``container_id``, each by its pid and start
-        time, read from the container's ``/proc`` by ``runner_rules``' ``LIST_PROCESSES``.
-
-        Raises ``ContainerRefused`` when the container isn't one of the runner's, and
-        ``PodmanFailed`` when Podman fails, as when the container has stopped, or prints what
-        isn't a listing of processes.
-        """
+        """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails, as when the container has stopped, or prints what isn't
+        a listing of processes."""
         await self._check_own(container_id)
         listing = parse_process_stats(await self._run(build_processes_arguments(container_id)))
         if isinstance(listing, StatsUnreadable):
@@ -549,12 +428,11 @@ class PodmanRunner:
         return listing
 
     async def prune(self, labels: Mapping[str, str]) -> None:
-        """Remove every one of the runner's pods carrying every one of ``labels``, with their
-        containers, and then every one of its containers carrying them, with the runner's pods
-        holding them.
+        """Remove the runner's pods carrying every one of ``labels``, with their containers, and
+        then its containers carrying them, with the pods holding them.
 
-        Raises ``ContainerRefused`` when the runner's rules refuse a label, and
-        ``PodmanFailed`` when Podman fails or prints what isn't its list.
+        Raises ``ContainerRefused`` when the runner's rules refuse a label, and ``PodmanFailed``
+        when Podman fails or prints what isn't its list.
         """
         pod_ids = await self._list_pods(labels)
         if pod_ids:
@@ -571,23 +449,15 @@ class PodmanRunner:
     async def _find_holding_pods(
         self, containers: Sequence[_ListedContainer], removed: Sequence[str]
     ) -> list[str]:
-        """The ids of the runner's pods, but ``removed``, holding one of ``containers``.
-
-        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of pods.
-        """
         held = {container.pod for container in containers if container.pod} - {*removed}
         if not held:
             return []
         return [pod_id for pod_id in await self._list_pods({}) if pod_id in held]
 
     async def build(self, spec: BuildSpec, on_output: OutputSink) -> str:
-        """Build the image ``spec`` asks for, handing its output to ``on_output`` as it comes,
-        and return its id.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, such as a context
-        whose real path is outside its roots, and ``PodmanFailed`` when Podman fails, with the
-        end of what it printed, or gives no id.
-        """
+        """Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, such as a context
+        whose real path is outside its roots, and ``PodmanFailed`` when Podman fails, with the end
+        of what it printed, or gives no id."""
         real_context = os.path.realpath(spec.context)
         real_dockerfile = os.path.realpath(os.path.join(real_context, spec.dockerfile))
         check = check_image_build(spec, self._roots, real_context, real_dockerfile, self._runner_id)
@@ -602,13 +472,12 @@ class PodmanRunner:
         labels: Mapping[str, str],
         on_output: OutputSink,
     ) -> str:
-        """Build the agent slice from ``tools_image`` onto the local image ``habitat_image``,
-        labelled ``labels``, handing its output to ``on_output`` as it comes, and return its
-        id; the slice's Dockerfile is written in a temporary directory, removed afterwards.
+        """Build the agent slice from a Dockerfile written in a temporary directory, removed
+        afterwards.
 
         Raises ``ContainerRefused`` when the runner's rules refuse an image or a label, and
-        ``PodmanFailed`` when Podman fails, gives no id, or gives the habitat image a default
-        user the slice can't restore.
+        ``PodmanFailed`` when Podman fails, gives no id, or gives the habitat image a default user
+        the slice can't restore.
         """
         check = check_slice(habitat_image, tools_image, labels)
         if isinstance(check, RunnerRefused):
@@ -626,16 +495,9 @@ class PodmanRunner:
     async def _build_image(
         self, spec: BuildSpec, real_context: str, real_dockerfile: str, on_output: OutputSink
     ) -> str:
-        """Build ``spec``, from ``real_context`` and ``real_dockerfile``, handing its output to
-        ``on_output``, and return the id Podman writes to a file of the runner's own; a build on
-        a run network resolves the gateway's name to its address there.
-
-        Raises ``PodmanFailed`` when Podman fails or writes no id.
-        """
         gateway_address = await self._find_gateway_address(spec.network)
 
         def build_arguments(image_id_file: str) -> Sequence[str]:
-            """The build's arguments, writing its image id to ``image_id_file``."""
             arguments = build_build_arguments(
                 spec, self._runner_id, real_context, real_dockerfile, image_id_file
             )
@@ -651,15 +513,6 @@ class PodmanRunner:
         on_output: OutputSink,
         attempt: int = 1,
     ) -> str:
-        """Run the build whose arguments ``build_arguments`` gives for an image-id file, as its
-        attempt number ``attempt``, handing its output to ``on_output``, and return the id it
-        writes to a file in ``scratch`` that is this attempt's own, so no earlier attempt's id
-        is read; one that met a store race, as ``can_retry_build`` tells, is run again, a line
-        saying so handed to ``on_output`` as stderr first, ``BUILD_ATTEMPTS`` times at most.
-
-        Raises ``PodmanFailed`` when Podman fails, the last time or any other way, or writes
-        no id.
-        """
         image_id_file = scratch / f"image-id-{attempt}"
         arguments = build_arguments(str(image_id_file))
         status, output, errors = await self._stream(arguments, on_output)
@@ -671,11 +524,6 @@ class PodmanRunner:
         return await self._attempt_build(build_arguments, scratch, on_output, attempt + 1)
 
     async def _find_gateway_address(self, network: Network) -> str | None:
-        """The address the runner's gateway has on ``network``, when it's a run network; none
-        on any other network, or when the gateway isn't there.
-
-        Raises ``PodmanFailed`` when Podman can't start.
-        """
         if not isinstance(network, RunNetwork):
             return None
         run_network = name_run_network(self._runner_id, network.workspace_id)
@@ -686,12 +534,6 @@ class PodmanRunner:
     async def _stream(
         self, arguments: Sequence[str], on_output: OutputSink
     ) -> tuple[int, bytes, bytes]:
-        """Run Podman with ``arguments`` and no input, handing what it prints to
-        ``on_output`` as it comes, and return its exit status and the last ``FAILURE_TAIL``
-        bytes of its stdout and of its stderr.
-
-        Raises ``PodmanFailed`` when it can't start.
-        """
         command = (*self._podman, *arguments)
         try:
             async with spawned(
@@ -713,17 +555,12 @@ class PodmanRunner:
         return status, output, errors
 
     async def remove_images(self, workspace_id: str, keep: Sequence[str]) -> tuple[str, ...]:
-        """Remove the runner's images of the workspace ``workspace_id``, but those whose ids
-        are among ``keep`` and those they're built on, each before any it was built on, and
-        return the ids of those removed; one a container uses Podman leaves in place, and it's
-        passed over, and one gone by the time it's removed, as one an earlier removal took with
-        it is, counts as removed.
-        A removal takes the untagged images its image was built on with it, but for one built
-        on a kept image, which leaves them.
+        """Remove the runner's images of the workspace but those among ``keep`` and those they're
+        built on, each before any it was built on, and return the ids removed; one in use is passed
+        over, and one gone already counts as removed.
 
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace, and
-        ``PodmanFailed`` when Podman fails, as a removal does other than for an image in use
-        or gone, or prints what isn't its list of images.
+        ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list of images.
         """
         listing = build_image_list_arguments(workspace_id, self._runner_id)
         if isinstance(listing, RunnerRefused):
@@ -739,11 +576,6 @@ class PodmanRunner:
         )
 
     async def _remove_image(self, image: RemovableImage) -> ImageRemoval:
-        """What became of ``image``: gone, removed or gone already, as one an earlier removal
-        pruned is, or left in place as one in use.
-
-        Raises ``PodmanFailed`` when Podman fails otherwise.
-        """
         arguments = build_image_remove_arguments(image)
         status, _, errors = await self._run_with_status(arguments)
         removal = read_image_removal(status, errors.decode(errors="replace"))
@@ -756,18 +588,13 @@ class PodmanRunner:
                 assert_never(removal)
 
     async def ensure_gateway(self, request: GatewayTarget) -> str:
-        """The MCP URL runs on the workspace's run network reach orbit at, through the runner's
-        gateway relaying to ``request``'s upstream. A gateway that runs relaying there on that
-        network, its proxy holding ``request``'s egress for it, costs one listing of the
-        gateway, and waits on no other request. Otherwise, one request at a time and having
-        looked again, it creates the egress network and the workspace's run network if they're
-        missing, starts the gateway, connects it to that network, or restarts it relaying
-        elsewhere, as it needs, and writes into it what its proxy allows each run network,
-        ``request``'s egress for its own, whenever that changed or the gateway started.
+        """A gateway ready for ``request`` costs one listing and waits on no other request;
+        otherwise the networks, the gateway and what its proxy allows are readied one request at a
+        time, having looked again.
 
-        Raises ``ContainerRefused`` when the runner's rules refuse ``request``, such as when
-        it was given no gateway image, or its pool has no subnet left, and ``PodmanFailed``
-        when Podman fails or prints what isn't its list.
+        Raises ``ContainerRefused`` when the runner's rules refuse ``request``, as without a gateway
+        image, or its pool has no subnet left, and ``PodmanFailed`` when Podman fails or prints what
+        isn't its list.
         """
         image = self._gateway.image
         check = check_gateway(request, image, self._runner_id)
@@ -780,12 +607,6 @@ class PodmanRunner:
         return build_gateway_url(self._runner_id)
 
     async def _is_gateway_ready(self, request: GatewayTarget) -> bool:
-        """Whether the runner's gateway runs relaying to ``request``'s upstream on its
-        workspace's run network, its proxy holding ``request``'s egress for it, so nothing needs
-        doing.
-
-        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
-        """
         step = await self._find_gateway_step(request)
         allowances = allow_known_network(self._allowances, request)
         return (
@@ -795,12 +616,6 @@ class PodmanRunner:
         )
 
     async def _prepare_gateway(self, request: GatewayTarget, image: str) -> None:
-        """Have the runner's gateway ready for ``request``, from ``image``, as
-        :meth:`ensure_gateway` says, looking at it again first, so what another request did
-        meanwhile isn't done twice; held under the gateway lock.
-
-        Raises ``ContainerRefused`` and ``PodmanFailed`` as :meth:`ensure_gateway` does.
-        """
         step = await self._find_gateway_step(request)
         known = (
             find_allowed_subnet(self._allowances, request.workspace_id)
@@ -817,10 +632,6 @@ class PodmanRunner:
         await self._write_allowances()
 
     async def _write_allowances(self) -> None:
-        """Write what the gateway's proxy allows into the gateway, unless it holds that already.
-
-        Raises ``PodmanFailed`` when Podman fails.
-        """
         if self._allowances == self._allowances_in_gateway:
             return
         written = self._allowances
@@ -828,13 +639,6 @@ class PodmanRunner:
         self._allowances_in_gateway = written
 
     async def _make_networks(self, workspace_id: str) -> IPv4Network | None:
-        """The subnet of the workspace ``workspace_id``'s run network, having created it and the
-        runner's egress network, those missing; none when Podman lists it with none.
-
-        Raises ``ContainerRefused`` when its pool has no subnet left or a network with other
-        labels holds one's name, and ``PodmanFailed`` when Podman fails or prints what isn't its
-        list of networks.
-        """
         networks = _parse_networks(await self._run(build_network_list_arguments()))
         plan = choose_network_creations(
             self._gateway.run_subnets, networks, self._runner_id, workspace_id
@@ -846,21 +650,12 @@ class PodmanRunner:
         return find_run_subnet(networks, plan, self._runner_id, workspace_id)
 
     async def _find_gateway_step(self, request: GatewayTarget) -> GatewayStep:
-        """What the runner does to have its gateway ready for ``request``, as Podman lists it.
-
-        Raises ``PodmanFailed`` when Podman fails or prints what isn't its list of containers.
-        """
         listed = await self._run(build_gateway_list_arguments(self._runner_id))
         return choose_gateway_step(_parse_gateways(listed), request, self._runner_id)
 
     async def _carry_out_gateway_step(
         self, step: GatewayStep, request: GatewayTarget, image: str
     ) -> bool:
-        """Whether the runner's gateway was started afresh, from ``image``, taking ``step`` to
-        have it relay to ``request``'s upstream from its workspace's run network.
-
-        Raises ``PodmanFailed`` when Podman fails.
-        """
         match step:
             case GatewayReady():
                 return False
@@ -879,10 +674,8 @@ class PodmanRunner:
                 assert_never(step)
 
     async def remove_network(self, workspace_id: str) -> NetworkRemoval:
-        """What became of the workspace ``workspace_id``'s run network: removed, having
-        disconnected the runner's gateway from it, or gone already; or left in place, the
-        gateway still on it, as one a container other than the gateway is on. One request at a
-        time, with those changing the gateway.
+        """Remove the workspace's run network, disconnecting the gateway first, unless a container
+        other than the gateway is on it; one request at a time with those changing the gateway.
 
         Raises ``ContainerRefused`` when the runner's rules refuse the workspace's id, and
         ``PodmanFailed`` when Podman fails otherwise or prints what isn't its list.
@@ -905,11 +698,6 @@ class PodmanRunner:
             return removal
 
     async def _remove_network(self, network: str) -> NetworkRemoval:
-        """What became of ``network``: removed or gone already, or left in place as one a
-        container is on.
-
-        Raises ``PodmanFailed`` when Podman fails otherwise.
-        """
         arguments = build_network_remove_arguments(network)
         status, _, errors = await self._run_with_status(arguments)
         removal = read_network_removal(status, errors.decode(errors="replace"))
@@ -922,29 +710,16 @@ class PodmanRunner:
                 assert_never(removal)
 
     async def remove_leftovers(self) -> None:
-        """Remove every pod and container carrying the runner's label, such as those a runner
-        with its id left behind when it crashed.
-
-        Raises ``PodmanFailed`` when Podman fails.
-        """
+        """Raises ``PodmanFailed`` when Podman fails."""
         await self.prune({})
 
     async def _check_own(self, container_id: str) -> None:
-        """Refuse ``container_id`` unless it's one of the runner's containers.
-
-        Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails.
-        """
         listed = _parse_listing(await self._run(build_own_arguments(container_id, self._runner_id)))
         own = select_own(listed, _read_labels, {}, self._runner_id)
         if container_id not in {info.id for info in own}:
             raise ContainerRefused(word_not_own(container_id, self._runner_id))
 
     async def _list_pods(self, labels: Mapping[str, str]) -> list[str]:
-        """The ids of the runner's pods carrying every one of ``labels``.
-
-        Raises ``ContainerRefused`` when the runner's rules refuse a label, and
-        ``PodmanFailed`` when Podman fails or prints what isn't its list of pods.
-        """
         listing = build_pod_list_arguments(labels, self._runner_id)
         if isinstance(listing, RunnerRefused):
             raise ContainerRefused(listing.reason)
@@ -952,27 +727,16 @@ class PodmanRunner:
         return [pod.id for pod in select_own(pods, _read_pod_labels, labels, self._runner_id)]
 
     async def _check_own_pod(self, pod_id: str) -> None:
-        """Refuse ``pod_id`` unless it's one of the runner's pods.
-
-        Raises ``ContainerRefused`` when it isn't, and ``PodmanFailed`` when Podman fails or
-        prints what isn't its list of pods.
-        """
         listed = _parse_pods(await self._run(build_own_pod_arguments(pod_id, self._runner_id)))
         own = select_own(listed, _read_pod_labels, {}, self._runner_id)
         if pod_id not in {pod.id for pod in own}:
             raise ContainerRefused(word_not_own_pod(pod_id, self._runner_id))
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
-        """Kill the command in ``container_id`` whose pid ``pid_file`` holds, if it still runs;
-        Podman failing, as when the container is gone, leaves nothing to kill."""
         with contextlib.suppress(PodmanFailed):
             await self._run(build_signal_arguments(container_id, signal.SIGKILL, pid_file))
 
     async def _run(self, arguments: Sequence[str], given: bytes | None = None) -> str:
-        """What Podman prints running ``arguments`` with ``given`` as its input, or none.
-
-        Raises ``PodmanFailed`` when it can't start or exits other than 0.
-        """
         status, output, errors = await self._run_with_status(arguments, given)
         if status != 0:
             raise PodmanFailed(_word_failure(arguments, status, errors))
@@ -981,11 +745,6 @@ class PodmanRunner:
     async def _run_with_status(
         self, arguments: Sequence[str], given: bytes | None = None
     ) -> tuple[int, bytes, bytes]:
-        """The status Podman exits with running ``arguments`` with ``given`` as its input, or
-        none, and what it prints to its stdout and its stderr.
-
-        Raises ``PodmanFailed`` when it can't start.
-        """
         command = (*self._podman, *arguments)
         try:
             async with spawned(
@@ -1003,8 +762,6 @@ class PodmanRunner:
 
 
 def _word_failure(arguments: Sequence[str], status: int, errors: bytes) -> str:
-    """The message of Podman run with ``arguments`` exiting with ``status``, its stderr
-    ``errors`` after it."""
     message = errors.decode(errors="replace").strip()
     return f"podman {arguments[0]} exited with {status}: {message}"
 
@@ -1012,8 +769,6 @@ def _word_failure(arguments: Sequence[str], status: int, errors: bytes) -> str:
 async def _pump_output(
     stream: asyncio.StreamReader, name: OutputStream, on_output: OutputSink
 ) -> bytes:
-    """Hand everything ``stream``, the ``name`` stream, gives to ``on_output``, in chunks of at
-    most ``CHUNK`` bytes, until its end, and return the last ``FAILURE_TAIL`` bytes of it."""
     tail = bytearray()
     while chunk := await stream.read(CHUNK):
         await on_output(name, chunk)
@@ -1023,11 +778,6 @@ async def _pump_output(
 
 
 def _read_image_id(image_id_file: Path) -> str:
-    """The image id Podman wrote to ``image_id_file``, without ``IMAGE_ID_PREFIX``, as the
-    bare id names the image everywhere Podman takes one.
-
-    Raises ``PodmanFailed`` when it wrote none.
-    """
     written = image_id_file.read_text().strip() if image_id_file.exists() else ""
     if not written:
         raise PodmanFailed("podman build wrote no image id")
@@ -1035,13 +785,10 @@ def _read_image_id(image_id_file: Path) -> str:
 
 
 def _count(items: Sequence[str]) -> tuple[str, ...]:
-    """``items`` led by their number, as the relay reads each group of its arguments."""
     return (str(len(items)), *items)
 
 
 def _build_podman_env(auth_file: str | None) -> dict[str, str]:
-    """Orbit's environment without the variables Podman never gets, naming ``auth_file`` as
-    the registry logins Podman reads, if given."""
     inherited = inherit_variables(
         os.environ, InheritedVariables.EVERY_VARIABLE, PODMAN_DROPPED_VARIABLES
     )
@@ -1049,25 +796,14 @@ def _build_podman_env(auth_file: str | None) -> dict[str, str]:
 
 
 def _read_labels(info: ContainerInfo) -> Mapping[str, str]:
-    """The labels ``info``'s container carries."""
     return info.labels
 
 
 def _parse_listing(output: str) -> list[ContainerInfo]:
-    """The containers ``podman ps --format json`` printed as ``output``, but pods' infra
-    containers.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of containers.
-    """
     return [_describe_container(container) for container in _parse_containers(output)]
 
 
 def _parse_containers(output: str) -> list[_ListedContainer]:
-    """The containers ``podman ps --format json`` printed as ``output``, but pods' infra
-    containers, which hold a pod's namespaces and go only with it.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of containers.
-    """
     try:
         containers = _LISTED.validate_json(output)
     except ValidationError as error:
@@ -1078,25 +814,18 @@ def _parse_containers(output: str) -> list[_ListedContainer]:
 
 
 def _read_listed_labels(container: _ListedContainer) -> Mapping[str, str]:
-    """The labels ``container`` carries."""
     return container.labels or {}
 
 
 def _describe_container(container: _ListedContainer) -> ContainerInfo:
-    """``container`` as the runner's port describes one."""
     return ContainerInfo(container.id, container.image, container.labels or {}, container.state)
 
 
 def _read_pod_labels(pod: _ListedPod) -> Mapping[str, str]:
-    """The labels ``pod`` carries."""
     return pod.labels or {}
 
 
 def _parse_pods(output: str) -> list[_ListedPod]:
-    """The pods ``podman pod ps --format json`` printed as ``output``.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of pods.
-    """
     try:
         return _LISTED_PODS.validate_json(output)
     except ValidationError as error:
@@ -1104,10 +833,6 @@ def _parse_pods(output: str) -> list[_ListedPod]:
 
 
 def _parse_networks(output: str) -> list[ListedNetwork]:
-    """The networks ``podman network ls --format json`` printed as ``output``.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of networks.
-    """
     try:
         networks = _LISTED_NETWORKS.validate_json(output)
     except ValidationError as error:
@@ -1125,10 +850,6 @@ def _parse_networks(output: str) -> list[ListedNetwork]:
 
 
 def _parse_gateways(output: str) -> list[ListedGateway]:
-    """The gateways ``podman ps --format json`` printed as ``output``.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of containers.
-    """
     try:
         containers = _LISTED_GATEWAYS.validate_json(output)
     except ValidationError as error:
@@ -1147,10 +868,6 @@ def _parse_gateways(output: str) -> list[ListedGateway]:
 
 
 def _parse_images(output: str) -> list[ListedImage]:
-    """The images ``podman images --format json`` printed as ``output``.
-
-    Raises ``PodmanFailed`` when it isn't Podman's list of images.
-    """
     try:
         images = _LISTED_IMAGES.validate_json(output)
     except ValidationError as error:
