@@ -1,6 +1,3 @@
-"""Habitat settings: the user config's ``[habitats]`` and ``[images]``, and a project's
-``[habitat]`` table."""
-
 import re
 import tomllib
 from collections.abc import Mapping
@@ -21,12 +18,9 @@ from orbit.agent.domain.hosts import (
 from orbit.agent.domain.memory import Memory, convert_megabytes
 
 _REGISTRY = re.compile(r"(?P<host>[^:/]+)(:(?P<port>[0-9]{1,5}))?(?P<path>(/[A-Za-z0-9._-]+)*)")
-"""A registry as ``[images]`` names it: a host, an optional port and an optional path."""
 _UNIX_SCHEME = "unix://"
 
 type NetworkMode = Literal["open", "allow-list", "mirrors-only"]
-"""What runs may reach while habitats are on: anything, the hosts their work needs, or only the
-mirrors and the hosts orbit itself needs."""
 
 PUBLIC_REGISTRIES = (
     "pypi.org",
@@ -38,33 +32,13 @@ PUBLIC_REGISTRIES = (
     "deb.debian.org",
     "packages.wolfi.dev",
 )
-"""The package registries runs may reach in ``allow-list``, unless the user config says
-otherwise."""
 
 DEFAULT_MEMORY_MB = 4096
-"""The memory limit, in MB, of each container a run or check starts, unless the user config
-says otherwise."""
 
 DEFAULT_MEMORY = convert_megabytes(DEFAULT_MEMORY_MB)
-"""The memory limit of each container a run or check starts, unless the user config says
-otherwise."""
 
 
 class HabitatSettings(BaseModel):
-    """The user config's ``[habitats]``, where agents' work runs, always: the ``runner`` socket
-    ``orbit serve`` reaches ``orbit runner`` at;
-    the ``tools_image`` the agent slice copies the agents' runtimes from; the
-    ``bootstrap_image`` the planner runs in before its repository's habitat is proven, and the
-    habitat builder always, with the agent slice added; the address ``mcp_listen`` orbit's MCP
-    host also listens on for the runner's gateway, none by default, when it listens on loopback
-    alone and the gateway can't reach it; the ``mcp_upstream_host`` the gateway reaches
-    ``orbit serve`` by; ``memory_mb``, the memory limit of each container a run or check
-    starts, ``0`` for none; the ``network`` mode, what runs may reach; the
-    ``public_registries`` runs may reach in ``allow-list``; the ``mirror_hosts`` they may reach
-    in ``mirrors-only``, and the ``mirror_env`` builds there get, naming the mirrors; the
-    workspaces, by id, kept ``open_network`` in ``allow-list``; and the hosts ``fetch_blocked``
-    for fetching pages."""
-
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     runner: str = Field(
@@ -136,8 +110,6 @@ class HabitatSettings(BaseModel):
     @field_validator("mcp_listen")
     @classmethod
     def _check_listen(cls, listen: str) -> str:
-        """The canonical spelling of ``listen``, an IPv4-mapped address as its IPv4 form, so
-        ``::0`` reads as ``::`` and ``::ffff:127.0.0.1`` as ``127.0.0.1``."""
         address = parse_address(listen)
         if address is None:
             raise ValueError(f"{listen!r} isn't an IP address")
@@ -181,12 +153,6 @@ class HabitatSettings(BaseModel):
 
 
 class ImageSettings(BaseModel):
-    """The user config's ``[images]``: the ``chainguard`` registry prefixes holding Chainguard
-    images, in order; and the ``mirrors`` of each public registry, tried in order before it.
-
-    Registry logins aren't here: the runner's compose service mounts ``ORBIT_REGISTRIES_AUTH``,
-    the one setting saying where they are."""
-
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     chainguard: tuple[str, ...] = Field(
@@ -218,10 +184,8 @@ class ImageSettings(BaseModel):
 
 
 def check_registry_names(registries: tuple[str, ...]) -> tuple[str, ...]:
-    """``registries``, if each is a host name with an optional port and path, without a scheme.
-
-    Raises ``ValueError`` naming the first that isn't.
-    """
+    """Raises :class:`ValueError` naming the first of ``registries`` that isn't
+    ``host[:port][/path]``."""
     for registry in registries:
         if not is_registry_name(registry):
             raise ValueError(
@@ -232,7 +196,6 @@ def check_registry_names(registries: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def is_registry_name(registry: str) -> bool:
-    """Whether ``registry`` is ``host[:port][/path]``, without a scheme."""
     parts = _REGISTRY.fullmatch(registry)
     if parts is None or not is_host_name(parts["host"]):
         return False
@@ -241,18 +204,14 @@ def is_registry_name(registry: str) -> bool:
 
 
 def find_memory_limit(settings: HabitatSettings) -> Memory | None:
-    """The memory limit of each container a run or check starts, as ``settings`` say; none for
-    ``0``, no limit."""
     return convert_megabytes(settings.memory_mb) if settings.memory_mb else None
 
 
 def find_runner_socket(runner: str) -> str:
-    """The socket path of ``runner``, a ``unix://`` URL such as ``[habitats] runner``."""
     return runner.removeprefix(_UNIX_SCHEME)
 
 
 def word_no_runner(socket: str) -> str:
-    """What says no orbit runner answers at the socket path ``socket``, and how to start one."""
     return (
         f"No orbit runner answers at {socket}. Start one (podman-compose up -d runner, or orbit"
         f" runner --socket {socket} …) and try again."
@@ -260,11 +219,6 @@ def word_no_runner(socket: str) -> str:
 
 
 class HabitatConfig(BaseModel):
-    """A project's ``[habitat]`` table: its habitat's ``dockerfile`` and build stage,
-    ``target``, the ``inputs`` whose changes mean a rebuild, the ``allowed_hosts`` its
-    builds and runs may reach, and whether its check containers get the runner's test Podman,
-    ``test_podman``."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     dockerfile: str | None = Field(
@@ -309,34 +263,25 @@ class HabitatConfig(BaseModel):
 
 @dataclass(frozen=True)
 class HabitatTable:
-    """A config's parsed ``document`` and its ``[habitat]`` ``table``, empty if it has none."""
-
     document: dict[str, Any] = field(hash=False)
     table: dict[str, Any] = field(hash=False)
 
 
 @dataclass(frozen=True)
 class ConfigNotToml:
-    """A config that isn't TOML, for the parser's ``error``."""
-
     error: str
 
 
 @dataclass(frozen=True)
 class HabitatNotTable:
-    """A config's parsed ``document`` whose ``habitat`` is the ``value``, not a table."""
-
     document: dict[str, Any] = field(hash=False)
     value: object
 
 
 type HabitatTableRead = HabitatTable | ConfigNotToml | HabitatNotTable
-"""What reading a config's ``[habitat]`` table finds: the table, or why there's none."""
 
 
 def read_habitat_table(config: str | None) -> HabitatTableRead:
-    """The ``[habitat]`` table of ``config``, TOML text or none for no config; or that it isn't
-    TOML, or that its ``habitat`` isn't a table."""
     try:
         document = tomllib.loads(config or "")
     except tomllib.TOMLDecodeError as exc:
@@ -348,10 +293,7 @@ def read_habitat_table(config: str | None) -> HabitatTableRead:
 
 
 def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:
-    """``hosts``, if each is a host name, without a scheme, port or path.
-
-    Raises ``ValueError`` naming the first that isn't.
-    """
+    """Raises :class:`ValueError` naming the first of ``hosts`` that isn't a host name."""
     for host in hosts:
         if not is_host_name(host):
             raise ValueError(f"{host!r} isn't a host name, without a scheme, port or path")
@@ -359,11 +301,7 @@ def check_host_names(hosts: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def load_images(data: dict[str, Any]) -> ImageSettings:
-    """The image settings in ``data``, a user config file's contents, over the defaults; its
-    tables but ``[images]`` are ignored.
-
-    Raises :class:`ConfigError` naming the key if ``[images]`` is invalid.
-    """
+    """Raises :class:`ConfigError` naming the key when ``[images]`` is invalid."""
     return load_section(data, "images", ImageSettings)
 
 
@@ -371,16 +309,11 @@ ENABLED_REMOVED = (
     "habitats.enabled was removed: habitats are always on now; delete the key from your"
     " config.toml."
 )
-"""The config error for ``[habitats] enabled``, which orbit no longer takes."""
 
 
 def load_habitats(data: dict[str, Any]) -> HabitatSettings:
-    """The habitat settings in ``data``, a user config file's contents, over the defaults; its
-    tables but ``[habitats]`` are ignored.
-
-    Raises :class:`ConfigError` naming the key if ``[habitats]`` is invalid, and saying so, as
-    :data:`ENABLED_REMOVED` does, if it sets ``enabled``.
-    """
+    """Raises :class:`ConfigError` naming the key when ``[habitats]`` is invalid, and with
+    :data:`ENABLED_REMOVED` when it sets ``enabled``."""
     habitats = data.get("habitats")
     if isinstance(habitats, Mapping) and "enabled" in habitats:
         raise ConfigError(ENABLED_REMOVED)

@@ -52,7 +52,10 @@ to move them out of the cgroup's root and enable the controllers its containers'
 under keep-id its root is another id, and that step is refused. It runs as root inside, which is
 your user outside, so it passes `orbit runner --owner-id 0`, and what it makes in the volumes it
 shares with orbit is yours, as orbit's own files are under keep-id. It reads no `.env`, and its
-`PODMAN_USERNS` is blank, so keep-id never reaches its own Podman either.
+`PODMAN_USERNS` is blank, so keep-id never reaches its own Podman either. Nor do the Podman
+commands it runs inherit `PODMAN_USERNS` or `CONTAINER_HOST` from its environment
+(`PODMAN_DROPPED_VARIABLES`): a client inheriting keep-id asks the server for it and every run
+then fails, and the command always names the server.
 
 `x-podman: in_pod: false` in `compose.yaml` runs each service in a container of its own rather
 than all in one pod.
